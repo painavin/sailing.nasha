@@ -8,19 +8,22 @@ This is the table of contents for every project document. **Add new documents he
 **Done**
 - Requirements collected: [product/requirements.md](product/requirements.md) (DRAFT, about 140 requirements with IDs).
 - Technology proposal: [architecture/tech-stack.md](architecture/tech-stack.md) (DRAFT).
-- Decision log started: [decisions/README.md](decisions/README.md) (decisions #1–22).
+- Decision log started: [decisions/README.md](decisions/README.md) (decisions #1–23).
 - Docs reorganised. Shannon's PDF copied to `design/concepts/`.
 - Project rules for Claude Code written: [`.claude/CLAUDE.md`](../.claude/CLAUDE.md), adapted from paisa.
 - MCP connectors **working** (checked 2026-12-07): `microsoft-learn` and `playwright` in `.mcp.json`, and `azure` in local scope, read-only. VS Code launches Claude through `~/.local/bin/claude-vscode-wrapper`, which supports the latest extension.
 - Mac cleaned up: one Claude Code installation (Homebrew), the Xcode leftovers removed, and stale lines removed from `~/.zshrc`.
 - First commit pushed to `main` on 2026-12-07 (docs, CLAUDE.md, `.mcp.json`, `.claude/apple/`, `.gitignore`, `.nvmrc`, Shannon's PDF).
+- Execution plan drafted: [plan/plan.md](plan/plan.md) (DRAFT): phases 0–6, milestones M0–M6, what counts as done, and the Phase 0 task list. Order (decision #23): public face → accounts and publishing → **logbook** → boat link → stats and timelapse → alarms → crew and cameras, with placeholder boat data until live data arrives.
 
 **Next steps**
 1. Navin reviews the requirements and tech-stack drafts.
 2. ~~Pending proposals~~: decided 2026-12-07. Node 24 and Astro with React islands for the front end, and **C# on .NET 11 (isolated worker)** for the back end (decision log #17–19).
 3. ✅ First commit, on `main` (decision #22). Still to decide: the **LICENSE** (currently MIT), because the repo also holds Shannon's designs and personal photos.
-4. Run the spikes in [tech-stack §10](architecture/tech-stack.md#10-spikes-to-run-first), starting with mutual TLS on Flex Consumption and the Static Web Apps + Entra External ID sign-in.
-5. Write `architecture/architecture.md` and `plan/plan.md`, using the suggested phases 0–6.
+4. Navin reviews [plan/plan.md](plan/plan.md).
+5. **Phase 0a: solution skeleton** (local only, no Azure resources), done by three agents in parallel (.NET, site, tooling) after the root files are written in the main session; see [parallel-work §3](plan/parallel-work.md#3-streams-by-phase). See [plan §4](plan/plan.md#4-phase-0-foundations).
+6. Phase 0b: the spikes, starting with mutual TLS on Flex and the Static Web Apps + Entra External ID sign-in. **Ask Navin before creating any resources.**
+7. Phase 0c: `architecture/architecture.md`, then the test environment in Bicep.
 
 **Tool setup** (done step by step, 2026-12-07)
 - ✅ Node 24.23.0 through nvm, pinned in `.nvmrc`. pnpm 12.26.0 through corepack.
@@ -41,7 +44,7 @@ This is the table of contents for every project document. **Add new documents he
 | [`product/`](product/) | **What** we're building and why: requirements, user-facing behaviour |
 | [`architecture/`](architecture/) | **How** it's built: technology, components, data model, security, contracts with the boat |
 | [`decisions/`](decisions/) | **Decision log**: what was decided, when, and why, including the options we rejected |
-| `plan/` | **When**: the execution plan, phases and milestones, and spike results *(not created yet)* |
+| [`plan/`](plan/) | **When**: the execution plan, phases and milestones, and spike results |
 | `guides/` | **How to work on it**: developer setup, conventions, testing *(not created yet)* |
 | `runbooks/` | **How to operate it**: deploying, rotating certificates, what to do when alarms fail *(not created yet)* |
 
@@ -58,10 +61,12 @@ This is the table of contents for every project document. **Add new documents he
 | [Requirements](product/requirements.md) | DRAFT | All requirements, with IDs: access, brand, landing page, content, location privacy, logbook, maintenance, alarms, boat link, cameras, crew, data, platform, later phases, open questions |
 | [Technology and tools](architecture/tech-stack.md) | DRAFT | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, spikes to run first |
 | [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
+| [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
+| [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
 
 ### Coming next
 - `architecture/architecture.md`: components, data flows, data model, security model, the boat's check-in contract
-- `plan/plan.md`: phases, milestones, acceptance criteria
+- `plan/spikes.md`: spike results
 - `guides/dev-setup.md`: setting up a development machine from scratch
 
 ## Source material

@@ -5,7 +5,7 @@ SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system f
 ## Read the Docs First
 - **Start every session at `docs/README.md`**: its "Current status and next steps" section, then the table of contents. Update that status section at the end of each working session.
 - Requirements are in `docs/product/requirements.md` and have **IDs** (`S2`, `T6`, `CR4`, and so on). Cite IDs in code comments, commits and docs; don't copy the text.
-- Technology choices are in `docs/architecture/tech-stack.md`. Decisions and their reasons are in `docs/decisions/README.md`. **Don't reopen a decision that's been made.** If something contradicts it, raise it with Navin. If he changes it, add a new decision entry that supersedes the old one, and never edit old entries.
+- Technology choices are in `docs/architecture/tech-stack.md`. Decisions and their reasons are in `docs/decisions/README.md`. **Don't reopen a decision that's been made.** If something contradicts it, raise it with Navin. If Navin changes it, add a new decision entry that supersedes the old one, and never edit old entries.
 - Before changing a subsystem, read its doc. When the doc and the code disagree, the code is the truth: fix the doc in the same change.
 - A subsystem with no doc gets one the next time you work on it.
 
@@ -87,6 +87,11 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - Track multi-step work with a todo list, and mark each item done as soon as it's finished.
 - **Committing and pushing is Navin's call.** Build and verify, then hand over. **For now, commit directly to `main`** (Navin's choice, decision #22). Branches and pull requests come in once the code matures.
 - Updating the docs is the last step of every feature.
+
+## Working with agents
+- **If a step can be split into streams, agents do it in parallel. Small work stays in the main session** (Navin's rule, 2026-12-07). The streams for each phase, what counts as small, and the briefing rules are in `docs/plan/parallel-work.md`.
+- The main session always does the **shared contract** first (records, interfaces, containers, tokens), then the **integration** (merge, full build and tests), then has a **separate agent review** the result. Review is required for safety-critical, visibility and location-privacy code.
+- Each agent works in its own git worktree. Agents never create Azure resources, commit, push, or change the sandbox, allowlists or permissions.
 
 ## Quality Assurance
 - Before calling a feature complete, check that every affected file is updated, and search to confirm nothing was missed.
