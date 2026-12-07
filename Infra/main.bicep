@@ -16,8 +16,9 @@ param dnsSubscriptionId string
 param dnsResourceGroup string = 'rg-sub-paid'
 param dnsZoneName string = 'sailingnasha.com'
 
-@description('GitHub repository allowed to publish, as owner/name.')
-param githubRepository string = 'painavin/sailing.nasha'
+// GitHub's OIDC subject carries immutable IDs (owner@id/repo@id), so a renamed or recreated repo can't inherit trust.
+@description('GitHub repository allowed to publish, as owner@ownerId/name@repoId (gh api repos/<owner>/<name>).')
+param githubRepository string = 'painavin@18041711/sailing.nasha@1486463148'
 
 var suffix = environment == 'prod' ? '' : '-${environment}'
 var tags = { env: environment, project: 'svnasha' }
