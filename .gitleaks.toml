@@ -1,7 +1,13 @@
-# gitleaks config for SV Nasha: the default rule set, nothing allowlisted.
+# gitleaks config for SV Nasha: the default rule set, plus the confirmed false positives below.
 # The defaults already skip lockfiles such as pnpm-lock.yaml. Add an allowlist entry only for a
 # confirmed false positive, with a comment saying why; never to get a real secret past CI.
 title = "SV Nasha gitleaks config"
 
 [extend]
 useDefault = true
+
+# Built-in Azure role-definition IDs are public, fixed GUIDs (the same in every tenant), not secrets.
+# Listed one by one so nothing else is exempted. Key Vault Secrets User trips generic-api-key by its name.
+[[allowlists]]
+description = "Built-in Azure role-definition IDs"
+regexes = ['''4633458b-17de-408a-b874-0445c86b69e6''']
