@@ -1,0 +1,15 @@
+# LF everywhere (macOS and Linux CI); git normalises on commit
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.heic binary
+*.webp binary
+*.avif binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.woff binary
+*.woff2 binary
+*.mp4  binary
