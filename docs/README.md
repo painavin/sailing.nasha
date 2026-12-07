@@ -5,7 +5,7 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-07. Update this section at the end of each working session.*
 
-**Live:** the placeholder page at **https://www.sailingnasha.com** (2026-12-07), on `svnasha-swa` (Free plan) in `svnasha-rg`. It's published by `./publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site)). Still to do: the bare `sailingnasha.com` domain.
+**Live:** the placeholder page at **https://www.sailingnasha.com** (2026-12-07), on `svnasha-swa` (Free plan) in `svnasha-rg`. It's published by `./publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site-and-the-api)). Still to do: the bare `sailingnasha.com` domain.
 
 **In progress:** Phase 0a is done (pushed 2026-12-07; CI's first run checks it). **Next: Phase 0c's `architecture/architecture.md`, then the first production Bicep** (trials 1–2 run on the real resources, decision #28).
 
