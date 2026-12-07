@@ -5,7 +5,7 @@
 
 ## 1. Principles for the order of work
 
-1. **Prove the risky parts before building on them.** The spikes (Phase 0b) come before any feature that depends on them.
+1. **Prove the risky parts before building on them.** The trials (Phase 0b) come before any feature that depends on them.
 2. **Something real early.** The landing page goes live on `sailingnasha.com` at the end of Phase 1, so the production path (Bicep, pipeline, DNS, HTTPS) is exercised from the start.
 3. **The logbook comes straight after publishing** (Navin's choice, decision #23), so projects, maintenance and documents are tracked from early on. The boat link and server alarms follow. **Until Phase 5, the alarms on board the boat are the only alarm path**, because the server raises none yet. Phase 4b (stats and timelapse) and Phase 5 (alarms) don't depend on each other, so alarms can move ahead if needed.
 4. **The simulator comes before the boat.** Every boat-facing feature is built and tested against `NashaApp simulate` (Q12). The real gateway is out of scope and connects whenever it's ready, because it meets the same contract.
@@ -23,7 +23,7 @@
 
 | Phase | Name | Main requirements | Milestone when done |
 |---|---|---|---|
-| **0** | Foundations | Q8, Q11 | **M0: The skeleton runs locally and in production** (on its default Azure address). Spikes answered. |
+| **0** | Foundations | Q8, Q11 | **M0: The skeleton runs locally and in production** (on its default Azure address). Trials answered. |
 | **1** | Public face | D1–D4, L1–L7, L10–L12, Q7, Q9 (themes), Q10 (domain, HTTPS), Q13–Q17 | **M1: The landing page is live at sailingnasha.com.** |
 | **2** | Accounts and publishing | A1–A7, A9, A10, B1–B7, F2, F3, F7, S7, X4, Q3, Q4, Q5 (users and roles), Q10 (email), LP16 (no-reply address and contact form only) | **M2: Public launch.** Editors publish posts and journal entries, and readers can subscribe. |
 | **3** | Logbook | P1–P4, P6, P7, F1, F4–F6, M1, M3–M6, X1–X3, X5 | **M3: Projects, maintenance, equipment and documents are tracked,** exportable, and backed up outside Azure. |
@@ -69,11 +69,11 @@ Goal: the paisa layout ([tech-stack §2](../architecture/tech-stack.md#2-reposit
 
 **Done when:** all four build and test commands pass. `http://localhost:7180` shows the placeholder page, and `/api/health` answers from both NashaWeb and `func start`. CI is green on `main`.
 
-### 0b. Spikes
+### 0b. Trials
 
-The six spikes are listed in [tech-stack §10](../architecture/tech-stack.md#10-spikes-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Results go in `plan/spikes.md`, and anything that changes a choice gets a decision-log entry.
+The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Results go in `plan/trials.md`, and anything that changes a choice gets a decision-log entry.
 
-| Order | Spike | Needed before | Answers open question |
+| Order | Trial | Needed before | Answers open question |
 |---|---|---|---|
 | 1 | **Mutual TLS on Flex Consumption** | Phase 0c (decides whether a separate `NashaBoat` host exists) | Q-1 |
 | 2 | **Static Web Apps + Flex + Entra External ID** sign-in, two-factor sign-in, roles | Phase 0c | Q-7 |
@@ -84,11 +84,11 @@ The six spikes are listed in [tech-stack §10](../architecture/tech-stack.md#10-
 
 *(Q-n refers to item n in [requirements §15](../product/requirements.md#15-open-questions-and-items-to-verify).)*
 
-Spikes 1 and 2 shape the architecture, so they run first. The others can run later, just before the phase that needs them.
+Trials 1 and 2 shape the architecture, so they run first. The others can run later, just before the phase that needs them.
 
 ### 0c. Architecture and the production environment
 
-- [ ] **`architecture/architecture.md`:** the components, data flows, Cosmos DB containers and partition keys, the security model (roles, visibility, certificates), and the **boat check-in contract** (T2–T6), written as the contract the gateway must meet. Uses the spike results.
+- [ ] **`architecture/architecture.md`:** the components, data flows, Cosmos DB containers and partition keys, the security model (roles, visibility, certificates), and the **boat check-in contract** (T2–T6), written as the contract the gateway must meet. Uses the trial results.
 - [ ] **Bicep for production** (in `svnasha-rg`, `sub-free`, East US 2; `svnasha-swa`, `svnasha-fn` and the other names in [tech-stack §6](../architecture/tech-stack.md#6-azure-layout), tagged `env=prod`). An `environment` parameter derives all names, so a test environment can be added later with no template changes (decision #26). Resources: Storage, the Functions app (Flex), Static Web Apps (Standard), Cosmos DB (free tier), Key Vault, Application Insights with Log Analytics, and the Event Grid system topic for blob events. Managed identity everywhere; no keys.
 - [ ] **DNS:** a Bicep module scoped to `sub-paid`, ready for Phase 1's `sailingnasha.com` and `www` records. The deployment identity gets DNS Zone Contributor on that zone only.
 - [ ] **Deployment:** GitHub OIDC federated credentials (no secrets in GitHub). A workflow that deploys the app to production on every push to `main` that passes CI. Bicep changes run a `what-if` preview and wait for Navin's approval in a GitHub environment.
@@ -115,7 +115,7 @@ Spikes 1 and 2 shape the architecture, so they run first. The others can run lat
 - Sign-in through Entra External ID, roles, two-factor sign-in for editors and the owner, recovery, sessions and the backup owner account (A1–A7, A9). Development sign-in in NashaWeb (fails closed outside development).
 - Visibility enforced on every request (A5), and consent records for people shown publicly (A10).
 - The audit log (X4) starts here.
-- Blog, journal, categories, series, RSS, drafts, scheduling, autosave, holding a post until after departure (B1–B3, B5–B7). The rebuild on publish (spike 5).
+- Blog, journal, categories, series, RSS, drafts, scheduling, autosave, holding a post until after departure (B1–B3, B5–B7). The rebuild on publish (trial 5).
 - Email sign-up with confirmation and one-click unsubscribe (B4, Q17). Email sending from the domain with SPF, DKIM and DMARC (Q10), a no-reply address and a contact form (LP16).
 - Photo upload from phones: direct to storage, resumable, HEIC converted, thumbnails, and photo location removed from Public and Crew photos (F2, F3, F7, S7). This is the first blob trigger through Event Grid.
 - Admin screens for users and roles (Q5). Time zones (Q3) and units (Q4) per user.

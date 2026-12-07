@@ -27,7 +27,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 **What every agent's brief contains:** the goal and requirement IDs; the folders and files it owns; the contract files it must not change (if it needs a change, it stops and reports back); what counts as done (the build and test commands from [plan §3](plan.md#3-what-done-means-for-every-feature)); and the doc for its subsystem, which it updates.
 
 **What agents never do:**
-- Create, change or delete Azure resources. Agents write Bicep and spike code; deploying happens in the main session after Navin approves.
+- Create, change or delete Azure resources. Agents write Bicep and trial code; deploying happens in the main session after Navin approves.
 - Commit or push. The main session merges, and Navin decides on commits.
 - Change the sandbox, the allowlists or permission settings.
 - Weaken a safety alarm, change who receives alerts, or loosen a visibility or privacy rule.
@@ -53,11 +53,11 @@ The tables below say what's done in the main session first (the contract), which
 | **Stream C: tooling** | GitHub Actions CI, Dependabot, gitleaks, `.vscode/`, `guides/dev-setup.md` |
 | **Main session after** | Integrate, then check that NashaWeb serves the built site and that `func start` works. |
 
-### Phase 0b: spikes
+### Phase 0b: trials
 
-All six spikes are independent of each other. **Agents write the spike code, Bicep and test scripts in parallel, and the main session deploys them after Navin approves.**
+All six trials are independent of each other. **Agents write the trial code, Bicep and test scripts in parallel, and the main session deploys them after Navin approves.**
 
-| Stream | Spike | Navin's part |
+| Stream | Trial | Navin's part |
 |---|---|---|
 | A | 1. Mutual TLS on Flex | — |
 | B | 2. Static Web Apps + Entra External ID | Creating the External ID tenant and the Google and Apple sign-in apps in the portal |
@@ -66,7 +66,7 @@ All six spikes are independent of each other. **Agents write the spike code, Bic
 | E | 5. Astro rebuild on publish | — |
 | F | 6. Map tiles: desk research on cost and looks, plus a MapLibre demo page | — |
 
-Spikes 1 and 2 shape the architecture, so they go in the first wave. The rest can wait for a second wave.
+Trials 1 and 2 shape the architecture, so they go in the first wave. The rest can wait for a second wave.
 
 ### Phase 0c: architecture and the production environment
 
@@ -123,7 +123,7 @@ Spikes 1 and 2 shape the architecture, so they go in the first wave. The rest ca
 | **Stream C: simulator** | `NashaApp simulate` and the recorded Signal K data it replays (Q12) |
 | **Stream D: passages** | Passage detection as a state machine, naming, trip summaries, engine hours from Signal K, GPX export (P5, M2, X1) |
 | **Stream E: location privacy** | Regions, hysteresis, release after departure, privacy zones, owner override, AIS reminder, share links, and admin screens for privacy zones (S1–S6, S10, S11, Q5) |
-| **Stream F: charts** | History charts with notes, and the maps chosen in spike 6 (T11) |
+| **Stream F: charts** | History charts with notes, and the maps chosen in trial 6 (T11) |
 | **Main session after** | Switch every screen from placeholders to the real data, and remove the "Sample data" labels |
 | **Review** | Certificate checks (safety) and location privacy (privacy) |
 

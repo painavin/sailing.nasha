@@ -150,3 +150,55 @@ jobs:
           path: ${{ runner.temp }}/gitleaks.sarif
           if-no-files-found: ignore
           retention-days: 14
+
+  # Publishes the site built by the site job to svnasha-swa, only for pushes to main that passed every check.
+  # Signs in to Azure as svnasha-id-github through OIDC, so GitHub stores no secret; the upload key is
+  # fetched for this run only and masked in the log.
+  publish-site:
+    name: Publish site to www.sailingnasha.com
+    needs: [dotnet, site, secrets]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: publish-site
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site-dist
+          path: dist
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Fetch the upload key
+        id: key
+        run: |
+          key="$(az staticwebapp secrets list --name svnasha-swa --resource-group svnasha-rg --query properties.apiKey -o tsv)"
+          echo "::add-mask::$key"
+          echo "value=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Upload
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.key.outputs.value }}
+          action: upload
+          app_location: dist
+          skip_app_build: true
+          skip_api_build: true
+
+      - name: Check the live site
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -s -o /dev/null -w '%{http_code}' https://www.sailingnasha.com/ || true)"
+            if [ "$status" = "200" ]; then echo "Live (200)"; exit 0; fi
+            echo "Attempt $attempt: $status"; sleep 10
+          done
+          exit 1

@@ -5,7 +5,9 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-07. Update this section at the end of each working session.*
 
-**In progress:** Phase 0a is done (pushed 2026-12-07; CI's first run checks it). **Next: Phase 0c's `architecture/architecture.md`, then the first production Bicep** (spikes 1–2 run on the real resources, decision #28).
+**Live:** the placeholder page at **https://www.sailingnasha.com** (2026-12-07), on `svnasha-swa` (Free plan) in `svnasha-rg`. It's published by `./publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site)). Still to do: the bare `sailingnasha.com` domain.
+
+**In progress:** Phase 0a is done (pushed 2026-12-07; CI's first run checks it). **Next: Phase 0c's `architecture/architecture.md`, then the first production Bicep** (trials 1–2 run on the real resources, decision #28).
 
 **Done**
 - Requirements collected: [product/requirements.md](product/requirements.md) (DRAFT, about 140 requirements with IDs).
@@ -25,7 +27,7 @@ This is the table of contents for every project document. **Add new documents he
 4. Navin reviews [plan/plan.md](plan/plan.md).
 5. ✅ **Phase 0a: solution skeleton (2026-12-07)**, by three agents in parallel, then System.CommandLine (decision #27) and paisa-style date versions. 105 .NET tests and 10 site tests pass; NashaWeb serves the site and `/api/health` on **port 7180** (7080 is held by Claude Code), checked in light and dark with Playwright; an independent review found no serious problems. **Still open:** `func start` for NashaFn (needs an allowlist entry).
 6. **Next:** `architecture/architecture.md` (components, data model, security model, the boat check-in contract).
-7. Then the first production Bicep (the Phase 0c resources in [tech-stack §6](architecture/tech-stack.md#6-azure-layout), names per decision #29), with spikes 1–2 run on those real resources. **Navin approves the `what-if` preview before anything is created.**
+7. Then the first production Bicep (the Phase 0c resources in [tech-stack §6](architecture/tech-stack.md#6-azure-layout), names per decision #29), with trials 1–2 run on those real resources. **Navin approves the `what-if` preview before anything is created.**
 
 **Tool setup** (done step by step, 2026-12-07)
 - ✅ Node 24.23.0 through nvm, pinned in `.nvmrc`. pnpm 12.26.0 through corepack.
@@ -46,7 +48,7 @@ This is the table of contents for every project document. **Add new documents he
 | [`product/`](product/) | **What** we're building and why: requirements, user-facing behaviour |
 | [`architecture/`](architecture/) | **How** it's built: technology, components, data model, security, contracts with the boat |
 | [`decisions/`](decisions/) | **Decision log**: what was decided, when, and why, including the options we rejected |
-| [`plan/`](plan/) | **When**: the execution plan, phases and milestones, and spike results |
+| [`plan/`](plan/) | **When**: the execution plan, phases and milestones, and trial results |
 | [`guides/`](guides/) | **How to work on it**: developer setup, conventions, testing |
 | `runbooks/` | **How to operate it**: deploying, rotating certificates, what to do when alarms fail *(not created yet)* |
 
@@ -61,7 +63,7 @@ This is the table of contents for every project document. **Add new documents he
 | Document | Status | Summary |
 |---|---|---|
 | [Requirements](product/requirements.md) | DRAFT | All requirements, with IDs: access, brand, landing page, content, location privacy, logbook, maintenance, alarms, boat link, cameras, crew, data, platform, later phases, open questions |
-| [Technology and tools](architecture/tech-stack.md) | DRAFT | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, spikes to run first |
+| [Technology and tools](architecture/tech-stack.md) | DRAFT | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, trials to run first |
 | [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
@@ -69,7 +71,7 @@ This is the table of contents for every project document. **Add new documents he
 
 ### Coming next
 - `architecture/architecture.md`: components, data flows, data model, security model, the boat's check-in contract
-- `plan/spikes.md`: spike results
+- `plan/trials.md`: trial results
 
 ## Source material
 - [Shannon's design concepts](../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf): **page 4 is the chosen design**. Pages 6 and 7 must never be used.

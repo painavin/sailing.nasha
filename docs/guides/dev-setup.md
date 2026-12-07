@@ -179,6 +179,20 @@ gh run view --log-failed        # show the failing step's log
 
 **If gitleaks fails:** treat it as a real leak until proven otherwise. Rotate the secret first, then remove it from history; deleting it in a later commit isn't enough. Only a confirmed false positive goes into `.gitleaks.toml`'s allowlist, with a comment saying why.
 
+## 5a. Publishing the site
+
+The site lives on the static web app `svnasha-swa` (Free plan) at **https://www.sailingnasha.com**, created from [`Infra/main.bicep`](../../Infra/main.bicep).
+
+- **Automatically:** every push to `main` that passes all three CI jobs runs the `publish-site` job in [`ci.yml`](../../.github/workflows/ci.yml). It signs in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; the repo has the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`), fetches the upload key for that run only, uploads the `site-dist` artifact, and checks the live site answers 200.
+- **On demand:** `./publish.sh` at the repo root runs the site's checks and tests, builds, uploads and checks the live site. `./publish.sh --skip-checks` builds and uploads only. It needs `az login` with access to `sub-free`.
+- **Inside Claude Code**, the upload needs these domains on the allowlist: `aka.ms`, `swalocaldeploy.azureedge.net`, `swalocaldeployv2-bndtgugjgqc3dhdx.b01.azurefd.net` (Microsoft's upload tool), `azurestaticapps.net` and `blob.core.windows.net` (the upload itself).
+- **Infrastructure changes** (`Infra/*.bicep`) are not deployed by CI. They're run by hand after a `what-if` preview that Navin approves (decision #26):
+  ```bash
+  export NASHA_DNS_SUBSCRIPTION_ID=$(az account show --subscription sub-paid --query id -o tsv)
+  az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
+    --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+  ```
+
 ## 6. Local secret scan (optional)
 
 ```bash
