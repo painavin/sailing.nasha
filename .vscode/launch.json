@@ -1,0 +1,39 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "NashaWeb",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build (solution)",
+      "program": "${workspaceFolder}/Build/bin/NashaWeb/Debug/net11.0/NashaWeb.dll",
+      "cwd": "${workspaceFolder}/Apps/NashaWeb",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:7180",
+        "Nasha__Environment": "Local"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "NashaApp version",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build (solution)",
+      "program": "${workspaceFolder}/Build/bin/NashaApp/Debug/net11.0/NashaApp.dll",
+      "args": ["version"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Attach to .NET Functions",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": "${command:azureFunctions.pickProcess}"
+    }
+  ]
+}

@@ -22,24 +22,31 @@ Same structure as `~/projects/paisa` (decision #20). **All logic lives in librar
 
 ```
 Apps/
-  NashaApp/            Console CLI: Program.cs, plus verbs that only make sense in a console
-  NashaWeb/            Local ASP.NET Core host: serves the built site and /api in one process (port 7080)
+  NashaApp/            Console CLI (System.CommandLine, decision #27): Program.cs only supplies the DI
+                       factory for the parsed --env and invokes NashaCli; every verb lives in NashaLib/Commands
+  NashaWeb/            Local ASP.NET Core host: serves the built site and /api in one process (port 7180;
+                       7080 is held by Claude Code). Apis/ maps NashaApi routes; Helpers/ serves dist/
 Libs/
   NashaLib/            All logic: models, visibility, location privacy, passages and stays,
                        alarm rules, Signal K parsing, storage (Cosmos DB, Blob), notifications,
-                       device certificates
-    Commands/          One class per CLI verb
+                       device certificates. Shared basics at the root: Result<T>, NashaEnvironment,
+                       NashaOptions (validated at startup), ServiceIdentity, AddNashaLib
+    Domain/            Pure rules, no I/O: Visibility (defaults to Private), EnvironmentGuard
+    Storage/  Notify/  Boat/
+    Commands/          One class per CLI verb (with a static Build() that declares its Command), plus
+                       NashaCli (root command, global --env), GuardedVerbAction, ProductionGuard and
+                       the console abstraction
   NashaApi/            API operations, independent of the host: no Functions SDK
     Apis/              Content, Projects, Logs, Media, Boat (check-in, commands), Alarms, Admin
-    Helpers/           Results, auth principal, request timing, client-certificate extraction
+    Helpers/           Auth principal, request timing, client-certificate extraction
 Webs/
   NashaFn/             Azure Functions (.NET 11 isolated, Flex): HTTP triggers that dispatch into
                        NashaApi, plus Timer and Durable orchestrations (Azure only)
-  NashaSite/           Astro + React islands front end (TypeScript). dist/ is what Static Web Apps
+  NashaSite/           Astro + React islands front end (TypeScript). Vitest unit tests sit next to
+                       the code (src/**/*.test.ts); Playwright end-to-end tests go in e2e/. dist/ is what Static Web Apps
                        deploys and what NashaWeb serves. Also staticwebapp.config.json.
 Tests/
   NashaLib.Tests/      xUnit tests ("…Facts.cs") for the libraries, the API and the check-in contract
-  Web/                 Vitest unit tests and Playwright end-to-end tests for NashaSite
 Infra/                 Bicep templates, one parameter file per environment
 Build/                 Build output (bin/, obj/), set by Common.targets. Gitignored.
 docs/                  Project docs; start at docs/README.md
@@ -51,12 +58,12 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 
 | Host | Runs | Used for |
 |---|---|---|
-| **NashaFn** | NashaApi over Functions HTTP triggers, plus **timers and Durable workflows**: watchdog, alarm escalation, float-plan deadlines, public-location publishing | Production and test environments in Azure |
-| **NashaWeb** | NashaApi over ASP.NET Core minimal APIs, and the built `NashaSite/dist` from the same process. **No timers**, so a local run and Azure never both run scheduled jobs (the same rule as PaisaWeb). | Local development: `http://localhost:7080` |
+| **NashaFn** | NashaApi over Functions HTTP triggers, plus **timers and Durable workflows**: watchdog, alarm escalation, float-plan deadlines, public-location publishing | Production in Azure (a test environment can be added later, decision #26) |
+| **NashaWeb** | NashaApi over ASP.NET Core minimal APIs, and the built `NashaSite/dist` from the same process. **No timers**, so a local run and Azure never both run scheduled jobs (the same rule as PaisaWeb). | Local development: `http://localhost:7180` |
 | **NashaApp** | NashaLib verbs | Utilities. For example: `seed` (sample data), `device issue/revoke` (boat certificates from our CA), `simulate` (replay recorded Signal K to a check-in endpoint, Q12), `alarm test` (N11), `job run <name>` (run a timer job once, locally), `export`/`backup` (X1, X5), `import photos`, `site rebuild` |
 
 **Local development:**
-- **Front-end work:** run `pnpm dev` (Astro, port 4321, hot reload). It forwards `/api` to NashaWeb on 7080.
+- **Front-end work:** run `pnpm dev` (Astro, port 4321, hot reload). It forwards `/api` to NashaWeb on 7180.
 - **Production-like run:** `dotnet run` NashaWeb, which serves the built `dist/` and `/api` together.
 - **Signing in locally:** NashaWeb has a **development-only** sign-in middleware with sample users for each role (Public, Crew, Editor, Owner, Shore contact). It's compiled into Debug builds only, and fails closed when it isn't running in development. This mimics the `x-ms-client-principal` header that Static Web Apps sends.
 - **Boat check-ins locally:** NashaWeb can use Kestrel to require **real client certificates** on a second port, issued by a development certificate authority (`NashaApp device issue --dev`). NashaApi's certificate validator accepts the certificate either from the TLS connection (Kestrel) or from `X-ARR-ClientCert` (Azure).
@@ -65,6 +72,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 - `net11.0` everywhere. `global.json` pins `"msbuild-sdks": { "Azure.Functions.Sdk": "1.1.0" }`.
 - `Common.targets` sends output to `Build/bin/<Project>/<Config>` and `Build/obj/…`.
 - `Directory.Packages.props` manages package versions centrally, with transitive pinning.
+- **Build versions come from the build time, as in paisa:** `Common.targets` stamps every assembly with `Version` `0.yy.MMdd.HHmm` and a `BuildDate` assembly metadata attribute (`yyyy-MM-dd HH:mm:ss UTC`), both from one UTC clock read. Paisa leads with `2` and mixes local and UTC time; Nasha leads with `0` and uses UTC throughout. The SDK's `+commit` suffix is turned off (`IncludeSourceRevisionInInformationalVersion`), as paisa effectively shows none. `Libs/NashaLib/ServiceIdentity.cs` reads both values. `NashaApp version` prints them, and `/api/health` reports only the version, never the build date.
 - The standard file header (Module Name / Abstract / Author), kept short.
 - Comments are one or two lines and explain *why*. Loop variables get real names, never `i` or `j`.
 - Test classes are named `*Facts.cs`. `.vscode/` has build tasks and launch configurations for NashaFn, NashaWeb and NashaApp.
@@ -73,9 +81,12 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 **Design rules specific to SV Nasha** (decision #21):
 1. **Safety logic is plain, testable state machines in `NashaLib/Domain`.** This covers alarm escalation, float-plan deadlines, command expiry, the watchdog, anchor watch, passage and stay detection, and public-location publishing. Each takes *(state, event, time)* and returns the next actions. NashaFn's Durable orchestrations and timers only drive them. The xUnit tests, `NashaApp job run` and `NashaApp simulate` run the same code with a test clock.
 2. **Safeguards on each environment:**
-   - NashaWeb **refuses to start** with development sign-in unless it's using local or test data.
-   - NashaApp commands that touch production need `--env prod`, Navin's own Azure sign-in with Azure permissions (no keys), and an interactive confirmation.
-3. **Event-driven processing lives in NashaLib.** Examples are thumbnails, HEIC conversion and removing photo location data. **In Azure, NashaFn uses a blob trigger.** On Flex Consumption that must be the **Event Grid source** (`Source = BlobTriggerSource.EventGrid`): the storage account's "blob created" events go through an **Event Grid system topic and subscription** (created in Bicep) to the function app's blob endpoint. That starts within seconds and stays within Event Grid's free allowance. Polling blob triggers, as on paisa's Y1 plan, aren't supported on Flex. **Locally**, NashaWeb calls the same NashaLib code straight after an upload, because an Event Grid trigger can't receive events from Azurite without a tunnel. The real trigger is tested in the test environment.
+   - NashaWeb **refuses to start unless `Nasha:Environment` is explicitly `Local` or `Test`**, whatever else is configured (`Libs/NashaLib/Domain/EnvironmentGuard.cs`). A missing or unknown value also refuses: `NashaEnvironment` has no zero value and is parsed by name only.
+   - NashaApp commands that touch production need `--env prod`, Navin's own Azure sign-in with Azure permissions (no keys), and an interactive confirmation. The confirmation is `Libs/NashaLib/Commands/ProductionGuard.cs`, and redirected input is refused. The Azure sign-in check is added with the first real production verb.
+   - **How every verb gets the guard:** a verb's `Command` gets its action only through `NashaCli.SetVerbAction<TVerb>`, which wraps it in `GuardedVerbAction` (`Libs/NashaLib/Commands/`). That action builds the services from the parsed `--env` (the host's factory is the only source of `Nasha:Environment`; no environment variable or config file is read), checks the built `NashaOptions.Environment` matches, runs the guard, then resolves the verb from DI. `NashaCli.InvokeAsync` throws if a command's action is anything else, and `Tests/NashaLib.Tests/NashaCliFacts.cs` walks the real command tree to prove every command, option and directive is guarded or only prints.
+   - **`--env` parsing:** a recursive option, so it goes before or after the verb. Values are `local`, `test` or `prod`, case-insensitive, by name only (`3` is refused). A missing, empty, unknown or repeated `--env` is a usage error, even when the repeats agree. The option name itself is case-sensitive (`--ENV` is an unknown token). Response files (`@file.rsp`) are on, as decision #27 lists; `--env prod` inside one still needs the typed confirmation.
+   - **Exit codes** (`ExitCodes` in `NashaCli.cs`): 0 success (including `-h`/`--help`), 1 the verb failed or production was refused, 2 a usage error (any parse error, an unknown verb, or no verb, which also prints help). Ctrl+C and SIGTERM cancel the verb's `CancellationToken` through System.CommandLine's process-termination handling.
+3. **Event-driven processing lives in NashaLib.** Examples are thumbnails, HEIC conversion and removing photo location data. **In Azure, NashaFn uses a blob trigger.** On Flex Consumption that must be the **Event Grid source** (`Source = BlobTriggerSource.EventGrid`): the storage account's "blob created" events go through an **Event Grid system topic and subscription** (created in Bicep) to the function app's blob endpoint. That starts within seconds and stays within Event Grid's free allowance. Polling blob triggers, as on paisa's Y1 plan, aren't supported on Flex. **Locally**, NashaWeb calls the same NashaLib code straight after an upload, because an Event Grid trigger can't receive events from Azurite without a tunnel. The real trigger is tested in Azure (production for now, decision #26).
 4. **NashaApi doesn't depend on any host.** If the boat check-in needs its own App Service (spike 1), `Webs/NashaBoat` is just another thin host.
 5. **NashaLib folders:** `Domain/` (pure rules, no I/O), `Storage/` (Cosmos DB, Blob), `Notify/` (Pushover, web push, email), `Boat/` (check-in contract, certificates, Signal K), `Commands/` (CLI verbs). All I/O goes through interfaces.
 
@@ -123,11 +134,12 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 
 | Item | Choice | Status | Why |
 |---|---|---|---|
-| **Subscriptions** | **Every resource in `sub-free`** (Visual Studio/MSDN, with a spending limit): production in `rg-nasha-prod`, test in `rg-nasha-test`. **Only the domain and its Azure DNS zone stay in `sub-paid`.** | Decided (2026-12-07). Two items still to settle, below. |
+| **Subscriptions** | **Every resource in `sub-free`** (Visual Studio/MSDN, with a spending limit): **one resource group for every SV Nasha resource: `svnasha-rg`** (decisions #24 and #29). **Only the domain and its Azure DNS zone stay in `sub-paid`.** | Decided (2026-12-07) |
+| **Resource names** | **Decided by Navin (decision #29):** every name is `svnasha-<type>`, except storage, which can't have hyphens: `svnasha-rg`, `svnasha-swa` (Static Web Apps, Standard), `svnasha-fn` (Functions app), `svnasha-plan` (Flex plan), `svnashastorage`, `svnasha-log`, `svnasha-appi`, `svnasha-kv`, `svnasha-id-github` (deploy identity), `svnasha-budget`, `svnasha-alerts` (action group), `svnasha-cosmos`, `svnasha-evgt` (Event Grid system topic), `svnasha-acs`, `svnasha-email`; the Entra External ID tenant `svnasha`; and, only if spike 1 needs it, `svnasha-boat`. The globally unique names (`svnashastorage`, `svnasha-kv`, `svnasha-cosmos`, `svnasha-fn`, `svnasha-acs`) were free on 2026-12-07. **Production only for now** (decision #26): the Bicep takes an `environment` parameter (`prod` by default); `prod` gives exactly these names, and any other value adds a suffix (for example `svnasha-fn-test`, `svnashastoragetest`), so test resources can be added later without changing the templates. Every resource carries an `env` tag (`prod`, later `test`). Spikes run on the real resources (decision #28). | Decided |
 | DNS across subscriptions | The Bicep templates write DNS records into the zone in `sub-paid`, through a module scoped to that subscription. The deployment identity gets **DNS Zone Contributor on that zone only**. | Proposed |
-| Cosmos DB free tier | Only **one free-tier account per subscription**, so it goes to **production**. **Test** uses a **serverless** Cosmos DB account, billed per request at pennies a month. | Proposed |
+| Cosmos DB free tier | Only **one free-tier account per subscription**, so it goes to **production**. If a test environment is added later, it uses a **serverless** account, billed per request at pennies a month. | Decided (production) |
 | Spending limit | The monthly credit is **$150**. Navin's usage over the last 4 years has been **about $30 a month or less**, and this project is estimated at about $10–35 a month, so there's plenty of headroom. If the credit ever runs out, Azure disables the resources and the alarms stop. As inexpensive safeguards: <ul><li>budget alerts at 50%, 75% and 90% of the credit (Q11)</li><li>an outside uptime check that warns by Pushover if the site goes down</li></ul> | Decided (2026-12-07): keep the limit on |
-| ⚠️ Licence terms | Visual Studio subscription Azure credit is meant for **development and testing**. Running a production site on it may not be allowed under those terms. Check the current terms, or move production to `sub-paid` later. Moving is easy because everything is defined in Bicep. | To settle |
+| Subscription for production | **Stays in `sub-free`** (decision #28). The project is in development and testing; Navin alone decides if and when anything moves to another subscription. | Settled |
 | Region | **East US 2** | Proposed | Close to where the boat is now. |
 | Infrastructure as code | **Bicep**, using **Azure Verified Modules** where they fit. Install with `az bicep install`. | Decided |
 | DNS | The existing **Azure DNS** zone for `sailingnasha.com`, with records managed in Bicep | Decided |
@@ -137,9 +149,9 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 | Item | Choice | Status |
 |---|---|---|
 | Hosting the code | GitHub: `painavin/sailing.nasha` (private) | Decided |
-| Pipelines | **GitHub Actions**, which signs in to Azure through **OIDC federated credentials, so GitHub stores no secrets**. On every pull request: lint, type-check and tests. Merging to `main` deploys to **test**. Production deploys only from a tag, with **manual approval** in a GitHub environment. | Proposed |
-| Dependencies and security | **Dependabot** (free on private repos), `pnpm audit`, **gitleaks** for leaked secrets. CodeQL isn't available because it needs GitHub Advanced Security on a private repo. Code changes also get a security review with Claude Code's `/security-review`. | Proposed |
-| Lint and format | .NET: `dotnet format` and analysers, with `TreatWarningsAsErrors` and nullable reference types on. Front end: ESLint (typescript-eslint) and Prettier. | Proposed |
+| Pipelines | **GitHub Actions**, which signs in to Azure through **OIDC federated credentials, so GitHub stores no secrets**. On every pull request: lint, type-check and tests. **For now, every push to `main` that passes CI deploys the app to production** (decision #26). **Infrastructure changes (Bicep) deploy only after Navin approves**, through a GitHub environment with a required reviewer, after a `what-if` preview. When a test environment is added, `main` deploys to test and production moves to tagged releases. | Decided (2026-12-07) |
+| Dependencies and security | **Dependabot** (free on private repos), `pnpm audit`, **gitleaks** for leaked secrets. CodeQL isn't available because it needs GitHub Advanced Security on a private repo. **In place (Phase 0a):** `.github/dependabot.yml` (NuGet, npm, Actions; weekly, grouped) and gitleaks in CI with `.gitleaks.toml`. `pnpm audit` is still to add. Code changes also get a security review with Claude Code's `/security-review`. | Decided (in place) |
+| Lint and format | .NET: `dotnet format` and analysers, with `TreatWarningsAsErrors` and nullable reference types on. Front end: ESLint (typescript-eslint) and Prettier. | Decided (in place: `.github/workflows/ci.yml`) |
 | Tests | **xUnit** for the .NET back end, with an HTTP-level test project. **Vitest** for front-end units. **Playwright** for end-to-end tests, using the installed Edge through `channel: 'msedge'`. **axe-core** for accessibility (Q13). Lighthouse CI for speed (Q14). Contract tests for check-ins, run against the **boat simulator**. | Proposed |
 
 ## 8. Local development
@@ -155,7 +167,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 | SWA CLI | 2.1 ✅ | Optional: to check `staticwebapp.config.json` routing and roles against the real Static Web Apps behaviour. Day-to-day development uses NashaWeb. |
 | GitHub CLI | 2.105 ✅ | — |
 | Storage emulator | — | **Azurite**, installed through npm. No Docker needed. |
-| Cosmos DB locally | No Docker | **Use the test environment's Cosmos DB** (free tier, in `sub-free`) during development. Optionally install Docker (OrbStack or Colima) later to run the Cosmos emulator. |
+| Cosmos DB locally | No Docker | **Proposed:** NashaWeb and the tests use a **local store** (in-memory, or JSON files in a gitignored folder) behind the same `Storage/` interfaces as Cosmos DB, and Azurite for blobs. There's no test environment to borrow (decision #26), and NashaWeb must never use production data. Optionally install Docker (OrbStack or Colima) later to run the Cosmos emulator. |
 | VS Code | 1.149 ✅ | Recommended extensions: C# Dev Kit, Azure Functions, Bicep, Astro, ESLint, Prettier, Tailwind |
 
 ## 9. Claude Code setup

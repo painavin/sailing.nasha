@@ -1,0 +1,21 @@
+<Project Sdk="Azure.Functions.Sdk">
+  <Import Project="..\..\Common.targets" />
+  <PropertyGroup>
+    <RootNamespace>NashaFn</RootNamespace>
+    <!-- A solution restore skips the SDK's per-project extension restore; its build-time fallback does the same work -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);AZFW0108</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Libs\NashaLib\NashaLib.csproj" />
+    <ProjectReference Include="..\..\Libs\NashaApi\NashaApi.csproj" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <!-- The Worker SDK treats *.json as Content; the example is a template, never deployed -->
+  <ItemGroup>
+    <Content Update="local.settings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <Content Update="local.settings.example.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+</Project>

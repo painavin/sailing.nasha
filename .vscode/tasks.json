@@ -1,0 +1,76 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // -m:1: MSBuild worker nodes open a socket the Claude Code sandbox blocks (CLAUDE.md).
+      "label": "build (solution)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "Nasha.sln",
+        "-m:1",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "test (solution)",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "Nasha.sln", "-m:1", "/property:GenerateFullPaths=true"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "run NashaWeb",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "Apps/NashaWeb/NashaWeb.csproj", "--no-build"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": { "Nasha__Environment": "Local" }
+      },
+      "dependsOn": "build (solution)",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      // Runs from the build output; NashaFn.csproj copies local.settings.json there.
+      "label": "func: host start",
+      "type": "func",
+      "command": "host start",
+      "options": { "cwd": "${workspaceFolder}/Build/bin/NashaFn/Debug/net11.0" },
+      "dependsOn": "build (solution)",
+      "isBackground": true,
+      "problemMatcher": "$func-dotnet-watch"
+    },
+    {
+      "label": "pnpm install",
+      "type": "shell",
+      "command": "pnpm install",
+      "options": { "cwd": "${workspaceFolder}/Webs/NashaSite" },
+      "problemMatcher": []
+    },
+    {
+      "label": "pnpm dev",
+      "type": "shell",
+      "command": "pnpm dev",
+      "options": { "cwd": "${workspaceFolder}/Webs/NashaSite" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "pnpm build",
+      "type": "shell",
+      "command": "pnpm build",
+      "options": { "cwd": "${workspaceFolder}/Webs/NashaSite" },
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

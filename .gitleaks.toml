@@ -1,0 +1,7 @@
+# gitleaks config for SV Nasha: the default rule set, nothing allowlisted.
+# The defaults already skip lockfiles such as pnpm-lock.yaml. Add an allowlist entry only for a
+# confirmed false positive, with a comment saying why; never to get a real secret past CI.
+title = "SV Nasha gitleaks config"
+
+[extend]
+useDefault = true

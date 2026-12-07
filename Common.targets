@@ -15,6 +15,19 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Company>SV Nasha</Company>
     <Authors>Navin Pai</Authors>
-    <Version>0.$([System.DateTimeOffset]::UtcNow.ToString("yy")).$([System.DateTimeOffset]::UtcNow.ToString("MMdd")).$([System.DateTimeOffset]::UtcNow.ToString("HHmm"))</Version>
   </PropertyGroup>
+  <!-- paisa's build-date scheme, in UTC. One clock read, so Version and BuildDate can't straddle a minute. -->
+  <PropertyGroup>
+    <NashaBuildUtc>$([System.DateTimeOffset]::UtcNow.ToString("o"))</NashaBuildUtc>
+    <Version>0.$([System.DateTimeOffset]::Parse('$(NashaBuildUtc)').ToString("yy.MMdd.HHmm"))</Version>
+    <!-- Drop the SDK's +commit suffix: the version is the build time, and health is public. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Read by ServiceIdentity; the format is ServiceIdentity.BuildDateFormat. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildDate</_Parameter1>
+      <_Parameter2>$([System.DateTimeOffset]::Parse('$(NashaBuildUtc)').ToString("yyyy-MM-dd HH:mm:ss 'UTC'"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

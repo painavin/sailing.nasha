@@ -18,7 +18,7 @@ SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system f
 
 ## Repository Structure
 Same layout as `~/projects/paisa` (decision #20). Details are in `docs/architecture/tech-stack.md` §2.
-- `Apps/NashaApp`: CLI. `Apps/NashaWeb`: local ASP.NET Core host (port 7080) serving the built site and `/api`.
+- `Apps/NashaApp`: CLI. `Apps/NashaWeb`: local ASP.NET Core host (port 7180) serving the built site and `/api`.
 - `Libs/NashaLib`: all logic, in the folders `Domain/` (pure rules, no I/O), `Storage/`, `Notify/`, `Boat/`, `Commands/` (one class per CLI verb).
 - `Libs/NashaApi`: API operations, independent of the host. **No Functions SDK references.**
 - `Webs/NashaFn`: Azure Functions (.NET 11 isolated, Flex Consumption). These are thin triggers, timers and Durable orchestrations that call into NashaApi and NashaLib.
@@ -72,6 +72,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Private and Crew content is never built into static pages.** It's fetched from the API after sign-in.
 - The API client is **generated** from NashaApi's OpenAPI document. Never edit the generated files by hand.
 - **Brand:** follow page 4 of Shannon's design (`design/concepts/`). **Never use pages 6 and 7** (the red, orange and purple scheme).
+- **Light and dark themes** on every page and component (Q9, decision #25). Follow the visitor's device setting by default, offer a switch, and check contrast in both themes.
 - **Accessibility to WCAG 2.2 AA** (Q13): image descriptions, captions, keyboard use, reduced-motion support, and contrast (teal on white often fails).
 
 ## Thoroughness and Completeness
@@ -91,11 +92,12 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 ## Working with agents
 - **If a step can be split into streams, agents do it in parallel. Small work stays in the main session** (Navin's rule, 2026-12-07). The streams for each phase, what counts as small, and the briefing rules are in `docs/plan/parallel-work.md`.
 - The main session always does the **shared contract** first (records, interfaces, containers, tokens), then the **integration** (merge, full build and tests), then has a **separate agent review** the result. Review is required for safety-critical, visibility and location-privacy code.
-- Each agent works in its own git worktree. Agents never create Azure resources, commit, push, or change the sandbox, allowlists or permissions.
+- Each agent works in its own git worktree. **Once a worktree is merged into `main`, delete it and its branch** (`git worktree remove`, `git branch -D`).
+- Agents never create Azure resources, commit, push, or change the sandbox, allowlists or permissions.
 
 ## Quality Assurance
 - Before calling a feature complete, check that every affected file is updated, and search to confirm nothing was missed.
-- Check the feature end to end: locally through NashaWeb, and in the test environment for anything that depends on Azure (blob triggers through Event Grid, Durable workflows, mutual TLS).
+- Check the feature end to end: locally through NashaWeb, and in Azure for anything that depends on it (blob triggers through Event Grid, Durable workflows, mutual TLS). **There is only production for now** (decision #26): simulator traffic uses the separate simulated vessel, and its alarms are marked [SIM].
 
 ## Communication Style
 - Be concise and direct. Lead with the result, then what Navin needs to do.
@@ -105,7 +107,8 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - Server first: when designing server-side features, don't weigh how much work the boat side will be. The boat devices will do whatever the server requires. Write it down as a contract.
 
 ## Project-Specific Notes
-- **Azure:** everything is in subscription `sub-free` (Visual Studio, $150/month credit, spending limit on). Only the `sailingnasha.com` domain and its Azure DNS zone are in `sub-paid`. The region is East US 2.
+- **Azure:** everything is in subscription `sub-free` (Visual Studio, $150/month credit, spending limit on), in **one resource group, `svnasha-rg`**. Every resource is named `svnasha-<type>` (storage: `svnashastorage`); the static web app is `svnasha-swa` and the linked Functions app is `svnasha-fn`. The full list is in tech-stack §6 (decision #29). Only the `sailingnasha.com` domain and its Azure DNS zone are in `sub-paid`. The region is East US 2.
+- **Never create, change or delete Azure resources without Navin's confirmation first**, each time.
 - **Toolchain:** .NET 11 SDK (pinned in `global.json`, with `Azure.Functions.Sdk` 1.1.0), Node 24 for the site (`.nvmrc`), pnpm through corepack.
 - **MCP servers:** `microsoft-learn` (use it for current Azure and .NET facts instead of memory), `playwright` (UI checks, using Edge), `azure` (read-only inspection).
 - **Blob triggers on Flex** must use the Event Grid source. Locally, NashaWeb calls the same NashaLib processing directly.

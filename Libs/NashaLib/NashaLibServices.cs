@@ -1,0 +1,41 @@
+/*
+ * Module Name
+ *
+ *      NashaLibServices.cs
+ *
+ * Abstract
+ *
+ *      DI registration for the shared basics every host needs: options and the clock.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace NashaLib;
+
+public static class NashaLibServices
+{
+    public static IServiceCollection AddNashaLib(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<NashaOptions>()
+            .Bind(configuration.GetSection(NashaOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NashaOptions>, NashaOptionsValidator>());
+
+        // Logic takes TimeProvider so tests can drive time (safety-critical code, CLAUDE.md).
+        services.TryAddSingleton(TimeProvider.System);
+
+        return services;
+    }
+}
