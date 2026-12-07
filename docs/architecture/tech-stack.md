@@ -1,0 +1,181 @@
+# SV Nasha: technology, tools and dev setup
+
+> Status: **DRAFT for review** (2026-12-07). It goes with [requirements.md](../product/requirements.md).
+> Each row is marked as one of:
+> - **Decided**: agreed in discussion.
+> - **Proposed**: my recommendation, waiting for your approval.
+> - **Spike**: to be proven with a small experiment before we depend on it.
+
+## 1. Language and runtime
+
+| Item | Choice | Status | Why |
+|---|---|---|---|
+| Back-end language | **C# on .NET 11**, Azure Functions **isolated worker model** | Decided (2026-12-07) | Navin's main language, and he already runs a C# Functions app (`paisa`, on .NET 11). .NET has built-in certificate-chain checking (`X509Chain` with a custom trust store and revocation) for the boat link (T3), and the most mature Durable Functions support. .NET 11 is supported until **14 Nov 2028**, the same date as .NET 10. Projects need `Azure.Functions.Sdk` 1.0.1 or later as the project SDK, plus an explicit `Microsoft.Azure.Functions.Worker` reference. |
+| Front-end language | **TypeScript** (strict) | Decided | Astro and React (§3). API types are **generated from the back end's OpenAPI spec**, so the two sides can't drift apart. |
+| Node runtime | **Node.js 24 LTS** for the front end and build tools | Decided (2026-12-07) | Node 20 is past end-of-life. Homebrew's Node 26 can stay installed for other tools. |
+| .NET SDK | **.NET 11 SDK** (11.0.100 is installed) | Decided | Pinned with `global.json`. |
+| Package managers | **pnpm workspaces** for the front end (through `corepack`), **NuGet with Central Package Management** (`Directory.Packages.props`) for .NET | Proposed | Each package version is defined once. |
+
+## 2. Repository layout
+
+Same structure as `~/projects/paisa` (decision #20). **All logic lives in libraries. Thin hosts wrap them: one in Azure, one local, and a CLI.**
+
+```
+Apps/
+  NashaApp/            Console CLI: Program.cs, plus verbs that only make sense in a console
+  NashaWeb/            Local ASP.NET Core host: serves the built site and /api in one process (port 7080)
+Libs/
+  NashaLib/            All logic: models, visibility, location privacy, passages and stays,
+                       alarm rules, Signal K parsing, storage (Cosmos DB, Blob), notifications,
+                       device certificates
+    Commands/          One class per CLI verb
+  NashaApi/            API operations, independent of the host: no Functions SDK
+    Apis/              Content, Projects, Logs, Media, Boat (check-in, commands), Alarms, Admin
+    Helpers/           Results, auth principal, request timing, client-certificate extraction
+Webs/
+  NashaFn/             Azure Functions (.NET 11 isolated, Flex): HTTP triggers that dispatch into
+                       NashaApi, plus Timer and Durable orchestrations (Azure only)
+  NashaSite/           Astro + React islands front end (TypeScript). dist/ is what Static Web Apps
+                       deploys and what NashaWeb serves. Also staticwebapp.config.json.
+Tests/
+  NashaLib.Tests/      xUnit tests ("…Facts.cs") for the libraries, the API and the check-in contract
+  Web/                 Vitest unit tests and Playwright end-to-end tests for NashaSite
+Infra/                 Bicep templates, one parameter file per environment
+Build/                 Build output (bin/, obj/), set by Common.targets. Gitignored.
+docs/                  Project docs; start at docs/README.md
+.claude/               CLAUDE.md (project rules for Claude Code) and skills
+Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config.json
+```
+
+**Hosts and how they relate:**
+
+| Host | Runs | Used for |
+|---|---|---|
+| **NashaFn** | NashaApi over Functions HTTP triggers, plus **timers and Durable workflows**: watchdog, alarm escalation, float-plan deadlines, public-location publishing | Production and test environments in Azure |
+| **NashaWeb** | NashaApi over ASP.NET Core minimal APIs, and the built `NashaSite/dist` from the same process. **No timers**, so a local run and Azure never both run scheduled jobs (the same rule as PaisaWeb). | Local development: `http://localhost:7080` |
+| **NashaApp** | NashaLib verbs | Utilities. For example: `seed` (sample data), `device issue/revoke` (boat certificates from our CA), `simulate` (replay recorded Signal K to a check-in endpoint, Q12), `alarm test` (N11), `job run <name>` (run a timer job once, locally), `export`/`backup` (X1, X5), `import photos`, `site rebuild` |
+
+**Local development:**
+- **Front-end work:** run `pnpm dev` (Astro, port 4321, hot reload). It forwards `/api` to NashaWeb on 7080.
+- **Production-like run:** `dotnet run` NashaWeb, which serves the built `dist/` and `/api` together.
+- **Signing in locally:** NashaWeb has a **development-only** sign-in middleware with sample users for each role (Public, Crew, Editor, Owner, Shore contact). It's compiled into Debug builds only, and fails closed when it isn't running in development. This mimics the `x-ms-client-principal` header that Static Web Apps sends.
+- **Boat check-ins locally:** NashaWeb can use Kestrel to require **real client certificates** on a second port, issued by a development certificate authority (`NashaApp device issue --dev`). NashaApi's certificate validator accepts the certificate either from the TLS connection (Kestrel) or from `X-ARR-ClientCert` (Azure).
+
+**Conventions carried over from paisa:**
+- `net11.0` everywhere. `global.json` pins `"msbuild-sdks": { "Azure.Functions.Sdk": "1.1.0" }`.
+- `Common.targets` sends output to `Build/bin/<Project>/<Config>` and `Build/obj/…`.
+- `Directory.Packages.props` manages package versions centrally, with transitive pinning.
+- The standard file header (Module Name / Abstract / Author), kept short.
+- Comments are one or two lines and explain *why*. Loop variables get real names, never `i` or `j`.
+- Test classes are named `*Facts.cs`. `.vscode/` has build tasks and launch configurations for NashaFn, NashaWeb and NashaApp.
+- **One deliberate difference: `<Nullable>enable</Nullable>`** on NashaLib, NashaApi and the hosts (decision #21). This code is safety-critical (alarms, commands to the boat), so the compiler flags null mistakes.
+
+**Design rules specific to SV Nasha** (decision #21):
+1. **Safety logic is plain, testable state machines in `NashaLib/Domain`.** This covers alarm escalation, float-plan deadlines, command expiry, the watchdog, anchor watch, passage and stay detection, and public-location publishing. Each takes *(state, event, time)* and returns the next actions. NashaFn's Durable orchestrations and timers only drive them. The xUnit tests, `NashaApp job run` and `NashaApp simulate` run the same code with a test clock.
+2. **Safeguards on each environment:**
+   - NashaWeb **refuses to start** with development sign-in unless it's using local or test data.
+   - NashaApp commands that touch production need `--env prod`, Navin's own Azure sign-in with Azure permissions (no keys), and an interactive confirmation.
+3. **Event-driven processing lives in NashaLib.** Examples are thumbnails, HEIC conversion and removing photo location data. **In Azure, NashaFn uses a blob trigger.** On Flex Consumption that must be the **Event Grid source** (`Source = BlobTriggerSource.EventGrid`): the storage account's "blob created" events go through an **Event Grid system topic and subscription** (created in Bicep) to the function app's blob endpoint. That starts within seconds and stays within Event Grid's free allowance. Polling blob triggers, as on paisa's Y1 plan, aren't supported on Flex. **Locally**, NashaWeb calls the same NashaLib code straight after an upload, because an Event Grid trigger can't receive events from Azurite without a tunnel. The real trigger is tested in the test environment.
+4. **NashaApi doesn't depend on any host.** If the boat check-in needs its own App Service (spike 1), `Webs/NashaBoat` is just another thin host.
+5. **NashaLib folders:** `Domain/` (pure rules, no I/O), `Storage/` (Cosmos DB, Blob), `Notify/` (Pushover, web push, email), `Boat/` (check-in contract, certificates, Signal K), `Commands/` (CLI verbs). All I/O goes through interfaces.
+
+## 3. Front end
+
+| Item | Choice | Status | Why |
+|---|---|---|---|
+| Framework | **Astro** with **static output**, plus **React islands** for the interactive parts | Proposed | Astro is excellent for beautiful, fast, search-friendly content pages (landing page, blog, recipes, RSS, sitemap, structured data). React islands cover the signed-in parts (dashboard, editors, maps). **Constraint:** Static Web Apps can't run its own managed functions and a linked Functions app at the same time. We need the linked app for timers and the boat link, so server-rendering adapters for Static Web Apps are out. |
+| Publishing blog posts | When a post is published, the API **triggers a site rebuild** through a GitHub Actions `workflow_dispatch`, which takes about 1–2 minutes. Scheduled posts and posts held until departure (B6, B7) trigger the same rebuild. | Proposed | Every public page stays pre-built: perfect SEO and link previews, and nearly free to host. Private and Crew content is never built into static pages. It's fetched through the API after sign-in. |
+| Styling | **Tailwind CSS**, using design tokens taken from page 4 (navy, teal, the gradients) | Proposed | Quick to build with, and the tokens keep the brand consistent. |
+| Components | **shadcn/ui** (built on Radix) for the app screens | Proposed | Accessible by default (Q13), and easy to restyle to the brand. |
+| Maps | **MapLibre GL JS** | Proposed | Open source, with no per-map-load licence fees. |
+| Map data | **Protomaps PMTiles** served from Blob Storage, *or* MapTiler or Azure Maps. Nautical overlays: OpenSeaMap seamarks, NOAA charts. | Spike | PMTiles is a single file on Blob, which could make map hosting nearly free. Compare it with the paid map services on cost and looks. |
+| Timelapse | **deck.gl `TripsLayer`** on top of MapLibre | Proposed | Built for animating tracks over time (S9). |
+| Charts | **uPlot**, or ECharts, for time-series data (T11) | Proposed | Fast with long sensor histories. |
+| Rich-text editor | **TipTap**, built on ProseMirror | Proposed | Used for the blog, journal and recipes. Saves drafts automatically (B7). |
+| Fonts | Variable web fonts, **trimmed to the characters needed** for Devanagari, Cyrillic and Arabic script (L12) | Proposed | |
+
+## 4. Back end
+
+| Item | Choice | Status | Why |
+|---|---|---|---|
+| Compute | **Azure Functions, Flex Consumption**, **.NET 11 isolated worker**, with ASP.NET Core integration for HTTP | Decided | HTTP API, boat check-ins, scheduled jobs, blob events. |
+| Client certificates (mutual TLS) on Flex | Check whether `clientCertEnabled` works on Flex. **Fallback:** an App Service B1 plan, for the check-in endpoint only. | Spike (likely yes) | **Update 2026-12-07 (Microsoft Learn MCP):** Microsoft's guide to migrating apps to Flex lists `clientCertEnabled`, `clientCertMode` and `clientCertExclusionPaths` among the settings to recreate on the new Flex app, which suggests Flex supports them. As in the rest of App Service, the platform only checks that a certificate was presented and forwards it in the `X-ARR-ClientCert` header. **Our code validates it** with `X509Certificate2` and an `X509Chain` built against our own CA (`CustomRootTrust`), plus the fingerprint and the revocation list in the device registry. Still to confirm with a real deployment. |
+| Long-running workflows | **Durable Functions** (.NET isolated) for alarm escalation (wait for acknowledgement, otherwise alert the next person), float-plan deadlines, command expiry, and camera auto-off | Proposed | Flex supports Durable Functions with the Azure Storage or Durable Task Scheduler back ends. |
+| Validation and API contract | C# request and response records with **System.Text.Json** and validation. An **OpenAPI** document is generated at build time, and the TypeScript API client in `Webs/NashaSite/src/api/` is generated from it (for example with `openapi-typescript`). | Proposed | One contract for the front end, the boat's check-in (T2–T6), and later the AI connector (LP10). |
+| Azure SDKs | `Microsoft.Azure.Cosmos`, `Azure.Storage.Blobs` (user-delegation SAS), `Azure.Identity` (**managed identity, no keys in code**), `Azure.Communication.Email`, plus Key Vault references for secrets | Proposed | |
+| Images | **Magick.NET** for thumbnails, AVIF/WebP and **HEIC** (iPhone photos, F7), and for stripping photo location data (S7) | Spike | Check that the native library runs on Flex Consumption (Linux), and check its size and cold-start effect. Fallback: SkiaSharp, with a separate HEIC decoder. |
+| PDFs | **QuestPDF** (free Community licence, for organisations under the revenue limit): signed crew documents (CR4), season logbook and history package (X2) | Proposed | |
+| Notifications | Pushover (HTTPS API), the `WebPush` NuGet package for browser notifications, Azure Communication Services Email | Decided / Proposed | |
+| Signal K | Our own C# types for the Signal K delta format and the paths we use, tested against recorded data | Proposed | The server only parses JSON, so no Signal K library is needed. |
+| Observability | **Application Insights** through OpenTelemetry (`Azure.Monitor.OpenTelemetry.Exporter`) | Proposed | |
+
+## 5. Data and storage
+
+| Item | Choice | Status |
+|---|---|---|
+| Database | **Cosmos DB for NoSQL, free tier**, with one shared-throughput database (1000 RU/s). Partition key is `vesselId` (X7). Telemetry uses a hierarchical key (`vesselId`, day) and is deleted automatically after a set time. | Decided |
+| Search | Cosmos DB full-text search if it's available on the free tier; otherwise plain filtered queries | Spike |
+| Files | **Blob Storage**: originals, generated thumbnails and renditions, and lifecycle rules that move old originals to the cool tier | Decided |
+| Secrets and keys | **Key Vault**: Pushover, YouTube stream key, web push keys, the device CA's intermediate key | Decided |
+| Device CA | **smallstep `step` CLI**, or openssl. The **root CA key is kept offline**, encrypted and off the cloud. The **intermediate key** is in Key Vault. | Proposed |
+
+## 6. Azure layout
+
+| Item | Choice | Status | Why |
+|---|---|---|---|
+| **Subscriptions** | **Every resource in `sub-free`** (Visual Studio/MSDN, with a spending limit): production in `rg-nasha-prod`, test in `rg-nasha-test`. **Only the domain and its Azure DNS zone stay in `sub-paid`.** | Decided (2026-12-07). Two items still to settle, below. |
+| DNS across subscriptions | The Bicep templates write DNS records into the zone in `sub-paid`, through a module scoped to that subscription. The deployment identity gets **DNS Zone Contributor on that zone only**. | Proposed |
+| Cosmos DB free tier | Only **one free-tier account per subscription**, so it goes to **production**. **Test** uses a **serverless** Cosmos DB account, billed per request at pennies a month. | Proposed |
+| Spending limit | The monthly credit is **$150**. Navin's usage over the last 4 years has been **about $30 a month or less**, and this project is estimated at about $10–35 a month, so there's plenty of headroom. If the credit ever runs out, Azure disables the resources and the alarms stop. As inexpensive safeguards: <ul><li>budget alerts at 50%, 75% and 90% of the credit (Q11)</li><li>an outside uptime check that warns by Pushover if the site goes down</li></ul> | Decided (2026-12-07): keep the limit on |
+| ⚠️ Licence terms | Visual Studio subscription Azure credit is meant for **development and testing**. Running a production site on it may not be allowed under those terms. Check the current terms, or move production to `sub-paid` later. Moving is easy because everything is defined in Bicep. | To settle |
+| Region | **East US 2** | Proposed | Close to where the boat is now. |
+| Infrastructure as code | **Bicep**, using **Azure Verified Modules** where they fit. Install with `az bicep install`. | Decided |
+| DNS | The existing **Azure DNS** zone for `sailingnasha.com`, with records managed in Bicep | Decided |
+
+## 7. CI/CD and code quality
+
+| Item | Choice | Status |
+|---|---|---|
+| Hosting the code | GitHub: `painavin/sailing.nasha` (private) | Decided |
+| Pipelines | **GitHub Actions**, which signs in to Azure through **OIDC federated credentials, so GitHub stores no secrets**. On every pull request: lint, type-check and tests. Merging to `main` deploys to **test**. Production deploys only from a tag, with **manual approval** in a GitHub environment. | Proposed |
+| Dependencies and security | **Dependabot** (free on private repos), `pnpm audit`, **gitleaks** for leaked secrets. CodeQL isn't available because it needs GitHub Advanced Security on a private repo. Code changes also get a security review with Claude Code's `/security-review`. | Proposed |
+| Lint and format | .NET: `dotnet format` and analysers, with `TreatWarningsAsErrors` and nullable reference types on. Front end: ESLint (typescript-eslint) and Prettier. | Proposed |
+| Tests | **xUnit** for the .NET back end, with an HTTP-level test project. **Vitest** for front-end units. **Playwright** for end-to-end tests, using the installed Edge through `channel: 'msedge'`. **axe-core** for accessibility (Q13). Lighthouse CI for speed (Q14). Contract tests for check-ins, run against the **boat simulator**. | Proposed |
+
+## 8. Local development
+
+| Tool | Status on this Mac | Action |
+|---|---|---|
+| .NET 11 SDK | 11.0.100 ✅ | Pin it with `global.json` |
+| Node 24 | 24.23.0 ✅ (nvm, pinned in `.nvmrc`). Node 20 is still the nvm default, and Homebrew's Node 26 is used by the Azure MCP server. | — |
+| pnpm | 12.26.0 ✅ (corepack, Node 24) | Pin the version through `packageManager` in the site's `package.json` |
+| Azure CLI | 2.90 ✅ | — |
+| Bicep | 0.49.2 ✅ (`~/.azure/bin/bicep`) | — |
+| Functions Core Tools | 4.x ✅ | — |
+| SWA CLI | 2.1 ✅ | Optional: to check `staticwebapp.config.json` routing and roles against the real Static Web Apps behaviour. Day-to-day development uses NashaWeb. |
+| GitHub CLI | 2.105 ✅ | — |
+| Storage emulator | — | **Azurite**, installed through npm. No Docker needed. |
+| Cosmos DB locally | No Docker | **Use the test environment's Cosmos DB** (free tier, in `sub-free`) during development. Optionally install Docker (OrbStack or Colima) later to run the Cosmos emulator. |
+| VS Code | 1.149 ✅ | Recommended extensions: C# Dev Kit, Azure Functions, Bicep, Astro, ESLint, Prettier, Tailwind |
+
+## 9. Claude Code setup
+
+| Item | Choice | Status |
+|---|---|---|
+| `CLAUDE.md` | [`.claude/CLAUDE.md`](../../.claude/CLAUDE.md) (in the same place as paisa's). Adapted from paisa's rules (docs first, docs kept in step, thoroughness, comment style, `dotnet build -m:1`, commits are Navin's call). Paisa's architecture backlog becomes rules from day one (dependency injection, async with cancellation, `Result<T>`, `IOptions`, records). Adds sections on safety-critical code, privacy and security, and the front end. | Done (2026-12-07) |
+| Plugins already enabled | `typescript-lsp`, `frontend-design` (landing page), `code-review`, `pr-review-toolkit`, `security-review`, `simplify`, `commit-commands`, `feature-dev`, `dataviz` (charts) | ✅ |
+| **MCP connectors** to add | <ul><li>**Microsoft Learn MCP**: up-to-date Azure documentation, which avoids the doc lookups that failed during requirements.</li><li>**Azure MCP Server**: inspect resources, Cosmos DB and logs.</li><li>**Playwright MCP**: drive the browser for UI checks and screenshots.</li></ul> GitHub work goes through the `gh` CLI, which is already installed. | Proposed |
+| Project skills (later) | <ul><li>`deploy`: test and production steps</li><li>`simulate-boat`: run simulator scenarios such as anchor drag, bilge or going silent</li><li>`privacy-check`: review a change for visibility or location leaks</li></ul> Made with `skill-creator` once the workflows exist. | Proposed |
+| Hooks (optional) | Type-check and lint after edits, and a secret scan before commits | Proposed |
+| Network allowlist (Claude Code) | **You** add domains as they're needed, through the dashboard's **Domains** tab. Needed for this project: <ul><li>`github.com`, `api.github.com`</li><li>`azurestaticapps.net`, `azurewebsites.net`, `documents.azure.com`, `blob.core.windows.net`, `vault.azure.net`, `azure.com`</li><li>`learn.microsoft.com`, which `microsoft.com` already covers</li><li>`api.pushover.net`</li><li>`googleapis.com` for YouTube</li><li>the map provider</li></ul> **Note:** the project's allowlist currently holds entries copied from another project (finance and stock sites, `pai-financials`). This project doesn't need them, so remove them to keep access narrow. | Your action |
+
+## 10. Spikes to run first
+
+| # | Spike | What decides it |
+|---|---|---|
+| 1 | Client certificates (mutual TLS) on Flex Consumption | Whether Flex Consumption is enough, or the check-in endpoint needs its own App Service B1 |
+| 2 | Static Web Apps (Standard) linked to Flex Functions, with Entra External ID: sign-in with Google, Apple or email code, two-factor sign-in for editors, role assignment | The sign-in design |
+| 3 | Astro static build triggered on publish, with private content kept out of every build | The publishing model |
+| 4 | Map tiles: PMTiles on Blob compared with MapTiler and Azure Maps | The map provider, and its cost |
+| 5 | Magick.NET (including HEIC) on Flex Consumption Linux: works, package size, cold start | The image pipeline |
+| 6 | Cosmos DB free tier: full-text search, and how much telemetry it can take in | The search approach and how often the boat checks in |

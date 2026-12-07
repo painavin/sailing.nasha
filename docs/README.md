@@ -1,0 +1,69 @@
+# SV Nasha documentation
+
+This is the table of contents for every project document. **Add new documents here** when you create them.
+
+## Current status and next steps
+*Last updated 2026-12-07. Update this section at the end of each working session.*
+
+**Done**
+- Requirements collected: [product/requirements.md](product/requirements.md) (DRAFT, about 140 requirements with IDs).
+- Technology proposal: [architecture/tech-stack.md](architecture/tech-stack.md) (DRAFT).
+- Decision log started: [decisions/README.md](decisions/README.md) (decisions #1–22).
+- Docs reorganised. Shannon's PDF copied to `design/concepts/`.
+- Project rules for Claude Code written: [`.claude/CLAUDE.md`](../.claude/CLAUDE.md), adapted from paisa.
+- MCP connectors **working** (checked 2026-12-07): `microsoft-learn` and `playwright` in `.mcp.json`, and `azure` in local scope, read-only. VS Code launches Claude through `~/.local/bin/claude-vscode-wrapper`, which supports the latest extension.
+- Mac cleaned up: one Claude Code installation (Homebrew), the Xcode leftovers removed, and stale lines removed from `~/.zshrc`.
+- First commit pushed to `main` on 2026-12-07 (docs, CLAUDE.md, `.mcp.json`, `.claude/apple/`, `.gitignore`, `.nvmrc`, Shannon's PDF).
+
+**Next steps**
+1. Navin reviews the requirements and tech-stack drafts.
+2. ~~Pending proposals~~: decided 2026-12-07. Node 24 and Astro with React islands for the front end, and **C# on .NET 11 (isolated worker)** for the back end (decision log #17–19).
+3. ✅ First commit, on `main` (decision #22). Still to decide: the **LICENSE** (currently MIT), because the repo also holds Shannon's designs and personal photos.
+4. Run the spikes in [tech-stack §10](architecture/tech-stack.md#10-spikes-to-run-first), starting with mutual TLS on Flex Consumption and the Static Web Apps + Entra External ID sign-in.
+5. Write `architecture/architecture.md` and `plan/plan.md`, using the suggested phases 0–6.
+
+**Tool setup** (done step by step, 2026-12-07)
+- ✅ Node 24.23.0 through nvm, pinned in `.nvmrc`. pnpm 12.26.0 through corepack.
+- ✅ Bicep CLI 0.49.2 (`~/.azure/bin/bicep`, used by `az deployment`).
+- ⏸ Command Line Tools: **deferred** (2026-12-07). Software Update offers none for the seed build, and the project doesn't strictly need them (.NET and the front-end packages ship prebuilt binaries). Install them only if a native npm build or a Homebrew source build fails.
+- Note: downloads from this Mac often fail on the first try and succeed when retried (pnpm, Bicep).
+
+**Waiting on Navin, outside the project**
+- Install the Command Line Tools (`xcode-select --install`, or the download that matches the seed build). The current `/Library/Developer/CommandLineTools` holds only an SDK.
+- Rotate the Azure Storage key that's in plain text on line 1 of `~/.zshrc`, and move it out of that file.
+- Get Shannon's vector design files (D4) and full-resolution photos (L5).
+- Add domains to the Claude Code allowlist as they're needed (see [tech-stack §9](architecture/tech-stack.md#9-claude-code-setup)).
+
+## How the docs are organised
+
+| Folder | What goes in it |
+|---|---|
+| [`product/`](product/) | **What** we're building and why: requirements, user-facing behaviour |
+| [`architecture/`](architecture/) | **How** it's built: technology, components, data model, security, contracts with the boat |
+| [`decisions/`](decisions/) | **Decision log**: what was decided, when, and why, including the options we rejected |
+| `plan/` | **When**: the execution plan, phases and milestones, and spike results *(not created yet)* |
+| `guides/` | **How to work on it**: developer setup, conventions, testing *(not created yet)* |
+| `runbooks/` | **How to operate it**: deploying, rotating certificates, what to do when alarms fail *(not created yet)* |
+
+**Conventions**
+- Every document starts with a **Status** line: `DRAFT`, `IN REVIEW`, `APPROVED` or `SUPERSEDED`, plus the date it was last updated.
+- Requirements have **IDs** (for example `S2`, `T6`, `CR4`). Other docs cite these IDs rather than repeating the text.
+- Significant decisions get an entry in the [decision log](decisions/README.md) as soon as they're made.
+- Link between documents with relative links, so the links work on GitHub and in VS Code.
+
+## Documents
+
+| Document | Status | Summary |
+|---|---|---|
+| [Requirements](product/requirements.md) | DRAFT | All requirements, with IDs: access, brand, landing page, content, location privacy, logbook, maintenance, alarms, boat link, cameras, crew, data, platform, later phases, open questions |
+| [Technology and tools](architecture/tech-stack.md) | DRAFT | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, spikes to run first |
+| [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
+
+### Coming next
+- `architecture/architecture.md`: components, data flows, data model, security model, the boat's check-in contract
+- `plan/plan.md`: phases, milestones, acceptance criteria
+- `guides/dev-setup.md`: setting up a development machine from scratch
+
+## Source material
+- [Shannon's design concepts](../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf): **page 4 is the chosen design**. Pages 6 and 7 must never be used.
+- `design/`: design assets. **Still needed:** Shannon's original vector files (requirement D4) and full-resolution photos (L5). They go in `design/brand/` and `design/photos/`.
