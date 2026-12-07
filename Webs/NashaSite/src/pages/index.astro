@@ -12,14 +12,9 @@ import HealthBadge from '../components/HealthBadge';
         Sailing Vessel Nasha · Seattle, WA
       </p>
       <p class="mt-6">Site under construction.</p>
-      {
-        // Only in local dev: the public site has no API until the Functions app is linked (Phase 0c).
-        import.meta.env.DEV && (
-          <div class="mt-8">
-            <HealthBadge client:load />
-          </div>
-        )
-      }
+      <div class="mt-8">
+        <HealthBadge client:load />
+      </div>
     </main>
   </div>
 </BaseLayout>

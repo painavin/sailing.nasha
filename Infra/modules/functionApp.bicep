@@ -1,0 +1,98 @@
+// The Flex Consumption plan (svnasha-plan) and the Functions app (svnasha-fn), .NET isolated.
+// Everything authenticates with the app's system identity: no storage keys, no publishing passwords.
+param planName string
+param name string
+param location string
+param tags object
+param deploymentContainerUrl string
+param storageAccountName string
+param appInsightsConnectionString string
+@allowed(['Test', 'Prod'])
+param nashaEnvironment string
+param runtimeVersion string = '11.0'
+
+// Decision #30: one instance per function group.
+param maximumInstanceCount int = 1
+@allowed([512, 2048, 4096])
+param instanceMemoryMB int = 512
+
+resource plan 'Microsoft.Web/serverfarms@2025-03-01' = {
+  name: planName
+  location: location
+  tags: tags
+  kind: 'functionapp'
+  sku: {
+    name: 'FC1'
+    tier: 'FlexConsumption'
+  }
+  properties: {
+    reserved: true
+  }
+}
+
+resource site 'Microsoft.Web/sites@2025-03-01' = {
+  name: name
+  location: location
+  tags: tags
+  kind: 'functionapp,linux'
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    serverFarmId: plan.id
+    httpsOnly: true
+    // Mutual TLS for boat check-ins is trial 1; until then no client certificate is requested.
+    clientCertEnabled: false
+    siteConfig: {
+      minTlsVersion: '1.2'
+      appSettings: [
+        { name: 'AzureWebJobsStorage__accountName', value: storageAccountName }
+        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
+        { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
+        { name: 'Nasha__Environment', value: nashaEnvironment }
+      ]
+    }
+    // Flex takes the runtime from here; FUNCTIONS_WORKER_RUNTIME is not allowed as an app setting.
+    functionAppConfig: {
+      deployment: {
+        storage: {
+          type: 'blobContainer'
+          value: deploymentContainerUrl
+          authentication: {
+            type: 'SystemAssignedIdentity'
+          }
+        }
+      }
+      scaleAndConcurrency: {
+        maximumInstanceCount: maximumInstanceCount
+        instanceMemoryMB: instanceMemoryMB
+      }
+      runtime: {
+        name: 'dotnet-isolated'
+        version: runtimeVersion
+      }
+    }
+  }
+}
+
+// Flex deploys with Entra tokens (OIDC), so publishing passwords are never needed.
+resource ftpCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {
+  parent: site
+  name: 'ftp'
+  properties: {
+    allow: false
+  }
+}
+
+resource scmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {
+  parent: site
+  name: 'scm'
+  properties: {
+    allow: false
+  }
+}
+
+output name string = site.name
+output id string = site.id
+output defaultHostname string = site.properties.defaultHostName
+output principalId string = site.identity.principalId

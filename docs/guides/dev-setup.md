@@ -159,7 +159,7 @@ pnpm build          # → Webs/NashaSite/dist
 
 ## 5. Continuous integration
 
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push to `main` (we commit straight to `main`, [decision #22](../decisions/README.md)), on pull requests to `main` (Dependabot's, for now), and on demand. It has three parallel jobs and **no deploy steps**:
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push to `main` (we commit straight to `main`, [decision #22](../decisions/README.md)), on pull requests to `main` (Dependabot's, for now), and on demand. Three check jobs run in parallel; on a push to `main`, two publish jobs follow once all three pass (§5a):
 
 | Job | What it does |
 |---|---|
@@ -167,7 +167,7 @@ pnpm build          # → Webs/NashaSite/dist
 | `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test` and `build`. The built site is uploaded as the `site-dist` artifact. |
 | `secrets` | Runs the gitleaks CLI (pinned version and SHA-256 in the workflow) over the **whole git history** with [`.gitleaks.toml`](../../.gitleaks.toml). Findings are redacted in the log and in the `gitleaks-report` artifact. |
 
-The workflow has read-only repository permissions, and a newer push to the same branch cancels the older run.
+The workflow has read-only repository permissions (the publish jobs add only `id-token: write` for the Azure sign-in), and a newer push to the same branch cancels the older run.
 
 ```bash
 gh workflow run ci.yml          # run it by hand
@@ -179,19 +179,47 @@ gh run view --log-failed        # show the failing step's log
 
 **If gitleaks fails:** treat it as a real leak until proven otherwise. Rotate the secret first, then remove it from history; deleting it in a later commit isn't enough. Only a confirmed false positive goes into `.gitleaks.toml`'s allowlist, with a comment saying why.
 
-## 5a. Publishing the site
+## 5a. Publishing the site and the API
 
-The site lives on the static web app `svnasha-swa` (Free plan) at **https://www.sailingnasha.com**, created from [`Infra/main.bicep`](../../Infra/main.bicep).
+The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha.com**. The API is the Functions app `svnasha-fn` (Flex Consumption), linked as the static web app's backend, so the site's `/api/*` is proxied to it (for example https://www.sailingnasha.com/api/health). Both are created from [`Infra/main.bicep`](../../Infra/main.bicep).
 
-- **Automatically:** every push to `main` that passes all three CI jobs runs the `publish-site` job in [`ci.yml`](../../.github/workflows/ci.yml). It signs in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; the repo has the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`), fetches the upload key for that run only, uploads the `site-dist` artifact, and checks the live site answers 200.
-- **On demand:** `./publish.sh` at the repo root runs the site's checks and tests, builds, uploads and checks the live site. `./publish.sh --skip-checks` builds and uploads only. It needs `az login` with access to `sub-free`.
-- **Inside Claude Code**, the upload needs these domains on the allowlist: `aka.ms`, `swalocaldeploy.azureedge.net`, `swalocaldeployv2-bndtgugjgqc3dhdx.b01.azurefd.net` (Microsoft's upload tool), `azurestaticapps.net` and `blob.core.windows.net` (the upload itself).
-- **Infrastructure changes** (`Infra/*.bicep`) are not deployed by CI. They're run by hand after a `what-if` preview that Navin approves (decision #26):
-  ```bash
-  export NASHA_DNS_SUBSCRIPTION_ID=$(az account show --subscription sub-paid --query id -o tsv)
-  az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
-    --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
-  ```
+**Automatically**, every push to `main` that passes all three CI jobs runs two independent jobs in [`ci.yml`](../../.github/workflows/ci.yml). Both sign in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; the repo has the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`), and each has its own non-cancelling concurrency group, so two deploys of the same thing never overlap.
+
+| Job | What it does |
+|---|---|
+| `publish-site` | Fetches the upload key for that run only, uploads the `site-dist` artifact, and checks the live site answers 200. |
+| `publish-fn` | `dotnet publish Webs/NashaFn/NashaFn.csproj -m:1 -c Release`, then deploys the output with [`Azure/functions-action@v1`](https://github.com/Azure/functions-action), then waits up to 60 s for `https://www.sailingnasha.com/api/health` to return 200 with `"status":"ok"`. |
+
+- **How the API deploy authenticates.** On Flex Consumption the only code deployment is *package deployment* ("one deploy"): the client posts the zip to `/api/publish` on the app's `scm` host, and the platform stores it in the app's deployment blob container ([Deployment technologies](https://learn.microsoft.com/azure/azure-functions/functions-deployment-technologies#flex-consumption-package-deployment), [Package-based deployment](https://learn.microsoft.com/azure/azure-functions/deployment-zip-push?pivots=flex-consumption-plan)). After `azure/login`, the action uses that Entra (OIDC) session, finds the app through Resource Manager, detects Flex itself and posts with a bearer token, so **SCM basic auth stays disabled** and no publish profile exists ([GitHub Actions for Functions](https://learn.microsoft.com/azure/azure-functions/functions-how-to-github-actions)). The `sku: flexconsumption` input is only for publish-profile sign-in, so we don't set it.
+- **Required role:** `svnasha-id-github` needs **Website Contributor scoped to `svnasha-fn`** (granted by the Bicep), on top of its role on `svnasha-swa`. Running `./publish.sh api` yourself needs the same role or higher on `svnasha-fn`.
+- **The jobs are independent on purpose.** The site still publishes if the API deploy or its check fails, and the API check failing tells us something's wrong (the app isn't deployed or isn't linked yet). The landing page's health badge asks `/api/health` from the browser at view time, so it doesn't matter which job finishes first.
+- **The publish output must keep the hidden `.azurefunctions/` folder** (the function metadata loader). The action and `publish.sh` zip the whole folder, so it is kept; if you ever pass the output through `actions/upload-artifact`, set `include-hidden-files: true`. There's no `functions.metadata` file: the worker indexes the functions at startup (`workerIndexing` in `worker.config.json`).
+
+**On demand**, use `./publish.sh` at the repo root. It needs `az login` with access to `sub-free`.
+
+```bash
+./publish.sh                      # the API, then the site
+./publish.sh api                  # dotnet build and test Nasha.sln, publish NashaFn, deploy to svnasha-fn, check /api/health
+./publish.sh site                 # site checks and tests, build, upload, check the live site
+./publish.sh api --skip-checks    # skips the .NET build and tests (or, for the site, its checks and tests)
+```
+
+The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
+
+**Inside Claude Code**, the deploys need these domains on the allowlist. Navin decides; a session never changes the allowlist ([CLAUDE.md](../../.claude/CLAUDE.md)).
+
+| Deploy | Domains |
+|---|---|
+| Site | `aka.ms`, `swalocaldeploy.azureedge.net`, `swalocaldeployv2-bndtgugjgqc3dhdx.b01.azurefd.net` (Microsoft's upload tool), `azurestaticapps.net` and `blob.core.windows.net` (the upload itself). |
+| API | `login.microsoftonline.com` (tokens), `management.azure.com` (finding the app, its settings and host key), `svnasha-fn.scm.azurewebsites.net` (the package upload to `/api/publish` and the deployment status), `svnasha-fn.azurewebsites.net` (the CLI's host-status check), and `www.sailingnasha.com` (our health check). If the app is created with a unique regional default hostname, the two `azurewebsites.net` names look like `svnasha-fn-<hash>.<region>-01.azurewebsites.net` instead; `az functionapp show -n svnasha-fn -g svnasha-rg --query "hostNameSslStates[].name"` lists the real ones. `dotnet publish` also needs NuGet (`api.nuget.org`), as for any build. |
+
+**Infrastructure changes** (`Infra/*.bicep`) are not deployed by CI. They're run by hand after a `what-if` preview that Navin approves (decision #26):
+
+```bash
+export NASHA_DNS_SUBSCRIPTION_ID=$(az account show --subscription sub-paid --query id -o tsv)
+az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
+  --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+```
 
 ## 6. Local secret scan (optional)
 
@@ -210,4 +238,6 @@ gitleaks dir --config .gitleaks.toml --redact .     # working tree, including un
 | NashaWeb exits at startup | Set `Nasha__Environment=Local` (§3). |
 | NashaWeb shows no site | Run `pnpm build` in `Webs/NashaSite` first. |
 | `func` can't find `local.settings.json` | Copy it from `local.settings.example.json` (§3). |
+| `publish-fn` or `./publish.sh api` deploys, then the health check fails | Check the app is linked to `svnasha-swa` (the site's **APIs** page) and look at the app's logs in Application Insights. Before the Bicep has created and linked `svnasha-fn`, this failure is expected. |
+| `config-zip` says "Deployment was successful but the app appears to be unhealthy" | The CLI's own check calls the app directly, not through the site. Check `https://www.sailingnasha.com/api/health` by hand; if that's fine, the direct call is being refused by the linked backend's sign-in rule (§5a). |
 | Something is blocked by the Claude Code sandbox or allowlist | Don't change sandbox or allowlist settings from a session; note what was blocked and Navin decides ([CLAUDE.md](../../.claude/CLAUDE.md)). |

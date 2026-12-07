@@ -1,5 +1,5 @@
 # SV Nasha CI: build, test and lint the .NET solution and the site, and scan for leaked secrets.
-# No deploys and no Azure sign-in here; see docs/guides/dev-setup.md, "Continuous integration".
+# Pushes to main that pass every check then publish the site and the API; see docs/guides/dev-setup.md §5 and §5a.
 name: CI
 
 on:
@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main: it may be partway through publishing.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   DOTNET_NOLOGO: true
@@ -201,4 +202,66 @@ jobs:
             if [ "$status" = "200" ]; then echo "Live (200)"; exit 0; fi
             echo "Attempt $attempt: $status"; sleep 10
           done
+          exit 1
+
+  # Publishes NashaFn to the Flex Consumption app svnasha-fn, only for pushes to main that passed every check.
+  # Independent of publish-site, so the site still ships if the API deploy or its check fails.
+  # Same OIDC sign-in as publish-site; the deploy uses an Entra token, so SCM basic auth stays off.
+  publish-fn:
+    name: Publish API to svnasha-fn
+    needs: [dotnet, site, secrets]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: publish-fn
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # The output keeps the hidden .azurefunctions folder, which the host needs; the action zips all of it.
+      - name: Publish
+        run: dotnet publish Webs/NashaFn/NashaFn.csproj -m:1 -c Release -o "$RUNNER_TEMP/nashafn"
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # With an azure/login session the action detects Flex itself and uses one deploy (/api/publish).
+      - name: Deploy
+        uses: Azure/functions-action@v1
+        with:
+          app-name: svnasha-fn
+          package: ${{ runner.temp }}/nashafn
+
+      # Through the site's /api proxy, so this also proves svnasha-swa is linked to svnasha-fn.
+      - name: Check the live API
+        run: |
+          url="https://www.sailingnasha.com/api/health"
+          deadline=$((SECONDS + 60))
+          attempt=0
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            attempt=$((attempt + 1))
+            status="$(curl -s --max-time 10 -o "$RUNNER_TEMP/health.json" -w '%{http_code}' "$url" || true)"
+            if [ "$status" = "200" ] && grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$RUNNER_TEMP/health.json"; then
+              echo "Healthy: $(cat "$RUNNER_TEMP/health.json")"; exit 0
+            fi
+            echo "Attempt $attempt: $status"; sleep 5
+          done
+          echo "::error::$url did not return 200 with status ok within 60 s"
           exit 1

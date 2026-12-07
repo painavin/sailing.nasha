@@ -7,9 +7,9 @@ param environment string = 'prod'
 
 param location string = 'eastus2'
 
-@description('Static Web Apps plan. Free hosts the static site; Standard is needed once svnasha-fn is linked (Phase 0c).')
+@description('Static Web Apps plan. Standard is needed to link svnasha-fn as the /api backend.')
 @allowed(['Free', 'Standard'])
-param swaSku string = 'Free'
+param swaSku string = 'Standard'
 
 @description('Subscription and resource group holding the sailingnasha.com DNS zone (sub-paid).')
 param dnsSubscriptionId string
@@ -20,7 +20,21 @@ param dnsZoneName string = 'sailingnasha.com'
 @description('GitHub repository allowed to publish, as owner@ownerId/name@repoId (gh api repos/<owner>/<name>).')
 param githubRepository string = 'painavin@18041711/sailing.nasha@1486463148'
 
-var suffix = environment == 'prod' ? '' : '-${environment}'
+@description('Where svnasha-alerts sends email. Read from NASHA_ALERT_EMAIL by the bicepparam file; never commit it. Empty skips the alerts and the budget.')
+@secure()
+param alertEmail string = ''
+
+@description('Off if Cost Management budgets turn out not to be available on this subscription offer.')
+param deployBudget bool = true
+
+@description('Monthly budget in USD: the Visual Studio credit.')
+param budgetAmount int = 150
+
+@description('Budget start: the first of the current month. Azure requires the first of a month within the current period.')
+param budgetStartDate string = utcNow('yyyy-MM-01')
+
+var isProd = environment == 'prod'
+var suffix = isProd ? '' : '-${environment}'
 var tags = { env: environment, project: 'svnasha' }
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
@@ -41,7 +55,7 @@ module site 'modules/staticSite.bicep' = {
 }
 
 // Production only: the test copy never owns www.
-module wwwRecord 'modules/dnsCname.bicep' = if (environment == 'prod') {
+module wwwRecord 'modules/dnsCname.bicep' = if (isProd) {
   name: 'dns-www'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
   params: {
@@ -52,7 +66,7 @@ module wwwRecord 'modules/dnsCname.bicep' = if (environment == 'prod') {
 }
 
 // The CNAME must exist before Static Web Apps can validate the domain.
-module wwwDomain 'modules/staticSiteDomain.bicep' = if (environment == 'prod') {
+module wwwDomain 'modules/staticSiteDomain.bicep' = if (isProd) {
   name: 'site-domain-www'
   scope: rg
   dependsOn: [wwwRecord]
@@ -61,6 +75,124 @@ module wwwDomain 'modules/staticSiteDomain.bicep' = if (environment == 'prod') {
     domainName: 'www.${dnsZoneName}'
   }
 }
+
+// Storage names can't have hyphens, so the suffix loses its hyphen there.
+module storage 'modules/storage.bicep' = {
+  name: 'storage'
+  scope: rg
+  params: {
+    name: 'svnashastorage${replace(suffix, '-', '')}'
+    location: location
+    tags: tags
+  }
+}
+
+module monitoring 'modules/monitoring.bicep' = {
+  name: 'monitoring'
+  scope: rg
+  params: {
+    logName: 'svnasha-log${suffix}'
+    appInsightsName: 'svnasha-appi${suffix}'
+    location: location
+    tags: tags
+  }
+}
+
+module keyVault 'modules/keyVault.bicep' = {
+  name: 'key-vault'
+  scope: rg
+  params: {
+    name: 'svnasha-kv${suffix}'
+    location: location
+    tags: tags
+  }
+}
+
+module functionApp 'modules/functionApp.bicep' = {
+  name: 'function-app'
+  scope: rg
+  params: {
+    planName: 'svnasha-plan${suffix}'
+    name: 'svnasha-fn${suffix}'
+    location: location
+    tags: tags
+    deploymentContainerUrl: storage.outputs.deploymentContainerUrl
+    storageAccountName: storage.outputs.name
+    appInsightsConnectionString: monitoring.outputs.connectionString
+    nashaEnvironment: isProd ? 'Prod' : 'Test'
+  }
+}
+
+module functionAppRoles 'modules/functionAppRoles.bicep' = {
+  name: 'function-app-roles'
+  scope: rg
+  params: {
+    principalId: functionApp.outputs.principalId
+    storageAccountName: storage.outputs.name
+    keyVaultName: keyVault.outputs.name
+    appInsightsName: monitoring.outputs.appInsightsName
+  }
+}
+
+module siteBackend 'modules/staticSiteBackend.bicep' = {
+  name: 'site-backend'
+  scope: rg
+  params: {
+    siteName: site.outputs.name
+    backendResourceId: functionApp.outputs.id
+    backendRegion: location
+  }
+}
+
+// ---- Apex domain (sailingnasha.com) ----
+// Two stages, because the domain's PUT waits for validation and the token it needs only exists once that PUT has started:
+// 1) deploy with the token empty (--no-wait) to register the domain; 2) redeploy with the token read from `az staticwebapp hostname show`.
+@description('Static Web Apps TXT validation token for the apex, empty until stage 1 has registered the domain. Public (it is published in DNS).')
+param apexValidationToken string = ''
+
+@description('Stage 1 of the apex: register sailingnasha.com on the static web app. Run as its own deployment (it waits for validation).')
+param registerApex bool = false
+
+var apexLive = environment == 'prod' && !empty(apexValidationToken)
+
+// The zone's single @ TXT record set; every apex TXT value joins this list.
+var apexTxtValues = concat(
+  apexLive ? [apexValidationToken] : [],
+  // The email domain's verification value and SPF (Phase 2).
+  deployPhase2 ? (email.?outputs.apexTxtValues ?? []) : []
+)
+
+module apexDomain 'modules/staticSiteApexDomain.bicep' = if (environment == 'prod' && registerApex && empty(apexValidationToken)) {
+  name: 'site-domain-apex'
+  scope: rg
+  params: {
+    siteName: site.outputs.name
+    domainName: dnsZoneName
+  }
+}
+
+// The condition must be known before deployment starts, so it can't test apexTxtValues itself.
+module apexTxt 'modules/dnsApexTxt.bicep' = if (environment == 'prod' && (apexLive || deployPhase2)) {
+  name: 'dns-apex-txt'
+  scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
+  params: {
+    zoneName: dnsZoneName
+    values: apexTxtValues
+  }
+}
+
+// Route the apex only once its token is published, so it never points at the site unvalidated.
+module apexAlias 'modules/dnsApexAlias.bicep' = if (apexLive) {
+  name: 'dns-apex-a'
+  scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
+  params: {
+    zoneName: dnsZoneName
+    targetResourceId: resourceId(subscription().subscriptionId, rg.name, 'Microsoft.Web/staticSites', site.outputs.name)
+  }
+}
+
+output apexStage string = environment != 'prod' ? 'none' : (apexLive ? 'live' : 'register')
+// ---- end apex ----
 
 module githubIdentity 'modules/githubIdentity.bicep' = {
   name: 'github-identity'
@@ -71,9 +203,121 @@ module githubIdentity 'modules/githubIdentity.bicep' = {
     tags: tags
     repository: githubRepository
     siteName: site.outputs.name
+    functionAppName: functionApp.outputs.name
+  }
+}
+
+module alerts 'modules/actionGroup.bicep' = if (!empty(alertEmail)) {
+  name: 'alerts'
+  scope: rg
+  params: {
+    name: 'svnasha-alerts${suffix}'
+    tags: tags
+    alertEmail: alertEmail
+  }
+}
+
+// Production only: the budget covers the whole subscription, so a test copy would just duplicate it.
+module budget 'modules/budget.bicep' = if (isProd && deployBudget && !empty(alertEmail)) {
+  name: 'budget'
+  params: {
+    name: 'svnasha-budget'
+    amount: budgetAmount
+    startDate: budgetStartDate
+    actionGroupId: alerts.?outputs.id ?? ''
   }
 }
 
 output siteName string = site.outputs.name
 output githubClientId string = githubIdentity.outputs.clientId
 output defaultHostname string = site.outputs.defaultHostname
+output functionAppName string = functionApp.outputs.name
+output functionAppHostname string = functionApp.outputs.defaultHostname
+
+
+// ---- Phase 2 ----
+// Cosmos DB, the blob Event Grid topic and email (tech-stack §5–§6). Storage and the function app come from the Phase 0c block.
+
+@description('Create svnasha-cosmos (approved 2026-12-07, continuous 7-day backup).')
+param deployCosmos bool = true
+
+@description('Create the email resources (svnasha-acs, svnasha-email, their DNS records); approved 2026-12-07.')
+param deployPhase2 bool = true
+
+@description('Create svnasha-evgt. Needs svnashastorage to exist first.')
+param deployEventGrid bool = false
+
+@description('Grant svnasha-fn\'s system identity Cosmos data access and email sending. Needs svnasha-fn to exist first.')
+param grantFunctionApp bool = false
+
+@description('Second email deployment: true once the domain\'s Domain, SPF, DKIM and DKIM2 verifications all pass.')
+param emailDomainVerified bool = false
+
+@description('Start at none and tighten once reports show only ACS sends as the domain.')
+@allowed(['none', 'quarantine', 'reject'])
+param dmarcPolicy string = 'none'
+
+@description('DMARC aggregate-report mailbox, from NASHA_DMARC_RUA; empty leaves rua out.')
+param dmarcReportAddress string = ''
+
+var storageAccountName = 'svnashastorage${environment == 'prod' ? '' : environment}'
+var functionAppName = 'svnasha-fn${suffix}'
+
+// A test environment would send from a subdomain, so it never contends for the production domain.
+var emailDomainName = environment == 'prod' ? dnsZoneName : '${environment}.${dnsZoneName}'
+
+module cosmos 'modules/cosmos.bicep' = if (deployCosmos) {
+  name: 'cosmos'
+  scope: rg
+  params: {
+    name: 'svnasha-cosmos${suffix}'
+    location: location
+    tags: tags
+    isProd: environment == 'prod'
+    functionAppName: grantFunctionApp ? functionAppName : ''
+  }
+}
+
+module blobEvents 'modules/eventGridTopic.bicep' = if (deployPhase2 && deployEventGrid) {
+  name: 'blob-events'
+  scope: rg
+  params: {
+    name: 'svnasha-evgt${suffix}'
+    location: location
+    tags: tags
+    storageAccountName: storageAccountName
+  }
+}
+
+module email 'modules/email.bicep' = if (deployPhase2) {
+  name: 'email'
+  scope: rg
+  params: {
+    emailServiceName: 'svnasha-email${suffix}'
+    communicationServiceName: 'svnasha-acs${suffix}'
+    domainName: emailDomainName
+    tags: tags
+    domainVerified: emailDomainVerified
+    functionAppName: grantFunctionApp ? functionAppName : ''
+  }
+}
+
+// Production only, like www. The apex `@` TXT is not written here: it takes email.outputs.apexTxtValues.
+module emailDns 'modules/emailDns.bicep' = if (deployPhase2 && environment == 'prod') {
+  name: 'dns-email'
+  scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
+  params: {
+    zoneName: dnsZoneName
+    dkim: email!.outputs.dkim
+    dkim2: email!.outputs.dkim2
+    dmarcPolicy: dmarcPolicy
+    dmarcReportAddress: dmarcReportAddress
+  }
+}
+
+output cosmosEndpoint string = cosmos.?outputs.endpoint ?? ''
+output cosmosDatabaseName string = cosmos.?outputs.databaseName ?? ''
+output emailEndpoint string = email.?outputs.endpoint ?? ''
+output emailSenderAddress string = email.?outputs.senderAddress ?? ''
+output apexTxtValues array = apexTxtValues
+// ---- end Phase 2 ----

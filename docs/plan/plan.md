@@ -5,7 +5,7 @@
 
 ## 1. Principles for the order of work
 
-1. **Prove the risky parts before building on them.** The trials (Phase 0b) come before any feature that depends on them.
+1. **Prove the risky parts before building on them.** The trials (Phase 0b) come before any feature that depends on them. Phase 1 doesn't depend on them, so it runs in parallel with the end of Phase 0 (decision #31).
 2. **Something real early.** The landing page goes live on `sailingnasha.com` at the end of Phase 1, so the production path (Bicep, pipeline, DNS, HTTPS) is exercised from the start.
 3. **The logbook comes straight after publishing** (Navin's choice, decision #23), so projects, maintenance and documents are tracked from early on. The boat link and server alarms follow. **Until Phase 5, the alarms on board the boat are the only alarm path**, because the server raises none yet. Phase 4b (stats and timelapse) and Phase 5 (alarms) don't depend on each other, so alarms can move ahead if needed.
 4. **The simulator comes before the boat.** Every boat-facing feature is built and tested against `NashaApp simulate` (Q12). The real gateway is out of scope and connects whenever it's ready, because it meets the same contract.

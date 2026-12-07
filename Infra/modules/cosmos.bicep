@@ -1,0 +1,81 @@
+// The Cosmos DB for NoSQL account (svnasha-cosmos) and its one shared-throughput database (tech-stack §5).
+// Production uses the subscription's single free-tier account; any other environment is serverless (tech-stack §6).
+param name string
+param location string
+param tags object
+param databaseName string = 'nasha'
+param isProd bool
+
+@description('Function app whose system identity gets data access; empty skips the grant.')
+param functionAppName string = ''
+
+// The free tier covers exactly 1000 RU/s; the account-wide cap below stops anything beyond it being billed.
+var freeTierThroughput = 1000
+
+// Cosmos DB Built-in Data Contributor (data plane): read and write items, no account or key management.
+var dataContributorRoleId = '00000000-0000-0000-0000-000000000002'
+
+resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
+  name: name
+  location: location
+  tags: tags
+  kind: 'GlobalDocumentDB'
+  properties: {
+    databaseAccountOfferType: 'Standard'
+    enableFreeTier: isProd
+    capacity: isProd ? { totalThroughputLimit: freeTierThroughput } : null
+    capabilities: isProd ? [] : [{ name: 'EnableServerless' }]
+    consistencyPolicy: {
+      defaultConsistencyLevel: 'Session'
+    }
+    locations: [
+      {
+        locationName: location
+        failoverPriority: 0
+        isZoneRedundant: false
+      }
+    ]
+    // Entra RBAC only: no account keys, so no connection string can leak.
+    disableLocalAuth: true
+    disableKeyBasedMetadataWriteAccess: true
+    minimalTlsVersion: 'Tls12'
+    // The 7-day continuous tier has no backup-storage charge and allows self-service restores (X3). Can't revert to periodic.
+    backupPolicy: {
+      type: 'Continuous'
+      continuousModeProperties: {
+        tier: 'Continuous7Days'
+      }
+    }
+  }
+}
+
+// Manual 1000 RU/s shared by up to 25 containers; containers are defined with the data model (architecture.md).
+resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2025-04-15' = {
+  parent: account
+  name: databaseName
+  properties: {
+    resource: {
+      id: databaseName
+    }
+    options: isProd ? { throughput: freeTierThroughput } : {}
+  }
+}
+
+resource functionApp 'Microsoft.Web/sites@2024-04-01' existing = if (!empty(functionAppName)) {
+  name: functionAppName
+}
+
+resource functionDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(functionAppName)) {
+  parent: account
+  name: guid(account.id, functionAppName, dataContributorRoleId)
+  properties: {
+    principalId: functionApp!.identity.principalId
+    roleDefinitionId: '${account.id}/sqlRoleDefinitions/${dataContributorRoleId}'
+    // Scoped to the one database rather than the whole account.
+    scope: '${account.id}/dbs/${database.name}'
+  }
+}
+
+output name string = account.name
+output endpoint string = account.properties.documentEndpoint
+output databaseName string = database.name
