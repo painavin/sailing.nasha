@@ -21,7 +21,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 |---|---|---|
 | **1. Contract** | Main session | Write the shared records, interfaces and folder layout the streams build on, and get them building. Each stream's brief lists the files it owns and the contract files it may **not** change. |
 | **2. Streams** | Agents, in parallel | Each agent works in **its own git worktree** (`isolation: "worktree"`), so concurrent builds don't collide in `Build/` and agents don't edit each other's files. |
-| **3. Integrate** | Main session | Merge each worktree into `main` (decision #22), resolve conflicts, then run `dotnet build -m:1`, `dotnet test -m:1`, `pnpm build` and `pnpm test` on the result. |
+| **3. Integrate** | Main session | Merge each worktree into `main` (decision #22), resolve conflicts, then run `dotnet build -m:1`, `dotnet test -m:1`, `pnpm build` and `pnpm test` on the result. **Once a worktree's changes are merged into `main`, delete that worktree and its branch** (`git worktree remove <path>`, then `git branch -D <branch>`), so stale copies never pile up or get mistaken for current code. |
 | **4. Review** | A separate agent | An independent review of the merged change that hasn't seen the authors' reasoning. **Required** for safety-critical code (alarms, the watchdog, commands, certificates) and for anything that decides visibility or location privacy. |
 
 **What every agent's brief contains:** the goal and requirement IDs; the folders and files it owns; the contract files it must not change (if it needs a change, it stops and reports back); what counts as done (the build and test commands from [plan §3](plan.md#3-what-done-means-for-every-feature)); and the doc for its subsystem, which it updates.
@@ -34,8 +34,9 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 
 **Practical limits:**
 - **At most 3–6 agents at once.** More than that costs more to brief and merge than it saves.
-- **Only one stream runs servers on the fixed ports** (NashaWeb on 7080, Astro on 4321). Other streams test through `dotnet test` and Vitest, or are given their own ports in their brief.
+- **Only one stream runs servers on the fixed ports** (NashaWeb on 7180, Astro on 4321). Other streams test through `dotnet test` and Vitest, or are given their own ports in their brief.
 - **Downloads often fail on the first try on this Mac.** Briefs tell agents to retry `pnpm install` and `dotnet restore` once before reporting a failure.
+- **Agent worktrees start from the last pushed commit (`origin/main`), not from local commits.** Found in Phase 0a: the contract commit wasn't pushed, so the agents' worktrees didn't have it. Push the contract commit before launching agents, or tell each agent to bring the files in with `git checkout <commit> -- <files>`.
 - **Worktrees in the Claude Code sandbox are untested.** The first fan-out (Phase 0a) checks them. If they don't work, agents share the main tree and own separate folders, and only the main session runs builds.
 
 ## 3. Streams by phase
@@ -67,15 +68,15 @@ All six spikes are independent of each other. **Agents write the spike code, Bic
 
 Spikes 1 and 2 shape the architecture, so they go in the first wave. The rest can wait for a second wave.
 
-### Phase 0c: architecture and the test environment
+### Phase 0c: architecture and the production environment
 
 | | Work |
 |---|---|
 | **Main session first** | `architecture/architecture.md`: it is the contract for every later phase, including the boat check-in contract. Also `Infra/main.bicep`, with its module list and parameters. |
-| **Stream A: data and storage Bicep** | Storage, Event Grid system topic, Cosmos DB (serverless for test), Key Vault |
+| **Stream A: data and storage Bicep** | Storage, Event Grid system topic, Cosmos DB (free tier), Key Vault |
 | **Stream B: hosting Bicep** | Functions app (Flex), Static Web Apps, Application Insights and Log Analytics, budget alerts, the DNS module scoped to `sub-paid` |
-| **Stream C: pipeline** | OIDC sign-in, the deploy-to-test workflow, `runbooks/deploy.md` |
-| **Main session after** | The `what-if` preview, deploying after Navin approves, then the teardown-and-redeploy check |
+| **Stream C: pipeline** | OIDC sign-in, the deploy-to-production workflow with approval for Bicep changes, `runbooks/deploy.md` |
+| **Main session after** | The `what-if` preview, deploying after Navin approves, then the `what-if` checks in plan §4 0c |
 
 ### Phase 1: public face
 
@@ -85,9 +86,9 @@ Spikes 1 and 2 shape the architecture, so they go in the first wave. The rest ca
 | **Stream A: landing page** | The page's visual design and sections (L1–L3, L5–L7, L10, L11). **One agent owns the look**, so the page stays coherent. It uses the `frontend-design` skill. |
 | **Stream B: meanings and fonts** | The meanings component in its scripts, right-to-left layout, and fonts trimmed to the characters needed (L4, L12) |
 | **Stream C: site plumbing** | Sitemap, link previews, analytics without cookies, privacy policy page, image formats and sizes (Q14–Q17) |
-| **Stream D: production** | Production Bicep parameters, deploying from a tag with approval, `sailingnasha.com` and `www` over HTTPS (Q10) |
+| **Stream D: domain** | `sailingnasha.com` and `www` over HTTPS on the production static web app (Q10) |
 | **Stream E: placeholders and tests** | `PlaceholderBoatData`, the stats bar and timelapse placeholders labelled "Sample data", the Playwright and axe-core harness (Q13) |
-| **Review** | Accessibility and contrast review of the whole page (teal on white) |
+| **Review** | Accessibility and contrast review of the whole page in both the light and dark themes (teal on white) |
 
 ### Phase 2: accounts and publishing
 

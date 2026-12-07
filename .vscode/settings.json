@@ -1,0 +1,33 @@
+{
+  "dotnet.defaultSolution": "Nasha.sln",
+
+  "azureFunctions.projectSubpath": "Webs/NashaFn",
+  "azureFunctions.deploySubpath": "Build/bin/NashaFn/Release/net11.0/publish",
+  "azureFunctions.projectLanguage": "C#",
+  "azureFunctions.projectRuntime": "~4",
+  "debug.internalConsoleOptions": "neverOpen",
+
+  "editor.formatOnSave": true,
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "[csharp]": { "editor.defaultFormatter": "ms-dotnettools.csharp" },
+  "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[jsonc]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[css]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[astro]": { "editor.defaultFormatter": "astro-build.astro-vscode" },
+  "[bicep]": { "editor.defaultFormatter": "ms-azuretools.vscode-bicep" },
+  "editor.codeActionsOnSave": { "source.fixAll.eslint": "explicit" },
+  "eslint.workingDirectories": ["Webs/NashaSite"],
+
+  "search.exclude": {
+    "**/Build": true,
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/.astro": true,
+    "**/bin": true,
+    "**/obj": true
+  }
+}

@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+
+@theme {
+  /* placeholder values eyeballed from design page 4 */
+  --color-nasha-navy: #1b2a4a;
+  --color-nasha-teal: #00a3b4;
+  --color-nasha-indigo: #2b3990;
+  --color-nasha-pale-blue: #cfe6ee;
+}

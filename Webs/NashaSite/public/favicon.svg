@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>SV Nasha</title>
+  <rect width="32" height="32" rx="7" fill="#1b2a4a" />
+  <path d="M16 5v17H7z" fill="#cfe6ee" />
+  <path d="M17.5 9v13H24z" fill="#00a3b4" />
+  <path d="M6 24h20l-3 3H9z" fill="#cfe6ee" />
+</svg>

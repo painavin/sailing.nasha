@@ -1,0 +1,86 @@
+/*
+ * Module Name
+ *
+ *      Program.cs
+ *
+ * Abstract
+ *
+ *      Local host: the built site and /api in one process on port 7180. No timers (tech-stack §2).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using NashaApi;
+using NashaLib;
+using NashaLib.Domain;
+using NashaWeb.Apis;
+using NashaWeb.Helpers;
+
+namespace NashaWeb;
+
+internal static class Program
+{
+    internal const string DefaultUrl = "http://localhost:7180";
+
+    internal const int ExitCodeRefused = 1;
+
+    private static async Task<int> Main(string[] args)
+    {
+        var built = TryBuild(args);
+        if (built.IsFailure)
+        {
+            await Console.Error.WriteLineAsync($"NashaWeb refuses to start: {built.Error.Message}");
+            return ExitCodeRefused;
+        }
+
+        var app = built.Value;
+        app.Logger.LogInformation("NashaWeb environment: {Environment}",
+            app.Services.GetRequiredService<IOptions<NashaOptions>>().Value.Environment);
+        await app.RunAsync();
+        return 0;
+    }
+
+    // Split from Main so tests can prove the guard runs before anything is built (design rule 2).
+    internal static Result<WebApplication> TryBuild(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = args,
+
+            // appsettings.json is read from the output folder, so dotnet run works from any directory.
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+
+        var guard = EnvironmentGuard.CheckLocalHost(builder.Configuration[NashaOptions.EnvironmentKey]);
+        if (guard.IsFailure)
+        {
+            return guard.Error;
+        }
+
+        // ASPNETCORE_URLS or --urls win; otherwise 7180 (7080 is held by Claude Code; 7071 is func start).
+        if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerUrlsKey]))
+        {
+            builder.WebHost.UseUrls(DefaultUrl);
+        }
+
+        builder.Services.AddNashaApi(builder.Configuration, ServiceIdentity.FromAssembly(typeof(Program).Assembly));
+
+        var app = builder.Build();
+        var options = app.Services.GetRequiredService<IOptions<NashaOptions>>().Value;
+
+        app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
+        app.MapNashaApis();
+        return app;
+    }
+}

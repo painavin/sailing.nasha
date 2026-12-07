@@ -15,22 +15,25 @@
    - The placeholder position is never the boat's real position, nor near it.
    - Placeholders **never feed alarms, maintenance due dates or exports**. Engine hours entered by hand (M1) always win over a placeholder.
 6. **Built in from the first line, never bolted on:** Azure only, within the monthly cost target, on the decided stack (Q1, Q2), visibility defaulting to Private (A5), `vesselId` on every record (X7), boat records kept apart from personal content (X6), UTC storage (Q3), everything as code (Q8), an audit log once there's anything to audit (X4).
+7. **Production only, for now** (Navin's choice, decision #26). There's no test environment in Azure until the code matures, but nothing may block adding one: names and settings all come from an `environment` parameter. Meanwhile:
+   - Local development uses a local store, never production data (tech-stack §8).
+   - **The simulator reports as a separate simulated vessel** (`vesselId` `sim`, X7). Its data is always Private, never appears in public pages or stats, and can be deleted in one go. Alarms it raises are marked **[SIM]** on the phones, so nobody mistakes them for the real boat.
 
 ## 2. Phases at a glance
 
 | Phase | Name | Main requirements | Milestone when done |
 |---|---|---|---|
-| **0** | Foundations | Q8, Q11, Q12 (test environment) | **M0: The skeleton runs locally and in the test environment.** Spikes answered. |
+| **0** | Foundations | Q8, Q11 | **M0: The skeleton runs locally and in production** (on its default Azure address). Spikes answered. |
 | **1** | Public face | D1–D4, L1–L7, L10–L12, Q7, Q9 (themes), Q10 (domain, HTTPS), Q13–Q17 | **M1: The landing page is live at sailingnasha.com.** |
 | **2** | Accounts and publishing | A1–A7, A9, A10, B1–B7, F2, F3, F7, S7, X4, Q3, Q4, Q5 (users and roles), Q10 (email), LP16 (no-reply address and contact form only) | **M2: Public launch.** Editors publish posts and journal entries, and readers can subscribe. |
 | **3** | Logbook | P1–P4, P6, P7, F1, F4–F6, M1, M3–M6, X1–X3, X5 | **M3: Projects, maintenance, equipment and documents are tracked,** exportable, and backed up outside Azure. |
 | **4a** | Boat link and location | T1–T5, T8–T11, M2, Q5 (devices, privacy zones), Q12 (simulator), S1–S6, S10, S11, P5 | **M4a: The simulated boat checks in over mutual TLS.** Passages are built, engine hours arrive automatically, and the public location shows regions only. |
 | **4b** | Stats and timelapse | S8, S9, L8, L9, Q9 (the five boat sections) | **M4b: The season timelapse is on the landing page.** |
-| **5** | Alarms and commands | N1–N12 (including N4a), T6, T7, A8, Q6 | **M5: Alarms are trusted.** Every alarm scenario passes end to end in the test environment, and the weekly test alarm reaches both phones. |
+| **5** | Alarms and commands | N1–N12 (including N4a), T6, T7, A8, Q6 | **M5: Alarms are trusted.** Every alarm scenario passes end to end in production against the simulated vessel, and the weekly test alarm reaches both phones. |
 | **6** | Crew and cameras | CR1–CR7, C1–C8, C10 | **M6: First crew member onboarded through the site; first public live stream.** |
 | Later | Later phases | LP1–LP16, C9 | Picked one at a time, after M6. |
 
-Every core requirement ID (sections 2–12 of the requirements) appears in a phase above, or in §1 point 6 if it applies throughout. Four are split across phases, with the part noted in brackets: Q5, Q9, Q10 and Q12. Two more grow in later phases: the dashboard (P3) gets boat status in 4a and active alarms in 5, and the export (X1) gets GPX tracks in 4a.
+Every core requirement ID (sections 2–12 of the requirements) appears in a phase above, or in §1 point 6 if it applies throughout. Three are split across phases, with the part noted in brackets: Q5, Q9 and Q10. Q12's simulator is in Phase 4a; its separate test environment is deferred (decision #26). Two more grow in later phases: the dashboard (P3) gets boat status in 4a and active alarms in 5, and the export (X1) gets GPX tracks in 4a.
 
 ## 3. What "done" means for every feature
 
@@ -40,8 +43,8 @@ A feature is done only when all of these hold:
 - **Safety logic** (alarms, the watchdog, escalation, float plans, anchor watch, commands, certificates) has xUnit tests for the edge cases listed in [CLAUDE.md](../../.claude/CLAUDE.md#safety-critical-code).
 - **Every new endpoint checks visibility on the server**, and has a test that a lower role can't read it.
 - Anything shown publicly has been checked against the location-privacy rules (S2–S6, S11) and photo-location stripping (S7).
-- New pages pass the axe-core check and work with a keyboard (Q13).
-- It works locally through NashaWeb, and, if it depends on Azure, in the test environment.
+- New pages pass the axe-core check and work with a keyboard (Q13), **in both the light and the dark theme** (decision #25).
+- It works locally through NashaWeb, and, if it depends on Azure, in production (there's no test environment yet, decision #26).
 - The docs in `docs/` are updated, and the status section in [docs/README.md](../README.md) says what changed.
 
 ## 4. Phase 0: Foundations
@@ -52,23 +55,23 @@ Phase 0 has three parts. **0a** needs no Azure resources. **0b** and **0c** crea
 
 Goal: the paisa layout ([tech-stack §2](../architecture/tech-stack.md#2-repository-layout)) exists, builds and runs, with no features yet.
 
-- [ ] **Root files:** `global.json` (pins the .NET 11 SDK and `Azure.Functions.Sdk` 1.1.0), `Common.targets` (output to `Build/`), `Directory.Packages.props` (central package versions), `Nasha.sln`, `.editorconfig`.
-- [ ] **`Libs/NashaLib`:** the folders `Domain/`, `Storage/`, `Notify/`, `Boat/`, `Commands/`. The shared basics: `Result<T>`, an injected clock (`TimeProvider`), and `Visibility` (Public, Crew, Private, defaulting to Private).
-- [ ] **`Libs/NashaApi`:** one operation, `GET /api/health`, written once and independent of the host.
-- [ ] **`Apps/NashaWeb`:** an ASP.NET Core host on port 7080. It serves `Webs/NashaSite/dist` and `/api/health`. It has the environment guard: it **refuses to start** if it's pointed at production settings (design rule 2).
-- [ ] **`Apps/NashaApp`:** a CLI with a `version` verb and the `--env` guard (production needs `--env prod`, Navin's Azure sign-in and a confirmation).
-- [ ] **`Webs/NashaFn`:** a Functions app (.NET 11 isolated) with an HTTP trigger for `/api/health` that calls NashaApi. It must run with `func start`.
-- [ ] **`Webs/NashaSite`:** Astro (static output) with React, Tailwind and strict TypeScript. pnpm is pinned with `packageManager`. One placeholder page using the page-4 colours (navy, teal). `pnpm dev` forwards `/api` to 7080.
-- [ ] **`Tests/NashaLib.Tests`:** xUnit, with a first `*Facts.cs` covering `Result<T>` and the default visibility. **`Tests/Web`:** Vitest with one test.
-- [ ] **`.vscode/`:** build tasks, launch configurations for NashaWeb, NashaApp and NashaFn, and recommended extensions.
-- [ ] **CI:** a GitHub Actions workflow on every push to `main`: .NET build and test, site build and test, `dotnet format --verify-no-changes`, ESLint, and gitleaks. Dependabot for NuGet, npm and Actions.
-- [ ] **Docs:** `guides/dev-setup.md` (setting up a new machine and running the project locally).
+- [x] **Root files:** `global.json` (pins the .NET 11 SDK and `Azure.Functions.Sdk` 1.1.0), `Common.targets` (output to `Build/`), `Directory.Packages.props` (central package versions), `Nasha.sln`, `.editorconfig`.
+- [x] **`Libs/NashaLib`:** the folders `Domain/`, `Storage/`, `Notify/`, `Boat/`, `Commands/`. The shared basics: `Result<T>`, an injected clock (`TimeProvider`), and `Visibility` (Public, Crew, Private, defaulting to Private).
+- [x] **`Libs/NashaApi`:** one operation, `GET /api/health`, written once and independent of the host.
+- [x] **`Apps/NashaWeb`:** an ASP.NET Core host on port 7180. It serves `Webs/NashaSite/dist` and `/api/health`. It has the environment guard: it **refuses to start** if it's pointed at production settings (design rule 2).
+- [x] **`Apps/NashaApp`:** a CLI with a `version` verb and the `--env` guard (production needs `--env prod`, Navin's Azure sign-in and a confirmation).
+- [ ] **`Webs/NashaFn`:** a Functions app (.NET 11 isolated) with an HTTP trigger for `/api/health` that calls NashaApi. It must run with `func start`. *Builds and its function metadata is correct; `func start` not yet verified, because the sandbox blocks `func` from listening.*
+- [x] **`Webs/NashaSite`:** Astro (static output) with React, Tailwind and strict TypeScript. pnpm is pinned with `packageManager`. One placeholder page using the page-4 colours (navy, teal). `pnpm dev` forwards `/api` to 7180.
+- [x] **`Tests/NashaLib.Tests`:** xUnit, with a first `*Facts.cs` covering `Result<T>` and the default visibility. **Site:** Vitest, with tests next to the code (`src/**/*.test.ts`), with one test.
+- [x] **`.vscode/`:** build tasks, launch configurations for NashaWeb, NashaApp and NashaFn, and recommended extensions.
+- [ ] **CI:** a GitHub Actions workflow on every push to `main`: .NET build and test, site build and test, `dotnet format --verify-no-changes`, ESLint, and gitleaks. Dependabot for NuGet, npm and Actions. *Written; green once pushed.*
+- [x] **Docs:** `guides/dev-setup.md` (setting up a new machine and running the project locally).
 
-**Done when:** all four build and test commands pass. `http://localhost:7080` shows the placeholder page, and `/api/health` answers from both NashaWeb and `func start`. CI is green on `main`.
+**Done when:** all four build and test commands pass. `http://localhost:7180` shows the placeholder page, and `/api/health` answers from both NashaWeb and `func start`. CI is green on `main`.
 
 ### 0b. Spikes
 
-The six spikes are listed in [tech-stack §10](../architecture/tech-stack.md#10-spikes-to-run-first). Each runs in a throwaway resource group, `rg-nasha-spike` in `sub-free`, which is **deleted afterwards**. Results go in `plan/spikes.md`, and anything that changes a choice gets a decision-log entry.
+The six spikes are listed in [tech-stack §10](../architecture/tech-stack.md#10-spikes-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Results go in `plan/spikes.md`, and anything that changes a choice gets a decision-log entry.
 
 | Order | Spike | Needed before | Answers open question |
 |---|---|---|---|
@@ -83,22 +86,23 @@ The six spikes are listed in [tech-stack §10](../architecture/tech-stack.md#10-
 
 Spikes 1 and 2 shape the architecture, so they run first. The others can run later, just before the phase that needs them.
 
-### 0c. Architecture and the test environment
+### 0c. Architecture and the production environment
 
 - [ ] **`architecture/architecture.md`:** the components, data flows, Cosmos DB containers and partition keys, the security model (roles, visibility, certificates), and the **boat check-in contract** (T2–T6), written as the contract the gateway must meet. Uses the spike results.
-- [ ] **Bicep for the test environment** (`rg-nasha-test`, `sub-free`, East US 2): Storage, the Functions app (Flex), Static Web Apps (Standard), Cosmos DB (serverless), Key Vault, Application Insights with Log Analytics, and the Event Grid system topic for blob events. Managed identity everywhere; no keys.
-- [ ] **DNS:** a Bicep module scoped to `sub-paid` writes `test.sailingnasha.com`. The deployment identity gets DNS Zone Contributor on that zone only.
-- [ ] **Deployment:** GitHub OIDC federated credentials (no secrets in GitHub), and a workflow that deploys to test on every push to `main`.
+- [ ] **Bicep for production** (in `svnasha-rg`, `sub-free`, East US 2; `svnasha-swa`, `svnasha-fn` and the other names in [tech-stack §6](../architecture/tech-stack.md#6-azure-layout), tagged `env=prod`). An `environment` parameter derives all names, so a test environment can be added later with no template changes (decision #26). Resources: Storage, the Functions app (Flex), Static Web Apps (Standard), Cosmos DB (free tier), Key Vault, Application Insights with Log Analytics, and the Event Grid system topic for blob events. Managed identity everywhere; no keys.
+- [ ] **DNS:** a Bicep module scoped to `sub-paid`, ready for Phase 1's `sailingnasha.com` and `www` records. The deployment identity gets DNS Zone Contributor on that zone only.
+- [ ] **Deployment:** GitHub OIDC federated credentials (no secrets in GitHub). A workflow that deploys the app to production on every push to `main` that passes CI. Bicep changes run a `what-if` preview and wait for Navin's approval in a GitHub environment.
 - [ ] **Billing safeguards (Q11):** budget alerts in Bicep, plus an outside uptime check that alerts through Pushover.
 - [ ] **Runbook:** `runbooks/deploy.md`.
+- [ ] **Anonymous endpoints:** decide what `/api/health` returns publicly before the first deploy. Today it includes the version (the build time) and the environment; low risk, but trimming it to `status` is a one-line change.
 
-**Done when (M0):** `https://test.sailingnasha.com` serves the placeholder page, and `/api/health` answers from the Flex app through Static Web Apps. A push to `main` deploys it with no manual steps. Budget alerts exist. Tearing down the test resource group and redeploying it from Bicep works.
+**Done when (M0):** the static web app's default `*.azurestaticapps.net` address serves the placeholder page, and `/api/health` answers from the Flex app through Static Web Apps. A push to `main` deploys the app with no manual steps. Budget alerts exist. A Bicep `what-if` against the deployed group shows no unexpected changes, and deploying with `environment=test` as a dry run (`what-if` only, nothing created) produces correctly suffixed names.
 
 ## 5. Phases 1–6
 
 ### Phase 1: Public face
 
-- The production environment (`rg-nasha-prod`), using the same Bicep as test. Production deploys only from a tag, with manual approval.
+- The custom domain on the production static web app: DNS records through the `sub-paid` module.
 - The brand from page 4 as design tokens (D1), the wordmark and emblem (D4), and the site icon.
 - The landing page: the name's story, the meanings in their scripts and the agreed order, the photos, the Crew section with Irish and Saoirse, the hero photo or video, and the footer (L1–L7, L10–L12).
 - Light and dark themes (Q9), phone layouts (Q7), accessibility (Q13), image sizes and formats (Q14), sitemap and link previews (Q15), privacy-respecting analytics (Q16), and the privacy policy (Q17).
@@ -126,7 +130,7 @@ Spikes 1 and 2 shape the architecture, so they run first. The others can run lat
 - Reminders go by email and by Pushover at normal priority to Navin and Shannon (N2's everyday updates). This is the start of the delivery code that Phase 5's alarms build on.
 - Export in open formats, the printable logbook and sale package, tested backups, and backups outside Azure (X1–X3, X5). GPX tracks join the export in Phase 4a.
 
-**Done when (M3):** a maintenance item due by engine hours (entered by hand) shows as due on the dashboard and sends a reminder, and so does a document nearing its expiry date. An equipment item shows "everything ever done to it" across projects, maintenance and documents. A full export restores into an empty test environment. The off-Azure backup runs on its own schedule.
+**Done when (M3):** a maintenance item due by engine hours (entered by hand) shows as due on the dashboard and sends a reminder, and so does a document nearing its expiry date. An equipment item shows "everything ever done to it" across projects, maintenance and documents. A full export restores into an empty local store. The off-Azure backup runs on its own schedule.
 
 ### Phase 4a: Boat link and location
 
@@ -138,7 +142,7 @@ Spikes 1 and 2 shape the architecture, so they run first. The others can run lat
 - Switch every screen from `PlaceholderBoatData` to the real data source, and remove the "Sample data" labels.
 - Public location as regions, hysteresis, release after departure, privacy zones, the owner override, the AIS reminder, share links (S1–S6, S10, S11). Admin screens for devices and privacy zones (Q5).
 
-**Done when (M4a):** the simulator checks in to the test environment over mutual TLS. A revoked certificate is refused. A replayed passage appears in the passage log, and simulated engine hours make a maintenance item fall due. The public page shows only a region, and tests prove that the exact position never leaks while at anchor or inside a privacy zone.
+**Done when (M4a):** the simulator checks in to production over mutual TLS, as the **simulated vessel** (§1 point 7). A revoked certificate is refused. A replayed passage appears in the passage log, and simulated engine hours make a maintenance item fall due. The public page shows only a region, and tests prove that the exact position never leaks while at anchor or inside a privacy zone.
 
 ### Phase 4b: Stats and timelapse
 
@@ -156,7 +160,7 @@ Spikes 1 and 2 shape the architecture, so they run first. The others can run lat
 - Commands to the boat with expiry, an ID so repeating has no effect, and the audit log (T6). Wanted state compared with reported state (T7).
 - Monitoring of the site itself (Q6).
 
-**Done when (M5):** each alarm type has a simulator scenario (for example anchor drag, boat gone silent, bilge running too often), and each one passes end to end in the test environment: Pushover reaches both phones, escalation fires when nobody acknowledges, and an alarm that can't be delivered raises its own alarm. The weekly test alarm has run and been acknowledged.
+**Done when (M5):** each alarm type has a simulator scenario (for example anchor drag, boat gone silent, bilge running too often), and each one passes end to end in production against the simulated vessel: Pushover reaches both phones, escalation fires when nobody acknowledges, and an alarm that can't be delivered raises its own alarm. The weekly test alarm has run and been acknowledged.
 
 ### Phase 6: Crew and cameras
 
@@ -169,7 +173,6 @@ Spikes 1 and 2 shape the architecture, so they run first. The others can run lat
 
 | Needed from Navin | Needed by | Notes |
 |---|---|---|
-| Whether production may run on the Visual Studio subscription's credit | Phase 1 (production environment) | [tech-stack §6](../architecture/tech-stack.md#6-azure-layout) ⚠️ Licence terms |
 | Shannon's vector files and full-resolution photos (D4, L5) | Phase 1 | Work can start with images from the PDF |
 | Native-speaker check of the Arabic meaning (L4) | M1 | Q-5 |
 | Repository LICENSE (currently MIT) | Before the repo is shared or made public | It also holds Shannon's designs and personal photos |

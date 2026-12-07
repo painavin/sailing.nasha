@@ -1,0 +1,199 @@
+# Developer setup: a Mac from scratch to a local run
+
+> Status: **DRAFT** (2026-12-07).
+> Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
+
+This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks. Versions aren't repeated here: the .NET SDK is pinned in [`global.json`](../../global.json), Node in [`.nvmrc`](../../.nvmrc), and pnpm in the `packageManager` field of [`Webs/NashaSite/package.json`](../../Webs/NashaSite/package.json).
+
+> **Downloads on this Mac often fail on the first try and succeed when retried.** This happens with `brew`, `dotnet restore`, `pnpm install`, `az bicep install` and the corepack download of pnpm. Retry once before investigating.
+
+## 1. Install the tools
+
+Status on Navin's Mac is tracked in [tech-stack §8](../architecture/tech-stack.md#8-local-development). On a fresh Mac, install [Homebrew](https://brew.sh) first, then:
+
+```bash
+# GitHub CLI, then sign in (used for cloning, CI runs and Dependabot PRs)
+brew install gh
+gh auth login
+
+# Azure CLI and Bicep. Sign in only when you need it; Azure changes go through Bicep and the pipeline (CLAUDE.md).
+brew install azure-cli
+az bicep install            # installs to ~/.azure/bin/bicep
+
+# Azure Functions Core Tools 4 (the `func` command)
+brew tap azure/functions
+brew install azure-functions-core-tools@4
+
+# nvm, for the Node version in .nvmrc. Follow brew's printed instructions to add nvm to ~/.zshrc.
+brew install nvm
+```
+
+Clone the repo, then install the .NET SDK and Node versions it pins:
+
+```bash
+gh repo clone painavin/sailing.nasha ~/projects/sailing.nasha
+cd ~/projects/sailing.nasha
+
+# .NET SDK: install the version global.json asks for into ~/.dotnet
+curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+bash /tmp/dotnet-install.sh --jsonfile global.json
+# add to ~/.zshrc if it isn't there yet:
+#   export DOTNET_ROOT="$HOME/.dotnet"; export PATH="$DOTNET_ROOT:$DOTNET_ROOT/tools:$PATH"
+dotnet --version            # must satisfy global.json
+
+# Node: nvm reads .nvmrc. The nvm default may be an older Node, so run `nvm use` in each new shell.
+nvm install
+nvm use
+node --version
+
+# pnpm through corepack (bundled with Node); the first pnpm command downloads the pinned version
+corepack enable pnpm
+cd Webs/NashaSite && pnpm --version && cd ../..
+```
+
+**Editor:** VS Code with the extensions recommended in [`.vscode/extensions.json`](../../.vscode/extensions.json). VS Code offers to install them when you open the folder.
+
+**Later, when the project needs them:**
+- **Azurite** (storage emulator, no Docker): `npm install -g azurite` under the Node from `.nvmrc`. Run it with `azurite --location .azurite` from the repo root (`.azurite/` is gitignored).
+- **gitleaks**, to run the CI secret scan locally: `brew install gitleaks` (see §6).
+
+## 2. Build the .NET solution
+
+```bash
+cd ~/projects/sailing.nasha
+dotnet restore Nasha.sln
+dotnet build Nasha.sln -m:1
+```
+
+**Why `-m:1`:** without it, MSBuild starts worker nodes that talk over a local socket. The Claude Code sandbox blocks that socket, so the build hangs and then fails with 0 errors. `-m:1` keeps the build in one process. It's harmless outside the sandbox, so every command in this repo (VS Code tasks, CI, docs) uses it, and the commands stay the same everywhere.
+
+Output goes to `Build/` (set by `Common.targets`, gitignored): `Build/bin/<Project>/<Configuration>/net11.0/`.
+
+In VS Code, **Terminal → Run Build Task** (⇧⌘B) runs the same build (`build (solution)` in [`.vscode/tasks.json`](../../.vscode/tasks.json)).
+
+## 3. Run locally
+
+The ports below are the ones fixed in [tech-stack §2](../architecture/tech-stack.md#2-repository-layout).
+
+### NashaWeb: built site and `/api` in one process
+
+NashaWeb serves `Webs/NashaSite/dist`, so build the site first (§3, "Site"). Then:
+
+```bash
+Nasha__Environment=Local dotnet run --project Apps/NashaWeb
+# open http://localhost:7180 and http://localhost:7180/api/health
+```
+
+NashaWeb **refuses to start** unless `Nasha__Environment` is `Local` or `Test`, so development sign-in can never run against production data ([tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2). NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run <name>` (when it exists).
+
+VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
+
+### Site: Astro dev server with hot reload
+
+```bash
+cd Webs/NashaSite
+nvm use
+pnpm install
+pnpm dev                     # http://localhost:4321
+```
+
+The dev server forwards `/api` to NashaWeb, so run NashaWeb in a second terminal when a page calls the API. To produce the `dist/` that NashaWeb serves, run `pnpm build`.
+
+### NashaFn: Azure Functions host
+
+NashaFn reads its settings from `Webs/NashaFn/local.settings.json`, which is **gitignored and must never be committed**. Start from the committed example:
+
+```bash
+cp Webs/NashaFn/local.settings.example.json Webs/NashaFn/local.settings.json
+# fill in local values only; secrets belong in Key Vault, never in this file's history
+```
+
+Then either:
+
+```bash
+cd Webs/NashaFn
+func start                   # builds the project, then starts the host on http://localhost:7071
+```
+
+or, inside the Claude Code sandbox (where `func start`'s own build would hit the `-m:1` problem), build first and start the host from the build output:
+
+```bash
+dotnet build Nasha.sln -m:1
+cd Build/bin/NashaFn/Debug/net11.0
+func host start
+```
+
+If `local.settings.json` points `AzureWebJobsStorage` at `UseDevelopmentStorage=true`, start Azurite first (§1).
+
+VS Code: the `func: host start` task does the second form. To debug, start it, then run **Attach to .NET Functions** and pick the worker process.
+
+### NashaApp: the CLI
+
+```bash
+dotnet run --project Apps/NashaApp -- version              # environment defaults to local
+dotnet run --project Apps/NashaApp -- version --env test   # --env goes before or after the verb
+dotnet run --project Apps/NashaApp -- --help               # or -h; `version -h` for one verb
+dotnet run --project Apps/NashaApp -- @args.rsp version    # response file holding options such as --env test
+```
+
+Commands that touch production need `--env prod`, Navin's own Azure sign-in and a confirmation that you type (`prod`); piped or redirected input is refused ([CLAUDE.md](../../.claude/CLAUDE.md), "Privacy and Security"). The parsing rules and exit codes are in [tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2.
+
+## 4. Tests and checks
+
+Run these before handing work over; they're the same commands CI runs (§5).
+
+```bash
+# .NET
+dotnet build Nasha.sln -m:1
+dotnet test Nasha.sln -m:1
+dotnet format Nasha.sln --verify-no-changes     # drop --verify-no-changes to fix formatting
+
+# Site
+cd Webs/NashaSite
+pnpm check          # Astro and TypeScript type check
+pnpm lint           # ESLint
+pnpm format:check   # Prettier (pnpm format to fix, if the site defines it)
+pnpm test           # Vitest
+pnpm build          # → Webs/NashaSite/dist
+```
+
+## 5. Continuous integration
+
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push to `main` (we commit straight to `main`, [decision #22](../decisions/README.md)), on pull requests to `main` (Dependabot's, for now), and on demand. It has three parallel jobs and **no deploy steps**:
+
+| Job | What it does |
+|---|---|
+| `dotnet` | Installs the SDK from `global.json`, restores (NuGet cache keyed on the `.csproj` files and `Directory.Packages.props`), builds Release, tests, and runs `dotnet format --verify-no-changes`. Test results (`.trx`) are uploaded as the `test-results` artifact. |
+| `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test` and `build`. The built site is uploaded as the `site-dist` artifact. |
+| `secrets` | Runs the gitleaks CLI (pinned version and SHA-256 in the workflow) over the **whole git history** with [`.gitleaks.toml`](../../.gitleaks.toml). Findings are redacted in the log and in the `gitleaks-report` artifact. |
+
+The workflow has read-only repository permissions, and a newer push to the same branch cancels the older run.
+
+```bash
+gh workflow run ci.yml          # run it by hand
+gh run watch                    # follow the latest run
+gh run view --log-failed        # show the failing step's log
+```
+
+**Dependabot** ([`.github/dependabot.yml`](../../.github/dependabot.yml)) checks NuGet, the site's npm packages (pnpm lockfile) and the GitHub Actions weekly. Minor and patch updates come as one grouped PR per ecosystem; major updates come one PR each.
+
+**If gitleaks fails:** treat it as a real leak until proven otherwise. Rotate the secret first, then remove it from history; deleting it in a later commit isn't enough. Only a confirmed false positive goes into `.gitleaks.toml`'s allowlist, with a comment saying why.
+
+## 6. Local secret scan (optional)
+
+```bash
+gitleaks git --config .gitleaks.toml --redact .     # history
+gitleaks dir --config .gitleaks.toml --redact .     # working tree, including uncommitted files
+```
+
+## 7. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `dotnet build` hangs, then fails with 0 errors | Add `-m:1` (§2). |
+| A download fails (`restore`, `pnpm install`, `brew`) | Retry once; it usually works the second time. |
+| `pnpm` is the wrong version or missing | `nvm use` in the repo, then `corepack enable pnpm`. |
+| NashaWeb exits at startup | Set `Nasha__Environment=Local` (§3). |
+| NashaWeb shows no site | Run `pnpm build` in `Webs/NashaSite` first. |
+| `func` can't find `local.settings.json` | Copy it from `local.settings.example.json` (§3). |
+| Something is blocked by the Claude Code sandbox or allowlist | Don't change sandbox or allowlist settings from a session; note what was blocked and Navin decides ([CLAUDE.md](../../.claude/CLAUDE.md)). |

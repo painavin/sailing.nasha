@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\Common.targets" />
+  <PropertyGroup>
+    <RootNamespace>NashaApi</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <!-- Host-independent: ASP.NET Core types only, never the Functions SDK (tech-stack §2, rule 4) -->
+  <ItemGroup>
+    <ProjectReference Include="..\NashaLib\NashaLib.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

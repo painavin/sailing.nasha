@@ -1,0 +1,152 @@
+# SV Nasha CI: build, test and lint the .NET solution and the site, and scan for leaked secrets.
+# No deploys and no Azure sign-in here; see docs/guides/dev-setup.md, "Continuous integration".
+name: CI
+
+on:
+  push:
+    branches: [main]          # decision #22: commits go straight to main
+  pull_request:
+    branches: [main]          # for Dependabot now, and for branches later
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  ASTRO_TELEMETRY_DISABLED: 1
+
+jobs:
+  dotnet:
+    name: .NET build, test, format
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # global.json pins the SDK band with rollForward latestFeature, so this installs the newest 11.0.x.
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # setup-dotnet's own cache needs packages.lock.json, which we don't use, so cache NuGet directly.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # -m:1 is only needed in the local sandbox; kept so CI runs the same commands as the docs.
+      - name: Restore
+        run: dotnet restore Nasha.sln
+
+      - name: Build
+        run: dotnet build Nasha.sln -m:1 -c Release --no-restore
+
+      - name: Test
+        run: >-
+          dotnet test Nasha.sln -m:1 -c Release --no-build
+          --logger trx --results-directory "${{ github.workspace }}/TestResults"
+
+      - name: Format check
+        run: dotnet format Nasha.sln --verify-no-changes --no-restore
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: TestResults/
+          if-no-files-found: warn
+          retention-days: 14
+
+  site:
+    name: Site check, lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Webs/NashaSite
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm first, so setup-node can find its store for the cache. Version comes from packageManager.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: Webs/NashaSite/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: Webs/NashaSite/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Upload site
+        uses: actions/upload-artifact@v7
+        with:
+          name: site-dist
+          path: Webs/NashaSite/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz, from the GitHub release's asset digest.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0      # scan the whole history, not just the tip
+
+      # The CLI from its release, not gitleaks-action: no licence question, no extra token permissions.
+      - name: Install gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Scan
+        run: >-
+          gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1
+          --report-format sarif --report-path "$RUNNER_TEMP/gitleaks.sarif" .
+
+      # Findings are redacted, so the report is safe to keep as an artifact.
+      - name: Upload report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitleaks-report
+          path: ${{ runner.temp }}/gitleaks.sarif
+          if-no-files-found: ignore
+          retention-days: 14
