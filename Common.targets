@@ -1,0 +1,20 @@
+<Project>
+  <!-- Imported first by every project. Output goes to Build/ (gitignored), as in paisa. -->
+  <PropertyGroup>
+    <ObjRoot>$(MSBuildThisFileDirectory)Build\obj\$(MSBuildProjectName)\$(Configuration)\</ObjRoot>
+    <BinRoot>$(MSBuildThisFileDirectory)Build\bin\$(MSBuildProjectName)\$(Configuration)\</BinRoot>
+    <IntermediateOutputPath>$(ObjRoot)</IntermediateOutputPath>
+    <OutputPath>$(BinRoot)</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <!-- Decision #21: nullable on everywhere -->
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Company>SV Nasha</Company>
+    <Authors>Navin Pai</Authors>
+    <Version>0.$([System.DateTimeOffset]::UtcNow.ToString("yy")).$([System.DateTimeOffset]::UtcNow.ToString("MMdd")).$([System.DateTimeOffset]::UtcNow.ToString("HHmm"))</Version>
+  </PropertyGroup>
+</Project>
