@@ -39,7 +39,7 @@ Every core requirement ID (sections 2–12 of the requirements) appears in a pha
 
 A feature is done only when all of these hold:
 
-- `dotnet build -m:1` and `dotnet test -m:1` pass at the solution root, and `pnpm build` and `pnpm test` pass in `Webs/NashaSite`.
+- `./check.sh` passes at the repo root: everything CI checks, end-to-end tests included ([dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)).
 - **Safety logic** (alarms, the watchdog, escalation, float plans, anchor watch, commands, boat credentials) has xUnit tests for the edge cases listed in [CLAUDE.md](../../.claude/CLAUDE.md#safety-critical-code).
 - **Every new endpoint checks visibility on the server**, and has a test that a lower role can't read it.
 - Anything shown publicly has been checked against the location-privacy rules (S2–S6, S11) and photo-location stripping (S7).
@@ -76,7 +76,7 @@ The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-
 | Order | Trial | Needed before | Answers open question |
 |---|---|---|---|
 | 1 | **OAuth tokens through the linked `/api` route** (decision #32) | Phase 4a | Q-1 (replaced) |
-| 2 | **Static Web Apps + Flex + Entra External ID** sign-in, two-factor sign-in, roles | Phase 0c | Q-7 |
+| 2 | **Static Web Apps + Flex + Entra External ID** sign-in (email code, decision #34), roles | Phase 0c | Q-7 |
 | 3 | **Magick.NET with HEIC** on Flex Linux: does it run, package size, cold start | Phase 2 | — |
 | 4 | **Cosmos DB free tier:** full-text search, and how much telemetry it can take | Phase 3 (search, P7) and Phase 4a (sets how often the boat checks in) | — |
 | 5 | **Astro rebuild on publish,** with private content kept out of every build | Phase 2 | — |
@@ -112,7 +112,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 
 ### Phase 2: Accounts and publishing
 
-- Sign-in through Entra External ID, roles, two-factor sign-in for editors and the owner, recovery, sessions and the backup owner account (A1–A7, A9). Development sign-in in NashaWeb (fails closed outside development).
+- Sign-in through Entra External ID, roles (email code only, decision #34), recovery, sessions and the backup owner account (A1–A7, A9). Development sign-in in NashaWeb (fails closed outside development).
 - Visibility enforced on every request (A5), and consent records for people shown publicly (A10).
 - The audit log (X4) starts here.
 - Blog, journal, categories, series, RSS, drafts, scheduling, autosave, holding a post until after departure (B1–B3, B5–B7). The rebuild on publish (trial 5).
@@ -120,7 +120,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 - Photo upload from phones: direct to storage, resumable, HEIC converted, thumbnails, and photo location removed from Public and Crew photos (F2, F3, F7, S7). This is the first blob trigger through Event Grid.
 - Admin screens for users and roles (Q5). Time zones (Q3) and units (Q4) per user.
 
-**Done when (M2):** an editor signs in with two-factor sign-in, publishes a post with iPhone photos, and it appears publicly within a few minutes with no location data in the photos. A Private post can't be read by any route without permission (tested). Subscribers get the email.
+**Done when (M2):** an editor signs in, publishes a post with iPhone photos, and it appears publicly within a few minutes with no location data in the photos. A Private post can't be read by any route without permission (tested). Subscribers get the email.
 
 ### Phase 3: Logbook
 

@@ -106,6 +106,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # No browser: every built page's title, h1, main, canonical and CSP hashes (dist-tests/).
+      - name: Built-page checks
+        run: pnpm test:dist
+
       # Q13, decision #25: axe in both themes, plus the placeholder labels, against the built dist/.
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium

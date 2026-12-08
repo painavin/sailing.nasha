@@ -55,7 +55,7 @@ cd Webs/NashaSite && pnpm --version && cd ../..
 
 **Later, when the project needs them:**
 - **Azurite** (storage emulator, no Docker): `npm install -g azurite` under the Node from `.nvmrc`. Run it with `azurite --location .azurite` from the repo root (`.azurite/` is gitignored).
-- **gitleaks**, to run the CI secret scan locally: `brew install gitleaks` (see §6).
+- **gitleaks**, for the secret scan in `./check.sh`: `brew install gitleaks` (see §4 and §6).
 
 ## 2. Build the .NET solution
 
@@ -140,25 +140,45 @@ Commands that touch production need `--env prod`, Navin's own Azure sign-in and 
 
 ## 4. Tests and checks
 
-Run these before handing work over; they're the same commands CI runs (§5).
+**Before every push, run `./check.sh` at the repo root.** It runs what CI runs ([`ci.yml`](../../.github/workflows/ci.yml), §5), job by job and in the same order, and stops at the first failure. If it passes, CI's check jobs pass too, except for the gaps listed below.
 
 ```bash
-# .NET
-dotnet build Nasha.sln -m:1
-dotnet test Nasha.sln -m:1
-dotnet format Nasha.sln --verify-no-changes     # drop --verify-no-changes to fix formatting
-
-# Site
-cd Webs/NashaSite
-pnpm check          # Astro and TypeScript type check
-pnpm lint           # ESLint
-pnpm format:check   # Prettier (pnpm format to fix, if the site defines it)
-pnpm test           # Vitest
-pnpm build          # → Webs/NashaSite/dist
-pnpm test:e2e       # Playwright + axe-core against the built dist/ (run pnpm build first)
+./check.sh                  # every CI job: dotnet, site, secrets
+./check.sh dotnet site      # only the jobs named
+./check.sh --skip-e2e       # without the Playwright tests; the summary lists what wasn't run
 ```
 
-**End-to-end tests** (`Webs/NashaSite/e2e/`, config in `playwright.config.ts`) aren't part of `pnpm test`. They start `pnpm preview --port 4400` themselves (or reuse one already running) and use the installed **Edge** locally (`channel: 'msedge'`) and Playwright's Chromium when `CI` is set. They check that the home page loads with exactly one `h1`, has no serious or critical axe violations in the light and the dark theme (Q13, decision #25), shows "Sample data" by the stats and timelapse ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), keeps the timelapse still under reduced motion, and lets Tab reach the theme switch. `pnpm exec playwright test --list` lists them without a browser or server. Inside the Claude Code sandbox the preview server can't open its port, so run them in a normal terminal.
+| Job | Steps, in order (each is the CI step of the same name) |
+|---|---|
+| `dotnet` | `dotnet restore Nasha.sln`; `dotnet build -m:1 -c Release --no-restore`; `dotnet test -m:1 -c Release --no-build`; `dotnet format --verify-no-changes --no-restore` |
+| `site` | Picks the Node in `.nvmrc` from nvm if the shell has another; then in `Webs/NashaSite`: `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build`, `test:dist`, `test:e2e` |
+| `secrets` | `gitleaks git --config .gitleaks.toml --redact --exit-code 1 .` over the whole history, then `gitleaks git --pre-commit` (and `--staged`) over uncommitted changes, which CI never sees until they're committed. Fails if gitleaks isn't installed (`brew install gitleaks`), and notes it if the version isn't the one CI pins (`GITLEAKS_VERSION` in `ci.yml`). |
+
+It also does what CI's `CI=true` does: `.only` in a Vitest or Playwright test fails (`--allowOnly=false`, `--forbid-only`). It warns when there are uncommitted or untracked files, because CI only sees what's committed. [`publish.sh`](../../publish.sh) sources `check.sh`, so `./publish.sh api` runs the `dotnet` job and `./publish.sh site` the `site` job (§5a). In VS Code, the **check (as CI)** task runs it.
+
+**Opt-in pre-push hook:** `git config core.hooksPath .githooks` runs `./check.sh` before every `git push` ([`.githooks/pre-push`](../../.githooks/pre-push)). `git push --no-verify` skips it once.
+
+To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `Webs/NashaSite`) rewrite formatting.
+
+**The site's three kinds of test:**
+- **Unit** (`pnpm test`, `src/**/*.test.ts`): logic in `src/lib/`, and components rendered with Astro's container API. Runs before the build.
+- **Built pages** (`pnpm test:dist`, [`dist-tests/built-pages.test.ts`](../../Webs/NashaSite/dist-tests/built-pages.test.ts), config `vitest.dist.config.ts`): no browser and no server, so it runs anywhere, including the Claude Code sandbox. It reads every `dist/**/*.html` and checks a `lang`, exactly one non-empty `<title>` in the head, a meta description, exactly one `<h1>` and one `<main>`, a canonical link or `noindex`, every inline script and style's SHA-256 in the page's CSP meta tag, and no `style=` attributes ([site plumbing §3](../architecture/site-plumbing.md#3-static-web-apps-config-and-the-content-security-policy)). It needs `pnpm build` first, so it isn't part of `pnpm test`, which CI runs before the build. A new whole-page rule (something every page must have) goes here.
+- **End-to-end** (`pnpm test:e2e`, `e2e/`, config `playwright.config.ts`): Playwright and axe-core in a real browser. They check that the home page loads with a title and exactly one `h1`, has no serious or critical axe violations in the light and the dark theme (Q13, decision #25), shows "Sample data" by the stats and timelapse ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), keeps the timelapse still under reduced motion, and lets Tab reach the theme switch. Locally they use the installed **Edge** (`channel: 'msedge'`); with `CI` set, Playwright's Chromium. They start `pnpm preview --port 4400` themselves, or reuse one already running. With `E2E_BASE_URL` set they start no server and test that address instead, for example NashaWeb (`E2E_BASE_URL=http://localhost:7180 pnpm test:e2e`) or the live site after a publish (`E2E_BASE_URL=https://www.sailingnasha.com pnpm test:e2e`). `pnpm exec playwright test --list` lists them without a browser or server.
+
+**Inside the Claude Code sandbox the end-to-end tests can't run**, whatever server they use: Edge aborts at start-up because the sandbox blocks the local socket it binds (`SingletonSocket: Operation not permitted`), and Playwright's own Chromium can't be downloaded (its archive is on `storage.googleapis.com`, which isn't allowlisted). So a Claude session runs `./check.sh --skip-e2e` and says that the end-to-end tests weren't run; Navin runs `./check.sh` in a normal terminal before pushing, or allowlists it (below).
+
+To let a Claude session run the whole check, end-to-end tests included, the exact command can go on the project tool allowlist, which only Navin changes ([CLAUDE.md](../../.claude/CLAUDE.md)). An entry runs outside the sandbox, and `exact_match` means only the bare command `./check.sh` from the repo root, with no arguments:
+
+```text
+./check.sh,exact_match,Local CI check - runs Edge and the preview server for the e2e tests
+```
+
+**What `./check.sh` can't reproduce**, so CI can still fail on it:
+- **Linux and case-sensitive paths.** CI runs on Ubuntu; macOS file names aren't case-sensitive, so an import whose case doesn't match the file passes here and fails there.
+- **Chromium instead of Edge** for the end-to-end tests. The engines are the same; the version can differ.
+- **Static Web Apps headers.** Neither `pnpm preview` nor NashaWeb sends the headers in `staticwebapp.config.json` (the CSP header half, HSTS, caching, the 404 rewrite). `test:dist` checks the meta half of the CSP; the header half is only exercised on the live site, by running the end-to-end tests with `E2E_BASE_URL=https://www.sailingnasha.com` after a publish. CI doesn't do that yet.
+- **A newer gitleaks rule set** if your gitleaks isn't the pinned version (the script warns), and a cold NuGet or pnpm cache, which only matters when a download fails.
+- **The publish jobs** (`publish-site`, `publish-fn`) need Azure, so they aren't checked locally; `./publish.sh` is their local equivalent (§5a).
 
 ## 5. Continuous integration
 
@@ -167,7 +187,7 @@ pnpm test:e2e       # Playwright + axe-core against the built dist/ (run pnpm bu
 | Job | What it does |
 |---|---|
 | `dotnet` | Installs the SDK from `global.json`, restores (NuGet cache keyed on the `.csproj` files and `Directory.Packages.props`), builds Release, tests, and runs `dotnet format --verify-no-changes`. Test results (`.trx`) are uploaded as the `test-results` artifact. |
-| `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test` and `build`. The built site is uploaded as the `site-dist` artifact. |
+| `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build`, `test:dist`, and the end-to-end tests in Playwright's Chromium (`test:e2e`). The built site is uploaded as the `site-dist` artifact, and the Playwright report as `playwright-report` when a test fails. |
 | `secrets` | Runs the gitleaks CLI (pinned version and SHA-256 in the workflow) over the **whole git history** with [`.gitleaks.toml`](../../.gitleaks.toml). Findings are redacted in the log and in the `gitleaks-report` artifact. |
 
 The workflow has read-only repository permissions (the publish jobs add only `id-token: write` for the Azure sign-in), and a newer push cancels an older run on other branches; runs on `main` are never cancelled, so a publish can't be stopped halfway.
@@ -204,12 +224,13 @@ The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha
 
 ```bash
 ./publish.sh                      # the API, then the site
-./publish.sh api                  # dotnet build and test Nasha.sln, publish NashaFn, deploy to svnasha-fn, check /api/health
-./publish.sh site                 # site checks and tests, build, upload, check the live site
-./publish.sh api --skip-checks    # skips the .NET build and tests (or, for the site, its checks and tests)
+./publish.sh api                  # ./check.sh dotnet, then publish NashaFn, deploy to svnasha-fn, check /api/health
+./publish.sh site                 # ./check.sh site (end-to-end tests included), then upload dist/, check the live site
+./publish.sh api --skip-checks    # skips the checks (the site is still built)
+./publish.sh site --skip-e2e      # the site checks without the end-to-end tests (inside the Claude Code sandbox, §4)
 ```
 
-The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
+`publish.sh` runs the same checks as CI's `dotnet` and `site` jobs by sourcing `check.sh` (§4), but not the secret scan; run `./check.sh secrets` (or the whole `./check.sh`) first. The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
 
 **Inside Claude Code**, the deploys need these domains on the allowlist. Navin decides; a session never changes the allowlist ([CLAUDE.md](../../.claude/CLAUDE.md)).
 
@@ -226,7 +247,9 @@ az deployment sub what-if --subscription sub-free --location eastus2 --name svna
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
 ```
 
-## 6. Local secret scan (optional)
+## 6. Local secret scan
+
+`./check.sh secrets` runs CI's scan (§4). By hand:
 
 ```bash
 gitleaks git --config .gitleaks.toml --redact .     # history
@@ -238,6 +261,8 @@ gitleaks dir --config .gitleaks.toml --redact .     # working tree, including un
 | Symptom | Fix |
 |---|---|
 | `dotnet build` hangs, then fails with 0 errors | Add `-m:1` (§2). |
+| CI failed but `./check.sh` passed | Look for a gap in §4 ("What `./check.sh` can't reproduce"), or a file that isn't committed (the script warns). Then add a check that would have caught it. |
+| `pnpm test:e2e` fails with `SingletonSocket: Operation not permitted` | You're in the Claude Code sandbox (§4); run it in a normal terminal. |
 | A download fails (`restore`, `pnpm install`, `brew`) | Retry once; it usually works the second time. |
 | `pnpm` is the wrong version or missing | `nvm use` in the repo, then `corepack enable pnpm`. |
 | NashaWeb exits at startup | Set `Nasha__Environment=Local` (§3). |

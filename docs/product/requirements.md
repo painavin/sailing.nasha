@@ -28,9 +28,9 @@
 | A4 | **Owner/admin:** Navin. Manages users, roles and boat devices. |
 | A5 | **Visibility per item:** every project, task, log entry, document, photo and blog post is **Public, Crew or Private**. The default is **Private**. The server enforces this on every request. |
 | A6 | Crew and editors sign in without creating a new account: Google, Apple, Microsoft or a one-time email code. |
-| A7 | **Two-factor sign-in is required** for editors and the owner, because they can control the boat. |
+| A7 | **No second sign-in factor (decision #34):** everyone, editors and the owner included, signs in with an email one-time code. The protection is the email account's own two-factor sign-in, plus server checks on every request and an audit trail (X4). *(Was: two-factor sign-in required for editors and the owner.)* |
 | A8 | **Shore contact role:** separate from Crew. Sees the emergency information page (N12), float plans (N9) and the exact position **during passages**, and nothing else. |
-| A9 | **Account recovery and sessions:** <ul><li>recovery codes for two-factor sign-in</li><li>a sealed **backup owner account**, so the owner can never be locked out</li><li>a list of signed-in sessions that can be revoked</li><li>email alerts on new sign-ins</li></ul> |
+| A9 | **Account recovery and sessions:** <ul><li>a sealed **backup owner account**, so the owner can never be locked out</li><li>a list of signed-in sessions that can be revoked</li><li>email alerts on new sign-ins</li></ul> |
 | A10 | **Consent before people appear publicly:** guests, crew, and **especially children**, appear in Public content only with their consent, recorded per person. Faces can be blurred, or the person left untagged. |
 
 ## 3. Brand and visual design
@@ -156,7 +156,7 @@
 | T3 | **Device authentication (decision #32):** every boat device has its **own credential**: an Entra app registration with a **certificate credential** whose private key never leaves the device. It gets short-lived **OAuth 2.0 access tokens** (client credentials) and sends them with every request. The server validates each token (issuer, audience, the `Boat.CheckIn` role, an allowed device) on every request. Each device can be revoked on its own. *(Was: mutual TLS with our own CA.)* |
 | T4 | **Data uses the Signal K format** *(server contract)*. Data is stored by Signal K path, and Signal K's metric units are converted for display. |
 | T5 | **Late, out-of-order and buffered data is accepted.** The original timestamps are kept and duplicates are discarded. This lets the gateway catch up after an outage. |
-| T6 | **Remote control:** commands are Signal K PUT requests (a path and a value). <ul><li>Only **editors signed in with two-factor** can send them.</li><li>Every command **expires** and is never carried out late.</li><li>Every command is **recorded**: who sent it, when, and the boat's reply.</li><li>Commands can't be replayed, and running the same one twice has no extra effect.</li></ul> The gateway on the boat keeps the final say, with its own list of allowed commands and safety limits (client side, later). |
+| T6 | **Remote control:** commands are Signal K PUT requests (a path and a value). <ul><li>Only **editors and the owner** can send them, checked on the server for every command (decision #34: no second factor).</li><li>Every command **expires** and is never carried out late.</li><li>Every command is **recorded**: who sent it, when, and the boat's reply.</li><li>Commands can't be replayed, and running the same one twice has no extra effect.</li></ul> The gateway on the boat keeps the final say, with its own list of allowed commands and safety limits (client side, later). |
 | T7 | **Boat state:** the server keeps what the website wants (for example "anchor alarm armed, 40 m radius") alongside what the boat reports, and shows any difference. |
 | T8 | Raw high-rate data is kept for a limited time. Summarised data, passages and summary statistics are kept for good. |
 | T9 | The server **warns before a device's credential (its certificate on the app registration) expires**. |
@@ -168,7 +168,7 @@
 | ID | Requirement |
 |---|---|
 | C1 | **Cameras on the boat**, possibly several (for example cockpit, mast, interior). Each camera has its own **mode: Off, Private, Crew or Public**, and the owner or an editor can change it at any time from the website. |
-| C2 | **Off means off.** The boat stops sending video, which also saves Starlink data. Turning a camera on or off is a boat command, so T6 applies: editors only, signed in with two-factor, recorded, with an expiry. |
+| C2 | **Off means off.** The boat stops sending video, which also saves Starlink data. Turning a camera on or off is a boat command, so T6 applies: editors and the owner only, recorded, with an expiry. |
 | C3 | **Changing a camera's mode takes effect within seconds**, including for people already watching. Moving a camera from Public to Private cuts off every public viewer straight away. Each viewer gets a short-lived, signed pass to watch the video, issued according to the camera's current mode. |
 | C4 | **Video always flows from the boat to the cloud and out to viewers from there** (T1). The boat sends one stream no matter how many people watch. The boat authenticates its stream in the same way as its check-ins: a certificate or key for each device, which can be revoked. |
 | C5 | **Privacy safeguards:** <ul><li>Before a camera goes Public, the site **warns** that scenery can give away the boat's location, which overrides S2, and can show that nobody is aboard.</li><li>Public streams can be set to show **only when underway**, or to show **delayed snapshots instead of live video**.</li><li>**Audio is off by default.** Florida requires everyone's consent before audio is recorded.</li></ul> |

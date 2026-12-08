@@ -15,12 +15,13 @@
 
 | Tags | Notes |
 |---|---|
+| `<title>`, `<meta name="description">` | From `title` and `description`. The title is what a screen reader announces first (WCAG 2.4.2); the description is the search-result snippet (Q15). |
 | `<link rel="canonical">`, `og:url` | From `path`, or the page's own address. The 404 page gets `<meta name="robots" content="noindex">` instead, because it's served at whatever address was missing. |
 | `theme-color` (light and dark) | Set by `BaseLayout`, not `Seo.astro`, to the page backgrounds in [site design](site-design.md) (Q9). |
 | Open Graph and Twitter card | `summary_large_image`. `image` is a site path or an absolute URL. Without it, the default share image is used, with its size and alt text. |
 | JSON-LD | **Home page only:** a schema.org `WebSite` whose `about` is the boat (`Vehicle`: Lagoon 42, 2020). `serializeJsonLd()` escapes `<`, so text can't close the script tag. |
 
-Blog posts (B1) will pass their own `image` and `description`. Logic lives in `src/lib/seo.ts`, tested by `src/lib/seo.test.ts`; the rendered tags are tested through Astro's container API in `src/components/Seo.test.ts`.
+Blog posts (B1) will pass their own `image` and `description`. Logic lives in `src/lib/seo.ts`, tested by `src/lib/seo.test.ts`; the rendered tags are tested through Astro's container API in `src/components/Seo.test.ts`. The built pages are checked as a whole by `dist-tests/built-pages.test.ts` ([dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)).
 
 **Default share image:** `public/og/default.png` (1200×630, about 25 KB). It's drawn as an SVG in `scripts/make-og-image.mjs` (navy-to-indigo gradient, a teal wave, the favicon's sail emblem, "SV Nasha", "Lagoon 42 sailing catamaran", "sailingnasha.com") and rendered with sharp, with no outside service. Re-run `node scripts/make-og-image.mjs` from `Webs/NashaSite` after the brand tokens or wordmark change (D1, D4); it uses system fonts until Stream B's web fonts exist.
 
@@ -39,7 +40,7 @@ Blog posts (B1) will pass their own `image` and `description`. Logic lives in `s
 **The CSP is in two halves, and browsers enforce both:**
 
 1. **Header** (in `staticwebapp.config.json`): `default-src 'self'`, `img-src 'self' data:`, `font-src`, `connect-src` (so `/api` works), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `upgrade-insecure-requests`. It allows `'unsafe-inline'` for scripts and styles, because it can't know the hashes.
-2. **Meta tag** (Astro's `security.csp` in `astro.config.mjs`): Astro hashes every inline `<script>` and `<style>` it emits, including the island loader, into a per-page `<meta http-equiv="content-security-policy">`. That narrows scripts and styles to `'self'` plus those exact hashes. The header's `'unsafe-inline'` is therefore never what decides.
+2. **Meta tag** (Astro's `security.csp` in `astro.config.mjs`): Astro hashes every inline `<script>` and `<style>` it emits, including the island loader, into a per-page `<meta http-equiv="content-security-policy">`. That narrows scripts and styles to `'self'` plus those exact hashes, so the header's `'unsafe-inline'` doesn't decide for anything after the meta tag. A meta policy only covers what comes after it, and Astro writes it near the end of `<head>`, after the theme boot script; that one script is covered by the header half alone.
 
 Why two halves: a header with hard-coded hashes would break whenever Astro or a page changed, and `frame-ancestors` only works in a header. The local NashaWeb host serves `dist/` without the Static Web Apps headers, so locally only the meta half applies.
 
@@ -49,7 +50,7 @@ Why two halves: a header with hard-coded hashes would break whenever Astro or a 
 - Shiki syntax highlighting is off (`markdown.syntaxHighlight: false`) because it uses inline styles.
 - Astro doesn't hash `is:inline` scripts. The theme boot script's hash is computed in `astro.config.mjs` from `themeBootScript` and added through `scriptDirective.hashes`. Any new `is:inline` script needs the same.
 
-Checked on 2026-12-07 by building with a test island: every inline script and style in `dist/*.html` had its hash in the meta policy, and no `style=` attributes were emitted. On 2026-12-07 the merged site was also checked in Edge through NashaWeb (meta half only): the boot script's hash is in the policy and the theme applies. Not yet checked on Static Web Apps with the header half.
+Checked on 2026-12-07 by building with a test island: every inline script and style in `dist/*.html` had its hash in the meta policy, and no `style=` attributes were emitted. On 2026-12-07 the merged site was also checked in Edge through NashaWeb (meta half only): the boot script's hash is in the policy and the theme applies. Not yet checked on Static Web Apps with the header half. The meta-half check now runs on every build: `dist-tests/built-pages.test.ts` (`pnpm test:dist`) fails if any inline script or style in `dist/` lacks its hash, or any `style=` attribute appears.
 
 ## 4. Visitor analytics (Q16): recommendation
 

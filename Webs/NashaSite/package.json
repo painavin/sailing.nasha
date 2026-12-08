@@ -12,6 +12,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "vitest run",
+    "test:dist": "vitest run --config vitest.dist.config.ts",
     "check": "astro check",
     "lint": "eslint .",
     "format": "prettier --write .",

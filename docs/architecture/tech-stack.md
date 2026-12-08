@@ -43,7 +43,8 @@ Webs/
   NashaFn/             Azure Functions (.NET 11 isolated, Flex): HTTP triggers that dispatch into
                        NashaApi, plus Timer and Durable orchestrations (Azure only)
   NashaSite/           Astro + React islands front end (TypeScript). Vitest unit tests sit next to
-                       the code (src/**/*.test.ts); Playwright end-to-end tests go in e2e/. dist/ is what Static Web Apps
+                       the code (src/**/*.test.ts); checks over the built pages in dist-tests/; Playwright end-to-end
+                       tests in e2e/. dist/ is what Static Web Apps
                        deploys and what NashaWeb serves. Also staticwebapp.config.json.
 Tests/
   NashaLib.Tests/      xUnit tests ("…Facts.cs") for the libraries, the API and the check-in contract
@@ -152,7 +153,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 | Pipelines | **GitHub Actions**, signing in to Azure through **OIDC as `svnasha-id-github`, so GitHub stores no secrets** (it holds only the client, tenant and subscription IDs as variables). The identity is trusted only for pushes to `main`, and its roles are Contributor on `svnasha-swa` and Website Contributor on `svnasha-fn`. **Every push to `main` that passes CI publishes the site and the API** (the independent `publish-site` and `publish-fn` jobs); `./publish.sh` publishes either or both on demand. **Bicep changes are run by hand after Navin approves a `what-if` preview** (decision #26). When a test environment is added, `main` deploys to test and production moves to tagged releases. See [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api). | Decided (in place for the site, 2026-12-07) |
 | Dependencies and security | **Dependabot** (free on private repos), `pnpm audit`, **gitleaks** for leaked secrets. CodeQL isn't available because it needs GitHub Advanced Security on a private repo. **In place (Phase 0a):** `.github/dependabot.yml` (NuGet, npm, Actions; weekly, grouped) and gitleaks in CI with `.gitleaks.toml`. `pnpm audit` is still to add. Code changes also get a security review with Claude Code's `/security-review`. | Decided (in place) |
 | Lint and format | .NET: `dotnet format` and analysers, with `TreatWarningsAsErrors` and nullable reference types on. Front end: ESLint (typescript-eslint) and Prettier. | Decided (in place: `.github/workflows/ci.yml`) |
-| Tests | **xUnit** for the .NET back end, with an HTTP-level test project. **Vitest** for front-end units. **Playwright** for end-to-end tests, using the installed Edge through `channel: 'msedge'`. **axe-core** for accessibility (Q13). Lighthouse CI for speed (Q14). Contract tests for check-ins, run against the **boat simulator**. | Proposed (Playwright and axe-core harness in place in `Webs/NashaSite/e2e/`, Phase 1; not yet in CI) |
+| Tests | **xUnit** for the .NET back end, with an HTTP-level test project. **Vitest** for front-end units. **Playwright** for end-to-end tests, using the installed Edge through `channel: 'msedge'`. **axe-core** for accessibility (Q13). Lighthouse CI for speed (Q14). Contract tests for check-ins, run against the **boat simulator**. | Proposed (Playwright and axe-core in `Webs/NashaSite/e2e/`, run by CI's `site` job and by `./check.sh` since Phase 1; [dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)) |
 
 ## 8. Local development
 
