@@ -5,6 +5,7 @@ import {
   SAMPLE_NOW,
   sampleAllNotes,
   sampleDetails,
+  sampleListItems,
   sampleSettings,
 } from '../src/components/logbook/fixtures';
 import { expectNoBlockingAxeViolations, stubSignIn, type SignInState } from './support';
@@ -40,7 +41,7 @@ async function mockLogbook(page: Page, role: Role, override?: Handler, signIn: S
       return json(route, 200, sampleSettings(role));
     }
     if (path === `${API}/projects`) {
-      return json(route, 200, { projects: details.map((detail) => detail.project) });
+      return json(route, 200, { projects: sampleListItems(role) });
     }
     const notes = /\/projects\/([^/]+)\/notes$/.exec(path);
     if (notes !== null && method === 'GET') {

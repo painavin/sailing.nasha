@@ -1,5 +1,6 @@
 // Sample logbook data for tests and the e2e API mock only: fictional projects from prototype D, around a
 // fixed "today" (Tuesday 8 December 2026 on the boat). Never imported by the islands.
+import type { Schemas } from '../../api/client';
 import type { Note, Project, ProjectDetail, Settings, Task } from './logbook-api';
 import { BOAT_TIME_ZONE_FALLBACK } from './time';
 
@@ -318,6 +319,28 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
       tasks: tasks[seed.id] ?? [],
       latestNotes,
       notesTotal: seed.id === 'watermaker' ? 7 : latestNotes.length,
+    };
+  });
+}
+
+// The list endpoint's items: each project with task summaries and counts, as ProjectListItemResponse.
+export function sampleListItems(role: 'owner' | 'crew'): Schemas['ProjectListItemResponse'][] {
+  return sampleDetails(role).map((detail) => {
+    const attachments = detail.latestNotes.flatMap((item) => item.attachments);
+    return {
+      project: detail.project,
+      tasks: detail.tasks.map(({ id, name, status, assignedTo, assignedToName, dueDate }) => ({
+        id,
+        name,
+        status,
+        assignedTo,
+        assignedToName,
+        dueDate,
+      })),
+      tasksTotal: detail.tasks.length,
+      noteCount: detail.notesTotal,
+      photoCount: attachments.filter((item) => item.kind === 'Photo').length,
+      documentCount: attachments.filter((item) => item.kind === 'Document').length,
     };
   });
 }
