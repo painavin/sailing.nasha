@@ -22,6 +22,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
+
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
@@ -236,5 +239,25 @@ public class RolesApiFacts
         var json = JsonSerializer.Serialize(new GetRolesResponse(["crew", "owner"]), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         Assert.Equal("""{"roles":["crew","owner"]}""", json);
+    }
+
+    // Trial 2 diagnosis: the log names the claims Static Web Apps sent, but never a claim value or the object id.
+    [Fact]
+    public async Task SignInShapeLogsClaimNamesButNoValues()
+    {
+        var objectId = Guid.NewGuid();
+        var logger = new FakeLogger<RolesApi>();
+        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), logger);
+
+        var result = await api.GetRolesAsync(
+            SignInWith("entra", objectId, ("http://schemas.microsoft.com/identity/claims/objectidentifier", objectId.ToString("D")), ("roles", "owner")),
+            CancellationToken.None);
+
+        Assert.Equal(["owner"], result.Roles);
+        var line = Assert.Single(logger.Collector.GetSnapshot()).Message;
+        Assert.Contains("http://schemas.microsoft.com/identity/claims/objectidentifier", line);
+        Assert.Contains("roles", line);
+        Assert.DoesNotContain(objectId.ToString("D"), line, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("owner", line, StringComparison.Ordinal);
     }
 }

@@ -245,7 +245,7 @@ Commands:
 | # | Do | Expect |
 |---|---|---|
 | 1 | Open `https://www.sailingnasha.com/account/` signed out, sign in as Navin (setup step 7) | 302 to `/.auth/login/entra`; the External ID page asks for an email and sends a code; back on `/account/`: "Signed in as <name> with roles: Owner", **Owner in both rows** |
-| 2 | Look at `/.auth/me` | `identityProvider: "entra"`, **`userDetails` is a GUID** (the object id: proves `nameClaimType: "oid"`), and claims include `oid`, `email`, `name` and **one `roles` claim per app role** (note the claim type and value shape exactly; `RolesApi` accepts `roles` or `.../claims/role`, one role per claim) |
+| 2 | Look at `/.auth/me` | `identityProvider: "entra"`, **`userDetails` is a GUID** (the object id: proves `nameClaimType` set to the long object id claim), and claims include `oid`, `email`, `name` and **one `roles` claim per app role** (note the claim type and value shape exactly; `RolesApi` accepts `roles` or `.../claims/role`, one role per claim) |
 | 3 | Sign in with a **second test email** that exists as an external user but has **no assignment** | Entra's error page (AADSTS50105); no Static Web Apps session. Then assign it **Crew** and sign in again: `/account/` shows Crew in both rows |
 | 4 | Signed in as Owner, open `/admin/` | Passes the route rule (404, since there's no admin page yet, not 403). The Crew test user: the account page (403). Signed out: sign-in (401) |
 | 5 | Remove the test user's Crew assignment while they're signed in; refresh `/account/`; then sign out and in | Still Crew until the session ends (expected, decision #35); after signing in again, AADSTS50105 (no assignment left) |
@@ -265,7 +265,7 @@ Commands:
 
 - **Forged header (test 7).** The design relies on Static Web Apps replacing any `x-ms-client-principal` the browser sends, now including its `userRoles`. Microsoft documents that its edge adds the header, not that it strips a client's; the test proves it.
 - **The `roles` claim's shape in the roles function's body** isn't documented for custom OpenID Connect providers. If it arrives differently (for example one claim holding a JSON array), `RolesApi` returns no roles (fails closed) and test 2 shows the shape to support.
-- **`nameClaimType: "oid"`** is our reading of the App Service auth settings Static Web Apps uses; test 2 proves it. If `userDetails` isn't the object id, everyone is anonymous to the API (fails closed) and we switch to the long claim name `http://schemas.microsoft.com/identity/claims/objectidentifier`.
+- **`nameClaimType`:** first set to `"oid"`, which broke the first real sign-in (Static Web Apps retried the roles call, then showed a 500). App Service authentication, which Static Web Apps uses, maps `oid` to `http://schemas.microsoft.com/identity/claims/objectidentifier`, so it now names that. The roles function logs the claim names it receives (never values) so test 2 can confirm the shape.
 - **The roles function is preview.** If it breaks, sign-in still works but nobody has roles, in the route rules or the API.
 - **Changes wait for the next sign-in** (test 5). A removed role or a finished Crew trip keeps working until the session ends; blocking the account in Entra stops new sign-ins only.
 - **Admin and customer accounts.** If Navin's site sign-in resolves to the same user as his tenant admin account (a Global Administrator), the assignment check doesn't apply to it. Test 3 uses a separate test email for that reason.

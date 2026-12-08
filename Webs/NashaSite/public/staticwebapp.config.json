@@ -16,7 +16,7 @@
             }
           },
           "login": {
-            "nameClaimType": "oid",
+            "nameClaimType": "http://schemas.microsoft.com/identity/claims/objectidentifier",
             "scopes": ["openid", "profile", "email"],
             "loginParameterNames": []
           }
