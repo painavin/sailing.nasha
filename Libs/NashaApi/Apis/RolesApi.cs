@@ -102,8 +102,18 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
         }
 
         var claims = ReadClaims(root);
-        if (claims is null || !HasConsistentIdentity(root, claims))
+        if (claims is null)
         {
+            return null;
+        }
+
+        // Trial 2: the claim names Static Web Apps sends aren't documented for custom OIDC, so record them (names only).
+        var hasUserDetails = root.TryGetProperty("userDetails", out var detailsElement)
+            && detailsElement.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(detailsElement.GetString());
+        var claimTypes = string.Join(",", claims.Select(claim => UntrustedText.ForLog(claim.Type)).Distinct().Order());
+        if (!HasConsistentIdentity(root, claims))
+        {
+            LogSignInShape(logger, claimTypes, hasUserDetails, identityConsistent: false, roleClaims: 0);
             return null;
         }
 
@@ -117,6 +127,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
             }
         }
 
+        LogSignInShape(logger, claimTypes, hasUserDetails, identityConsistent: true, roleClaims: roles.Count);
         return roles;
     }
 
@@ -144,7 +155,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
             return false;
         }
 
-        // With nameClaimType "oid" both name the same account; if they disagree, trust neither.
+        // With nameClaimType set to the object id claim, both name the same account; if they disagree, trust neither.
         if (fromClaims is not null && fromDetails is not null && fromClaims != fromDetails)
         {
             return false;
@@ -185,4 +196,8 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
     // Never log the object id or the roles: only what happened.
     [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: unreadable or unaccepted sign-in request; no roles returned")]
     private static partial void LogUnreadable(ILogger logger);
+
+    // Claim names, never claim values: they are fixed protocol names, not personal data.
+    [LoggerMessage(Level = LogLevel.Information, Message = "GetRoles: claim types [{ClaimTypes}], userDetails present {HasUserDetails}, identity consistent {IdentityConsistent}, roles {RoleClaims}")]
+    private static partial void LogSignInShape(ILogger logger, string claimTypes, bool hasUserDetails, bool identityConsistent, int roleClaims);
 }
