@@ -11,3 +11,8 @@ useDefault = true
 [[allowlists]]
 description = "Built-in Azure role-definition IDs"
 regexes = ['''4633458b-17de-408a-b874-0445c86b69e6''']
+
+# The bare domain's Static Web Apps validation token: public by design, published in DNS (Infra/main.prod.bicepparam).
+[[allowlists]]
+description = "sailingnasha.com apex validation token (public DNS TXT value)"
+regexes = ['''_3n4ikq9972kn976vf49a58gbdtjjtk9''']

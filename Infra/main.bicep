@@ -245,13 +245,13 @@ param deployCosmos bool = true
 param deployPhase2 bool = true
 
 @description('Create svnasha-evgt. Needs svnashastorage to exist first.')
-param deployEventGrid bool = false
+param deployEventGrid bool = true
 
 @description('Grant svnasha-fn\'s system identity Cosmos data access and email sending. Needs svnasha-fn to exist first.')
-param grantFunctionApp bool = false
+param grantFunctionApp bool = true
 
 @description('Second email deployment: true once the domain\'s Domain, SPF, DKIM and DKIM2 verifications all pass.')
-param emailDomainVerified bool = false
+param emailDomainVerified bool = true
 
 @description('Start at none and tighten once reports show only ACS sends as the domain.')
 @allowed(['none', 'quarantine', 'reject'])
