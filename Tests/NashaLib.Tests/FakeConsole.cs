@@ -27,6 +27,8 @@ internal sealed class FakeConsole(bool isInputInteractive, params string?[] inpu
 
     public bool IsInputInteractive { get; } = isInputInteractive;
 
+    public int Width { get; set; } = 100;
+
     public int LinesRead { get; private set; }
 
     public StringWriter OutWriter { get; } = new();

@@ -26,20 +26,26 @@ namespace NashaLib.Commands;
 public sealed class GuardedVerbAction : AsynchronousCommandLineAction
 {
     private readonly NashaCli _cli;
+    private readonly Func<ParseResult, bool> _writes;
     private readonly Func<IServiceProvider, ParseResult, CancellationToken, Task<Result>> _run;
 
     // Internal, so only NashaCli.SetVerbAction can create one.
     internal GuardedVerbAction(
         NashaCli cli,
         Type verbType,
+        Func<ParseResult, bool> writes,
         Func<IServiceProvider, ParseResult, CancellationToken, Task<Result>> run)
     {
         _cli = cli;
         VerbType = verbType;
+        _writes = writes;
         _run = run;
     }
 
     public Type VerbType { get; }
+
+    // True when this run changes data, so on Prod it must also pass the owner sign-in check.
+    public bool WritesFor(ParseResult parseResult) => _writes(parseResult);
 
     public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
@@ -60,7 +66,7 @@ public sealed class GuardedVerbAction : AsynchronousCommandLineAction
             }
 
             var console = services.GetRequiredService<INashaConsole>();
-            var confirmed = await services.GetRequiredService<ProductionGuard>().ConfirmAsync(environment, cancellationToken);
+            var confirmed = await services.GetRequiredService<ProductionGuard>().ConfirmAsync(environment, WritesFor(parseResult), cancellationToken);
             if (confirmed.IsFailure)
             {
                 await WriteErrorAsync(console, confirmed.Error);

@@ -80,6 +80,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Site design](architecture/site-design.md) | DRAFT | The site's look: colour tokens and their contrast in light and dark, type, the theme switch, interim wordmark and emblem, photos, the header with its tabs and account menu, and the tab pages |
 | [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
+| [Importing the old projects sheet](guides/import-projects.md) | DRAFT | `NashaApp import projects`: usage, dry run and `--apply`, idempotence, and the mapping from the sheet to projects and notes (one-off) |
 | [Deploying and publishing](runbooks/deploy.md) | DRAFT | Operating the Azure infrastructure: routine Bicep deploys with what-if, rebuilding from nothing (two-pass deploy, email verification, the bare domain), CI's OIDC identity, DNS ownership, rollback, Key Vault and Cosmos recovery, troubleshooting |
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
 | [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
