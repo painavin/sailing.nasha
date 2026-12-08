@@ -31,7 +31,7 @@ public static class ApiEndpoints
     {
         var api = endpoints.MapGroup("/api");
 
-        api.MapGet(HealthApi.Route, (HealthApi healthApi) => TypedResults.Ok(healthApi.Get()));
+        api.MapGet(HealthApi.Route, (HealthApi healthApi) => TypedResults.Ok(healthApi.Get())).WithName("GetHealth");
 
         if (isLocal)
         {
@@ -46,7 +46,9 @@ public static class ApiEndpoints
         {
             PerUserResponse.MarkNoStore(context.Response);
             return TypedResults.Ok(meApi.Get(reader.Read(context.Request)));
-        });
+        }).WithName("GetMe");
+
+        api.MapLogbookApis();
 
         return endpoints;
     }

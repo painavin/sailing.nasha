@@ -5,3 +5,6 @@ pnpm-lock.yaml
 playwright-report/
 test-results/
 blob-report/
+# Generated: the OpenAPI snapshot (by OpenApiSnapshotFacts) and its TypeScript types (pnpm api:types)
+src/api/openapi.json
+src/api/schema.d.ts

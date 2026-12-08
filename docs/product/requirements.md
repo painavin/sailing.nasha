@@ -86,9 +86,9 @@
 
 | ID | Requirement |
 |---|---|
-| P1 | **Projects:** title, description, category, priority, status, start date, completion date, budget, actual cost, notes, attachments, photos and tasks. Budget and cost are in the money area, seen by Editors and the Owner only (decision #36). Statuses: Planned, In Progress, Waiting for Parts, Testing, Complete, Cancelled. |
+| P1 | **Projects:** title, description, category, priority, status, start date, completion date, budget, actual cost, notes, attachments, photos and tasks. Budget and cost are in the money area, seen by Editors and the Owner only (decision #36). Statuses: Planned, In Progress, **Blocked** (with the reason it's blocked, such as waiting for parts), Testing, Complete, Cancelled (decision #39). |
 | P2 | **Tasks** belong to a project: name, status, due date, person assigned, notes. |
-| P3 | **Dashboard:** active, planned, waiting-for-parts, completed, high-priority and recently updated projects. Also upcoming and overdue maintenance, active alarms, and boat status. |
+| P3 | **Dashboard:** active, planned, blocked, completed, high-priority and recently updated projects. Also upcoming and overdue maintenance, active alarms, and boat status. |
 | P4 | **Maintenance log:** quick entries with date, equipment, engine hours, **parts used**, **vendor**, cost, note and photos. Lighter than a project. |
 | P5 | **Passage log:** built automatically from GPS fixes the boat sends every few seconds, with no input needed. Each passage records: <ul><li>departure and arrival, **named automatically** from the nearest place</li><li>track, distance and duration</li><li>**boat speed and wind speed, average and maximum**</li><li>engine hours per engine</li></ul> Editors can add notes and photos. On arrival, a **trip summary** is sent to whoever has subscribed (Pushover or email). |
 | P6 | **Ship's log:** manual entries such as weather, events and people aboard, shown alongside the automatic passage entries. |

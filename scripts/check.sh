@@ -58,6 +58,8 @@ check_site() {
   cd "$CHECK_SITE_DIR"
   step "site: install (frozen lockfile, Node $(node --version))"
   pnpm install --frozen-lockfile
+  step "site: generated API types match openapi.json"
+  pnpm api:types:check
   step "site: type check"
   pnpm check
   step "site: lint"

@@ -43,6 +43,7 @@ public static class NashaApiServices
         services.AddSingleton<RoleGuard>();
         services.AddSingleton<RolesApi>();
         services.AddSingleton<MeApi>();
+        services.AddSingleton<LogbookApi>();
 
         // Decision #32: boats sign in to Entra; a malformed tenant or client ID stops startup.
         services.AddOptions<BoatAuthOptions>()

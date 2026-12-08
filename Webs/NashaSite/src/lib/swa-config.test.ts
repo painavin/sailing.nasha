@@ -32,6 +32,15 @@ describe('staticwebapp.config.json', () => {
     expect(api?.headers?.['Cache-Control']).toBe('no-store');
   });
 
+  // Static Web Apps sends globalHeaders on its own sign-in redirects (the 302s from role-gated routes and
+  // /.auth/complete). A cacheable 302 was replayed by the browser after sign-in and looped it (trial 2, test 8a).
+  it('keeps the global Cache-Control uncacheable, so sign-in redirects are never replayed', () => {
+    const cacheControl = config.globalHeaders?.['Cache-Control'] ?? '';
+    expect(cacheControl).toMatch(/\bno-(cache|store)\b/);
+    const maxAge = /max-age=(\d+)/.exec(cacheControl);
+    expect(maxAge === null || Number(maxAge[1]) === 0).toBe(true);
+  });
+
   it('has at least one role-gated route, so the check above is not vacuous', () => {
     expect(config.routes.some((route) => route.allowedRoles)).toBe(true);
   });

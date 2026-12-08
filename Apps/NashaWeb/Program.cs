@@ -80,6 +80,7 @@ internal static class Program
         var isLocal = guard.Value == NashaEnvironment.Local;
 
         builder.Services.AddNashaApi(builder.Configuration, ServiceIdentity.FromAssembly(typeof(Program).Assembly));
+        builder.Services.AddNashaOpenApi();
         configure?.Invoke(builder);
 
         var app = builder.Build();
@@ -99,6 +100,12 @@ internal static class Program
 
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
         app.MapNashaApis(isLocal);
+
+        // /openapi/v1.json, Local only: the committed snapshot in Webs/NashaSite/src/api is what the site builds from.
+        if (isLocal)
+        {
+            app.MapOpenApi();
+        }
         return app;
     }
 }

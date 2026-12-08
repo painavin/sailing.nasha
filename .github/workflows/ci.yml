@@ -91,6 +91,10 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # Decision #37: schema.d.ts is generated from the committed OpenAPI snapshot; the dotnet job checks the snapshot.
+      - name: Generated API types
+        run: pnpm api:types:check
+
       - name: Type check
         run: pnpm check
 
@@ -224,11 +228,12 @@ jobs:
           exit 1
 
   # Publishes NashaFn to the Flex Consumption app svnasha-fn, only for pushes to main that passed every check.
-  # Independent of publish-site, so the site still ships if the API deploy or its check fails.
+  # Runs after publish-site, so the site still ships if the API deploy or its check fails, and the live checks
+  # see the new site config.
   # Same OIDC sign-in as publish-site; the deploy uses an Entra token, so SCM basic auth stays off.
   publish-fn:
     name: Publish API to svnasha-fn
-    needs: [dotnet, site, secrets]
+    needs: [dotnet, site, secrets, publish-site]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
