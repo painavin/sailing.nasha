@@ -71,6 +71,138 @@ internal sealed class CosmosLogbookStore : ILogbookStore
         return stored.Select(document => new Versioned<Project>(CosmosDocumentMapping.ToProject(document.Body), document.ETag)).ToList();
     }
 
+    public async Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(
+        string vesselId, ProjectFilter filter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        var stored = await _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Projects) { Filter = filter }, cancellationToken);
+        return stored.Select(ToVersionedProject).ToList();
+    }
+
+    public Task<int> CountProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        return _documents.CountAsync(vesselId, new LogbookQuery(LogbookQueryKind.Projects) { Filter = filter }, cancellationToken);
+    }
+
+    // The total is a COUNT, so it stays cheap and exact; ordering needs the matching rows' sort fields (no documents, no
+    // composite index), and only the page's documents are then read (architecture §8, decision #44).
+    public async Task<ProjectPage> QueryProjectsAsync(string vesselId, ProjectPageRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var query = new LogbookQuery(LogbookQueryKind.Projects) { Filter = request.Filter };
+        var total = await _documents.CountAsync(vesselId, query, cancellationToken);
+        if (request.Limit == 0 || total == 0)
+        {
+            return new ProjectPage([], total, null);
+        }
+
+        // Everything fits one page and starts at the top: the documents alone give the order, with no row read first.
+        if (request.After is null && total <= request.Limit)
+        {
+            var all = (await _documents.QueryAsync(vesselId, query, cancellationToken)).Select(ToVersionedProject).ToList();
+            if (all.Count <= request.Limit)
+            {
+                var slice = ProjectSections.Page(all.Select(ToRow), request.Order, null, request.Limit);
+                var byId = all.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+                return new ProjectPage([.. slice.Ids.Select(id => byId[id])], Math.Max(total, all.Count), slice.Next);
+            }
+        }
+
+        var rows = (await _documents.QueryAsync(vesselId, query with { Kind = LogbookQueryKind.ProjectRows }, cancellationToken))
+            .Select(row => CosmosDocumentMapping.ToProjectRow(row.Body));
+        var page = ProjectSections.Page(rows, request.Order, request.After, request.Limit);
+        var found = (await GetProjectsAsync(vesselId, page.Ids, cancellationToken)).ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+
+        // A project deleted since the rows were read is left out.
+        return new ProjectPage([.. page.Ids.Where(found.ContainsKey).Select(id => found[id])], total, page.Next);
+    }
+
+    public async Task<IReadOnlyList<Versioned<Project>>> GetProjectsAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectIds);
+
+        var ids = ValidIds(projectIds);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var stored = await _documents.QueryAsync(
+            vesselId, new LogbookQuery(LogbookQueryKind.ProjectsByIds) { ProjectIds = ids }, cancellationToken);
+        return stored.Select(ToVersionedProject).ToList();
+    }
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>>> ListTasksOfProjectsAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectIds);
+
+        var ids = ValidIds(projectIds);
+        var grouped = new Dictionary<string, List<Versioned<ProjectTask>>>(StringComparer.Ordinal);
+        foreach (var id in projectIds.Distinct(StringComparer.Ordinal))
+        {
+            grouped[id] = [];
+        }
+
+        if (ids.Count > 0)
+        {
+            var stored = await _documents.QueryAsync(
+                vesselId, new LogbookQuery(LogbookQueryKind.TasksOfProjects) { ProjectIds = ids }, cancellationToken);
+            foreach (var document in stored)
+            {
+                var task = CosmosDocumentMapping.ToTask(document.Body);
+                if (grouped.TryGetValue(task.ProjectId, out var tasks))
+                {
+                    tasks.Add(new Versioned<ProjectTask>(task, document.ETag));
+                }
+            }
+        }
+
+        return grouped.ToDictionary(
+            entry => entry.Key,
+            entry => (IReadOnlyList<Versioned<ProjectTask>>)[.. entry.Value.OrderBy(task => task.Value.Id, StringComparer.Ordinal)],
+            StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyDictionary<string, NoteTally>> TallyNotesAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectIds);
+
+        var ids = ValidIds(projectIds);
+        var notesOf = projectIds.Distinct(StringComparer.Ordinal).ToDictionary(id => id, _ => new List<IReadOnlyList<NoteAttachment>>(), StringComparer.Ordinal);
+        if (ids.Count > 0)
+        {
+            var stored = await _documents.QueryAsync(
+                vesselId, new LogbookQuery(LogbookQueryKind.NoteTallies) { ProjectIds = ids }, cancellationToken);
+            foreach (var row in stored)
+            {
+                if (notesOf.TryGetValue(CosmosDocumentMapping.ProjectIdOf(row.Body), out var notes))
+                {
+                    notes.Add(CosmosDocumentMapping.AttachmentsOf(row.Body));
+                }
+            }
+        }
+
+        return notesOf.ToDictionary(
+            entry => entry.Key,
+            entry => NoteTally.Of(entry.Value.Count, entry.Value.SelectMany(attachments => attachments)),
+            StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyList<string>> ListProjectIdsOfTasksDueBeforeAsync(
+        string vesselId, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        var stored = await _documents.QueryAsync(
+            vesselId, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = before }, cancellationToken);
+        return [.. stored.Select(row => CosmosDocumentMapping.ProjectIdOf(row.Body))];
+    }
+
     public async Task<Result<Versioned<Project>>> GetProjectAsync(string vesselId, string projectId, CancellationToken cancellationToken)
     {
         var stored = await ReadLiveProjectAsync(vesselId, projectId, cancellationToken);
@@ -417,6 +549,16 @@ internal sealed class CosmosLogbookStore : ILogbookStore
         throw new InvalidOperationException(
             $"Project {projectId} still had tasks or notes after {MaxSweepRounds} rounds of deleting; it stays deleted, and the next delete finishes it.");
     }
+
+    private static Versioned<Project> ToVersionedProject(StoredDocument document) =>
+        new(CosmosDocumentMapping.ToProject(document.Body), document.ETag);
+
+    private static ProjectRow ToRow(Versioned<Project> project) => new(
+        project.Value.Id, project.Value.Status, project.Value.Priority, project.Value.Stamp.UpdatedAt, project.Value.CompletedDate);
+
+    // An id that couldn't be a stored one matches nothing, so it never reaches a query.
+    private static List<string> ValidIds(IEnumerable<string> projectIds) =>
+        [.. projectIds.Where(CosmosDocumentMapping.IsValidId).Distinct(StringComparer.Ordinal)];
 
     // Cosmos would read "*" as any version and an empty value as no condition at all.
     private static bool IsUsable(string? ifMatch) =>

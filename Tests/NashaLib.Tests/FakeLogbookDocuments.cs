@@ -195,6 +195,21 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                     .OrderByDescending(stored => (string?)stored.Body["recordedAt"], StringComparer.Ordinal)
                     .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
                 LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
+                LogbookQueryKind.ProjectRows => matches.Select(stored => new StoredDocument(
+                    new JsonObject
+                    {
+                        ["projectId"] = Clone(stored.Body["projectId"]),
+                        ["status"] = Clone(stored.Body["status"]),
+                        ["priority"] = Clone(stored.Body["priority"]),
+                        ["completedDate"] = Clone(stored.Body["completedDate"]),
+                        ["updatedAt"] = Clone(stored.Body["stamp"]?["updatedAt"]),
+                    },
+                    string.Empty)),
+                LogbookQueryKind.NoteTallies => matches.Select(stored => new StoredDocument(
+                    new JsonObject { ["projectId"] = Clone(stored.Body["projectId"]), ["attachments"] = Clone(stored.Body["attachments"]) },
+                    string.Empty)),
+                LogbookQueryKind.TasksDueBefore => matches.Select(stored => new StoredDocument(
+                    new JsonObject { ["projectId"] = Clone(stored.Body["projectId"]) }, string.Empty)),
                 _ => matches.OrderBy(stored => IdOf(stored.Body), StringComparer.Ordinal),
             };
             return ordered.Select(Copy).ToList();
@@ -214,9 +229,9 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     {
         string[] types = query.Kind switch
         {
-            LogbookQueryKind.Projects => ["project"],
-            LogbookQueryKind.Tasks => ["task"],
-            LogbookQueryKind.Notes => ["note"],
+            LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows or LogbookQueryKind.ProjectsByIds => ["project"],
+            LogbookQueryKind.Tasks or LogbookQueryKind.TasksOfProjects or LogbookQueryKind.TasksDueBefore => ["task"],
+            LogbookQueryKind.Notes or LogbookQueryKind.NoteTallies => ["note"],
             LogbookQueryKind.People => ["person"],
             _ => ["task", "note"],
         };
@@ -224,12 +239,29 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             .Where(entry => entry.Key.VesselId == vesselId)
             .Select(entry => entry.Value)
             .Where(stored => types.Contains((string?)stored.Body["type"]))
-            .Where(stored => query.Kind == LogbookQueryKind.People
-                ? true
-                : query.Kind == LogbookQueryKind.Projects
-                ? !stored.Body.ContainsKey("deleting")
-                : (string?)stored.Body["projectId"] == query.ProjectId);
+            .Where(stored => query.Kind switch
+            {
+                LogbookQueryKind.People => true,
+                LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows => !stored.Body.ContainsKey("deleting") && MatchesFilter(stored.Body, query.Filter),
+                LogbookQueryKind.ProjectsByIds => !stored.Body.ContainsKey("deleting") && InIds(stored.Body, query.ProjectIds),
+                LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(stored.Body, query.ProjectIds),
+                LogbookQueryKind.TasksDueBefore => (string?)stored.Body["status"] != "Done"
+                    && stored.Body["dueDate"] is JsonValue due && due.TryGetValue<string>(out var dueText)
+                    && string.CompareOrdinal(dueText, query.Before!.Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture)) < 0,
+                _ => (string?)stored.Body["projectId"] == query.ProjectId,
+            });
     }
+
+    private static bool InIds(JsonObject body, IReadOnlyList<string>? ids) =>
+        ids is not null && ids.Contains((string?)body["projectId"] ?? string.Empty);
+
+    private static bool MatchesFilter(JsonObject body, NashaLib.Domain.Logbook.ProjectFilter? filter) =>
+        filter is null
+        || filter.Matches(
+            Enum.Parse<NashaLib.Domain.Logbook.ProjectStatus>((string)body["status"]!),
+            Enum.Parse<NashaLib.Domain.Logbook.ProjectPriority>((string)body["priority"]!));
+
+    private static JsonNode? Clone(JsonNode? node) => node?.DeepClone();
 
     // As Cosmos does: a new _etag on every write, system properties added, the body a copy of what was sent.
     private DocumentWrite Store((string VesselId, string Id) key, JsonObject document)

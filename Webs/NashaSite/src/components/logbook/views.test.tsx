@@ -1,8 +1,17 @@
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { MORE_PEOPLE, SAMPLE_NOW, SAMPLE_PEOPLE, sampleDetails, sampleSettings } from './fixtures';
+import {
+  MORE_PEOPLE,
+  SAMPLE_NOW,
+  SAMPLE_PEOPLE,
+  sampleDashboard,
+  sampleDetails,
+  sampleList,
+  sampleSettings,
+} from './fixtures';
 import LogbookHome, { ProjectsView, todayLine } from './LogbookHome';
-import { summarise, type LogbookApi } from './logbook-api';
+import { sectionsOf, type LogbookApi, type Overview } from './logbook-api';
 import { DEFAULT_LIST_STATE } from './model';
 import { NotesLog } from './NotesLog';
 import ProjectPage, { ProjectView, cameFromList } from './ProjectPage';
@@ -10,22 +19,33 @@ import { BOAT_TIME_ZONE_FALLBACK as TZ } from './time';
 
 type Role = 'owner' | 'crew';
 
+function overviewOf(
+  role: Role,
+  people: readonly { key: string; name: string }[] = SAMPLE_PEOPLE,
+  extraCompleted = 0,
+): Overview {
+  return {
+    settings: sampleSettings(role, people),
+    sections: sectionsOf(sampleList(role, { extraCompleted })),
+    dashboard: sampleDashboard(role, { extraCompleted }),
+  };
+}
+
 function landing(
   role: Role,
   who: string | null = null,
   people: readonly { key: string; name: string }[] = SAMPLE_PEOPLE,
+  more: Partial<ComponentProps<typeof ProjectsView>> = {},
+  extraCompleted = 0,
 ): string {
-  const overview = {
-    settings: sampleSettings(role, people),
-    projects: sampleDetails(role).map(summarise),
-  };
   return renderToStaticMarkup(
     <ProjectsView
-      overview={overview}
+      overview={overviewOf(role, people, extraCompleted)}
       state={{ ...DEFAULT_LIST_STATE, who }}
       now={SAMPLE_NOW}
       timeZone={TZ}
       onState={() => undefined}
+      {...more}
     />,
   );
 }
@@ -84,6 +104,7 @@ describe('landing page', () => {
     expect(count(html, /name="lb-who"/g)).toBe(3);
     expect(html).toContain('checked="" value="u-81c2"');
     expect(html).toContain('Projects with tasks for <strong>Sam Example</strong>');
+    expect(html).toContain('Show everyone');
     expect(html).toContain('Next task (Sam Example)');
   });
 
@@ -91,8 +112,93 @@ describe('landing page', () => {
     expect(landing('crew')).toContain('class="lb-tile lb-alert"');
   });
 
-  it('marks the sorted column for screen readers', () => {
-    expect(count(landing('owner'), /aria-sort="ascending"/g)).toBe(1);
+  it('marks the sorted column for screen readers, and none while the server’s order stands', () => {
+    expect(count(landing('owner'), /aria-sort=/g)).toBe(0);
+    const html = renderToStaticMarkup(
+      <ProjectsView
+        overview={overviewOf('owner')}
+        state={{ ...DEFAULT_LIST_STATE, sort: 'next' }}
+        now={SAMPLE_NOW}
+        timeZone={TZ}
+        onState={() => undefined}
+      />,
+    );
+    // One table per section, the empty ones too.
+    expect(count(html, /aria-sort="ascending"/g)).toBe(5);
+    expect(html).toContain('Back to default order');
+  });
+
+  it('heads each section with the server’s count and shows only what is loaded', () => {
+    const html = landing('crew', null, SAMPLE_PEOPLE, {}, 86);
+    for (const heading of ['Blocked', 'Active', 'High priority', 'Planned', 'Completed']) {
+      expect(html).toContain(`${heading} <span class="lb-count">(`);
+    }
+    expect(html).toContain('Completed <span class="lb-count">(87)</span>');
+    // The first page of ten: the galley faucet and nine old jobs.
+    expect(count(html, /Old job \d+/g)).toBe(9);
+    expect(html).toContain('Galley faucet leak');
+    expect(html).toContain('92 projects');
+    expect(html).toContain('No projects here.');
+  });
+
+  it('offers Load more, and the page-end marker, only where there is more', () => {
+    const html = landing('crew', null, SAMPLE_PEOPLE, { onMore: () => undefined }, 86);
+    expect(count(html, /class="lb-more"/g)).toBe(1);
+    expect(html).toContain('10 of 87 shown');
+    expect(html).toMatch(/>Load more<span class="sr-only"> Completed projects<\/span>/);
+    expect(html).toContain('class="lb-sentinel" aria-hidden="true"');
+    expect(landing('crew')).not.toContain('Load more');
+  });
+
+  it('says a load is on its way, and why one failed, next to the button', () => {
+    const loading = landing(
+      'crew',
+      null,
+      SAMPLE_PEOPLE,
+      {
+        onMore: () => undefined,
+        more: { Completed: { loading: true, failure: null } },
+      },
+      86,
+    );
+    expect(loading).toMatch(/<button[^>]*disabled=""[^>]*>Loading…/);
+    const failed = landing(
+      'crew',
+      null,
+      SAMPLE_PEOPLE,
+      {
+        onMore: () => undefined,
+        more: {
+          Completed: {
+            loading: false,
+            failure: { message: 'Could not load.', action: 'reload', fieldErrors: {} },
+          },
+        },
+      },
+      86,
+    );
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain('Could not load.');
+  });
+
+  it('announces the loaded count politely, outside the buttons', () => {
+    const html = landing(
+      'crew',
+      null,
+      SAMPLE_PEOPLE,
+      { announcement: '10 more loaded in Completed. 20 of 87 shown.' },
+      86,
+    );
+    expect(html).toContain(
+      '<p class="sr-only" role="status">10 more loaded in Completed. 20 of 87 shown.</p>',
+    );
+  });
+
+  it('says honestly that Tasks for narrows only what is loaded', () => {
+    const html = landing('crew', 'u-81c2', SAMPLE_PEOPLE, { onMore: () => undefined }, 86);
+    expect(html).toContain('of the 10 loaded');
+    expect(html).toContain('More may be on the next pages');
+    expect(html).toContain('Completed <span class="lb-count">(87)</span>');
   });
 
   it('shows status as words as well as colour', () => {
@@ -137,14 +243,10 @@ describe('project page', () => {
   });
 
   it('shows a budget of 0 as $0, not as no budget', () => {
-    const overview = {
-      settings: sampleSettings('owner'),
-      projects: sampleDetails('owner').map(summarise),
-    };
     const html = renderToStaticMarkup(
       <ProjectsView
-        overview={overview}
-        state={{ ...DEFAULT_LIST_STATE, show: 'all' }}
+        overview={overviewOf('owner')}
+        state={DEFAULT_LIST_STATE}
         now={SAMPLE_NOW}
         timeZone={TZ}
         onState={() => undefined}

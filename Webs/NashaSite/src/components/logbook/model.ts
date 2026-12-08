@@ -1,13 +1,17 @@
-// The landing page's rules, kept out of the islands so Vitest can test them: counts, the assignee
-// filter, sorting, overdue, and the list state kept in the URL (prototype D, decision #41).
+// The landing page's rules, kept out of the islands so Vitest can test them: the sections and their
+// counts, the assignee filter, sorting, overdue, and the list state kept in the URL (prototype D,
+// decisions #41 and #44).
 import {
   toNumber,
   type Attachment,
+  type Dashboard,
   type Note,
   type Project,
   type ProjectPriority,
   type ProjectStatus,
   type ProjectSummary,
+  type Section,
+  type SectionId,
   type Settings,
   type TaskSummary,
   type TaskStatus,
@@ -126,27 +130,15 @@ export const SORT_KEYS = [
 ] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
-export const TILE_IDS = ['active', 'planned', 'blocked', 'high', 'complete', 'overdue'] as const;
-export type TileId = (typeof TILE_IDS)[number];
-
-export type ShowFilter = 'open' | 'all' | ProjectStatus;
-
 export interface ListState {
-  // An assignee key from settings, or null for everyone.
+  // An assignee key from settings, or null for everyone. It narrows the projects already loaded (decision #44).
   who: string | null;
-  show: ShowFilter;
-  tile: TileId | null;
-  sort: SortKey;
+  // Null keeps each section in the order the server sent; a key sorts the loaded projects of every section.
+  sort: SortKey | null;
   dir: 1 | -1;
 }
 
-export const DEFAULT_LIST_STATE: ListState = {
-  who: null,
-  show: 'open',
-  tile: null,
-  sort: 'next',
-  dir: 1,
-};
+export const DEFAULT_LIST_STATE: ListState = { who: null, sort: null, dir: 1 };
 
 export interface SortOption {
   key: SortKey;
@@ -175,32 +167,28 @@ function sortOption(key: SortKey): SortOption {
   return SORT_OPTIONS.find((option) => option.key === key) ?? { key: 'next', label: 'Next task' };
 }
 
-export function defaultDirection(key: SortKey): 1 | -1 {
-  return sortOption(key).descending === true ? -1 : 1;
+export function defaultDirection(key: SortKey | null): 1 | -1 {
+  return key !== null && sortOption(key).descending === true ? -1 : 1;
 }
 
 function isOneOf<T extends string>(values: readonly T[], value: string | null): value is T {
   return value !== null && (values as readonly string[]).includes(value);
 }
 
-// Anything unknown in the URL falls back to the default, so an old or edited link still opens.
+// Anything unknown in the URL falls back to the default, so an old or edited link (with the old `show`
+// and `tile`) still opens.
 export function parseListState(search: string, settings: Settings): ListState {
   const query = new URLSearchParams(search);
   const whoKey = query.get('who');
   const who = assigneesOf(settings).some((person) => person.key === whoKey) ? whoKey : null;
-  const showValue = query.get('show');
-  const show: ShowFilter =
-    showValue === 'all' || isOneOf(settings.projectStatuses, showValue) ? showValue : 'open';
-  const tileValue = query.get('tile');
-  const tile = isOneOf(TILE_IDS, tileValue) ? tileValue : null;
   const sortValue = query.get('sort');
-  let sort: SortKey = isOneOf(SORT_KEYS, sortValue) ? sortValue : 'next';
-  if (!settings.canSeeMoney && sortOption(sort).money === true) {
-    sort = 'next';
+  let sort: SortKey | null = isOneOf(SORT_KEYS, sortValue) ? sortValue : null;
+  if (sort !== null && !settings.canSeeMoney && sortOption(sort).money === true) {
+    sort = null;
   }
   const dirValue = query.get('dir');
   const dir: 1 | -1 = dirValue === '-1' ? -1 : dirValue === '1' ? 1 : defaultDirection(sort);
-  return { who, show: tile === null ? show : 'all', tile, sort, dir };
+  return { who, sort, dir: sort === null ? 1 : dir };
 }
 
 // Only what differs from the default goes in the URL, so the plain address stays plain.
@@ -209,16 +197,11 @@ export function serializeListState(state: ListState): string {
   if (state.who !== null) {
     query.set('who', state.who);
   }
-  if (state.tile !== null) {
-    query.set('tile', state.tile);
-  } else if (state.show !== 'open') {
-    query.set('show', state.show);
-  }
-  if (state.sort !== 'next') {
+  if (state.sort !== null) {
     query.set('sort', state.sort);
-  }
-  if (state.dir !== defaultDirection(state.sort)) {
-    query.set('dir', String(state.dir));
+    if (state.dir !== defaultDirection(state.sort)) {
+      query.set('dir', String(state.dir));
+    }
   }
   const text = query.toString();
   return text === '' ? '' : `?${text}`;
@@ -279,12 +262,77 @@ export function overdueTasks(summary: ProjectSummary, ctx: Context): TaskSummary
   );
 }
 
+// ---- the sections (decision #44) ----
+
+export const SECTION_IDS: readonly SectionId[] = [
+  'Blocked',
+  'Active',
+  'HighPriority',
+  'Planned',
+  'Completed',
+];
+
+export const SECTION_LABELS: Record<SectionId, { label: string; hint: string }> = {
+  Blocked: { label: 'Blocked', hint: 'Waiting for parts or something else' },
+  Active: { label: 'Active', hint: 'In progress or testing' },
+  HighPriority: { label: 'High priority', hint: 'Planned, high priority' },
+  Planned: { label: 'Planned', hint: 'Planned, not high priority' },
+  Completed: { label: 'Completed', hint: 'Complete and cancelled' },
+};
+
+// "Completed (87)": the server's total, which is right however few are loaded.
+export function sectionHeading(section: Section): string {
+  return `${SECTION_LABELS[section.id].label} (${String(section.total)})`;
+}
+
+export function totalProjects(sections: readonly Section[]): number {
+  return sections.reduce((sum, section) => sum + section.total, 0);
+}
+
+export function loadedSummaries(sections: readonly Section[]): ProjectSummary[] {
+  return sections.flatMap((section) => section.items);
+}
+
+// "10 of 87 shown" under a section that has more to load.
+export function shownText(section: Section): string {
+  return `${String(section.items.length)} of ${String(section.total)} shown`;
+}
+
+// What the live region says after a load: "10 more loaded in Completed. 20 of 87 shown."
+export function loadedAnnouncement(before: Section, after: Section): string {
+  const added = after.items.length - before.items.length;
+  return `${String(added)} more loaded in ${SECTION_LABELS[after.id].label}. ${shownText(after)}.`;
+}
+
+// The sections the person's filter leaves, and how many projects of each it hides.
+export function visibleInSection(
+  section: Section,
+  state: ListState,
+  ctx: Context,
+): ProjectSummary[] {
+  const list = forWho(section.items, ctx.who);
+  const key = state.sort;
+  if (key === null) {
+    return list;
+  }
+  return list.sort(
+    (left, right) =>
+      compare(sortValue(left, key, ctx), sortValue(right, key, ctx)) * state.dir ||
+      PRIORITY_RANK[left.project.priority] - PRIORITY_RANK[right.project.priority] ||
+      left.project.title.localeCompare(right.project.title),
+  );
+}
+
+// ---- the at-a-glance tiles, from the dashboard's accurate counts ----
+
 export interface TileDefinition {
-  id: TileId;
+  id: string;
   label: string;
   sub?: string;
   alert?: boolean;
-  test: (summary: ProjectSummary, ctx: Context) => boolean;
+  panel: Dashboard['panels'][number]['panel'];
+  // The section its count jumps to; none for overdue tasks.
+  section: SectionId | null;
 }
 
 export const TILES: readonly TileDefinition[] = [
@@ -292,63 +340,58 @@ export const TILES: readonly TileDefinition[] = [
     id: 'active',
     label: 'Active',
     sub: 'In progress or testing',
-    test: (summary) => isActive(summary.project),
+    panel: 'Active',
+    section: 'Active',
   },
-  { id: 'planned', label: 'Planned', test: (summary) => summary.project.status === 'Planned' },
+  { id: 'planned', label: 'Planned', panel: 'Planned', section: 'Planned' },
   {
     id: 'blocked',
     label: 'Blocked',
     sub: 'Parts or other reasons',
-    test: (summary) => summary.project.status === 'Blocked',
+    panel: 'Blocked',
+    section: 'Blocked',
   },
   {
     id: 'high',
     label: 'High priority',
     sub: 'Still open',
-    test: (summary) => isOpen(summary.project) && summary.project.priority === 'High',
+    panel: 'HighPriority',
+    section: 'HighPriority',
   },
-  {
-    id: 'complete',
-    label: 'Completed',
-    test: (summary) => summary.project.status === 'Complete',
-  },
-  {
-    id: 'overdue',
-    label: 'Overdue tasks',
-    alert: true,
-    test: (summary, ctx) => overdueTasks(summary, ctx).length > 0,
-  },
+  { id: 'complete', label: 'Completed', panel: 'Completed', section: 'Completed' },
+  { id: 'overdue', label: 'Overdue tasks', alert: true, panel: 'OverdueTasks', section: null },
 ];
 
 export interface TileCount {
-  id: TileId;
+  id: string;
   label: string;
   count: number;
   sub: string;
   alert: boolean;
+  section: SectionId | null;
 }
 
-export function tileCounts(summaries: readonly ProjectSummary[], ctx: Context): TileCount[] {
-  const pool = forWho(summaries, ctx.who);
+// Counts for the whole vessel, whoever Tasks for names: the server can't narrow them to a person.
+export function tileCounts(dashboard: Dashboard): TileCount[] {
   return TILES.map((tile) => {
-    const matching = pool.filter((summary) => tile.test(summary, ctx));
-    if (tile.id === 'overdue') {
-      const tasks = matching.reduce((sum, summary) => sum + overdueTasks(summary, ctx).length, 0);
-      return {
-        id: tile.id,
-        label: tile.label,
-        count: tasks,
-        sub: `In ${plural(matching.length, 'project')}`,
-        alert: true,
-      };
-    }
-    return {
-      id: tile.id,
-      label: tile.label,
-      count: matching.length,
-      sub: tile.sub ?? '',
-      alert: tile.alert === true,
-    };
+    const total = toNumber(dashboard.panels.find((panel) => panel.panel === tile.panel)?.total);
+    return tile.id === 'overdue'
+      ? {
+          id: tile.id,
+          label: tile.label,
+          count: toNumber(dashboard.overdueTaskCount),
+          sub: `In ${plural(total, 'project')}`,
+          alert: true,
+          section: null,
+        }
+      : {
+          id: tile.id,
+          label: tile.label,
+          count: total,
+          sub: tile.sub ?? '',
+          alert: tile.alert === true,
+          section: tile.section,
+        };
   });
 }
 
@@ -360,23 +403,19 @@ export interface MoneyTotals {
   currency: string;
 }
 
-// Open projects only; null when nothing carries money (Crew always get null from the API).
-export function moneyTotals(summaries: readonly ProjectSummary[]): MoneyTotals | null {
-  const withMoney = summaries.filter(
-    (summary) => isOpen(summary.project) && summary.project.money !== null,
-  );
-  if (withMoney.length === 0) {
-    return null;
-  }
-  const budget = withMoney.reduce((sum, s) => sum + toNumber(s.project.money?.budget), 0);
-  const spent = withMoney.reduce((sum, s) => sum + toNumber(s.project.money?.actualCost), 0);
-  return {
-    budget,
-    spent,
-    left: budget - spent,
-    percentSpent: budget > 0 ? Math.round((spent / budget) * 100) : 0,
-    currency: withMoney[0]?.project.money?.currency ?? 'USD',
-  };
+// One row per currency, from the dashboard (null for Crew: the API sends no money).
+export function moneyTotals(dashboard: Dashboard): MoneyTotals[] {
+  return (dashboard.money ?? []).map((entry) => {
+    const budget = toNumber(entry.budget);
+    const spent = toNumber(entry.actualCost);
+    return {
+      budget,
+      spent,
+      left: budget - spent,
+      percentSpent: budget > 0 ? Math.round((spent / budget) * 100) : 0,
+      currency: entry.currency,
+    };
+  });
 }
 
 export function formatMoney(amount: number, currency: string): string {
@@ -418,40 +457,30 @@ function compare(left: string | number, right: string | number): number {
   return String(left).localeCompare(String(right));
 }
 
-// Ties fall back to priority, then title, so the order never depends on the API's.
-export function visibleProjects(
-  summaries: readonly ProjectSummary[],
-  state: ListState,
-  ctx: Context,
-): ProjectSummary[] {
-  let list = forWho(summaries, ctx.who);
-  const tile = TILES.find((item) => item.id === state.tile);
-  if (tile !== undefined) {
-    list = list.filter((summary) => tile.test(summary, ctx));
-  } else if (state.show === 'open') {
-    list = list.filter((summary) => isOpen(summary.project));
-  } else if (state.show !== 'all') {
-    list = list.filter((summary) => summary.project.status === state.show);
-  }
-  const key = state.sort;
-  return list.sort(
-    (left, right) =>
-      compare(sortValue(left, key, ctx), sortValue(right, key, ctx)) * state.dir ||
-      PRIORITY_RANK[left.project.priority] - PRIORITY_RANK[right.project.priority] ||
-      left.project.title.localeCompare(right.project.title),
-  );
-}
-
 // How many projects "Recently updated" lists.
 const RECENT_COUNT = 5;
 
+export interface RecentProject {
+  project: Project;
+  lastActivity: string;
+}
+
+// The dashboard's newest-updated projects, which are right across every section; with Tasks for chosen only
+// the loaded projects can be narrowed to the person, so it comes from those.
 export function recentlyUpdated(
-  summaries: readonly ProjectSummary[],
+  dashboard: Dashboard,
+  sections: readonly Section[],
   who: string | null,
-): ProjectSummary[] {
-  return forWho(summaries, who)
-    .sort((left, right) => Date.parse(right.lastActivity) - Date.parse(left.lastActivity))
-    .slice(0, RECENT_COUNT);
+): RecentProject[] {
+  const fromList =
+    who === null
+      ? (dashboard.panels.find((panel) => panel.panel === 'RecentlyUpdated')?.projects ?? []).map(
+          (project) => ({ project, lastActivity: project.updatedAt }),
+        )
+      : forWho(loadedSummaries(sections), who)
+          .map((summary) => ({ project: summary.project, lastActivity: summary.lastActivity }))
+          .sort((left, right) => Date.parse(right.lastActivity) - Date.parse(left.lastActivity));
+  return fromList.slice(0, RECENT_COUNT);
 }
 
 // ---- people: from the settings, never hard-coded (the people list from sign-ins, through the API) ----
@@ -555,6 +584,8 @@ export interface ListReturn {
   search: string;
   scrollY: number;
   projectId: string;
+  // How many of each section were loaded, so coming back reloads as far as the person had got.
+  loaded: Partial<Record<SectionId, number>>;
 }
 
 export function projectHref(projectId: string): string {
@@ -570,7 +601,7 @@ export function parseListReturn(raw: string | null): ListReturn | null {
     if (typeof value !== 'object' || value === null) {
       return null;
     }
-    const { search, scrollY, projectId } = value as Record<string, unknown>;
+    const { search, scrollY, projectId, loaded } = value as Record<string, unknown>;
     if (
       typeof search !== 'string' ||
       typeof scrollY !== 'number' ||
@@ -579,10 +610,30 @@ export function parseListReturn(raw: string | null): ListReturn | null {
       return null;
     }
     // Only our own query strings come back, never a path or another origin.
-    return { search: search.startsWith('?') ? search : '', scrollY, projectId };
+    return {
+      search: search.startsWith('?') ? search : '',
+      scrollY,
+      projectId,
+      loaded: parseLoaded(loaded),
+    };
   } catch {
     return null;
   }
+}
+
+// Only known sections and whole numbers come back from storage, however it was written.
+function parseLoaded(value: unknown): Partial<Record<SectionId, number>> {
+  const loaded: Partial<Record<SectionId, number>> = {};
+  if (typeof value === 'object' && value !== null) {
+    const entries = value as Record<string, unknown>;
+    for (const id of SECTION_IDS) {
+      const count = entries[id];
+      if (typeof count === 'number' && Number.isInteger(count) && count > 0) {
+        loaded[id] = count;
+      }
+    }
+  }
+  return loaded;
 }
 
 export function listHref(saved: ListReturn | null): string {

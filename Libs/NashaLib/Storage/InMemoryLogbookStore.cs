@@ -49,6 +49,107 @@ public sealed class InMemoryLogbookStore : ILogbookStore
         }
     }
 
+    public Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(
+        string vesselId, ProjectFilter filter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<Versioned<Project>>>(Matching(vesselId, filter).OrderBy(project => project.Value.Id, StringComparer.Ordinal).ToList());
+        }
+    }
+
+    public Task<ProjectPage> QueryProjectsAsync(string vesselId, ProjectPageRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        lock (_gate)
+        {
+            var matching = Matching(vesselId, request.Filter).ToList();
+            var slice = ProjectSections.Page(matching.Select(ToRow), request.Order, request.After, request.Limit);
+            var byId = matching.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+            return Task.FromResult(new ProjectPage([.. slice.Ids.Select(id => byId[id])], matching.Count, slice.Next));
+        }
+    }
+
+    public Task<int> CountProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        lock (_gate)
+        {
+            return Task.FromResult(Matching(vesselId, filter).Count());
+        }
+    }
+
+    public Task<IReadOnlyList<Versioned<Project>>> GetProjectsAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectIds);
+
+        lock (_gate)
+        {
+            IReadOnlyList<Versioned<Project>> projects = [.. projectIds
+                .Distinct(StringComparer.Ordinal)
+                .Select(id => _projects.TryGetValue((vesselId, id), out var project) ? project : null)
+                .OfType<Versioned<Project>>()
+                .OrderBy(project => project.Value.Id, StringComparer.Ordinal)];
+            return Task.FromResult(projects);
+        }
+    }
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>>> ListTasksOfProjectsAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectIds);
+
+        lock (_gate)
+        {
+            IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = projectIds
+                .Distinct(StringComparer.Ordinal)
+                .ToDictionary(
+                    id => id,
+                    id => (IReadOnlyList<Versioned<ProjectTask>>)[.. TasksOf(vesselId, id).OrderBy(task => task.Value.Id, StringComparer.Ordinal)],
+                    StringComparer.Ordinal);
+            return Task.FromResult(tasks);
+        }
+    }
+
+    public Task<IReadOnlyDictionary<string, NoteTally>> TallyNotesAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectIds);
+
+        lock (_gate)
+        {
+            IReadOnlyDictionary<string, NoteTally> tallies = projectIds
+                .Distinct(StringComparer.Ordinal)
+                .ToDictionary(
+                    id => id,
+                    id =>
+                    {
+                        var notes = NotesOf(vesselId, id).ToList();
+                        return NoteTally.Of(notes.Count, notes.SelectMany(note => note.Value.Attachments ?? []));
+                    },
+                    StringComparer.Ordinal);
+            return Task.FromResult(tallies);
+        }
+    }
+
+    public Task<IReadOnlyList<string>> ListProjectIdsOfTasksDueBeforeAsync(
+        string vesselId, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            IReadOnlyList<string> ids = [.. _tasks
+                .Where(entry => entry.Key.VesselId == vesselId && _projects.ContainsKey((vesselId, entry.Key.ProjectId)))
+                .Where(entry => entry.Value.Value.Status != ProjectTaskStatus.Done && entry.Value.Value.DueDate is { } due && due < before)
+                .Select(entry => entry.Key.ProjectId)];
+            return Task.FromResult(ids);
+        }
+    }
+
     public Task<Result<Versioned<Project>>> GetProjectAsync(string vesselId, string projectId, CancellationToken cancellationToken)
     {
         lock (_gate)
@@ -339,6 +440,14 @@ public sealed class InMemoryLogbookStore : ILogbookStore
         _tasks.Where(entry => entry.Key.VesselId == vesselId && entry.Key.ProjectId == projectId).Select(entry => entry.Value);
 
     // Quoted, as HTTP ETags are, so the same value can go straight into an ETag or If-Match header.
+    private IEnumerable<Versioned<Project>> Matching(string vesselId, ProjectFilter filter) =>
+        _projects
+            .Where(entry => entry.Key.VesselId == vesselId && filter.Matches(entry.Value.Value.Status, entry.Value.Value.Priority))
+            .Select(entry => entry.Value);
+
+    private static ProjectRow ToRow(Versioned<Project> project) => new(
+        project.Value.Id, project.Value.Status, project.Value.Priority, project.Value.Stamp.UpdatedAt, project.Value.CompletedDate);
+
     private string NextETag() => $"\"{(++_version).ToString(CultureInfo.InvariantCulture)}\"";
 
     private static Error ProjectNotFound(string projectId) => LogbookStoreErrors.ProjectNotFound(projectId);

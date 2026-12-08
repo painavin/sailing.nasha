@@ -94,7 +94,7 @@ public sealed partial class LogbookApi(
     private async Task<LogbookPeople> PeopleAsync(CancellationToken cancellationToken) =>
         LogbookPeople.From(await directory.ListAsync(cancellationToken), Settings);
 
-    // Reads each project's tasks for the overdue count: the store has no per-vessel task query (architecture §8).
+    // Every number comes from a count and every panel from one paged read, never from listing the projects (decision #44).
     public async Task<Result<DashboardResponse>> GetDashboardAsync(
         NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
     {
@@ -105,34 +105,51 @@ public sealed partial class LogbookApi(
         }
 
         var canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
-        var projects = await store.ListProjectsAsync(vesselId, cancellationToken);
         var calendar = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
-        var memberships = new List<(Versioned<Project> Project, IReadOnlySet<DashboardPanel> Panels, int Overdue)>(projects.Count);
-        foreach (var project in projects)
+        var overdue = await OverdueAsync(vesselId, calendar, cancellationToken);
+        var panels = new List<DashboardPanelResponse>();
+        foreach (var panel in Enum.GetValues<DashboardPanel>())
         {
-            var tasks = await store.ListTasksAsync(vesselId, project.Value.Id, cancellationToken);
-            if (tasks.IsFailure)
+            if (panel == DashboardPanel.OverdueTasks)
             {
-                // Deleted since the list was read.
+                panels.Add(new DashboardPanelResponse(
+                    panel,
+                    overdue.Projects.Count,
+                    [.. overdue.Projects.Take(LogbookLimits.DashboardPanelSize).Select(project => ToResponse(project, canSeeMoney))]));
                 continue;
             }
 
-            var overdue = tasks.Value.Count(task => LogbookRules.IsOverdue(task.Value, project.Value, calendar));
-            memberships.Add((project, LogbookRules.PanelsFor(project.Value, overdue), overdue));
+            var page = await store.QueryProjectsAsync(
+                vesselId,
+                new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), LogbookLimits.DashboardPanelSize),
+                cancellationToken);
+            panels.Add(new DashboardPanelResponse(panel, page.Total, [.. page.Items.Select(project => ToResponse(project, canSeeMoney))]));
         }
 
-        var panels = Enum.GetValues<DashboardPanel>()
-            .Select(panel =>
-            {
-                var members = InPanelOrder(panel, memberships.Where(member => member.Panels.Contains(panel)).Select(member => member.Project)).ToList();
-                return new DashboardPanelResponse(
-                    panel,
-                    members.Count,
-                    [.. members.Take(LogbookLimits.DashboardPanelSize).Select(member => ToResponse(member, canSeeMoney))]);
-            })
+        var money = canSeeMoney
+            ? MoneyTotals((await store.ListProjectsAsync(vesselId, ProjectFilter.Open, cancellationToken)).Select(project => project.Value))
+            : null;
+        return new DashboardResponse(panels, overdue.TaskCount, money);
+    }
+
+    // The open projects with an overdue task (priority, then latest update) and how many overdue tasks they hold.
+    private async Task<(List<Versioned<Project>> Projects, int TaskCount)> OverdueAsync(
+        string vesselId, BoatCalendar calendar, CancellationToken cancellationToken)
+    {
+        var projectIds = await store.ListProjectIdsOfTasksDueBeforeAsync(vesselId, calendar.StartOfToday, cancellationToken);
+        if (projectIds.Count == 0)
+        {
+            return ([], 0);
+        }
+
+        var perProject = projectIds.GroupBy(id => id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        var open = (await store.GetProjectsAsync(vesselId, [.. perProject.Keys], cancellationToken))
+            .Where(project => LogbookRules.IsOpen(project.Value.Status))
+            .OrderByDescending(project => project.Value.Priority)
+            .ThenByDescending(project => project.Value.Stamp.UpdatedAt)
+            .ThenByDescending(project => project.Value.Id, StringComparer.Ordinal)
             .ToList();
-        var money = canSeeMoney ? MoneyTotals(memberships.Select(member => member.Project.Value)) : null;
-        return new DashboardResponse(panels, memberships.Sum(member => member.Overdue), money);
+        return (open, open.Sum(project => perProject[project.Value.Id]));
     }
 
     // Prototype D's money tile: open projects only, summed per currency.
@@ -149,44 +166,112 @@ public sealed partial class LogbookApi(
                 group.Count())),
     ];
 
-    // By id (creation order to the millisecond), each with its task summaries and counts, so the page needs no detail calls.
-    // The store has no per-vessel task or note query, so this reads each project's tasks and notes (architecture §8).
+    // Sections hold each project once (ProjectSections). A page costs a count, an ordering read and the page's documents
+    // per section, plus one read of the shown projects' tasks and one of their note tallies: no per-project reads.
     public async Task<Result<ProjectListResponse>> ListProjectsAsync(
-        NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
+        NashaPrincipal principal, ListProjectsQuery query, CancellationToken cancellationToken)
     {
-        var access = Authorize(principal, vesselId, edit: false);
+        ArgumentNullException.ThrowIfNull(query);
+
+        var access = Authorize(principal, query.VesselId, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
-        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
-        var projects = await store.ListProjectsAsync(vesselId, cancellationToken);
-        var people = await PeopleAsync(cancellationToken);
-        var items = new List<ProjectListItemResponse>(projects.Count);
-        foreach (var project in projects)
+        var parsed = ParseListQuery(query);
+        if (parsed.IsFailure)
         {
-            var tasks = await store.ListTasksAsync(vesselId, project.Value.Id, cancellationToken);
-            var notes = await store.ListNotesAsync(vesselId, project.Value.Id, cancellationToken);
-
-            // Deleted since the list was read: it is gone, so it isn't shown.
-            if (tasks.IsFailure || notes.IsFailure)
-            {
-                continue;
-            }
-
-            var visible = notes.Value.SelectMany(note => LogbookRules.VisibleAttachments(note.Value, roles)).ToList();
-            items.Add(new ProjectListItemResponse(
-                ToResponse(project, canSeeMoney),
-                [.. tasks.Value.Take(LogbookLimits.TasksOnProjectList).Select(task => ToSummary(task.Value, people))],
-                tasks.Value.Count,
-                notes.Value.Count,
-                visible.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo),
-                visible.Count(attachment => attachment.Kind == NoteAttachmentKind.Document)));
+            return parsed.Error;
         }
 
-        return new ProjectListResponse(items);
+        var roles = access.Value;
+        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
+        var (sections, after, limit) = parsed.Value;
+        var pages = new List<(ProjectSection Section, ProjectPage Page)>(sections.Count);
+        foreach (var section in sections)
+        {
+            var request = new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), limit ?? Settings.PageSizeFor(section))
+            {
+                After = after,
+            };
+            pages.Add((section, await store.QueryProjectsAsync(query.VesselId, request, cancellationToken)));
+        }
+
+        var shown = pages.SelectMany(entry => entry.Page.Items.Select(project => project.Value.Id)).ToList();
+        var tasks = await store.ListTasksOfProjectsAsync(query.VesselId, shown, cancellationToken);
+        var tallies = await store.TallyNotesAsync(query.VesselId, shown, cancellationToken);
+        var people = await PeopleAsync(cancellationToken);
+        return new ProjectListResponse(
+        [
+            .. pages.Select(entry => new ProjectSectionResponse(
+                entry.Section,
+                [.. entry.Page.Items.Select(project => ToListItem(project, tasks, tallies, people, canSeeMoney))],
+                entry.Page.Total,
+                entry.Page.Next is { } next ? ProjectCursor.Encode(query.VesselId, entry.Section, next) : null)),
+        ]);
+    }
+
+    private Result<(IReadOnlyList<ProjectSection> Sections, ProjectPosition? After, int? Limit)> ParseListQuery(ListProjectsQuery query)
+    {
+        if (string.IsNullOrEmpty(query.Section))
+        {
+            var stray = !string.IsNullOrEmpty(query.Cursor) ? LogbookRoutes.CursorParameter : !string.IsNullOrEmpty(query.Limit) ? LogbookRoutes.LimitParameter : null;
+            return stray is null
+                ? (ProjectSections.All, null, null)
+                : Error.Validation(stray, $"'{stray}' needs a 'section'.");
+        }
+
+        var section = ProjectSections.All.Cast<ProjectSection?>().FirstOrDefault(
+            candidate => string.Equals(candidate.ToString(), query.Section, StringComparison.OrdinalIgnoreCase));
+        if (section is not { } named)
+        {
+            return Error.Validation(
+                LogbookRoutes.SectionParameter, $"The section must be one of: {string.Join(", ", ProjectSections.All)}.");
+        }
+
+        int? limit = null;
+        if (!string.IsNullOrEmpty(query.Limit))
+        {
+            if (!int.TryParse(query.Limit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asked) || asked < 1)
+            {
+                return Error.Validation(LogbookRoutes.LimitParameter, "The limit must be a whole number of 1 or more.");
+            }
+
+            limit = Math.Min(asked, Settings.MaxPageSize);
+        }
+
+        ProjectPosition? after = null;
+        if (!string.IsNullOrEmpty(query.Cursor))
+        {
+            var decoded = ProjectCursor.Decode(query.Cursor, query.VesselId, named);
+            if (decoded.IsFailure)
+            {
+                return decoded.Error;
+            }
+
+            after = decoded.Value;
+        }
+
+        return ((IReadOnlyList<ProjectSection>)[named], after, limit);
+    }
+
+    private static ProjectListItemResponse ToListItem(
+        Versioned<Project> project,
+        IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks,
+        IReadOnlyDictionary<string, NoteTally> tallies,
+        LogbookPeople people,
+        bool canSeeMoney)
+    {
+        var projectTasks = tasks.TryGetValue(project.Value.Id, out var found) ? found : [];
+        var tally = tallies.TryGetValue(project.Value.Id, out var counted) ? counted : NoteTally.None;
+        return new ProjectListItemResponse(
+            ToResponse(project, canSeeMoney),
+            [.. projectTasks.Take(LogbookLimits.TasksOnProjectList).Select(task => ToSummary(task.Value, people))],
+            projectTasks.Count,
+            tally.Notes,
+            tally.Photos + (canSeeMoney ? tally.MoneyPhotos : 0),
+            tally.Documents + (canSeeMoney ? tally.MoneyDocuments : 0));
     }
 
     public async Task<Result<ProjectDetailResponse>> GetProjectAsync(
@@ -787,20 +872,6 @@ public sealed partial class LogbookApi(
         EqualityComparer<T>.Default.Equals(before, after) ? null : field;
 
     private static List<string> Present(string?[] fields) => [.. fields.OfType<string>()];
-
-    private static IEnumerable<Versioned<Project>> InPanelOrder(DashboardPanel panel, IEnumerable<Versioned<Project>> projects) => panel switch
-    {
-        DashboardPanel.RecentlyUpdated => projects
-            .OrderByDescending(project => project.Value.Stamp.UpdatedAt)
-            .ThenByDescending(project => project.Value.Id, StringComparer.Ordinal),
-        DashboardPanel.Completed => projects
-            .OrderByDescending(project => LogbookRules.CompletedAt(project.Value))
-            .ThenByDescending(project => project.Value.Id, StringComparer.Ordinal),
-        _ => projects
-            .OrderByDescending(project => project.Value.Priority)
-            .ThenByDescending(project => project.Value.Stamp.UpdatedAt)
-            .ThenByDescending(project => project.Value.Id, StringComparer.Ordinal),
-    };
 
     // Decision #36: money is null for anyone who can't read the Money area, whatever is stored.
     private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney)

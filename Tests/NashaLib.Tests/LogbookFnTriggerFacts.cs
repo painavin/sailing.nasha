@@ -32,6 +32,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 
 using NashaLib.Domain;
+using NashaLib.Domain.Logbook;
 
 using Xunit;
 
@@ -74,6 +75,8 @@ public class LogbookFnTriggerFacts
         public string ContentType { get; init; } = "application/json";
 
         public bool SendIfMatch { get; init; } = true;
+
+        public string? Query { get; init; }
     }
 
     public static TheoryData<string> EveryTrigger() => [.. _triggers.Keys];
@@ -100,6 +103,11 @@ public class LogbookFnTriggerFacts
         {
             context.Request.Headers[ClientPrincipalHeader.Name] =
                 ClientPrincipalHeader.Encode(SignInProviders.Entra, user.Value, user.Value, principal.Roles);
+        }
+
+        if (call.Query is not null)
+        {
+            context.Request.QueryString = new QueryString(call.Query);
         }
 
         var body = call.Body ?? (spec.BodyKind is { } kind ? ValidBody(kind) : null);
@@ -302,5 +310,46 @@ public class LogbookFnTriggerFacts
         Assert.Equal(400, editor);
         Assert.Equal(403, crew);
         Assert.Empty(fixture.Audit.Entries);
+    }
+
+    // Decision #44: the trigger passes section, cursor and limit on, and a bad one is the same 400 problem NashaWeb sends.
+    [Fact]
+    public async Task ListProjectsReadsTheSectionCursorAndLimitFromTheQueryString()
+    {
+        var fixture = new F();
+        var seed = await fixture.SeedAsync();
+        await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest() with { Status = ProjectStatus.Planned, Priority = ProjectPriority.Normal }), CancellationToken.None);
+
+        var (status, context) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = "?section=planned&limit=1" });
+        var section = Assert.Single(await ReadListAsync(fixture, seed, "?section=planned&limit=1"));
+        var (more, _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = $"?section=planned&cursor={section.NextCursor}" });
+        var (everything, _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew));
+
+        Assert.Equal((200, 200, 200), (status, more, everything));
+        Assert.Equal((1, 2), (section.Items.Count, section.Total));
+        AssertNoStore(context);
+    }
+
+    [Theory]
+    [InlineData("?section=nope")]
+    [InlineData("?section=planned&cursor=garbage")]
+    [InlineData("?section=planned&limit=0")]
+    [InlineData("?limit=5")]
+    public async Task ListProjectsRefusesABadQueryOnlyAfterTheRoleCheck(string query)
+    {
+        var (crew, crewContext, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
+        var (anonymous, _, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Anonymous) { Query = query });
+        var (shore, _, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.ShoreContact) { Query = query });
+
+        Assert.Equal((400, 401, 403), (crew, anonymous, shore));
+        AssertNoStore(crewContext);
+    }
+
+    private static async Task<IReadOnlyList<ProjectSectionResponse>> ReadListAsync(F fixture, LogbookSeed seed, string query)
+    {
+        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        var context = Request(seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
+        var result = await new NashaFn.Apis.Http.ListProjects(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
+        return Assert.IsType<ProjectListResponse>(Assert.IsType<OkObjectResult>(result).Value).Sections;
     }
 }

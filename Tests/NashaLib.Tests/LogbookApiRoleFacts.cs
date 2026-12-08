@@ -127,7 +127,7 @@ public class LogbookApiRoleFacts
         {
             LogbookOperation.GetSettings => await api.GetSettingsAsync(principal, vessel, none),
             LogbookOperation.GetDashboard => await api.GetDashboardAsync(principal, vessel, none),
-            LogbookOperation.ListProjects => await api.ListProjectsAsync(principal, vessel, none),
+            LogbookOperation.ListProjects => await api.ListProjectsAsync(principal, new ListProjectsQuery(vessel), none),
             LogbookOperation.GetProject => await api.GetProjectAsync(principal, project, none),
             LogbookOperation.CreateProject => await api.CreateProjectAsync(
                 principal, new CreateProjectCommand(vessel, LogbookApiFixture.ProjectRequest()), none),

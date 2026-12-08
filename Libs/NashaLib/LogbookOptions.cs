@@ -21,6 +21,7 @@ using System.Linq;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Domain;
+using NashaLib.Domain.Logbook;
 
 namespace NashaLib;
 
@@ -52,6 +53,29 @@ public sealed class LogbookOptions
 
     // An IANA time zone id.
     public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
+
+    // The projects page's section sizes (decision #44; the values are owned by architecture §8).
+    public int PlannedPageSize { get; set; } = DefaultPageSize;
+
+    public int CompletedPageSize { get; set; } = DefaultPageSize;
+
+    // The most Blocked, Active or High-priority projects one response carries; a section past it gets a cursor.
+    public int OpenSectionLimit { get; set; } = 200;
+
+    // The largest `limit` a caller may ask for; a larger one is cut to this.
+    public int MaxPageSize { get; set; } = 100;
+
+    public const int DefaultPageSize = 10;
+
+    public const int HardMaxPageSize = 1000;
+
+    // First-page size for a section, and the default for "load more" of it.
+    public int PageSizeFor(ProjectSection section) => section switch
+    {
+        ProjectSection.Planned => PlannedPageSize,
+        ProjectSection.Completed => CompletedPageSize,
+        _ => OpenSectionLimit,
+    };
 }
 
 public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>
@@ -79,7 +103,20 @@ public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>
             failures.Add($"{LogbookOptions.SectionName}:BoatTimeZone must be an IANA time zone id such as {LogbookOptions.DefaultBoatTimeZone}.");
         }
 
+        AddPageSizeFailure(failures, nameof(LogbookOptions.PlannedPageSize), options.PlannedPageSize, options.MaxPageSize);
+        AddPageSizeFailure(failures, nameof(LogbookOptions.CompletedPageSize), options.CompletedPageSize, options.MaxPageSize);
+        AddPageSizeFailure(failures, nameof(LogbookOptions.MaxPageSize), options.MaxPageSize, LogbookOptions.HardMaxPageSize);
+        AddPageSizeFailure(failures, nameof(LogbookOptions.OpenSectionLimit), options.OpenSectionLimit, LogbookOptions.HardMaxPageSize);
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void AddPageSizeFailure(List<string> failures, string name, int value, int max)
+    {
+        if (value < 1 || value > max)
+        {
+            failures.Add($"{LogbookOptions.SectionName}:{name} must be from 1 to {max}.");
+        }
     }
 
     // The site formats with the IANA id, so a Windows id such as "Eastern Standard Time" is refused even where .NET finds it.

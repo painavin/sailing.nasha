@@ -14,12 +14,12 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
-
+using NashaLib.Domain.Logbook;
 using NashaLib.Storage;
-
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -84,7 +84,7 @@ public class CosmosLogbookContainerFacts
     public void ChildQueriesNeedAProject()
     {
         Assert.Throws<ArgumentException>(() => CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.Children)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CosmosLogbookContainer.BuildCountQuery(new LogbookQuery(LogbookQueryKind.Projects)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CosmosLogbookContainer.BuildCountQuery(new LogbookQuery(LogbookQueryKind.People)));
     }
 
     [Fact]
@@ -94,5 +94,56 @@ public class CosmosLogbookContainerFacts
 
         Assert.StartsWith("SELECT c.id FROM c", query.QueryText, StringComparison.Ordinal);
         Assert.Equal(["@task", "@note", "@projectId"], query.GetQueryParameters().Select(parameter => parameter.Name));
+    }
+
+    // Decision #44: no query the page uses orders by more than one property, so none needs a composite index.
+    [Fact]
+    public void NoSectionQueryNeedsACompositeIndex()
+    {
+        var filter = ProjectSections.FilterOf(ProjectSection.Planned);
+        var queries = new[]
+        {
+            new LogbookQuery(LogbookQueryKind.Projects) { Filter = filter },
+            new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = filter },
+            new LogbookQuery(LogbookQueryKind.ProjectsByIds) { ProjectIds = ["p1", "p2"] },
+            new LogbookQuery(LogbookQueryKind.TasksOfProjects) { ProjectIds = ["p1"] },
+            new LogbookQuery(LogbookQueryKind.NoteTallies) { ProjectIds = ["p1"] },
+            new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = DateTimeOffset.UnixEpoch },
+        };
+
+        foreach (var query in queries.Select(CosmosLogbookContainer.BuildQuery))
+        {
+            var orderBy = query.QueryText.IndexOf("ORDER BY", StringComparison.Ordinal);
+            Assert.True(orderBy < 0 || !query.QueryText[orderBy..].Contains(',', StringComparison.Ordinal), query.QueryText);
+        }
+    }
+
+    [Fact]
+    public void TheFilterAndTheIdsArriveAsParametersNeverAsText()
+    {
+        var hostile = new[] { "p1' OR 1=1 --", "p2" };
+        var filter = new ProjectFilter([ProjectStatus.Planned, ProjectStatus.Blocked]) { Only = ProjectPriority.High };
+
+        var rows = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = filter });
+        var byIds = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectsByIds) { ProjectIds = hostile });
+        var count = CosmosLogbookContainer.BuildCountQuery(new LogbookQuery(LogbookQueryKind.Projects) { Filter = new ProjectFilter([]) { Except = ProjectPriority.High } });
+
+        Assert.Contains("c.status IN (@s0, @s1) AND c.priority = @only", rows.QueryText, StringComparison.Ordinal);
+        Assert.True(rows.GetQueryParameters().Select(parameter => parameter.Name).ToHashSet().SetEquals(["@type", "@s0", "@s1", "@only"]));
+        Assert.DoesNotContain("OR 1=1", byIds.QueryText, StringComparison.Ordinal);
+        Assert.Contains("c.projectId IN (@p0, @p1)", byIds.QueryText, StringComparison.Ordinal);
+        Assert.Contains(byIds.GetQueryParameters(), parameter => (string)parameter.Value == hostile[0]);
+        Assert.StartsWith("SELECT VALUE COUNT(1)", count.QueryText, StringComparison.Ordinal);
+        Assert.Contains("c.priority != @except", count.QueryText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProjectionsCarryNoETag()
+    {
+        Assert.True(CosmosLogbookContainer.IsProjection(LogbookQueryKind.ProjectRows));
+        Assert.True(CosmosLogbookContainer.IsProjection(LogbookQueryKind.NoteTallies));
+        Assert.True(CosmosLogbookContainer.IsProjection(LogbookQueryKind.TasksDueBefore));
+        Assert.False(CosmosLogbookContainer.IsProjection(LogbookQueryKind.ProjectsByIds));
+        Assert.False(CosmosLogbookContainer.IsProjection(LogbookQueryKind.TasksOfProjects));
     }
 }

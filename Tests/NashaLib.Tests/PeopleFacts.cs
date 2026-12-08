@@ -403,7 +403,7 @@ public class StoredEmailStaysPrivateFacts
 
         var settings = await fixture.Api.GetSettingsAsync(caller, Vessels.Nasha, CancellationToken.None);
         var dashboard = await fixture.Api.GetDashboardAsync(caller, Vessels.Nasha, CancellationToken.None);
-        var list = await fixture.Api.ListProjectsAsync(caller, Vessels.Nasha, CancellationToken.None);
+        var list = await fixture.Api.ListProjectsAsync(caller, new ListProjectsQuery(Vessels.Nasha), CancellationToken.None);
 
         foreach (var response in new object?[] { settings.Value, dashboard.Value, list.Value })
         {

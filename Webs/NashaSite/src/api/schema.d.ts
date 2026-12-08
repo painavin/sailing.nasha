@@ -277,7 +277,7 @@ export interface components {
             documentCount: number | string;
         };
         ProjectListResponse: {
-            projects: components["schemas"]["ProjectListItemResponse"][];
+            sections: components["schemas"]["ProjectSectionResponse"][];
         };
         ProjectMoney: {
             /** Format: double */
@@ -347,6 +347,15 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             etag: string;
+        };
+        /** @enum {unknown} */
+        ProjectSection: "Blocked" | "Active" | "HighPriority" | "Planned" | "Completed";
+        ProjectSectionResponse: {
+            section: components["schemas"]["ProjectSection"];
+            items: components["schemas"]["ProjectListItemResponse"][];
+            /** Format: int32 */
+            total: number | string;
+            nextCursor: null | string;
         };
         /** @enum {unknown} */
         ProjectStatus: "Planned" | "InProgress" | "Blocked" | "Testing" | "Complete" | "Cancelled";
@@ -550,7 +559,11 @@ export interface operations {
     };
     ListProjects: {
         parameters: {
-            query?: never;
+            query?: {
+                section?: string;
+                cursor?: string;
+                limit?: string;
+            };
             header?: never;
             path: {
                 vesselId: string;

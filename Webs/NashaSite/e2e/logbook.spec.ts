@@ -4,10 +4,13 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import {
   SAMPLE_NOW,
   sampleAllNotes,
+  sampleDashboard,
   sampleDetails,
-  sampleListItems,
+  sampleList,
+  sampleSectionPage,
   sampleSettings,
 } from '../src/components/logbook/fixtures';
+import type { Schemas } from '../src/api/client';
 import { expectNoBlockingAxeViolations, stubSignIn, type SignInState } from './support';
 
 type Role = 'owner' | 'crew';
@@ -23,9 +26,22 @@ function json(route: Route, status: number, body: unknown) {
   });
 }
 
+// How the stubbed list pages: `extraCompleted` finished projects beyond the six sample ones, shown ten
+// at a time. The cursors are the fixtures' own (`cur-<offset>`); the page never reads them.
+interface Paging {
+  extraCompleted: number;
+  firstPage: number;
+}
+
 // Answers the logbook routes from the fixtures; `override` sees each call first. /.auth/me and
 // /api/me say the person is signed in with that role, unless `signIn` says otherwise.
-async function mockLogbook(page: Page, role: Role, override?: Handler, signIn: SignInState = role) {
+async function mockLogbook(
+  page: Page,
+  role: Role,
+  override?: Handler,
+  signIn: SignInState = role,
+  paging: Paging = { extraCompleted: 0, firstPage: 10 },
+) {
   await page.clock.setFixedTime(SAMPLE_NOW);
   const details = sampleDetails(role);
   const calls: { method: string; path: string; body: unknown }[] = [];
@@ -40,8 +56,25 @@ async function mockLogbook(page: Page, role: Role, override?: Handler, signIn: S
     if (path === `${API}/logbook/settings`) {
       return json(route, 200, sampleSettings(role));
     }
+    if (path === `${API}/logbook/dashboard`) {
+      return json(route, 200, sampleDashboard(role, { extraCompleted: paging.extraCompleted }));
+    }
     if (path === `${API}/projects`) {
-      return json(route, 200, { projects: sampleListItems(role) });
+      const query = new URL(request.url()).searchParams;
+      const section = query.get('section') as Schemas['ProjectSection'] | null;
+      if (section === null) {
+        return json(route, 200, sampleList(role, paging));
+      }
+      const limit = query.get('limit');
+      return json(route, 200, {
+        sections: [
+          sampleSectionPage(role, section, {
+            cursor: query.get('cursor'),
+            limit: limit === null ? paging.firstPage : Number(limit),
+            extraCompleted: paging.extraCompleted,
+          }),
+        ],
+      });
     }
     const notes = /\/projects\/([^/]+)\/notes$/.exec(path);
     if (notes !== null && method === 'GET') {
@@ -66,8 +99,9 @@ test.describe('logbook landing page', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Blocked/ }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Blocked (2)' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: /Spent of budget/ })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: /Spent of budget/ }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Watermaker install' }).first()).toBeVisible();
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   });
@@ -89,35 +123,31 @@ test.describe('logbook landing page', () => {
 
     await page.getByRole('radio', { name: 'Alex Sample' }).check();
     await expect(page).toHaveURL(/\?who=u-3f9a$/);
-    await expect(page.getByText('Projects with tasks for')).toBeVisible();
+    await expect(page.getByText('Projects with tasks for').first()).toBeVisible();
 
-    await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').click();
+    await page.getByRole('columnheader', { name: 'Due' }).first().getByRole('button').click();
     await expect(page).toHaveURL(/who=u-3f9a&sort=due/);
-    await expect(page.getByRole('columnheader', { name: 'Due' })).toHaveAttribute(
+    await expect(page.getByRole('columnheader', { name: 'Due' }).first()).toHaveAttribute(
       'aria-sort',
       'ascending',
     );
 
     await page.reload();
     await expect(page.getByRole('radio', { name: 'Alex Sample' })).toBeChecked();
-    await expect(page.getByRole('columnheader', { name: 'Due' })).toHaveAttribute(
+    await expect(page.getByRole('columnheader', { name: 'Due' }).first()).toHaveAttribute(
       'aria-sort',
       'ascending',
     );
   });
 
-  test('a panel filters the list and says so', async ({ page }) => {
+  test('a count tile jumps to its section', async ({ page }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
 
-    await page.getByRole('button', { name: /Overdue tasks/ }).click();
-    await expect(page).toHaveURL(/tile=overdue/);
-    await expect(page.getByRole('button', { name: /Overdue tasks/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await page.getByRole('button', { name: 'Clear panel filter' }).click();
-    await expect(page).not.toHaveURL(/tile=/);
+    await page.getByRole('button', { name: /^2\s*Blocked/ }).click();
+    await expect(page.getByRole('heading', { name: 'Blocked (2)' })).toBeFocused();
+    // Overdue tasks has no list of its own, so it is a plain count, not a button.
+    await expect(page.getByRole('button', { name: /Overdue tasks/ })).toHaveCount(0);
   });
 
   test('on a phone the rows become cards with a Sort menu', async ({ page }) => {
@@ -130,6 +160,8 @@ test.describe('logbook landing page', () => {
     await sort.selectOption('title');
     await expect(page).toHaveURL(/sort=title/);
     await expect(page.getByText('Project due').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Back to default order' }).click();
+    await expect(page).not.toHaveURL(/sort=/);
   });
 
   test('Back from a project returns to the list as it was', async ({ page }) => {
@@ -145,12 +177,161 @@ test.describe('logbook landing page', () => {
     await expect(page.getByRole('radio', { name: 'Alex Sample' })).toBeChecked();
   });
 
+  // 86 more finished projects than the six samples: 87 Completed, ten shown (decision #44).
+  const LONG: Paging = { extraCompleted: 86, firstPage: 10 };
+  const completedRows = (page: Page) =>
+    page.getByRole('table', { name: /^Completed/ }).locator('tbody tr');
+
+  test('counts every project in a section but loads only its first page', async ({ page }) => {
+    const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await page.goto('/logbook/');
+
+    await expect(page.getByRole('heading', { name: 'Completed (87)' })).toBeVisible();
+    await expect(completedRows(page)).toHaveCount(10);
+    await expect(page.getByText('10 of 87 shown')).toBeVisible();
+    await expect(page.getByText('92 projects')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^87\s*Completed/ })).toBeVisible();
+    // The page asked for no more than the first page of each section, and no per-project calls.
+    expect(calls.filter((call) => call.path === `${API}/projects`)).toHaveLength(1);
+    expect(calls.filter((call) => /projects\/[^/]+/.test(call.path))).toHaveLength(0);
+  });
+
+  test('Load more works from the keyboard, announces and moves focus to the first new row', async ({
+    page,
+  }) => {
+    const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await page.goto('/logbook/');
+    await expect(completedRows(page)).toHaveCount(10);
+
+    const more = page.getByRole('button', { name: 'Load more Completed projects' });
+    await more.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(completedRows(page)).toHaveCount(20);
+    await expect(page.getByRole('status').filter({ hasText: 'more loaded' })).toHaveText(
+      '10 more loaded in Completed. 20 of 87 shown.',
+    );
+    await expect(page.getByRole('link', { name: 'Old job 10', exact: true })).toBeFocused();
+    await expect(page.getByText('20 of 87 shown', { exact: true })).toBeVisible();
+    const loads = calls.filter((call) => call.path === `${API}/projects`);
+    expect(loads).toHaveLength(2);
+  });
+
+  test('scrolling to the end of a section loads the next page by itself, until all are in', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await page.goto('/logbook/');
+    await expect(completedRows(page)).toHaveCount(10);
+
+    await expect(async () => {
+      await page.mouse.wheel(0, 400);
+      await expect(completedRows(page)).toHaveCount(87, { timeout: 300 });
+    }).toPass({ timeout: 30_000 });
+
+    await expect(page.getByRole('button', { name: 'Load more Completed projects' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Completed (87)' })).toBeVisible();
+  });
+
+  test('Tasks for narrows only what is loaded, says so, and does not load on scroll', async ({
+    page,
+  }) => {
+    const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await page.goto('/logbook/?who=u-3f9a');
+    await expect(page.getByText(/of the 10 loaded/)).toBeVisible();
+    await expect(page.getByText('More may be on the next pages')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Completed (87)' })).toBeVisible();
+
+    for (let step = 0; step < 10; step += 1) {
+      await page.mouse.wheel(0, 400);
+    }
+    await page.waitForTimeout(500);
+    expect(calls.filter((call) => call.path === `${API}/projects`)).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Load more Completed projects' }).click();
+    await expect(page.getByText('20 of 87 shown', { exact: true })).toBeVisible();
+  });
+
+  test('a failed Load more says so and the button tries again', async ({ page }) => {
+    let failures = 1;
+    await mockLogbook(
+      page,
+      'owner',
+      (route, _method, path) => {
+        if (
+          path === `${API}/projects` &&
+          route.request().url().includes('cursor=') &&
+          failures > 0
+        ) {
+          failures -= 1;
+          return json(route, 500, {
+            status: 500,
+            title: 'Server error',
+            detail: 'Cosmos is down',
+          }).then(() => true);
+        }
+        return false;
+      },
+      'owner',
+      LONG,
+    );
+    await page.goto('/logbook/');
+    await page.getByRole('button', { name: 'Load more Completed projects' }).click();
+
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(completedRows(page)).toHaveCount(10);
+
+    await page.getByRole('button', { name: 'Load more Completed projects' }).click();
+    await expect(completedRows(page)).toHaveCount(20);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('Back from a project reloads as far as the list had got and focuses its row', async ({
+    page,
+  }) => {
+    const detail = sampleDetails('owner')[0];
+    if (detail === undefined) {
+      throw new Error('no sample project');
+    }
+    const calls = await mockLogbook(
+      page,
+      'owner',
+      (route, method, path) =>
+        method === 'GET' && path === `${API}/projects/old-25`
+          ? json(route, 200, {
+              ...detail,
+              project: { ...detail.project, id: 'old-25', title: 'Old job 25' },
+            }).then(() => true)
+          : false,
+      'owner',
+      LONG,
+    );
+    await page.goto('/logbook/');
+    const more = page.getByRole('button', { name: 'Load more Completed projects' });
+    await more.click();
+    await expect(completedRows(page)).toHaveCount(20);
+    await more.click();
+    await expect(completedRows(page)).toHaveCount(30);
+
+    await page.getByRole('link', { name: 'Old job 25', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Old job 25' })).toBeVisible();
+    await page.getByRole('link', { name: 'All projects' }).click();
+
+    await expect(completedRows(page)).toHaveCount(30);
+    await expect(page.getByRole('link', { name: 'Old job 25', exact: true })).toBeFocused();
+    // One request restored the lot: the other 20 after the first page.
+    const restore = calls.filter((call) => call.path === `${API}/projects` && call.body === null);
+    expect(restore.length).toBeGreaterThan(0);
+  });
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`axe finds no serious or critical violations (${colorScheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await mockLogbook(page, 'owner');
+      await mockLogbook(page, 'owner', undefined, 'owner', LONG);
       await page.goto('/logbook/');
       await expect(page.getByRole('link', { name: 'Watermaker install' }).first()).toBeVisible();
+      await page.getByRole('button', { name: 'Load more Completed projects' }).click();
+      await expect(completedRows(page)).toHaveCount(20);
       await expectNoBlockingAxeViolations(page);
     });
   }

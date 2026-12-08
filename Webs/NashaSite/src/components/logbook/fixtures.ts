@@ -1,7 +1,8 @@
 // Sample logbook data for tests and the e2e API mock only: fictional projects from prototype D, around a
 // fixed "today" (Tuesday 8 December 2026 on the boat). Never imported by the islands.
 import type { Schemas } from '../../api/client';
-import type { Note, Project, ProjectDetail, Settings, Task } from './logbook-api';
+import type { Note, Project, ProjectDetail, SectionId, Settings, Task } from './logbook-api';
+import { isActive, isOpen, makeContext, overdueTasks } from './model';
 import { BOAT_TIME_ZONE_FALLBACK } from './time';
 
 export const SAMPLE_NOW = new Date('2026-12-08T15:00:00Z');
@@ -353,4 +354,169 @@ export function sampleAllNotes(role: 'owner' | 'crew'): Note[] {
     note('watermaker', '2026-11-12T13:00:00Z', 'Sam Example', 'Ordered the 30 L/h unit.'),
     note('watermaker', '2026-11-10T14:30:00Z', 'Alex Sample', 'Unit delivered.'),
   ];
+}
+
+// ---- sections, as the API pages them (decision #44) ----
+
+type ListItem = Schemas['ProjectListItemResponse'];
+
+// Which section a project is in: the same rule as ProjectSections.SectionOf on the server.
+function sectionOfProject(item: Project): SectionId {
+  if (item.status === 'Blocked') {
+    return 'Blocked';
+  }
+  if (item.status === 'InProgress' || item.status === 'Testing') {
+    return 'Active';
+  }
+  if (item.status === 'Planned') {
+    return item.priority === 'High' ? 'HighPriority' : 'Planned';
+  }
+  return 'Completed';
+}
+
+// Extra finished projects ("Old job 1" ...), newest completed first, to make the Completed section long.
+function oldJobs(role: 'owner' | 'crew', count: number): ListItem[] {
+  return Array.from({ length: count }, (_, index) => {
+    const number = index + 1;
+    const doneDay = new Date(Date.UTC(2026, 10, 14) - number * 86_400_000);
+    const done = doneDay.toISOString().slice(0, 10);
+    const base = project(
+      {
+        id: `old-${String(number)}`,
+        title: `Old job ${String(number)}`,
+        category: 'Plumbing',
+        priority: 'Normal',
+        status: 'Complete',
+        start: null,
+        done,
+        updated: `${done}T15:00:00Z`,
+      },
+      role,
+    );
+    return {
+      project: base,
+      tasks: [],
+      tasksTotal: 0,
+      noteCount: 0,
+      photoCount: 0,
+      documentCount: 0,
+    };
+  });
+}
+
+function allListItems(role: 'owner' | 'crew', extraCompleted: number): ListItem[] {
+  return [...sampleListItems(role), ...oldJobs(role, extraCompleted)];
+}
+
+// One page of one section: `limit` items from the cursor `cur-<offset>` (null is the start).
+export function sampleSectionPage(
+  role: 'owner' | 'crew',
+  section: SectionId,
+  options: { cursor?: string | null; limit?: number; extraCompleted?: number } = {},
+): Schemas['ProjectSectionResponse'] {
+  const { cursor = null, limit = 1000, extraCompleted = 0 } = options;
+  const members = allListItems(role, extraCompleted).filter(
+    (item) => sectionOfProject(item.project) === section,
+  );
+  if (section === 'Completed') {
+    members.sort(
+      (left, right) =>
+        Date.parse(right.project.completedDate ?? right.project.updatedAt) -
+        Date.parse(left.project.completedDate ?? left.project.updatedAt),
+    );
+  }
+  const offset = cursor === null ? 0 : Number(cursor.replace('cur-', ''));
+  const items = members.slice(offset, offset + limit);
+  const next = offset + items.length;
+  return {
+    section,
+    items,
+    total: members.length,
+    nextCursor: next < members.length ? `cur-${String(next)}` : null,
+  };
+}
+
+// The list's first answer: every section, Planned and Completed showing only `firstPage`.
+export function sampleList(
+  role: 'owner' | 'crew',
+  options: { extraCompleted?: number; firstPage?: number } = {},
+): Schemas['ProjectListResponse'] {
+  const { extraCompleted = 0, firstPage = 10 } = options;
+  const sections: SectionId[] = ['Blocked', 'Active', 'HighPriority', 'Planned', 'Completed'];
+  return {
+    sections: sections.map((section) =>
+      sampleSectionPage(role, section, {
+        extraCompleted,
+        limit: section === 'Planned' || section === 'Completed' ? firstPage : 1000,
+      }),
+    ),
+  };
+}
+
+// The dashboard's counts, as the server works them out from every project (not just the ones loaded).
+export function sampleDashboard(
+  role: 'owner' | 'crew',
+  options: { extraCompleted?: number } = {},
+): Schemas['DashboardResponse'] {
+  const items = allListItems(role, options.extraCompleted ?? 0);
+  const ctx = makeContext(SAMPLE_NOW, BOAT_TIME_ZONE_FALLBACK, null);
+  const summaries = items.map((item) => ({
+    project: item.project,
+    tasks: item.tasks,
+    notesTotal: Number(item.noteCount),
+    photoCount: 0,
+    documentCount: 0,
+    lastActivity: item.project.updatedAt,
+  }));
+  const panel = (name: Schemas['DashboardPanel'], matching: Project[]) => ({
+    panel: name,
+    total: matching.length,
+    projects: matching.slice(0, 10),
+  });
+  const projects = items.map((item) => item.project);
+  const overdue = summaries.filter((summary) => overdueTasks(summary, ctx).length > 0);
+  const open = projects.filter((item) => isOpen(item) && item.money !== null);
+  return {
+    panels: [
+      panel('Active', projects.filter(isActive)),
+      panel(
+        'Planned',
+        projects.filter((item) => item.status === 'Planned'),
+      ),
+      panel(
+        'Blocked',
+        projects.filter((item) => item.status === 'Blocked'),
+      ),
+      panel(
+        'HighPriority',
+        projects.filter((item) => isOpen(item) && item.priority === 'High'),
+      ),
+      panel(
+        'Completed',
+        projects.filter((item) => item.status === 'Complete'),
+      ),
+      panel(
+        'OverdueTasks',
+        overdue.map((summary) => summary.project),
+      ),
+      panel(
+        'RecentlyUpdated',
+        [...projects].sort(
+          (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
+        ),
+      ),
+    ],
+    overdueTaskCount: overdue.reduce((sum, summary) => sum + overdueTasks(summary, ctx).length, 0),
+    money:
+      role === 'owner' && open.length > 0
+        ? [
+            {
+              currency: 'USD',
+              budget: open.reduce((sum, item) => sum + Number(item.money?.budget ?? 0), 0),
+              actualCost: open.reduce((sum, item) => sum + Number(item.money?.actualCost ?? 0), 0),
+              projectCount: open.length,
+            },
+          ]
+        : null,
+  };
 }

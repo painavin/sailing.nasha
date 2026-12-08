@@ -13,10 +13,13 @@
  *      Navin Pai
  *
  */
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+
+using NashaLib.Domain.Logbook;
 
 namespace NashaLib.Storage;
 
@@ -45,9 +48,27 @@ internal enum LogbookQueryKind
     People,
     // Only ids: everything that goes when the project goes.
     Children,
+    // Only what paging needs (projectId, status, priority, completedDate, updatedAt) of the live projects matching Filter.
+    ProjectRows,
+    // The live projects with these ids, by id.
+    ProjectsByIds,
+    // The tasks of these projects, in no particular order.
+    TasksOfProjects,
+    // Only projectId and attachments, of these projects' notes.
+    NoteTallies,
+    // Only projectId, of every task that isn't Done and is due before Before.
+    TasksDueBefore,
 }
 
-internal sealed record LogbookQuery(LogbookQueryKind Kind, string? ProjectId = null);
+// Filter narrows Projects (also counted) and ProjectRows; ProjectIds names the projects for the kinds that take a set.
+internal sealed record LogbookQuery(LogbookQueryKind Kind, string? ProjectId = null)
+{
+    public ProjectFilter? Filter { get; init; }
+
+    public IReadOnlyList<string>? ProjectIds { get; init; }
+
+    public DateTimeOffset? Before { get; init; }
+}
 
 internal interface ILogbookDocuments
 {
