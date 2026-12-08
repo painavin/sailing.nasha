@@ -28,13 +28,13 @@ Same layout as `~/projects/paisa` (decision #20). Details are in `docs/architect
 - **Timers and Durable workflows run only in NashaFn.** NashaWeb never runs scheduled jobs. Locally, use `NashaApp job run <name>`.
 
 ## Safety-Critical Code
-This covers alarms, the watchdog, escalation, float plans, anchor watch, commands to the boat, and certificate checking.
+This covers alarms, the watchdog, escalation, float plans, anchor watch, commands to the boat, and checking the boat's credentials.
 - Write the logic as **plain state machines in `NashaLib/Domain`**: *(state, event, time) → next actions*. They take an injected clock and do no I/O. Durable orchestrations and timers only drive them.
 - **Every change to safety logic comes with xUnit tests**, including the edge cases: a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline, and a value sitting right on the threshold.
 - **Fail loudly, never silently.** If an alarm can't be delivered, that is an alarm too. Don't catch and swallow exceptions on alarm or command paths.
 - **Never weaken or disable a safety alarm**, and never change who receives alerts, as a side effect of other work. These change only when Navin explicitly asks.
 - Every command sent to the boat **expires**, carries an ID so that repeating it has no extra effect, and is written to the audit log (T6, X4).
-- Certificate checking validates the chain against our CA, the expiry date, the fingerprint and revocation. **Never accept a certificate merely because one was presented.**
+- Boat requests carry an Entra access token (decision #32). Validate it with the standard libraries (Microsoft.Identity.Web): issuer, audience, expiry, the `Boat.CheckIn` role and an allowed device client id. **Never accept a request merely because a token was presented**, and never hand-roll token or crypto checks.
 
 ## Privacy and Security
 - New content (projects, logs, photos, documents, posts) defaults to **Private**. Visibility is checked **on the server for every request**. Hiding something in the UI isn't access control.
@@ -98,7 +98,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 
 ## Quality Assurance
 - Before calling a feature complete, check that every affected file is updated, and search to confirm nothing was missed.
-- Check the feature end to end: locally through NashaWeb, and in Azure for anything that depends on it (blob triggers through Event Grid, Durable workflows, mutual TLS). **There is only production for now** (decision #26): simulator traffic uses the separate simulated vessel, and its alarms are marked [SIM].
+- Check the feature end to end: locally through NashaWeb, and in Azure for anything that depends on it (blob triggers through Event Grid, Durable workflows, the boat's token check-ins). **There is only production for now** (decision #26): simulator traffic uses the separate simulated vessel, and its alarms are marked [SIM].
 
 ## Communication Style
 - Be concise and direct. Lead with the result, then what Navin needs to do.

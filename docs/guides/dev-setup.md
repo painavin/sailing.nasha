@@ -167,7 +167,7 @@ pnpm build          # → Webs/NashaSite/dist
 | `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test` and `build`. The built site is uploaded as the `site-dist` artifact. |
 | `secrets` | Runs the gitleaks CLI (pinned version and SHA-256 in the workflow) over the **whole git history** with [`.gitleaks.toml`](../../.gitleaks.toml). Findings are redacted in the log and in the `gitleaks-report` artifact. |
 
-The workflow has read-only repository permissions (the publish jobs add only `id-token: write` for the Azure sign-in), and a newer push to the same branch cancels the older run.
+The workflow has read-only repository permissions (the publish jobs add only `id-token: write` for the Azure sign-in), and a newer push cancels an older run on other branches; runs on `main` are never cancelled, so a publish can't be stopped halfway.
 
 ```bash
 gh workflow run ci.yml          # run it by hand
@@ -180,6 +180,8 @@ gh run view --log-failed        # show the failing step's log
 **If gitleaks fails:** treat it as a real leak until proven otherwise. Rotate the secret first, then remove it from history; deleting it in a later commit isn't enough. Only a confirmed false positive goes into `.gitleaks.toml`'s allowlist, with a comment saying why.
 
 ## 5a. Publishing the site and the API
+
+Deploying and rebuilding the infrastructure, rolling back and recovering are in the [deploy runbook](../runbooks/deploy.md).
 
 The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha.com**. The API is the Functions app `svnasha-fn` (Flex Consumption), linked as the static web app's backend, so the site's `/api/*` is proxied to it (for example https://www.sailingnasha.com/api/health). Both are created from [`Infra/main.bicep`](../../Infra/main.bicep).
 

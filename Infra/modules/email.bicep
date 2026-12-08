@@ -8,6 +8,9 @@ param tags object
 @description('Set true only after all four verifications (Domain, SPF, DKIM, DKIM2) report Verified; linking fails before that.')
 param domainVerified bool
 
+@description('True once the domain exists: deploys then only read it, because re-applying it resets its verification to NotStarted.')
+param domainExists bool = false
+
 @description('Function app whose system identity may send email; empty skips the grant.')
 param functionAppName string = ''
 
@@ -26,7 +29,7 @@ resource emailService 'Microsoft.Communication/emailServices@2025-09-01' = {
   }
 }
 
-resource domain 'Microsoft.Communication/emailServices/domains@2025-09-01' = {
+resource domainNew 'Microsoft.Communication/emailServices/domains@2025-09-01' = if (!domainExists) {
   parent: emailService
   name: domainName
   location: 'global'
@@ -37,9 +40,16 @@ resource domain 'Microsoft.Communication/emailServices/domains@2025-09-01' = {
   }
 }
 
+resource domainExisting 'Microsoft.Communication/emailServices/domains@2025-09-01' existing = if (domainExists) {
+  parent: emailService
+  name: domainName
+}
+
+var domainId = domainExists ? domainExisting.id : domainNew.id
+
 resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2025-09-01' = if (domainVerified) {
-  parent: domain
-  name: senderUsername
+  name: '${emailService.name}/${domainName}/${senderUsername}'
+  dependsOn: [domainNew]
   properties: {
     username: senderUsername
     displayName: 'SV Nasha'
@@ -54,7 +64,7 @@ resource communication 'Microsoft.Communication/communicationServices@2025-09-01
     dataLocation: dataLocation
     // Entra only: no access keys or connection strings.
     disableLocalAuth: true
-    linkedDomains: domainVerified ? [domain.id] : []
+    linkedDomains: domainVerified ? [domainId] : []
   }
 }
 
@@ -95,7 +105,7 @@ resource functionSendRole 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
-var records = domain.properties.verificationRecords
+var records = domainExists ? domainExisting!.properties.verificationRecords : domainNew!.properties.verificationRecords
 
 output communicationServiceName string = communication.name
 output endpoint string = 'https://${communication.properties.hostName}'
