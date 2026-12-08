@@ -33,7 +33,7 @@ public sealed class LogbookOptions
 
     // PLACEHOLDER categories for Navin to edit (decision #37).
     public static readonly IReadOnlyList<string> DefaultCategories =
-        ["Electrical", "Plumbing", "Rigging", "Engines", "Electronics", "Hull", "Interior", "Safety", ImportedCategory];
+        ["Electrical", "Plumbing", "Rigging", "Engines", "Electronics", "Hull", "Interior", "Safety", "Housekeeping", "Exterior", "Miscellaneous", ImportedCategory];
 
     // App role values (RoleRules site names): whoever holds one can be assigned tasks (decision #43).
     public static readonly IReadOnlyList<string> DefaultAssignableRoles = ["owner", "editor", "crew"];
