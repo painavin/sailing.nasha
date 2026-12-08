@@ -1,0 +1,89 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import BoatIntro from '../../components/landing/BoatIntro.astro';
+import { boatSpecs, equipment, site } from '../../content/site';
+import { SAMPLE_DATA_LABEL } from '../../lib/boat-data';
+
+// F6: the specs, equipment (names and makes only) and refit history. Until Navin confirms the specs and the
+// equipment register exists (F4), they're placeholders in site.ts, so they carry the label whatever boatData says.
+const sampleLabel = SAMPLE_DATA_LABEL;
+const chip =
+  'rounded-full border border-nasha-indigo px-3 py-1 text-sm font-medium text-nasha-indigo dark:border-nasha-pale-blue dark:text-nasha-pale-blue';
+const soon =
+  'mt-4 inline-block rounded-full border border-current px-3 py-1 text-xs font-semibold tracking-wider text-accent uppercase';
+---
+
+<BaseLayout
+  title="The boat · SV Nasha"
+  description={`Nasha is a ${String(site.year)} ${site.boat} sailing catamaran, hailing from Seattle, WA: her specs, equipment and upgrades.`}
+>
+  <div class="mx-auto max-w-6xl px-5 pt-12 pb-22">
+    <BoatIntro />
+    <div class="mt-16 grid gap-5 sm:grid-cols-2 sm:items-start">
+      <div class="rounded-[20px] border border-line bg-surface p-6">
+        <!-- Focusable so keyboard users can scroll it sideways on a narrow screen. -->
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="specs-title">
+          <table class="w-full border-collapse">
+            <caption class="pb-3 text-left">
+              <span class="flex flex-wrap items-center justify-between gap-3">
+                <span id="specs-title" class="display text-[1.6rem]">
+                  Specifications
+                </span>
+                <span class={chip}>{sampleLabel}</span>
+              </span>
+            </caption>
+            <tbody>
+              {boatSpecs.map((spec) => (
+                <tr>
+                  <th
+                    scope="row"
+                    class="border-b border-line px-3 py-2.5 text-left align-top font-semibold"
+                  >
+                    {spec.name}
+                  </th>
+                  <td class="border-b border-line px-3 py-2.5 align-top">{spec.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="space-y-5">
+        <section
+          aria-labelledby="equipment-title"
+          class="rounded-[20px] border border-line bg-surface p-6"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="equipment-title" class="display text-[1.6rem]">
+              Equipment
+            </h2>
+            <p class={chip}>{sampleLabel}</p>
+          </div>
+          <p class="mt-1.5 text-ink-muted">
+            Built from the equipment register: names and makes only.
+          </p>
+          <dl class="mt-2">
+            {equipment.map((item) => (
+              <div class="flex justify-between gap-3 border-b border-line py-3 last:border-b-0">
+                <dt>{item.name}</dt>
+                <dd class="text-right text-ink-muted">{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <section
+          aria-labelledby="refits-title"
+          class="rounded-[20px] border border-line bg-surface p-6"
+        >
+          <h2 id="refits-title" class="display text-[1.6rem]">
+            Refits and upgrades
+          </h2>
+          <p class="mt-1.5 text-ink-muted">
+            From projects we’ve chosen to make public, with before and after photos.
+          </p>
+          <span class={soon}>Coming soon</span>
+        </section>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

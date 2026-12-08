@@ -11,7 +11,7 @@ const options = [
   <legend class="sr-only">Colour theme</legend>
   {options.map((option) => (
     <label
-      class="relative grid size-8 cursor-pointer place-items-center rounded-full text-ink-muted transition-colors hover:text-ink has-checked:bg-ink has-checked:text-page has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+      class="relative grid size-8 cursor-pointer max-[479px]:size-7 place-items-center rounded-full text-ink-muted transition-colors hover:text-ink has-checked:bg-ink has-checked:text-page has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
       title={option.label}
     >
       <input type="radio" name="nasha-theme" value={option.value} class="sr-only" />

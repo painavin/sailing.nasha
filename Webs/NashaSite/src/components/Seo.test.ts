@@ -57,4 +57,12 @@ describe('Seo', () => {
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).not.toContain('rel="canonical"');
   });
+
+  it('keeps signed-in pages out of search results', async () => {
+    for (const path of ['/logbook/', '/logbook/project/', '/account/']) {
+      const html = await render(path);
+      expect(html).toContain('<meta name="robots" content="noindex">');
+      expect(html).not.toContain('rel="canonical"');
+    }
+  });
 });

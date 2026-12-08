@@ -48,7 +48,7 @@ describe('isSitemapPage', () => {
     expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
   });
 
-  it.each(['/account/', '/account', '/logbook/projects/', '/documents/crew/', '/admin/'])(
+  it.each(['/account/', '/account', '/logbook/project/', '/documents/crew/', '/admin/'])(
     'drops the signed-in page %s',
     (path) => {
       expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);

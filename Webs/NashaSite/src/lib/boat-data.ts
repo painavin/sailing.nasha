@@ -23,11 +23,19 @@ export interface SeasonTrack {
   readonly points: readonly GeoPoint[];
 }
 
+/** S1 power figures for today: solar made and power used since local midnight, and the house bank. */
+export interface PowerToday {
+  readonly solarKwh: number;
+  readonly usedKwh: number;
+  readonly batteryPercent: number;
+}
+
 export interface BoatDataSource {
   /** True for placeholder values: every screen showing them must carry the "Sample data" label. */
   readonly isSample: boolean;
   getLifetimeStats(signal?: AbortSignal): Promise<LifetimeStats>;
   getSeasonTrack(signal?: AbortSignal): Promise<SeasonTrack>;
+  getPowerToday(signal?: AbortSignal): Promise<PowerToday>;
 }
 
 export const SAMPLE_DATA_LABEL = 'Sample data';
@@ -72,6 +80,10 @@ export class PlaceholderBoatData implements BoatDataSource {
 
   getSeasonTrack(): Promise<SeasonTrack> {
     return Promise.resolve({ season: 'Sample season', points: sampleLoop() });
+  }
+
+  getPowerToday(): Promise<PowerToday> {
+    return Promise.resolve({ solarKwh: 3.4, usedKwh: 2.9, batteryPercent: 86 });
   }
 }
 

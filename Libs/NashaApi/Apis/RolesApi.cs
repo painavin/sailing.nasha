@@ -7,7 +7,8 @@
  *
  *      POST /api/GetRoles: Static Web Apps' roles function (auth.rolesSource), called once at each sign-in
  *      with the identity provider's claims. It passes on the Entra app roles in the roles claim (decision #35),
- *      keeping only the four known names. Touches no store; Static Web Apps blocks external calls to it.
+ *      keeping only the four known names. It is also where a sign-in is recorded for the people list (decision
+ *      #43), since the claims (name, email) reach only this call; Static Web Apps blocks external calls to it.
  *
  * Author
  *
@@ -16,6 +17,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -28,6 +30,7 @@ using Microsoft.Extensions.Options;
 using NashaApi.Helpers;
 
 using NashaLib;
+using NashaLib.Directory;
 using NashaLib.Domain;
 
 namespace NashaApi.Apis;
@@ -35,7 +38,7 @@ namespace NashaApi.Apis;
 // Serialised as {"roles":[...]}, the shape Static Web Apps requires.
 public sealed record GetRolesResponse(IReadOnlyList<string> Roles);
 
-public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<RolesApi> logger)
+public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleRecorder recorder, ILogger<RolesApi> logger)
 {
     public const string Route = "GetRoles";
 
@@ -47,24 +50,51 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
 
     private static readonly string[] _objectIdClaimTypes = ["oid", "http://schemas.microsoft.com/identity/claims/objectidentifier"];
 
+    // The claim names Entra sends for the display name and the email (the long names are App Service's mapping).
+    private static readonly string[] _nameClaimTypes = ["name", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"];
+
+    private static readonly string[] _emailClaimTypes = ["email", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"];
+
     private static readonly GetRolesResponse _noRoles = new([]);
+
+    // What a sign-in tells us: who (object id), their roles, and the claims a name and email come from.
+    private sealed record SignIn(IdentityKey ObjectId, IReadOnlySet<Role> Roles, string? NameClaim, string? EmailClaim);
 
     // A body we can't read gets no roles rather than an error, so the person is still signed in, just without access.
     public async Task<GetRolesResponse> GetRolesAsync(Stream body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
 
-        var roles = await ReadRequestAsync(body, cancellationToken);
-        if (roles is null)
+        var signIn = await ReadRequestAsync(body, cancellationToken);
+        if (signIn is null)
         {
             LogUnreadable(logger);
             return _noRoles;
         }
 
-        return new GetRolesResponse(roles.Order().Select(RoleRules.ToSiteRoleName).ToList());
+        await RecordAsync(signIn, cancellationToken);
+        return new GetRolesResponse(signIn.Roles.Order().Select(RoleRules.ToSiteRoleName).ToList());
     }
 
-    private async Task<IReadOnlySet<Role>?> ReadRequestAsync(Stream body, CancellationToken cancellationToken)
+    // A failure here must not stop the sign-in: the person still gets their roles, and we log that the list missed them.
+    private async Task RecordAsync(SignIn signIn, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var name = PersonNames.Derive(signIn.NameClaim, signIn.EmailClaim, signIn.Roles);
+            await recorder.RecordAsync(
+                new PersonSignIn(
+                    signIn.ObjectId.Value, name, signIn.EmailClaim, [.. signIn.Roles.Order().Select(RoleRules.ToSiteRoleName)]),
+                cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The exception's type only: its message could carry the document, and so the email.
+            LogRecordFailed(logger, exception.GetType().Name);
+        }
+    }
+
+    private async Task<SignIn?> ReadRequestAsync(Stream body, CancellationToken cancellationToken)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[8 * 1024];
@@ -91,7 +121,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
         }
     }
 
-    private IReadOnlySet<Role>? ParseRequest(JsonElement root)
+    private SignIn? ParseRequest(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("identityProvider", out var providerElement)
@@ -111,7 +141,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
         var hasUserDetails = root.TryGetProperty("userDetails", out var detailsElement)
             && detailsElement.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(detailsElement.GetString());
         var claimTypes = string.Join(",", claims.Select(claim => UntrustedText.ForLog(claim.Type)).Distinct().Order());
-        if (!HasConsistentIdentity(root, claims))
+        if (!TryGetIdentity(root, claims, out var objectId))
         {
             LogSignInShape(logger, claimTypes, hasUserDetails, identityConsistent: false, roleClaims: 0);
             return null;
@@ -128,12 +158,17 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
         }
 
         LogSignInShape(logger, claimTypes, hasUserDetails, identityConsistent: true, roleClaims: roles.Count);
-        return roles;
+        return new SignIn(
+            objectId,
+            roles,
+            FirstClaim(claims, _nameClaimTypes),
+            FirstClaim(claims, _emailClaimTypes));
     }
 
     // Roles only for a sign-in that names exactly one account: by object id in the claims, userDetails, or both agreeing.
-    private static bool HasConsistentIdentity(JsonElement root, List<(string Type, string Value)> claims)
+    private static bool TryGetIdentity(JsonElement root, List<(string Type, string Value)> claims, [NotNullWhen(true)] out IdentityKey? identity)
     {
+        identity = null;
         // Two different object ids in one sign-in is not something Entra sends.
         var objectIds = claims.Where(claim => _objectIdClaimTypes.Contains(claim.Type)).Select(claim => claim.Value).Distinct().ToList();
         if (objectIds.Count > 1)
@@ -161,7 +196,15 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
             return false;
         }
 
-        return (fromClaims ?? fromDetails) is not null;
+        identity = fromClaims ?? fromDetails;
+        return identity is not null;
+    }
+
+    // More than one value for the claim means we can't tell which is right, so none is used.
+    private static string? FirstClaim(List<(string Type, string Value)> claims, string[] types)
+    {
+        var values = claims.Where(claim => types.Contains(claim.Type)).Select(claim => claim.Value).Distinct().ToList();
+        return values.Count == 1 ? values[0] : null;
     }
 
     // Missing claims is fine (no roles); claims of the wrong shape means the request isn't from Static Web Apps.
@@ -196,6 +239,10 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, ILogger<Rol
     // Never log the object id or the roles: only what happened.
     [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: unreadable or unaccepted sign-in request; no roles returned")]
     private static partial void LogUnreadable(ILogger logger);
+
+    // Never the person's name or email, nor the exception's message.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: the sign-in couldn't be recorded in the people list ({ExceptionType}); roles were still returned")]
+    private static partial void LogRecordFailed(ILogger logger, string exceptionType);
 
     // Claim names, never claim values: they are fixed protocol names, not personal data.
     [LoggerMessage(Level = LogLevel.Information, Message = "GetRoles: claim types [{ClaimTypes}], userDetails present {HasUserDetails}, identity consistent {IdentityConsistent}, roles {RoleClaims}")]

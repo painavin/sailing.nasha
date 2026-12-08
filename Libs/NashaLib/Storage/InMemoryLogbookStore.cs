@@ -68,7 +68,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
             var key = (project.VesselId, project.Id);
             if (_projects.ContainsKey(key))
             {
-                return Task.FromResult(Result.Failure<Versioned<Project>>(Error.Validation($"Project {project.Id} already exists.")));
+                return Task.FromResult(Result.Failure<Versioned<Project>>(LogbookStoreErrors.AlreadyExists("Project", project.Id)));
             }
 
             var stored = new Versioned<Project>(project, NextETag());
@@ -171,13 +171,13 @@ public sealed class InMemoryLogbookStore : ILogbookStore
             var key = (task.VesselId, task.ProjectId, task.Id);
             if (_tasks.ContainsKey(key))
             {
-                return Task.FromResult(Result.Failure<Versioned<ProjectTask>>(Error.Validation($"Task {task.Id} already exists.")));
+                return Task.FromResult(Result.Failure<Versioned<ProjectTask>>(LogbookStoreErrors.AlreadyExists("Task", task.Id)));
             }
 
             if (TasksOf(task.VesselId, task.ProjectId).Count() >= LogbookLimits.MaxTasksPerProject)
             {
                 return Task.FromResult(Result.Failure<Versioned<ProjectTask>>(
-                    Error.Validation($"A project can have at most {LogbookLimits.MaxTasksPerProject} tasks.")));
+                    LogbookStoreErrors.TooMany("tasks", LogbookLimits.MaxTasksPerProject)));
             }
 
             var stored = new Versioned<ProjectTask>(task, NextETag());
@@ -273,13 +273,13 @@ public sealed class InMemoryLogbookStore : ILogbookStore
             var key = (note.VesselId, note.ProjectId, note.Id);
             if (_notes.ContainsKey(key))
             {
-                return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(Error.Validation($"Note {note.Id} already exists.")));
+                return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(LogbookStoreErrors.AlreadyExists("Note", note.Id)));
             }
 
             if (NotesOf(note.VesselId, note.ProjectId).Count() >= LogbookLimits.MaxNotesPerProject)
             {
                 return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(
-                    Error.Validation($"A project can have at most {LogbookLimits.MaxNotesPerProject} notes.")));
+                    LogbookStoreErrors.TooMany("notes", LogbookLimits.MaxNotesPerProject)));
             }
 
             var stored = new Versioned<ProjectNote>(note, NextETag());
@@ -341,11 +341,11 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     // Quoted, as HTTP ETags are, so the same value can go straight into an ETag or If-Match header.
     private string NextETag() => $"\"{(++_version).ToString(CultureInfo.InvariantCulture)}\"";
 
-    private static Error ProjectNotFound(string projectId) => Error.NotFound($"Project {projectId} was not found.");
+    private static Error ProjectNotFound(string projectId) => LogbookStoreErrors.ProjectNotFound(projectId);
 
-    private static Error TaskNotFound(string taskId) => Error.NotFound($"Task {taskId} was not found.");
+    private static Error TaskNotFound(string taskId) => LogbookStoreErrors.TaskNotFound(taskId);
 
-    private static Error NoteNotFound(string noteId) => Error.NotFound($"Note {noteId} was not found.");
+    private static Error NoteNotFound(string noteId) => LogbookStoreErrors.NoteNotFound(noteId);
 
-    private static Error Changed() => Error.Conflict("It was changed by someone else since you opened it. Reload and try again.");
+    private static Error Changed() => LogbookStoreErrors.Changed();
 }

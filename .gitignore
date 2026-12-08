@@ -67,3 +67,6 @@ secrets/
 # ---- macOS ----
 .DS_Store
 ._*
+
+# Agent progress files (docs/plan/parallel-work.md)
+.claude/progress/

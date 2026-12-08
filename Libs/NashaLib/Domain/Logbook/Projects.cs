@@ -146,6 +146,9 @@ public static class LogbookLimits
     // The project detail response carries this many of the newest notes, plus the total.
     public const int NotesOnProjectDetail = 5;
 
+    // Each project list item carries this many task summaries, plus the total; every task today.
+    public const int TasksOnProjectList = MaxTasksPerProject;
+
     public const int MaxAttachmentsPerNote = 10;
 
     public const long MaxAttachmentBytes = 50L * 1024 * 1024;

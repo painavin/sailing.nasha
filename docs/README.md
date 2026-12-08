@@ -15,6 +15,8 @@ This is the table of contents for every project document. **Add new documents he
 
 **Project tracking (decision #37), slice 1:** the **shared contract is written** (2026-12-08): records, area rules, `ILogbookStore`/`IAuditLog` with in-memory versions, routes and request/response records, the NashaWeb mapping, and the OpenAPI snapshot with generated TypeScript types ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)). **Notes became a dated log (decision #40, same day):** `ProjectNote` entries with server-set `recordedAt`, author names from the assignees' object ids (set in app settings, never committed), four note routes, and attachment records whose upload is slice 2 (slice 1 refuses them); receipts and invoices are Money. Found: Cosmos batches hold at most 100 operations, so project delete can't be one batch (stream B, §8). **Next:** streams A (operations and NashaFn), B (Cosmos store, write-once audit log, Bicep with a what-if for Navin) and C (`/logbook` pages) in parallel; Navin is picking one of three UI prototypes (`design/prototypes/projects/`).
 
+**Streams A, B and C merged (integration worktree, 2026-12-08):** the logbook API, the Cosmos store and audit blob, and the tabbed site with the logbook pages. **The people list is built from sign-ins (decision #43)**, not Entra Graph (it needs a premium add-on): `RolesApi` records each sign-in, and roles are as fresh as the last sign-in ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Not yet built: a person editing their display name, and an Owner view of who has signed in.
+
 **Still open with Navin:** trial 2 tests 3, 5, 8b and 9 (need a second test email); test 6 (session length, started 2026-12-08 13:40 UTC); the secret-rotation reminder for 2027-05-06; which other items from the standard-offerings review to adopt (backups as configuration, Astro blog tooling, geometry libraries, ACS suppression lists, Cosmos full-text search, App Insights page views, an availability-test alarm path); the LICENSE; whether `/api/health` shows only the status.
 
 **Done**
@@ -75,7 +77,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Technology and tools](architecture/tech-stack.md) | DRAFT | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, trials to run first |
 | [Boat data on the site](architecture/boat-data.md) | DRAFT | The front end's `BoatDataSource` contract, the `PlaceholderBoatData` rules ("Sample data", a fictional track far from the boat), and the stats bar and timelapse teaser |
 | [Site plumbing](architecture/site-plumbing.md) | DRAFT | Canonical addresses, link previews, sitemap, the Static Web Apps config (CSP, caching, 404), the analytics recommendation (Q16) and the privacy policy page (Q17) |
-| [Site design](architecture/site-design.md) | DRAFT | The site's look: colour tokens and their contrast in light and dark, type, the theme switch, interim wordmark and emblem, photos, and the landing-page sections |
+| [Site design](architecture/site-design.md) | DRAFT | The site's look: colour tokens and their contrast in light and dark, type, the theme switch, interim wordmark and emblem, photos, the header with its tabs and account menu, and the tab pages |
 | [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
 | [Deploying and publishing](runbooks/deploy.md) | DRAFT | Operating the Azure infrastructure: routine Bicep deploys with what-if, rebuilding from nothing (two-pass deploy, email verification, the bare domain), CI's OIDC identity, DNS ownership, rollback, Key Vault and Cosmos recovery, troubleshooting |
@@ -84,6 +86,5 @@ This is the table of contents for every project document. **Add new documents he
 | [Trials](plan/trials.md) | DRAFT | Trial questions, setup, the exact steps to run and the results. Trial 1 (boat sign-in with Entra client credentials through the site's `/api`, decision #32) and trial 2 (sign-in with an External ID email code, roles from Entra app roles, decisions #34 and #35) are prepared, not run |
 
 ## Source material
-- [Design prototypes](../design/prototypes/): **project tracking** (`projects/d-chart-log.html`, approved, decision #41) and the **tabbed site** with sign-in (`site/`, approved). Self-contained HTML; open by double-clicking.
 - [Shannon's design concepts](../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf): **page 4 is the chosen design**. Pages 6 and 7 must never be used.
 - `design/`: design assets. **Still needed:** Shannon's original vector files (requirement D4) and full-resolution photos (L5). They go in `design/brand/` and `design/photos/`.

@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\Libs\NashaLib\NashaLib.csproj" />
     <ProjectReference Include="..\..\Libs\NashaApi\NashaApi.csproj" />
     <ProjectReference Include="..\..\Apps\NashaWeb\NashaWeb.csproj" />
+    <ProjectReference Include="..\..\Webs\NashaFn\NashaFn.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

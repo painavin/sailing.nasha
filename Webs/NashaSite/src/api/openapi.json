@@ -77,7 +77,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -147,7 +147,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -217,7 +217,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -295,7 +295,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -373,7 +373,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -467,7 +467,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -554,7 +554,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -652,7 +652,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -756,7 +756,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -851,7 +851,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -939,7 +939,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -1025,7 +1025,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -1129,7 +1129,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -1224,7 +1224,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -1275,14 +1275,53 @@
   },
   "components": {
     "schemas": {
+      "DashboardMoneyResponse": {
+        "required": [
+          "currency",
+          "budget",
+          "actualCost",
+          "projectCount"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "budget": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "actualCost": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "projectCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "DashboardPanel": {
         "enum": [
           "Active",
           "Planned",
           "Blocked",
           "HighPriority",
-          "RecentlyUpdated",
-          "RecentlyCompleted"
+          "Completed",
+          "OverdueTasks",
+          "RecentlyUpdated"
         ]
       },
       "DashboardPanelResponse": {
@@ -1314,7 +1353,9 @@
       },
       "DashboardResponse": {
         "required": [
-          "panels"
+          "panels",
+          "overdueTaskCount",
+          "money"
         ],
         "type": "object",
         "properties": {
@@ -1322,6 +1363,23 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DashboardPanelResponse"
+            }
+          },
+          "overdueTaskCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "money": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DashboardMoneyResponse"
             }
           }
         }
@@ -1349,7 +1407,54 @@
           }
         }
       },
-      "LogbookAssignee": {
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "LogbookAssigneeResponse": {
         "required": [
           "key",
           "name"
@@ -1372,7 +1477,8 @@
           "priorities",
           "taskStatuses",
           "canEdit",
-          "canSeeMoney"
+          "canSeeMoney",
+          "boatTimeZone"
         ],
         "type": "object",
         "properties": {
@@ -1385,7 +1491,7 @@
           "assignees": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LogbookAssignee"
+              "$ref": "#/components/schemas/LogbookAssigneeResponse"
             }
           },
           "projectStatuses": {
@@ -1411,6 +1517,9 @@
           },
           "canSeeMoney": {
             "type": "boolean"
+          },
+          "boatTimeZone": {
+            "type": "string"
           }
         }
       },
@@ -1595,6 +1704,60 @@
           }
         }
       },
+      "ProjectListItemResponse": {
+        "required": [
+          "project",
+          "tasks",
+          "tasksTotal",
+          "noteCount",
+          "photoCount",
+          "documentCount"
+        ],
+        "type": "object",
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/ProjectResponse"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTaskSummaryResponse"
+            }
+          },
+          "tasksTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "noteCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "photoCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "documentCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ProjectListResponse": {
         "required": [
           "projects"
@@ -1604,7 +1767,7 @@
           "projects": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProjectResponse"
+              "$ref": "#/components/schemas/ProjectListItemResponse"
             }
           }
         }
@@ -1958,6 +2121,7 @@
           "status",
           "dueDate",
           "assignedTo",
+          "assignedToName",
           "notes",
           "updatedAt",
           "etag"
@@ -1989,6 +2153,12 @@
               "string"
             ]
           },
+          "assignedToName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "notes": {
             "type": [
               "null",
@@ -2011,6 +2181,47 @@
           "Blocked",
           "Done"
         ]
+      },
+      "ProjectTaskSummaryResponse": {
+        "required": [
+          "id",
+          "name",
+          "status",
+          "assignedTo",
+          "assignedToName",
+          "dueDate"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProjectTaskStatus"
+          },
+          "assignedTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assignedToName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
       }
     }
   },

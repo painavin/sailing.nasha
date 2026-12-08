@@ -168,8 +168,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        DashboardMoneyResponse: {
+            currency: string;
+            /** Format: double */
+            budget: number | string;
+            /** Format: double */
+            actualCost: number | string;
+            /** Format: int32 */
+            projectCount: number | string;
+        };
         /** @enum {unknown} */
-        DashboardPanel: "Active" | "Planned" | "Blocked" | "HighPriority" | "RecentlyUpdated" | "RecentlyCompleted";
+        DashboardPanel: "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "OverdueTasks" | "RecentlyUpdated";
         DashboardPanelResponse: {
             panel: components["schemas"]["DashboardPanel"];
             /** Format: int32 */
@@ -178,6 +187,9 @@ export interface components {
         };
         DashboardResponse: {
             panels: components["schemas"]["DashboardPanelResponse"][];
+            /** Format: int32 */
+            overdueTaskCount: number | string;
+            money: null | components["schemas"]["DashboardMoneyResponse"][];
         };
         HealthResponse: {
             status: string;
@@ -185,18 +197,30 @@ export interface components {
             version: string;
             environment: string;
         };
-        LogbookAssignee: {
+        HttpValidationProblemDetails: {
+            type?: null | string;
+            title?: null | string;
+            /** Format: int32 */
+            status?: null | number | string;
+            detail?: null | string;
+            instance?: null | string;
+            errors?: {
+                [key: string]: string[];
+            };
+        };
+        LogbookAssigneeResponse: {
             key: string;
             name: string;
         };
         LogbookSettingsResponse: {
             categories: string[];
-            assignees: components["schemas"]["LogbookAssignee"][];
+            assignees: components["schemas"]["LogbookAssigneeResponse"][];
             projectStatuses: components["schemas"]["ProjectStatus"][];
             priorities: components["schemas"]["ProjectPriority"][];
             taskStatuses: components["schemas"]["ProjectTaskStatus"][];
             canEdit: boolean;
             canSeeMoney: boolean;
+            boatTimeZone: string;
         };
         MeResponse: {
             signedIn: boolean;
@@ -240,8 +264,20 @@ export interface components {
             /** Format: int32 */
             notesTotal: number | string;
         };
+        ProjectListItemResponse: {
+            project: components["schemas"]["ProjectResponse"];
+            tasks: components["schemas"]["ProjectTaskSummaryResponse"][];
+            /** Format: int32 */
+            tasksTotal: number | string;
+            /** Format: int32 */
+            noteCount: number | string;
+            /** Format: int32 */
+            photoCount: number | string;
+            /** Format: int32 */
+            documentCount: number | string;
+        };
         ProjectListResponse: {
-            projects: components["schemas"]["ProjectResponse"][];
+            projects: components["schemas"]["ProjectListItemResponse"][];
         };
         ProjectMoney: {
             /** Format: double */
@@ -330,6 +366,7 @@ export interface components {
             /** Format: date-time */
             dueDate: null | string;
             assignedTo: null | string;
+            assignedToName: null | string;
             notes: null | string;
             /** Format: date-time */
             updatedAt: string;
@@ -337,6 +374,15 @@ export interface components {
         };
         /** @enum {unknown} */
         ProjectTaskStatus: "ToDo" | "InProgress" | "Blocked" | "Done";
+        ProjectTaskSummaryResponse: {
+            id: string;
+            name: string;
+            status: components["schemas"]["ProjectTaskStatus"];
+            assignedTo: null | string;
+            assignedToName: null | string;
+            /** Format: date-time */
+            dueDate: null | string;
+        };
     };
     responses: never;
     parameters: never;
@@ -412,7 +458,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -470,7 +516,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -528,7 +574,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -590,7 +636,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -649,7 +695,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -714,7 +760,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -782,7 +828,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -854,7 +900,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -920,7 +966,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -989,7 +1035,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -1057,7 +1103,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -1120,7 +1166,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -1186,7 +1232,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -1255,7 +1301,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */

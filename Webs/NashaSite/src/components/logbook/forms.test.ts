@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { sampleDetails, sampleSettings } from './fixtures';
+import {
+  LIMITS,
+  emptyProjectForm,
+  emptyTaskForm,
+  projectFormFrom,
+  projectRequestFrom,
+  taskFormFrom,
+  taskRequestFrom,
+  validateNote,
+  validateProject,
+  validateTask,
+  wasEdited,
+  type ProjectForm,
+} from './forms';
+import { BOAT_TIME_ZONE_FALLBACK as TZ } from './time';
+
+const owner = sampleSettings('owner');
+const NEW_MONEY = { timeZone: TZ, canSeeMoney: true, original: null };
+const NEW_CREW = { timeZone: TZ, canSeeMoney: false, original: null };
+const form = (changes: Partial<ProjectForm> = {}): ProjectForm => ({
+  ...emptyProjectForm(owner),
+  title: 'Replace the anchor light',
+  ...changes,
+});
+
+describe('project form', () => {
+  it('needs a title, and a reason while Blocked (decision #39)', () => {
+    expect(validateProject(form({ title: '  ' }), true)).toHaveProperty('title');
+    expect(validateProject(form({ status: 'Blocked' }), true)).toHaveProperty('blockedReason');
+    expect(
+      validateProject(form({ status: 'Blocked', blockedReason: 'Bulb on order' }), true),
+    ).toEqual({});
+  });
+
+  it('keeps finish and due dates on or after the start', () => {
+    const errors = validateProject(
+      form({ startDate: '2026-12-10', completedDate: '2026-12-09', dueDate: '2026-12-01' }),
+      true,
+    );
+    expect(Object.keys(errors).sort()).toEqual(['completedDate', 'dueDate']);
+    expect(validateProject(form({ startDate: '2026-12-10', dueDate: '2026-12-10' }), true)).toEqual(
+      {},
+    );
+  });
+
+  it('checks lengths against the limits', () => {
+    expect(validateProject(form({ title: 'x'.repeat(LIMITS.title + 1) }), true)).toHaveProperty(
+      'title',
+    );
+    expect(validateProject(form({ title: 'x'.repeat(LIMITS.title) }), true)).toEqual({});
+  });
+
+  it('checks money only for those who see it', () => {
+    expect(validateProject(form({ budget: 'lots' }), true)).toHaveProperty('budget');
+    expect(validateProject(form({ budget: '-5' }), true)).toHaveProperty('budget');
+    expect(validateProject(form({ budget: 'lots' }), false)).toEqual({});
+  });
+
+  it('sends money only for Editor and Owner (decision #36)', () => {
+    const filled = form({ budget: '$1,200', actualCost: '' });
+    expect(projectRequestFrom(filled, NEW_MONEY).money).toEqual({
+      budget: 1200,
+      actualCost: null,
+      currency: 'USD',
+    });
+    expect(projectRequestFrom(filled, NEW_CREW).money).toBeNull();
+  });
+
+  it('drops a stale blocked reason once the project isn’t Blocked', () => {
+    expect(
+      projectRequestFrom(form({ status: 'InProgress', blockedReason: 'Old' }), NEW_MONEY)
+        .blockedReason,
+    ).toBeNull();
+    expect(
+      projectRequestFrom(form({ status: 'Blocked', blockedReason: ' Rigger ' }), NEW_MONEY)
+        .blockedReason,
+    ).toBe('Rigger');
+  });
+
+  it('turns picked dates into UTC instants at noon boat time (Q3)', () => {
+    const request = projectRequestFrom(form({ dueDate: '2026-12-20' }), NEW_MONEY);
+    expect(request.dueDate).toBe('2026-12-20T17:00:00.000Z');
+    expect(request.startDate).toBeNull();
+  });
+
+  it('sends back untouched dates and the currency exactly as loaded', () => {
+    const original = sampleDetails('owner')[0]?.project;
+    expect(original).toBeDefined();
+    if (original !== undefined) {
+      const loaded = {
+        ...original,
+        startDate: '2026-11-10T03:15:00Z',
+        money: { budget: 6800, actualCost: 5420, currency: 'EUR' },
+      };
+      const request = projectRequestFrom(projectFormFrom(loaded, TZ), {
+        timeZone: TZ,
+        canSeeMoney: true,
+        original: loaded,
+      });
+      expect(request.startDate).toBe('2026-11-10T03:15:00Z');
+      expect(request.dueDate).toBe(loaded.dueDate);
+      expect(request.money?.currency).toBe('EUR');
+      const moved = projectRequestFrom(
+        { ...projectFormFrom(loaded, TZ), dueDate: '2026-12-24' },
+        { timeZone: TZ, canSeeMoney: true, original: loaded },
+      );
+      expect(moved.dueDate).toBe('2026-12-24T17:00:00.000Z');
+    }
+    const task = sampleDetails('owner')[0]?.tasks[1];
+    if (task !== undefined) {
+      const loaded = { ...task, dueDate: '2026-12-10T05:00:00Z' };
+      expect(taskRequestFrom(taskFormFrom(loaded, TZ), TZ, loaded).dueDate).toBe(
+        '2026-12-10T05:00:00Z',
+      );
+    }
+  });
+
+  it('opens an existing project with its values in boat time', () => {
+    const lifepo4 = sampleDetails('owner')[1]?.project;
+    expect(lifepo4).toBeDefined();
+    if (lifepo4 !== undefined) {
+      expect(projectFormFrom(lifepo4, TZ)).toMatchObject({
+        status: 'Blocked',
+        blockedReason: 'Waiting for the Lynx Smart BMS; ships 15 Dec.',
+        dueDate: '2026-12-05',
+        budget: '9500',
+        actualCost: '7180',
+      });
+    }
+  });
+});
+
+describe('task form', () => {
+  it('needs a name and a known assignee', () => {
+    expect(validateTask(emptyTaskForm(), owner)).toHaveProperty('name');
+    expect(
+      validateTask({ ...emptyTaskForm(), name: 'Fit tee', assignedTo: 'bob' }, owner),
+    ).toHaveProperty('assignedTo');
+    expect(
+      validateTask({ ...emptyTaskForm(), name: 'Fit tee', assignedTo: 'u-81c2' }, owner),
+    ).toEqual({});
+  });
+
+  it('sends nobody as null and keeps the assignee key, never a name (decision #37)', () => {
+    expect(taskRequestFrom({ ...emptyTaskForm(), name: ' Fit tee ' }, TZ, null)).toEqual({
+      name: 'Fit tee',
+      status: 'ToDo',
+      dueDate: null,
+      assignedTo: null,
+      notes: null,
+    });
+    const task = sampleDetails('owner')[0]?.tasks[1];
+    if (task !== undefined) {
+      expect(taskRequestFrom(taskFormFrom(task, TZ), TZ, null)).toMatchObject({
+        assignedTo: 'u-3f9a',
+        dueDate: '2026-12-10T17:00:00.000Z',
+      });
+    }
+  });
+});
+
+describe('notes', () => {
+  it('needs text, within the limit', () => {
+    expect(validateNote('   ')).toHaveProperty('text');
+    expect(validateNote('x'.repeat(LIMITS.noteText + 1))).toHaveProperty('text');
+    expect(validateNote('Tee fitted.')).toEqual({});
+  });
+
+  it('marks a note edited only when it changed after it was written', () => {
+    const notes = sampleDetails('owner')[0]?.latestNotes ?? [];
+    expect(notes.map(wasEdited)).toEqual([false, false, true, false, false]);
+  });
+});

@@ -1,0 +1,59 @@
+/*
+ * Module Name
+ *
+ *      InMemoryPeopleStore.cs
+ *
+ * Abstract
+ *
+ *      The people list in memory, for Local and for tests (decision #43): the same write rule as
+ *      CosmosPeopleStore. Lost when the host stops, so Local never holds anyone real.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaLib.Directory;
+
+namespace NashaLib.Storage;
+
+public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, IPeopleRecorder
+{
+    private readonly Lock _gate = new();
+
+    private readonly Dictionary<string, PersonRecord> _people = new(StringComparer.Ordinal);
+
+    // Writes made, so tests can show an unchanged sign-in made none.
+    public int Writes { get; private set; }
+
+    public Task<IReadOnlyList<PortalPerson>> ListAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<PortalPerson>>([.. _people.Values.OrderBy(person => person.Id, StringComparer.Ordinal).Select(person => person.ToPerson())]);
+        }
+    }
+
+    public Task RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var signedIn = PersonRecord.From(signIn, time.GetUtcNow());
+        lock (_gate)
+        {
+            if (!_people.TryGetValue(signedIn.Id, out var stored) || stored.NeedsWrite(signedIn))
+            {
+                _people[signedIn.Id] = signedIn;
+                Writes++;
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+}

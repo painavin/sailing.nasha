@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Assignees' object ids (decision #40) bind from app settings, are checked at startup, and never reach
- *      the site in the settings response.
+ *      Logbook settings bind from Nasha:Logbook and are checked at startup: the assignable app roles
+ *      (decision #43; the people come from sign-ins) and the boat's IANA time zone (Q3).
  *
  * Author
  *
@@ -14,8 +14,6 @@
  *
  */
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.Json;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,11 +25,6 @@ namespace NashaLib.Tests;
 
 public class LogbookOptionsFacts
 {
-    // Made-up ids for tests; real ones live only in app settings.
-    private const string FirstObjectId = "0b5f2c3e-6a1d-4c7e-9f00-1a2b3c4d5e6f";
-
-    private const string SecondObjectId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
-
     private static LogbookOptions Bind(IDictionary<string, string?> settings)
     {
         settings[NashaOptions.EnvironmentKey] = "Local";
@@ -40,54 +33,57 @@ public class LogbookOptionsFacts
         return services.GetRequiredService<IOptions<LogbookOptions>>().Value;
     }
 
-    private static Dictionary<string, string?> TwoAssignees(string? firstObjectId, string? secondObjectId) => new()
+    private static Dictionary<string, string?> Roles(params string[] roles)
     {
-        ["Nasha:Logbook:Assignees:0:Key"] = "navin",
-        ["Nasha:Logbook:Assignees:0:Name"] = "Navin",
-        ["Nasha:Logbook:Assignees:0:ObjectId"] = firstObjectId,
-        ["Nasha:Logbook:Assignees:1:Key"] = "shannon",
-        ["Nasha:Logbook:Assignees:1:Name"] = "Shannon",
-        ["Nasha:Logbook:Assignees:1:ObjectId"] = secondObjectId,
-    };
+        var settings = new Dictionary<string, string?>();
+        for (var roleIdx = 0; roleIdx < roles.Length; roleIdx++)
+        {
+            settings[$"Nasha:Logbook:AssignableRoles:{roleIdx}"] = roles[roleIdx];
+        }
 
-    [Fact]
-    public void CommittedDefaultsCarryNoObjectIds()
-    {
-        Assert.All(LogbookOptions.DefaultAssignees, assignee => Assert.Null(assignee.ObjectId));
+        return settings;
     }
 
     [Fact]
-    public void ObjectIdsBindFromSettings()
-    {
-        var options = Bind(TwoAssignees(FirstObjectId, null));
+    public void OwnersEditorsAndCrewAreAssignableByDefault() =>
+        Assert.Equal(["owner", "editor", "crew"], Bind(new Dictionary<string, string?>()).EffectiveAssignableRoles);
 
-        Assert.Equal([FirstObjectId, null], options.EffectiveAssignees.Select(assignee => assignee.ObjectId));
-    }
+    // Configuration replaces the defaults rather than adding to them.
+    [Fact]
+    public void ConfiguredAssignableRolesReplaceTheDefaults() =>
+        Assert.Equal(["owner", "shorecontact"], Bind(Roles("owner", "shorecontact")).EffectiveAssignableRoles);
+
+    // Exact app role values, as Entra sends them: "Owner", "admin" or a repeat would match no one or be a typo.
+    [Theory]
+    [InlineData("Owner")]
+    [InlineData("admin")]
+    [InlineData("public")]
+    [InlineData("")]
+    public void AnUnknownAssignableRoleStopsStartup(string role) =>
+        Assert.Throws<OptionsValidationException>(() => Bind(Roles("editor", role)));
+
+    [Fact]
+    public void ARepeatedAssignableRoleStopsStartup() =>
+        Assert.Throws<OptionsValidationException>(() => Bind(Roles("crew", "crew")));
+
+    [Fact]
+    public void TheBoatTimeZoneDefaultsToFlorida() =>
+        Assert.Equal("America/New_York", Bind(new Dictionary<string, string?>()).BoatTimeZone);
 
     [Theory]
-    [InlineData("someone@example.com", null)]
-    [InlineData(FirstObjectId, FirstObjectId)]
-    [InlineData(FirstObjectId, "0B5F2C3E-6A1D-4C7E-9F00-1A2B3C4D5E6F")]
-    [InlineData("00000000-0000-0000-0000-000000000000", null)]
-    public void BadOrRepeatedObjectIdsFailValidation(string first, string? second)
-    {
-        Assert.Throws<OptionsValidationException>(() => Bind(TwoAssignees(first, second)));
-    }
+    [InlineData("Europe/Lisbon")]
+    [InlineData("Pacific/Auckland")]
+    [InlineData("UTC")]
+    public void AnIanaBoatTimeZoneBinds(string zone) =>
+        Assert.Equal(zone, Bind(new Dictionary<string, string?> { ["Nasha:Logbook:BoatTimeZone"] = zone }).BoatTimeZone);
 
-    [Fact]
-    public void DistinctObjectIdsPassValidation()
-    {
-        var options = Bind(TwoAssignees(FirstObjectId, SecondObjectId));
-
-        Assert.Equal(2, options.EffectiveAssignees.Count(assignee => assignee.ObjectId is not null));
-    }
-
-    [Fact]
-    public void ObjectIdIsNeverSerialised()
-    {
-        var json = JsonSerializer.Serialize(new LogbookAssignee("navin", "Navin", FirstObjectId), JsonSerializerOptions.Web);
-
-        Assert.DoesNotContain(FirstObjectId, json);
-        Assert.DoesNotContain("objectId", json);
-    }
+    // A Windows id would be found by .NET but means nothing to the site's Intl formatting.
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("Atlantis/Lost")]
+    [InlineData("America/New_York ")]
+    [InlineData("Eastern Standard Time")]
+    public void AnythingElseStopsStartup(string zone) =>
+        Assert.Throws<OptionsValidationException>(() => Bind(new Dictionary<string, string?> { ["Nasha:Logbook:BoatTimeZone"] = zone }));
 }

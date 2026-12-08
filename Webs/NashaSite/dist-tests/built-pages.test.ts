@@ -1,11 +1,9 @@
 // Checks every page in the built dist/ without a browser, so the local check catches what e2e would.
 // Runs after `pnpm build` (pnpm test:dist), not in `pnpm test`, which runs before the build in CI.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { builtPages } from './dist-pages';
 
-const DIST = join(import.meta.dirname, '..', 'dist');
 // Script types the browser runs, so the CSP has to allow them; JSON-LD is data, not code.
 const EXECUTABLE_SCRIPT_TYPES = new Set([
   '',
@@ -13,16 +11,6 @@ const EXECUTABLE_SCRIPT_TYPES = new Set([
   'text/javascript',
   'application/javascript',
 ]);
-
-function findPages(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      return findPages(path);
-    }
-    return entry.name.endsWith('.html') ? [path] : [];
-  });
-}
 
 function count(html: string, pattern: RegExp): number {
   return html.match(pattern)?.length ?? 0;
@@ -57,69 +45,63 @@ function scriptType(attributes: string): string {
   return (/\stype="([^"]*)"/i.exec(attributes)?.[1] ?? '').trim().toLowerCase();
 }
 
-if (!existsSync(DIST)) {
-  throw new Error(`No built site at ${DIST}. Run pnpm build first.`);
-}
-const pages = findPages(DIST);
+const pages = builtPages();
 
 describe('built pages', () => {
   it('found pages to check', () => {
     expect(pages.length).toBeGreaterThan(0);
   });
 
-  describe.each(pages.map((path) => [relative(DIST, path), readFileSync(path, 'utf8')]))(
-    '%s',
-    (_name, html) => {
-      const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? '';
-      const body = html.slice(html.search(/<body[\s>]/i));
+  describe.each(pages.map((page) => [page.name, page.html]))('%s', (_name, html) => {
+    const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? '';
+    const body = html.slice(html.search(/<body[\s>]/i));
 
-      it('declares its language', () => {
-        expect(html).toMatch(/<html[^>]*\slang="[a-z]{2}/i);
-      });
+    it('declares its language', () => {
+      expect(html).toMatch(/<html[^>]*\slang="[a-z]{2}/i);
+    });
 
-      it('has exactly one non-empty <title> in the head (WCAG 2.4.2)', () => {
-        const titles = [...head.matchAll(/<title>([\s\S]*?)<\/title>/gi)].map((m) => m[1]?.trim());
-        expect(titles).toHaveLength(1);
-        expect(titles[0]).toBeTruthy();
-      });
+    it('has exactly one non-empty <title> in the head (WCAG 2.4.2)', () => {
+      const titles = [...head.matchAll(/<title>([\s\S]*?)<\/title>/gi)].map((m) => m[1]?.trim());
+      expect(titles).toHaveLength(1);
+      expect(titles[0]).toBeTruthy();
+    });
 
-      it('has a meta description', () => {
-        expect(head).toMatch(/<meta name="description" content="[^"]+"/i);
-      });
+    it('has a meta description', () => {
+      expect(head).toMatch(/<meta name="description" content="[^"]+"/i);
+    });
 
-      it('has exactly one <h1> and one <main>', () => {
-        expect(count(body, /<h1[\s>]/gi)).toBe(1);
-        expect(count(body, /<main[\s>]/gi)).toBe(1);
-      });
+    it('has exactly one <h1> and one <main>', () => {
+      expect(count(body, /<h1[\s>]/gi)).toBe(1);
+      expect(count(body, /<main[\s>]/gi)).toBe(1);
+    });
 
-      it('has a canonical URL, or is kept out of search results', () => {
-        const canonical = count(head, /<link rel="canonical" href="https:\/\/[^"]+"/gi);
-        const noindex = count(head, /<meta name="robots" content="[^"]*noindex/gi);
-        expect(canonical + noindex).toBe(1);
-      });
+    it('has a canonical URL, or is kept out of search results', () => {
+      const canonical = count(head, /<link rel="canonical" href="https:\/\/[^"]+"/gi);
+      const noindex = count(head, /<meta name="robots" content="[^"]*noindex/gi);
+      expect(canonical + noindex).toBe(1);
+    });
 
-      it('allows every inline script and style through its CSP meta policy', () => {
-        const policy = metaPolicy(head);
-        const scriptSources = policy.get('script-src') ?? [];
-        const styleSources = policy.get('style-src') ?? [];
-        expect(scriptSources, 'no script-src in the CSP meta tag').not.toHaveLength(0);
+    it('allows every inline script and style through its CSP meta policy', () => {
+      const policy = metaPolicy(head);
+      const scriptSources = policy.get('script-src') ?? [];
+      const styleSources = policy.get('style-src') ?? [];
+      expect(scriptSources, 'no script-src in the CSP meta tag').not.toHaveLength(0);
 
-        const blockedScripts = inlineBlocks(html, 'script')
-          .filter((script) => !/\ssrc=/i.test(script.attributes))
-          .filter((script) => EXECUTABLE_SCRIPT_TYPES.has(scriptType(script.attributes)))
-          .map((script) => sha256Source(script.body))
-          .filter((hash) => !scriptSources.includes(hash));
-        const blockedStyles = inlineBlocks(html, 'style')
-          .map((style) => sha256Source(style.body))
-          .filter((hash) => !styleSources.includes(hash));
+      const blockedScripts = inlineBlocks(html, 'script')
+        .filter((script) => !/\ssrc=/i.test(script.attributes))
+        .filter((script) => EXECUTABLE_SCRIPT_TYPES.has(scriptType(script.attributes)))
+        .map((script) => sha256Source(script.body))
+        .filter((hash) => !scriptSources.includes(hash));
+      const blockedStyles = inlineBlocks(html, 'style')
+        .map((style) => sha256Source(style.body))
+        .filter((hash) => !styleSources.includes(hash));
 
-        expect(blockedScripts).toEqual([]);
-        expect(blockedStyles).toEqual([]);
-      });
+      expect(blockedScripts).toEqual([]);
+      expect(blockedStyles).toEqual([]);
+    });
 
-      it('has no inline style attributes, which the CSP blocks', () => {
-        expect(count(html, /\sstyle="/gi)).toBe(0);
-      });
-    },
-  );
+    it('has no inline style attributes, which the CSP blocks', () => {
+      expect(count(html, /\sstyle="/gi)).toBe(0);
+    });
+  });
 });

@@ -1,0 +1,62 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+
+// Owner only (A4): the /admin* route rule refuses everyone else before this page loads, and the API checks
+// the role again. A placeholder: settings will load from the API after sign-in, never built into this page.
+const sections = [
+  {
+    id: 'admin-people',
+    title: 'People and roles',
+    text: 'Roles are Entra app roles (decision #35). Assign them in the Entra admin center: Enterprise apps, svnasha-web, Users and groups. Changes apply at the person’s next sign-in.',
+  },
+  {
+    id: 'admin-alarms',
+    title: 'Alarm recipients',
+    text: 'Who gets the boat’s alarms, shown read-only, loaded from the API. Every change is written to the audit log.',
+  },
+  {
+    id: 'admin-devices',
+    title: 'Boat devices',
+    text: 'The devices allowed to check in for the boat, and when each last did.',
+  },
+  {
+    id: 'admin-location',
+    title: 'Public location',
+    text: 'Override the public region, and manage the privacy zones that never appear. While AIS is transmitting, Nasha’s exact position is public on ship-tracking sites, whatever this site hides.',
+  },
+];
+---
+
+<BaseLayout title="Admin · SV Nasha" description="Settings for SV Nasha's owner.">
+  <div class="mx-auto max-w-6xl px-5 pt-12 pb-22">
+    <PageHeader
+      eyebrow="Admin · owner only"
+      title="Admin"
+      lead="Coming soon: these settings will load here from the API once they're built."
+    />
+    <ul class="mt-8 grid gap-5 sm:grid-cols-2 sm:items-start">
+      {sections.map((section) => (
+        <li>
+          <section
+            aria-labelledby={section.id}
+            class="rounded-[20px] border border-line bg-surface p-6"
+          >
+            <h2 id={section.id} class="display text-[1.6rem]">
+              {section.title}
+            </h2>
+            <p class="mt-1.5 text-ink-muted">{section.text}</p>
+          </section>
+        </li>
+      ))}
+    </ul>
+    <p class="mt-6">
+      <a
+        href="https://entra.microsoft.com/"
+        class="font-bold text-accent underline underline-offset-4"
+      >
+        Open the Entra admin center
+      </a>
+    </p>
+  </div>
+</BaseLayout>

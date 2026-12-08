@@ -1,29 +1,21 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Meanings from '../components/Meanings.astro';
 import StatsBar from '../components/StatsBar.astro';
-import TimelapseTeaser from '../components/TimelapseTeaser.astro';
-import AboutTeaser from '../components/landing/AboutTeaser.astro';
-import Crew from '../components/landing/Crew.astro';
+import Explore from '../components/landing/Explore.astro';
 import Hero from '../components/landing/Hero.astro';
-import JournalTeaser from '../components/landing/JournalTeaser.astro';
-import NameStory from '../components/landing/NameStory.astro';
 ---
 
-<!-- L1: the landing page. Stats, meanings and timelapse come from Streams D and B. -->
+<!-- L1, decision #41: Home is the hero, the stats bar and a card into each of the other tabs. -->
 <BaseLayout>
   <Hero />
-  <div id="stats" class="mx-auto max-w-6xl scroll-mt-6 px-5 py-10">
-    <StatsBar />
+  <div class="mx-auto max-w-6xl space-y-14 px-5 pt-10 pb-22">
+    <StatsBar>
+      <p class="mt-4">
+        <a href="/stats/" class="font-bold underline underline-offset-4">
+          All stats and the season timelapse
+        </a>
+      </p>
+    </StatsBar>
+    <Explore />
   </div>
-  <NameStory />
-  <div id="meanings" class="scroll-mt-6 px-5 py-10">
-    <Meanings />
-  </div>
-  <Crew />
-  <AboutTeaser />
-  <div id="timelapse" class="mx-auto max-w-6xl scroll-mt-6 px-5 py-10">
-    <TimelapseTeaser />
-  </div>
-  <JournalTeaser />
 </BaseLayout>

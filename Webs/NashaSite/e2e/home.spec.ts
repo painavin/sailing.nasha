@@ -1,8 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoBlockingAxeViolations } from './support';
 
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
 const MAX_TABS = 60;
 
 // Stream A owns the switch; this finds it by accessible name, which is what a keyboard user hears.
@@ -32,33 +30,43 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await page.goto('/');
 
-    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-    const blocking = results.violations
-      .filter((violation) => BLOCKING_IMPACTS.has(violation.impact ?? ''))
-      .map((violation) => ({
-        id: violation.id,
-        impact: violation.impact,
-        targets: violation.nodes.map((node) => node.target.join(' ')),
-      }));
-
-    expect(blocking).toEqual([]);
+    await expectNoBlockingAxeViolations(page);
   });
 }
 
-test('"Sample data" is shown next to the stats and the timelapse', async ({ page }) => {
+test('"Sample data" is shown next to the stats on Home', async ({ page }) => {
   await page.goto('/');
 
   const stats = page.getByRole('region', { name: 'Nasha by the numbers' });
   await expect(stats.getByText('Sample data', { exact: true })).toBeVisible();
   await expect(stats.getByRole('term')).toHaveCount(6);
+  await expect(
+    stats.getByRole('link', { name: 'All stats and the season timelapse' }),
+  ).toHaveAttribute('href', '/stats/');
+});
 
-  const timelapse = page.getByRole('region', { name: 'Season timelapse' });
-  await expect(timelapse.getByText('Sample data', { exact: true })).toBeVisible();
+test('"Sample data" is shown next to every boat figure on Stats', async ({ page }) => {
+  await page.goto('/stats/');
+
+  for (const name of ['Lifetime', 'Season timelapse', 'On board today']) {
+    const region = page.getByRole('region', { name });
+    await expect(region.getByText('Sample data', { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('region', { name: 'Lifetime' }).getByRole('term')).toHaveCount(6);
+});
+
+test('Home links into each of the other public tabs', async ({ page }) => {
+  await page.goto('/');
+
+  const explore = page.getByRole('region', { name: 'Aboard Nasha' });
+  for (const href of ['/journal/', '/where-we-are/', '/the-boat/', '/our-story/']) {
+    await expect(explore.locator(`a[href="${href}"]`)).toBeVisible();
+  }
 });
 
 test('the timelapse track is static when motion is reduced', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
+  await page.goto('/stats/');
 
   const track = page.getByRole('region', { name: 'Season timelapse' }).locator('svg path');
   await expect(track).toHaveCSS('animation-name', 'none');

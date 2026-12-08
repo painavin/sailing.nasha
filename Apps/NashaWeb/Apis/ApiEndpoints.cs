@@ -12,6 +12,7 @@
  *      Navin Pai
  *
  */
+using System;
 using System.Threading;
 
 using Microsoft.AspNetCore.Builder;
@@ -25,11 +26,31 @@ namespace NashaWeb.Apis;
 
 public static class ApiEndpoints
 {
+    public const string Prefix = "/api";
+
+    // Before binding, so even a 400 or 415 from model binding is never cached (staticwebapp.config.json does the same in Azure).
+    public static WebApplication UseApiNoStore(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments(Prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                PerUserResponse.MarkNoStore(context.Response);
+            }
+
+            await next(context);
+        });
+
+        return app;
+    }
+
     // The roles function is Local only: in Azure only Static Web Apps calls it, and NashaWeb has no Static Web Apps
     // in front of it, so outside Local anyone could post it made-up claims.
     public static IEndpointRouteBuilder MapNashaApis(this IEndpointRouteBuilder endpoints, bool isLocal)
     {
-        var api = endpoints.MapGroup("/api");
+        var api = endpoints.MapGroup(Prefix);
 
         api.MapGet(HealthApi.Route, (HealthApi healthApi) => TypedResults.Ok(healthApi.Get())).WithName("GetHealth");
 

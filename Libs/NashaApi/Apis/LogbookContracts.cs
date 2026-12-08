@@ -61,6 +61,7 @@ public sealed record ProjectResponse(
     DateTimeOffset UpdatedAt,
     string Etag);
 
+// AssignedTo is an opaque person key (decision #43), never an object id; AssignedToName is "Former member" once they leave.
 public sealed record ProjectTaskResponse(
     string Id,
     string ProjectId,
@@ -68,11 +69,31 @@ public sealed record ProjectTaskResponse(
     ProjectTaskStatus Status,
     DateTimeOffset? DueDate,
     string? AssignedTo,
+    string? AssignedToName,
     string? Notes,
     DateTimeOffset UpdatedAt,
     string Etag);
 
-public sealed record ProjectListResponse(IReadOnlyList<ProjectResponse> Projects);
+// Enough of a task for the projects page's "Tasks for" filter; the full task is in the project detail.
+public sealed record ProjectTaskSummaryResponse(
+    string Id,
+    string Name,
+    ProjectTaskStatus Status,
+    string? AssignedTo,
+    string? AssignedToName,
+    DateTimeOffset? DueDate);
+
+// One request draws the projects page. Tasks holds at most LogbookLimits.TasksOnProjectList; TasksTotal counts them all.
+// The counts cover only what the caller may see (money attachments are left out below Editor).
+public sealed record ProjectListItemResponse(
+    ProjectResponse Project,
+    IReadOnlyList<ProjectTaskSummaryResponse> Tasks,
+    int TasksTotal,
+    int NoteCount,
+    int PhotoCount,
+    int DocumentCount);
+
+public sealed record ProjectListResponse(IReadOnlyList<ProjectListItemResponse> Projects);
 
 // Slice 2 adds where to fetch the file; IsMoney attachments are left out for anyone who can't read the Money area.
 public sealed record NoteAttachmentResponse(
@@ -84,7 +105,7 @@ public sealed record NoteAttachmentResponse(
     bool IsMoney,
     NoteAttachmentStatus Status);
 
-// AuthorName comes from LogbookOptions.Assignees by object id, else "Owner" or "Editor"; the object id isn't sent.
+// AuthorName is the author display name (decision #43), else "Owner" or "Editor"; the object id isn't sent.
 public sealed record ProjectNoteResponse(
     string Id,
     string ProjectId,
@@ -118,6 +139,7 @@ public sealed record ProjectRequest(
     DateTimeOffset? DueDate,
     ProjectMoney? Money);
 
+// AssignedTo is a person key from the settings' assignees, or empty for no one (decision #43).
 public sealed record ProjectTaskRequest(
     string Name,
     ProjectTaskStatus Status,
@@ -142,17 +164,30 @@ public sealed record ProjectNoteUpdateRequest(string Text);
 // Total counts every project in the panel; Projects holds at most LogbookLimits.DashboardPanelSize of them.
 public sealed record DashboardPanelResponse(DashboardPanel Panel, int Total, IReadOnlyList<ProjectResponse> Projects);
 
-public sealed record DashboardResponse(IReadOnlyList<DashboardPanelResponse> Panels);
+// Prototype D's money tile, over open projects, one entry per currency (decision #36: Money readers only).
+public sealed record DashboardMoneyResponse(string Currency, decimal Budget, decimal ActualCost, int ProjectCount);
+
+// Every panel, in DashboardPanel order. OverdueTaskCount counts the tasks (the OverdueTasks panel counts their projects).
+// Money is null for anyone who can't read the Money area.
+public sealed record DashboardResponse(
+    IReadOnlyList<DashboardPanelResponse> Panels,
+    int OverdueTaskCount,
+    IReadOnlyList<DashboardMoneyResponse>? Money);
+
+// Someone tasks can be assigned to: Key is the opaque person key tasks carry, Name their display name (decision #43).
+public sealed record LogbookAssigneeResponse(string Key, string Name);
 
 // What the site needs to draw forms and hide what the caller can't do; the server checks again on every call.
+// Assignees are everyone holding an assignable role, sorted by name. BoatTimeZone is an IANA id: the site shows every date in it (Q3).
 public sealed record LogbookSettingsResponse(
     IReadOnlyList<string> Categories,
-    IReadOnlyList<LogbookAssignee> Assignees,
+    IReadOnlyList<LogbookAssigneeResponse> Assignees,
     IReadOnlyList<ProjectStatus> ProjectStatuses,
     IReadOnlyList<ProjectPriority> Priorities,
     IReadOnlyList<ProjectTaskStatus> TaskStatuses,
     bool CanEdit,
-    bool CanSeeMoney);
+    bool CanSeeMoney,
+    string BoatTimeZone);
 
 public sealed record ProjectRef(string VesselId, string ProjectId);
 

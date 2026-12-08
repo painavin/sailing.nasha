@@ -25,7 +25,7 @@ using NashaApi.Helpers;
 namespace NashaFn.Apis.Http;
 
 // Anonymous at the function level: the linked backend refuses direct calls, and Static Web Apps blocks external ones
-// to a rolesSource. Even if one got through, RolesApi reads no store, and only Static Web Apps' own call sets a session's roles.
+// to a rolesSource. A call that got through could add a made-up name to the people list (decision #43), though only Static Web Apps' own call sets a session's roles.
 public sealed class GetRoles(RolesApi rolesApi)
 {
     [Function(nameof(GetRoles))]

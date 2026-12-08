@@ -25,6 +25,8 @@ using Microsoft.Extensions.Options;
 using NashaApi;
 using NashaApi.Helpers;
 
+using NashaLib.Storage;
+
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -36,6 +38,9 @@ public class BoatAuthOptionsFacts
         var settings = new Dictionary<string, string?>
         {
             [NashaOptions.EnvironmentKey] = "Test",
+            // Test starts only with its storage endpoints (StorageOptions); nothing here connects to them.
+            [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = "https://svnasha-cosmos-test.documents.azure.com/",
+            [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://svnashastoragetest.blob.core.windows.net/",
         };
         foreach (var (key, value) in boatSettings)
         {

@@ -8,6 +8,7 @@ import {
   absoluteUrl,
   canonicalUrl,
   isNotFoundPath,
+  isSignedInPath,
   serializeJsonLd,
   websiteJsonLd,
 } from '../lib/seo';
@@ -22,8 +23,9 @@ interface Props {
 const { title, description, image, path } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
 const pagePath = path ?? Astro.url.pathname;
-// The 404 page is served at whatever address was missing, so it gets no canonical and isn't indexed.
-const isErrorPage = isNotFoundPath(pagePath);
+// The 404 page is served at whatever address was missing, and signed-in pages hold nothing to index,
+// so neither gets a canonical (decision #36).
+const keptOut = isNotFoundPath(pagePath) || isSignedInPath(pagePath);
 const canonical = canonicalUrl(site, pagePath);
 const isHome = canonical === canonicalUrl(site, '/');
 const shareImage = absoluteUrl(site, image ?? DEFAULT_SHARE_IMAGE.path);
@@ -31,14 +33,14 @@ const shareImage = absoluteUrl(site, image ?? DEFAULT_SHARE_IMAGE.path);
 
 <title>{title}</title>
 <meta name="description" content={description} />
-{isErrorPage ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+{keptOut ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
 
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={SITE_NAME} />
 <meta property="og:locale" content="en_US" />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
-{!isErrorPage && <meta property="og:url" content={canonical} />}
+{!keptOut && <meta property="og:url" content={canonical} />}
 <meta property="og:image" content={shareImage} />
 {image === undefined && (
   <>

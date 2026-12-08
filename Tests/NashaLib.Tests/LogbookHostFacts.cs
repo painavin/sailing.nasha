@@ -1,0 +1,296 @@
+/*
+ * Module Name
+ *
+ *      LogbookHostFacts.cs
+ *
+ * Abstract
+ *
+ *      The logbook routes through NashaWeb over HTTP: no-store on every answer, problem details, If-Match and 412,
+ *      and a failed audit append reaching the caller as a 500 (X4), with the development sign-in for roles.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+using NashaApi.Apis;
+
+using NashaLib.Directory;
+using NashaLib.Domain.Logbook;
+using NashaLib.Storage;
+
+using Xunit;
+
+namespace NashaLib.Tests;
+
+public class LogbookHostFacts
+{
+    private const string Projects = "/api/vessels/nasha/projects";
+
+    private static readonly JsonSerializerOptions _web = new(JsonSerializerDefaults.Web);
+
+    // The development sign-in's sample users (DevSignIn.cs).
+    private static readonly PortalPerson[] _devPeople =
+    [
+        new("00000000-0000-4000-8000-00000000d001", "Dev Owner", ["owner"]),
+        new("00000000-0000-4000-8000-00000000d002", "Dev Editor", ["editor"]),
+        new("00000000-0000-4000-8000-00000000d003", "Dev Crew", ["crew"]),
+        new("00000000-0000-4000-8000-00000000d004", "Dev Shore Contact", ["shorecontact"]),
+    ];
+
+    private static async Task<WebApplication> StartAsync(IAuditLog? auditLog = null)
+    {
+        var built = NashaWeb.Program.TryBuild(
+            ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
+            builder =>
+            {
+                builder.WebHost.UseTestServer();
+                builder.Services.AddSingleton<IPeopleDirectory>(new FakePeopleDirectory(_devPeople));
+                if (auditLog is not null)
+                {
+                    builder.Services.AddSingleton(auditLog);
+                }
+            });
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        await built.Value.StartAsync();
+        return built.Value;
+    }
+
+    private static HttpClient ClientFor(WebApplication app, string? devUser)
+    {
+        var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        if (devUser is not null)
+        {
+            client.DefaultRequestHeaders.Add("Cookie", $"nasha_dev_user={devUser}");
+        }
+
+        return client;
+    }
+
+    private static ProjectRequest Request(string title = "Watermaker install") =>
+        new(title, null, "Plumbing", ProjectPriority.Normal, ProjectStatus.Planned, null, null, null, null, null);
+
+    private static async Task<ProjectResponse> CreateAsync(HttpClient client)
+    {
+        using var response = await client.PostAsJsonAsync(Projects, Request(), _web);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<ProjectResponse>(_web))!;
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("shore", HttpStatusCode.Forbidden)]
+    [InlineData("crew", HttpStatusCode.OK)]
+    [InlineData("editor", HttpStatusCode.OK)]
+    public async Task EveryAnswerIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, devUser);
+
+        using var response = await client.GetAsync("/api/vessels/nasha/logbook/settings");
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore, "Cache-Control: no-store");
+        if (expected != HttpStatusCode.OK)
+        {
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        }
+    }
+
+    [Fact]
+    public async Task CrewCanReadButNotWrite()
+    {
+        await using var app = await StartAsync();
+        using var editor = ClientFor(app, "editor");
+        using var crew = ClientFor(app, "crew");
+        var created = await CreateAsync(editor);
+
+        using var read = await crew.GetAsync($"{Projects}/{created.Id}");
+        using var write = await crew.PostAsJsonAsync(Projects, Request(), _web);
+
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+    }
+
+    [Fact]
+    public async Task AStaleIfMatchIsA412AndTheFreshOneWorks()
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, "editor");
+        var created = await CreateAsync(client);
+
+        using var stale = new HttpRequestMessage(HttpMethod.Put, $"{Projects}/{created.Id}") { Content = JsonContent.Create(Request("Renamed"), options: _web) };
+        stale.Headers.TryAddWithoutValidation(LogbookRoutes.IfMatchHeader, "\"999\"");
+        using var staleResponse = await client.SendAsync(stale);
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, $"{Projects}/{created.Id}");
+        delete.Headers.TryAddWithoutValidation(LogbookRoutes.IfMatchHeader, created.Etag);
+        using var deleteResponse = await client.SendAsync(delete);
+
+        Assert.Equal(HttpStatusCode.PreconditionFailed, staleResponse.StatusCode);
+        Assert.Equal("application/problem+json", staleResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task AnUnknownVesselIsA404EvenSignedOut()
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, devUser: null);
+
+        using var response = await client.GetAsync("/api/vessels/atlantis/projects");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    // X4: an edit that can't be audited never looks successful. The failure leaves the pipeline unhandled, which
+    // Kestrel and Functions answer with a 500; the test server rethrows it to the client instead.
+    [Fact]
+    public async Task AFailedAuditAppendFailsTheRequestUnhandled()
+    {
+        await using var app = await StartAsync(new ThrowingAuditLog());
+        using var client = ClientFor(app, "editor");
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => client.PostAsJsonAsync(Projects, Request(), _web));
+
+        Assert.Equal("The audit container refused the append.", failure.Message);
+    }
+
+    // ---- §8's order: vessel, roles, then the request; and no-store on every answer, binding failures included ----
+
+    private static HttpRequestMessage Message(HttpMethod method, string path, string? json)
+    {
+        var message = new HttpRequestMessage(method, path);
+        if (json is not null)
+        {
+            message.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        }
+
+        return message;
+    }
+
+    public sealed record OrderCase(string? DevUser, string Method, string? IfMatch, string Body, HttpStatusCode Expected);
+
+    public static TheoryData<OrderCase> BadRequestsInOrder() => new()
+    {
+        new OrderCase(null, "POST", null, "malformed", HttpStatusCode.Unauthorized),
+        new OrderCase("crew", "POST", null, "malformed", HttpStatusCode.Forbidden),
+        new OrderCase("editor", "POST", null, "malformed", HttpStatusCode.BadRequest),
+        new OrderCase(null, "POST", null, "text", HttpStatusCode.Unauthorized),
+        new OrderCase("crew", "POST", null, "text", HttpStatusCode.Forbidden),
+        new OrderCase("editor", "POST", null, "text", HttpStatusCode.UnsupportedMediaType),
+        new OrderCase(null, "PUT", null, "valid", HttpStatusCode.Unauthorized),
+        new OrderCase("shore", "PUT", null, "valid", HttpStatusCode.Forbidden),
+        new OrderCase("crew", "PUT", null, "valid", HttpStatusCode.Forbidden),
+        new OrderCase("editor", "PUT", null, "valid", HttpStatusCode.BadRequest),
+        new OrderCase("crew", "DELETE", null, "none", HttpStatusCode.Forbidden),
+        new OrderCase("editor", "DELETE", null, "none", HttpStatusCode.BadRequest),
+        new OrderCase("crew", "PUT", "\"999\"", "valid", HttpStatusCode.Forbidden),
+        new OrderCase("editor", "PUT", "\"999\"", "valid", HttpStatusCode.PreconditionFailed),
+    };
+
+    [Theory]
+    [MemberData(nameof(BadRequestsInOrder))]
+    public async Task RolesAreCheckedBeforeTheRequestAndEveryAnswerIsNoStore(OrderCase order)
+    {
+        var (devUser, method, ifMatch, body, expected) = order;
+        await using var app = await StartAsync();
+        using var editor = ClientFor(app, "editor");
+        var created = await CreateAsync(editor);
+        using var client = ClientFor(app, devUser);
+        var path = method == "POST" ? Projects : $"{Projects}/{created.Id}";
+        var content = body switch
+        {
+            "malformed" => "{\"title\": ",
+            "text" => "Watermaker install",
+            "valid" => JsonSerializer.Serialize(Request(), _web),
+            _ => null,
+        };
+        using var message = Message(new HttpMethod(method), path, content);
+        if (body == "text")
+        {
+            message.Content!.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
+        }
+
+        if (ifMatch is not null)
+        {
+            message.Headers.TryAddWithoutValidation(LogbookRoutes.IfMatchHeader, ifMatch);
+        }
+
+        using var response = await client.SendAsync(message);
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore, $"Cache-Control: no-store on {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task AnUnknownVesselIsA404BeforeTheBodyIsRead()
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, devUser: null);
+
+        using var message = Message(HttpMethod.Post, "/api/vessels/atlantis/projects", "{\"title\": ");
+        using var response = await client.SendAsync(message);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+
+    // Kestrel enforces IRequestSizeLimitMetadata (a 413); the test server has no size limit feature, so this checks the metadata.
+    [Fact]
+    public async Task EveryLogbookEndpointCarriesTheBodyCap()
+    {
+        await using var app = await StartAsync();
+
+        var logbook = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText?.Contains("/vessels/", StringComparison.Ordinal) == true)
+            .ToList();
+
+        Assert.Equal(14, logbook.Count);
+        Assert.All(logbook, endpoint =>
+            Assert.Equal(LogbookApi.MaxRequestBytes, endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize));
+    }
+
+    // The site reads one shape: RFC 9457 with an "errors" map of field names to messages.
+    [Fact]
+    public async Task AValidationFailureCarriesTheErrorsMap()
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, "editor");
+
+        using var response = await client.PostAsJsonAsync(Projects, Request(title: " ") with { Category = "Sails" }, _web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var errors = body.RootElement.GetProperty("errors");
+        Assert.Equal(["title", "category"], errors.EnumerateObject().Select(field => field.Name));
+        Assert.Equal(400, body.RootElement.GetProperty("status").GetInt32());
+    }
+
+    [Fact]
+    public async Task AnUnmatchedApiRouteIsNoStoreToo()
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, devUser: null);
+
+        using var response = await client.GetAsync("/api/vessels/nasha/nothing-here");
+
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+}

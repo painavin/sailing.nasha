@@ -29,6 +29,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 
 using NashaLib.Domain;
+using NashaLib.Storage;
 
 using Xunit;
 
@@ -247,7 +248,7 @@ public class RolesApiFacts
     {
         var objectId = Guid.NewGuid();
         var logger = new FakeLogger<RolesApi>();
-        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), logger);
+        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), new InMemoryPeopleStore(TimeProvider.System), logger);
 
         var result = await api.GetRolesAsync(
             SignInWith("entra", objectId, ("http://schemas.microsoft.com/identity/claims/objectidentifier", objectId.ToString("D")), ("roles", "owner")),

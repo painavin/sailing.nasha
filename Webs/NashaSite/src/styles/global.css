@@ -79,6 +79,8 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    /* The header is sticky; BaseLayout keeps --header-h at its height (WCAG 2.4.11). */
+    scroll-padding-top: calc(var(--header-h, 112px) + 12px);
   }
 
   @media (prefers-reduced-motion: reduce) {
