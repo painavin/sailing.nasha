@@ -6,9 +6,9 @@ const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
 const MAX_TABS = 60;
 
 // Stream A owns the switch; this finds it by accessible name, which is what a keyboard user hears.
+// The switch is a radio group (Match device / Light / Dark); Tab lands on its checked radio.
 function themeSwitch(page: Page) {
-  const name = /theme|dark mode|light mode/i;
-  return page.getByRole('button', { name }).or(page.getByRole('switch', { name })).first();
+  return page.getByRole('group', { name: 'Colour theme' }).getByRole('radio', { checked: true });
 }
 
 test('home page loads', async ({ page }) => {

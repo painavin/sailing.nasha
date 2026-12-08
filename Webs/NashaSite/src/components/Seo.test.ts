@@ -26,6 +26,10 @@ describe('Seo', () => {
     expect(html).toContain('<meta property="og:image:width" content="1200">');
   });
 
+  it('sets the page title (WCAG 2.4.2)', async () => {
+    expect(await render('/privacy/')).toContain('<title>Privacy · SV Nasha</title>');
+  });
+
   it('puts the site JSON-LD on the home page only', async () => {
     expect(await render('/')).toContain('application/ld+json');
     expect(await render('/privacy/')).not.toContain('application/ld+json');
