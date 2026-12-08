@@ -1,0 +1,279 @@
+# Runbook: deploying and publishing SV Nasha
+
+> Status: **DRAFT** (2026-12-07).
+> How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering. Day-to-day publishing of the site and the API (CI's `publish-site` and `publish-fn`, `./publish.sh`, the sandbox domains) is in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here. Names come from [decision #29](../decisions/README.md) and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
+
+## 1. Ground rules
+
+- **Navin approves every infrastructure change.** Run `what-if`, show Navin the output, and run `create` only after he says yes ([decision #26](../decisions/README.md), [CLAUDE.md](../../.claude/CLAUDE.md)). Nothing changes Azure except this Bicep, unless Navin explicitly asks; the Azure MCP server is read-only.
+- **Deploys run as Navin** (`az login` with his own account). CI never deploys Bicep: its identity `svnasha-id-github` can only publish to `svnasha-swa` and `svnasha-fn` (§6).
+- **There is only production** ([decision #26](../decisions/README.md)). `environment` stays `prod`; any other value would create a suffixed copy (`svnasha-fn-test` and so on), which isn't set up yet.
+- **Deployments are incremental.** Taking a resource out of the Bicep, or turning its switch off, never deletes it. Deleting something is a separate, explicit step that Navin asks for.
+- Read-only `az ... show` and `az ... list` are always fine.
+
+## 2. Where everything is
+
+| What | Where |
+|---|---|
+| Every SV Nasha resource | Subscription `sub-free`, resource group `svnasha-rg`, East US 2 |
+| The `sailingnasha.com` DNS zone | Subscription `sub-paid`, resource group `rg-sub-paid` |
+| Entry point | [`Infra/main.bicep`](../../Infra/main.bicep) (subscription scope; it creates `svnasha-rg` itself) |
+| Production parameters | [`Infra/main.prod.bicepparam`](../../Infra/main.prod.bicepparam) |
+| Modules | [`Infra/modules/`](../../Infra/modules/), one per resource or record set |
+| Deployment names (subscription scope) | `svnasha-site` (the normal deploy), `svnasha-site-apex-register` (the one-time apex stage, §5.4) |
+
+```bash
+az resource list -g svnasha-rg --subscription sub-free --query "[].{name:name,type:type}" -o table
+az deployment sub list --subscription sub-free --query "[].{name:name,state:properties.provisioningState,time:properties.timestamp}" -o table
+```
+
+## 3. Inputs that never go in git
+
+The bicepparam file reads these from the shell. None of them is committed.
+
+| Variable | Feeds | If it's missing |
+|---|---|---|
+| `NASHA_DNS_SUBSCRIPTION_ID` | `dnsSubscriptionId` (the `sub-paid` ID, for the DNS modules) | The deployment fails. Required. |
+| `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data) | `svnasha-alerts` and `svnasha-budget` are skipped. They aren't deleted (incremental), so an existing action group and budget stay as they are. |
+| `NASHA_DMARC_RUA` | `dmarcReportAddress` | The DMARC record is written without `rua`. **If one was set before, omitting it removes `rua`**, because the `_dmarc` record is rewritten on every deploy. |
+
+```bash
+export NASHA_DNS_SUBSCRIPTION_ID=$(az account show --subscription sub-paid --query id -o tsv)
+read -rs NASHA_ALERT_EMAIL && export NASHA_ALERT_EMAIL     # typed, so it isn't in shell history
+```
+
+## 4. Routine infrastructure deploy
+
+Every switch in `main.bicep` defaults to the state that's deployed now, so a plain deploy of an unchanged `main` should show **no real changes**.
+
+```bash
+cd ~/projects/sailing.nasha
+az login                                     # Navin's account
+# §3: export the variables
+
+# 1. Preview. Navin reads this and approves.
+az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
+  --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+
+# 2. Only after approval.
+az deployment sub create --subscription sub-free --location eastus2 --name svnasha-site \
+  --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+```
+
+**What-if noise** (reported as Modify or Create, but nothing actually changes):
+
+| Shows up as | Why |
+|---|---|
+| `svnasha-swa`: `provider`, `repositoryUrl`, `stableInboundIP` removed | Read-only properties Azure fills in; the template doesn't set them. |
+| A custom domain's `expiresOn` | The managed certificate's renewal date, set by Azure. |
+| Role assignments with `principalId` unknown | The principal comes from another resource's output, which what-if can't resolve before deploying. The assignment's name is a stable `guid(...)`, so the deploy updates it in place. |
+| `svnasha-alerts` or `svnasha-budget` as Create | Their condition and properties depend on the `@secure` `alertEmail`, which what-if doesn't evaluate like a normal value. Check they exist (`az monitor action-group show -n svnasha-alerts -g svnasha-rg --subscription sub-free`, `az consumption budget list --subscription sub-free`); the deploy updates them in place. |
+
+Anything else, especially a **Delete**, a change to `apexValidationToken`, `linkedDomains` or a DNS record, or a new resource, is real: stop and check with Navin.
+
+After the deploy:
+
+```bash
+curl -s https://www.sailingnasha.com/api/health            # through the site's /api proxy
+az staticwebapp hostname list -n svnasha-swa -g svnasha-rg --subscription sub-free -o table   # both domains Ready
+```
+
+## 5. Rebuilding from nothing
+
+Use this if `svnasha-rg` has to be recreated (or for a new `environment`). Each pass is a normal what-if, approval and create (§4), with the overrides shown added after the bicepparam file (`--parameters Infra/main.prod.bicepparam --parameters name=value ...`). The switches, and what each needs to exist first, are described in [`Infra/main.bicep`](../../Infra/main.bicep).
+
+**Before you start:**
+- **Key Vault:** if `svnasha-kv` was deleted, its name is still reserved (§8.3). Recover it rather than creating a new one.
+- **Apex token:** the token committed in `main.prod.bicepparam` belongs to the current `svnasha-swa`. A new static web app gets a new token, so pass `apexValidationToken=''` until §5.4 gives you the new one.
+
+### 5.1 First pass: everything that doesn't depend on itself
+
+`grantFunctionApp` and `deployEventGrid` refer to `svnasha-fn` and `svnashastorage` as existing resources, so they can't run in the pass that creates them. Email starts unverified.
+
+```bash
+... --parameters Infra/main.prod.bicepparam \
+    --parameters grantFunctionApp=false deployEventGrid=false emailDomainVerified=false apexValidationToken=''
+```
+
+This creates the resource group, `svnasha-swa` with `www.sailingnasha.com` (its CNAME is written first, then the domain validates), storage, monitoring, Key Vault, `svnasha-plan` and `svnasha-fn` with their roles, the backend link, `svnasha-id-github`, Cosmos, the email service and domain with their DNS records, the apex TXT (email values only), and the alerts and budget if `NASHA_ALERT_EMAIL` is set.
+
+### 5.2 Second pass: grants and the Event Grid topic
+
+```bash
+... --parameters Infra/main.prod.bicepparam \
+    --parameters emailDomainVerified=false apexValidationToken=''
+```
+
+`grantFunctionApp` and `deployEventGrid` are back at their defaults: `svnasha-fn` gets Cosmos data access and the email sender role, and `svnasha-evgt` is created on `svnashastorage`.
+
+### 5.3 Email domain verification
+
+The first pass published the verification TXT and SPF (in the apex TXT, §7) and both DKIM CNAMEs. Ask Azure to check each one:
+
+```bash
+for kind in Domain SPF DKIM DKIM2; do
+  az communication email domain initiate-verification --domain-name sailingnasha.com \
+    --email-service-name svnasha-email -g svnasha-rg --subscription sub-free --verification-type "$kind"
+done
+
+# Repeat until all four show Verified (DMARC isn't part of this and can stay NotStarted)
+az communication email domain show --domain-name sailingnasha.com --email-service-name svnasha-email \
+  -g svnasha-rg --subscription sub-free --query verificationStates
+```
+
+Then deploy with `emailDomainVerified` back at its default (`true`). That creates the `DoNotReply` sender and links the domain to `svnasha-acs`. **Keep it true from then on: deploying with `false` unlinks the domain.**
+
+> Observed 2026-12-07: after the linking deploy, `verificationStates` read `NotStarted` for all four, although the domain stayed linked (`az communication show -n svnasha-acs -g svnasha-rg --subscription sub-free --query linkedDomains`) and the sender exists. It looks as if re-deploying the domain resets the displayed states. Not yet known whether sending is affected: test a send before relying on email, and if it fails, re-run the verification loop above.
+
+### 5.4 The bare domain (`sailingnasha.com`)
+
+The apex is validated by a TXT token (an apex can't have a CNAME), and the domain's PUT waits until validation succeeds. The token only exists once that PUT has started, so it takes two deployments ([`staticSiteApexDomain.bicep`](../../Infra/modules/staticSiteApexDomain.bicep), the apex block in `main.bicep`).
+
+1. **Register** the domain as its own deployment, without waiting for it:
+   ```bash
+   az deployment sub create --subscription sub-free --location eastus2 --name svnasha-site-apex-register \
+     --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam \
+     --parameters registerApex=true apexValidationToken='' --no-wait
+   ```
+2. **Read the token** (it's only returned while the domain is validating; once it's Ready the field is empty):
+   ```bash
+   az staticwebapp hostname show -n svnasha-swa -g svnasha-rg --subscription sub-free \
+     --hostname sailingnasha.com --query validationToken -o tsv
+   ```
+3. **Commit the token**: put it in `apexValidationToken` in [`main.prod.bicepparam`](../../Infra/main.prod.bicepparam), and replace the old value in the apex-token allowlist entry in [`.gitleaks.toml`](../../.gitleaks.toml). The token is public by design (it's published in DNS); keeping it in the file means every deploy rewrites the apex TXT with it.
+4. **Deploy normally** (§4, no overrides). This writes the token into the apex TXT and adds the apex A record as an alias of `svnasha-swa`; the stage-1 deployment then completes.
+5. **Wait for Ready**:
+   ```bash
+   az staticwebapp hostname list -n svnasha-swa -g svnasha-rg --subscription sub-free -o table
+   ```
+6. **Make www the default domain**: portal, `svnasha-swa` → **Custom domains** → `www.sailingnasha.com` → **Set default**. This isn't in the Bicep. The apex then answers with a 301 to `https://www.sailingnasha.com/`:
+   ```bash
+   curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://sailingnasha.com/
+   ```
+
+### 5.5 GitHub, then the first publish
+
+1. Set the three repo variables (they aren't secrets; GitHub stores no Azure secret at all):
+   ```bash
+   gh variable set AZURE_CLIENT_ID --body "$(az deployment sub show --subscription sub-free --name svnasha-site --query properties.outputs.githubClientId.value -o tsv)"
+   gh variable set AZURE_TENANT_ID --body "$(az account show --subscription sub-free --query tenantId -o tsv)"
+   gh variable set AZURE_SUBSCRIPTION_ID --body "$(az account show --subscription sub-free --query id -o tsv)"
+   ```
+2. Publish the API and the site: push to `main`, or run `./publish.sh` ([dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api)).
+3. Check: `https://www.sailingnasha.com/` answers 200 and `https://www.sailingnasha.com/api/health` returns `"status":"ok"`.
+
+## 6. CI's Azure identity (`svnasha-id-github`)
+
+Created by [`githubIdentity.bicep`](../../Infra/modules/githubIdentity.bicep). CI signs in with OIDC; the publish jobs are described in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api).
+
+- **Federated credential** `github-main`, subject `repo:painavin@18041711/sailing.nasha@1486463148:ref:refs/heads/main`. GitHub now puts the owner and repo IDs in the subject, so a renamed or recreated repo can't inherit the trust. The older `repo:painavin/sailing.nasha:...` form fails with `AADSTS700213`. The value comes from the `githubRepository` parameter; if the repo is ever recreated, get the new form with:
+  ```bash
+  gh api repos/painavin/sailing.nasha --jq '.owner.login + "@" + (.owner.id|tostring) + "/" + .name + "@" + (.id|tostring)'
+  ```
+- **Only pushes to `main`** are trusted. Pull-request and `workflow_dispatch` runs never publish (the publish jobs also check for a push to `main`).
+- **Roles:** Contributor on `svnasha-swa` (to read the upload key) and Website Contributor on `svnasha-fn` (Flex one deploy). Nothing else, and nothing in `sub-paid`.
+  ```bash
+  az identity federated-credential list --identity-name svnasha-id-github -g svnasha-rg --subscription sub-free -o table
+  az role assignment list --assignee "<principalId from: az identity show -n svnasha-id-github -g svnasha-rg --subscription sub-free --query principalId -o tsv>" --all -o table
+  ```
+
+## 7. DNS
+
+All records are in the `sailingnasha.com` zone in `sub-paid` / `rg-sub-paid`, written by modules scoped there.
+
+| Record | Owner module | Holds |
+|---|---|---|
+| `www` CNAME | [`dnsCname.bicep`](../../Infra/modules/dnsCname.bicep) | `svnasha-swa`'s default hostname |
+| `@` A (alias) | [`dnsApexAlias.bicep`](../../Infra/modules/dnsApexAlias.bicep) | `svnasha-swa`, only once the apex token is set |
+| `@` TXT | [`dnsApexTxt.bicep`](../../Infra/modules/dnsApexTxt.bicep) | **Every** apex TXT value: the static web app's token, the email domain's `ms-domain-verification` and SPF |
+| `selector1-azurecomm-prod-net._domainkey`, `selector2-...` CNAMEs | [`emailDns.bicep`](../../Infra/modules/emailDns.bicep) | ACS DKIM and DKIM2 |
+| `_dmarc` TXT | [`emailDns.bicep`](../../Infra/modules/emailDns.bicep) | The DMARC policy (`dmarcPolicy`, `dmarcReportAddress`) |
+
+**The `@` TXT record set has exactly one owner.** A second module writing `@` TXT would overwrite the first, and the site or email verification would silently break. New apex TXT values join the list built in `main.bicep` (`apexTxtValues`). A future mailbox (LP16) adds its `include:` to the **same SPF value** rather than adding a second SPF record, which would make SPF fail.
+
+```bash
+az network dns record-set txt show -z sailingnasha.com -g rg-sub-paid -n @ --subscription sub-paid --query "TXTRecords[].value"
+az network dns record-set list -z sailingnasha.com -g rg-sub-paid --subscription sub-paid -o table
+```
+
+## 8. Rolling back and recovering
+
+### 8.1 The site or the API
+
+Publishing replaces what's live, so rolling back means publishing an older commit.
+
+- **Preferred:** `git revert <bad-commit>` and push to `main`. CI checks it and both publish jobs run.
+- **Faster, within 30 days:** re-run the CI run of the last good commit. A re-run keeps that run's commit and its `push` event, so the publish jobs run again:
+  ```bash
+  gh run list --workflow ci.yml --branch main --event push      # find the good run
+  gh run rerun <run-id>
+  ```
+  `gh workflow run ci.yml` doesn't work for this: it runs the branch's latest commit, and as a `workflow_dispatch` it never publishes.
+- **By hand:** check out the good commit and run `./publish.sh` (or `api` / `site`) from it ([dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api)).
+
+### 8.2 Infrastructure
+
+Run what-if (§4) with the previous commit's `Infra/` and deploy it after Navin approves, for example from a temporary checkout of that commit. Because deployments are incremental:
+- A resource the bad change **added** isn't removed by the rollback. Delete it by hand only if Navin asks.
+- Rolling back across a **one-way switch** does harm: `emailDomainVerified=false` unlinks email, and a different `apexValidationToken` breaks the bare domain. Compare the what-if against §4's noise list before approving.
+
+### 8.3 Key Vault (`svnasha-kv`)
+
+Purge protection is on and **can never be turned off** ([`keyVault.bicep`](../../Infra/modules/keyVault.bicep), which also sets the soft-delete retention). A deleted vault, or a deleted secret, can't be purged early: it stays recoverable until the retention period ends, and a deleted vault keeps the name `svnasha-kv` reserved for that long. Recover rather than recreate:
+
+```bash
+az keyvault list-deleted --subscription sub-free -o table
+az keyvault recover --name svnasha-kv --subscription sub-free            # the vault
+az keyvault secret list-deleted --vault-name svnasha-kv -o table
+az keyvault secret recover --vault-name svnasha-kv --name <secret>       # one secret
+```
+
+Then run §4 so the vault's settings and `svnasha-fn`'s role on it are back to the Bicep. A recovery is a change to Azure: Navin approves it first.
+
+### 8.4 Cosmos DB (`svnasha-cosmos`)
+
+The account uses **continuous backup** at the tier set in [`cosmos.bicep`](../../Infra/modules/cosmos.bicep). It **can't be moved back to periodic**. A restore always creates a **new account** from a point in time inside the backup window ([Microsoft: restore with continuous backup](https://learn.microsoft.com/azure/cosmos-db/restore-account-continuous-backup)). Restoring creates a resource outside the Bicep, so Navin must explicitly ask for it.
+
+1. **Pick the restore point** (UTC), just before the damage. Confirm the account and its databases can be restored at that time:
+   ```bash
+   az cosmosdb restorable-database-account list --account-name svnasha-cosmos --subscription sub-free -o table
+   ```
+2. **Restore** into a new account in the same group and region. The portal's **Point In Time Restore** page on `svnasha-cosmos` does the same.
+   ```bash
+   az cosmosdb restore --subscription sub-free --resource-group svnasha-rg --location eastus2 \
+     --account-name svnasha-cosmos --target-database-account-name svnasha-cosmos-restore \
+     --restore-timestamp 2026-12-07T18:00:00Z
+   # add --databases-to-restore name=nasha collections=<container> ... to restore only part of it
+   ```
+   If `svnasha-cosmos` itself was deleted, restore the deleted account under its own name (`--target-database-account-name svnasha-cosmos`), then run §4 so its settings and `svnasha-fn`'s data role come back.
+3. **Check the restored account's settings.** Ours has **key auth disabled** (Entra RBAC only), so there is no key or connection string to read it with. Confirm the restored account has it disabled too, and disable it if not:
+   ```bash
+   az cosmosdb show -n svnasha-cosmos-restore -g svnasha-rg --subscription sub-free --query "{localAuthDisabled:disableLocalAuth,backup:backupPolicy.type}"
+   az resource update -g svnasha-rg --subscription sub-free -n svnasha-cosmos-restore \
+     --resource-type Microsoft.DocumentDB/databaseAccounts --set properties.disableLocalAuth=true
+   ```
+4. **Grant yourself data access** to read it (data-plane roles aren't Azure RBAC roles, so Owner isn't enough):
+   ```bash
+   az cosmosdb sql role assignment create -a svnasha-cosmos-restore -g svnasha-rg --subscription sub-free \
+     --role-definition-name "Cosmos DB Built-in Data Contributor" --scope "/" \
+     --principal-id "$(az ad signed-in-user show --query id -o tsv)"
+   ```
+5. **Copy back** what's needed into `svnasha-cosmos` (the app only knows that account). There's no tool for this yet; Navin decides how, case by case.
+6. **Delete the restored account** when done. It doesn't get the free tier (one per subscription, already used by `svnasha-cosmos`), so it's billed while it exists.
+
+## 9. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `azure/login` fails with `AADSTS700213` (no matching federated identity record) | The federated subject doesn't match what GitHub sends. It must be the ID form (§6). Check with `az identity federated-credential list`, fix `githubRepository` in `main.bicep`, redeploy (§4). |
+| Local site upload is blocked or hangs inside Claude Code | The SWA upload tool's domains aren't on the allowlist. They're listed in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api); Navin decides whether to add them, a session never changes the allowlist. |
+| Site upload fails with "response ended prematurely" | A transient network error during the upload. Retry (`./publish.sh site`, or re-run the failed job with `gh run rerun <run-id> --failed`). |
+| gitleaks fails CI | Treat it as a real leak until proven otherwise ([dev-setup §5](../guides/dev-setup.md#5-continuous-integration)). A confirmed false positive (a public role-definition ID, the apex token) gets an allowlist entry in [`.gitleaks.toml`](../../.gitleaks.toml) for **that exact value**, with a comment saying why. Never allowlist a real secret, a pattern or a whole file. |
+| `publish-fn`'s health check fails | The check goes through `https://www.sailingnasha.com/api/health`, so it fails if the deploy failed **or** the backend link is missing. Check the link (`az staticwebapp backends show -n svnasha-swa -g svnasha-rg --subscription sub-free`), then `svnasha-fn`'s logs in `svnasha-appi`. Calling `https://svnasha-fn.azurewebsites.net/...` directly returns **401**: that's expected, because the link only lets traffic through the site. |
+| Budget creation fails | Cost Management budgets were uncertain on this Visual Studio subscription; `svnasha-budget` was created fine on 2026-12-07. If it ever fails, deploy with `deployBudget=false` and tell Navin; don't drop `NASHA_ALERT_EMAIL`, which also feeds the action group. |
+| What-if shows `svnasha-alerts` or `svnasha-budget` as Create although they exist | Expected noise from the `@secure` `alertEmail` (§4). |
+| What-if shows a lot of changes, or Deletes, on a plain deploy | Something isn't at its default: check the overrides and the environment variables (§3), and that you're deploying `main`. Don't approve. |
+| A first-pass deploy fails on `svnasha-fn` or `svnashastorage` "not found" | `grantFunctionApp` or `deployEventGrid` was on before those resources existed. Follow §5.1, then §5.2. |
+| The apex stage-1 deployment stays running | It waits for validation. Do §5.4 steps 2–4; it completes once the token is published. |
+| `validationToken` comes back empty | The domain is already Ready (the token is only shown while validating), or stage 1 hasn't started. Use the committed token. |
+| Email stops working after a deploy | Check `emailDomainVerified` wasn't overridden to `false` (that unlinks the domain) and that the `@` TXT still has the verification value and SPF (§7). See the note in §5.3. |

@@ -59,7 +59,7 @@ All six trials are independent of each other. **Agents write the trial code, Bic
 
 | Stream | Trial | Navin's part |
 |---|---|---|
-| A | 1. Mutual TLS on Flex | — |
+| A | 1. OAuth tokens through the linked `/api` route (decision #32) | — |
 | B | 2. Static Web Apps + Entra External ID | Creating the External ID tenant and the Google and Apple sign-in apps in the portal |
 | C | 3. Magick.NET with HEIC on Flex Linux | Supplying a few iPhone HEIC photos |
 | D | 4. Cosmos DB: full-text search and how much telemetry it takes in | — |
@@ -118,14 +118,14 @@ Trials 1 and 2 shape the architecture, so they go in the first wave. The rest ca
 | | Work |
 |---|---|
 | **Main session first** | Signal K delta records, the telemetry storage layout, and the real data source behind the `PlaceholderBoatData` interface |
-| **Stream A: certificates** | Device CA, `NashaApp device issue/revoke`, certificate checks on every check-in, expiry warnings (T3, T9). Safety-critical. |
+| **Stream A: device credentials** | Device app registrations, `NashaApp device add/revoke`, token checks on every check-in, credential-expiry warnings (T3, T9). Safety-critical. |
 | **Stream B: check-in and ingestion** | The check-in endpoint, late and duplicate data, choosing what's recorded, keeping raw data for a limited time (T2, T4, T5, T8, T10) |
 | **Stream C: simulator** | `NashaApp simulate` and the recorded Signal K data it replays (Q12) |
 | **Stream D: passages** | Passage detection as a state machine, naming, trip summaries, engine hours from Signal K, GPX export (P5, M2, X1) |
 | **Stream E: location privacy** | Regions, hysteresis, release after departure, privacy zones, owner override, AIS reminder, share links, and admin screens for privacy zones (S1–S6, S10, S11, Q5) |
 | **Stream F: charts** | History charts with notes, and the maps chosen in trial 6 (T11) |
 | **Main session after** | Switch every screen from placeholders to the real data, and remove the "Sample data" labels |
-| **Review** | Certificate checks (safety) and location privacy (privacy) |
+| **Review** | Device token checks (safety) and location privacy (privacy) |
 
 ### Phase 4b: stats and timelapse
 

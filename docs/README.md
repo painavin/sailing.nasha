@@ -5,7 +5,7 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-07. Update this section at the end of each working session.*
 
-**Live:** the placeholder page at **https://www.sailingnasha.com** (2026-12-07), on `svnasha-swa` (Free plan) in `svnasha-rg`. It's published by `./publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site-and-the-api)). Still to do: the bare `sailingnasha.com` domain.
+**Live (2026-12-07):** **https://www.sailingnasha.com** (the bare `sailingnasha.com` redirects to it) on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (the landing page shows "API: ok"). Also deployed: `svnashastorage`, `svnasha-log`/`appi`, `svnasha-kv`, `svnasha-cosmos`, `svnasha-email`/`acs` (sender `donotreply@sailingnasha.com`), `svnasha-evgt`, `svnasha-budget`/`alerts`. Published by `./publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site-and-the-api)); infrastructure per the [deploy runbook](runbooks/deploy.md).
 
 **In progress:** Phase 0a is done (pushed 2026-12-07; CI's first run checks it). **Next: Phase 0c's `architecture/architecture.md`, then the first production Bicep** (trials 1–2 run on the real resources, decision #28).
 
@@ -50,7 +50,7 @@ This is the table of contents for every project document. **Add new documents he
 | [`decisions/`](decisions/) | **Decision log**: what was decided, when, and why, including the options we rejected |
 | [`plan/`](plan/) | **When**: the execution plan, phases and milestones, and trial results |
 | [`guides/`](guides/) | **How to work on it**: developer setup, conventions, testing |
-| `runbooks/` | **How to operate it**: deploying, rotating certificates, what to do when alarms fail *(not created yet)* |
+| [`runbooks/`](runbooks/) | **How to operate it**: deploying, rotating certificates, what to do when alarms fail |
 
 **Conventions**
 - Every document starts with a **Status** line: `DRAFT`, `IN REVIEW`, `APPROVED` or `SUPERSEDED`, plus the date it was last updated.
@@ -63,14 +63,15 @@ This is the table of contents for every project document. **Add new documents he
 | Document | Status | Summary |
 |---|---|---|
 | [Requirements](product/requirements.md) | DRAFT | All requirements, with IDs: access, brand, landing page, content, location privacy, logbook, maintenance, alarms, boat link, cameras, crew, data, platform, later phases, open questions |
+| [Architecture](architecture/architecture.md) | DRAFT | Components, request flows, the data model (Cosmos containers, blob containers), the security model, and the boat check-in contract |
 | [Technology and tools](architecture/tech-stack.md) | DRAFT | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, trials to run first |
 | [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
+| [Deploying and publishing](runbooks/deploy.md) | DRAFT | Operating the Azure infrastructure: routine Bicep deploys with what-if, rebuilding from nothing (two-pass deploy, email verification, the bare domain), CI's OIDC identity, DNS ownership, rollback, Key Vault and Cosmos recovery, troubleshooting |
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
 | [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
 
 ### Coming next
-- `architecture/architecture.md`: components, data flows, data model, security model, the boat's check-in contract
 - `plan/trials.md`: trial results
 
 ## Source material

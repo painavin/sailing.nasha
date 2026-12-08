@@ -250,6 +250,9 @@ param deployEventGrid bool = true
 @description('Grant svnasha-fn\'s system identity Cosmos data access and email sending. Needs svnasha-fn to exist first.')
 param grantFunctionApp bool = true
 
+@description('True once svnasha-email\'s domain exists, so deploys read it instead of re-applying it (re-applying resets its verification).')
+param emailDomainExists bool = true
+
 @description('Second email deployment: true once the domain\'s Domain, SPF, DKIM and DKIM2 verifications all pass.')
 param emailDomainVerified bool = true
 
@@ -298,6 +301,7 @@ module email 'modules/email.bicep' = if (deployPhase2) {
     domainName: emailDomainName
     tags: tags
     domainVerified: emailDomainVerified
+    domainExists: emailDomainExists
     functionAppName: grantFunctionApp ? functionAppName : ''
   }
 }

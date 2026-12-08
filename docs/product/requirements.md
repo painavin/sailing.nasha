@@ -153,13 +153,13 @@
 |---|---|
 | T1 | The boat is online via **Starlink**. All connections **start from the boat and go out**. Nothing on the boat accepts connections from the internet. |
 | T2 | **A check-in endpoint** *(server contract)*: the boat's gateway sends an HTTPS request **every few seconds**. Each request: <ul><li>uploads the latest data</li><li>reports the results of earlier commands</li><li>serves as a heartbeat</li></ul> The **reply contains any commands waiting** for the boat. |
-| T3 | **Mutual TLS:** every boat device presents a **client certificate** issued by Nasha's own private certificate authority. The server validates the certificate chain, fingerprint, expiry and **revocation status** on every request. Each device's certificate can be revoked on its own. |
+| T3 | **Device authentication (decision #32):** every boat device has its **own credential**: an Entra app registration with a **certificate credential** whose private key never leaves the device. It gets short-lived **OAuth 2.0 access tokens** (client credentials) and sends them with every request. The server validates each token (issuer, audience, the `Boat.CheckIn` role, an allowed device) on every request. Each device can be revoked on its own. *(Was: mutual TLS with our own CA.)* |
 | T4 | **Data uses the Signal K format** *(server contract)*. Data is stored by Signal K path, and Signal K's metric units are converted for display. |
 | T5 | **Late, out-of-order and buffered data is accepted.** The original timestamps are kept and duplicates are discarded. This lets the gateway catch up after an outage. |
 | T6 | **Remote control:** commands are Signal K PUT requests (a path and a value). <ul><li>Only **editors signed in with two-factor** can send them.</li><li>Every command **expires** and is never carried out late.</li><li>Every command is **recorded**: who sent it, when, and the boat's reply.</li><li>Commands can't be replayed, and running the same one twice has no extra effect.</li></ul> The gateway on the boat keeps the final say, with its own list of allowed commands and safety limits (client side, later). |
 | T7 | **Boat state:** the server keeps what the website wants (for example "anchor alarm armed, 40 m radius") alongside what the boat reports, and shows any difference. |
 | T8 | Raw high-rate data is kept for a limited time. Summarised data, passages and summary statistics are kept for good. |
-| T9 | The server **warns before device certificates expire**. |
+| T9 | The server **warns before a device's credential (its certificate on the app registration) expires**. |
 | T10 | **Choose what is recorded:** the owner picks which Signal K paths (instruments and sensors) are stored and shown, and on which page. Anything not chosen is discarded on arrival. |
 | T11 | **History charts** for every recorded reading, with **notes pinned to points in time**, for example "replaced the house battery bank here". |
 
@@ -253,7 +253,7 @@
 
 ## 15. Open questions and items to verify
 
-1. Does the **Flex Consumption plan accept client certificates** (mutual TLS)? If not, the check-in endpoint moves to a small App Service plan (B1, about $13 a month).
+1. ~~Does Flex accept client certificates?~~ **Replaced** by decision #32 (OAuth client credentials through the linked `/api` route); trial 1 now checks that route.
 2. **Public location:** how coarse should regions be, and how long after departure does an anchorage become public? *Default: 24 h.*
 3. Is the code on **GitHub**? Which **Azure region**? The boat moves, so the choice hardly affects speed. *Suggested: East US 2, near where the boat is now.*
 4. **Shannon's vector design files** (D4).

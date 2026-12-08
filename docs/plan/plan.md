@@ -27,7 +27,7 @@
 | **1** | Public face | D1–D4, L1–L7, L10–L12, Q7, Q9 (themes), Q10 (domain, HTTPS), Q13–Q17 | **M1: The landing page is live at sailingnasha.com.** |
 | **2** | Accounts and publishing | A1–A7, A9, A10, B1–B7, F2, F3, F7, S7, X4, Q3, Q4, Q5 (users and roles), Q10 (email), LP16 (no-reply address and contact form only) | **M2: Public launch.** Editors publish posts and journal entries, and readers can subscribe. |
 | **3** | Logbook | P1–P4, P6, P7, F1, F4–F6, M1, M3–M6, X1–X3, X5 | **M3: Projects, maintenance, equipment and documents are tracked,** exportable, and backed up outside Azure. |
-| **4a** | Boat link and location | T1–T5, T8–T11, M2, Q5 (devices, privacy zones), Q12 (simulator), S1–S6, S10, S11, P5 | **M4a: The simulated boat checks in over mutual TLS.** Passages are built, engine hours arrive automatically, and the public location shows regions only. |
+| **4a** | Boat link and location | T1–T5, T8–T11, M2, Q5 (devices, privacy zones), Q12 (simulator), S1–S6, S10, S11, P5 | **M4a: The simulated boat checks in with its Entra token.** Passages are built, engine hours arrive automatically, and the public location shows regions only. |
 | **4b** | Stats and timelapse | S8, S9, L8, L9, Q9 (the five boat sections) | **M4b: The season timelapse is on the landing page.** |
 | **5** | Alarms and commands | N1–N12 (including N4a), T6, T7, A8, Q6 | **M5: Alarms are trusted.** Every alarm scenario passes end to end in production against the simulated vessel, and the weekly test alarm reaches both phones. |
 | **6** | Crew and cameras | CR1–CR7, C1–C8, C10 | **M6: First crew member onboarded through the site; first public live stream.** |
@@ -40,7 +40,7 @@ Every core requirement ID (sections 2–12 of the requirements) appears in a pha
 A feature is done only when all of these hold:
 
 - `dotnet build -m:1` and `dotnet test -m:1` pass at the solution root, and `pnpm build` and `pnpm test` pass in `Webs/NashaSite`.
-- **Safety logic** (alarms, the watchdog, escalation, float plans, anchor watch, commands, certificates) has xUnit tests for the edge cases listed in [CLAUDE.md](../../.claude/CLAUDE.md#safety-critical-code).
+- **Safety logic** (alarms, the watchdog, escalation, float plans, anchor watch, commands, boat credentials) has xUnit tests for the edge cases listed in [CLAUDE.md](../../.claude/CLAUDE.md#safety-critical-code).
 - **Every new endpoint checks visibility on the server**, and has a test that a lower role can't read it.
 - Anything shown publicly has been checked against the location-privacy rules (S2–S6, S11) and photo-location stripping (S7).
 - New pages pass the axe-core check and work with a keyboard (Q13), **in both the light and the dark theme** (decision #25).
@@ -75,7 +75,7 @@ The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-
 
 | Order | Trial | Needed before | Answers open question |
 |---|---|---|---|
-| 1 | **Mutual TLS on Flex Consumption** | Phase 0c (decides whether a separate `NashaBoat` host exists) | Q-1 |
+| 1 | **OAuth tokens through the linked `/api` route** (decision #32) | Phase 4a | Q-1 (replaced) |
 | 2 | **Static Web Apps + Flex + Entra External ID** sign-in, two-factor sign-in, roles | Phase 0c | Q-7 |
 | 3 | **Magick.NET with HEIC** on Flex Linux: does it run, package size, cold start | Phase 2 | — |
 | 4 | **Cosmos DB free tier:** full-text search, and how much telemetry it can take | Phase 3 (search, P7) and Phase 4a (sets how often the boat checks in) | — |
@@ -88,12 +88,12 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 
 ### 0c. Architecture and the production environment
 
-- [ ] **`architecture/architecture.md`:** the components, data flows, Cosmos DB containers and partition keys, the security model (roles, visibility, certificates), and the **boat check-in contract** (T2–T6), written as the contract the gateway must meet. Uses the trial results.
+- [x] **`architecture/architecture.md`:** the components, data flows, Cosmos DB containers and partition keys, the security model (roles, visibility, certificates), and the **boat check-in contract** (T2–T6), written as the contract the gateway must meet. Uses the trial results.
 - [ ] **Bicep for production** (in `svnasha-rg`, `sub-free`, East US 2; `svnasha-swa`, `svnasha-fn` and the other names in [tech-stack §6](../architecture/tech-stack.md#6-azure-layout), tagged `env=prod`). An `environment` parameter derives all names, so a test environment can be added later with no template changes (decision #26). Resources: Storage, the Functions app (Flex), Static Web Apps (Standard), Cosmos DB (free tier), Key Vault, Application Insights with Log Analytics, and the Event Grid system topic for blob events. Managed identity everywhere; no keys.
 - [ ] **DNS:** a Bicep module scoped to `sub-paid`, ready for Phase 1's `sailingnasha.com` and `www` records. The deployment identity gets DNS Zone Contributor on that zone only.
 - [ ] **Deployment:** GitHub OIDC federated credentials (no secrets in GitHub). A workflow that deploys the app to production on every push to `main` that passes CI. Bicep changes run a `what-if` preview and wait for Navin's approval in a GitHub environment.
 - [ ] **Billing safeguards (Q11):** budget alerts in Bicep, plus an outside uptime check that alerts through Pushover.
-- [ ] **Runbook:** `runbooks/deploy.md`.
+- [x] **Runbook:** `runbooks/deploy.md`.
 - [ ] **Anonymous endpoints:** decide what `/api/health` returns publicly before the first deploy. Today it includes the version (the build time) and the environment; low risk, but trimming it to `status` is a one-line change.
 
 **Done when (M0):** the static web app's default `*.azurestaticapps.net` address serves the placeholder page, and `/api/health` answers from the Flex app through Static Web Apps. A push to `main` deploys the app with no manual steps. Budget alerts exist. A Bicep `what-if` against the deployed group shows no unexpected changes, and deploying with `environment=test` as a dry run (`what-if` only, nothing created) produces correctly suffixed names.
@@ -134,7 +134,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 
 ### Phase 4a: Boat link and location
 
-- Our device CA, and `NashaApp device issue/revoke`. Certificate checks on every check-in (T3), with warnings before expiry (T9).
+- Device app registrations and `NashaApp device add/revoke`. Token checks on every check-in (T3), with warnings before expiry (T9).
 - The check-in endpoint (T2), Signal K deltas (T4), late and duplicate data (T5), choosing what's recorded (T10), keeping raw data for a limited time (T8), history charts with notes (T11).
 - `NashaApp simulate`, replaying recorded Signal K data (Q12).
 - Passages built automatically, with names, statistics and trip summaries (P5). GPX export of tracks (X1).
@@ -142,7 +142,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 - Switch every screen from `PlaceholderBoatData` to the real data source, and remove the "Sample data" labels.
 - Public location as regions, hysteresis, release after departure, privacy zones, the owner override, the AIS reminder, share links (S1–S6, S10, S11). Admin screens for devices and privacy zones (Q5).
 
-**Done when (M4a):** the simulator checks in to production over mutual TLS, as the **simulated vessel** (§1 point 7). A revoked certificate is refused. A replayed passage appears in the passage log, and simulated engine hours make a maintenance item fall due. The public page shows only a region, and tests prove that the exact position never leaks while at anchor or inside a privacy zone.
+**Done when (M4a):** the simulator checks in to production with its Entra token, as the **simulated vessel** (§1 point 7). A revoked device is refused. A replayed passage appears in the passage log, and simulated engine hours make a maintenance item fall due. The public page shows only a region, and tests prove that the exact position never leaks while at anchor or inside a privacy zone.
 
 ### Phase 4b: Stats and timelapse
 
