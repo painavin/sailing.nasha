@@ -49,10 +49,12 @@ public sealed record ProjectResponse(
     ProjectPriority Priority,
     ProjectStatus Status,
     string? BlockedReason,
-    DateOnly? StartDate,
-    DateOnly? CompletedDate,
+    DateTimeOffset? StartDate,
+    DateTimeOffset? CompletedDate,
+    DateTimeOffset? DueDate,
     string? Notes,
     ProjectMoney? Money,
+    DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string Etag);
 
@@ -61,7 +63,7 @@ public sealed record ProjectTaskResponse(
     string ProjectId,
     string Name,
     ProjectTaskStatus Status,
-    DateOnly? DueDate,
+    DateTimeOffset? DueDate,
     string? AssignedTo,
     string? Notes,
     DateTimeOffset UpdatedAt,
@@ -79,15 +81,16 @@ public sealed record ProjectRequest(
     ProjectPriority Priority,
     ProjectStatus Status,
     string? BlockedReason,
-    DateOnly? StartDate,
-    DateOnly? CompletedDate,
+    DateTimeOffset? StartDate,
+    DateTimeOffset? CompletedDate,
+    DateTimeOffset? DueDate,
     string? Notes,
     ProjectMoney? Money);
 
 public sealed record ProjectTaskRequest(
     string Name,
     ProjectTaskStatus Status,
-    DateOnly? DueDate,
+    DateTimeOffset? DueDate,
     string? AssignedTo,
     string? Notes);
 

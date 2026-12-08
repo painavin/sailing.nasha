@@ -67,6 +67,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - Return **`Result<T>` for expected failures** (validation, not found, forbidden, the boat being offline). Exceptions are for bugs and infrastructure failures.
 - Use **`IOptions<T>` configuration with validation at startup.** No reading environment variables directly in the logic.
 - Use **records** for immutable data: API contracts, Signal K deltas, events.
+- **Always use `DateTimeOffset` for dates and times**, stored and sent in UTC (Q3); never `DateOnly`, `DateTime` or date strings, except where a standard library's API requires `DateTime` (for example IdentityModel's token lifetimes). The site shows them in the **boat's** local time zone, which changes as she cruises (Q3).
 - **Options pattern:** a method with 4 or more parameters gets an options class. Required values go in the constructor; optional ones are properties with sensible defaults, set with property initialisers.
 - Prefer small constructors plus property initialisers over many constructor overloads.
 - When you change a signature or a pattern, **update every caller in the same change**. Search for all of them first.

@@ -32,7 +32,7 @@ public class InMemoryLogbookStoreFacts
 
     private static Project NewProject(string vesselId = Vessels.Nasha, string? id = null) =>
         new(id ?? LogbookIds.NewId(), vesselId, "Watermaker install", null, "Plumbing", ProjectPriority.Normal,
-            ProjectStatus.Planned, null, null, null, null, null, _stamp);
+            ProjectStatus.Planned, null, null, null, null, null, null, _stamp);
 
     private static ProjectTask NewTask(Project project, string? id = null) =>
         new(id ?? LogbookIds.NewId(), project.VesselId, project.Id, "Mount the membrane", ProjectTaskStatus.ToDo,

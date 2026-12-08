@@ -35,6 +35,8 @@ public static class LogbookRules
 {
     // Title, category, lengths, date order and non-negative money; categories come from LogbookOptions.
     // BlockedReason is required when Status is Blocked and must be empty otherwise.
+    // Dates: CompletedDate and DueDate are on or after StartDate when both are set; DueDate is optional.
+    // Q3: the API stores every date it receives as UTC (ToUniversalTime()).
     public static Result ValidateProject(Project project, LogbookOptions options) =>
         throw new NotImplementedException("Stream A implements LogbookRules.ValidateProject.");
 
