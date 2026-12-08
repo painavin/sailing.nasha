@@ -1,16 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { brotliDecompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { meanings, uncheckedMeanings, type Word } from './meanings';
+import { languageLabel, meanings, uncheckedMeanings, type Word } from './meanings';
 
 const siteRoot = new URL('../../', import.meta.url);
 const allWords = meanings.flatMap((item) => item.words);
 
 // Mirrors the font-family choice in src/components/Meanings.astro.
 function faceFor(word: Word): string {
-  if (word.script === 'arabic') {
-    return word.lang === 'ur' ? 'Nasha Noto Nastaliq Urdu' : 'Nasha Noto Naskh Arabic';
-  }
+  if (word.script === 'arabic') return 'Nasha Noto Naskh Arabic';
   return word.script === 'devanagari' ? 'Nasha Noto Sans Devanagari' : 'Nasha Noto Sans';
 }
 
@@ -22,22 +20,49 @@ function codepoints(text: string): number[] {
 }
 
 describe('meanings (L4)', () => {
-  it('keeps the agreed order, with Hindi/Urdu last (decision #8)', () => {
-    expect(meanings.map((item) => item.id)).toEqual(['slavic', 'persian', 'arabic', 'hindi-urdu']);
+  it('keeps the agreed order, with Hindi and Sanskrit second (decision #45)', () => {
+    expect(meanings.map((item) => item.id)).toEqual([
+      'slavic',
+      'hindi-sanskrit',
+      'persian',
+      'arabic',
+    ]);
   });
 
   it('has the agreed words and glosses', () => {
     expect(meanings.map((item) => [item.words.map((word) => word.text), item.meaning])).toEqual([
-      [['наша', 'naša'], 'ours'],
-      [['نشئه'], 'euphoria, elation'],
-      [['نشأ'], 'to arise, to come into being'],
-      [['नशा', 'نشہ'], 'rapture'],
+      [
+        ['наша', 'naša'],
+        'In Slavic, Nasha is the feminine possessive pronoun meaning “our” or “ours”. It is often used affectionately as a diminutive for Natasha, linking it to the name’s Christian and historical roots.',
+      ],
+      [
+        ['नशा'],
+        'A deep, intoxicating passion that captivates the heart and mind, carrying the allure of an addiction and drawing one toward love, purpose, creativity, success, or even vice.',
+      ],
+      [
+        ['نشئه'],
+        'In Persian, Nasha can mean “judge” or, in some poetic/spiritual contexts, “intoxication” or “ecstasy”.',
+      ],
+      [
+        ['نشأ'],
+        'In Arabic, Nasha can mean “alive” or “full of life”, and in some contexts it is associated with “elevated status” or “highness”. It is also linked to the root n‑sh‑ʼ, meaning “arising” or “growing,” giving a sense of vitality and emergence.',
+      ],
     ]);
   });
 
   it('never contains नाश ("destruction") anywhere in the data', () => {
     expect(JSON.stringify(meanings)).not.toContain('नाश');
     expect(JSON.stringify(meanings).normalize('NFD')).not.toContain('नाश'.normalize('NFD'));
+  });
+
+  it('labels two languages with "and" and keeps commas for one or three', () => {
+    expect(allWords.map(languageLabel)).toEqual([
+      'Russian, Ukrainian, Bulgarian',
+      'Serbian, Croatian, Slovak',
+      'Hindi and Sanskrit',
+      'Persian',
+      'Arabic',
+    ]);
   });
 
   it('names each language with its code, in order', () => {
@@ -48,16 +73,16 @@ describe('meanings (L4)', () => {
       'sr',
       'hr',
       'sk',
+      'hi',
+      'sa',
       'fa',
       'ar',
-      'hi',
-      'ur',
     ]);
   });
 
-  it('marks Persian, Arabic and Urdu right-to-left and the rest left-to-right', () => {
+  it('marks Persian and Arabic right-to-left and the rest left-to-right', () => {
     const rtl = allWords.filter((word) => word.dir === 'rtl').map((word) => word.lang);
-    expect(rtl).toEqual(['fa', 'ar', 'ur']);
+    expect(rtl).toEqual(['fa', 'ar']);
     for (const word of allWords) {
       expect(word.script === 'arabic').toBe(word.dir === 'rtl');
       expect(word.languages.map((language) => language.lang)).toContain(word.lang.split('-')[0]);
@@ -83,7 +108,6 @@ const fontFiles: Record<string, string> = {
   'Nasha Noto Sans': 'nasha-noto-sans-cyrillic-latin.woff2',
   'Nasha Noto Sans Devanagari': 'nasha-noto-sans-devanagari.woff2',
   'Nasha Noto Naskh Arabic': 'nasha-noto-naskh-arabic.woff2',
-  'Nasha Noto Nastaliq Urdu': 'nasha-noto-nastaliq-urdu.woff2',
 };
 
 function neededByFace(): Map<string, Set<number>> {
