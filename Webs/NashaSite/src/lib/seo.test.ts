@@ -48,7 +48,14 @@ describe('isSitemapPage', () => {
     expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
   });
 
-  it.each(['/', '/privacy/', '/blog/404-not-a-real-error/'])('keeps %s', (path) => {
+  it.each(['/account/', '/account', '/logbook/projects/', '/documents/crew/', '/admin/'])(
+    'drops the signed-in page %s',
+    (path) => {
+      expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
+    },
+  );
+
+  it.each(['/', '/privacy/', '/blog/404-not-a-real-error/', '/accounting/'])('keeps %s', (path) => {
     expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(true);
   });
 });

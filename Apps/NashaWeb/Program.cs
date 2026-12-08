@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using NashaApi;
+using NashaApi.Helpers;
 using NashaLib;
 using NashaLib.Domain;
 using NashaWeb.Apis;
@@ -52,7 +53,8 @@ internal static class Program
     }
 
     // Split from Main so tests can prove the guard runs before anything is built (design rule 2).
-    internal static Result<WebApplication> TryBuild(string[] args)
+    // configure lets tests swap in a test server before the app is built.
+    internal static Result<WebApplication> TryBuild(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -74,13 +76,29 @@ internal static class Program
             builder.WebHost.UseUrls(DefaultUrl);
         }
 
+        // Design rule 2: the development sign-in and its sample users exist only for Local data.
+        var isLocal = guard.Value == NashaEnvironment.Local;
+
         builder.Services.AddNashaApi(builder.Configuration, ServiceIdentity.FromAssembly(typeof(Program).Assembly));
+        configure?.Invoke(builder);
 
         var app = builder.Build();
         var options = app.Services.GetRequiredService<IOptions<NashaOptions>>().Value;
 
+        // Only Static Web Apps may set the principal, so a header sent by the browser never counts.
+        app.Use(async (context, next) =>
+        {
+            context.Request.Headers.Remove(ClientPrincipalHeader.Name);
+            await next(context);
+        });
+
+        if (isLocal)
+        {
+            app.UseDevSignIn();
+        }
+
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
-        app.MapNashaApis();
+        app.MapNashaApis(isLocal);
         return app;
     }
 }

@@ -14,7 +14,7 @@
    - Every screen showing them carries a visible **"Sample data"** label.
    - The placeholder position is never the boat's real position, nor near it.
    - Placeholders **never feed alarms, maintenance due dates or exports**. Engine hours entered by hand (M1) always win over a placeholder.
-6. **Built in from the first line, never bolted on:** Azure only, within the monthly cost target, on the decided stack (Q1, Q2), visibility defaulting to Private (A5), `vesselId` on every record (X7), boat records kept apart from personal content (X6), UTC storage (Q3), everything as code (Q8), an audit log once there's anything to audit (X4).
+6. **Built in from the first line, never bolted on:** Azure only, within the monthly cost target, on the decided stack (Q1, Q2), visibility by area and role (A5, decision #36), `vesselId` on every record (X7), boat records kept apart from personal content (X6), UTC storage (Q3), everything as code (Q8), an audit log once there's anything to audit (X4).
 7. **Production only, for now** (Navin's choice, decision #26). There's no test environment in Azure until the code matures, but nothing may block adding one: names and settings all come from an `environment` parameter. Meanwhile:
    - Local development uses a local store, never production data (tech-stack §8).
    - **The simulator reports as a separate simulated vessel** (`vesselId` `sim`, X7). Its data is always Private, never appears in public pages or stats, and can be deleted in one go. Alarms it raises are marked **[SIM]** on the phones, so nobody mistakes them for the real boat.
@@ -27,7 +27,7 @@
 | **1** | Public face | D1–D4, L1–L7, L10–L12, Q7, Q9 (themes), Q10 (domain, HTTPS), Q13–Q17 | **M1: The landing page is live at sailingnasha.com.** |
 | **2** | Accounts and publishing | A1–A7, A9, A10, B1–B7, F2, F3, F7, S7, X4, Q3, Q4, Q5 (users and roles), Q10 (email), LP16 (no-reply address and contact form only) | **M2: Public launch.** Editors publish posts and journal entries, and readers can subscribe. |
 | **3** | Logbook | P1–P4, P6, P7, F1, F4–F6, M1, M3–M6, X1–X3, X5 | **M3: Projects, maintenance, equipment and documents are tracked,** exportable, and backed up outside Azure. |
-| **4a** | Boat link and location | T1–T5, T8–T11, M2, Q5 (devices, privacy zones), Q12 (simulator), S1–S6, S10, S11, P5 | **M4a: The simulated boat checks in with its Entra token.** Passages are built, engine hours arrive automatically, and the public location shows regions only. |
+| **4a** | Boat link and location | T1–T5, T8–T11, M2, Q5 (devices, privacy zones), Q12 (simulator), S1–S6, S10, S11, P5 | **M4a: The simulated boat checks in with its Entra token (decision #32).** Passages are built, engine hours arrive automatically, and the public location shows regions only. |
 | **4b** | Stats and timelapse | S8, S9, L8, L9, Q9 (the five boat sections) | **M4b: The season timelapse is on the landing page.** |
 | **5** | Alarms and commands | N1–N12 (including N4a), T6, T7, A8, Q6 | **M5: Alarms are trusted.** Every alarm scenario passes end to end in production against the simulated vessel, and the weekly test alarm reaches both phones. |
 | **6** | Crew and cameras | CR1–CR7, C1–C8, C10 | **M6: First crew member onboarded through the site; first public live stream.** |
@@ -39,9 +39,9 @@ Every core requirement ID (sections 2–12 of the requirements) appears in a pha
 
 A feature is done only when all of these hold:
 
-- `./check.sh` passes at the repo root: everything CI checks, end-to-end tests included ([dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)).
+- `scripts/check.sh` passes at the repo root: everything CI checks, end-to-end tests included ([dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)).
 - **Safety logic** (alarms, the watchdog, escalation, float plans, anchor watch, commands, boat credentials) has xUnit tests for the edge cases listed in [CLAUDE.md](../../.claude/CLAUDE.md#safety-critical-code).
-- **Every new endpoint checks visibility on the server**, and has a test that a lower role can't read it.
+- **Every new endpoint checks its area's roles on the server** (A5, decision #36), and has a test that a role outside the list can't read or edit it.
 - Anything shown publicly has been checked against the location-privacy rules (S2–S6, S11) and photo-location stripping (S7).
 - New pages pass the axe-core check and work with a keyboard (Q13), **in both the light and the dark theme** (decision #25).
 - It works locally through NashaWeb, and, if it depends on Azure, in production (there's no test environment yet, decision #26).
@@ -71,11 +71,11 @@ Goal: the paisa layout ([tech-stack §2](../architecture/tech-stack.md#2-reposit
 
 ### 0b. Trials
 
-The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Results go in `plan/trials.md`, and anything that changes a choice gets a decision-log entry.
+The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Results go in [trials.md](trials.md), and anything that changes a choice gets a decision-log entry.
 
 | Order | Trial | Needed before | Answers open question |
 |---|---|---|---|
-| 1 | **OAuth tokens through the linked `/api` route** (decision #32) | Phase 4a | Q-1 (replaced) |
+| 1 | **Boat sign-in with Entra client credentials** through the site's `/api` (decision #32; replaced mutual TLS) | Phase 0c (decides the boat's token header) | Q-1 |
 | 2 | **Static Web Apps + Flex + Entra External ID** sign-in (email code, decision #34), roles | Phase 0c | Q-7 |
 | 3 | **Magick.NET with HEIC** on Flex Linux: does it run, package size, cold start | Phase 2 | — |
 | 4 | **Cosmos DB free tier:** full-text search, and how much telemetry it can take | Phase 3 (search, P7) and Phase 4a (sets how often the boat checks in) | — |
@@ -113,7 +113,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 ### Phase 2: Accounts and publishing
 
 - Sign-in through Entra External ID, roles (email code only, decision #34), recovery, sessions and the backup owner account (A1–A7, A9). Development sign-in in NashaWeb (fails closed outside development).
-- Visibility enforced on every request (A5), and consent records for people shown publicly (A10).
+- Area visibility by role enforced on every request (A5, decision #36), and consent records for people shown publicly (A10).
 - The audit log (X4) starts here.
 - Blog, journal, categories, series, RSS, drafts, scheduling, autosave, holding a post until after departure (B1–B3, B5–B7). The rebuild on publish (trial 5).
 - Email sign-up with confirmation and one-click unsubscribe (B4, Q17). Email sending from the domain with SPF, DKIM and DMARC (Q10), a no-reply address and a contact form (LP16).
@@ -123,6 +123,8 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 **Done when (M2):** an editor signs in, publishes a post with iPhone photos, and it appears publicly within a few minutes with no location data in the photos. A Private post can't be read by any route without permission (tested). Subscribers get the email.
 
 ### Phase 3: Logbook
+
+**Order change (decision #37):** Phase 3 starts before Phase 2, as soon as sign-in and roles work. Slice 1 is projects, tasks and the dashboard's project panels (P1 without attachments, P2, part of P3), with area role checks (A5, decision #36), the audit log (X4, in the immutable `audit` blob container, decision #38), the Cosmos `logbook` container and the generated API client. Slice 2 adds attachments and photos (F2, F3, F7, S7). The rest of Phase 3 and Phase 2 follow.
 
 - Projects and tasks, the dashboard, the maintenance log, the ship's log, search (P1–P4, P6, P7). The dashboard's boat-status panel shows placeholder values (§1 point 5) until Phase 4a, and the alarm panel arrives in Phase 5.
 - Documents, the equipment register, expiry reminders, "The Boat" page (F1, F4–F6).
@@ -142,7 +144,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 - Switch every screen from `PlaceholderBoatData` to the real data source, and remove the "Sample data" labels.
 - Public location as regions, hysteresis, release after departure, privacy zones, the owner override, the AIS reminder, share links (S1–S6, S10, S11). Admin screens for devices and privacy zones (Q5).
 
-**Done when (M4a):** the simulator checks in to production with its Entra token, as the **simulated vessel** (§1 point 7). A revoked device is refused. A replayed passage appears in the passage log, and simulated engine hours make a maintenance item fall due. The public page shows only a region, and tests prove that the exact position never leaks while at anchor or inside a privacy zone.
+**Done when (M4a):** the simulator checks in to production with its Entra token, as the **simulated vessel** (§1 point 7). A removed device is refused. A replayed passage appears in the passage log, and simulated engine hours make a maintenance item fall due. The public page shows only a region, and tests prove that the exact position never leaks while at anchor or inside a privacy zone.
 
 ### Phase 4b: Stats and timelapse
 

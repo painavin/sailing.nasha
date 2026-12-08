@@ -11,6 +11,22 @@ param appInsightsConnectionString string
 param nashaEnvironment string
 param runtimeVersion string = '11.0'
 
+// Boat sign-in (decision #32): IDs, not secrets. An empty tenant adds no settings, so every boat is refused.
+param boatTenantId string = ''
+param boatApiClientId string = ''
+param boatDeviceClientIds array = []
+
+var boatSettings = empty(boatTenantId) ? [] : concat(
+  [
+    { name: 'Nasha__Boat__TenantId', value: boatTenantId }
+    { name: 'Nasha__Boat__Audience', value: boatApiClientId }
+  ],
+  map(range(0, length(boatDeviceClientIds)), clientIdx => {
+    name: 'Nasha__Boat__AllowedClientIds__${clientIdx}'
+    value: boatDeviceClientIds[clientIdx]
+  })
+)
+
 // Decision #30: one instance per function group.
 param maximumInstanceCount int = 1
 @allowed([512, 2048, 4096])
@@ -41,16 +57,19 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
-    // Mutual TLS for boat check-ins is trial 1; until then no client certificate is requested.
+    // Decision #32: boats authenticate with Entra tokens, not client certificates.
     clientCertEnabled: false
     siteConfig: {
       minTlsVersion: '1.2'
-      appSettings: [
-        { name: 'AzureWebJobsStorage__accountName', value: storageAccountName }
-        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
-        { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
-        { name: 'Nasha__Environment', value: nashaEnvironment }
-      ]
+      appSettings: concat(
+        [
+          { name: 'AzureWebJobsStorage__accountName', value: storageAccountName }
+          { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
+          { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
+          { name: 'Nasha__Environment', value: nashaEnvironment }
+        ],
+        boatSettings
+      )
     }
     // Flex takes the runtime from here; FUNCTIONS_WORKER_RUNTIME is not allowed as an app setting.
     functionAppConfig: {

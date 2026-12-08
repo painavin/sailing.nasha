@@ -12,21 +12,41 @@
  *      Navin Pai
  *
  */
+using System.Threading;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
 using NashaApi.Apis;
+using NashaApi.Helpers;
 
 namespace NashaWeb.Apis;
 
 public static class ApiEndpoints
 {
-    public static IEndpointRouteBuilder MapNashaApis(this IEndpointRouteBuilder endpoints)
+    // The roles function is Local only: in Azure only Static Web Apps calls it, and NashaWeb has no Static Web Apps
+    // in front of it, so outside Local anyone could post it made-up claims.
+    public static IEndpointRouteBuilder MapNashaApis(this IEndpointRouteBuilder endpoints, bool isLocal)
     {
         var api = endpoints.MapGroup("/api");
 
         api.MapGet(HealthApi.Route, (HealthApi healthApi) => TypedResults.Ok(healthApi.Get()));
+
+        if (isLocal)
+        {
+            api.MapPost(RolesApi.Route, async (HttpContext context, RolesApi rolesApi, CancellationToken cancellationToken) =>
+            {
+                PerUserResponse.MarkNoStore(context.Response);
+                return TypedResults.Ok(await rolesApi.GetRolesAsync(context.Request.Body, cancellationToken));
+            });
+        }
+
+        api.MapGet(MeApi.Route, (HttpContext context, PrincipalReader reader, MeApi meApi) =>
+        {
+            PerUserResponse.MarkNoStore(context.Response);
+            return TypedResults.Ok(meApi.Get(reader.Read(context.Request)));
+        });
 
         return endpoints;
     }

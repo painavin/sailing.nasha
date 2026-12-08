@@ -1,7 +1,7 @@
 # Runbook: deploying and publishing SV Nasha
 
 > Status: **DRAFT** (2026-12-07).
-> How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering. Day-to-day publishing of the site and the API (CI's `publish-site` and `publish-fn`, `./publish.sh`, the sandbox domains) is in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here. Names come from [decision #29](../decisions/README.md) and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
+> How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering. Day-to-day publishing of the site and the API (CI's `publish-site` and `publish-fn`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here. Names come from [decision #29](../decisions/README.md) and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
 
 ## 1. Ground rules
 
@@ -58,7 +58,12 @@ az deployment sub what-if --subscription sub-free --location eastus2 --name svna
 # 2. Only after approval.
 az deployment sub create --subscription sub-free --location eastus2 --name svnasha-site \
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+
+# 3. Every time: production still refuses a forged identity (trial 2, tests 7 and 8).
+scripts/check.sh live
 ```
+
+**Step 3 is not optional.** `scripts/check.sh live` runs [`scripts/check-live-auth.sh`](../../scripts/check-live-auth.sh): a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get **401**, and the same header sent through `www` must not come back as Owner. What keeps direct calls out is the *Azure Static Web Apps (Linked)* identity provider that linking added to the function app, and Microsoft doesn't document whether a redeploy can reset it ([trials.md, Trial 2 risks](../plan/trials.md#t2-risks-and-open-points)). If the check fails, stop: re-link the backend (§5.2) and re-run it before anything else is deployed. CI runs the same script after every API deploy.
 
 **What-if noise** (reported as Modify or Create, but nothing actually changes):
 
@@ -159,7 +164,7 @@ The apex is validated by a TXT token (an apex can't have a CNAME), and the domai
    gh variable set AZURE_TENANT_ID --body "$(az account show --subscription sub-free --query tenantId -o tsv)"
    gh variable set AZURE_SUBSCRIPTION_ID --body "$(az account show --subscription sub-free --query id -o tsv)"
    ```
-2. Publish the API and the site: push to `main`, or run `./publish.sh` ([dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api)).
+2. Publish the API and the site: push to `main`, or run `scripts/publish.sh` ([dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api)).
 3. Check: `https://www.sailingnasha.com/` answers 200 and `https://www.sailingnasha.com/api/health` returns `"status":"ok"`.
 
 ## 6. CI's Azure identity (`svnasha-id-github`)
@@ -209,7 +214,7 @@ Publishing replaces what's live, so rolling back means publishing an older commi
   gh run rerun <run-id>
   ```
   `gh workflow run ci.yml` doesn't work for this: it runs the branch's latest commit, and as a `workflow_dispatch` it never publishes.
-- **By hand:** check out the good commit and run `./publish.sh` (or `api` / `site`) from it ([dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api)).
+- **By hand:** check out the good commit and run `scripts/publish.sh` (or `api` / `site`) from it ([dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api)).
 
 ### 8.2 Infrastructure
 
@@ -267,7 +272,7 @@ The account uses **continuous backup** at the tier set in [`cosmos.bicep`](../..
 |---|---|
 | `azure/login` fails with `AADSTS700213` (no matching federated identity record) | The federated subject doesn't match what GitHub sends. It must be the ID form (§6). Check with `az identity federated-credential list`, fix `githubRepository` in `main.bicep`, redeploy (§4). |
 | Local site upload is blocked or hangs inside Claude Code | The SWA upload tool's domains aren't on the allowlist. They're listed in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api); Navin decides whether to add them, a session never changes the allowlist. |
-| Site upload fails with "response ended prematurely" | A transient network error during the upload. Retry (`./publish.sh site`, or re-run the failed job with `gh run rerun <run-id> --failed`). |
+| Site upload fails with "response ended prematurely" | A transient network error during the upload. Retry (`scripts/publish.sh site`, or re-run the failed job with `gh run rerun <run-id> --failed`). |
 | gitleaks fails CI | Treat it as a real leak until proven otherwise ([dev-setup §5](../guides/dev-setup.md#5-continuous-integration)). A confirmed false positive (a public role-definition ID, the apex token) gets an allowlist entry in [`.gitleaks.toml`](../../.gitleaks.toml) for **that exact value**, with a comment saying why. Never allowlist a real secret, a pattern or a whole file. |
 | `publish-fn`'s health check fails | The check goes through `https://www.sailingnasha.com/api/health`, so it fails if the deploy failed **or** the backend link is missing. Check the link (`az staticwebapp backends show -n svnasha-swa -g svnasha-rg --subscription sub-free`), then `svnasha-fn`'s logs in `svnasha-appi`. Calling `https://svnasha-fn.azurewebsites.net/...` directly returns **401**: that's expected, because the link only lets traffic through the site. |
 | Budget creation fails | Cost Management budgets were uncertain on this Visual Studio subscription; `svnasha-budget` was created fine on 2026-12-07. If it ever fails, deploy with `deployBudget=false` and tell Navin; don't drop `NASHA_ALERT_EMAIL`, which also feeds the action group. |

@@ -9,6 +9,10 @@ param alertEmail = readEnvironmentVariable('NASHA_ALERT_EMAIL', '')
 // kept here so every deploy rewrites the apex TXT record with it.
 param apexValidationToken = '_3n4ikq9972kn976vf49a58gbdtjjtk9'
 
+// Boat sign-in (decision #32): IDs from Infra/entra/boatIdentity.bicep's outputs, from the shell until they settle.
+param boatTenantId = readEnvironmentVariable('NASHA_BOAT_TENANT_ID', '')
+param boatApiClientId = readEnvironmentVariable('NASHA_BOAT_API_CLIENT_ID', '')
+param boatDeviceClientIds = filter(split(readEnvironmentVariable('NASHA_BOAT_DEVICE_CLIENT_IDS', ''), ','), clientId => !empty(clientId))
 
 // ---- Phase 2 ----
 param dmarcReportAddress = readEnvironmentVariable('NASHA_DMARC_RUA', '')

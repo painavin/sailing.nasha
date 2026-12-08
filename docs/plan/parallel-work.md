@@ -21,7 +21,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 |---|---|---|
 | **1. Contract** | Main session | Write the shared records, interfaces and folder layout the streams build on, and get them building. Each stream's brief lists the files it owns and the contract files it may **not** change. |
 | **2. Streams** | Agents, in parallel | Each agent works in **its own git worktree** (`isolation: "worktree"`), so concurrent builds don't collide in `Build/` and agents don't edit each other's files. |
-| **3. Integrate** | Main session | Merge each worktree into `main` (decision #22), resolve conflicts, then run `./check.sh` on the result (everything CI checks; inside the Claude Code sandbox `./check.sh --skip-e2e`, and say the end-to-end tests weren't run, [dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)). **Once a worktree's changes are merged into `main`, delete that worktree and its branch** (`git worktree remove <path>`, then `git branch -D <branch>`), so stale copies never pile up or get mistaken for current code. |
+| **3. Integrate** | Main session | Merge each worktree into `main` (decision #22), resolve conflicts, then run `scripts/check.sh` on the result (everything CI checks; inside the Claude Code sandbox `scripts/check.sh --skip-e2e`, and say the end-to-end tests weren't run, [dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)). **Once a worktree's changes are merged into `main`, delete that worktree and its branch** (`git worktree remove <path>`, then `git branch -D <branch>`), so stale copies never pile up or get mistaken for current code. |
 | **4. Review** | A separate agent | An independent review of the merged change that hasn't seen the authors' reasoning. **Required** for safety-critical code (alarms, the watchdog, commands, certificates) and for anything that decides visibility or location privacy. |
 
 **What every agent's brief contains:** the goal and requirement IDs; the folders and files it owns; the contract files it must not change (if it needs a change, it stops and reports back); what counts as done (the build and test commands from [plan §3](plan.md#3-what-done-means-for-every-feature)); and the doc for its subsystem, which it updates.
@@ -59,7 +59,7 @@ All six trials are independent of each other. **Agents write the trial code, Bic
 
 | Stream | Trial | Navin's part |
 |---|---|---|
-| A | 1. OAuth tokens through the linked `/api` route (decision #32) | — |
+| A | 1. Boat sign-in with Entra client credentials (decision #32) | Approving the Entra registrations and the app-settings deploy |
 | B | 2. Static Web Apps + Entra External ID | Creating the External ID tenant and the Google and Apple sign-in apps in the portal |
 | C | 3. Magick.NET with HEIC on Flex Linux | Supplying a few iPhone HEIC photos |
 | D | 4. Cosmos DB: full-text search and how much telemetry it takes in | — |
@@ -95,7 +95,7 @@ Trials 1 and 2 shape the architecture, so they go in the first wave. The rest ca
 | | Work |
 |---|---|
 | **Main session first** | The signed-in user and roles, the visibility check that every endpoint uses, the audit-log interface (X4), Cosmos containers for content, and the OpenAPI to TypeScript client pipeline |
-| **Stream A: accounts** | Entra External ID sign-in, two-factor sign-in, recovery, sessions, backup owner, development sign-in, admin screens for users (A1–A7, A9, Q5) |
+| **Stream A: accounts** | Entra External ID sign-in (email code, decision #34), recovery, sessions, backup owner, development sign-in, admin screens for users (A1–A7, A9, Q5) |
 | **Stream B: blog and journal** | API and screens, TipTap editor, drafts, scheduling, autosave, hold until departure, RSS, rebuild on publish (B1–B3, B5–B7) |
 | **Stream C: email** | Azure Communication Services, SPF, DKIM and DMARC, sign-up and unsubscribe, the contact form, consent records (B4, Q10, Q17, LP16) |
 | **Stream D: photos** | Direct uploads that resume, HEIC conversion, thumbnails, stripping photo location, the Event Grid blob trigger (F2, F3, F7, S7) |

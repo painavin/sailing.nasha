@@ -33,8 +33,18 @@ export function isNotFoundPath(path: string): boolean {
 }
 
 // Only public pages are ever built (CLAUDE.md), so this only drops the error pages.
+// Signed-in areas (decision #36): gated by route rules, so search engines have nothing to index there.
+const SIGNED_IN_PREFIXES = ['/account', '/logbook', '/documents', '/admin'];
+
+export function isSignedInPath(pathname: string): boolean {
+  return SIGNED_IN_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 export function isSitemapPage(page: string): boolean {
-  return !isNotFoundPath(new URL(page).pathname);
+  const { pathname } = new URL(page);
+  return !isNotFoundPath(pathname) && !isSignedInPath(pathname);
 }
 
 export function websiteJsonLd(site: URL | string, description: string): Record<string, unknown> {

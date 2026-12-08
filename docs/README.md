@@ -5,9 +5,11 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-07. Update this section at the end of each working session.*
 
-**Live (2026-12-07):** **https://www.sailingnasha.com** (the bare `sailingnasha.com` redirects to it) on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (the landing page shows "API: ok"). Also deployed: `svnashastorage`, `svnasha-log`/`appi`, `svnasha-kv`, `svnasha-cosmos`, `svnasha-email`/`acs` (sender `donotreply@sailingnasha.com`), `svnasha-evgt`, `svnasha-budget`/`alerts`. Published by `./publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site-and-the-api)); infrastructure per the [deploy runbook](runbooks/deploy.md).
+**Live (2026-12-07):** **https://www.sailingnasha.com** (the bare `sailingnasha.com` redirects to it) on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (the landing page shows "API: ok"). Also deployed: `svnashastorage`, `svnasha-log`/`appi`, `svnasha-kv`, `svnasha-cosmos`, `svnasha-email`/`acs` (sender `donotreply@sailingnasha.com`), `svnasha-evgt`, `svnasha-budget`/`alerts`. Published by `scripts/publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site-and-the-api)); infrastructure per the [deploy runbook](runbooks/deploy.md).
 
-**Local checks match CI (2026-12-07):** CI's first run of the landing page failed in the end-to-end tests (no `<title>`), which had never run locally. `./check.sh` now runs every CI step in CI's order, `pnpm test:dist` checks every built page without a browser, and `.githooks/pre-push` is opt-in ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)). In the Claude Code sandbox the end-to-end tests still can't run (Edge can't start there).
+**Local checks match CI (2026-12-07):** CI's first run of the landing page failed in the end-to-end tests (no `<title>`), which had never run locally. `scripts/check.sh` now runs every CI step in CI's order, `pnpm test:dist` checks every built page without a browser, and `.githooks/pre-push` is opt-in ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)). In the Claude Code sandbox the end-to-end tests still can't run (Edge can't start there).
+
+**Trial 1 prepared (2026-12-07, not run):** boat sign-in with Entra client credentials (decision #32): the `POST /api/boat/trial-echo` endpoint, `BoatTokenValidator`, the Entra Bicep (`Infra/entra/boatIdentity.bicep`) and `scripts/trial1-get-token-and-call.sh`. The steps Navin approves are in [plan/trials.md](plan/trials.md#trial-1-boat-sign-in-through-the-sites-api).
 
 **In progress:** Phase 0a is done (pushed 2026-12-07; CI's first run checks it). **Next: Phase 0c's `architecture/architecture.md`, then the first production Bicep** (trials 1–2 run on the real resources, decision #28).
 
@@ -75,9 +77,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Deploying and publishing](runbooks/deploy.md) | DRAFT | Operating the Azure infrastructure: routine Bicep deploys with what-if, rebuilding from nothing (two-pass deploy, email verification, the bare domain), CI's OIDC identity, DNS ownership, rollback, Key Vault and Cosmos recovery, troubleshooting |
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
 | [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
-
-### Coming next
-- `plan/trials.md`: trial results
+| [Trials](plan/trials.md) | DRAFT | Trial questions, setup, the exact steps to run and the results. Trial 1 (boat sign-in with Entra client credentials through the site's `/api`, decision #32) and trial 2 (sign-in with an External ID email code, roles from Entra app roles, decisions #34 and #35) are prepared, not run |
 
 ## Source material
 - [Shannon's design concepts](../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf): **page 4 is the chosen design**. Pages 6 and 7 must never be used.

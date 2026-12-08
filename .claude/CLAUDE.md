@@ -16,6 +16,10 @@ SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system f
 - State a tunable value (a constant, a default, a threshold or limit) **in one doc only**, the one that owns it. Elsewhere, name it and link to it.
 - Link between docs with relative links.
 
+## Standard First (Navin's rule)
+- **Use standard libraries, standard packages and the platform's own offerings instead of rolling our own.** Before building something (auth, roles, crypto, caching, scheduling, storage patterns), check whether Azure, Entra, .NET or the framework already provides it, and use that. Example: roles are Entra app roles, not our own store (decision #35).
+- Build our own only when the standard option can't meet a stated requirement. Say which requirement, and record the choice in the decision log.
+
 ## Repository Structure
 Same layout as `~/projects/paisa` (decision #20). Details are in `docs/architecture/tech-stack.md` §2.
 - `Apps/NashaApp`: CLI. `Apps/NashaWeb`: local ASP.NET Core host (port 7180) serving the built site and `/api`.
@@ -34,10 +38,10 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Fail loudly, never silently.** If an alarm can't be delivered, that is an alarm too. Don't catch and swallow exceptions on alarm or command paths.
 - **Never weaken or disable a safety alarm**, and never change who receives alerts, as a side effect of other work. These change only when Navin explicitly asks.
 - Every command sent to the boat **expires**, carries an ID so that repeating it has no extra effect, and is written to the audit log (T6, X4).
-- Boat requests carry an Entra access token (decision #32). Validate it with the standard libraries (Microsoft.Identity.Web): issuer, audience, expiry, the `Boat.CheckIn` role and an allowed device client id. **Never accept a request merely because a token was presented**, and never hand-roll token or crypto checks.
+- Boat requests carry an Entra access token (decision #32). Validate it with the standard libraries (Microsoft.IdentityModel's `JsonWebTokenHandler` with the tenant's OpenID Connect metadata, in `BoatTokenValidator`): issuer, audience, expiry, the `Boat.CheckIn` role and an allowed device client id. **Never accept a request merely because a token was presented**, and never hand-roll token or crypto checks.
 
 ## Privacy and Security
-- New content (projects, logs, photos, documents, posts) defaults to **Private**. Visibility is checked **on the server for every request**. Hiding something in the UI isn't access control.
+- **Visibility is by area and role** (A5, decision #36): each area has a fixed list of roles that can see and edit it, checked **on the server for every request**, with Static Web Apps route rules gating the pages. Money (budgets, costs, invoices) and documents are Editor and Owner only. Hiding something in the UI isn't access control.
 - **Location privacy (S2–S6, S11):**
   - The public sees only regions, never a point.
   - Never add random jitter to positions.
@@ -77,14 +81,14 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 
 ## Thoroughness and Completeness
 - **Before a change that touches many files, find every file of that type** (for example `**/*.cs`, `**/*.astro`, `**/*.bicep`) and make a checklist of the affected files before starting.
-- Check that the change is applied the same way across all similar files: every endpoint gets the visibility check, every page gets the shared layout, every alarm type gets its tests.
+- Check that the change is applied the same way across all similar files: every endpoint gets its area's role check, every page gets the shared layout, every alarm type gets its tests.
 - Before creating a file, look at the similar files and follow their naming and placement.
 
 ## Build, Test and Change Management
 - **Always run `dotnet build -m:1` at the solution root after changes**, before reporting the work as done. Report the result honestly; if it fails, say so and show the output.
   - `-m:1` is required: without it, MSBuild's worker nodes try to open a socket that the Claude Code sandbox blocks, and the build hangs, then fails with 0 errors.
 - **Run long-running commands in the background** (`run_in_background`): builds of the whole solution, test runs, deploys, uploads, servers. The chat stays interactive, and you're told when they finish.
-- **Before handing over, run `./check.sh` at the repo root**: everything CI runs, in CI's order. Inside the Claude Code sandbox, run `./check.sh --skip-e2e` and say plainly what wasn't run (the end-to-end tests). **Navin runs the full `./check.sh` before pushing.** A rule every built page must follow gets a check in `Webs/NashaSite/dist-tests/`.
+- **Before handing over, run `scripts/check.sh` at the repo root**: everything CI runs, in CI's order. Inside the Claude Code sandbox, run `scripts/check.sh --skip-e2e` and say plainly what wasn't run (the end-to-end tests). **Navin runs the full `scripts/check.sh` before pushing.** A rule every built page must follow gets a check in `Webs/NashaSite/dist-tests/`.
 - Front-end changes: `pnpm build` in `Webs/NashaSite`. NashaWeb serves the built `dist/`.
 - Track multi-step work with a todo list, and mark each item done as soon as it's finished.
 - **Committing and pushing is Navin's call.** Build and verify, then hand over. **For now, commit directly to `main`** (Navin's choice, decision #22). Branches and pull requests come in once the code matures.
