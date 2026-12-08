@@ -1,9 +1,9 @@
 import createClient from 'openapi-fetch';
 import { describe, expect, it } from 'vitest';
 import type { paths } from '../../api/schema';
-import { sampleDashboard, sampleList, sampleSectionPage, sampleSettings } from './fixtures';
+import { sampleDashboard, sampleList, sampleSettings, sampleViewPage } from './fixtures';
 import { describeFailure, PROJECT_FIELDS } from './forms';
-import { createLogbookApi, parseProblem, sectionsOf, type ApiFailure } from './logbook-api';
+import { createLogbookApi, paneOf, parseProblem, type ApiFailure } from './logbook-api';
 
 interface Call {
   method: string;
@@ -45,13 +45,8 @@ function fakeApi(route: (call: Call) => Reply) {
   return { api: createLogbookApi(client, 'nasha'), calls };
 }
 
-function sectionOfFirstPage() {
-  const list = sampleList('crew', { extraCompleted: 49 });
-  const found = sectionsOf(list).find((section) => section.id === 'Completed');
-  if (found === undefined) {
-    throw new Error('no completed section');
-  }
-  return found;
+function completedFirstPage() {
+  return paneOf(sampleViewPage('crew', 'Completed', { extraCompleted: 49 }));
 }
 
 const problem = (status: number, detail: string) => ({ status, title: 'x', detail });
@@ -107,7 +102,7 @@ describe('logbook API calls', () => {
     }
   });
 
-  it('builds the landing page from the settings, the sections and the dashboard', async () => {
+  it('builds the landing page from the settings, the dashboard and the first page of the view', async () => {
     const { api, calls } = fakeApi((call) => {
       if (call.path.endsWith('/logbook/settings')) {
         return { status: 200, body: sampleSettings('crew') };
@@ -115,52 +110,69 @@ describe('logbook API calls', () => {
       if (call.path.endsWith('/logbook/dashboard')) {
         return { status: 200, body: sampleDashboard('crew', { extraCompleted: 86 }) };
       }
-      return { status: 200, body: sampleList('crew', { extraCompleted: 86 }) };
+      return {
+        status: 200,
+        body: sampleList('crew', { view: 'Completed', extraCompleted: 86 }),
+      };
     });
-    const result = await api.overview();
+    const result = await api.overview('Completed');
     expect(result.ok).toBe(true);
     if (result.ok) {
-      const completed = result.data.sections.find((section) => section.id === 'Completed');
-      expect(completed).toMatchObject({ total: 87, nextCursor: 'cur-10' });
-      expect(completed?.items).toHaveLength(10);
-      const active = result.data.sections.find((section) => section.id === 'Active');
-      expect(active?.nextCursor).toBeNull();
-      const watermaker = active?.items.find((summary) => summary.project.id === 'watermaker');
-      expect(watermaker?.notesTotal).toBe(7);
-      expect(
-        result.data.sections.every((section) =>
-          section.items.every((summary) => summary.project.money === null),
-        ),
-      ).toBe(true);
+      expect(result.data.pane).toMatchObject({
+        view: 'Completed',
+        total: 87,
+        nextCursor: 'cur-10',
+      });
+      expect(result.data.pane.items).toHaveLength(10);
+      expect(result.data.pane.items.every((summary) => summary.project.money === null)).toBe(true);
     }
     expect(calls).toHaveLength(3);
     expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0);
-    expect(calls.find((call) => call.path.endsWith('/projects'))?.search).toBe('');
+    expect(calls.find((call) => call.path.endsWith('/projects'))?.search).toBe('?view=Completed');
   });
 
-  it('asks for one section with its cursor and limit', async () => {
+  it('keeps the watermaker’s note count in the open pane', async () => {
+    const { api } = fakeApi((call) =>
+      call.path.endsWith('/projects')
+        ? { status: 200, body: sampleList('owner', { view: 'Active' }) }
+        : { status: 200, body: {} },
+    );
+
+    const result = await api.loadPane({ view: 'Active' });
+
+    expect(
+      result.ok && result.data.items.find((item) => item.project.id === 'watermaker')?.notesTotal,
+    ).toBe(7);
+  });
+
+  it('asks for one view with its cursor and limit', async () => {
     const { api, calls } = fakeApi((call) => ({
       status: 200,
       body: {
-        sections: [
-          sampleSectionPage('owner', 'Completed', {
-            extraCompleted: 30,
-            cursor: new URL(`http://x${call.search}`).searchParams.get('cursor'),
-            limit: 10,
-          }),
-        ],
+        sections: [],
+        pane: sampleViewPage('owner', 'Completed', {
+          extraCompleted: 30,
+          cursor: new URL(`http://x${call.search}`).searchParams.get('cursor'),
+          limit: 10,
+        }),
       },
     }));
 
-    const result = await api.loadSection({ section: 'Completed', cursor: 'cur-10', limit: 10 });
+    const result = await api.loadPane({ view: 'Completed', cursor: 'cur-10', limit: 10 });
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.path).toBe('/api/vessels/nasha/projects');
     expect(new URL(`http://x${calls[0]?.search ?? ''}`).searchParams.toString()).toBe(
-      'section=Completed&cursor=cur-10&limit=10',
+      'view=Completed&cursor=cur-10&limit=10',
     );
     expect(result.ok && result.data.items[0]?.project.id).toBe('old-10');
     expect(result.ok && result.data.nextCursor).toBe('cur-20');
+  });
+
+  it('fails when the answer has no pane', async () => {
+    const { api } = fakeApi(() => ({ status: 200, body: { sections: [] } }));
+
+    expect(await api.loadPane({ view: 'Open' })).toMatchObject({ ok: false, kind: 'failed' });
   });
 
   it('loads up to a number already seen, in as many requests as the server allows', async () => {
@@ -169,18 +181,17 @@ describe('logbook API calls', () => {
       return {
         status: 200,
         body: {
-          sections: [
-            sampleSectionPage('crew', 'Completed', {
-              extraCompleted: 49,
-              cursor: query.get('cursor'),
-              // The server cuts a limit to its maximum; here, 15.
-              limit: Math.min(Number(query.get('limit')), 15),
-            }),
-          ],
+          sections: [],
+          pane: sampleViewPage('crew', 'Completed', {
+            extraCompleted: 49,
+            cursor: query.get('cursor'),
+            // The server cuts a limit to its maximum; here, 15.
+            limit: Math.min(Number(query.get('limit')), 15),
+          }),
         },
       };
     });
-    const first = sectionOfFirstPage();
+    const first = completedFirstPage();
 
     const result = await api.loadUpTo(first, 40);
 
@@ -200,12 +211,12 @@ describe('logbook API calls', () => {
         ? { status: 200, body: sampleSettings('owner') }
         : { status: 500, body: problem(500, 'Cosmos is down') },
     );
-    expect(await api.overview()).toMatchObject({ ok: false, kind: 'failed', status: 500 });
+    expect(await api.overview('Open')).toMatchObject({ ok: false, kind: 'failed', status: 500 });
   });
 
   it('stops at sign-in when the session has ended', async () => {
     const { api } = fakeApi(() => ({ status: 401, body: problem(401, 'Sign in') }));
-    expect(await api.overview()).toMatchObject({ ok: false, kind: 'unauthorized' });
+    expect(await api.overview('Open')).toMatchObject({ ok: false, kind: 'unauthorized' });
   });
 });
 

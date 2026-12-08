@@ -330,8 +330,28 @@ public class LogbookFnTriggerFacts
         AssertNoStore(context);
     }
 
+    // Decision #46: the trigger passes `view` on too.
+    [Fact]
+    public async Task ListProjectsReadsTheViewFromTheQueryString()
+    {
+        var fixture = new F();
+        var seed = await fixture.SeedAsync();
+        await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest() with { Status = ProjectStatus.Planned, Priority = ProjectPriority.Normal }), CancellationToken.None);
+
+        var (status, context) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = "?view=open&limit=1" });
+        var pane = await ReadPaneAsync(fixture, seed, "?view=open&limit=1");
+        var (more, _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = $"?view=open&cursor={pane.NextCursor}" });
+
+        Assert.Equal((200, 200), (status, more));
+        Assert.Equal((ProjectView.Open, 1, 2), (pane.View, pane.Items.Count, pane.Total));
+        AssertNoStore(context);
+    }
+
     [Theory]
     [InlineData("?section=nope")]
+    [InlineData("?view=nope")]
+    [InlineData("?view=open&section=planned")]
+    [InlineData("?view=open&cursor=garbage")]
     [InlineData("?section=planned&cursor=garbage")]
     [InlineData("?section=planned&limit=0")]
     [InlineData("?limit=5")]
@@ -343,6 +363,14 @@ public class LogbookFnTriggerFacts
 
         Assert.Equal((400, 401, 403), (crew, anonymous, shore));
         AssertNoStore(crewContext);
+    }
+
+    private static async Task<ProjectPaneResponse> ReadPaneAsync(F fixture, LogbookSeed seed, string query)
+    {
+        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        var context = Request(seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
+        var result = await new NashaFn.Apis.Http.ListProjects(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
+        return Assert.IsType<ProjectListResponse>(Assert.IsType<OkObjectResult>(result).Value).Pane!;
     }
 
     private static async Task<IReadOnlyList<ProjectSectionResponse>> ReadListAsync(F fixture, LogbookSeed seed, string query)

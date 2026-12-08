@@ -148,6 +148,39 @@ public class LogbookHostFacts
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 
+    // Decision #46: NashaWeb passes `view` on, so the single pane's tiles and load more work end to end.
+    [Fact]
+    public async Task TheProjectListPagesAViewByQueryStringAndRefusesBadOnesAsProblemDetails()
+    {
+        await using var app = await StartAsync();
+        using var editor = ClientFor(app, "editor");
+        using var crew = ClientFor(app, "crew");
+        foreach (var projectIdx in Enumerable.Range(0, 3))
+        {
+            using var created = await editor.PostAsJsonAsync(Projects, Request($"Project {projectIdx}"), _web);
+            Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        }
+
+        var first = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?view=open&limit=2", _web))!.Pane!;
+        var second = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?view=Open&cursor={first.NextCursor}", _web))!.Pane!;
+        using var badView = await crew.GetAsync($"{Projects}?view=nope");
+        using var both = await crew.GetAsync($"{Projects}?view=open&section=planned");
+        using var badCursor = await crew.GetAsync($"{Projects}?view=open&cursor=nope");
+        using var anonymous = await ClientFor(app, null).GetAsync($"{Projects}?view=open");
+
+        Assert.Equal((ProjectView.Open, 3, 2), (first.View, first.Total, first.Items.Count));
+        Assert.Equal((1, null), (second.Items.Count, second.NextCursor));
+        Assert.Empty(first.Items.Select(item => item.Project.Id).Intersect(second.Items.Select(item => item.Project.Id)));
+        foreach (var refused in new[] { badView, both, badCursor })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.True(refused.Headers.CacheControl?.NoStore);
+            Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
     [Fact]
     public async Task CrewCanReadButNotWrite()
     {

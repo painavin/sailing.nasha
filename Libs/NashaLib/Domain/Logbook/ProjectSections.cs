@@ -40,6 +40,10 @@ public enum ProjectOrder
     PriorityThenUpdatedDesc = 1,
     // CompletedDate, else the last update.
     CompletedDesc = 2,
+
+    // The single-pane list (decision #46): Blocked, Active, Planned High, Planned Normal, Planned Low, then closed work;
+    // inside each group, newest update first (closed work by completion date).
+    OpenFirst = 3,
 }
 
 // Empty Statuses means any status. Only and Except each name one priority.
@@ -76,6 +80,9 @@ public sealed record ProjectSlice(IReadOnlyList<string> Ids, ProjectPosition? Ne
 
 public static class ProjectSections
 {
+    // The highest Rank any order gives (OpenFirst's Blocked group), so a cursor can be checked.
+    public const int MaxRank = 5;
+
     public static IReadOnlyList<ProjectSection> All { get; } = Enum.GetValues<ProjectSection>();
 
     public static ProjectSection SectionOf(Project project)
@@ -136,9 +143,19 @@ public static class ProjectSections
             ProjectOrder.UpdatedDesc => new(0, row.UpdatedAt, row.Id),
             ProjectOrder.PriorityThenUpdatedDesc => new((int)row.Priority, row.UpdatedAt, row.Id),
             ProjectOrder.CompletedDesc => new(0, row.CompletedAt, row.Id),
+            ProjectOrder.OpenFirst => OpenFirstPosition(row),
             _ => throw new ArgumentOutOfRangeException(nameof(order), order, "Unknown project order."),
         };
     }
+
+    // Closed work ranks 0 and orders by when it closed; open work ranks by group and orders by its last update.
+    private static ProjectPosition OpenFirstPosition(ProjectRow row) => row.Status switch
+    {
+        ProjectStatus.Blocked => new(5, row.UpdatedAt, row.Id),
+        ProjectStatus.InProgress or ProjectStatus.Testing => new(4, row.UpdatedAt, row.Id),
+        ProjectStatus.Planned => new(row.Priority switch { ProjectPriority.High => 3, ProjectPriority.Normal => 2, _ => 1 }, row.UpdatedAt, row.Id),
+        _ => new(0, row.CompletedAt, row.Id),
+    };
 
     // Negative when a is listed before b: every key is descending, and the id breaks ties so no two positions are equal.
     public static int Compare(ProjectPosition a, ProjectPosition b)

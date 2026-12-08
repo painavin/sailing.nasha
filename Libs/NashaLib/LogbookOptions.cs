@@ -76,6 +76,14 @@ public sealed class LogbookOptions
         ProjectSection.Completed => CompletedPageSize,
         _ => OpenSectionLimit,
     };
+
+    // The same for a view of the single pane (decision #46); a tile of open work carries every project up to the limit.
+    public int PageSizeFor(ProjectView view) => view switch
+    {
+        ProjectView.Open or ProjectView.All or ProjectView.Planned => PlannedPageSize,
+        ProjectView.Completed or ProjectView.Cancelled => CompletedPageSize,
+        _ => OpenSectionLimit,
+    };
 }
 
 public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>

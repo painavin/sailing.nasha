@@ -57,10 +57,10 @@ public static class LogbookEndpoints
             return ToHttp(await logbookApi.GetDashboardAsync(principal, vesselId, cancellationToken), principal);
         }).WithName("GetLogbookDashboard");
 
-        logbook.MapGet(LogbookRoutes.Projects, async (string vesselId, [FromQuery] string? section, [FromQuery] string? cursor, [FromQuery] string? limit, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        logbook.MapGet(LogbookRoutes.Projects, async (string vesselId, [FromQuery] string? section, [FromQuery] string? view, [FromQuery] string? cursor, [FromQuery] string? limit, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
         {
             var principal = reader.Read(http.Request);
-            var query = new ListProjectsQuery(vesselId) { Section = section, Cursor = cursor, Limit = limit };
+            var query = new ListProjectsQuery(vesselId) { Section = section, View = view, Cursor = cursor, Limit = limit };
             return ToHttp(await logbookApi.ListProjectsAsync(principal, query, cancellationToken), principal);
         }).WithName("ListProjects");
 

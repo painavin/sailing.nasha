@@ -208,6 +208,13 @@
             }
           },
           {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "schema": {
@@ -1790,6 +1797,16 @@
             "items": {
               "$ref": "#/components/schemas/ProjectSectionResponse"
             }
+          },
+          "pane": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectPaneResponse"
+              }
+            ]
           }
         }
       },
@@ -1911,6 +1928,40 @@
         "properties": {
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "ProjectPaneResponse": {
+        "required": [
+          "view",
+          "items",
+          "total",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "view": {
+            "$ref": "#/components/schemas/ProjectView"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectListItemResponse"
+            }
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2286,6 +2337,21 @@
             "format": "date-time"
           }
         }
+      },
+      "ProjectView": {
+        "enum": [
+          "Open",
+          "All",
+          "Active",
+          "Planned",
+          "Blocked",
+          "HighPriority",
+          "Completed",
+          "Overdue",
+          "InProgress",
+          "Testing",
+          "Cancelled"
+        ]
       }
     }
   },

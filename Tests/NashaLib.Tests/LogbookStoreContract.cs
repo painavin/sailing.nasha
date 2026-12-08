@@ -496,6 +496,71 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         Assert.Equal(18, seen.Count);
     }
 
+    // ---- Views of the single pane (decision #46): filters, not partitions ----
+
+    [StoreFact]
+    public async Task EveryViewCountsAndPagesExactlyTheProjectsItsFilterMatchesAcrossPages()
+    {
+        var dayIdx = 0;
+        foreach (var status in Enum.GetValues<ProjectStatus>())
+        {
+            foreach (var priority in Enum.GetValues<ProjectPriority>())
+            {
+                await AddAsync(status, priority, updatedDay: dayIdx++, completedDay: status is ProjectStatus.Complete or ProjectStatus.Cancelled ? dayIdx : null);
+            }
+        }
+
+        foreach (var view in ProjectViews.All.Where(view => view != ProjectView.Overdue))
+        {
+            var filter = ProjectViews.FilterOf(view);
+            var ids = new List<string>();
+            ProjectPosition? after = null;
+            var pages = 0;
+            do
+            {
+                var page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectViews.OrderOf(view), 4) { After = after }, None);
+                Assert.Equal(await Store.CountProjectsAsync(Real, filter, None), page.Total);
+                Assert.All(page.Items, project => Assert.True(filter.Matches(project.Value.Status, project.Value.Priority)));
+                ids.AddRange(page.Items.Select(project => project.Value.Id));
+                after = page.Next;
+                Assert.True(++pages < 20, "paging never ended");
+            }
+            while (after is not null);
+
+            Assert.Equal(await Store.CountProjectsAsync(Real, filter, None), ids.Count);
+            Assert.Equal(ids.Count, ids.Distinct().Count());
+        }
+
+        // High priority is every open High project whatever its status: Planned, InProgress, Blocked and Testing.
+        Assert.Equal(4, await Store.CountProjectsAsync(Real, ProjectViews.FilterOf(ProjectView.HighPriority), None));
+        Assert.Equal(3, await Store.CountProjectsAsync(Real, ProjectViews.FilterOf(ProjectView.Cancelled), None));
+    }
+
+    [StoreFact]
+    public async Task TheOpenFirstOrderPagesBlockedActivePlannedThenClosedWorkIdenticallyOnEveryStore()
+    {
+        await AddAsync(ProjectStatus.Complete, ProjectPriority.Normal, updatedDay: 9, completedDay: 1, id: "done-1");
+        await AddAsync(ProjectStatus.Cancelled, ProjectPriority.High, updatedDay: 2, completedDay: 5, id: "done-2");
+        await AddAsync(ProjectStatus.Planned, ProjectPriority.Low, updatedDay: 7, id: "low");
+        await AddAsync(ProjectStatus.Planned, ProjectPriority.Normal, updatedDay: 1, id: "normal");
+        await AddAsync(ProjectStatus.Planned, ProjectPriority.High, updatedDay: 3, id: "high");
+        await AddAsync(ProjectStatus.Testing, ProjectPriority.Low, updatedDay: 4, id: "testing");
+        await AddAsync(ProjectStatus.InProgress, ProjectPriority.Low, updatedDay: 8, id: "active");
+        await AddAsync(ProjectStatus.Blocked, ProjectPriority.Low, updatedDay: 0, id: "blocked");
+
+        var ids = new List<string>();
+        ProjectPosition? after = null;
+        do
+        {
+            var page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(ProjectFilter.Any, ProjectOrder.OpenFirst, 3) { After = after }, None);
+            ids.AddRange(page.Items.Select(project => project.Value.Id));
+            after = page.Next;
+        }
+        while (after is not null);
+
+        Assert.Equal(["blocked", "active", "testing", "high", "normal", "low", "done-2", "done-1"], ids);
+    }
+
     [StoreFact]
     public async Task ASectionHoldsTheStatusesAndPrioritiesItIsDefinedBy()
     {

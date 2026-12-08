@@ -168,6 +168,7 @@ public sealed partial class LogbookApi(
 
     // Sections hold each project once (ProjectSections). A page costs a count, an ordering read and the page's documents
     // per section, plus one read of the shown projects' tasks and one of their note tallies: no per-project reads.
+    // `view` asks for the single pane instead (decision #46), through ListViewAsync.
     public async Task<Result<ProjectListResponse>> ListProjectsAsync(
         NashaPrincipal principal, ListProjectsQuery query, CancellationToken cancellationToken)
     {
@@ -187,13 +188,18 @@ public sealed partial class LogbookApi(
 
         var roles = access.Value;
         var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
-        var (sections, after, limit) = parsed.Value;
-        var pages = new List<(ProjectSection Section, ProjectPage Page)>(sections.Count);
-        foreach (var section in sections)
+        var plan = parsed.Value;
+        if (plan.View is { } view)
         {
-            var request = new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), limit ?? Settings.PageSizeFor(section))
+            return await ListViewAsync(query.VesselId, view, plan, canSeeMoney, cancellationToken);
+        }
+
+        var pages = new List<(ProjectSection Section, ProjectPage Page)>(plan.Sections.Count);
+        foreach (var section in plan.Sections)
+        {
+            var request = new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), plan.Limit ?? Settings.PageSizeFor(section))
             {
-                After = after,
+                After = plan.After,
             };
             pages.Add((section, await store.QueryProjectsAsync(query.VesselId, request, cancellationToken)));
         }
@@ -212,22 +218,104 @@ public sealed partial class LogbookApi(
         ]);
     }
 
-    private Result<(IReadOnlyList<ProjectSection> Sections, ProjectPosition? After, int? Limit)> ParseListQuery(ListProjectsQuery query)
+    // The single pane: one page of the view, with the view's exact total (a COUNT, the same filter as the tile's dashboard
+    // count; the overdue view is counted as the dashboard counts it).
+    private async Task<Result<ProjectListResponse>> ListViewAsync(
+        string vesselId, ProjectView view, ListPlan plan, bool canSeeMoney, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(query.Section))
+        var order = ProjectViews.OrderOf(view);
+        var limit = plan.Limit ?? (plan.After is null ? await FirstPageSizeAsync(vesselId, view, cancellationToken) : Settings.PageSizeFor(view));
+        ProjectPage page;
+        if (view == ProjectView.Overdue)
+        {
+            var calendar = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
+            var overdue = (await OverdueAsync(vesselId, calendar, cancellationToken)).Projects;
+            var slice = ProjectSections.Page(
+                overdue.Select(project => new ProjectRow(
+                    project.Value.Id, project.Value.Status, project.Value.Priority, project.Value.Stamp.UpdatedAt, project.Value.CompletedDate)),
+                order,
+                plan.After,
+                limit);
+            var byId = overdue.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+            page = new ProjectPage([.. slice.Ids.Select(id => byId[id])], overdue.Count, slice.Next);
+        }
+        else
+        {
+            page = await store.QueryProjectsAsync(
+                vesselId, new ProjectPageRequest(ProjectViews.FilterOf(view), order, limit) { After = plan.After }, cancellationToken);
+        }
+
+        var shown = page.Items.Select(project => project.Value.Id).ToList();
+        var tasks = await store.ListTasksOfProjectsAsync(vesselId, shown, cancellationToken);
+        var tallies = await store.TallyNotesAsync(vesselId, shown, cancellationToken);
+        var people = await PeopleAsync(cancellationToken);
+        return new ProjectListResponse(
+            [],
+            new ProjectPaneResponse(
+                view,
+                [.. page.Items.Select(project => ToListItem(project, tasks, tallies, people, canSeeMoney))],
+                page.Total,
+                page.Next is { } next ? ProjectCursor.Encode(vesselId, view, next) : null));
+    }
+
+    // Open and All start with every Blocked, Active and High-priority project and then one page of Planned, up to the
+    // open-section limit; every other view's first page is its own page size.
+    private async Task<int> FirstPageSizeAsync(string vesselId, ProjectView view, CancellationToken cancellationToken)
+    {
+        if (view is not (ProjectView.Open or ProjectView.All))
+        {
+            return Settings.PageSizeFor(view);
+        }
+
+        var leading = 0;
+        foreach (var section in new[] { ProjectSection.Blocked, ProjectSection.Active, ProjectSection.HighPriority })
+        {
+            leading += await store.CountProjectsAsync(vesselId, ProjectSections.FilterOf(section), cancellationToken);
+        }
+
+        return Math.Min(Settings.OpenSectionLimit, leading + Settings.PlannedPageSize);
+    }
+
+    private sealed record ListPlan(IReadOnlyList<ProjectSection> Sections, ProjectView? View, ProjectPosition? After, int? Limit);
+
+    private Result<ListPlan> ParseListQuery(ListProjectsQuery query)
+    {
+        var hasSection = !string.IsNullOrEmpty(query.Section);
+        var hasView = !string.IsNullOrEmpty(query.View);
+        if (hasSection && hasView)
+        {
+            return Error.Validation(LogbookRoutes.ViewParameter, "Ask for a 'section' or a 'view', not both.");
+        }
+
+        if (!hasSection && !hasView)
         {
             var stray = !string.IsNullOrEmpty(query.Cursor) ? LogbookRoutes.CursorParameter : !string.IsNullOrEmpty(query.Limit) ? LogbookRoutes.LimitParameter : null;
             return stray is null
-                ? (ProjectSections.All, null, null)
-                : Error.Validation(stray, $"'{stray}' needs a 'section'.");
+                ? new ListPlan(ProjectSections.All, null, null, null)
+                : Error.Validation(stray, $"'{stray}' needs a 'section' or a 'view'.");
         }
 
-        var section = ProjectSections.All.Cast<ProjectSection?>().FirstOrDefault(
-            candidate => string.Equals(candidate.ToString(), query.Section, StringComparison.OrdinalIgnoreCase));
-        if (section is not { } named)
+        ProjectSection? named = null;
+        ProjectView? chosen = null;
+        if (hasSection)
         {
-            return Error.Validation(
-                LogbookRoutes.SectionParameter, $"The section must be one of: {string.Join(", ", ProjectSections.All)}.");
+            named = ProjectSections.All.Cast<ProjectSection?>().FirstOrDefault(
+                candidate => string.Equals(candidate.ToString(), query.Section, StringComparison.OrdinalIgnoreCase));
+            if (named is null)
+            {
+                return Error.Validation(
+                    LogbookRoutes.SectionParameter, $"The section must be one of: {string.Join(", ", ProjectSections.All)}.");
+            }
+        }
+        else
+        {
+            chosen = ProjectViews.All.Cast<ProjectView?>().FirstOrDefault(
+                candidate => string.Equals(candidate.ToString(), query.View, StringComparison.OrdinalIgnoreCase));
+            if (chosen is null)
+            {
+                return Error.Validation(
+                    LogbookRoutes.ViewParameter, $"The view must be one of: {string.Join(", ", ProjectViews.All)}.");
+            }
         }
 
         int? limit = null;
@@ -244,7 +332,9 @@ public sealed partial class LogbookApi(
         ProjectPosition? after = null;
         if (!string.IsNullOrEmpty(query.Cursor))
         {
-            var decoded = ProjectCursor.Decode(query.Cursor, query.VesselId, named);
+            var decoded = named is { } section
+                ? ProjectCursor.Decode(query.Cursor, query.VesselId, section)
+                : ProjectCursor.Decode(query.Cursor, query.VesselId, chosen!.Value);
             if (decoded.IsFailure)
             {
                 return decoded.Error;
@@ -253,7 +343,7 @@ public sealed partial class LogbookApi(
             after = decoded.Value;
         }
 
-        return ((IReadOnlyList<ProjectSection>)[named], after, limit);
+        return new ListPlan(named is { } only ? [only] : [], chosen, after, limit);
     }
 
     private static ProjectListItemResponse ToListItem(

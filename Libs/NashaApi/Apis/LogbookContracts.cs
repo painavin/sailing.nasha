@@ -36,6 +36,8 @@ public static class LogbookRoutes
 
     public const string LimitParameter = "limit";
 
+    public const string ViewParameter = "view";
+
     public const string Project = "vessels/{vesselId}/projects/{projectId}";
 
     public const string Tasks = "vessels/{vesselId}/projects/{projectId}/tasks";
@@ -108,13 +110,24 @@ public sealed record ProjectSectionResponse(
     int Total,
     string? NextCursor);
 
-// Every section in ProjectSection order, or just the one asked for. Each project is in exactly one section.
-public sealed record ProjectListResponse(IReadOnlyList<ProjectSectionResponse> Sections);
+// The one list pane a tile or the Show select picks (decision #46): a page of the view's projects with the view's exact
+// Total. NextCursor is opaque: send it back as `cursor` with the same `view`, or null when there is none.
+public sealed record ProjectPaneResponse(
+    ProjectView View,
+    IReadOnlyList<ProjectListItemResponse> Items,
+    int Total,
+    string? NextCursor);
 
-// Section, cursor and limit are the raw query strings, parsed by LogbookApi so both hosts answer a bad one the same way.
+// With `view`: Pane is set and Sections is empty. Otherwise Pane is null and Sections holds every section in ProjectSection
+// order, or just the one asked for (each project is in exactly one section).
+public sealed record ProjectListResponse(IReadOnlyList<ProjectSectionResponse> Sections, ProjectPaneResponse? Pane = null);
+
+// Section, view, cursor and limit are the raw query strings, parsed by LogbookApi so both hosts answer a bad one the same way.
 public sealed record ListProjectsQuery(string VesselId)
 {
     public string? Section { get; init; }
+
+    public string? View { get; init; }
 
     public string? Cursor { get; init; }
 
