@@ -55,7 +55,7 @@ cd Webs/NashaSite && pnpm --version && cd ../..
 
 **Later, when the project needs them:**
 - **Azurite** (storage emulator, no Docker): `npm install -g azurite` under the Node from `.nvmrc`. Run it with `azurite --location .azurite` from the repo root (`.azurite/` is gitignored).
-- **gitleaks**, for the secret scan in `./check.sh`: `brew install gitleaks` (see §4 and §6).
+- **gitleaks**, for the secret scan in `scripts/check.sh`: `brew install gitleaks` (see §4 and §6).
 
 ## 2. Build the .NET solution
 
@@ -85,6 +85,8 @@ Nasha__Environment=Local dotnet run --project Apps/NashaWeb
 ```
 
 NashaWeb **refuses to start** unless `Nasha__Environment` is `Local` or `Test`, so development sign-in can never run against production data ([tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2). NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run <name>` (when it exists).
+
+**Signing in locally:** open `http://localhost:7180/.auth/login/dev?user=owner` (or `editor`, `crew`, `shore`, `public`), then `/account/`. Each sample user carries its role the way an Entra app role arrives (a `roles` claim through the real roles function code), only when `Nasha__Environment=Local`; for `Test` the route doesn't exist. `/.auth/logout` signs out. The real sign-in is [trial 2](../plan/trials.md#trial-2-sign-in-with-entra-external-id-through-static-web-apps-roles-from-entra-app-roles). (`pnpm dev` forwards only `/api`, so sign in on port 7180.)
 
 VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
 
@@ -136,16 +138,18 @@ dotnet run --project Apps/NashaApp -- --help               # or -h; `version -h`
 dotnet run --project Apps/NashaApp -- @args.rsp version    # response file holding options such as --env test
 ```
 
+Roles aren't managed with NashaApp: they're Entra app roles on `svnasha-web`, assigned in the Entra admin center (decision #35, [architecture §4](../architecture/architecture.md#4-security-model)).
+
 Commands that touch production need `--env prod`, Navin's own Azure sign-in and a confirmation that you type (`prod`); piped or redirected input is refused ([CLAUDE.md](../../.claude/CLAUDE.md), "Privacy and Security"). The parsing rules and exit codes are in [tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2.
 
 ## 4. Tests and checks
 
-**Before every push, run `./check.sh` at the repo root.** It runs what CI runs ([`ci.yml`](../../.github/workflows/ci.yml), §5), job by job and in the same order, and stops at the first failure. If it passes, CI's check jobs pass too, except for the gaps listed below.
+**Before every push, run `scripts/check.sh` at the repo root.** It runs what CI runs ([`ci.yml`](../../.github/workflows/ci.yml), §5), job by job and in the same order, and stops at the first failure. If it passes, CI's check jobs pass too, except for the gaps listed below.
 
 ```bash
-./check.sh                  # every CI job: dotnet, site, secrets
-./check.sh dotnet site      # only the jobs named
-./check.sh --skip-e2e       # without the Playwright tests; the summary lists what wasn't run
+scripts/check.sh                  # every CI job: dotnet, site, secrets
+scripts/check.sh dotnet site      # only the jobs named
+scripts/check.sh --skip-e2e       # without the Playwright tests; the summary lists what wasn't run
 ```
 
 | Job | Steps, in order (each is the CI step of the same name) |
@@ -153,10 +157,11 @@ Commands that touch production need `--env prod`, Navin's own Azure sign-in and 
 | `dotnet` | `dotnet restore Nasha.sln`; `dotnet build -m:1 -c Release --no-restore`; `dotnet test -m:1 -c Release --no-build`; `dotnet format --verify-no-changes --no-restore` |
 | `site` | Picks the Node in `.nvmrc` from nvm if the shell has another; then in `Webs/NashaSite`: `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build`, `test:dist`, `test:e2e` |
 | `secrets` | `gitleaks git --config .gitleaks.toml --redact --exit-code 1 .` over the whole history, then `gitleaks git --pre-commit` (and `--staged`) over uncommitted changes, which CI never sees until they're committed. Fails if gitleaks isn't installed (`brew install gitleaks`), and notes it if the version isn't the one CI pins (`GITLEAKS_VERSION` in `ci.yml`). |
+| `live` (only when named) | `scripts/check-live-auth.sh`: a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get 401, and the same header through `www` must not come back as Owner. It calls **production**, so it's never in the default set; run `scripts/check.sh live` after every Infra deploy ([deploy runbook §4](../runbooks/deploy.md#4-routine-infrastructure-deploy)). CI runs it after every API deploy. |
 
-It also does what CI's `CI=true` does: `.only` in a Vitest or Playwright test fails (`--allowOnly=false`, `--forbid-only`). It warns when there are uncommitted or untracked files, because CI only sees what's committed. [`publish.sh`](../../publish.sh) sources `check.sh`, so `./publish.sh api` runs the `dotnet` job and `./publish.sh site` the `site` job (§5a). In VS Code, the **check (as CI)** task runs it.
+It also does what CI's `CI=true` does: `.only` in a Vitest or Playwright test fails (`--allowOnly=false`, `--forbid-only`). It warns when there are uncommitted or untracked files, because CI only sees what's committed. [`publish.sh`](../.scripts/publish.sh) sources `check.sh`, so `scripts/publish.sh api` runs the `dotnet` job and `scripts/publish.sh site` the `site` job (§5a). In VS Code, the **check (as CI)** task runs it.
 
-**Opt-in pre-push hook:** `git config core.hooksPath .githooks` runs `./check.sh` before every `git push` ([`.githooks/pre-push`](../../.githooks/pre-push)). `git push --no-verify` skips it once.
+**Opt-in pre-push hook:** `git config core.hooksPath .githooks` runs `scripts/check.sh` before every `git push` ([`.githooks/pre-push`](../../.githooks/pre-push)). `git push --no-verify` skips it once.
 
 To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `Webs/NashaSite`) rewrite formatting.
 
@@ -165,20 +170,20 @@ To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `
 - **Built pages** (`pnpm test:dist`, [`dist-tests/built-pages.test.ts`](../../Webs/NashaSite/dist-tests/built-pages.test.ts), config `vitest.dist.config.ts`): no browser and no server, so it runs anywhere, including the Claude Code sandbox. It reads every `dist/**/*.html` and checks a `lang`, exactly one non-empty `<title>` in the head, a meta description, exactly one `<h1>` and one `<main>`, a canonical link or `noindex`, every inline script and style's SHA-256 in the page's CSP meta tag, and no `style=` attributes ([site plumbing §3](../architecture/site-plumbing.md#3-static-web-apps-config-and-the-content-security-policy)). It needs `pnpm build` first, so it isn't part of `pnpm test`, which CI runs before the build. A new whole-page rule (something every page must have) goes here.
 - **End-to-end** (`pnpm test:e2e`, `e2e/`, config `playwright.config.ts`): Playwright and axe-core in a real browser. They check that the home page loads with a title and exactly one `h1`, has no serious or critical axe violations in the light and the dark theme (Q13, decision #25), shows "Sample data" by the stats and timelapse ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), keeps the timelapse still under reduced motion, and lets Tab reach the theme switch. Locally they use the installed **Edge** (`channel: 'msedge'`); with `CI` set, Playwright's Chromium. They start `pnpm preview --port 4400` themselves, or reuse one already running. With `E2E_BASE_URL` set they start no server and test that address instead, for example NashaWeb (`E2E_BASE_URL=http://localhost:7180 pnpm test:e2e`) or the live site after a publish (`E2E_BASE_URL=https://www.sailingnasha.com pnpm test:e2e`). `pnpm exec playwright test --list` lists them without a browser or server.
 
-**Inside the Claude Code sandbox the end-to-end tests can't run**, whatever server they use: Edge aborts at start-up because the sandbox blocks the local socket it binds (`SingletonSocket: Operation not permitted`), and Playwright's own Chromium can't be downloaded (its archive is on `storage.googleapis.com`, which isn't allowlisted). So a Claude session runs `./check.sh --skip-e2e` and says that the end-to-end tests weren't run; Navin runs `./check.sh` in a normal terminal before pushing, or allowlists it (below).
+**Inside the Claude Code sandbox the end-to-end tests can't run**, whatever server they use: Edge aborts at start-up because the sandbox blocks the local socket it binds (`SingletonSocket: Operation not permitted`), and Playwright's own Chromium can't be downloaded (its archive is on `storage.googleapis.com`, which isn't allowlisted). So a Claude session runs `scripts/check.sh --skip-e2e` and says that the end-to-end tests weren't run; Navin runs `scripts/check.sh` in a normal terminal before pushing, or allowlists it (below).
 
-To let a Claude session run the whole check, end-to-end tests included, the exact command can go on the project tool allowlist, which only Navin changes ([CLAUDE.md](../../.claude/CLAUDE.md)). An entry runs outside the sandbox, and `exact_match` means only the bare command `./check.sh` from the repo root, with no arguments:
+To let a Claude session run the whole check, end-to-end tests included, the exact command can go on the project tool allowlist, which only Navin changes ([CLAUDE.md](../../.claude/CLAUDE.md)). An entry runs outside the sandbox, and `exact_match` means only the bare command `scripts/check.sh` from the repo root, with no arguments:
 
 ```text
-./check.sh,exact_match,Local CI check - runs Edge and the preview server for the e2e tests
+scripts/check.sh,exact_match,Local CI check - runs Edge and the preview server for the e2e tests
 ```
 
-**What `./check.sh` can't reproduce**, so CI can still fail on it:
+**What `scripts/check.sh` can't reproduce**, so CI can still fail on it:
 - **Linux and case-sensitive paths.** CI runs on Ubuntu; macOS file names aren't case-sensitive, so an import whose case doesn't match the file passes here and fails there.
 - **Chromium instead of Edge** for the end-to-end tests. The engines are the same; the version can differ.
 - **Static Web Apps headers.** Neither `pnpm preview` nor NashaWeb sends the headers in `staticwebapp.config.json` (the CSP header half, HSTS, caching, the 404 rewrite). `test:dist` checks the meta half of the CSP; the header half is only exercised on the live site, by running the end-to-end tests with `E2E_BASE_URL=https://www.sailingnasha.com` after a publish. CI doesn't do that yet.
 - **A newer gitleaks rule set** if your gitleaks isn't the pinned version (the script warns), and a cold NuGet or pnpm cache, which only matters when a download fails.
-- **The publish jobs** (`publish-site`, `publish-fn`) need Azure, so they aren't checked locally; `./publish.sh` is their local equivalent (§5a).
+- **The publish jobs** (`publish-site`, `publish-fn`) need Azure, so they aren't checked locally; `scripts/publish.sh` is their local equivalent (§5a).
 
 ## 5. Continuous integration
 
@@ -216,21 +221,21 @@ The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha
 | `publish-fn` | `dotnet publish Webs/NashaFn/NashaFn.csproj -m:1 -c Release`, then deploys the output with [`Azure/functions-action@v1`](https://github.com/Azure/functions-action), then waits up to 60 s for `https://www.sailingnasha.com/api/health` to return 200 with `"status":"ok"`. |
 
 - **How the API deploy authenticates.** On Flex Consumption the only code deployment is *package deployment* ("one deploy"): the client posts the zip to `/api/publish` on the app's `scm` host, and the platform stores it in the app's deployment blob container ([Deployment technologies](https://learn.microsoft.com/azure/azure-functions/functions-deployment-technologies#flex-consumption-package-deployment), [Package-based deployment](https://learn.microsoft.com/azure/azure-functions/deployment-zip-push?pivots=flex-consumption-plan)). After `azure/login`, the action uses that Entra (OIDC) session, finds the app through Resource Manager, detects Flex itself and posts with a bearer token, so **SCM basic auth stays disabled** and no publish profile exists ([GitHub Actions for Functions](https://learn.microsoft.com/azure/azure-functions/functions-how-to-github-actions)). The `sku: flexconsumption` input is only for publish-profile sign-in, so we don't set it.
-- **Required role:** `svnasha-id-github` needs **Website Contributor scoped to `svnasha-fn`** (granted by the Bicep), on top of its role on `svnasha-swa`. Running `./publish.sh api` yourself needs the same role or higher on `svnasha-fn`.
+- **Required role:** `svnasha-id-github` needs **Website Contributor scoped to `svnasha-fn`** (granted by the Bicep), on top of its role on `svnasha-swa`. Running `scripts/publish.sh api` yourself needs the same role or higher on `svnasha-fn`.
 - **The jobs are independent on purpose.** The site still publishes if the API deploy or its check fails, and the API check failing tells us something's wrong (the app isn't deployed or isn't linked yet). The landing page's health badge asks `/api/health` from the browser at view time, so it doesn't matter which job finishes first.
-- **The publish output must keep the hidden `.azurefunctions/` folder** (the function metadata loader). The action and `publish.sh` zip the whole folder, so it is kept; if you ever pass the output through `actions/upload-artifact`, set `include-hidden-files: true`. There's no `functions.metadata` file: the worker indexes the functions at startup (`workerIndexing` in `worker.config.json`).
+- **The publish output must keep the hidden `.azurefunctions/` folder** (the function metadata loader). The action and `scripts/publish.sh` zip the whole folder, so it is kept; if you ever pass the output through `actions/upload-artifact`, set `include-hidden-files: true`. There's no `functions.metadata` file: the worker indexes the functions at startup (`workerIndexing` in `worker.config.json`).
 
-**On demand**, use `./publish.sh` at the repo root. It needs `az login` with access to `sub-free`.
+**On demand**, use `scripts/publish.sh` at the repo root. It needs `az login` with access to `sub-free`.
 
 ```bash
-./publish.sh                      # the API, then the site
-./publish.sh api                  # ./check.sh dotnet, then publish NashaFn, deploy to svnasha-fn, check /api/health
-./publish.sh site                 # ./check.sh site (end-to-end tests included), then upload dist/, check the live site
-./publish.sh api --skip-checks    # skips the checks (the site is still built)
-./publish.sh site --skip-e2e      # the site checks without the end-to-end tests (inside the Claude Code sandbox, §4)
+scripts/publish.sh                      # the API, then the site
+scripts/publish.sh api                  # scripts/check.sh dotnet, then publish NashaFn, deploy to svnasha-fn, check /api/health
+scripts/publish.sh site                 # scripts/check.sh site (end-to-end tests included), then upload dist/, check the live site
+scripts/publish.sh api --skip-checks    # skips the checks (the site is still built)
+scripts/publish.sh site --skip-e2e      # the site checks without the end-to-end tests (inside the Claude Code sandbox, §4)
 ```
 
-`publish.sh` runs the same checks as CI's `dotnet` and `site` jobs by sourcing `check.sh` (§4), but not the secret scan; run `./check.sh secrets` (or the whole `./check.sh`) first. The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
+`publish.sh` runs the same checks as CI's `dotnet` and `site` jobs by sourcing `check.sh` (§4), but not the secret scan; run `scripts/check.sh secrets` (or the whole `scripts/check.sh`) first. The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
 
 **Inside Claude Code**, the deploys need these domains on the allowlist. Navin decides; a session never changes the allowlist ([CLAUDE.md](../../.claude/CLAUDE.md)).
 
@@ -247,9 +252,11 @@ az deployment sub what-if --subscription sub-free --location eastus2 --name svna
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
 ```
 
+Once the boat registrations exist ([trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api)), also export `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` before every deploy. Without them the deploy clears svnasha-fn's `Nasha__Boat__*` settings and every boat is refused; `what-if` doesn't show app settings, so it won't warn you.
+
 ## 6. Local secret scan
 
-`./check.sh secrets` runs CI's scan (§4). By hand:
+`scripts/check.sh secrets` runs CI's scan (§4). By hand:
 
 ```bash
 gitleaks git --config .gitleaks.toml --redact .     # history
@@ -261,13 +268,13 @@ gitleaks dir --config .gitleaks.toml --redact .     # working tree, including un
 | Symptom | Fix |
 |---|---|
 | `dotnet build` hangs, then fails with 0 errors | Add `-m:1` (§2). |
-| CI failed but `./check.sh` passed | Look for a gap in §4 ("What `./check.sh` can't reproduce"), or a file that isn't committed (the script warns). Then add a check that would have caught it. |
+| CI failed but `scripts/check.sh` passed | Look for a gap in §4 ("What `scripts/check.sh` can't reproduce"), or a file that isn't committed (the script warns). Then add a check that would have caught it. |
 | `pnpm test:e2e` fails with `SingletonSocket: Operation not permitted` | You're in the Claude Code sandbox (§4); run it in a normal terminal. |
 | A download fails (`restore`, `pnpm install`, `brew`) | Retry once; it usually works the second time. |
 | `pnpm` is the wrong version or missing | `nvm use` in the repo, then `corepack enable pnpm`. |
 | NashaWeb exits at startup | Set `Nasha__Environment=Local` (§3). |
 | NashaWeb shows no site | Run `pnpm build` in `Webs/NashaSite` first. |
 | `func` can't find `local.settings.json` | Copy it from `local.settings.example.json` (§3). |
-| `publish-fn` or `./publish.sh api` deploys, then the health check fails | Check the app is linked to `svnasha-swa` (the site's **APIs** page) and look at the app's logs in Application Insights. Before the Bicep has created and linked `svnasha-fn`, this failure is expected. |
+| `publish-fn` or `scripts/publish.sh api` deploys, then the health check fails | Check the app is linked to `svnasha-swa` (the site's **APIs** page) and look at the app's logs in Application Insights. Before the Bicep has created and linked `svnasha-fn`, this failure is expected. |
 | `config-zip` says "Deployment was successful but the app appears to be unhealthy" | The CLI's own check calls the app directly, not through the site. Check `https://www.sailingnasha.com/api/health` by hand; if that's fine, the direct call is being refused by the linked backend's sign-in rule (§5a). |
 | Something is blocked by the Claude Code sandbox or allowlist | Don't change sandbox or allowlist settings from a session; note what was blocked and Navin decides ([CLAUDE.md](../../.claude/CLAUDE.md)). |

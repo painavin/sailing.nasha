@@ -8,5 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="..\NashaLib\NashaLib.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Boat bearer tokens (decision #32): the standard Entra validation stack, no hand-rolled crypto -->
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
   </ItemGroup>
 </Project>

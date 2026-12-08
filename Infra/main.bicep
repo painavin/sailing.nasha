@@ -24,6 +24,16 @@ param githubRepository string = 'painavin@18041711/sailing.nasha@1486463148'
 @secure()
 param alertEmail string = ''
 
+// Boat sign-in (decision #32): outputs of Infra/entra/boatIdentity.bicep. Empty leaves svnasha-fn refusing every boat.
+@description('Entra tenant the boat tokens come from; empty until the boat registrations exist.')
+param boatTenantId string = ''
+
+@description('Client ID of the svnasha-api registration: a v2 token\'s audience.')
+param boatApiClientId string = ''
+
+@description('Client IDs of the device registrations allowed to check in; removing one revokes that device.')
+param boatDeviceClientIds array = []
+
 @description('Off if Cost Management budgets turn out not to be available on this subscription offer.')
 param deployBudget bool = true
 
@@ -120,6 +130,9 @@ module functionApp 'modules/functionApp.bicep' = {
     storageAccountName: storage.outputs.name
     appInsightsConnectionString: monitoring.outputs.connectionString
     nashaEnvironment: isProd ? 'Prod' : 'Test'
+    boatTenantId: boatTenantId
+    boatApiClientId: boatApiClientId
+    boatDeviceClientIds: boatDeviceClientIds
   }
 }
 

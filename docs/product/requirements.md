@@ -25,8 +25,8 @@
 | A1 | **Public:** anyone, no sign-in. Expected scale: **hundreds** of viewers. Sees the landing page, blog, public stats, and anything marked Public. |
 | A2 | **Crew (semi-private):** signed-in, invited users. Expected scale: **tens**. Sees the exact live location and anything marked Crew or Public. |
 | A3 | **Editors:** **a few** people. Can create and edit projects, tasks, logs, documents, photos and blog posts, and send commands to the boat. |
-| A4 | **Owner/admin:** Navin. Manages users, roles and boat devices. |
-| A5 | **Visibility per item:** every project, task, log entry, document, photo and blog post is **Public, Crew or Private**. The default is **Private**. The server enforces this on every request. |
+| A4 | **Owner/admin:** Navin. Manages users, roles and boat devices. Roles are Entra app roles, assigned in the Entra admin center (decision #35). |
+| A5 | **Visibility by area and role (decision #36):** each area of the site has a fixed list of roles that can see it and that can edit it (the area table in [architecture §4](../architecture/architecture.md)). Items carry no visibility setting of their own. The server checks the role on every request, and Static Web Apps route rules gate each area's pages. *(Was: Public, Crew or Private per item, default Private.)* |
 | A6 | Crew and editors sign in without creating a new account: Google, Apple, Microsoft or a one-time email code. |
 | A7 | **No second sign-in factor (decision #34):** everyone, editors and the owner included, signs in with an email one-time code. The protection is the email account's own two-factor sign-in, plus server checks on every request and an audit trail (X4). *(Was: two-factor sign-in required for editors and the owner.)* |
 | A8 | **Shore contact role:** separate from Crew. Sees the emergency information page (N12), float plans (N9) and the exact position **during passages**, and nothing else. |
@@ -63,8 +63,8 @@
 
 | ID | Requirement |
 |---|---|
-| B1 | A **blog** for the public. Editors write the posts, which can include photos, and each post has its own visibility. Shared links show proper previews (title, image, summary). |
-| B2 | **Journal:** short updates (a note and photos) for followers. Lighter than a blog post. Each update has its own visibility. |
+| B1 | A **blog** for the public. Editors write the posts, which can include photos. A published post is public; drafts are seen by Editors and the Owner only (decision #36). Shared links show proper previews (title, image, summary). |
+| B2 | **Journal:** short updates (a note and photos) for followers. Lighter than a blog post. Public once published (decision #36). |
 | B3 | **Organising the blog:** <ul><li>categories and tags</li><li>**series**, for example "Refit, Part I and II"</li><li>authors with bios</li><li>estimated read time</li><li>search</li><li>share buttons</li><li>an **RSS feed**</li></ul> |
 | B4 | **Email sign-up** for new blog posts and journal entries. People confirm their address before being added, and every email has a one-click unsubscribe. |
 | B5 | **No blog comments at launch** (decided 2026-12-07). They may be added later if readers ask, and would need moderation and spam filtering. |
@@ -86,19 +86,19 @@
 
 | ID | Requirement |
 |---|---|
-| P1 | **Projects:** title, description, category, priority, status, start date, completion date, budget, actual cost, notes, attachments, photos, tasks and visibility. Statuses: Planned, In Progress, Waiting for Parts, Testing, Complete, Cancelled. |
+| P1 | **Projects:** title, description, category, priority, status, start date, completion date, budget, actual cost, notes, attachments, photos and tasks. Budget and cost are in the money area, seen by Editors and the Owner only (decision #36). Statuses: Planned, In Progress, Waiting for Parts, Testing, Complete, Cancelled. |
 | P2 | **Tasks** belong to a project: name, status, due date, person assigned, notes. |
 | P3 | **Dashboard:** active, planned, waiting-for-parts, completed, high-priority and recently updated projects. Also upcoming and overdue maintenance, active alarms, and boat status. |
 | P4 | **Maintenance log:** quick entries with date, equipment, engine hours, **parts used**, **vendor**, cost, note and photos. Lighter than a project. |
 | P5 | **Passage log:** built automatically from GPS fixes the boat sends every few seconds, with no input needed. Each passage records: <ul><li>departure and arrival, **named automatically** from the nearest place</li><li>track, distance and duration</li><li>**boat speed and wind speed, average and maximum**</li><li>engine hours per engine</li></ul> Editors can add notes and photos. On arrival, a **trip summary** is sent to whoever has subscribed (Pushover or email). |
 | P6 | **Ship's log:** manual entries such as weather, events and people aboard, shown alongside the automatic passage entries. |
-| P7 | **Search** across projects, tasks, logs, documents and notes. Results respect visibility. |
+| P7 | **Search** across projects, tasks, logs, documents and notes. Results come only from areas the person's role can see (decision #36). |
 
 ## 7. Documents, photos and equipment
 
 | ID | Requirement |
 |---|---|
-| F1 | **Documents:** PDF manuals, wiring diagrams, equipment documentation, invoices, survey reports. Each links to projects or equipment and has its own visibility. |
+| F1 | **Documents:** PDF manuals, wiring diagrams, equipment documentation, invoices, survey reports. Each links to projects or equipment. Documents are seen by Editors and the Owner, except a Crew documents folder (decision #36). |
 | F2 | **Photos:** before and after shots, installation records, equipment photos. Includes a gallery view and automatic thumbnails. |
 | F3 | Browsers upload files directly to storage. Files larger than a typical phone photo must upload reliably. |
 | F4 | **Equipment register:** name, make and model, serial number, install date, warranty, manuals, location aboard. Projects, maintenance and logs link to equipment, giving "everything ever done to the watermaker". Also stores **exact part numbers**, suppliers, and notes on fit. For example, Yanmar 4JH57 engine mounts differ between saildrive and shaft-drive versions, and many online parts tools list the wrong size. |
@@ -112,7 +112,7 @@
 |---|---|
 | CR1 | **"Sailing with us" section** for prospective and new crew. Public or Crew, set per page. It covers: <ul><li>**rules aboard**: safety, watch-keeping, alcohol and drugs, smoking, saving water and power, using the electric heads (what can't be flushed), quiet hours</li><li>**what to bring**: soft bags rather than hard cases, non-marking shoes, foul-weather gear, seasickness remedies, passport and visas</li><li>what the boat provides</li><li>shared costs and the food kitty</li><li>how to get to the boat</li><li>what happens if someone leaves early</li><li>**two cats live aboard**, Irish and Saoirse, so people with allergies need to know before they apply</li></ul> Editors maintain all of it. |
 | CR2 | **Application form:** sailing experience, certifications, swimming ability, **medical conditions and allergies**, diet, medications, emergency contact, travel insurance, and the dates they're available. |
-| CR3 | **Onboarding steps,** each with its status: <ol><li>invited or applied</li><li>reviewed by the owner</li><li>approved</li><li>documents signed (CR4)</li><li>a pre-arrival checklist completed (packing, travel, documents)</li><li>**Crew access (A2) switches on for the dates aboard** and ends automatically afterwards</li></ol> |
+| CR3 | **Onboarding steps,** each with its status: <ol><li>invited or applied</li><li>reviewed by the owner</li><li>approved</li><li>documents signed (CR4)</li><li>a pre-arrival checklist completed (packing, travel, documents)</li><li>**Crew access (A2) switches on for the dates aboard** and is removed by the owner afterwards (decision #35: Entra app roles have no automatic end date)</li></ol> |
 | CR4 | **Signing documents online,** for example a waiver and assumption of risk, a crew agreement, the rules aboard, photo and social media consent (A10), and medical disclosure with consent to emergency treatment. Each signature records: <ul><li>the typed name and the person's explicit agreement</li><li>the time, and the IP address and browser</li><li>**the exact version of the document**, with a hash of its content</li></ul> A **PDF copy** is emailed to both sides. When a document changes, crew sign it again. |
 | CR5 | **Sensitive crew data** (passport details, medical information) is **encrypted** and visible only to the owner. Medical details are also shown to the Shore contact during an emergency (N12). It's **deleted automatically** a set time after the trip, unless the person agrees to keep it. |
 | CR6 | Crew details feed the **people aboard** list on float plans (N9), the emergency page (N12) and border-crossing crew lists (LP5). |
@@ -185,7 +185,7 @@
 | X1 | **Export everything**, data and files, in open formats: JSON, CSV, **GPX for tracks**, and the original files. |
 | X2 | **Printable documents:** a **season logbook** (PDF), and a **history package for a sale** (a PDF summary plus attachments) for a buyer or surveyor. |
 | X3 | **Automatic backups** of the database and files from the start. Restoring is tested. |
-| X4 | An **audit log** of every edit, command, role change, and every device certificate issued or revoked. |
+| X4 | An **audit log** of every edit, command, role change, and every device certificate issued or revoked. Our own entries (edits, commands, alarm-recipient changes, device changes) are appended to **write-once (immutable) blob storage**; role changes come from **Entra's own audit log** (decision #38). |
 | X5 | **Backups outside Azure:** a regular automatic export (X1) to storage the owner controls outside Azure, so the boat's history never depends on one cloud account. |
 | X6 | **Keep the boat's records separate from personal content.** On a sale, the boat's records (maintenance, equipment, documents, logs) can be handed to the new owner, while personal content (blog, journal, recipes, crew, photos of the cats) stays with Navin and Shannon. The data is organised this way from the start. |
 | X7 | **Designed for more than one boat:** every record belongs to a vessel, so a future boat, or friends' boats, can be added without a redesign. Only one boat at launch. |
@@ -242,7 +242,7 @@
 | LP10 | **AI assistant connector:** an MCP server so assistants such as Claude can read the boat's data, logs and maintenance records. Uses include summaries, explaining alarms, flagging unusual readings overnight, and logging boatyard invoices from photos. Safety rules: <ul><li>**read-only by default**; each kind of change is switched on separately, per connected app</li><li>assistants can **never send commands to the boat** (T6)</li><li>assistants can **never** turn off or weaken safety alarms (anchor, geofence, gone silent, bilge), change who receives alerts, or change visibility to Public</li><li>changes are rate-limited, recorded in the audit log (X4), and can be undone</li><li>access can be revoked at any time and expires if unused</li></ul> |
 | LP11 | **Performance polars** (the boat's speed for each wind speed and angle) calculated from logged passages. |
 | LP12 | **PredictWind integration:** import tracks and position from a PredictWind tracking link. |
-| LP13 | **Recipes (galley cooking)**, a new kind of content alongside blog posts. It uses the same editor, visibility settings (A5), categories, search, RSS and email sign-up (B3, B4). Each recipe has: <ul><li>a short story or intro, ingredients with quantities, **servings that can be scaled**, steps, photos, preparation and cooking time</li><li>**galley tags**: one-pot, no-oven, induction or propane, passage-friendly, made from provisions, made from the day's catch</li><li>a **YouTube cooking video**: either a link or an embed that sets no cookies (`youtube-nocookie.com`) and loads only when someone presses play</li><li>a print-friendly version</li><li>**structured recipe data** (schema.org `Recipe`), so search engines can show rich results</li><li>later: **add the ingredients to the shopping list** (LP1)</li></ul> Optional: show the YouTube channel's latest videos automatically, using the YouTube Data API. |
+| LP13 | **Recipes (galley cooking)**, a new kind of content alongside blog posts. It uses the same editor, area visibility (A5), categories, search, RSS and email sign-up (B3, B4). Each recipe has: <ul><li>a short story or intro, ingredients with quantities, **servings that can be scaled**, steps, photos, preparation and cooking time</li><li>**galley tags**: one-pot, no-oven, induction or propane, passage-friendly, made from provisions, made from the day's catch</li><li>a **YouTube cooking video**: either a link or an embed that sets no cookies (`youtube-nocookie.com`) and loads only when someone presses play</li><li>a print-friendly version</li><li>**structured recipe data** (schema.org `Recipe`), so search engines can show rich results</li><li>later: **add the ingredients to the shopping list** (LP1)</li></ul> Optional: show the YouTube channel's latest videos automatically, using the YouTube Data API. |
 | LP14 | **Itinerary and calendar:** planned trips and maintenance due dates, with a calendar feed (iCal) that phones can subscribe to. Shared at the Crew or Public level, following S2. |
 | LP15 | **Insurance values:** the value of each piece of equipment, plus photo evidence (F4), ready for a claim, for example after a storm. |
 | LP16 | **Mailbox at sailingnasha.com** (Microsoft 365, Google Workspace, or forwarding), for example `crew@` or `hello@`. Until then, **site emails are sent from a no-reply address**, and replies and contact go through a **contact form** that forwards messages to Navin's existing email. The DNS records for sending (Q10) are set up so that **adding a mailbox later doesn't break them**. |

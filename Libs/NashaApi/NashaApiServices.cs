@@ -16,8 +16,14 @@ using System;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib;
 
 namespace NashaApi;
@@ -31,8 +37,33 @@ public static class NashaApiServices
 
         services.AddNashaLib(configuration);
         services.AddSingleton(identity);
+        services.AddLogging();
         services.AddSingleton<HealthApi>();
+        services.AddSingleton<PrincipalReader>();
+        services.AddSingleton<RoleGuard>();
+        services.AddSingleton<RolesApi>();
+        services.AddSingleton<MeApi>();
+
+        // Decision #32: boats sign in to Entra; a malformed tenant or client ID stops startup.
+        services.AddOptions<BoatAuthOptions>()
+            .Bind(configuration.GetSection(BoatAuthOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BoatAuthOptions>, BoatAuthOptionsValidator>());
+        services.TryAddSingleton<BaseConfigurationManager>(provider =>
+            CreateEntraMetadata(provider.GetRequiredService<IOptions<BoatAuthOptions>>().Value));
+        services.AddSingleton<BoatTokenValidator>();
+        services.AddSingleton<BoatTrialApi>();
 
         return services;
     }
+
+    // Caches Entra's signing keys and refreshes them on an unknown key ID, so key rollover needs no deploy.
+    private static BaseConfigurationManager CreateEntraMetadata(BoatAuthOptions options) =>
+        options.IsConfigured
+            ? new ConfigurationManager<OpenIdConnectConfiguration>(
+                options.MetadataAddress,
+                new OpenIdConnectConfigurationRetriever(),
+                new HttpDocumentRetriever { RequireHttps = true })
+            // Never read: BoatTokenValidator refuses before fetching keys when no tenant is configured.
+            : new StaticConfigurationManager<OpenIdConnectConfiguration>(new OpenIdConnectConfiguration());
 }

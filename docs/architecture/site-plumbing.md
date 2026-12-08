@@ -32,7 +32,7 @@ Blog posts (B1) will pass their own `image` and `description`. Logic lives in `s
 `public/staticwebapp.config.json` is copied to the root of `dist/`, which is what the deploy uploads (`app_location: dist`). It sets:
 
 - **404:** `responseOverrides` rewrites to `/404.html` (built from `src/pages/404.astro`).
-- **Caching:** `/_astro/*` (content-hashed file names) is `public, max-age=31536000, immutable`. Everything else, HTML included, is `public, max-age=300, must-revalidate`, so a rebuild after publishing (tech-stack §3) shows within five minutes. Global headers don't apply to `/api` responses.
+- **Caching:** `/_astro/*` (content-hashed file names) is `public, max-age=31536000, immutable`. Everything else, HTML included, is `public, max-age=300, must-revalidate`, so a rebuild after publishing (tech-stack §3) shows within five minutes. Global headers don't apply to `/api` responses ([configuration: global headers](https://learn.microsoft.com/azure/static-web-apps/configuration#global-headers)), so the API sets its own: per-user answers (`/api/me`, `/api/GetRoles`) send `Cache-Control: no-store` (`Libs/NashaApi/Helpers/PerUserResponse.cs`).
 - **Security headers:** `Strict-Transport-Security` (one year, subdomains, no preload yet), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, and a `Permissions-Policy` that turns off camera, microphone, geolocation, payment, USB and Topics. Loosen it per feature only when a page needs one of these.
 - **MIME types** for `.avif`, `.webp`, `.woff2` and `.webmanifest` (Q14, L12).
 - No role-protected routes yet: those come with sign-in in Phase 2.

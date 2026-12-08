@@ -1,0 +1,240 @@
+/*
+ * Module Name
+ *
+ *      RolesApiFacts.cs
+ *
+ * Abstract
+ *
+ *      The roles function Static Web Apps calls at sign-in (POST /api/GetRoles): it passes on the Entra app
+ *      roles from the roles claim (decision #35), keeps only the four known names, and refuses bad requests.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+using NashaLib.Domain;
+
+using Xunit;
+
+namespace NashaLib.Tests;
+
+public class RolesApiFacts
+{
+    private const string LongRoleClaim = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role";
+
+    private static Stream Body(string json) => new MemoryStream(Encoding.UTF8.GetBytes(json));
+
+    // The shape Static Web Apps posts, with one claim per app role as Entra issues them.
+    private static Stream SignIn(string provider, Guid objectId, params string[] roles) =>
+        SignInWith(provider, objectId, roles.Select(role => ("roles", role)).ToArray());
+
+    private static Stream SignInWith(string provider, Guid objectId, params (string Type, string Value)[] extraClaims) =>
+        Body(JsonSerializer.Serialize(new
+        {
+            identityProvider = provider,
+            userId = "d41d8cd98f00b204e9800998ecf8427e",
+            userDetails = objectId.ToString("D"),
+            claims = new[] { new { typ = "oid", val = objectId.ToString("D") } }
+                .Concat(extraClaims.Select(claim => new { typ = claim.Type, val = claim.Value }))
+                .ToArray(),
+            // Static Web Apps may send one; RolesApi never reads it. Not a JWT, so secret scanners stay quiet.
+            accessToken = "placeholder",
+        }));
+
+    private static Task<GetRolesResponse> GetRolesAsync(ApiHarness harness, Stream body) =>
+        harness.Get<RolesApi>().GetRolesAsync(body, CancellationToken.None);
+
+    [Theory]
+    [InlineData("owner")]
+    [InlineData("editor")]
+    [InlineData("crew")]
+    [InlineData("shorecontact")]
+    public async Task EachAppRoleIsPassedOn(string role)
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        Assert.Equal([role], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
+    }
+
+    [Fact]
+    public async Task SomeoneWithNoAppRoleGetsNoRoles()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        Assert.Empty((await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.CrewId))).Roles);
+    }
+
+    [Fact]
+    public async Task SeveralRolesComeBackOnceEachInAFixedOrder()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "owner", "crew", "shorecontact", "owner"));
+
+        Assert.Equal(["crew", "shorecontact", "owner"], response.Roles);
+    }
+
+    [Fact]
+    public async Task TheLongRoleClaimNameWorksToo()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, SignInWith(SignInProviders.Entra, ApiHarness.CrewId, (LongRoleClaim, "crew")));
+
+        Assert.Equal(["crew"], response.Roles);
+    }
+
+    [Theory]
+    [InlineData("Owner")]
+    [InlineData("OWNER")]
+    [InlineData(" owner")]
+    [InlineData("owner,editor")]
+    [InlineData("[\"owner\"]")]
+    [InlineData("admin")]
+    [InlineData("authenticated")]
+    [InlineData("anonymous")]
+    [InlineData("public")]
+    [InlineData("")]
+    public async Task AnythingButAnExactAppRoleNameIsDropped(string role)
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        Assert.Empty((await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
+    }
+
+    [Fact]
+    public async Task UnknownRolesAreDroppedAndKnownOnesKept()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "admin", "editor", "Owner"));
+
+        Assert.Equal(["editor"], response.Roles);
+    }
+
+    [Theory]
+    [InlineData("role")]
+    [InlineData("groups")]
+    [InlineData("wids")]
+    [InlineData("scp")]
+    public async Task OnlyTheRolesClaimCarriesRoles(string claimType)
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, SignInWith(SignInProviders.Entra, ApiHarness.OwnerId, (claimType, "owner")));
+
+        Assert.Empty(response.Roles);
+    }
+
+    [Theory]
+    [InlineData("someone@example.com")]
+    [InlineData("Skipper@Example.com")]
+    public async Task AnEmailShapedUserDetailsWithoutAnObjectIdGetsNoRoles(string userDetails)
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, Body(
+            $$"""{"identityProvider":"entra","userDetails":"{{userDetails}}","claims":[{"typ":"roles","val":"owner"}]}"""));
+
+        Assert.Empty(response.Roles);
+    }
+
+    [Fact]
+    public async Task AnObjectIdThatDisagreesWithUserDetailsGetsNoRoles()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, Body(
+            $$"""{"identityProvider":"entra","userDetails":"{{ApiHarness.CrewId}}","claims":[{"typ":"oid","val":"{{ApiHarness.OwnerId}}"},{"typ":"roles","val":"owner"}]}"""));
+
+        Assert.Empty(response.Roles);
+    }
+
+    [Fact]
+    public async Task AnUnknownProviderGetsNoRoles()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        Assert.Empty((await GetRolesAsync(harness, SignIn("github", ApiHarness.OwnerId, "owner"))).Roles);
+        Assert.Empty((await GetRolesAsync(harness, SignIn("aad", ApiHarness.OwnerId, "owner"))).Roles);
+    }
+
+    [Fact]
+    public async Task TheDevelopmentProviderGetsNoRolesOutsideLocal()
+    {
+        using var test = new ApiHarness(NashaEnvironment.Test);
+        using var prod = new ApiHarness(NashaEnvironment.Prod);
+
+        Assert.Empty((await GetRolesAsync(test, SignIn(SignInProviders.Dev, ApiHarness.OwnerId, "owner"))).Roles);
+        Assert.Empty((await GetRolesAsync(prod, SignIn(SignInProviders.Dev, ApiHarness.OwnerId, "owner"))).Roles);
+    }
+
+    [Fact]
+    public async Task TheDevelopmentProviderWorksInLocal()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Local);
+
+        Assert.Equal(["owner"], (await GetRolesAsync(harness, SignIn(SignInProviders.Dev, ApiHarness.OwnerId, "owner"))).Roles);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{"userId":"x","claims":[{"typ":"roles","val":"owner"}]}""")]
+    [InlineData("""{"identityProvider":"entra","claims":{"typ":"roles","val":"owner"}}""")]
+    [InlineData("""{"identityProvider":"entra","userDetails":"aaaaaaaa-0000-4000-8000-000000000001","claims":[{"typ":"roles","val":5}]}""")]
+    [InlineData("""{"identityProvider":"entra","claims":[{"typ":"oid","val":"not-a-guid"},{"typ":"roles","val":"owner"}]}""")]
+    [InlineData("""{"identityProvider":"entra","claims":[{"typ":"oid","val":"00000000-0000-0000-0000-000000000000"},{"typ":"roles","val":"owner"}]}""")]
+    [InlineData("""{"identityProvider":"entra","claims":[{"typ":"roles","val":"owner"}]}""")]
+    [InlineData("""{"identityProvider":"entra","userDetails":"nobody","claims":[{"typ":"roles","val":"owner"}]}""")]
+    [InlineData("""{"identityProvider":"entra","identityProvider":"dev","userDetails":"aaaaaaaa-0000-4000-8000-000000000001","claims":[{"typ":"roles","val":"owner"}]}""")]
+    [InlineData("""{"identityProvider":"entra","claims":[{"typ":"oid","val":"aaaaaaaa-0000-4000-8000-000000000001"},{"typ":"oid","val":"aaaaaaaa-0000-4000-8000-000000000002"},{"typ":"roles","val":"owner"}]}""")]
+    public async Task UnreadableOrUnattributedRequestsGetNoRoles(string json)
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        Assert.Empty((await GetRolesAsync(harness, Body(json))).Roles);
+    }
+
+    [Fact]
+    public async Task WithoutAnObjectIdClaimUserDetailsNamesTheAccount()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, Body(
+            $$"""{"identityProvider":"entra","userDetails":"{{ApiHarness.CrewId}}","claims":[{"typ":"roles","val":"crew"}]}"""));
+
+        Assert.Equal(["crew"], response.Roles);
+    }
+
+    [Fact]
+    public async Task AnOversizedRequestGetsNoRoles()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        var json = $$"""{"identityProvider":"entra","userDetails":"{{ApiHarness.OwnerId}}","claims":[{"typ":"roles","val":"owner"}],"accessToken":"{{new string('a', RolesApi.MaxRequestBytes)}}"}""";
+
+        Assert.Empty((await GetRolesAsync(harness, Body(json))).Roles);
+    }
+
+    [Fact]
+    public void TheResponseHasTheShapeStaticWebAppsRequires()
+    {
+        var json = JsonSerializer.Serialize(new GetRolesResponse(["crew", "owner"]), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.Equal("""{"roles":["crew","owner"]}""", json);
+    }
+}

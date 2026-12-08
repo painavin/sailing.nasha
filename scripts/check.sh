@@ -2,18 +2,23 @@
 #
 # check.sh: run what CI runs (.github/workflows/ci.yml), in the same order, stopping at the first failure.
 #
-#   ./check.sh                    every CI job: dotnet, site, secrets
-#   ./check.sh dotnet site        only the jobs named (any of: dotnet, site, secrets)
-#   ./check.sh --skip-e2e         as above, without the Playwright tests; the summary says so
+#   scripts/check.sh                    every CI job: dotnet, site, secrets
+#   scripts/check.sh dotnet site        only the jobs named (any of: dotnet, site, secrets)
+#   scripts/check.sh --skip-e2e         as above, without the Playwright tests; the summary says so
+#   scripts/check.sh live               only when asked: production refuses a forged identity (calls production)
 #
 # Needs: the .NET SDK from global.json; Node from .nvmrc (nvm) and pnpm (corepack); Microsoft Edge for
 # the end-to-end tests; gitleaks for the secret scan (brew install gitleaks).
 # publish.sh sources this file, so a publish runs the same checks. Steps and gaps: docs/guides/dev-setup.md §4.
 set -euo pipefail
 
-CHECK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CHECK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK_SITE_DIR="$CHECK_ROOT/Webs/NashaSite"
 CHECK_SOLUTION="$CHECK_ROOT/Nasha.sln"
+
+# The MSBuild server and worker nodes open sockets the Claude Code sandbox blocks (CLAUDE.md: -m:1);
+# without this, restore can fail with "MSBuild server unavailable". CI is unaffected either way.
+export DOTNET_CLI_USE_MSBUILD_SERVER=0
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -37,7 +42,7 @@ use_site_node() {
 check_dotnet() {
   cd "$CHECK_ROOT"
   step "dotnet: restore"
-  dotnet restore "$CHECK_SOLUTION"
+  dotnet restore "$CHECK_SOLUTION" -m:1
   step "dotnet: build (Release)"
   dotnet build "$CHECK_SOLUTION" -m:1 -c Release --no-restore
   step "dotnet: test (Release)"
@@ -79,7 +84,7 @@ check_secrets() {
   cd "$CHECK_ROOT"
   step "secrets: gitleaks over the git history"
   if ! command -v gitleaks >/dev/null 2>&1; then
-    echo "gitleaks isn't installed. Install it (brew install gitleaks), or leave this job out: ./check.sh dotnet site" >&2
+    echo "gitleaks isn't installed. Install it (brew install gitleaks), or leave this job out: scripts/check.sh dotnet site" >&2
     return 1
   fi
   pinned="$(sed -nE 's/^[[:space:]]*GITLEAKS_VERSION:[[:space:]]*([0-9.]+).*/\1/p' .github/workflows/ci.yml)"
@@ -98,9 +103,9 @@ check_main() {
   local jobs=() skip_e2e=false arg
   for arg in "$@"; do
     case "$arg" in
-      dotnet|site|secrets) jobs+=("$arg") ;;
+      dotnet|site|secrets|live) jobs+=("$arg") ;;
       --skip-e2e) skip_e2e=true ;;
-      -h|--help) sed -n '2,11p' "${BASH_SOURCE[0]}"; return 0 ;;
+      -h|--help) sed -n '2,12p' "${BASH_SOURCE[0]}"; return 0 ;;
       *) echo "Unknown option: $arg (try --help)" >&2; return 2 ;;
     esac
   done
@@ -120,6 +125,7 @@ check_main() {
       dotnet) check_dotnet ;;
       site) check_site "$skip_e2e" ;;
       secrets) check_secrets ;;
+      live) step "live: production refuses a forged identity"; "$CHECK_ROOT/scripts/check-live-auth.sh" ;;
     esac
   done
 

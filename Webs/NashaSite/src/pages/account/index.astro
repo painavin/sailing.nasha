@@ -1,0 +1,99 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SIGN_IN_PATH } from './_account';
+
+// Static and public: it holds no account data. The script asks /.auth/me and /api/me after the page loads.
+// BaseLayout supplies <main>; the colour tokens (surface, ink, line) are the site's light and dark theme.
+---
+
+<BaseLayout title="Your account · SV Nasha" description="Your SV Nasha sign-in and roles.">
+  <section aria-labelledby="account-heading" class="mx-auto w-full max-w-xl px-5 py-12">
+    <div class="rounded-2xl border border-line bg-surface p-8 text-ink shadow-sm">
+      <h1 id="account-heading" class="font-display text-3xl font-semibold tracking-tight">
+        Your account
+      </h1>
+
+      <p id="account-status" role="status" aria-live="polite" class="mt-4">
+        Checking your sign-in…
+      </p>
+
+      <dl id="account-details" class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2" hidden>
+        <dt class="font-semibold">Signed in as</dt>
+        <dd id="account-name"></dd>
+        <dt class="font-semibold">Account id</dt>
+        <dd id="account-id" class="font-mono text-sm break-all"></dd>
+        <dt class="font-semibold">Roles</dt>
+        <dd id="account-site-roles"></dd>
+        <dt class="font-semibold">Roles the server sees</dt>
+        <dd id="account-api-roles"></dd>
+      </dl>
+
+      <p class="mt-6 text-sm text-ink-muted">
+        The Owner gives roles in Microsoft Entra; a change shows here after you next sign in. Both
+        lines should match. If you need a role, send your account id to the Owner.
+      </p>
+
+      <p class="mt-6 flex gap-6">
+        <a id="account-sign-in" class="font-semibold underline" href={SIGN_IN_PATH} hidden>
+          Sign in
+        </a>
+        <a id="account-sign-out" class="font-semibold underline" href="/.auth/logout" hidden>
+          Sign out
+        </a>
+        <a class="underline" href="/">
+          Home
+        </a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<!-- Processed (not is:inline), so Astro's security.csp hashes it. -->
+<script>
+  import {
+    API_ME_PATH,
+    AUTH_ME_PATH,
+    describeRoles,
+    displayName,
+    fetchJson,
+    parseApiMe,
+    parseAuthMe,
+    siteRoles,
+  } from './_account';
+
+  function element(id: string): HTMLElement {
+    const found = document.getElementById(id);
+    if (found === null) {
+      throw new Error(`#${id} is missing from the account page`);
+    }
+    return found;
+  }
+
+  // textContent only, never HTML: every value here came from the network.
+  function show(id: string, text: string): void {
+    element(id).textContent = text;
+  }
+
+  async function render(): Promise<void> {
+    const fetchFn = (input: string, init?: RequestInit) => fetch(input, init);
+    const principal = parseAuthMe(await fetchJson(fetchFn, AUTH_ME_PATH));
+    if (principal === null) {
+      show('account-status', 'You are not signed in.');
+      element('account-sign-in').hidden = false;
+      return;
+    }
+
+    const api = parseApiMe(await fetchJson(fetchFn, API_ME_PATH));
+    const atSignIn = describeRoles(siteRoles(principal));
+
+    show('account-name', displayName(principal));
+    show('account-site-roles', atSignIn);
+    show('account-id', api?.id ?? 'couldn’t check');
+    show('account-api-roles', api === null ? 'couldn’t check' : describeRoles(api.roles));
+    show('account-status', `Signed in as ${displayName(principal)} with roles: ${atSignIn}.`);
+    element('account-details').hidden = false;
+    element('account-sign-out').hidden = false;
+  }
+
+  void render();
+</script>

@@ -2,15 +2,15 @@
 #
 # publish.sh: publish the API (Webs/NashaFn to svnasha-fn) and the site (Webs/NashaSite to svnasha-swa).
 #
-#   ./publish.sh                  both: the API first, then the site
-#   ./publish.sh api              the CI dotnet checks (./check.sh dotnet), publish NashaFn, deploy, confirm /api/health
-#   ./publish.sh site             the CI site checks (./check.sh site), upload dist/, confirm the live site answers
-#   ./publish.sh [api|site] --skip-checks   as above, without the checks (the site is still built)
-#   ./publish.sh site --skip-e2e  the site checks without the Playwright tests (they can't run in the Claude sandbox)
+#   scripts/publish.sh                  both: the API first, then the site
+#   scripts/publish.sh api              the CI dotnet checks (scripts/check.sh dotnet), publish NashaFn, deploy, confirm /api/health
+#   scripts/publish.sh site             the CI site checks (scripts/check.sh site), upload dist/, confirm the live site answers
+#   scripts/publish.sh [api|site] --skip-checks   as above, without the checks (the site is still built)
+#   scripts/publish.sh site --skip-e2e  the site checks without the Playwright tests (they can't run in the Claude sandbox)
 #
 # Needs: az signed in with access to sub-free (Website Contributor on svnasha-fn for the API), the .NET SDK
 # from global.json, zip; for the site, Node 24 (nvm), pnpm (corepack), Edge (e2e tests) and the SWA CLI.
-# The secret scan isn't run here; ./check.sh runs every CI job, gitleaks included.
+# The secret scan isn't run here; scripts/check.sh runs every CI job, gitleaks included.
 # The API deploy uses your az sign-in's Entra token; the site's upload key is fetched for this run only.
 # Neither is ever printed or stored.
 set -euo pipefail
@@ -23,13 +23,13 @@ LIVE_URL="https://www.sailingnasha.com/"
 HEALTH_URL="https://www.sailingnasha.com/api/health"
 HEALTH_WAIT_SECONDS=60
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SITE_DIR="$ROOT/Webs/NashaSite"
 FN_PROJECT="$ROOT/Webs/NashaFn/NashaFn.csproj"
 
 # The same checks CI runs: check_dotnet, check_site, use_site_node and step.
 # shellcheck source=check.sh
-source "$ROOT/check.sh"
+source "$ROOT/scripts/check.sh"
 
 skip_checks=false
 skip_e2e=false

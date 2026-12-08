@@ -29,7 +29,7 @@ pnpm install
 | `pnpm format`       | Prettier, with the Astro and Tailwind plugins, rewriting files.                 |
 | `pnpm format:check` | The same, checking only (CI).                                                   |
 
-Before pushing, run `./check.sh` at the repo root: every CI step, in CI's order ([dev-setup §4](../../docs/guides/dev-setup.md#4-tests-and-checks)). `E2E_BASE_URL=<url> pnpm test:e2e` tests a server that's already running (NashaWeb on 7180, or the live site) instead of starting `pnpm preview`.
+Before pushing, run `scripts/check.sh` at the repo root: every CI step, in CI's order ([dev-setup §4](../../docs/guides/dev-setup.md#4-tests-and-checks)). `E2E_BASE_URL=<url> pnpm test:e2e` tests a server that's already running (NashaWeb on 7180, or the live site) instead of starting `pnpm preview`.
 
 ## The `/api` proxy
 
