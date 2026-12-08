@@ -35,12 +35,37 @@ The bicepparam file reads these from the shell. None of them is committed.
 |---|---|---|
 | `NASHA_DNS_SUBSCRIPTION_ID` | `dnsSubscriptionId` (the `sub-paid` ID, for the DNS modules) | The deployment fails. Required. |
 | `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data) | `svnasha-alerts` and `svnasha-budget` are skipped, and so is the health alert `svnasha-webtest-alert` if the deferred health check is ever switched on (§4). They aren't deleted (incremental), so an existing action group and budget stay as they are. |
+| `NASHA_OWNER_OBJECT_ID` | `ownerPrincipalId` (the Owner's Entra object id; the same variable the CLI's production guard reads) | No Owner data roles are created. Nothing is deleted (incremental), so assignments that already exist stay. With it set, Bicep grants Cosmos DB Built-in Data Contributor on the `nasha` database (`/dbs/nasha`, not the account) and Storage Blob Data Contributor on the `audit` container (not the account), `principalType` User, so `NashaApp import projects --env prod` works. This closes the gap where both were made by hand. The id differs per tenant. |
 | `NASHA_DMARC_RUA` | `dmarcReportAddress` | The DMARC record is written without `rua`. **If one was set before, omitting it removes `rua`**, because the `_dmarc` record is rewritten on every deploy. |
 
 ```bash
 export NASHA_DNS_SUBSCRIPTION_ID=$(az account show --subscription sub-paid --query id -o tsv)
 read -rs NASHA_ALERT_EMAIL && export NASHA_ALERT_EMAIL     # typed, so it isn't in shell history
+export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)   # the Owner's id in the tenant you are deploying to
 ```
+
+### 3.1 Owner data roles: current subscription only
+
+The two hand-made assignments (Cosmos at `/`, Blob on the account, each with its own GUID name) coexist with the Bicep ones, which have narrower scopes (`/dbs/nasha`, the `audit` container) and different names. Azure rejects a duplicate only for the same role, principal and scope, so there is no clash. **Removing the broad ones is optional and Navin's call**; the import works either way. If you do, find the ids first (nothing here holds a real id):
+
+```bash
+OWNER=$(az ad signed-in-user show --query id -o tsv)
+az cosmosdb sql role assignment list -a svnasha-cosmos -g svnasha-rg --subscription sub-free --query "[?principalId=='$OWNER' && scope=='/'].id" -o tsv
+az cosmosdb sql role assignment delete -a svnasha-cosmos -g svnasha-rg --subscription sub-free --role-assignment-id <guid-from-the-list>
+az role assignment list --assignee "$OWNER" --subscription sub-free --scope "$(az storage account show -n svnashastorage -g svnasha-rg --subscription sub-free --query id -o tsv)" --role "Storage Blob Data Contributor" --query "[].id" -o tsv
+az role assignment delete --ids <id-from-the-list>   # only the account-scope one, never the audit-container one
+```
+
+```powershell
+$owner = az ad signed-in-user show --query id -o tsv
+az cosmosdb sql role assignment list -a svnasha-cosmos -g svnasha-rg --subscription sub-free --query "[?principalId=='$owner' && scope=='/'].id" -o tsv
+az cosmosdb sql role assignment delete -a svnasha-cosmos -g svnasha-rg --subscription sub-free --role-assignment-id <guid-from-the-list>
+$acct = az storage account show -n svnashastorage -g svnasha-rg --subscription sub-free --query id -o tsv
+az role assignment list --assignee $owner --subscription sub-free --scope $acct --role "Storage Blob Data Contributor" --query "[].id" -o tsv
+az role assignment delete --ids <id-from-the-list>   # only the account-scope one, never the audit-container one
+```
+
+The first deploy with the variable set should show exactly 2 Creates (the Cosmos `sqlRoleAssignments` and the `audit` container's `roleAssignments`) and no other change.
 
 ## 4. Routine infrastructure deploy
 
@@ -114,6 +139,8 @@ Use this if `svnasha-rg` has to be recreated (or for a new `environment`). Each 
 ```
 
 This creates the resource group, `svnasha-swa` with `www.sailingnasha.com` (its CNAME is written first, then the domain validates), storage, monitoring, Key Vault, `svnasha-plan` and `svnasha-fn` with their roles, the backend link, `svnasha-id-github`, Cosmos, the email service and domain with their DNS records, the apex TXT (email values only), and the alerts and budget if `NASHA_ALERT_EMAIL` is set.
+
+**Owner roles (a new subscription or tenant).** Before this pass set `NASHA_OWNER_OBJECT_ID` to the Owner's object id **in the new tenant** (it differs per tenant); run this while logged into the new account: `export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)`. The two assignments (Cosmos on `/dbs/nasha`, Blob on the `audit` container) are created in this same pass as Cosmos and the container, because they don't depend on `svnasha-fn`, so there is no ordering problem. Without it the import can't reach the data.
 
 ### 5.2 Second pass: grants and the Event Grid topic
 

@@ -9,6 +9,9 @@ param isProd bool
 @description('Function app whose system identity gets data access; empty skips the grant.')
 param functionAppName string = ''
 
+@description('Entra object id of the Owner (the CLI import, via az login); empty skips the grant.')
+param ownerPrincipalId string = ''
+
 // The free tier covers exactly 1000 RU/s; the account-wide cap below stops anything beyond it being billed.
 var freeTierThroughput = 1000
 
@@ -102,6 +105,17 @@ resource functionDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignme
     principalId: functionApp!.identity.principalId
     roleDefinitionId: '${account.id}/sqlRoleDefinitions/${dataContributorRoleId}'
     // Scoped to the one database rather than the whole account.
+    scope: '${account.id}/dbs/${database.name}'
+  }
+}
+
+// The Owner's own data access for NashaApp import (decision #32 guard): the one database, never the account.
+resource ownerDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(ownerPrincipalId)) {
+  parent: account
+  name: guid(account.id, ownerPrincipalId, dataContributorRoleId)
+  properties: {
+    principalId: ownerPrincipalId
+    roleDefinitionId: '${account.id}/sqlRoleDefinitions/${dataContributorRoleId}'
     scope: '${account.id}/dbs/${database.name}'
   }
 }

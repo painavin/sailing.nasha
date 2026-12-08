@@ -5,6 +5,9 @@ param dnsSubscriptionId = readEnvironmentVariable('NASHA_DNS_SUBSCRIPTION_ID')
 // Personal data: comes from the shell at deploy time, never from this file.
 param alertEmail = readEnvironmentVariable('NASHA_ALERT_EMAIL', '')
 
+// The Owner's Entra object id in the tenant being deployed to (same variable as the CLI's production guard); never commit it.
+param ownerPrincipalId = readEnvironmentVariable('NASHA_OWNER_OBJECT_ID', '')
+
 // Static Web Apps validation token for the bare domain. Public by design (it's published in DNS);
 // kept here so every deploy rewrites the apex TXT record with it.
 param apexValidationToken = '_3n4ikq9972kn976vf49a58gbdtjjtk9'
