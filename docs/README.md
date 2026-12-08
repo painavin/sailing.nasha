@@ -3,15 +3,19 @@
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
 ## Current status and next steps
-*Last updated 2026-12-07. Update this section at the end of each working session.*
+*Last updated 2026-12-08. Update this section at the end of each working session.*
 
-**Live (2026-12-07):** **https://www.sailingnasha.com** (the bare `sailingnasha.com` redirects to it) on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (the landing page shows "API: ok"). Also deployed: `svnashastorage`, `svnasha-log`/`appi`, `svnasha-kv`, `svnasha-cosmos`, `svnasha-email`/`acs` (sender `donotreply@sailingnasha.com`), `svnasha-evgt`, `svnasha-budget`/`alerts`. Published by `scripts/publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site-and-the-api)); infrastructure per the [deploy runbook](runbooks/deploy.md).
+**Live:** **https://www.sailingnasha.com** (the bare domain redirects to it): the Phase 1 landing page in light and dark, on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (footer shows "API: ok").
 
-**Local checks match CI (2026-12-07):** CI's first run of the landing page failed in the end-to-end tests (no `<title>`), which had never run locally. `scripts/check.sh` now runs every CI step in CI's order, `pnpm test:dist` checks every built page without a browser, and `.githooks/pre-push` is opt-in ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)). In the Claude Code sandbox the end-to-end tests still can't run (Edge can't start there).
+**Sign-in live (2026-12-08):** Entra External ID tenant `svnasha`, email one-time code only (decision #34), roles as **Entra app roles** on `svnasha-web` (decision #35). Navin is signed in as **Owner**. Trial 2 results, the real claim shape and how to invite someone (a short sign-up window, not the admin center) are in [plan/trials.md, T2 results](plan/trials.md#t2-results). CI proves after every API publish that a forged identity is refused (`scripts/check-live-auth.sh`).
 
-**Trial 1 prepared (2026-12-07, not run):** boat sign-in with Entra client credentials (decision #32): the `POST /api/boat/trial-echo` endpoint, `BoatTokenValidator`, the Entra Bicep (`Infra/entra/boatIdentity.bicep`) and `scripts/trial1-get-token-and-call.sh`. The steps Navin approves are in [plan/trials.md](plan/trials.md#trial-1-boat-sign-in-through-the-sites-api).
+**Before pushing:** `scripts/check.sh` runs everything CI runs, end-to-end tests included ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)); inside the Claude sandbox, `scripts/check.sh --skip-e2e`.
 
-**In progress:** Phase 0a is done (pushed 2026-12-07; CI's first run checks it). **Next: Phase 0c's `architecture/architecture.md`, then the first production Bicep** (trials 1–2 run on the real resources, decision #28).
+**Trial 1 prepared, not run:** boat sign-in with Entra client credentials (decision #32). Needs Navin's approval for `svnasha-api` (with the `idtyp` optional claim) and `svnasha-boat-gateway` in the workforce tenant, plus the three `Nasha__Boat__*` settings ([trials §1](plan/trials.md)).
+
+**Next: project tracking (decision #37), slice 1:** projects, tasks and the dashboard's project panels, with area role checks (decision #36), the audit log in immutable blob storage (decision #38), the Cosmos `logbook` container and a generated OpenAPI client. The main session writes the shared contract first; the Azure containers need a what-if and Navin's approval.
+
+**Still open with Navin:** trial 2 tests 3, 5, 8b and 9 (need a second test email); test 6 (session length, started 2026-12-08 13:40 UTC); the secret-rotation reminder for 2027-05-06; which other items from the standard-offerings review to adopt (backups as configuration, Astro blog tooling, geometry libraries, ACS suppression lists, Cosmos full-text search, App Insights page views, an availability-test alarm path); the LICENSE; whether `/api/health` shows only the status.
 
 **Done**
 - Requirements collected: [product/requirements.md](product/requirements.md) (DRAFT, about 140 requirements with IDs).
