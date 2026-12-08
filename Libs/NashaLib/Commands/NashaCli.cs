@@ -73,8 +73,9 @@ public sealed class NashaCli
         return parseResult.Errors.Count > 0 ? ExitCodes.Usage : exitCode;
     }
 
-    // The only way a verb gets an action, so every verb runs behind the production guard.
-    public void SetVerbAction<TVerb>(Command command, Func<TVerb, ParseResult, CancellationToken, Task<Result>> run)
+    // The only way a verb gets an action, so every verb runs behind the production guard; writes adds the owner sign-in check on Prod.
+    public void SetVerbAction<TVerb>(Command command, Func<TVerb, ParseResult, CancellationToken, Task<Result>> run,
+        Func<ParseResult, bool>? writes = null)
         where TVerb : notnull
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -83,6 +84,7 @@ public sealed class NashaCli
         command.Action = new GuardedVerbAction(
             this,
             typeof(TVerb),
+            writes ?? (_ => false),
             (services, parseResult, cancellationToken) =>
                 run(services.GetRequiredService<TVerb>(), parseResult, cancellationToken));
     }
@@ -124,6 +126,7 @@ public sealed class NashaCli
         root.Options.Remove(root.Options.OfType<VersionOption>().Single());
 
         root.Subcommands.Add(VersionCommand.Build(this));
+        root.Subcommands.Add(ImportProjectsCommand.Build(this));
         return root;
     }
 }

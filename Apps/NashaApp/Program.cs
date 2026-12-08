@@ -17,11 +17,15 @@ using System.CommandLine;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Azure.Core;
+using Azure.Identity;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using NashaLib;
 using NashaLib.Commands;
+using NashaLib.Storage;
 
 namespace NashaApp;
 
@@ -34,7 +38,9 @@ internal static class Program
     // --env is the only source of the environment, so nothing ambient can point a verb at production.
     private static ServiceProvider BuildServices(NashaEnvironment environment)
     {
+        // Nasha__Storage__* settings for test and prod come from the environment; --env, added last, still wins.
         var configuration = new ConfigurationBuilder()
+            .AddEnvironmentVariables()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [NashaOptions.EnvironmentKey] = environment.ToString(),
@@ -43,7 +49,11 @@ internal static class Program
 
         return new ServiceCollection()
             .AddNashaLib(configuration)
+            // Your own `az login`, not DefaultAzureCredential's probing chain; registered first so the stores use it too.
+            .AddSingleton<TokenCredential>(new AzureCliCredential())
+            .AddNashaStorage(configuration)
             .AddNashaCommands()
+            .Configure<ProductionGuardOptions>(options => options.OwnerObjectId = configuration[ProductionGuardOptions.OwnerObjectIdKey])
             .AddSingleton(ServiceIdentity.FromAssembly(typeof(Program).Assembly))
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }

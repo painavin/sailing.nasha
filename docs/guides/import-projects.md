@@ -1,0 +1,80 @@
+# Importing the old projects sheet
+
+> Status: **DRAFT** (2026-12-08). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Code: `Libs/NashaLib/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ProjectSheetImport.cs` (the pure mapping).
+
+## Usage
+
+```
+NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [--vessel nasha] [--env local|test|prod]
+```
+
+- **Dry run by default.** It prints a summary (rows, projects, notes, flagged), counts by status and priority, how each sheet name matched the people list, a one-line-per-project table of every project in file order (created day in the boat's time zone, status, priority, note count, name cut to the terminal width, 100 columns when there is none), and a block of flagged rows. It writes nothing and reads no store. Plain text only, so redirects stay clean.
+- `--all` prints each project's notes under its line (date, then the body wrapped to the terminal width); `--ids` adds the project and note ids, hidden otherwise.
+- `--apply` writes through `ILogbookStore` with the same `LogbookRules` as the API, and appends one audit entry per project touched (actor `import`, X4). If any row is flagged, `--apply` refuses; `--skip-flagged` leaves the flagged projects out and imports the rest.
+- **Safe to run twice.** Project and note ids are SHA-256 hashes of the vessel, the normalised task name and the row's date, status and text, so a second `--apply` creates nothing new. An existing project is never changed; only its missing notes are added (audited as `project.update`).
+- `--env prod` asks you to type `prod` first (a dry run too). NashaApp signs in with the Azure CLI (`AzureCliCredential`, your own `az login`; one registration in `Apps/NashaApp/Program.cs` shared by the guard and the Cosmos and Blob clients), so `az` must be installed and signed in. Only **`--apply`** also checks the sign-in: after the prompt, the guard reads the `oid` of your token and compares it with `NASHA_OWNER_OBJECT_ID`; a missing variable, a different identity or an unreadable token refuses the run, and neither id is printed. Set it in your shell, never in the repo: `export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)`.
+- Slow steps print a progress line first (`Checking your Azure sign-in...`, `Reading the people list...`, then `Done.`). Getting the token and reading the people list each give up after 30 seconds with a message saying what to check (`az login`, the role assignments on the Cosmos account, the endpoints). Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`). Local uses an empty in-memory store, so a Local run is a dry run in effect.
+- The file path may start with `~` or use `$VAR` / `${VAR}` (an unset variable is left as typed); it is made absolute from the current directory (`CliPaths`), and "File not found" names the expanded path.
+- The CSV stays outside the repo and is never committed.
+
+Sample (made-up data):
+
+```
+Dry run summary
+  Rows      3
+  Projects  2
+  Notes     3
+  Flagged   0
+
+By status
+  Complete  1
+  Planned   1
+
+By priority
+  High    1
+  Normal  1
+
+Assigned in the sheet: Navin (no match), Shannon (no match)
+
+Created     Status    Priority  Notes  Name
+2025-11-18  Complete  High          2  Fix the hatch latch
+2025-11-20  Planned   Normal        1  New faucet
+
+2 projects, 3 notes
+
+Flagged rows
+No flagged rows.
+
+Dry run: nothing was written. Add --apply to write.
+```
+
+## Mapping
+
+The sheet's header is `Date,Task,Priority,Assigned,Status,Notes`, read with CsvHelper (quotes, doubled quotes and embedded newlines; a BOM is ignored).
+
+| Sheet | Becomes |
+|---|---|
+| Each distinct Task (every run of whitespace, newlines and tabs included, becomes one space, then trimmed; compared case-insensitively) | One project, and the project id is hashed from that normalised name, so it must never change after the first `--apply`. Title is the normalised text as first written; category `Imported` (`LogbookOptions.ImportedCategory`, in the default categories) |
+| Each row | One note on that project; the text is the Notes column, or `Status: <sheet status>` when it is empty |
+| Date, e.g. `2025-Nov-18` | Noon in the boat's time zone (`LogbookOptions.BoatTimeZone`), stored as UTC: the note's date. Further rows of a project on the same date get +1 second each, in file order, so they list in file order |
+| Earliest and latest row dates | Project `CreatedAt` and `UpdatedAt` |
+| Status of the latest-dated row (a later row in the file wins a tie) | Project status, below |
+| Priority of that same row | Project priority, below; the first note starts with `Priority in the sheet: P1` |
+| Assigned | Projects have no assignee (only tasks do, and none are invented), so the first note gets `Assigned in the sheet: Shannon`. The summary also says whether each name matched one person in the people list (the sheet name against the first word of the display name, split on space, dot, underscore, hyphen or plus, case-insensitive: `navin.pai` and `Navin Pai` both match Navin), none, or several |
+| (author) | Fixed actor `import`, shown as `Import` (`ImportActor`) |
+
+| Sheet status | Project status |
+|---|---|
+| Completed | Complete |
+| In progress | InProgress |
+| Scheduled, Investigate | Planned |
+| Parts Ordered, Parts Available, Looking for Parts | Blocked, with the reason `Parts ordered`, `Parts available`, `Looking for parts` |
+
+| Sheet priority | Project priority |
+|---|---|
+| P0, P1 | High |
+| P2, P3 | Normal |
+| P4 | Low |
+
+**Flagged, never guessed:** an unknown status or priority on any row, a date that isn't `yyyy-MMM-dd`, a row with no task, or a project that fails `LogbookRules` (for example a note over the length limit). A flagged row's whole project is left out.

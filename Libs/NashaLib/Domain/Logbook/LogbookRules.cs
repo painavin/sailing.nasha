@@ -179,7 +179,7 @@ public static class LogbookRules
         ArgumentNullException.ThrowIfNull(note);
         ArgumentNullException.ThrowIfNull(people);
 
-        return people.NameOf(note.Stamp.CreatedBy) ?? (note.AuthorRole == Role.Owner ? nameof(Role.Owner) : nameof(Role.Editor));
+        return note.Stamp.CreatedBy == ImportActor.Id ? ImportActor.Name : people.NameOf(note.Stamp.CreatedBy) ?? (note.AuthorRole == Role.Owner ? nameof(Role.Owner) : nameof(Role.Editor));
     }
 
     // Decision #43: a task's assignee as the site sees them. Unknown to the directory is "Former member", never an error.

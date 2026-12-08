@@ -21,12 +21,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
+using Azure.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-
 using NashaLib.Commands;
-
+using NashaLib.Storage;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -73,12 +72,21 @@ public class NashaCliFacts
     private static ServiceProvider BuildServices(INashaConsole console, NashaEnvironment environment)
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = environment.ToString() })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [NashaOptions.EnvironmentKey] = environment.ToString(),
+
+                // Storage is validated at startup for every environment but Local (the import verb needs it).
+                [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = "https://nashatest-cosmos.documents.azure.com/",
+                [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://nashateststorage.blob.core.windows.net/",
+            })
             .Build();
 
         return new ServiceCollection()
             .AddSingleton(console)
             .AddNashaLib(configuration)
+            .AddSingleton<TokenCredential>(new FakeTokenCredential("11111111-1111-1111-1111-111111111111"))
+            .AddNashaStorage(configuration)
             .AddNashaCommands()
             .AddSingleton(new ServiceIdentity("NashaApp", "1"))
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
@@ -361,6 +369,22 @@ public class NashaCliFacts
         {
             Assert.NotNull(services.GetRequiredService(action.VerbType));
         }
+    }
+
+    [Fact]
+    public void ImportProjectsOnlyCountsAsWritingWithApply()
+    {
+        var cli = new Harness(isInputInteractive: false).Cli;
+
+        bool Writes(params string[] args)
+        {
+            var parse = cli.RootCommand.Parse(args);
+            return ((GuardedVerbAction)parse.CommandResult.Command.Action!).WritesFor(parse);
+        }
+
+        Assert.False(Writes("import", "projects", "x.csv"));
+        Assert.True(Writes("import", "projects", "x.csv", "--apply"));
+        Assert.False(Writes("version"));
     }
 
     [Fact]

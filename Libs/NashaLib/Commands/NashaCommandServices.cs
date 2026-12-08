@@ -26,10 +26,13 @@ public static class NashaCommandServices
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<INashaConsole, SystemConsole>();
+        services.AddOptions<ProductionGuardOptions>();
+        // The host registers the TokenCredential (NashaApp: AzureCliCredential), the one the guard and the stores share.
         services.AddSingleton<ProductionGuard>();
 
         // Each verb's action resolves its verb class by type (NashaCli.SetVerbAction).
         services.AddTransient<VersionCommand>();
+        services.AddTransient<ImportProjectsCommand>();
 
         return services;
     }

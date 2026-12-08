@@ -162,3 +162,11 @@ public static class LogbookIds
     // Version 7: time-ordered, so new records sort last without a separate sequence.
     public static string NewId() => Guid.CreateVersion7().ToString("N");
 }
+
+// The sheet importer is not a person: its records carry this fixed actor instead of an object id, and display as "Import".
+public static class ImportActor
+{
+    public const string Id = "import";
+
+    public const string Name = "Import";
+}

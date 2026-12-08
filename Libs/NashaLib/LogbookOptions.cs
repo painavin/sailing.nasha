@@ -28,9 +28,12 @@ public sealed class LogbookOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":Logbook";
 
+    // The category the one-off sheet import gives every project (`NashaApp import projects`).
+    public const string ImportedCategory = "Imported";
+
     // PLACEHOLDER categories for Navin to edit (decision #37).
     public static readonly IReadOnlyList<string> DefaultCategories =
-        ["Electrical", "Plumbing", "Rigging", "Engines", "Electronics", "Hull", "Interior", "Safety"];
+        ["Electrical", "Plumbing", "Rigging", "Engines", "Electronics", "Hull", "Interior", "Safety", ImportedCategory];
 
     // App role values (RoleRules site names): whoever holds one can be assigned tasks (decision #43).
     public static readonly IReadOnlyList<string> DefaultAssignableRoles = ["owner", "editor", "crew"];
