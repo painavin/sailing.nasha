@@ -39,7 +39,7 @@ public sealed class VersionCommand(ServiceIdentity identity, IOptions<NashaOptio
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var buildDate = identity.BuildDate?.UtcDateTime.ToString(ServiceIdentity.BuildDateFormat, CultureInfo.InvariantCulture) ?? "unknown";
+        var buildDate = identity.BuildDate?.ToUniversalTime().ToString(ServiceIdentity.BuildDateFormat, CultureInfo.InvariantCulture) ?? "unknown";
 
         await console.Out.WriteLineAsync($"{identity.Name} {identity.Version}");
         await console.Out.WriteLineAsync($"Built: {buildDate}");

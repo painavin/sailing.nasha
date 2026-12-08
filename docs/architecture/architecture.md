@@ -1,6 +1,6 @@
 # SV Nasha: architecture
 
-> Status: **DRAFT** (2026-12-07; §3.1 and §4 updated for trial 2 and decision #35).
+> Status: **DRAFT** (2026-12-08; §3.1 and §4 updated for trial 2 and decision #35; §8 dates are `DateTimeOffset` in UTC).
 > The *how it fits together* for everything in [requirements.md](../product/requirements.md). Technology choices are in [tech-stack.md](tech-stack.md); the order of work is in [plan.md](../plan/plan.md). This doc **owns the data model, the security model and the boat check-in contract**. Values marked *(trial n)* are settled by that trial and recorded here when it ends.
 
 ## 1. Components
@@ -197,6 +197,7 @@ The contract for project tracking slice 1. Code: records in `Libs/NashaLib/Domai
 - **Optimistic concurrency:** every response carries the record's `etag`. `PUT` and `DELETE` must send it back as `If-Match`; if the record changed meanwhile the answer is **412** and nothing changes. The site reloads and lets the person redo their edit.
 - **Errors** are RFC 9457 problem details (`Libs/NashaApi/Helpers/ApiProblems.cs`), the same from NashaWeb and NashaFn: validation 400, not signed in 401, signed in without the role 403, not found 404, changed since read 412, boat offline 503.
 - **Audit (X4, decision #38):** after every successful write, one `AuditEntry` (actor object id, vessel, action such as `project.update`, target, and the **names** of the fields that changed, never their values) is appended to `IAuditLog`. If the append fails the request fails with a 500 and is logged at Error: an edit that can't be audited never looks successful.
+- **Dates:** every date is a `DateTimeOffset` (OpenAPI `format: date-time`), stored in UTC (Q3): the API converts what it receives with `ToUniversalTime()`, and the site shows it in the **boat's** local time zone (Q3), which changes as she cruises, so a date reads the same for everyone. `createdAt` is set by the server when the project is entered and never changes; `startDate`, `completedDate` and the optional `dueDate` are set by the editor. `completedDate` and `dueDate` can't be before `startDate` when both are set.
 - **Blocked:** a project with status `Blocked` must say why in `blockedReason` (waiting for parts, a rigger, the weather); any other status has none (P1).
 - **Assignees and categories** come from `Nasha:Logbook` (`LogbookOptions`, decision #37); a task's `assignedTo` is an assignee key (`navin`, `shannon`), never a name or email.
 

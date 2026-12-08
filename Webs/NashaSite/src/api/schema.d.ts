@@ -203,10 +203,12 @@ export interface components {
             priority: components["schemas"]["ProjectPriority"];
             status: components["schemas"]["ProjectStatus"];
             blockedReason: null | string;
-            /** Format: date */
+            /** Format: date-time */
             startDate: null | string;
-            /** Format: date */
+            /** Format: date-time */
             completedDate: null | string;
+            /** Format: date-time */
+            dueDate: null | string;
             notes: null | string;
             money: null | components["schemas"]["ProjectMoney"];
         };
@@ -219,12 +221,16 @@ export interface components {
             priority: components["schemas"]["ProjectPriority"];
             status: components["schemas"]["ProjectStatus"];
             blockedReason: null | string;
-            /** Format: date */
+            /** Format: date-time */
             startDate: null | string;
-            /** Format: date */
+            /** Format: date-time */
             completedDate: null | string;
+            /** Format: date-time */
+            dueDate: null | string;
             notes: null | string;
             money: null | components["schemas"]["ProjectMoney"];
+            /** Format: date-time */
+            createdAt: string;
             /** Format: date-time */
             updatedAt: string;
             etag: string;
@@ -234,7 +240,7 @@ export interface components {
         ProjectTaskRequest: {
             name: string;
             status: components["schemas"]["ProjectTaskStatus"];
-            /** Format: date */
+            /** Format: date-time */
             dueDate: null | string;
             assignedTo: null | string;
             notes: null | string;
@@ -244,7 +250,7 @@ export interface components {
             projectId: string;
             name: string;
             status: components["schemas"]["ProjectTaskStatus"];
-            /** Format: date */
+            /** Format: date-time */
             dueDate: null | string;
             assignedTo: null | string;
             notes: null | string;

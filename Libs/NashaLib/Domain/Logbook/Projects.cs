@@ -66,8 +66,9 @@ public sealed record Project(
     ProjectPriority Priority,
     ProjectStatus Status,
     string? BlockedReason,
-    DateOnly? StartDate,
-    DateOnly? CompletedDate,
+    DateTimeOffset? StartDate,
+    DateTimeOffset? CompletedDate,
+    DateTimeOffset? DueDate,
     string? Notes,
     ProjectMoney? Money,
     AuditStamp Stamp);
@@ -79,7 +80,7 @@ public sealed record ProjectTask(
     string ProjectId,
     string Name,
     ProjectTaskStatus Status,
-    DateOnly? DueDate,
+    DateTimeOffset? DueDate,
     string? AssignedTo,
     string? Notes,
     AuditStamp Stamp);
