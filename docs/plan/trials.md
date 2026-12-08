@@ -171,7 +171,7 @@ Nothing in Bicep changes for this trial, so the push doesn't wait for a deploy. 
 | 3 | `svnasha` tenant | user flow **`svnasha-signin`**: email one-time code, **sign-up turned off**, collects email and display name; `svnasha-web` linked to it |
 | 4 | `svnasha-swa` | application settings **`ENTRA_CLIENT_ID`** and **`ENTRA_CLIENT_SECRET`** |
 | 5 | Navin's calendar | reminder on 2027-05-06 to rotate the secret |
-| 6 | `svnasha` tenant | Navin's **external user** (his email), assigned **Owner** on `svnasha-web` in the admin center |
+| 6 | `svnasha` tenant | Navin's account, made through a short **sign-up window** (not the admin center, see [T2 results](#t2-results)), assigned **Owner** on `svnasha-web` |
 
 Commands:
 
@@ -235,7 +235,7 @@ Commands:
    ```
    If creating the flow with `isSignUpAllowed: false` is refused, create it with `true`, then switch it off with the documented `PATCH https://graph.microsoft.com/beta/identity/authenticationEventsFlows/$flow` (body in [Disable sign-up](https://learn.microsoft.com/entra/external-id/customers/how-to-disable-sign-up-user-flow#disable-sign-up-flow)).
 5. **Navin's account and the Owner role** (row 6), in the Entra admin center of the `svnasha` tenant:
-   1. *Users › New user › Create new external user*: his email, his name.
+   1. **Not** *Users › New user* (that makes an email-with-password account): turn sign-up on in `svnasha-signin`, sign up at `/account/` with the email and the code (AADSTS50105 at the end is expected), then turn sign-up off. Steps in [T2 results](#t2-results), "Inviting someone".
    2. *Enterprise apps › svnasha-web › Users and groups › Add user/group*: him, role **Owner**, **Assign**.
 6. **Push the code.** CI publishes the site (with the auth, routes and `rolesSource` in `staticwebapp.config.json`) and the API (`/api/GetRoles`, `/api/me`).
 7. **Sign in** at `https://www.sailingnasha.com/account/` with his email and the code. It should show Owner in both rows.
@@ -280,4 +280,20 @@ Commands:
 
 ### T2 results
 
-*Not run yet.*
+**Run 2026-12-08. Sign-in works: Navin is signed in as Owner.** Setup steps 1–4 and 6 were run by the main session with Navin's approval (app `svnasha-web`, app id `ff6af954-3f5e-4a87-939c-fe91801f7de0`; user flow `svnasha-signin`).
+
+| # | Result |
+|---|---|
+| 1 | **Pass** (2026-12-08 13:40 UTC), after two fixes found on the way. (a) The first account, created through Graph, was an **email-with-password** account: Graph requires a password when creating a customer account, and existing accounts keep their sign-in method ([update sign-in methods](https://learn.microsoft.com/entra/external-id/customers/concept-authentication-methods-customers#update-sign-in-methods)). It was deleted and re-created through the code sign-up (see "Inviting someone" below). (b) `nameClaimType: "oid"` gave a 500 after sign-in; the long object id claim name fixed it (commit `58f9458`). |
+| 2 | **Pass.** The roles function's log (claim names only) shows what Static Web Apps sends for this provider: the object id as `http://schemas.microsoft.com/identity/claims/objectidentifier`, the email as `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress`, `name`, `preferred_username`, and the app roles as short **`roles`** claims, one per role. Identity consistent; one role (Owner). Static Web Apps called the roles function about nine times per sign-in (about 10 ms each); harmless, recorded. |
+| 3 | Not run yet: needs a second test email. |
+| 4 | **Pass** signed out: `/admin/` and `/account/` redirect (302) to `/.auth/login/entra`. Signed-in half not run yet. |
+| 5 | Not run yet: needs the test user. |
+| 6 | **Started** 2026-12-08 13:40 UTC (Navin's sign-in). Check when `/.auth/me` turns null. |
+| 7 | **Pass** (`scripts/check-live-auth.sh`, and in CI after every API publish): a forged Owner header through `www` isn't believed. |
+| 8 | **Pass.** `POST https://www.sailingnasha.com/api/GetRoles` returns 404 (Static Web Apps blocks external calls to a `rolesSource`); direct to `svnasha-fn`, 401. |
+| 8a | **Partly as expected.** `/api/me` sends `no-store` (set by the API). `/api/health` sends no `Cache-Control` (not per-user; fine). The signed-out 302s from `/account/` and `/admin/` carry the global `public, max-age=300`: **route-rule headers don't apply to Static Web Apps' own auth redirects or to API responses**, so the API's own `no-store` is what protects per-user data. A shared cache keeping the 302 could only send someone back to sign-in; nothing leaks. |
+| 8b, 9 | Not run yet: need the test user and an unknown email. |
+| 10 | Covered by `DevSignInFacts` (Local, Test and Prod). |
+
+**Inviting someone (found in test 1):** don't create people in the admin center or through Graph: that makes an email-*with-password* account, which keeps asking for a password. Instead: (1) turn sign-up **on** in `svnasha-signin`; (2) the person signs up at `/account/` with their email and the code, and sees AADSTS50105 (no role yet); (3) the Owner assigns their role on `svnasha-web` and turns sign-up **off**; (4) they sign in again. While sign-up is on, a stranger could create an account but still can't get in (assignment required). Toggle: `PATCH https://graph.microsoft.com/beta/identity/authenticationEventsFlows/<flow id>` with `onInteractiveAuthFlowStart.isSignUpAllowed` ([disable sign-up](https://learn.microsoft.com/entra/external-id/customers/how-to-disable-sign-up-user-flow)).
