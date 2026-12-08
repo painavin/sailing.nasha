@@ -132,6 +132,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vessels/{vesselId}/projects/{projectId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListProjectNotes"];
+        put?: never;
+        post: operations["CreateProjectNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateProjectNote"];
+        post?: never;
+        delete: operations["DeleteProjectNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -171,6 +203,28 @@ export interface components {
             id: null | string;
             roles: string[];
         };
+        /** @enum {unknown} */
+        NoteAttachmentKind: "Photo" | "Document";
+        NoteAttachmentRequest: {
+            kind: components["schemas"]["NoteAttachmentKind"];
+            fileName: string;
+            contentType: string;
+            /** Format: int64 */
+            sizeBytes: number | string;
+            isMoney: boolean;
+        };
+        NoteAttachmentResponse: {
+            id: string;
+            kind: components["schemas"]["NoteAttachmentKind"];
+            fileName: string;
+            contentType: string;
+            /** Format: int64 */
+            sizeBytes: number | string;
+            isMoney: boolean;
+            status: components["schemas"]["NoteAttachmentStatus"];
+        };
+        /** @enum {unknown} */
+        NoteAttachmentStatus: "Pending" | "Ready";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -182,6 +236,9 @@ export interface components {
         ProjectDetailResponse: {
             project: components["schemas"]["ProjectResponse"];
             tasks: components["schemas"]["ProjectTaskResponse"][];
+            latestNotes: components["schemas"]["ProjectNoteResponse"][];
+            /** Format: int32 */
+            notesTotal: number | string;
         };
         ProjectListResponse: {
             projects: components["schemas"]["ProjectResponse"][];
@@ -193,6 +250,28 @@ export interface components {
             actualCost: null | number | string;
             /** @default USD */
             currency: string;
+        };
+        ProjectNoteListResponse: {
+            notes: components["schemas"]["ProjectNoteResponse"][];
+        };
+        ProjectNoteRequest: {
+            text: string;
+            attachments: null | components["schemas"]["NoteAttachmentRequest"][];
+        };
+        ProjectNoteResponse: {
+            id: string;
+            projectId: string;
+            text: string;
+            /** Format: date-time */
+            recordedAt: string;
+            authorName: string;
+            attachments: components["schemas"]["NoteAttachmentResponse"][];
+            /** Format: date-time */
+            updatedAt: string;
+            etag: string;
+        };
+        ProjectNoteUpdateRequest: {
+            text: string;
         };
         /** @enum {unknown} */
         ProjectPriority: "Low" | "Normal" | "High";
@@ -209,7 +288,6 @@ export interface components {
             completedDate: null | string;
             /** Format: date-time */
             dueDate: null | string;
-            notes: null | string;
             money: null | components["schemas"]["ProjectMoney"];
         };
         ProjectResponse: {
@@ -227,7 +305,6 @@ export interface components {
             completedDate: null | string;
             /** Format: date-time */
             dueDate: null | string;
-            notes: null | string;
             money: null | components["schemas"]["ProjectMoney"];
             /** Format: date-time */
             createdAt: string;
@@ -894,6 +971,272 @@ export interface operations {
                 vesselId: string;
                 projectId: string;
                 taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListProjectNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectNoteListResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateProjectNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectNoteResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateProjectNote: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                vesselId: string;
+                projectId: string;
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectNoteUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectNoteResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteProjectNote: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                vesselId: string;
+                projectId: string;
+                noteId: string;
             };
             cookie?: never;
         };

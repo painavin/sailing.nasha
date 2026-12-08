@@ -43,6 +43,12 @@ public static class AuditActions
     public const string TaskUpdate = "task.update";
 
     public const string TaskDelete = "task.delete";
+
+    public const string NoteCreate = "note.create";
+
+    public const string NoteUpdate = "note.update";
+
+    public const string NoteDelete = "note.delete";
 }
 
 public interface IAuditLog

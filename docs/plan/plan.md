@@ -1,6 +1,6 @@
 # SV Nasha: execution plan
 
-> Status: **DRAFT for review** (2026-12-07).
+> Status: **DRAFT for review** (2026-12-08).
 > Goes with [requirements](../product/requirements.md) (the *what*) and [tech stack](../architecture/tech-stack.md) (the *how*). This doc owns the **order of work, the milestones and what counts as done**. It cites requirement IDs and doesn't repeat them.
 
 ## 1. Principles for the order of work
@@ -124,9 +124,9 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 
 ### Phase 3: Logbook
 
-**Order change (decision #37):** Phase 3 starts before Phase 2, as soon as sign-in and roles work. Slice 1 is projects, tasks and the dashboard's project panels (P1 without attachments, P2, part of P3), with area role checks (A5, decision #36), the audit log (X4, in the immutable `audit` blob container, decision #38), the Cosmos `logbook` container and the generated API client. Slice 2 adds attachments and photos (F2, F3, F7, S7). The rest of Phase 3 and Phase 2 follow.
+**Order change (decision #37):** Phase 3 starts before Phase 2, as soon as sign-in and roles work. Slice 1 is projects, tasks, project notes as a dated log (decision #40) and the dashboard's project panels (P1 without attachments, P2, part of P3), with area role checks (A5, decision #36), the audit log (X4, in the immutable `audit` blob container, decision #38), the Cosmos `logbook` container and the generated API client. Slice 2 adds attachments and photos (F2, F3, F7, S7), **including note attachments**: photos and PDF documents on each note, with receipts and invoices in the Money area (decision #40); slice 1 defines their records and refuses them. The rest of Phase 3 and Phase 2 follow.
 
-  **Slice 1 contract (written first, 2026-12-08):** the records, area rules, `ILogbookStore` and `IAuditLog` with in-memory versions, the request and response records and routes, the NashaWeb mapping, and the committed OpenAPI snapshot with its generated TypeScript types ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Then three streams in parallel: **A** the operations (`LogbookApi`, `LogbookRules`) and the NashaFn functions, with a role test for every endpoint; **B** the Cosmos store, the write-once audit log and their Bicep (what-if and Navin's approval before anything is created); **C** the `/logbook` pages, the dashboard panels and the sign-out link, from the generated client.
+  **Slice 1 contract (written first, 2026-12-08; notes added the same day, decision #40):** the records, area rules, `ILogbookStore` and `IAuditLog` with in-memory versions, the request and response records and routes, the NashaWeb mapping, and the committed OpenAPI snapshot with its generated TypeScript types ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Then three streams in parallel: **A** the operations (`LogbookApi`, `LogbookRules`) and the NashaFn functions, with a role test for every endpoint; **B** the Cosmos store, the write-once audit log and their Bicep (what-if and Navin's approval before anything is created); **C** the `/logbook` pages, the dashboard panels and the sign-out link, from the generated client.
 
 - Projects and tasks, the dashboard, the maintenance log, the ship's log, search (P1–P4, P6, P7). The dashboard's boat-status panel shows placeholder values (§1 point 5) until Phase 4a, and the alarm panel arrives in Phase 5.
 - Documents, the equipment register, expiry reminders, "The Boat" page (F1, F4–F6).

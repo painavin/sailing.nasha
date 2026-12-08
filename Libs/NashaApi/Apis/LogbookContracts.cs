@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The logbook API's routes, requests and responses (P1–P3, decision #37). NashaWeb publishes them as
+ *      The logbook API's routes, requests and responses (P1–P3, decisions #37 and #40). NashaWeb publishes them as
  *      OpenAPI, and the site's TypeScript types are generated from that document (never hand-written).
  *
  * Author
@@ -35,6 +35,10 @@ public static class LogbookRoutes
 
     public const string Task = "vessels/{vesselId}/projects/{projectId}/tasks/{taskId}";
 
+    public const string Notes = "vessels/{vesselId}/projects/{projectId}/notes";
+
+    public const string Note = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}";
+
     // Updates and deletes carry the ETag the caller read (RFC 9110 §13.1.1).
     public const string IfMatchHeader = "If-Match";
 }
@@ -52,7 +56,6 @@ public sealed record ProjectResponse(
     DateTimeOffset? StartDate,
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
-    string? Notes,
     ProjectMoney? Money,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
@@ -71,7 +74,36 @@ public sealed record ProjectTaskResponse(
 
 public sealed record ProjectListResponse(IReadOnlyList<ProjectResponse> Projects);
 
-public sealed record ProjectDetailResponse(ProjectResponse Project, IReadOnlyList<ProjectTaskResponse> Tasks);
+// Slice 2 adds where to fetch the file; IsMoney attachments are left out for anyone who can't read the Money area.
+public sealed record NoteAttachmentResponse(
+    string Id,
+    NoteAttachmentKind Kind,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    bool IsMoney,
+    NoteAttachmentStatus Status);
+
+// AuthorName comes from LogbookOptions.Assignees by object id, else "Owner" or "Editor"; the object id isn't sent.
+public sealed record ProjectNoteResponse(
+    string Id,
+    string ProjectId,
+    string Text,
+    DateTimeOffset RecordedAt,
+    string AuthorName,
+    IReadOnlyList<NoteAttachmentResponse> Attachments,
+    DateTimeOffset UpdatedAt,
+    string Etag);
+
+// Newest first.
+public sealed record ProjectNoteListResponse(IReadOnlyList<ProjectNoteResponse> Notes);
+
+// LatestNotes holds at most LogbookLimits.NotesOnProjectDetail, newest first; NotesTotal counts them all.
+public sealed record ProjectDetailResponse(
+    ProjectResponse Project,
+    IReadOnlyList<ProjectTaskResponse> Tasks,
+    IReadOnlyList<ProjectNoteResponse> LatestNotes,
+    int NotesTotal);
 
 // Used for create and for update; Money from a caller who can't edit the Money area is refused, not ignored.
 public sealed record ProjectRequest(
@@ -84,7 +116,6 @@ public sealed record ProjectRequest(
     DateTimeOffset? StartDate,
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
-    string? Notes,
     ProjectMoney? Money);
 
 public sealed record ProjectTaskRequest(
@@ -93,6 +124,20 @@ public sealed record ProjectTaskRequest(
     DateTimeOffset? DueDate,
     string? AssignedTo,
     string? Notes);
+
+// Slice 2 uploads the file; IsMoney from someone who can't edit the Money area is refused (400).
+public sealed record NoteAttachmentRequest(
+    NoteAttachmentKind Kind,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    bool IsMoney);
+
+// The server sets RecordedAt and the author. Slice 1 refuses any attachments (400) until slice 2 can store them.
+public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmentRequest>? Attachments);
+
+// Only the text can change; RecordedAt, the author and the attachments stay as they were.
+public sealed record ProjectNoteUpdateRequest(string Text);
 
 // Total counts every project in the panel; Projects holds at most LogbookLimits.DashboardPanelSize of them.
 public sealed record DashboardPanelResponse(DashboardPanel Panel, int Total, IReadOnlyList<ProjectResponse> Projects);
@@ -113,6 +158,8 @@ public sealed record ProjectRef(string VesselId, string ProjectId);
 
 public sealed record TaskRef(string VesselId, string ProjectId, string TaskId);
 
+public sealed record NoteRef(string VesselId, string ProjectId, string NoteId);
+
 public sealed record CreateProjectCommand(string VesselId, ProjectRequest Request);
 
 public sealed record UpdateProjectCommand(ProjectRef Project, ProjectRequest Request, string IfMatch);
@@ -124,3 +171,9 @@ public sealed record CreateTaskCommand(ProjectRef Project, ProjectTaskRequest Re
 public sealed record UpdateTaskCommand(TaskRef Task, ProjectTaskRequest Request, string IfMatch);
 
 public sealed record DeleteTaskCommand(TaskRef Task, string IfMatch);
+
+public sealed record CreateNoteCommand(ProjectRef Project, ProjectNoteRequest Request);
+
+public sealed record UpdateNoteCommand(NoteRef Note, ProjectNoteUpdateRequest Request, string IfMatch);
+
+public sealed record DeleteNoteCommand(NoteRef Note, string IfMatch);

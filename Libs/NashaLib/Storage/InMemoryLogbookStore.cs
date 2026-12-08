@@ -32,6 +32,8 @@ public sealed class InMemoryLogbookStore : ILogbookStore
 
     private readonly Dictionary<(string VesselId, string ProjectId, string TaskId), Versioned<ProjectTask>> _tasks = [];
 
+    private readonly Dictionary<(string VesselId, string ProjectId, string NoteId), Versioned<ProjectNote>> _notes = [];
+
     private long _version;
 
     public Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(string vesselId, CancellationToken cancellationToken)
@@ -116,6 +118,11 @@ public sealed class InMemoryLogbookStore : ILogbookStore
             foreach (var taskKey in _tasks.Keys.Where(key => key.VesselId == vesselId && key.ProjectId == projectId).ToList())
             {
                 _tasks.Remove(taskKey);
+            }
+
+            foreach (var noteKey in _notes.Keys.Where(key => key.VesselId == vesselId && key.ProjectId == projectId).ToList())
+            {
+                _notes.Remove(noteKey);
             }
 
             return Task.FromResult(Result.Success());
@@ -223,6 +230,111 @@ public sealed class InMemoryLogbookStore : ILogbookStore
         }
     }
 
+    public Task<Result<IReadOnlyList<Versioned<ProjectNote>>>> ListNotesAsync(
+        string vesselId, string projectId, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (!_projects.ContainsKey((vesselId, projectId)))
+            {
+                return Task.FromResult(Result.Failure<IReadOnlyList<Versioned<ProjectNote>>>(ProjectNotFound(projectId)));
+            }
+
+            IReadOnlyList<Versioned<ProjectNote>> notes = NotesOf(vesselId, projectId)
+                .OrderByDescending(note => note.Value.RecordedAt)
+                .ThenByDescending(note => note.Value.Id, StringComparer.Ordinal)
+                .ToList();
+            return Task.FromResult(Result.Success(notes));
+        }
+    }
+
+    public Task<Result<Versioned<ProjectNote>>> GetNoteAsync(
+        string vesselId, string projectId, string noteId, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(_notes.TryGetValue((vesselId, projectId, noteId), out var note)
+                ? Result.Success(note)
+                : Result.Failure<Versioned<ProjectNote>>(NoteNotFound(noteId)));
+        }
+    }
+
+    public Task<Result<Versioned<ProjectNote>>> CreateNoteAsync(ProjectNote note, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+
+        lock (_gate)
+        {
+            if (!_projects.ContainsKey((note.VesselId, note.ProjectId)))
+            {
+                return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(ProjectNotFound(note.ProjectId)));
+            }
+
+            var key = (note.VesselId, note.ProjectId, note.Id);
+            if (_notes.ContainsKey(key))
+            {
+                return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(Error.Validation($"Note {note.Id} already exists.")));
+            }
+
+            if (NotesOf(note.VesselId, note.ProjectId).Count() >= LogbookLimits.MaxNotesPerProject)
+            {
+                return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(
+                    Error.Validation($"A project can have at most {LogbookLimits.MaxNotesPerProject} notes.")));
+            }
+
+            var stored = new Versioned<ProjectNote>(note, NextETag());
+            _notes[key] = stored;
+            return Task.FromResult(Result.Success(stored));
+        }
+    }
+
+    public Task<Result<Versioned<ProjectNote>>> ReplaceNoteAsync(ProjectNote note, string ifMatch, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+
+        lock (_gate)
+        {
+            var key = (note.VesselId, note.ProjectId, note.Id);
+            if (!_notes.TryGetValue(key, out var current))
+            {
+                return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(NoteNotFound(note.Id)));
+            }
+
+            if (current.ETag != ifMatch)
+            {
+                return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(Changed()));
+            }
+
+            var stored = new Versioned<ProjectNote>(note, NextETag());
+            _notes[key] = stored;
+            return Task.FromResult(Result.Success(stored));
+        }
+    }
+
+    public Task<Result> DeleteNoteAsync(
+        string vesselId, string projectId, string noteId, string ifMatch, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            var key = (vesselId, projectId, noteId);
+            if (!_notes.TryGetValue(key, out var current))
+            {
+                return Task.FromResult(Result.Failure(NoteNotFound(noteId)));
+            }
+
+            if (current.ETag != ifMatch)
+            {
+                return Task.FromResult(Result.Failure(Changed()));
+            }
+
+            _notes.Remove(key);
+            return Task.FromResult(Result.Success());
+        }
+    }
+
+    private IEnumerable<Versioned<ProjectNote>> NotesOf(string vesselId, string projectId) =>
+        _notes.Where(entry => entry.Key.VesselId == vesselId && entry.Key.ProjectId == projectId).Select(entry => entry.Value);
+
     private IEnumerable<Versioned<ProjectTask>> TasksOf(string vesselId, string projectId) =>
         _tasks.Where(entry => entry.Key.VesselId == vesselId && entry.Key.ProjectId == projectId).Select(entry => entry.Value);
 
@@ -232,6 +344,8 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     private static Error ProjectNotFound(string projectId) => Error.NotFound($"Project {projectId} was not found.");
 
     private static Error TaskNotFound(string taskId) => Error.NotFound($"Task {taskId} was not found.");
+
+    private static Error NoteNotFound(string noteId) => Error.NotFound($"Note {noteId} was not found.");
 
     private static Error Changed() => Error.Conflict("It was changed by someone else since you opened it. Reload and try again.");
 }

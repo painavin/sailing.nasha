@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Projects and tasks (P1, P2): the records the logbook API, the stores and the site share.
+ *      Projects, tasks and project notes (P1, P2, decision #40): the records the logbook API, the stores and
+ *      the site share.
  *      Limits are named here; their values are documented in architecture §8 only.
  *
  * Author
@@ -14,6 +15,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace NashaLib.Domain.Logbook;
@@ -69,7 +71,6 @@ public sealed record Project(
     DateTimeOffset? StartDate,
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
-    string? Notes,
     ProjectMoney? Money,
     AuditStamp Stamp);
 
@@ -85,19 +86,69 @@ public sealed record ProjectTask(
     string? Notes,
     AuditStamp Stamp);
 
+[JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentKind>))]
+public enum NoteAttachmentKind
+{
+    Photo = 0,
+    // A PDF: a receipt, an invoice, a manual.
+    Document = 1,
+}
+
+// Pending until the upload is processed (slice 2: HEIC conversion, S7 location stripping).
+[JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentStatus>))]
+public enum NoteAttachmentStatus
+{
+    Pending = 0,
+    Ready = 1,
+}
+
+// IsMoney puts a receipt or invoice in the Money area (decision #40); every other attachment is Logbook.
+public sealed record NoteAttachment(
+    string Id,
+    NoteAttachmentKind Kind,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    bool IsMoney,
+    NoteAttachmentStatus Status);
+
+// One dated entry in a project's log (P1, decision #40). RecordedAt is set by the server at creation and never
+// changes; Stamp.CreatedBy is the author's object id, and AuthorRole (Editor or Owner) names them when no assignee matches.
+public sealed record ProjectNote(
+    string Id,
+    string VesselId,
+    string ProjectId,
+    string Text,
+    DateTimeOffset RecordedAt,
+    IReadOnlyList<NoteAttachment> Attachments,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<Role>))] Role AuthorRole,
+    AuditStamp Stamp);
+
 public static class LogbookLimits
 {
     public const int MaxTitleLength = 200;
 
     public const int MaxDescriptionLength = 4000;
 
-    public const int MaxNotesLength = 4000;
+    public const int MaxTaskNotesLength = 4000;
 
     public const int MaxBlockedReasonLength = 500;
 
     public const int MaxTaskNameLength = 200;
 
     public const int MaxTasksPerProject = 100;
+
+    public const int MaxNoteTextLength = 4000;
+
+    // GET notes isn't paged, so this also bounds that response.
+    public const int MaxNotesPerProject = 500;
+
+    // The project detail response carries this many of the newest notes, plus the total.
+    public const int NotesOnProjectDetail = 5;
+
+    public const int MaxAttachmentsPerNote = 10;
+
+    public const long MaxAttachmentBytes = 50L * 1024 * 1024;
 
     // Each dashboard panel shows at most this many projects.
     public const int DashboardPanelSize = 10;

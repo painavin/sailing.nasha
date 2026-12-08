@@ -110,6 +110,33 @@ public static class LogbookEndpoints
             return ToHttp(await logbookApi.DeleteTaskAsync(principal, command, cancellationToken), principal);
         }).WithName("DeleteTask").ProducesProblem(StatusCodes.Status412PreconditionFailed);
 
+        logbook.MapGet(LogbookRoutes.Notes, async (string vesselId, string projectId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.ListNotesAsync(principal, new ProjectRef(vesselId, projectId), cancellationToken), principal);
+        }).WithName("ListProjectNotes");
+
+        logbook.MapPost(LogbookRoutes.Notes, async (string vesselId, string projectId, ProjectNoteRequest request, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new CreateNoteCommand(new ProjectRef(vesselId, projectId), request);
+            return ToHttp(await logbookApi.CreateNoteAsync(principal, command, cancellationToken), principal);
+        }).WithName("CreateProjectNote");
+
+        logbook.MapPut(LogbookRoutes.Note, async (string vesselId, string projectId, string noteId, ProjectNoteUpdateRequest request, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new UpdateNoteCommand(new NoteRef(vesselId, projectId, noteId), request, ifMatch);
+            return ToHttp(await logbookApi.UpdateNoteAsync(principal, command, cancellationToken), principal);
+        }).WithName("UpdateProjectNote").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        logbook.MapDelete(LogbookRoutes.Note, async (string vesselId, string projectId, string noteId, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new DeleteNoteCommand(new NoteRef(vesselId, projectId, noteId), ifMatch);
+            return ToHttp(await logbookApi.DeleteNoteAsync(principal, command, cancellationToken), principal);
+        }).WithName("DeleteProjectNote").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
         return logbook;
     }
 

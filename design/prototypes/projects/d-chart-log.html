@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects · SV Nasha (prototype D: chart table with notes log)</title>
+<script>function setTheme(pref) { const r = document.documentElement; r.dataset.themePreference = pref; r.classList.remove('light', 'dark'); if (pref !== 'system') r.classList.add(pref); }
+(function () { let p = new URLSearchParams(location.search).get('theme'); if (!p) { try { p = localStorage.getItem('nasha-proto-theme'); } catch (e) {} } setTheme(['light', 'dark', 'system'].includes(p) ? p : 'system'); })();
+</script>
+<style>
+/* Tokens copied from Webs/NashaSite/src/styles/global.css (owned by docs/architecture/site-design.md §2).
+   The real site uses Bodoni Moda and Figtree; these prototypes fall back to system faces. */
+:root {
+  --navy: #153066; --teal: #00b4c5; --teal-light: #73cdd9; --pale-blue: #bcdfe6; --ocean: #0066a1;
+  --indigo: #283d91; --slate: #213f7d; --teal-ink: #006b78; --sailcloth: #f6fafb; --night: #0a1530;
+  --night-raised: #10214a; --mist: #e8f2f5; --fog: #a8c0cc; --dusk: #3d5478;
+  --font-display: 'Bodoni Moda Variable', 'Bodoni 72', 'Didot', Georgia, serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --page: var(--sailcloth); --surface: #ffffff; --surface-2: var(--mist); --ink: var(--navy);
+  --ink-muted: var(--dusk); --accent: var(--teal-ink); --line: var(--pale-blue); --control-line: var(--dusk);
+  --ribbon: var(--navy); --knock: #ffffff; --shadow: 0 1px 2px rgb(21 48 102 / 0.08), 0 4px 14px rgb(21 48 102 / 0.06);
+  /* status chips: text always meets 4.5:1 on its own fill (checked in the README) */
+  --st-planned-bg: transparent; --st-planned-fg: var(--navy); --st-planned-bd: var(--dusk);
+  --st-progress-bg: var(--ocean); --st-progress-fg: #ffffff; --st-progress-bd: var(--ocean);
+  --st-waiting-bg: var(--indigo); --st-waiting-fg: #ffffff; --st-waiting-bd: var(--indigo);
+  --st-testing-bg: #dcf1f4; --st-testing-fg: var(--teal-ink); --st-testing-bd: var(--teal-ink);
+  --st-complete-bg: var(--teal-ink); --st-complete-fg: #ffffff; --st-complete-bd: var(--teal-ink);
+  --st-cancelled-bg: transparent; --st-cancelled-fg: var(--dusk); --st-cancelled-bd: var(--dusk);
+  --alert-bg: var(--navy); --alert-fg: #ffffff;
+  color-scheme: light;
+}
+:root.dark {
+  --page: var(--night); --surface: var(--night-raised); --surface-2: #172b5c; --ink: var(--mist);
+  --ink-muted: var(--fog); --accent: var(--teal); --line: var(--slate); --control-line: var(--fog);
+  --ribbon: var(--mist); --knock: var(--night); --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --st-planned-bg: transparent; --st-planned-fg: var(--mist); --st-planned-bd: var(--fog);
+  --st-progress-bg: var(--ocean); --st-progress-fg: #ffffff; --st-progress-bd: #4f9fd0;
+  --st-waiting-bg: var(--indigo); --st-waiting-fg: #ffffff; --st-waiting-bd: var(--pale-blue);
+  --st-testing-bg: transparent; --st-testing-fg: var(--teal); --st-testing-bd: var(--teal);
+  --st-complete-bg: var(--teal); --st-complete-fg: var(--night); --st-complete-bd: var(--teal);
+  --st-cancelled-bg: transparent; --st-cancelled-fg: var(--fog); --st-cancelled-bd: var(--fog);
+  --alert-bg: var(--mist); --alert-fg: var(--night);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --page: var(--night); --surface: var(--night-raised); --surface-2: #172b5c; --ink: var(--mist);
+    --ink-muted: var(--fog); --accent: var(--teal); --line: var(--slate); --control-line: var(--fog);
+    --ribbon: var(--mist); --knock: var(--night); --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+    --st-planned-bg: transparent; --st-planned-fg: var(--mist); --st-planned-bd: var(--fog);
+    --st-progress-bg: var(--ocean); --st-progress-fg: #ffffff; --st-progress-bd: #4f9fd0;
+    --st-waiting-bg: var(--indigo); --st-waiting-fg: #ffffff; --st-waiting-bd: var(--pale-blue);
+    --st-testing-bg: transparent; --st-testing-fg: var(--teal); --st-testing-bd: var(--teal);
+    --st-complete-bg: var(--teal); --st-complete-fg: var(--night); --st-complete-bd: var(--teal);
+    --st-cancelled-bg: transparent; --st-cancelled-fg: var(--fog); --st-cancelled-bd: var(--fog);
+    --alert-bg: var(--mist); --alert-fg: var(--night);
+    color-scheme: dark;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 1rem/1.5 var(--font-sans); }
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); }
+.display { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; font-variation-settings: 'opsz' 10; }
+.eyebrow { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+.muted { color: var(--ink-muted); }
+.num { font-variant-numeric: tabular-nums; }
+.vh { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+[tabindex="-1"]:focus { outline: none; }
+.skip { position: absolute; left: 0.5rem; top: -3rem; z-index: 100; background: var(--surface); color: var(--ink); padding: 0.5rem 0.75rem; border-radius: 6px; }
+.skip:focus { top: 0.5rem; }
+.ic { width: 1em; height: 1em; flex: none; vertical-align: -0.125em; }
+
+/* prototype bar: dashed so it reads as "not part of the design" */
+.proto { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 1rem; border-bottom: 2px dashed var(--control-line); background: var(--surface-2); font-size: 0.875rem; }
+.proto-badge { font-weight: 700; letter-spacing: 0.04em; }
+.proto-note { color: var(--ink-muted); }
+.seg { display: inline-flex; border: 1px solid var(--control-line); border-radius: 999px; padding: 2px; margin: 0; gap: 2px; }
+.seg legend { float: left; padding: 0 0.5rem 0 0.4rem; align-self: center; color: var(--ink-muted); line-height: 2rem; }
+.seg label { position: relative; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; min-width: 2rem; justify-content: center; padding: 0 0.7rem; border-radius: 999px; cursor: pointer; color: var(--ink-muted); }
+.seg label:has(input:checked) { background: var(--ink); color: var(--page); }
+.seg label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.seg.icons label { padding: 0; width: 2.25rem; }
+.seg svg { width: 1rem; height: 1rem; }
+
+/* emblem: classes rather than attributes so it follows the theme */
+.emblem { height: 1.6rem; width: auto; display: block; }
+.em-gap { stroke: var(--page); }
+.em-teal { fill: var(--teal); }
+.em-navy { fill: var(--ribbon); }
+
+/* status, priority, tasks */
+.chip { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.15em 0.6em 0.15em 0.45em; border-radius: 999px; font-size: 0.8125rem; font-weight: 650; line-height: 1.4; white-space: nowrap; border: 1px solid; }
+.chip .ic { --knock: currentColor; }
+.st-planned { background: var(--st-planned-bg); color: var(--st-planned-fg); border-color: var(--st-planned-bd); }
+.st-progress { background: var(--st-progress-bg); color: var(--st-progress-fg); border-color: var(--st-progress-bd); }
+.st-waiting { background: var(--st-waiting-bg); color: var(--st-waiting-fg); border-color: var(--st-waiting-bd); }
+.st-testing { background: var(--st-testing-bg); color: var(--st-testing-fg); border-color: var(--st-testing-bd); }
+.st-complete { background: var(--st-complete-bg); color: var(--st-complete-fg); border-color: var(--st-complete-bd); }
+.st-cancelled { background: var(--st-cancelled-bg); color: var(--st-cancelled-fg); border-color: var(--st-cancelled-bd); border-style: dashed; }
+.st-complete .ic { --knock: var(--st-complete-bg); }
+.prio { display: inline-flex; align-items: center; gap: 0.3em; font-size: 0.8125rem; font-weight: 600; color: var(--ink-muted); }
+.prio-high { color: var(--ink); font-weight: 750; }
+.prio-high .ic { color: var(--accent); }
+.tstat { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.8125rem; color: var(--ink-muted); white-space: nowrap; }
+.tstat-done { color: var(--accent); }
+.tstat-in-progress { color: var(--ink); font-weight: 600; }
+.due { display: inline-flex; align-items: center; gap: 0.3em; font-size: 0.8125rem; font-weight: 700; white-space: nowrap; border-radius: 4px; }
+.due-overdue { background: var(--alert-bg); color: var(--alert-fg); padding: 0.05em 0.45em; }
+.due-overdue .ic { --knock: var(--alert-bg); }
+.due-today { color: var(--accent); border: 1.5px solid var(--accent); padding: 0 0.4em; }
+.due-soon { color: var(--ink); font-weight: 600; }
+.who { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.8125rem; white-space: nowrap; }
+.who-none { color: var(--ink-muted); font-style: italic; }
+.avatar { display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; font-size: 0.7rem; font-weight: 800; }
+.who-navin .avatar { background: var(--navy); color: #ffffff; }
+.who-shannon .avatar { background: var(--teal-ink); color: #ffffff; }
+:root.dark .who-navin .avatar { background: var(--mist); color: var(--night); }
+:root.dark .who-shannon .avatar { background: var(--teal); color: var(--night); }
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .who-navin .avatar { background: var(--mist); color: var(--night); }
+  :root:not(.light) .who-shannon .avatar { background: var(--teal); color: var(--night); }
+}
+.spend { display: inline-flex; flex-direction: column; gap: 0.25rem; min-width: 8rem; }
+.spend-text { font-variant-numeric: tabular-nums; font-size: 0.875rem; }
+.bar { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.placeholder { border: 2px dashed var(--control-line); border-radius: 10px; padding: 0.9rem 1rem; color: var(--ink-muted); }
+.placeholder strong { color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---- Prototype D: A's chart table + assignee filter, full-page detail, dated notes log with photos and documents ---- */
+.top { background: var(--navy); color: var(--mist); }
+:root.dark .top { background: var(--night-raised); }
+@media (prefers-color-scheme: dark) { :root:not(.light) .top { background: var(--night-raised); } }
+.top-in { max-width: 1320px; margin: 0 auto; display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1rem; }
+.top .em-gap { stroke: var(--navy); } .top .em-navy { fill: var(--mist); }
+:root.dark .top .em-gap { stroke: var(--night-raised); }
+@media (prefers-color-scheme: dark) { :root:not(.light) .top .em-gap { stroke: var(--night-raised); } }
+.brand { display: flex; align-items: center; gap: 0.6rem; color: inherit; text-decoration: none; }
+.brand .display { font-size: 1.25rem; white-space: nowrap; }
+.crumb { color: var(--fog); font-size: 0.875rem; margin-left: 0.25rem; white-space: nowrap; }
+.crumb b { color: var(--mist); font-weight: 600; }
+@media (max-width: 420px) { .crumb .lb { display: none; } }
+.top .seg { margin-left: auto; border-color: var(--fog); }
+.top .seg label { color: var(--fog); }
+.top .seg label:has(input:checked) { background: var(--mist); color: var(--navy); }
+.top .seg label:has(input:focus-visible), .top :focus-visible { outline-color: var(--teal); }
+.ribbon { height: 6px; background: linear-gradient(90deg, var(--teal) 0%, var(--ocean) 45%, var(--indigo) 100%); }
+
+.wrap { max-width: 1320px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1rem; }
+.head .eyebrow { color: var(--accent); }
+.head h1 { font-size: 2.25rem; }
+.head .date { color: var(--ink-muted); font-size: 0.9375rem; }
+.head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; }
+@media (max-width: 640px) { .head-right { align-items: flex-start; } }
+.seg.big label { min-height: 2.75rem; padding: 0 1rem; font-weight: 600; }
+.seg.big legend { line-height: 2.75rem; white-space: nowrap; }
+@media (max-width: 420px) { .seg.big label { padding: 0 0.7rem; } }
+
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; margin-bottom: 1.25rem; }
+.tile { position: relative; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.85rem 0.75rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 0.1rem; min-height: 5.5rem; }
+.tile .n { font-family: var(--font-display); font-size: 2.25rem; line-height: 1; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.tile .l { font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+.tile .s { font-size: 0.8125rem; color: var(--ink-muted); }
+.tile[aria-pressed="true"] { border: 2px solid var(--ink); padding: calc(0.7rem - 1px) calc(0.85rem - 1px) calc(0.75rem - 1px); }
+.tile[aria-pressed="true"]::after { content: 'Filtering'; position: absolute; top: 0.55rem; right: 0.6rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.tile.alert { background: var(--alert-bg); color: var(--alert-fg); border-color: var(--alert-bg); }
+.tile.alert .l, .tile.alert .s { color: var(--alert-fg); }
+.tile.alert[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tile.alert[aria-pressed="true"]::after { color: var(--alert-fg); }
+.tile.money { grid-column: 1 / -1; cursor: default; }
+.tile.money .row { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: baseline; }
+.tile.money .n { font-size: 1.75rem; }
+.tile.money .bar { margin-top: 0.4rem; }
+@media (min-width: 640px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1100px) { .tiles { grid-template-columns: repeat(6, 1fr) 1.6fr; } .tile.money { grid-column: auto; } }
+
+.split { display: grid; gap: 1.25rem; }
+/* the list keeps the full width until there is room for the side pane beside all its columns */
+@media (min-width: 1440px) { .split { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.panel.list { overflow-x: auto; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--line); }
+.panel-head h2 { font-size: 1.125rem; margin-right: auto; }
+.ctl { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--ink-muted); }
+.ctl select { min-height: 2.5rem; padding: 0 0.5rem; border-radius: 8px; border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); }
+.filter-note { font-size: 0.875rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface-2); display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; }
+.linkbtn { background: none; border: 0; padding: 0.25rem; color: var(--accent); text-decoration: underline; font-weight: 600; min-height: 2rem; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); padding: 0 0.6rem; height: 2.5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.3rem 0; }
+th button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+th[aria-sort] button { color: var(--ink); }
+td { padding: 0.65rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 0.875rem; }
+tbody tr { position: relative; }
+tbody tr:hover { background: var(--surface-2); }
+.pbtn { all: unset; cursor: pointer; font-weight: 700; font-size: 0.9375rem; color: var(--ink); }
+.pbtn::after { content: ''; position: absolute; inset: 0; }
+.pbtn:focus-visible { outline: none; }
+tr:has(.pbtn:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
+.cat { display: block; font-size: 0.8125rem; color: var(--ink-muted); }
+.c-title { min-width: 11rem; }
+.tasks-mini { display: inline-flex; flex-direction: column; gap: 0.25rem; min-width: 4.5rem; font-variant-numeric: tabular-nums; }
+.next { display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; }
+.c-money .spend { min-width: 7.5rem; }
+.c-notes { white-space: nowrap; color: var(--ink-muted); }
+@media (max-width: 1100px) { .c-updated, .c-notes { display: none; } }
+.phone-only { display: none; }
+@media (max-width: 759px) {
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 0.45rem 0.75rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--line); }
+  td { padding: 0; border: 0; }
+  .c-title { grid-column: 1 / -1; }
+  .c-prio, .c-next { justify-self: end; text-align: right; }
+  .c-next .next { align-items: flex-end; }
+  .c-money { grid-column: 1 / -1; }
+  .c-money .spend { width: 100%; }
+  .c-notes { display: none; }
+  .c-due { grid-column: 1 / -1; }
+  .c-due .next { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 0.6rem; align-items: center; }
+  .phone-only { display: inline; }
+  .c-updated { display: block !important; grid-column: 1 / -1; font-size: 0.8125rem; color: var(--ink-muted); }
+  .c-updated::before { content: 'Updated '; }
+  .pbtn { font-size: 1.0625rem; }
+}
+@media (min-width: 760px) { .sort-phone { display: none; } }
+
+.pane { position: sticky; top: 1rem; display: grid; gap: 1rem; }
+@media (max-width: 1439px) { .pane { position: static; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); align-items: start; } }
+.pane h2 { font-size: 1.0625rem; }
+.recent { list-style: none; margin: 0; padding: 0.25rem 0; }
+.recent li { padding: 0.55rem 1rem; display: grid; gap: 0.15rem; }
+.recent li + li { border-top: 1px solid var(--line); }
+.recent button { all: unset; cursor: pointer; font-weight: 650; color: var(--ink); }
+.recent button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.recent .meta { font-size: 0.8125rem; color: var(--ink-muted); display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.placeholders { display: grid; gap: 0.6rem; }
+.placeholder .eyebrow { display: block; margin-bottom: 0.2rem; }
+
+/* detail: its own page view, full width */
+.back { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; padding: 0 0.9rem 0 0.6rem; border-radius: 999px; border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); font-weight: 700; }
+.dhead { display: grid; gap: 0.55rem; padding: 1rem 0 1.25rem; }
+.dhead .eyebrow { color: var(--accent); }
+.dhead h1 { font-size: clamp(2rem, 7vw, 3rem); line-height: 1.05; }
+.dhead .desc { font-size: 1.0625rem; max-width: 46rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.dgrid { display: grid; gap: 1.25rem; }
+@media (min-width: 960px) { .dgrid { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } .daside { position: sticky; top: 1rem; } }
+.dmain { display: grid; gap: 1.25rem; }
+.daside { display: grid; gap: 1rem; }
+@media (max-width: 959px) { .daside { order: -1; } }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1rem; margin: 0; padding: 0.9rem 1rem; }
+.facts dt { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.moneybox { padding: 0.9rem 1rem; border-top: 1px solid var(--line); background: var(--surface-2); border-radius: 0 0 12px 12px; }
+.moneybox h3 { font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 0.4rem; display: flex; gap: 0.35rem; align-items: center; }
+.moneybox .row { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+.moneybox .bar { margin-top: 0.5rem; }
+.panel > h2, .panel-head h2 { font-size: 1.125rem; }
+.panel > h2 { padding: 0.85rem 1rem; border-bottom: 1px solid var(--line); }
+.tasklist { list-style: none; margin: 0; padding: 0 1rem; }
+.tasklist li { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.6rem; padding: 0.7rem 0; }
+.tasklist li + li { border-top: 1px solid var(--line); }
+.tasklist .ti { grid-row: span 3; padding-top: 0.15rem; font-size: 1.1rem; color: var(--ink-muted); }
+.tasklist .done .ti { color: var(--accent); }
+.tasklist .done .tn { color: var(--ink-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.tasklist .tn { font-weight: 600; }
+.tasklist .tm { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; align-items: center; font-size: 0.8125rem; color: var(--ink-muted); }
+.tasklist .tnote { font-size: 0.8125rem; color: var(--ink-muted); }
+.tasklist .tnote b { font-weight: 700; color: var(--ink); }
+
+/* notes log */
+.panel-head .count { color: var(--ink-muted); font-size: 0.875rem; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.75rem; padding: 0 1rem; border-radius: 999px; font-weight: 700; border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.btn.small { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.875rem; }
+.btn:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.compose { display: grid; gap: 0.7rem; padding: 0.9rem 1rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.compose label.f { font-weight: 700; font-size: 0.9375rem; }
+.compose textarea { width: 100%; min-height: 5.5rem; padding: 0.6rem 0.7rem; border-radius: 8px; border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); font: inherit; resize: vertical; }
+.help { font-size: 0.8125rem; color: var(--ink-muted); }
+.help .ic { color: var(--accent); }
+.err { font-size: 0.875rem; font-weight: 700; color: var(--ink); }
+.err:not(:empty)::before { content: '⚠ '; }
+.pick { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center; }
+.pending { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.pending li { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0.35rem 0.75rem; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem; }
+.pending .pthumb { grid-row: span 2; width: 5.5rem; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; }
+.pending .ph .ph-tag { font-size: 0.5625rem; white-space: nowrap; }
+.pending .pthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pending label { display: grid; gap: 0.2rem; font-size: 0.8125rem; font-weight: 600; color: var(--ink-muted); }
+.pending input[type="text"] { min-height: 2.5rem; padding: 0 0.6rem; border-radius: 8px; border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); font-size: 0.9375rem; font-weight: 400; }
+.pending .btn { justify-self: start; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.log { list-style: none; margin: 0; padding: 0; }
+.entry { padding: 0.9rem 1rem; display: grid; gap: 0.45rem; }
+.log > li + li { border-top: 1px solid var(--line); }
+.entry:focus { outline: none; }
+.entry:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.entry.new { box-shadow: inset 4px 0 0 var(--accent); }
+.entry-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: center; font-size: 0.875rem; color: var(--ink-muted); }
+.entry-meta time { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.entry p { line-height: 1.5; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.thumb { all: unset; cursor: pointer; width: 7.5rem; display: grid; gap: 0.25rem; }
+.thumb .frame { width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .tcap { font-size: 0.75rem; color: var(--ink-muted); line-height: 1.3; }
+.thumb:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.thumb:hover .frame { border-color: var(--control-line); }
+.older { padding: 0.6rem 1rem 0.9rem; border-top: 1px solid var(--line); }
+
+/* sample "photos": CSS gradients with an icon; no real images */
+.ph { position: relative; display: grid; place-items: center; width: 100%; height: 100%; color: #ffffff; background: linear-gradient(135deg, var(--g1), var(--g2)); }
+.ph .ph-ic { width: 40%; height: 40%; }
+.ph .ph-tag { position: absolute; left: 0.3rem; bottom: 0.3rem; background: rgb(10 21 48 / 0.82); color: #ffffff; font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.1rem 0.35rem; border-radius: 3px; }
+.ph-engine { --g1: #153066; --g2: #0066a1; } .ph-electric { --g1: #283d91; --g2: #00b4c5; } .ph-plumb { --g1: #0066a1; --g2: #73cdd9; }
+.ph-rig { --g1: #213f7d; --g2: #bcdfe6; } .ph-hull { --g1: #006b78; --g2: #00b4c5; } .ph-safety { --g1: #153066; --g2: #00b4c5; }
+.ph-elec { --g1: #283d91; --g2: #0066a1; } .ph-interior { --g1: #3d5478; --g2: #bcdfe6; } .ph-new { --g1: #0a1530; --g2: #006b78; }
+
+/* lightbox: native modal dialog; always dark, like most photo viewers */
+dialog.lb { border: 0; padding: 0; width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; margin: 0; background: #0a1530; color: #e8f2f5; }
+dialog.lb::backdrop { background: rgb(10 21 48 / 0.7); }
+dialog.lb[open] { display: grid; grid-template-rows: auto 1fr auto; }
+.lb-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.9rem; }
+.lb-bar h2 { font-size: 1rem; margin-right: auto; }
+.lb-count { white-space: nowrap; font-variant-numeric: tabular-nums; color: #a8c0cc; font-size: 0.9375rem; }
+.lb .x, .lb .nav { display: inline-grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; border: 1px solid #a8c0cc; background: transparent; color: #e8f2f5; }
+.lb :focus-visible { outline: 3px solid #00b4c5; outline-offset: 2px; }
+.lb figure { margin: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; padding: 0 0.6rem; min-height: 0; }
+.lb .stage { display: grid; place-items: center; min-height: 0; height: 100%; }
+.lb .stage > * { width: min(100%, 60rem); aspect-ratio: 4 / 3; max-height: 72dvh; border-radius: 8px; overflow: hidden; }
+.lb .stage img { object-fit: contain; background: #000; }
+.lb figcaption { grid-column: 1 / -1; text-align: center; padding: 0.6rem 1rem 0; }
+.lb figcaption .c { font-weight: 700; font-size: 1.0625rem; }
+.lb figcaption .m { color: #a8c0cc; font-size: 0.875rem; }
+.lb-hint { text-align: center; color: #a8c0cc; font-size: 0.8125rem; padding: 0.5rem 1rem 0.9rem; }
+@media (max-width: 640px) { .lb figure { grid-template-columns: 1fr 1fr; } .lb .stage { grid-column: 1 / -1; grid-row: 1; } .lb .nav.prev { justify-self: end; } }
+@media (prefers-reduced-motion: no-preference) { dialog.lb[open] .stage > * { animation: fade 160ms ease-out; } @keyframes fade { from { opacity: 0.2; } } }
+/* Blocked replaces Waiting for Parts in D; same tokens, plus a required reason */
+.st-blocked { background: var(--st-waiting-bg); color: var(--st-waiting-fg); border-color: var(--st-waiting-bd); }
+.why { display: block; margin-top: 0.25rem; font-size: 0.8125rem; color: var(--ink); border-left: 3px solid var(--st-waiting-bd); padding-left: 0.45rem; }
+.why b { font-weight: 750; }
+.blocked-box { display: flex; gap: 0.5rem; align-items: flex-start; max-width: 46rem; background: var(--surface-2); border-left: 4px solid var(--st-waiting-bd); border-radius: 0 8px 8px 0; padding: 0.6rem 0.8rem; }
+.blocked-box .ic { margin-top: 0.2rem; color: var(--ink); }
+.tstat-blocked { color: var(--ink); font-weight: 700; }
+/* documents: file chips in entries and in the form; a placeholder viewer */
+.docs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; max-width: 34rem; }
+.doc { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 0.65rem; width: 100%; min-height: 3.25rem; padding: 0.45rem 0.7rem; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); }
+.doc.static { cursor: default; border: 0; padding: 0; min-height: 0; background: transparent; }
+.doc:hover:not(.static) { background: var(--surface-2); }
+.doc:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.doc-ic { display: grid; justify-items: center; flex: none; width: 2.2rem; color: var(--accent); font-size: 1.35rem; }
+.doc-ic span { font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.06em; color: var(--ink); }
+.doc-t { display: grid; gap: 0.05rem; min-width: 0; }
+.doc-n { font-weight: 650; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.doc-m { font-size: 0.8125rem; color: var(--ink-muted); }
+.moneytag { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; font-weight: 700; color: var(--ink); background: var(--surface-2); border: 1px solid var(--control-line); border-radius: 4px; padding: 0.05rem 0.4rem; justify-self: start; margin-top: 0.15rem; }
+.pending li.pdoc { grid-template-columns: 1fr; }
+.chk { display: flex !important; align-items: center; gap: 0.5rem; min-height: 2.5rem; font-size: 0.875rem !important; color: var(--ink) !important; cursor: pointer; }
+.chk input { width: 1.25rem; height: 1.25rem; accent-color: var(--teal-ink); }
+dialog.dv { border: 0; border-radius: 16px; padding: 1rem 1.1rem 1.1rem; width: min(34rem, calc(100vw - 1.5rem)); background: var(--page); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / 0.35); }
+dialog.dv::backdrop { background: rgb(10 21 48 / 0.6); }
+dialog.dv[open] { display: grid; gap: 0.8rem; }
+.dv-head { display: grid; grid-template-columns: 1fr auto; gap: 0.75rem; align-items: start; }
+.dv-head h2 { font-size: 1.125rem; overflow-wrap: anywhere; }
+.dv .x { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); }
+.sheet { position: relative; aspect-ratio: 1 / 1.25; height: 46dvh; justify-self: center; background: #ffffff; border: 1px solid var(--line); border-radius: 4px; padding: 12% 10%; display: grid; align-content: start; gap: 6%; }
+.sheet i { display: block; height: 0.45rem; border-radius: 2px; background: #bcdfe6; }
+.sheet i.s { width: 60%; }
+.sheet .ph-tag { position: absolute; left: 0.4rem; bottom: 0.4rem; background: rgb(10 21 48 / 0.82); color: #fff; font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.1rem 0.35rem; border-radius: 3px; }
+.dv .actions { align-items: center; }
+.thumb, .doc { position: relative; } /* keeps their visually hidden name text in place */
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-planned" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-progress" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></symbol>
+  <symbol id="i-waiting" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.3 5.2v5.6M9.7 5.2v5.6" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-testing" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="2.6" fill="currentColor"/></symbol>
+  <symbol id="i-complete" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.7 8.3l2.2 2.2 4.4-4.8" fill="none" style="stroke:var(--knock)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cancelled" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.8 12.2l8.4-8.4" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 16 16"><path d="M3.5 1.5v13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.5 2h9l-2.6 3.6L13.5 9.2h-9z" fill="currentColor"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 1.2l7.2 13.3H.8z" fill="currentColor"/><path d="M8 5.8v4.2M8 11.7v1.2" style="stroke:var(--knock)" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-box" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-box-half" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 5h3v6H5z" fill="currentColor"/></symbol>
+  <symbol id="i-box-done" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="2.8" fill="currentColor"/><path d="M4.6 8.2l2.3 2.3 4.5-5" fill="none" style="stroke:var(--knock)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="2.5" y="7" width="11" height="7.5" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 2.5L4.5 8l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 2.5L11.5 8 6 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 16 16"><path d="M5 6l3-3.5L11 6M5 10l3 3.5 3-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M4 10l4-4.5 4 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4.5L12 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="t-system" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+  <symbol id="t-light" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+  <symbol id="t-dark" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="proto" role="region" aria-label="Prototype controls">
+  <span class="proto-badge">Prototype · sample data</span>
+  <fieldset class="seg">
+    <legend>View as</legend>
+    <label><input type="radio" name="role" value="owner">Owner or Editor</label>
+    <label><input type="radio" name="role" value="crew">Crew</label>
+  </fieldset>
+  <span class="proto-note" id="role-note"></span>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="ph-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></g></symbol>
+  <symbol id="ph-bolt" viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="ph-drop" viewBox="0 0 24 24"><path d="M12 2.8C9 7 6 10.4 6 14a6 6 0 0 0 12 0c0-3.6-3-7-6-11.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="ph-sail" viewBox="0 0 24 24"><path d="M11 2.5v16M11 3.5L19 18H11M10 5L4.5 18H10M3 20.5h18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ph-wave" viewBox="0 0 24 24"><path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="ph-buoy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/></g></symbol>
+  <symbol id="ph-screen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></g></symbol>
+  <symbol id="ph-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 7h3l2-2.5h6L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.8"/></g></symbol>
+  <symbol id="i-box-blocked" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.2 5.2v5.6M9.8 5.2v5.6" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 1.5v3h3M5.5 8h5M5.5 10.5h5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 16 16"><path d="M11.5 7.2L7 11.7a2.6 2.6 0 0 1-3.7-3.7l5-5a1.7 1.7 0 0 1 2.4 2.4L5.9 10.2a.8.8 0 0 1-1.1-1.1L9 4.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.8-5.5 6.8-3.2-1-5.5-3.5-5.5-6.8V3.5z" fill="currentColor"/></symbol>
+</svg>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#"><svg class="emblem" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="40 70 560 176">
+
+
+<g class="em-gap" stroke-width="5" paint-order="stroke"><path class="em-teal" stroke="none" d="M577.9 222.3L562.6 223.3L547.4 223.3L532.2 222.4L517.0 220.7L502.0 218.1L487.0 214.7L472.1 210.6L457.2 205.7L442.4 200.1L427.7 193.9L413.0 187.1L398.4 179.7L383.7 171.7L369.1 163.2L354.4 154.3L339.7 145.0L330.7 139.1L322.0 133.2L313.5 127.5L305.2 121.9L297.0 116.5L289.1 111.2L281.3 106.3L273.5 101.6L265.8 97.3L258.2 93.5L250.5 90.1L242.7 87.2L234.9 84.9L226.9 83.4L218.8 82.5L210.6 82.5L201.5 83.5L193.0 85.7L185.0 89.0L177.8 93.3L171.4 98.4L165.7 104.3L160.8 110.8L156.7 117.9L153.4 125.4L150.9 133.2L149.2 141.4L148.2 149.7L148.2 158.2L148.9 166.7L150.5 175.2L153.0 183.6L156.3 191.1L160.3 198.0L165.1 204.3L170.5 210.1L176.4 215.1L182.9 219.6L189.8 223.3L197.1 226.4L204.7 228.8L212.6 230.5L220.8 231.4L229.2 231.7L237.7 231.2L246.3 229.9L255.0 227.8L263.6 225.0L272.3 221.5L280.9 217.6L289.3 213.3L297.7 208.8L306.0 204.1L314.3 199.2L322.6 194.1L331.1 189.1L339.7 183.9L348.4 178.9L357.4 173.9L366.6 169.0L376.2 164.3L386.1 159.8L396.4 155.6L407.1 151.7L416.2 149.1L425.5 147.0L434.8 145.3L444.2 144.1L453.6 143.3L463.0 143.0L472.3 143.2L481.5 143.7L490.5 144.7L499.3 146.1L507.8 147.8L516.1 149.9L524.1 152.4L531.7 155.2L538.9 158.3L545.7 161.7L546.3 160.3L539.5 156.9L532.3 153.7L524.7 150.7L516.7 148.1L508.3 145.7L499.7 143.6L490.9 141.9L481.8 140.5L472.5 139.5L463.1 138.9L453.5 138.6L443.9 138.8L434.1 139.5L424.4 140.6L414.7 142.2L404.9 144.3L393.6 147.5L382.7 151.2L372.2 155.1L362.1 159.3L352.3 163.7L342.8 168.3L333.6 173.0L324.7 177.7L315.9 182.4L307.4 187.1L299.0 191.6L290.8 196.0L282.6 200.2L274.5 204.1L266.4 207.7L258.4 211.0L250.9 213.4L243.5 215.2L236.1 216.2L228.9 216.7L221.9 216.5L215.0 215.7L208.5 214.3L202.2 212.3L196.3 209.8L190.7 206.8L185.5 203.3L180.8 199.2L176.6 194.7L172.8 189.7L169.6 184.3L167.0 178.4L165.1 171.7L163.8 164.7L163.1 157.6L163.2 150.6L164.0 143.7L165.4 137.1L167.4 130.7L170.1 124.6L173.3 119.1L177.1 114.0L181.4 109.5L186.3 105.6L191.7 102.4L197.7 100.0L204.2 98.3L211.4 97.5L218.1 97.5L224.7 98.2L231.3 99.5L238.0 101.5L244.8 104.0L251.7 107.0L258.8 110.6L266.0 114.6L273.4 119.1L281.0 123.9L288.8 129.0L296.8 134.3L305.2 139.9L313.9 145.6L322.9 151.3L332.3 157.0L347.6 165.9L362.9 174.3L378.3 182.1L393.7 189.3L409.1 195.9L424.5 201.8L439.9 207.1L455.3 211.8L470.6 215.8L486.0 219.1L501.3 221.7L516.7 223.6L532.0 224.8L547.3 225.2L562.7 224.9L578.1 223.7Z"/><path class="em-navy" d="M58.1 93.7L73.4 92.7L88.6 92.7L103.8 93.6L119.0 95.3L134.0 97.9L149.0 101.3L163.9 105.4L178.8 110.3L193.6 115.9L208.3 122.1L223.0 128.9L237.6 136.3L252.3 144.3L266.9 152.8L281.6 161.7L296.3 171.0L305.3 176.9L314.0 182.8L322.5 188.5L330.8 194.1L339.0 199.5L346.9 204.8L354.7 209.7L362.5 214.4L370.2 218.7L377.8 222.5L385.5 225.9L393.3 228.8L401.1 231.1L409.1 232.6L417.2 233.5L425.4 233.5L434.5 232.5L443.0 230.3L451.0 227.0L458.2 222.7L464.6 217.6L470.3 211.7L475.2 205.2L479.3 198.1L482.6 190.6L485.1 182.8L486.8 174.6L487.8 166.3L487.8 157.8L487.1 149.3L485.5 140.8L483.0 132.4L479.7 124.9L475.7 118.0L470.9 111.7L465.5 105.9L459.6 100.9L453.1 96.4L446.2 92.7L438.9 89.6L431.3 87.2L423.4 85.5L415.2 84.6L406.8 84.3L398.3 84.8L389.7 86.1L381.0 88.2L372.4 91.0L363.7 94.5L355.1 98.4L346.7 102.7L338.3 107.2L330.0 111.9L321.7 116.8L313.4 121.9L304.9 126.9L296.3 132.1L287.6 137.1L278.6 142.1L269.4 147.0L259.8 151.7L249.9 156.2L239.6 160.4L228.9 164.3L219.8 166.9L210.5 169.0L201.2 170.7L191.8 171.9L182.4 172.7L173.0 173.0L163.7 172.8L154.5 172.3L145.5 171.3L136.7 169.9L128.2 168.2L119.9 166.1L111.9 163.6L104.3 160.8L97.1 157.7L90.3 154.3L89.7 155.7L96.5 159.1L103.7 162.3L111.3 165.3L119.3 167.9L127.7 170.3L136.3 172.4L145.1 174.1L154.2 175.5L163.5 176.5L172.9 177.1L182.5 177.4L192.1 177.2L201.9 176.5L211.6 175.4L221.3 173.8L231.1 171.7L242.4 168.5L253.3 164.8L263.8 160.9L273.9 156.7L283.7 152.3L293.2 147.7L302.4 143.0L311.3 138.3L320.1 133.6L328.6 128.9L337.0 124.4L345.2 120.0L353.4 115.8L361.5 111.9L369.6 108.3L377.6 105.0L385.1 102.6L392.5 100.8L399.9 99.8L407.1 99.3L414.1 99.5L421.0 100.3L427.5 101.7L433.8 103.7L439.7 106.2L445.3 109.2L450.5 112.7L455.2 116.8L459.4 121.3L463.2 126.3L466.4 131.7L469.0 137.6L470.9 144.3L472.2 151.3L472.9 158.4L472.8 165.4L472.0 172.3L470.6 178.9L468.6 185.3L465.9 191.4L462.7 196.9L458.9 202.0L454.6 206.5L449.7 210.4L444.3 213.6L438.3 216.0L431.8 217.7L424.6 218.5L417.9 218.5L411.3 217.8L404.7 216.5L398.0 214.5L391.2 212.0L384.3 209.0L377.2 205.4L370.0 201.4L362.6 196.9L355.0 192.1L347.2 187.0L339.2 181.7L330.8 176.1L322.1 170.4L313.1 164.7L303.7 159.0L288.4 150.1L273.1 141.7L257.7 133.9L242.3 126.7L226.9 120.1L211.5 114.2L196.1 108.9L180.7 104.2L165.4 100.2L150.0 96.9L134.7 94.3L119.3 92.4L104.0 91.2L88.7 90.8L73.3 91.1L57.9 92.3Z"/><path class="em-teal" d="M577.9 222.3L562.6 223.3L547.4 223.3L532.2 222.4L517.0 220.7L502.0 218.1L487.0 214.7L472.1 210.6L457.2 205.7L442.4 200.1L427.7 193.9L413.0 187.1L398.4 179.7L383.7 171.7L369.1 163.2L354.4 154.3L339.7 145.0L330.7 139.1L322.0 133.2L313.5 127.5L305.2 121.9L297.0 116.5L289.1 111.2L281.3 106.3L273.5 101.6L265.8 97.3L258.2 93.5L250.5 90.1L242.7 87.2L234.9 84.9L226.9 83.4L218.8 82.5L218.1 97.5L224.7 98.2L231.3 99.5L238.0 101.5L244.8 104.0L251.7 107.0L258.8 110.6L266.0 114.6L273.4 119.1L281.0 123.9L288.8 129.0L296.8 134.3L305.2 139.9L313.9 145.6L322.9 151.3L332.3 157.0L347.6 165.9L362.9 174.3L378.3 182.1L393.7 189.3L409.1 195.9L424.5 201.8L439.9 207.1L455.3 211.8L470.6 215.8L486.0 219.1L501.3 221.7L516.7 223.6L532.0 224.8L547.3 225.2L562.7 224.9L578.1 223.7Z"/><path class="em-teal" stroke="none" d="M226.9 83.4L218.8 82.5L210.6 82.5L201.5 83.5L193.0 85.7L185.0 89.0L177.8 93.3L171.4 98.4L165.7 104.3L177.1 114.0L181.4 109.5L186.3 105.6L191.7 102.4L197.7 100.0L204.2 98.3L211.4 97.5L218.1 97.5L224.7 98.2Z"/></g>
+</svg><span class="display">SV Nasha</span></a>
+    <span class="crumb"><span class="lb">Logbook / </span><b>Projects</b></span>
+    <fieldset class="seg icons theme-switch">
+  <legend class="vh">Colour theme</legend>
+  <label title="Match device"><input type="radio" name="theme" value="system"><span class="vh">Match device</span><svg aria-hidden="true"><use href="#t-system"/></svg></label>
+  <label title="Light"><input type="radio" name="theme" value="light"><span class="vh">Light</span><svg aria-hidden="true"><use href="#t-light"/></svg></label>
+  <label title="Dark"><input type="radio" name="theme" value="dark"><span class="vh">Dark</span><svg aria-hidden="true"><use href="#t-dark"/></svg></label>
+</fieldset>
+
+  </div>
+  <div class="ribbon" aria-hidden="true"></div>
+</header>
+<main id="main" class="wrap">
+  <div id="list-view">
+    <div class="head">
+      <div>
+        <p class="eyebrow">Logbook</p>
+        <h1 class="display" id="list-h1" tabindex="-1">Projects</h1>
+      </div>
+      <div class="head-right">
+        <fieldset class="seg big">
+          <legend>Tasks for</legend>
+          <label><input type="radio" name="who" value="all">Everyone</label>
+          <label><input type="radio" name="who" value="navin">Navin</label>
+          <label><input type="radio" name="who" value="shannon">Shannon</label>
+        </fieldset>
+        <p class="date" id="today-line"></p>
+      </div>
+    </div>
+    <section aria-labelledby="glance-h">
+      <h2 id="glance-h" class="vh">At a glance</h2>
+      <div class="tiles" id="tiles"></div>
+    </section>
+    <div class="split">
+      <section class="panel list" aria-labelledby="list-h">
+        <div class="panel-head">
+          <h2 id="list-h">All projects</h2>
+          <label class="ctl">Show <select id="f-status"></select></label>
+          <label class="ctl sort-phone">Sort <select id="f-sort"></select></label>
+        </div>
+        <div id="filter-note" role="status"></div>
+        <table role="table" aria-labelledby="list-h">
+          <thead role="rowgroup"><tr role="row" id="thead-row"></tr></thead>
+          <tbody role="rowgroup" id="rows"></tbody>
+        </table>
+      </section>
+      <div class="pane" id="pane"></div>
+    </div>
+  </div>
+  <div id="detail-view" hidden></div>
+  <p id="live" class="vh" aria-live="polite"></p>
+</main>
+<dialog class="lb" id="lb" aria-labelledby="lb-title">
+  <div class="lb-bar">
+    <h2 id="lb-title">Photos</h2>
+    <span class="lb-count" id="lb-count" aria-live="polite"></span>
+    <button type="button" class="x" id="lb-close" aria-label="Close photos"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <figure>
+    <button type="button" class="nav prev" id="lb-prev" aria-label="Previous photo"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <div class="stage" id="lb-stage"></div>
+    <button type="button" class="nav next" id="lb-next" aria-label="Next photo"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <figcaption id="lb-cap"></figcaption>
+  </figure>
+  <p class="lb-hint">Left and right arrow keys move between photos. Esc closes.</p>
+</dialog>
+<dialog class="dv" id="dv" aria-labelledby="dv-title" aria-describedby="dv-meta">
+  <div class="dv-head">
+    <div><h2 id="dv-title">Opening document</h2><p id="dv-meta" class="help"></p></div>
+    <button type="button" class="x" id="dv-close" aria-label="Close document"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="sheet" aria-hidden="true"><span class="ph-tag">Sample document</span><i></i><i></i><i class="s"></i><i></i><i></i><i class="s"></i><i></i><i class="s"></i></div>
+  <p class="help" id="dv-where"></p>
+  <div class="actions"><button type="button" class="btn primary" id="dv-download"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg> Download</button><p id="dv-msg" class="help" role="status"></p></div>
+</dialog>
+<script>
+// Sample data only (fictional). Dates are fixed around a sample "today" so the views stay stable.
+const TODAY = '2026-12-08';
+const PEOPLE = ['Navin', 'Shannon']; // decision #37
+const STATUSES = ['Planned', 'In Progress', 'Waiting for Parts', 'Testing', 'Complete', 'Cancelled'];
+const STATUS_META = {
+  'Planned': { cls: 'planned', icon: 'i-planned' },
+  'In Progress': { cls: 'progress', icon: 'i-progress' },
+  'Waiting for Parts': { cls: 'waiting', icon: 'i-waiting' },
+  'Testing': { cls: 'testing', icon: 'i-testing' },
+  'Complete': { cls: 'complete', icon: 'i-complete' },
+  'Cancelled': { cls: 'cancelled', icon: 'i-cancelled' },
+};
+const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
+
+const t = (name, status, due, who, notes) => ({ name, status, due, who: who || null, notes: notes || '' });
+
+const PROJECTS = [
+  { id: 'watermaker', title: 'Watermaker install', category: 'Plumbing', priority: 'High', status: 'In Progress',
+    start: '2026-11-10', done: null, budget: 6800, cost: 5420, updated: '2026-12-07T17:40',
+    description: 'Fit a 24 V, 30 L/h watermaker under the starboard aft berth, fed from the starboard sea chest.',
+    notes: 'Product water goes to the port tank first, so a bad batch can be dumped without fouling both tanks.',
+    tasks: [
+      t('Mount pump and membrane housing', 'Done', '2026-11-22', 'Navin'),
+      t('Tee feed water off the starboard sea chest', 'In progress', '2026-12-10', 'Navin', 'Spare 3/4 in bronze tee is in the port forward locker.'),
+      t('Run 24 V supply with a 40 A breaker', 'To do', '2026-12-14', 'Navin'),
+      t('Plumb product line to the port tank via a test valve', 'To do', '2026-12-16', 'Shannon'),
+      t('Flush and first run', 'To do', '2026-12-20', 'Shannon'),
+    ] },
+  { id: 'lifepo4', title: 'LiFePO4 house battery upgrade', category: 'Electrical', priority: 'High', status: 'Waiting for Parts',
+    start: '2026-10-28', done: null, budget: 9500, cost: 7180, updated: '2026-12-06T11:05',
+    description: 'Replace the four AGM house batteries with 600 Ah of LiFePO4 and a Lynx distributor.',
+    notes: 'Waiting on the Lynx Smart BMS; the supplier says it ships 15 Dec. Running on the old AGMs until then.',
+    tasks: [
+      t('Remove the AGM bank and clean the battery bay', 'Done', '2026-11-08', 'Navin'),
+      t('Fit busbars and the Class T fuse', 'Done', '2026-11-15', 'Navin'),
+      t('Install the Lynx Smart BMS', 'To do', '2026-12-18', 'Navin', 'Part on order.'),
+      t('Set LiFePO4 charge profiles on the Cerbo, MPPTs and charger', 'To do', '2026-12-20', 'Navin'),
+      t('Check alternator regulation on both engines', 'To do', '2026-12-22', 'Shannon'),
+    ] },
+  { id: 'engine', title: 'Starboard engine 500-hour service', category: 'Engines', priority: 'High', status: 'In Progress',
+    start: '2026-12-01', done: null, budget: 900, cost: 610, updated: '2026-12-08T08:15',
+    description: 'Scheduled 500-hour service on the starboard Yanmar and its sail drive.',
+    notes: 'Port engine is due at 520 hours; do it as a separate project after Christmas.',
+    tasks: [
+      t('Oil and filter change', 'Done', '2026-12-02', 'Navin'),
+      t('Replace the raw-water impeller', 'Done', '2026-12-03', 'Navin'),
+      t('Change the sail-drive oil', 'To do', '2026-12-05', 'Navin', 'Needs the long hand pump from the lazarette.'),
+      t('Replace fuel filters and bleed the system', 'In progress', '2026-12-09', 'Navin'),
+      t('Check engine mounts and the alternator belt', 'To do', '2026-12-12', 'Shannon'),
+    ] },
+  { id: 'liferaft', title: 'Liferaft recertification', category: 'Safety', priority: 'High', status: 'In Progress',
+    start: '2026-11-25', done: null, budget: 850, cost: 0, updated: '2026-12-04T15:30',
+    description: 'The six-person offshore liferaft is at the service station for its three-year repack.',
+    notes: 'Ask the station to add a second set of flares to the grab bag list.',
+    tasks: [
+      t('Drop the raft at the service station', 'Done', '2026-11-25', 'Shannon'),
+      t('Collect the raft and new certificate', 'To do', '2026-12-18', 'Shannon'),
+      t('Replace the hydrostatic release', 'To do', '2026-12-19', 'Navin'),
+    ] },
+  { id: 'bilge', title: 'Port bilge pump replacement', category: 'Safety', priority: 'High', status: 'Testing',
+    start: '2026-11-26', done: null, budget: 450, cost: 389, updated: '2026-12-07T19:10',
+    description: 'Replace the failed port bilge pump and float switch.',
+    notes: 'Old pump kept as a spare in the port engine room.',
+    tasks: [
+      t('Fit the new pump and float switch', 'Done', '2026-11-29', 'Navin'),
+      t('Check the high-water alarm reaches the Cerbo', 'In progress', '2026-12-08', 'Navin'),
+      t('Run a 30-minute bucket test', 'To do', '2026-12-10', 'Shannon'),
+    ] },
+  { id: 'chartplotter', title: 'Chartplotter software update', category: 'Electronics', priority: 'Low', status: 'Testing',
+    start: '2026-12-03', done: null, budget: 0, cost: 0, updated: '2026-12-07T09:45',
+    description: 'Update the helm display and check every instrument still shows on the network.',
+    notes: '',
+    tasks: [
+      t('Download the update to an SD card', 'Done', '2026-12-03', 'Navin'),
+      t('Install on the helm display', 'Done', '2026-12-04', 'Navin'),
+      t('Check AIS, autopilot and wind data', 'In progress', '2026-12-09', 'Navin'),
+    ] },
+  { id: 'windlass', title: 'Anchor windlass service', category: 'Rigging', priority: 'Medium', status: 'Waiting for Parts',
+    start: '2026-11-18', done: null, budget: 380, cost: 145, updated: '2026-12-01T10:20',
+    description: 'Service the windlass and re-mark the chain.',
+    notes: 'Gypsy seal kit is back-ordered. The windlass works but weeps a little oil.',
+    tasks: [
+      t('Strip and clean the gypsy', 'Done', '2026-11-20', 'Navin'),
+      t('Fit the new seal kit', 'To do', '2026-12-15', 'Navin', 'Waiting for parts.'),
+      t('Re-mark the chain every 10 m', 'To do', '2026-12-06', 'Shannon'),
+    ] },
+  { id: 'rigging', title: 'Standing rigging inspection', category: 'Rigging', priority: 'High', status: 'Planned',
+    start: '2027-01-06', done: null, budget: 1200, cost: 0, updated: '2026-12-02T16:00',
+    description: 'Six-year rig check: shrouds, forestay, swages and chainplates before the spring passages.',
+    notes: '',
+    tasks: [
+      t('Book a rigger for early January', 'To do', '2026-12-11', 'Shannon'),
+      t('Photograph every chainplate and swage fitting', 'To do', '2027-01-03', 'Navin'),
+      t('Decide: replace or re-inspect', 'To do', '2027-01-15', null),
+    ] },
+  { id: 'bottom', title: 'Bottom paint and haul-out', category: 'Hull', priority: 'Medium', status: 'Planned',
+    start: '2027-02-08', done: null, budget: 4200, cost: 350, updated: '2026-11-30T12:00',
+    description: 'Haul out, two coats of ablative antifouling, and new sail-drive anodes.',
+    notes: 'Deposit paid to the yard.',
+    tasks: [
+      t('Confirm the haul-out date with the yard', 'Done', '2026-11-30', 'Shannon'),
+      t('Order antifouling paint', 'To do', '2027-01-20', 'Shannon'),
+      t('Check sail-drive anodes and seals', 'To do', '2027-02-09', 'Navin'),
+    ] },
+  { id: 'solar', title: 'Solar arch: two more panels', category: 'Electrical', priority: 'Medium', status: 'Planned',
+    start: '2027-01-20', done: null, budget: 2600, cost: 0, updated: '2026-11-21T14:25',
+    description: 'Add two panels to the arch and a third MPPT controller.',
+    notes: '',
+    tasks: [
+      t('Measure the arch and choose panels', 'In progress', '2026-12-12', 'Shannon'),
+      t('Order the MPPT controller', 'To do', '2027-01-08', 'Navin'),
+    ] },
+  { id: 'trampoline', title: 'Trampoline replacement', category: 'Hull', priority: 'Medium', status: 'Complete',
+    start: '2026-10-12', done: '2026-11-02', budget: 2100, cost: 1985, updated: '2026-11-02T17:00',
+    description: 'Replace both forward trampolines.',
+    notes: 'New lacing line left over: about 15 m, in the starboard forward locker.',
+    tasks: [
+      t('Measure and order', 'Done', '2026-10-14', 'Shannon'),
+      t('Lace in the new trampolines', 'Done', '2026-11-01', 'Shannon'),
+      t('Re-tension after the first week', 'Done', '2026-11-08', 'Navin'),
+    ] },
+  { id: 'head', title: 'Forward head macerator pump', category: 'Plumbing', priority: 'Medium', status: 'Complete',
+    start: '2026-11-20', done: '2026-11-28', budget: 320, cost: 298, updated: '2026-11-28T18:30',
+    description: 'Replace the noisy macerator pump in the starboard forward head.',
+    notes: '',
+    tasks: [
+      t('Replace the pump', 'Done', '2026-11-27', 'Navin'),
+      t('Replace the joker valve', 'Done', '2026-11-28', 'Navin'),
+    ] },
+  { id: 'faucet', title: 'Galley faucet leak', category: 'Plumbing', priority: 'Low', status: 'Complete',
+    start: '2026-11-14', done: '2026-11-15', budget: 90, cost: 64, updated: '2026-11-15T10:00',
+    description: 'Stop the drip under the galley sink.',
+    notes: '',
+    tasks: [
+      t('Replace the cartridge', 'Done', '2026-11-14', 'Shannon'),
+      t('Check for drips after a day', 'Done', '2026-11-15', 'Shannon'),
+    ] },
+  { id: 'cushions', title: 'Cockpit cushion re-cover', category: 'Interior', priority: 'Low', status: 'Cancelled',
+    start: '2026-10-01', done: null, budget: 1400, cost: 0, updated: '2026-11-10T09:00',
+    description: 'Re-cover the cockpit cushions in a lighter fabric.',
+    notes: 'Folded into a full canvas refit next season.',
+    tasks: [
+      t('Get two quotes', 'Done', '2026-10-20', 'Shannon'),
+      t('Choose a fabric', 'To do', '2026-11-15', null),
+    ] },
+];
+
+// ---- helpers ----
+const DAY = 86400000;
+const toDate = (iso) => new Date(iso.slice(0, 10) + 'T12:00:00');
+const daysUntil = (iso) => Math.round((toDate(iso) - toDate(TODAY)) / DAY);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDate = (iso) => { if (!iso) return '—'; const d = toDate(iso); return d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() !== 2026 ? ' ' + d.getFullYear() : ''); };
+const fmtMoney = (n) => '$' + n.toLocaleString('en-US');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const icon = (id, cls) => `<svg class="ic ${cls || ''}" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
+const isOpen = (p) => p.status !== 'Complete' && p.status !== 'Cancelled';
+const isActive = (p) => p.status === 'In Progress' || p.status === 'Testing';
+const openTasks = (p) => p.tasks.filter((x) => x.status !== 'Done');
+const doneCount = (p) => p.tasks.filter((x) => x.status === 'Done').length;
+function taskTiming(task, project) {
+  if (task.status === 'Done' || !isOpen(project)) return null;
+  const d = daysUntil(task.due);
+  if (d < 0) return { kind: 'overdue', text: `Overdue ${-d} day${d === -1 ? '' : 's'}` };
+  if (d === 0) return { kind: 'today', text: 'Due today' };
+  if (d <= 7) return { kind: 'soon', text: d === 1 ? 'Due tomorrow' : `Due in ${d} days` };
+  return null;
+}
+function agoText(iso) {
+  const d = -daysUntil(iso);
+  if (d <= 0) return 'today ' + iso.slice(11, 16);
+  if (d === 1) return 'yesterday';
+  return d + ' days ago';
+}
+const statusChip = (s) => `<span class="chip st-${STATUS_META[s].cls}">${icon(STATUS_META[s].icon)}${esc(s)}</span>`;
+const priorityTag = (p) => `<span class="prio prio-${p.toLowerCase()}">${p === 'High' ? icon('i-flag') : ''}${p}<span class="vh"> priority</span></span>`;
+const TASK_ICON = { 'To do': 'i-box', 'In progress': 'i-box-half', 'Done': 'i-box-done' };
+const taskStatus = (s) => `<span class="tstat tstat-${s.replace(' ', '-').toLowerCase()}">${icon(TASK_ICON[s])}${s}</span>`;
+const timingTag = (tm) => tm ? `<span class="due due-${tm.kind}">${tm.kind === 'overdue' ? icon('i-alert') : ''}${tm.text}</span>` : '';
+const who = (name) => name ? `<span class="who who-${name.toLowerCase()}"><span class="avatar" aria-hidden="true">${name[0]}</span>${name}</span>` : '<span class="who who-none">Unassigned</span>';
+function spendBar(p) {
+  if (!p.budget) return '<span class="spend muted">No budget set</span>';
+  const pct = Math.round((p.cost / p.budget) * 100);
+  return `<span class="spend"><span class="spend-text">${fmtMoney(p.cost)} <span class="muted">of ${fmtMoney(p.budget)}</span></span><span class="bar" role="img" aria-label="${pct}% of budget spent"><span style="width:${Math.min(pct, 100)}%"></span></span></span>`;
+}
+
+// ---- shared prototype state: role and theme ----
+const params = new URLSearchParams(location.search);
+const state = { role: params.get('role') === 'crew' ? 'crew' : 'owner' };
+const canSeeMoney = () => state.role === 'owner'; // decision #36: money is Editor/Owner only
+function roleNote() {
+  document.documentElement.dataset.role = state.role;
+  document.getElementById('role-note').textContent = canSeeMoney()
+    ? 'Budget and cost shown: Editor and Owner only.'
+    : 'Crew: the API leaves out budget and cost (decision #36).';
+}
+function wireControls(onRoleChange) {
+  document.querySelectorAll('input[name="role"]').forEach((input) => {
+    input.checked = input.value === state.role;
+    input.addEventListener('change', () => { state.role = input.value; roleNote(); onRoleChange(); });
+  });
+  roleNote();
+  const pref = document.documentElement.dataset.themePreference;
+  document.querySelectorAll('input[name="theme"]').forEach((input) => {
+    input.checked = input.value === pref;
+    input.addEventListener('change', () => { try { localStorage.setItem('nasha-proto-theme', input.value); } catch (e) {} setTheme(input.value); });
+  });
+}
+
+// ---- D: "Waiting for Parts" becomes "Blocked", which needs a reason (parts or anything else) ----
+STATUSES.splice(STATUSES.indexOf('Waiting for Parts'), 1, 'Blocked');
+STATUS_META['Blocked'] = { cls: 'blocked', icon: 'i-waiting' };
+TASK_ICON['Blocked'] = 'i-box-blocked';
+const BLOCKED_BECAUSE = {
+  lifepo4: 'Waiting for the Lynx Smart BMS; ships 15 Dec.',
+  windlass: 'Waiting for the gypsy seal kit; back-ordered.',
+  rigging: 'Rigger booked for 6 January; nothing to do until then.',
+};
+PROJECTS.forEach((p) => { if (p.status === 'Waiting for Parts') p.status = 'Blocked'; p.blockedBecause = BLOCKED_BECAUSE[p.id] || null; });
+(function blockRigging() {
+  const r = PROJECTS.find((p) => p.id === 'rigging');
+  r.status = 'Blocked'; r.updated = '2026-12-05T10:00';
+  r.tasks[0].status = 'Done'; r.tasks[0].due = '2026-12-05';
+})();
+PROJECTS.find((p) => p.id === 'lifepo4').tasks[2].status = 'Blocked';
+PROJECTS.find((p) => p.id === 'windlass').tasks[1].status = 'Blocked';
+const DATES = { // createdAt is set by the server when the project is entered; due is optional
+  watermaker: ['2026-11-03T19:12', '2026-12-20'], lifepo4: ['2026-10-20T08:40', '2026-12-05'], engine: ['2026-11-28T17:05', '2026-12-12'],
+  liferaft: ['2026-11-20T12:30', '2026-12-19'], bilge: ['2026-11-26T08:05', '2026-12-06'], chartplotter: ['2026-12-03T09:00', null],
+  windlass: ['2026-11-18T10:50', null], rigging: ['2026-11-28T17:55', '2027-01-31'], bottom: ['2026-11-15T16:20', '2027-02-14'],
+  solar: ['2026-11-12T08:55', null], trampoline: ['2026-10-10T18:00', '2026-11-05'], head: ['2026-11-20T08:00', null],
+  faucet: ['2026-11-14T17:25', null], cushions: ['2026-09-28T12:00', null],
+};
+PROJECTS.forEach((p) => { [p.createdAt, p.due] = DATES[p.id]; });
+const badDates = PROJECTS.filter((p) => (p.done && p.done < p.start) || (p.due && p.due < p.start));
+if (badDates.length) throw new Error('Finished or due before start: ' + badDates.map((p) => p.id).join(', '));
+function projectTiming(p) { // same rule and look as overdue tasks
+  if (!p.due || !isOpen(p)) return null;
+  const d = daysUntil(p.due);
+  if (d < 0) return { kind: 'overdue', text: `Overdue ${-d} day${d === -1 ? '' : 's'}` };
+  if (d === 0) return { kind: 'today', text: 'Due today' };
+  if (d <= 7) return { kind: 'soon', text: d === 1 ? 'Due tomorrow' : `Due in ${d} days` };
+  return null;
+}
+const unexplained = PROJECTS.filter((p) => p.status === 'Blocked' && !p.blockedBecause);
+if (unexplained.length) throw new Error('Blocked without a reason: ' + unexplained.map((p) => p.id).join(', ')); // the API rejects this too
+const blockedLine = (p) => p.status === 'Blocked' ? `<span class="why"><b>Blocked:</b> ${esc(p.blockedBecause)}</span>` : '';
+// ---- D: notes are a dated log of entries (id, at, by, text, attachments); sample data only ----
+let seq = 0;
+const ph = (cap, alt) => ({ id: 'a' + (++seq), type: 'photo', cap, alt: alt || 'Sample placeholder photo: ' + cap.toLowerCase(), money: false });
+const doc = (name, size, pages, money) => ({ id: 'a' + (++seq), type: 'document', name, size, pages, money: !!money }); // money: receipts and invoices (decision #36)
+const n = (at, by, text, attachments) => ({ id: 'n' + (++seq), at, by, text, attachments: attachments || [] });
+const visible = (e) => e.attachments.filter((a) => !a.money || canSeeMoney()); // Crew never get money attachments
+const photosOf = (e) => visible(e).filter((a) => a.type === 'photo');
+const docsOf = (e) => visible(e).filter((a) => a.type === 'document');
+const fmtSize = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB');
+const NOTES = {
+  watermaker: [
+    n('2026-12-07T17:40', 'Navin', 'Feed line run to the sea chest. The tee goes in tomorrow once the seacock is closed and the bilge is dry. Hose and clamps came from Marine Supply; the install guide covers the feed-line routing.', [doc('Watermaker install guide.pdf', 6_800_000, 48), doc('Receipt – Marine Supply 2026-12-07.pdf', 96_000, 1, true)]),
+    n('2026-12-06T14:20', 'Navin', 'The sea chest has a spare port, but it is 1/2 in. Need a 3/4 in bronze tee; there is a spare in the port forward locker.', [ph('Starboard sea chest, spare port')]),
+    n('2026-12-02T11:45', 'Shannon', 'Agreed: product water goes to the port tank first, through a test valve, so a bad batch can be dumped without fouling both tanks.'),
+    n('2026-11-22T16:10', 'Navin', 'Pump and membrane housing mounted on rubber feet. The pre-filter goes on the bulkhead beside them.', [ph('Pump on its rubber feet'), ph('Membrane housing in place'), ph('Pre-filter bracket on the bulkhead')]),
+    n('2026-11-10T09:30', 'Navin', 'Unit delivered. The membrane housing is longer than the spec sheet says; it fits under the starboard aft berth with 2 cm to spare.', [ph('Membrane housing dry-fitted under the berth')]),
+  ],
+  lifepo4: [
+    n('2026-12-06T11:05', 'Shannon', 'Supplier confirms the Lynx Smart BMS ships 15 Dec. We stay on the old AGMs until then. Manual downloaded so we can plan the wiring.', [doc('Lynx Smart BMS manual.pdf', 4_200_000, 36)]),
+    n('2026-11-29T09:10', 'Shannon', 'Lynx Smart BMS is back-ordered. Asked the supplier for a date.'),
+    n('2026-11-28T14:00', 'Navin', 'Busbars, fuse and cabling collected from Marine Supply.', [doc('Invoice – Marine Supply 2026-11-28.pdf', 182_000, 2, true)]),
+    n('2026-11-15T18:05', 'Navin', 'Busbars and Class T fuse fitted, torqued and marked.', [ph('Busbars and Class T fuse'), ph('Torque marks on the busbar nuts')]),
+    n('2026-11-08T15:30', 'Navin', 'AGMs out. Battery bay cleaned and painted.', [ph('Empty battery bay')]),
+    n('2026-10-28T10:00', 'Navin', 'Capacity test on the AGM bank: about 55% of rated. Time to replace.'),
+  ],
+  engine: [
+    n('2026-12-08T08:15', 'Navin', 'Sail-drive oil still to do: it needs the long hand pump from the lazarette. Old seal on the drain plug was hard and cracked; new one fitted. Fuel filters next.', [ph('Old sail-drive seal'), ph('New seal on the drain plug')]),
+    n('2026-12-03T12:40', 'Navin', 'Impeller had two cracked vanes; replaced. Kept the old one as an emergency spare.', [ph('Old impeller with cracked vanes')]),
+    n('2026-12-02T17:20', 'Navin', 'Oil and filter changed. Old oil looked clean.'),
+    n('2026-12-01T08:00', 'Navin', 'Starboard engine at 498 hours. Starting the service, following the 500-hour list in the schedule.', [doc('Yanmar service schedule.pdf', 2_100_000, 14)]),
+  ],
+  liferaft: [
+    n('2026-12-04T15:30', 'Shannon', 'Asked the station to add a second set of flares to the grab-bag list.'),
+    n('2026-11-25T13:00', 'Shannon', 'Raft dropped at the service station; ready on 18 Dec.', [ph('Liferaft at the service station')]),
+  ],
+  bilge: [
+    n('2026-12-07T19:10', 'Navin', 'High-water alarm wired to the Cerbo input. Testing it tomorrow morning.'),
+    n('2026-11-29T16:00', 'Navin', 'New pump and float switch fitted. The old pump is kept as a spare in the port engine room.', [ph('New pump and float switch')]),
+    n('2026-11-26T07:50', 'Shannon', 'Port bilge pump did not run on the float test. The pump is seized.'),
+  ],
+  chartplotter: [
+    n('2026-12-07T09:45', 'Navin', 'AIS and wind data showing. Autopilot heading still to check.'),
+    n('2026-12-04T10:30', 'Navin', 'Update installed on the helm display.', [ph('Helm display after the update'), doc('Helm display release notes.pdf', 640_000, 6)]),
+  ],
+  windlass: [
+    n('2026-12-01T10:20', 'Shannon', 'Seal kit is back-ordered. The windlass still works, so we use it as normal.'),
+    n('2026-11-20T15:15', 'Navin', 'Gypsy stripped and cleaned. Seal kit ordered.', [ph('Gypsy stripped down')]),
+    n('2026-11-18T11:00', 'Navin', 'The windlass weeps a little oil under the gypsy.', [ph('Oil under the gypsy')]),
+  ],
+  rigging: [
+    n('2026-12-05T10:00', 'Shannon', 'Rigger booked for 6 January. Marked the project Blocked until then.'),
+    n('2026-12-02T16:00', 'Shannon', 'The marina recommended two riggers. Calling both this week.'),
+    n('2026-11-28T18:00', 'Shannon', 'Found last year\'s insurance rigging survey. It flagged the forestay swage for a closer look.', [doc('Rigging survey 2025.pdf', 1_300_000, 9)]),
+  ],
+  bottom: [
+    n('2026-11-30T12:00', 'Shannon', 'Haul-out booked for 8 Feb and deposit paid.'),
+    n('2026-11-18T10:30', 'Navin', 'The diver says growth is light but the sail-drive anodes are about half gone.', [ph('Port sail-drive anode')]),
+  ],
+  solar: [
+    n('2026-11-21T14:25', 'Shannon', 'The arch has room for two more 200 W panels aft of the existing ones.', [ph('Space on the solar arch')]),
+    n('2026-11-12T09:00', 'Navin', 'Daily solar yield falls short of the fridge and watermaker load on cloudy days.'),
+  ],
+  trampoline: [
+    n('2026-11-08T10:00', 'Navin', 'Re-tensioned after a week. About 15 m of lacing line left over, in the starboard forward locker.'),
+    n('2026-11-01T16:40', 'Shannon', 'New trampolines laced in.', [ph('New port trampoline'), ph('New starboard trampoline')]),
+    n('2026-10-12T11:00', 'Shannon', 'Both trampolines are torn along the front edge.', [ph('Torn trampoline edge')]),
+  ],
+  head: [
+    n('2026-11-28T18:30', 'Navin', 'New pump and joker valve fitted. Quiet now.'),
+    n('2026-11-20T08:10', 'Navin', 'Forward head macerator is loud and slow to clear.'),
+  ],
+  faucet: [
+    n('2026-11-15T10:00', 'Shannon', 'New cartridge in. Dry after a day.'),
+    n('2026-11-14T17:30', 'Shannon', 'The drip under the galley sink comes from the faucet cartridge.', [ph('Worn faucet cartridge')]),
+  ],
+  cushions: [
+    n('2026-11-10T09:00', 'Shannon', 'Cancelled: folding this into a full canvas refit next season.'),
+    n('2026-10-20T15:00', 'Shannon', 'Two quotes in; both higher than we expected.'),
+  ],
+};
+const KIND = { Engines: ['engine', 'ph-gear'], Electrical: ['electric', 'ph-bolt'], Plumbing: ['plumb', 'ph-drop'], Rigging: ['rig', 'ph-sail'], Hull: ['hull', 'ph-wave'], Safety: ['safety', 'ph-buoy'], Electronics: ['elec', 'ph-screen'], Interior: ['interior', 'ph-camera'] };
+const NOTES_SHOWN = 3; // older entries fold away behind "Show N older notes"
+const SIGNED_IN = 'Navin'; // the real author comes from the sign-in token
+const fmtStamp = (iso) => `${fmtDate(iso)}${iso.slice(0, 4) === '2026' ? ' 2026' : ''}, ${iso.slice(11, 16)}`;
+
+function photoArt(photo, kindCls, decorative) {
+  const aria = decorative ? 'aria-hidden="true"' : `role="img" aria-label="${esc(photo.alt)}"`;
+  if (photo.src) return `<img src="${photo.src}" alt="${decorative ? '' : esc(photo.alt)}">`;
+  const [cls, ic] = kindCls;
+  return `<span class="ph ph-${cls}" ${aria}><svg class="ph-ic" aria-hidden="true"><use href="#${ic}"/></svg><span class="ph-tag" aria-hidden="true">Sample photo</span></span>`;
+}
+
+// ---- list state, mirrored in the URL so Back and reload keep it ----
+const WHO = { all: null, navin: 'Navin', shannon: 'Shannon' };
+const ui = {
+  who: WHO[params.get('who')] !== undefined ? params.get('who') : 'all',
+  filter: params.get('show') || 'open', tile: params.get('tile'), sort: params.get('sort') || 'next', dir: params.get('dir') === '-1' ? -1 : 1,
+  expanded: {}, compose: false, pending: [], lastOpened: null, listScroll: 0, fromList: false,
+};
+const person = () => WHO[ui.who];
+const mineTask = (x) => !person() || x.who === person();
+const forWho = (p) => !person() || p.tasks.some((x) => x.who === person());
+function syncUrl() {
+  const q = new URLSearchParams(location.search);
+  ['who', 'show', 'tile', 'sort', 'dir', 'project', 'lightbox', 'demo'].forEach((k) => q.delete(k));
+  if (ui.who !== 'all') q.set('who', ui.who);
+  if (ui.filter !== 'open') q.set('show', ui.filter);
+  if (ui.tile) q.set('tile', ui.tile);
+  if (ui.sort !== 'next') q.set('sort', ui.sort);
+  if (ui.dir === -1) q.set('dir', '-1');
+  const s = q.toString();
+  history.replaceState(history.state, '', (s ? '?' + s : location.pathname) + location.hash);
+}
+
+const nextDue = (p) => { const o = isOpen(p) ? openTasks(p).filter(mineTask).map((x) => x.due).sort() : []; return o[0] || null; };
+const SORTS = {
+  next: { label: 'Next task', key: (p) => nextDue(p) || '9999' },
+  due: { label: 'Due', key: (p) => p.due || '9999' },
+  title: { label: 'Project', key: (p) => p.title.toLowerCase() },
+  status: { label: 'Status', key: (p) => STATUSES.indexOf(p.status) },
+  priority: { label: 'Priority', key: (p) => PRIORITY_RANK[p.priority] },
+  tasks: { label: 'Tasks', key: (p) => doneCount(p) / p.tasks.length },
+  updated: { label: 'Updated', key: (p) => p.updated, desc: true },
+  budget: { label: 'Budget', key: (p) => p.budget, desc: true, money: true },
+};
+const overdueTasks = (p) => p.tasks.filter((x) => mineTask(x) && taskTiming(x, p)?.kind === 'overdue');
+const TILES = [
+  { id: 'active', label: 'Active', sub: 'In progress or testing', test: isActive },
+  { id: 'planned', label: 'Planned', test: (p) => p.status === 'Planned' },
+  { id: 'blocked', label: 'Blocked', sub: 'Parts or other reasons', test: (p) => p.status === 'Blocked' },
+  { id: 'high', label: 'High priority', sub: 'Still open', test: (p) => isOpen(p) && p.priority === 'High' },
+  { id: 'complete', label: 'Completed', sub: 'Since 1 Nov', test: (p) => p.status === 'Complete' },
+  { id: 'overdue', label: 'Overdue tasks', alert: true, test: (p) => overdueTasks(p).length > 0 },
+];
+const pool = () => PROJECTS.filter(forWho);
+if (ui.tile && !TILES.some((x) => x.id === ui.tile)) ui.tile = null;
+if (!SORTS[ui.sort]) ui.sort = 'next';
+const canEdit = canSeeMoney; // Editor and Owner edit the logbook; Crew only reads it (decision #36)
+
+function renderTiles() {
+  let html = TILES.map((tl) => {
+    const matching = pool().filter(tl.test);
+    const nShown = tl.id === 'overdue' ? matching.reduce((s, p) => s + overdueTasks(p).length, 0) : matching.length;
+    const sub = tl.id === 'overdue' ? `In ${matching.length} project${matching.length === 1 ? '' : 's'}` : (tl.sub || '');
+    return `<button type="button" class="tile${tl.alert ? ' alert' : ''}" data-tile="${tl.id}" aria-pressed="${ui.tile === tl.id}">
+      <span class="n">${nShown}</span><span class="l">${tl.label}</span>${sub ? `<span class="s">${sub}</span>` : ''}</button>`;
+  }).join('');
+  if (canSeeMoney()) {
+    const open = pool().filter(isOpen);
+    const b = open.reduce((s, p) => s + p.budget, 0), c = open.reduce((s, p) => s + p.cost, 0);
+    const pct = b ? Math.round((c / b) * 100) : 0;
+    html += `<div class="tile money" role="group" aria-label="Money, open projects">
+      <span class="l">${icon('i-lock')} Money · open projects</span>
+      <span class="row"><span><span class="n num">${fmtMoney(c)}</span> <span class="s">spent</span></span><span class="s">of ${fmtMoney(b)} budgeted · ${fmtMoney(b - c)} left</span></span>
+      <span class="bar" role="img" aria-label="${pct}% of open budgets spent"><span style="width:${pct}%"></span></span></div>`;
+  }
+  document.getElementById('tiles').innerHTML = html;
+  document.querySelectorAll('[data-tile]').forEach((el) => el.addEventListener('click', () => {
+    ui.tile = ui.tile === el.dataset.tile ? null : el.dataset.tile;
+    if (ui.tile) ui.filter = 'all';
+    renderList();
+    document.querySelector(`[data-tile="${el.dataset.tile}"]`).focus();
+  }));
+}
+
+function visibleProjects() {
+  let list = pool();
+  if (ui.tile) list = list.filter(TILES.find((x) => x.id === ui.tile).test);
+  else if (ui.filter === 'open') list = list.filter(isOpen);
+  else if (ui.filter !== 'all') list = list.filter((p) => p.status === ui.filter);
+  const s = SORTS[ui.sort];
+  return list.sort((a, b) => { const ka = s.key(a), kb = s.key(b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * ui.dir || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]; });
+}
+
+function renderControls() {
+  document.querySelectorAll('input[name="who"]').forEach((r) => { r.checked = r.value === ui.who; });
+  const fs = document.getElementById('f-status');
+  fs.innerHTML = [['open', 'Open projects'], ['all', 'All projects'], ...STATUSES.map((s) => [s, s])].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  fs.value = ui.tile ? 'all' : ui.filter;
+  fs.onchange = () => { ui.filter = fs.value; ui.tile = null; renderList(); };
+  if (!canSeeMoney() && SORTS[ui.sort].money) { ui.sort = 'next'; ui.dir = 1; }
+  const so = document.getElementById('f-sort');
+  so.innerHTML = Object.entries(SORTS).filter(([, s]) => !s.money || canSeeMoney()).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
+  so.value = ui.sort;
+  so.onchange = () => { ui.sort = so.value; ui.dir = SORTS[ui.sort].desc ? -1 : 1; renderList(); };
+  const cols = [['title', 'Project'], ['status', 'Status'], ['priority', 'Priority'], ['tasks', 'Tasks'], ['next', person() ? `Next task (${person()})` : 'Next task'], ['due', 'Due'], ['notes', 'Notes'], ['updated', 'Updated']];
+  if (canSeeMoney()) cols.push(['budget', 'Spent of budget']);
+  document.getElementById('thead-row').innerHTML = cols.map(([k, l]) => {
+    if (k === 'notes') return `<th role="columnheader" scope="col" class="c-notes">${l}</th>`;
+    const on = ui.sort === k;
+    return `<th role="columnheader" scope="col" class="c-${k === 'budget' ? 'money' : k}"${on ? ` aria-sort="${ui.dir === 1 ? 'ascending' : 'descending'}"` : ''}>
+      <button type="button" data-sort="${k}">${l}${icon(on ? (ui.dir === 1 ? 'i-up' : 'i-down') : 'i-sort')}</button></th>`;
+  }).join('');
+  document.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.sort;
+    if (ui.sort === k) ui.dir *= -1; else { ui.sort = k; ui.dir = SORTS[k].desc ? -1 : 1; }
+    renderList();
+    document.querySelector(`[data-sort="${k}"]`).focus();
+  }));
+}
+
+function renderRows() {
+  const list = visibleProjects();
+  const bits = [];
+  if (person()) bits.push(`Projects with tasks for <strong>${person()}</strong>`);
+  if (ui.tile) bits.push(`${TILES.find((x) => x.id === ui.tile).label}`);
+  document.getElementById('filter-note').innerHTML = bits.length ? `<div class="filter-note">Showing ${list.length} · ${bits.join(' · ')}
+    ${ui.tile ? '<button type="button" class="linkbtn" id="clear-tile">Clear panel filter</button>' : ''}${person() ? '<button type="button" class="linkbtn" id="clear-who">Show everyone</button>' : ''}</div>` : '';
+  document.getElementById('clear-tile')?.addEventListener('click', () => { ui.tile = null; ui.filter = 'open'; renderList(); document.getElementById('list-h').scrollIntoView({ block: 'nearest' }); });
+  document.getElementById('clear-who')?.addEventListener('click', () => { ui.who = 'all'; renderList(); document.querySelector('input[name="who"][value="all"]').focus(); });
+  const cols = canSeeMoney() ? 9 : 8;
+  document.getElementById('rows').innerHTML = list.map((p) => {
+    const nd = nextDue(p);
+    const nt = nd ? openTasks(p).filter(mineTask).find((x) => x.due === nd) : null;
+    const tm = nt ? taskTiming(nt, p) : null;
+    const notes = NOTES[p.id] || [];
+    const pics = notes.reduce((s, e) => s + photosOf(e).length, 0);
+    const files = notes.reduce((s, e) => s + docsOf(e).length, 0);
+    return `<tr role="row">
+      <td role="cell" class="c-title"><button type="button" class="pbtn" data-open="${p.id}">${esc(p.title)}</button><span class="cat">${p.category}</span>${blockedLine(p)}</td>
+      <td role="cell" class="c-status">${statusChip(p.status)}</td>
+      <td role="cell" class="c-prio">${priorityTag(p.priority)}</td>
+      <td role="cell" class="c-tasks"><span class="tasks-mini"><span>${doneCount(p)} of ${p.tasks.length} done</span><span class="bar" aria-hidden="true"><span style="width:${(doneCount(p) / p.tasks.length) * 100}%"></span></span></span></td>
+      <td role="cell" class="c-next">${nd ? `<span class="next"><span><span class="phone-only">Next task </span><span class="num">${fmtDate(nd)}</span></span>${timingTag(tm)}</span>` : '<span class="muted">—<span class="vh">nothing due</span></span>'}</td>
+      <td role="cell" class="c-due">${p.due ? `<span class="next"><span><span class="phone-only">Project due </span><span class="num">${fmtDate(p.due)}</span></span>${timingTag(projectTiming(p))}</span>` : '<span class="muted">No due date</span>'}</td>
+      <td role="cell" class="c-notes">${notes.length}${pics ? ` · ${icon('ph-camera')} ${pics}<span class="vh"> photos</span>` : ''}${files ? ` · ${icon('i-doc')} ${files}<span class="vh"> documents</span>` : ''}<span class="vh"> notes</span></td>
+      <td role="cell" class="c-updated muted">${agoText(p.updated)}</td>
+      ${canSeeMoney() ? `<td role="cell" class="c-money">${spendBar(p)}</td>` : ''}
+    </tr>`;
+  }).join('') || `<tr role="row"><td role="cell" colspan="${cols}" class="muted">No projects match.</td></tr>`;
+}
+
+function renderPane() {
+  const recent = pool().sort((a, b) => (a.updated < b.updated ? 1 : -1)).slice(0, 5);
+  document.getElementById('pane').innerHTML = `<section class="panel" aria-labelledby="recent-h">
+      <div class="panel-head"><h2 id="recent-h">Recently updated</h2></div>
+      <ul class="recent">${recent.map((p) => `<li><button type="button" data-open="${p.id}">${esc(p.title)}</button>
+        <span class="meta">${statusChip(p.status)}<span>${agoText(p.updated)}</span></span>${blockedLine(p)}</li>`).join('')}</ul>
+    </section>
+    <section class="placeholders" aria-label="Coming later">
+      <div class="placeholder"><span class="eyebrow">Coming later · P4</span><strong>Maintenance due and overdue</strong><br>Arrives with the maintenance log.</div>
+      <div class="placeholder"><span class="eyebrow">Coming later · T2–T6</span><strong>Boat status</strong><br>Batteries, bilge and connection, once the boat reports in.</div>
+    </section>`;
+}
+
+function renderList() {
+  renderTiles(); renderControls(); renderRows(); renderPane(); syncUrl();
+  document.querySelectorAll('#list-view [data-open]').forEach((b) => b.addEventListener('click', () => openProject(b.dataset.open)));
+}
+
+// ---- detail page ----
+const moneyTag = (x) => x.money ? `<span class="moneytag">${icon('i-lock')}Receipt or invoice: Editor and Owner only</span>` : '';
+function docChip(x, attrs) {
+  return `<button type="button" class="doc" ${attrs} aria-haspopup="dialog">
+    <span class="doc-ic" aria-hidden="true">${icon('i-doc')}<span>PDF</span></span>
+    <span class="doc-t"><span class="doc-n"><span class="vh">Open </span>${esc(x.name)}</span><span class="doc-m">PDF · ${fmtSize(x.size)}${x.pages ? ` · ${x.pages} page${x.pages === 1 ? '' : 's'}` : ''}</span>${moneyTag(x)}</span></button>`;
+}
+function entryHtml(e, p, isNew) {
+  const kind = KIND[p.category];
+  const photos = photosOf(e), docs = docsOf(e);
+  return `<li><article class="entry${isNew ? ' new' : ''}" id="entry-${e.id}" tabindex="-1" aria-label="Note by ${e.by}, ${fmtStamp(e.at)}">
+    <div class="entry-meta">${who(e.by)}<time datetime="${e.at}">${fmtStamp(e.at)}</time><span>${daysUntil(e.at) === 0 ? 'today' : agoText(e.at)}</span></div>
+    ${e.text ? `<p>${esc(e.text)}</p>` : ''}
+    ${photos.length ? `<div class="thumbs">${photos.map((x, idx) => `<button type="button" class="thumb" data-lb="${e.id}:${idx}" aria-haspopup="dialog">
+      <span class="frame">${photoArt(x, kind, true)}</span><span class="tcap"><span class="vh">Open photo ${idx + 1} of ${photos.length}: </span>${esc(x.cap)}</span></button>`).join('')}</div>` : ''}
+    ${docs.length ? `<ul class="docs" aria-label="Documents">${docs.map((x) => `<li>${docChip(x, `data-doc="${e.id}:${x.id}"`)}</li>`).join('')}</ul>` : ''}
+  </article></li>`;
+}
+
+function composeHtml(p) {
+  const kind = KIND[p.category];
+  return `<div class="compose" id="compose"${ui.compose ? '' : ' hidden'}>
+    <form id="compose-form" novalidate>
+      <div style="display:grid;gap:0.7rem">
+        <label class="f" for="note-text">New note</label>
+        <textarea id="note-text" aria-describedby="note-help note-err">${esc(ui.draft || '')}</textarea>
+        <p class="help" id="note-help">Posting as ${SIGNED_IN}. The date and time are added when you save.</p>
+        <div class="pick">
+          <label class="btn small"><input type="file" id="photo-input" class="vh" accept="image/*,application/pdf" multiple aria-describedby="attach-help">${icon('i-clip')} Attach</label>
+          <p class="help" id="attach-help">Photos from the camera or library, or PDF files.<br>${icon('i-shield')} Photos are stored with location and camera data removed (S7).</p>
+        </div>
+        <ul class="pending" id="pending" aria-label="Attachments to add">${ui.pending.map((x, idx) => x.type === 'photo' ? `<li>
+          <span class="pthumb">${photoArt(x, ['new', 'ph-camera'], true)}</span>
+          <label>Describe photo ${idx + 1} <span class="vh">(${esc(x.name)})</span><input type="text" data-desc="${idx}" value="${esc(x.cap)}" placeholder="What does it show?"></label>
+          <button type="button" class="btn small" data-remove="${idx}" aria-label="Remove photo ${idx + 1}: ${esc(x.cap || x.name)}">${icon('i-close')} Remove</button>
+        </li>` : `<li class="pdoc">
+          <span class="doc static"><span class="doc-ic" aria-hidden="true">${icon('i-doc')}<span>PDF</span></span><span class="doc-t"><span class="doc-n">${esc(x.name)}</span><span class="doc-m">PDF · ${fmtSize(x.size)}</span></span></span>
+          <label class="chk"><input type="checkbox" data-money="${idx}"${x.money ? ' checked' : ''}> Receipt or invoice: Editor and Owner only <span class="vh">(${esc(x.name)})</span></label>
+          <button type="button" class="btn small" data-remove="${idx}" aria-label="Remove ${esc(x.name)}">${icon('i-close')} Remove</button>
+        </li>`).join('')}</ul>
+        <p class="err" id="note-err" role="alert"></p>
+        <div class="actions"><button type="submit" class="btn primary">Save note</button><button type="button" class="btn" id="compose-cancel">Cancel</button></div>
+      </div>
+    </form>
+  </div>`;
+}
+
+function renderDetail(p) {
+  const entries = NOTES[p.id] || (NOTES[p.id] = []);
+  const order = { 'In progress': 0, 'Blocked': 1, 'To do': 2, 'Done': 3 };
+  const tasks = p.tasks.slice().sort((a, b) => order[a.status] - order[b.status] || (a.due < b.due ? -1 : 1));
+  const expanded = !!ui.expanded[p.id];
+  const shown = expanded ? entries : entries.slice(0, NOTES_SHOWN);
+  const hiddenCount = entries.length - NOTES_SHOWN;
+  const money = canSeeMoney() ? `<div class="moneybox"><h3>${icon('i-lock')} Money <span class="vh">(Editor and Owner only)</span></h3>
+      <div class="row"><span>Budget</span><span>${fmtMoney(p.budget)}</span></div>
+      <div class="row"><span>Actual cost</span><span>${fmtMoney(p.cost)}</span></div>
+      <div class="row"><strong>Remaining</strong><strong>${fmtMoney(p.budget - p.cost)}</strong></div>
+      ${p.budget ? `<span class="bar" role="img" aria-label="${Math.round((p.cost / p.budget) * 100)}% spent"><span style="width:${Math.min(100, (p.cost / p.budget) * 100)}%"></span></span>` : ''}</div>` : '';
+  const el = document.getElementById('detail-view');
+  el.innerHTML = `<button type="button" class="back" id="back">${icon('i-back')} All projects</button>
+    <article aria-labelledby="d-title">
+      <div class="dhead">
+        <p class="eyebrow">${p.category}</p>
+        <h1 class="display" id="d-title" tabindex="-1">${esc(p.title)}</h1>
+        <div class="chips">${statusChip(p.status)}${priorityTag(p.priority)}</div>
+        ${p.status === 'Blocked' ? `<p class="blocked-box">${icon('i-waiting')}<span><b>Blocked because</b> ${esc(p.blockedBecause)}</span></p>` : ''}
+        <p class="desc">${esc(p.description)}</p>
+      </div>
+      <div class="dgrid">
+        <div class="dmain">
+          <section class="panel" aria-labelledby="d-tasks">
+            <div class="panel-head"><h2 id="d-tasks">Tasks</h2><span class="count">${doneCount(p)} of ${p.tasks.length} done</span></div>
+            <ul class="tasklist">${tasks.map((x) => `<li class="${x.status === 'Done' ? 'done' : ''}">
+              <span class="ti">${icon(TASK_ICON[x.status])}</span>
+              <span class="tn">${esc(x.name)}</span>
+              <span class="tm">${taskStatus(x.status)}<span>${icon('i-cal')} <span class="num">${fmtDate(x.due)}</span></span>${who(x.who)}${timingTag(taskTiming(x, p))}</span>
+              ${x.notes ? `<span class="tnote"><b>Note:</b> ${esc(x.notes)}</span>` : ''}</li>`).join('')}</ul>
+          </section>
+          <section class="panel" aria-labelledby="d-notes">
+            <div class="panel-head"><h2 id="d-notes">Notes</h2><span class="count">${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}, newest first</span>
+              ${canEdit() ? `<button type="button" class="btn small" id="compose-toggle" aria-expanded="${ui.compose}" aria-controls="compose">${icon('i-plus')} Add note</button>` : ''}</div>
+            ${canEdit() ? composeHtml(p) : ''}
+            <ol class="log" id="log">${shown.map((e, idx) => entryHtml(e, p, e.id === ui.justAdded)).join('') || '<li class="entry muted">No notes yet.</li>'}</ol>
+            ${hiddenCount > 0 ? `<div class="older"><button type="button" class="linkbtn" id="older" aria-expanded="${expanded}" aria-controls="log">${expanded ? 'Hide older notes' : `Show ${hiddenCount} older note${hiddenCount === 1 ? '' : 's'}`}</button></div>` : ''}
+          </section>
+        </div>
+        <aside class="daside" aria-label="Project details">
+          <section class="panel" aria-labelledby="d-facts">
+            <h2 id="d-facts">Details</h2>
+            <dl class="facts">
+              <div><dt>Created</dt><dd>${fmtStamp(p.createdAt)}<span class="help" style="display:block">Set automatically</span></dd></div>
+              <div><dt>Due</dt><dd>${p.due ? `${fmtDate(p.due)}${p.due.slice(0, 4) === '2026' ? ' 2026' : ''} ${timingTag(projectTiming(p))}` : '<span class="muted">No due date</span>'}</dd></div>
+              <div><dt>Started</dt><dd>${fmtDate(p.start)}${p.start.slice(0, 4) === '2026' ? ' 2026' : ''}</dd></div>
+              <div><dt>Finished</dt><dd>${p.done ? fmtDate(p.done) + ' 2026' : '<span class="muted">Not yet</span>'}</dd></div>
+              <div><dt>Tasks</dt><dd>${doneCount(p)} of ${p.tasks.length} done</dd></div>
+              <div><dt>Updated</dt><dd>${agoText(p.updated)}</dd></div>
+            </dl>
+            ${money}
+          </section>
+        </aside>
+      </div>
+    </article>`;
+  wireDetail(p);
+}
+
+function wireDetail(p) {
+  document.getElementById('back').onclick = () => (ui.fromList ? history.back() : (location.hash = ''));
+  document.getElementById('older')?.addEventListener('click', () => { ui.expanded[p.id] = !ui.expanded[p.id]; renderDetail(p); document.getElementById('older').focus(); });
+  document.querySelectorAll('[data-lb]').forEach((b) => b.addEventListener('click', () => { const [eid, idx] = b.dataset.lb.split(':'); openLightbox(p, eid, +idx, b); }));
+  document.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', () => { const [eid, aid] = b.dataset.doc.split(':'); openDoc(p, eid, aid, b); }));
+  if (!canEdit()) return; // Crew: read-only, no edit controls
+  const toggle = document.getElementById('compose-toggle');
+  toggle.onclick = () => { ui.compose = !ui.compose; renderDetail(p); (ui.compose ? document.getElementById('note-text') : document.getElementById('compose-toggle')).focus(); };
+  const text = document.getElementById('note-text');
+  text.oninput = () => { ui.draft = text.value; };
+  document.getElementById('photo-input').onchange = (ev) => {
+    const files = [...ev.target.files];
+    for (const f of files) {
+      if (f.type === 'application/pdf') ui.pending.push({ type: 'document', name: f.name, size: f.size, money: false });
+      else if (f.type.startsWith('image/')) ui.pending.push({ type: 'photo', name: f.name, cap: '', src: URL.createObjectURL(f) });
+    }
+    renderDetail(p);
+    document.getElementById('note-text').focus();
+    say(`${files.length} attachment${files.length === 1 ? '' : 's'} added to the note.`);
+  };
+  document.querySelectorAll('[data-desc]').forEach((i) => { i.oninput = () => { ui.pending[+i.dataset.desc].cap = i.value; }; });
+  document.querySelectorAll('[data-money]').forEach((i) => { i.onchange = () => { ui.pending[+i.dataset.money].money = i.checked; }; });
+  document.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
+    const idx = +b.dataset.remove; const [gone] = ui.pending.splice(idx, 1);
+    if (gone.src) URL.revokeObjectURL(gone.src);
+    renderDetail(p);
+    (document.querySelector(`[data-remove="${Math.min(idx, ui.pending.length - 1)}"]`) || document.querySelector('label.btn input')).focus();
+    say('Photo removed.');
+  }));
+  document.getElementById('compose-cancel').onclick = () => { ui.compose = false; ui.draft = ''; ui.pending = []; renderDetail(p); document.getElementById('compose-toggle').focus(); };
+  document.getElementById('compose-form').onsubmit = (ev) => {
+    ev.preventDefault();
+    const body = (ui.draft || '').trim();
+    if (!body && !ui.pending.length) { document.getElementById('note-err').textContent = 'Write a note or add a photo before saving.'; document.getElementById('note-text').focus(); return; }
+    const now = new Date();
+    const at = `${TODAY}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`; // stamped by the server in the real thing
+    const entry = n(at, SIGNED_IN, body, ui.pending.map((x) => x.type === 'photo'
+      ? { id: 'a' + (++seq), type: 'photo', src: x.src, cap: x.cap || 'Photo', alt: x.cap || 'Photo added with this note, no description', money: false }
+      : { id: 'a' + (++seq), type: 'document', name: x.name, size: x.size, pages: x.pages || null, money: !!x.money }));
+    NOTES[p.id].unshift(entry);
+    p.updated = at;
+    Object.assign(ui, { compose: false, draft: '', pending: [], justAdded: entry.id });
+    renderDetail(p);
+    document.getElementById('entry-' + entry.id).focus();
+    say(`Note added at ${at.slice(11)}.`);
+  };
+}
+const say = (msg) => { const l = document.getElementById('live'); l.textContent = ''; setTimeout(() => { l.textContent = msg; }, 30); };
+
+// ---- lightbox: native modal dialog gives the focus trap and Esc ----
+const lb = { el: document.getElementById('lb'), photos: [], idx: 0, entry: null, opener: null, kind: null };
+function openLightbox(p, entryId, idx, opener) {
+  const e = NOTES[p.id].find((x) => x.id === entryId);
+  Object.assign(lb, { photos: photosOf(e), idx, entry: e, opener, kind: KIND[p.category] });
+  document.getElementById('lb-title').textContent = `Photos: ${p.title}`;
+  showPhoto();
+  lb.el.showModal();
+  document.getElementById(lb.photos.length > 1 ? 'lb-next' : 'lb-close').focus();
+}
+function showPhoto() {
+  const x = lb.photos[lb.idx];
+  document.getElementById('lb-stage').innerHTML = photoArt(x, lb.kind, false);
+  document.getElementById('lb-count').textContent = `Photo ${lb.idx + 1} of ${lb.photos.length}`;
+  document.getElementById('lb-cap').innerHTML = `<span class="c">${esc(x.cap)}</span><br><span class="m">${lb.entry.by}, ${fmtStamp(lb.entry.at)}</span>`;
+  const multi = lb.photos.length > 1;
+  document.getElementById('lb-prev').hidden = !multi;
+  document.getElementById('lb-next').hidden = !multi;
+}
+const step = (d) => { if (lb.photos.length < 2) return; lb.idx = (lb.idx + d + lb.photos.length) % lb.photos.length; showPhoto(); };
+document.getElementById('lb-prev').onclick = () => step(-1);
+document.getElementById('lb-next').onclick = () => step(1);
+document.getElementById('lb-close').onclick = () => lb.el.close();
+lb.el.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+  if (e.key === 'Tab') { // a modal dialog still lets Tab reach the browser's own UI; keep it on the viewer
+    const f = [...lb.el.querySelectorAll('button:not([hidden])')];
+    const at = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(at + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  }
+});
+lb.el.addEventListener('click', (e) => { if (e.target === lb.el) lb.el.close(); });
+lb.el.addEventListener('close', () => lb.opener?.focus());
+
+// ---- document viewer: a placeholder; the real one opens or downloads the PDF from the documents area (F1) ----
+const dv = { el: document.getElementById('dv'), opener: null };
+function openDoc(p, entryId, attId, opener) {
+  const e = NOTES[p.id].find((x) => x.id === entryId);
+  const a = docsOf(e).find((x) => x.id === attId);
+  if (!a) return; // money documents aren't in the Crew list at all
+  dv.opener = opener;
+  document.getElementById('dv-title').textContent = `Opening ${a.name}`;
+  document.getElementById('dv-meta').innerHTML = `PDF · ${fmtSize(a.size)}${a.pages ? ` · ${a.pages} pages` : ''} · attached by ${e.by}, ${fmtStamp(e.at)}${a.money ? `<br>${moneyTag(a)}` : ''}`;
+  document.getElementById('dv-where').textContent = `Filed in Documents › Projects › ${p.title} (F1).`;
+  document.getElementById('dv-msg').textContent = '';
+  dv.el.showModal();
+  document.getElementById('dv-close').focus();
+}
+document.getElementById('dv-close').onclick = () => dv.el.close();
+document.getElementById('dv-download').onclick = () => { document.getElementById('dv-msg').textContent = 'Prototype: downloads are mocked. No file was saved.'; };
+dv.el.addEventListener('close', () => dv.opener?.focus());
+dv.el.addEventListener('click', (e) => { if (e.target === dv.el) dv.el.close(); });
+dv.el.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const f = [...dv.el.querySelectorAll('button')];
+  e.preventDefault();
+  f[(f.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+});
+
+// ---- routing: the detail is its own view at #project/<id>; Back returns to the list as it was ----
+function openProject(id) {
+  ui.lastOpened = id; ui.listScroll = window.scrollY; ui.fromList = true;
+  Object.assign(ui, { compose: false, draft: '', pending: [], justAdded: null });
+  location.hash = 'project/' + id;
+}
+function route() {
+  const m = location.hash.match(/^#project\/(.+)$/);
+  const p = m && PROJECTS.find((x) => x.id === m[1]);
+  document.getElementById('list-view').hidden = !!p;
+  document.getElementById('detail-view').hidden = !p;
+  document.title = p ? `${p.title} · Projects · SV Nasha (prototype D)` : 'Projects · SV Nasha (prototype D: chart table with notes log)';
+  if (p) { renderDetail(p); window.scrollTo(0, 0); document.getElementById('d-title').focus(); return; }
+  if (lb.el.open) lb.el.close();
+  renderList();
+  window.scrollTo(0, ui.listScroll);
+  const back = ui.lastOpened && document.querySelector(`.pbtn[data-open="${ui.lastOpened}"]`);
+  if (back) back.focus({ preventScroll: true });
+  ui.fromList = false;
+}
+window.addEventListener('hashchange', route);
+document.querySelectorAll('input[name="who"]').forEach((r) => r.addEventListener('change', () => { ui.who = r.value; ui.tile = null; renderList(); }));
+
+const d = toDate(TODAY);
+document.getElementById('today-line').textContent = `Sample date: ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]} ${fmtDate(TODAY)} 2026 · ${PROJECTS.length} projects`;
+wireControls(route);
+
+// Prototype-only URL hooks for screenshots: ?project=<id>, &demo=compose, &lightbox=1.
+const startProject = params.get('project');
+const demo = params.get('demo');
+const wantLightbox = params.get('lightbox');
+if (startProject) history.replaceState(null, '', location.pathname + location.search + '#project/' + startProject);
+if (demo === 'compose' && canEdit()) {
+  ui.compose = true;
+  ui.draft = 'Sail-drive oil changed. Drain plug seal replaced; the old one was hard and cracked. Photos of both.';
+  ui.pending = [{ type: 'photo', name: 'IMG_2041.HEIC', cap: 'Old sail-drive seal, cracked' }, { type: 'document', name: 'Receipt – Marine Supply 2026-12-08.pdf', size: 88_000, money: true }];
+}
+route();
+if (wantLightbox && startProject) {
+  const p = PROJECTS.find((x) => x.id === startProject);
+  const e = NOTES[p.id].find((x) => photosOf(x).length > 1) || NOTES[p.id].find((x) => photosOf(x).length);
+  if (e) openLightbox(p, e.id, 1 % photosOf(e).length, document.querySelector(`[data-lb="${e.id}:0"]`));
+}
+const wantDoc = params.get('doc');
+if (wantDoc && startProject) {
+  const p = PROJECTS.find((x) => x.id === startProject);
+  const e = NOTES[p.id].find((x) => docsOf(x).some((a) => a.name.startsWith(wantDoc)));
+  if (e) { const a = docsOf(e).find((x) => x.name.startsWith(wantDoc)); openDoc(p, e.id, a.id, document.querySelector(`[data-doc="${e.id}:${a.id}"]`)); }
+}
+</script>
+</body>
+</html>

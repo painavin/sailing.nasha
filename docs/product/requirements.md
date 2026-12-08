@@ -1,6 +1,6 @@
 # SV Nasha — Requirements
 
-> Status: **DRAFT for review**, collected 2026-12-06.
+> Status: **DRAFT for review**, collected 2026-12-06 (P1 updated 2026-12-08, decision #40).
 > Sources: Shannon's concept PDF ([`design/concepts/50 Nasha Exterior Graphics.pdf`](../../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)), and discussion with Navin.
 > Scope right now: **the server**, plus what it requires of the website. The devices on the boat are out of scope (see §14). Each requirement marked *(server contract)* states what the boat must do. The boat will be built to meet that.
 
@@ -86,7 +86,7 @@
 
 | ID | Requirement |
 |---|---|
-| P1 | **Projects:** title, description, category, priority, status, **date created** (recorded automatically), start date, completion date, **due date** (optional), budget, actual cost, notes, attachments, photos and tasks. Budget and cost are in the money area, seen by Editors and the Owner only (decision #36). Statuses: Planned, In Progress, **Blocked** (with the reason it's blocked, such as waiting for parts), Testing, Complete, Cancelled (decision #39). |
+| P1 | **Projects:** title, description, category, priority, status, **date created** (recorded automatically), start date, completion date, **due date** (optional), budget, actual cost, notes and tasks. Notes are a dated log of entries, each with optional photos and documents (receipts, manuals); receipts and invoices are in the Money area (decision #40). Budget and cost are in the money area, seen by Editors and the Owner only (decision #36). Statuses: Planned, In Progress, **Blocked** (with the reason it's blocked, such as waiting for parts), Testing, Complete, Cancelled (decision #39). |
 | P2 | **Tasks** belong to a project: name, status, due date, person assigned, notes. |
 | P3 | **Dashboard:** active, planned, blocked, completed, high-priority and recently updated projects. Also upcoming and overdue maintenance, active alarms, and boat status. |
 | P4 | **Maintenance log:** quick entries with date, equipment, engine hours, **parts used**, **vendor**, cost, note and photos. Lighter than a project. |

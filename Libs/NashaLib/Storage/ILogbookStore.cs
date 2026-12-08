@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Storage for projects and tasks (P1, P2), per vessel (X7). Writes are optimistic: replace and delete
+ *      Storage for projects, tasks and project notes (P1, P2), per vessel (X7). Writes are optimistic: replace and delete
  *      take the ETag the caller read, and a mismatch is a Conflict, so two people editing never overwrite.
  *
  * Author
@@ -37,7 +37,7 @@ public interface ILogbookStore
     // NotFound if gone; Conflict if the stored ETag isn't ifMatch.
     Task<Result<Versioned<Project>>> ReplaceProjectAsync(Project project, string ifMatch, CancellationToken cancellationToken);
 
-    // Deletes the project's tasks with it, all or nothing.
+    // Deletes the project's tasks and notes with it; no caller ever sees some of them left behind.
     Task<Result> DeleteProjectAsync(string vesselId, string projectId, string ifMatch, CancellationToken cancellationToken);
 
     // NotFound when the project doesn't exist.
@@ -54,4 +54,19 @@ public interface ILogbookStore
 
     Task<Result> DeleteTaskAsync(
         string vesselId, string projectId, string taskId, string ifMatch, CancellationToken cancellationToken);
+
+    // Newest first: RecordedAt descending, then Id descending. NotFound when the project doesn't exist.
+    Task<Result<IReadOnlyList<Versioned<ProjectNote>>>> ListNotesAsync(
+        string vesselId, string projectId, CancellationToken cancellationToken);
+
+    Task<Result<Versioned<ProjectNote>>> GetNoteAsync(
+        string vesselId, string projectId, string noteId, CancellationToken cancellationToken);
+
+    // NotFound when the note's project doesn't exist; Validation when the id exists or the project has the most notes allowed.
+    Task<Result<Versioned<ProjectNote>>> CreateNoteAsync(ProjectNote note, CancellationToken cancellationToken);
+
+    Task<Result<Versioned<ProjectNote>>> ReplaceNoteAsync(ProjectNote note, string ifMatch, CancellationToken cancellationToken);
+
+    Task<Result> DeleteNoteAsync(
+        string vesselId, string projectId, string noteId, string ifMatch, CancellationToken cancellationToken);
 }

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Project tracking operations (P1–P3), independent of the host. Every operation checks the vessel
+ *      Project tracking operations (P1–P3, decision #40), independent of the host. Every operation checks the vessel
  *      (Vessels.ReadRole) and its area (AreaRules: Logbook to read, Editor to edit, Money for the money
  *      fields), then calls ILogbookStore, then appends to IAuditLog after any successful write (X4).
  *
@@ -57,6 +57,20 @@ public sealed class LogbookApi
 
     public Task<Result> DeleteTaskAsync(
         NashaPrincipal principal, DeleteTaskCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+
+    public Task<Result<ProjectNoteListResponse>> ListNotesAsync(
+        NashaPrincipal principal, ProjectRef project, CancellationToken cancellationToken) => throw NotBuilt();
+
+    // Slice 1: a request with any attachments is refused (400) until slice 2 can upload and store them.
+    public Task<Result<ProjectNoteResponse>> CreateNoteAsync(
+        NashaPrincipal principal, CreateNoteCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+
+    // Replaces the text only; RecordedAt, AuthorRole, Attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
+    public Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
+        NashaPrincipal principal, UpdateNoteCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+
+    public Task<Result> DeleteNoteAsync(
+        NashaPrincipal principal, DeleteNoteCommand command, CancellationToken cancellationToken) => throw NotBuilt();
 
     private static NotImplementedException NotBuilt() => new("Stream A implements LogbookApi (decision #37).");
 }

@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Pure rules for projects and tasks (P1–P3): validation and the dashboard panels.
+ *      Pure rules for projects, tasks and notes (P1–P3, decision #40): validation, the dashboard panels,
+ *      note authors and money redaction.
  *      The contract only: stream A implements and tests each rule.
  *
  * Author
@@ -43,6 +44,21 @@ public static class LogbookRules
     // Name, lengths, and AssignedTo either empty or one of the configured assignee keys.
     public static Result ValidateTask(ProjectTask task, LogbookOptions options) =>
         throw new NotImplementedException("Stream A implements LogbookRules.ValidateTask.");
+
+    // Text is required (not just whitespace) and at most MaxNoteTextLength.
+    // RecordedAt is UTC (offset zero) and AuthorRole is Editor or Owner, the only roles that write notes.
+    // Attachments: at most MaxAttachmentsPerNote, each with a file name, a content type and 1..MaxAttachmentBytes.
+    // Content types: image/* for Photo, application/pdf for Document.
+    public static Result ValidateNote(ProjectNote note) =>
+        throw new NotImplementedException("Stream A implements LogbookRules.ValidateNote.");
+
+    // The assignee whose ObjectId (normalised by IdentityKey) is Stamp.CreatedBy, else "Owner" or "Editor" from AuthorRole.
+    public static string AuthorName(ProjectNote note, LogbookOptions options) =>
+        throw new NotImplementedException("Stream A implements LogbookRules.AuthorName.");
+
+    // Money attachments only for callers who can read Area.Money (decisions #36, #40); the rest keep their order.
+    public static IReadOnlyList<NoteAttachment> VisibleAttachments(ProjectNote note, IReadOnlySet<Role> effectiveRoles) =>
+        throw new NotImplementedException("Stream A implements LogbookRules.VisibleAttachments.");
 
     // Which panels a project belongs in, given the current time (RecentlyUpdated and RecentlyCompleted use it).
     public static IReadOnlySet<DashboardPanel> PanelsFor(Project project, DateTimeOffset now) =>
