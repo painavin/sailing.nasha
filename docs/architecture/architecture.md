@@ -1,6 +1,6 @@
 # SV Nasha: architecture
 
-> Status: **DRAFT** (2026-12-08; §3.1 and §4 updated for trial 2 and decision #35; §8 dates are `DateTimeOffset` in UTC).
+> Status: **DRAFT** (2026-12-08; §3.1 and §4 updated for trial 2 and decision #35; §8 dates are `DateTimeOffset` in UTC; §8 project notes are a dated log, decision #40).
 > The *how it fits together* for everything in [requirements.md](../product/requirements.md). Technology choices are in [tech-stack.md](tech-stack.md); the order of work is in [plan.md](../plan/plan.md). This doc **owns the data model, the security model and the boat check-in contract**. Values marked *(trial n)* are settled by that trial and recorded here when it ends.
 
 ## 1. Components
@@ -52,7 +52,7 @@ Every record carries `vesselId` (X7) and a `type` discriminator. Content records
 | Container | Partition key | Holds | Goes with the boat on a sale (X6)? |
 |---|---|---|---|
 | `vessels` | `/vesselId` | vessel profile and specs (F6), settings, recorded-path choices (T10), privacy zones (S4), public-region overrides (S5) | yes |
-| `logbook` | `/vesselId` | projects, tasks (P1–P2), maintenance entries and schedules (P4, M1–M6), equipment (F4), document metadata (F1), ship's log (P6), passages and stays (P5, S8) | yes |
+| `logbook` | `/vesselId` | projects, tasks and project notes (P1–P2, decision #40), maintenance entries and schedules (P4, M1–M6), equipment (F4), document metadata (F1), ship's log (P6), passages and stays (P5, S8) | yes |
 | `boat` | `/vesselId` | devices and their certificate registry (T3, T9), commands and results (T6), desired vs reported state (T7), last check-in | yes |
 | `telemetry` | hierarchical `/vesselId`, `/day` | raw Signal K values by path, with a TTL (T8); summaries are kept in `logbook` | yes |
 | `alarms` | `/vesselId` | alarm instances, acknowledgements, escalation history (N4–N5), float plans (N9) | yes |
@@ -174,7 +174,7 @@ A test environment can be added later without template changes (decision #26).
 
 ## 8. Logbook API (P1–P3, decision #37)
 
-The contract for project tracking slice 1. Code: records in `Libs/NashaLib/Domain/Logbook/`, the store and audit interfaces in `Libs/NashaLib/Storage/`, requests, responses and routes in `Libs/NashaApi/Apis/LogbookContracts.cs`, operations in `Libs/NashaApi/Apis/LogbookApi.cs`, and the NashaWeb mapping in `Apps/NashaWeb/Apis/LogbookEndpoints.cs`.
+The contract for project tracking slice 1, with project notes as a dated log (decision #40). Code: records in `Libs/NashaLib/Domain/Logbook/`, the store and audit interfaces in `Libs/NashaLib/Storage/`, requests, responses and routes in `Libs/NashaApi/Apis/LogbookContracts.cs`, operations in `Libs/NashaApi/Apis/LogbookApi.cs`, and the NashaWeb mapping in `Apps/NashaWeb/Apis/LogbookEndpoints.cs`.
 
 **Routes** (all under `/api`, all `Cache-Control: no-store`):
 
@@ -184,12 +184,16 @@ The contract for project tracking slice 1. Code: records in `Libs/NashaLib/Domai
 | GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | P3's project panels: active, planned, blocked, high priority, recently updated, recently completed |
 | GET | `vessels/{vesselId}/projects` | Logbook readers | every project of the vessel |
 | POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
-| GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project and its tasks |
+| GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project, its tasks, its newest notes (`latestNotes`) and `notesTotal` |
 | PUT | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | the updated project |
-| DELETE | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | 204; its tasks go with it |
+| DELETE | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | 204; its tasks and notes go with it |
 | POST | `vessels/{vesselId}/projects/{projectId}/tasks` | Editor, Owner | the created task |
 | PUT | `vessels/{vesselId}/projects/{projectId}/tasks/{taskId}` | Editor, Owner; `If-Match` required | the updated task |
 | DELETE | `vessels/{vesselId}/projects/{projectId}/tasks/{taskId}` | Editor, Owner; `If-Match` required | 204 |
+| GET | `vessels/{vesselId}/projects/{projectId}/notes` | Logbook readers | every note of the project, newest first |
+| POST | `vessels/{vesselId}/projects/{projectId}/notes` | Editor, Owner | the created note |
+| PUT | `vessels/{vesselId}/projects/{projectId}/notes/{noteId}` | Editor, Owner; `If-Match` required | the note with its new text |
+| DELETE | `vessels/{vesselId}/projects/{projectId}/notes/{noteId}` | Editor, Owner; `If-Match` required | 204 |
 
 **Rules every operation follows:**
 - **Vessel first:** an unknown `vesselId` is 404; `sim` needs Editor (`Vessels.ReadRole`), so Crew never see simulator data.
@@ -200,6 +204,9 @@ The contract for project tracking slice 1. Code: records in `Libs/NashaLib/Domai
 - **Dates:** every date is a `DateTimeOffset` (OpenAPI `format: date-time`), stored in UTC (Q3): the API converts what it receives with `ToUniversalTime()`, and the site shows it in the **boat's** local time zone (Q3), which changes as she cruises, so a date reads the same for everyone. `createdAt` is set by the server when the project is entered and never changes; `startDate`, `completedDate` and the optional `dueDate` are set by the editor. `completedDate` and `dueDate` can't be before `startDate` when both are set.
 - **Blocked:** a project with status `Blocked` must say why in `blockedReason` (waiting for parts, a rigger, the weather); any other status has none (P1).
 - **Assignees and categories** come from `Nasha:Logbook` (`LogbookOptions`, decision #37); a task's `assignedTo` is an assignee key (`navin`, `shannon`), never a name or email.
+- **Project notes (decision #40)** are a log of dated entries, not one text field (`ProjectNote` in `Projects.cs`). Each note has its text, `recordedAt` (set by the server when the note is created, UTC, never changed), its author and its attachments, and the log is shown newest first (`recordedAt`, then id, descending). `PUT` changes only the text; `recordedAt`, the author and the attachments stay as stored, and `updatedAt` shows it was edited. A task keeps a single short `notes` field.
+- **Note authors:** the note stores the author's object id (`stamp.createdBy`) and whether they wrote it as Owner or Editor (`authorRole`). Responses carry `authorName`: the `Nasha:Logbook:Assignees` entry whose `ObjectId` matches, else "Owner" or "Editor". The object ids are set in app settings at deploy time (for example `Nasha__Logbook__Assignees__0__ObjectId`; the list replaces the defaults, so set `Key`, `Name` and `ObjectId` for each person) and are **never committed**: the committed defaults have none. They never leave the server; the settings response leaves them out.
+- **Note attachments** are photos and PDF documents (receipts, invoices, manuals) with a kind, file name, content type, size, status (`Pending` until processed, then `Ready`) and `isMoney`. They belong to the note, so they're in the **Logbook** area, except receipts and invoices: `isMoney: true` puts an attachment in the **Money** area, and it's **left out of every response** (note lists, the project detail) for anyone who can't read Money; `notesTotal` still counts the note. A request that sets `isMoney` from someone who can't edit the Money area is refused (400). **Slice 1 refuses every attachment** (400 "attachments arrive in slice 2"): uploading, HEIC conversion, location stripping (S7) and PDF handling are slice 2, which adds the upload routes and where to fetch each file.
 
 **Limits** (`LogbookLimits` in `Libs/NashaLib/Domain/Logbook/Projects.cs`; this table owns the values):
 
@@ -207,7 +214,12 @@ The contract for project tracking slice 1. Code: records in `Libs/NashaLib/Domai
 |---|---|
 | Project title | 200 characters |
 | Project description | 4,000 characters |
-| Notes (project or task) | 4,000 characters |
+| Task notes | 4,000 characters |
+| Note text | 4,000 characters (a few paragraphs: what was done, what's next; the same as a description) |
+| Notes per project | 500 (a long refit logged daily for over a year fits; it also bounds the unpaged notes list) |
+| Notes on the project detail | 5 newest (`notesTotal` counts them all; the full log is one call away) |
+| Attachments per note | 10 (a receipt plus before-and-after photos, with room to spare) |
+| Attachment size | 50 MiB (phone photos are a few MiB; large PDF manuals reach tens of MiB) |
 | Blocked reason | 500 characters |
 | Task name | 200 characters |
 | Tasks per project | 100 |
@@ -215,4 +227,4 @@ The contract for project tracking slice 1. Code: records in `Libs/NashaLib/Domai
 
 **Generated client:** NashaWeb publishes the OpenAPI 3.1 document at `/openapi/v1.json` (Local only; `Apps/NashaWeb/Helpers/OpenApiSetup.cs`). The committed snapshot `Webs/NashaSite/src/api/openapi.json` must match it (`Tests/NashaLib.Tests/OpenApiSnapshotFacts.cs`; `NASHA_UPDATE_OPENAPI=1 dotnet test -m:1` rewrites it), and `src/api/schema.d.ts` is generated from it by `pnpm api:types` (checked by `pnpm api:types:check` in `scripts/check.sh` and CI). The site calls the API through `src/api/client.ts` (openapi-fetch). Never hand-edit the two generated files.
 
-**Storage per environment** (`Libs/NashaLib/Storage/NashaStorageServices.cs`): Local uses `InMemoryLogbookStore` and `InMemoryAuditLog` (design rule 2: never production data). Test and Prod get the Cosmos store (container `logbook`, partition `/vesselId`, Cosmos `_etag` as the ETag, project delete as one transactional batch) and the write-once `audit` blob container from stream B; until then every logbook call there fails loudly with a 500.
+**Storage per environment** (`Libs/NashaLib/Storage/NashaStorageServices.cs`): Local uses `InMemoryLogbookStore` and `InMemoryAuditLog` (design rule 2: never production data). Test and Prod get the Cosmos store (container `logbook`, partition `/vesselId`, Cosmos `_etag` as the ETag) and the write-once `audit` blob container from stream B; until then every logbook call there fails loudly with a 500. **Project delete can't be one transactional batch:** Cosmos allows at most 100 operations (and 2 MB) per batch, and a project can have up to 100 tasks and 500 notes. Stream B makes the delete look atomic to callers instead, for example by first marking the project deleted with its `If-Match` (reads then answer 404), then deleting its tasks and notes in batches, then the project, with an interrupted delete finished on the next attempt.

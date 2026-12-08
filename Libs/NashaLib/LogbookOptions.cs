@@ -6,7 +6,8 @@
  * Abstract
  *
  *      Settings for project tracking (decision #37): the project categories and the people tasks can be
- *      assigned to. Bound from Nasha:Logbook and validated at startup.
+ *      assigned to, and whose object id names a note's author (decision #40). Bound from Nasha:Logbook and
+ *      validated at startup.
  *
  * Author
  *
@@ -16,13 +17,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 using Microsoft.Extensions.Options;
 
+using NashaLib.Domain;
+
 namespace NashaLib;
 
-// Key is what a task stores; Name is what the site shows.
-public sealed record LogbookAssignee(string Key, string Name);
+// Key is what a task stores; Name is what the site shows. ObjectId comes from app settings, never committed,
+// and never leaves the server: it only maps a note's author to Name (decision #40).
+public sealed record LogbookAssignee(string Key, string Name, [property: JsonIgnore] string? ObjectId = null);
 
 public sealed class LogbookOptions
 {
@@ -63,6 +68,15 @@ public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>
             || assignees.Select(assignee => assignee.Key).Distinct(StringComparer.Ordinal).Count() != assignees.Count)
         {
             failures.Add($"{LogbookOptions.SectionName}:Assignees need a unique Key and a Name each.");
+        }
+
+        var objectIds = assignees
+            .Where(assignee => !string.IsNullOrEmpty(assignee.ObjectId))
+            .Select(assignee => IdentityKey.TryParse(assignee.ObjectId, out var key) ? key.Value : null)
+            .ToList();
+        if (objectIds.Any(objectId => objectId is null) || objectIds.Distinct(StringComparer.Ordinal).Count() != objectIds.Count)
+        {
+            failures.Add($"{LogbookOptions.SectionName}:Assignees ObjectId, where set, must be a unique External ID object id.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

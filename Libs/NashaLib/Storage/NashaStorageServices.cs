@@ -89,6 +89,21 @@ internal sealed class UnavailableLogbookStore : ILogbookStore
 
     public Task<Result> DeleteTaskAsync(
         string vesselId, string projectId, string taskId, string ifMatch, CancellationToken cancellationToken) => throw NotBuilt();
+
+    public Task<Result<IReadOnlyList<Versioned<ProjectNote>>>> ListNotesAsync(
+        string vesselId, string projectId, CancellationToken cancellationToken) => throw NotBuilt();
+
+    public Task<Result<Versioned<ProjectNote>>> GetNoteAsync(
+        string vesselId, string projectId, string noteId, CancellationToken cancellationToken) => throw NotBuilt();
+
+    public Task<Result<Versioned<ProjectNote>>> CreateNoteAsync(ProjectNote note, CancellationToken cancellationToken) =>
+        throw NotBuilt();
+
+    public Task<Result<Versioned<ProjectNote>>> ReplaceNoteAsync(ProjectNote note, string ifMatch, CancellationToken cancellationToken) =>
+        throw NotBuilt();
+
+    public Task<Result> DeleteNoteAsync(
+        string vesselId, string projectId, string noteId, string ifMatch, CancellationToken cancellationToken) => throw NotBuilt();
 }
 
 internal sealed class UnavailableAuditLog : IAuditLog
