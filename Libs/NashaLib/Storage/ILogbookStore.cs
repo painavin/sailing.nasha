@@ -13,7 +13,9 @@
  *      Navin Pai
  *
  */
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,9 +26,62 @@ namespace NashaLib.Storage;
 // ETag is opaque to callers: Cosmos's _etag in Azure, a counter in memory.
 public sealed record Versioned<T>(T Value, string ETag);
 
+// A page of projects: Total counts every project matching the filter, Next is where the following page starts (null on the last page).
+public sealed record ProjectPage(IReadOnlyList<Versioned<Project>> Items, int Total, ProjectPosition? Next);
+
+// Limit 0 asks only for the count. After is where the previous page ended.
+public sealed record ProjectPageRequest(ProjectFilter Filter, ProjectOrder Order, int Limit)
+{
+    public ProjectPosition? After { get; init; }
+}
+
+// What a project list item shows of a project's notes. The Money counts are receipts and invoices, which Crew don't see.
+public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPhotos, int MoneyDocuments)
+{
+    public static NoteTally None { get; } = new(0, 0, 0, 0, 0);
+
+    public static NoteTally Of(int notes, IEnumerable<NoteAttachment> attachments)
+    {
+        ArgumentNullException.ThrowIfNull(attachments);
+
+        var all = attachments.ToList();
+        return new NoteTally(
+            notes,
+            all.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo && !attachment.IsMoney),
+            all.Count(attachment => attachment.Kind == NoteAttachmentKind.Document && !attachment.IsMoney),
+            all.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo && attachment.IsMoney),
+            all.Count(attachment => attachment.Kind == NoteAttachmentKind.Document && attachment.IsMoney));
+    }
+}
+
 public interface ILogbookStore
 {
+    // Every project, by id. Used by tests and the one-off import; the pages use the paged and counted reads below.
     Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(string vesselId, CancellationToken cancellationToken);
+
+    // Every project matching the filter, by id; a bound on the filter is the caller's to keep (the dashboard asks only for open ones).
+    Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken);
+
+    // One page of the filter's projects in the order given (decision #44), with an accurate total from a count, not from the page.
+    Task<ProjectPage> QueryProjectsAsync(string vesselId, ProjectPageRequest request, CancellationToken cancellationToken);
+
+    Task<int> CountProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken);
+
+    // The live projects among these ids, by id; unknown, deleted and other vessels' ids are left out.
+    Task<IReadOnlyList<Versioned<Project>>> GetProjectsAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken);
+
+    // One read for many projects, by task id within each; every id asked for is a key (an empty list when it has no tasks).
+    Task<IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>>> ListTasksOfProjectsAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken);
+
+    // One read for many projects, without the notes' text; every id asked for is a key.
+    Task<IReadOnlyDictionary<string, NoteTally>> TallyNotesAsync(
+        string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken);
+
+    // One entry per task that isn't Done and is due before the cutoff, whatever its project's status (the caller drops closed ones).
+    Task<IReadOnlyList<string>> ListProjectIdsOfTasksDueBeforeAsync(
+        string vesselId, DateTimeOffset before, CancellationToken cancellationToken);
 
     // NotFound when the project doesn't exist for this vessel.
     Task<Result<Versioned<Project>>> GetProjectAsync(string vesselId, string projectId, CancellationToken cancellationToken);

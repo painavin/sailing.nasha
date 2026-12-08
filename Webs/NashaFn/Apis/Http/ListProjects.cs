@@ -35,6 +35,12 @@ public sealed class ListProjects(PrincipalReader reader, LogbookApi logbookApi)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         var principal = reader.Read(request);
-        return LogbookHttp.ToHttp(await logbookApi.ListProjectsAsync(principal, vesselId, cancellationToken), principal);
+        var query = new ListProjectsQuery(vesselId)
+        {
+            Section = request.Query[LogbookRoutes.SectionParameter],
+            Cursor = request.Query[LogbookRoutes.CursorParameter],
+            Limit = request.Query[LogbookRoutes.LimitParameter],
+        };
+        return LogbookHttp.ToHttp(await logbookApi.ListProjectsAsync(principal, query, cancellationToken), principal);
     }
 }

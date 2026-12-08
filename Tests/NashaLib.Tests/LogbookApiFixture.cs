@@ -15,6 +15,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -193,4 +194,11 @@ internal sealed class LogbookApiFixture
 
         return new LogbookSeed(storedProject, storedTask, storedNote);
     }
+}
+
+internal static class ProjectListExtensions
+{
+    // Every item of every section, for tests that don't care which section a project is in.
+    public static IReadOnlyList<ProjectListItemResponse> AllItems(this ProjectListResponse list) =>
+        [.. list.Sections.SelectMany(section => section.Items)];
 }

@@ -1,24 +1,33 @@
-// The logbook landing page (/logbook/): prototype D's count panels, the Tasks-for filter, the
-// sortable All projects list and Recently updated. Everything is fetched after sign-in.
+// The logbook landing page (/logbook/): the count tiles, the Tasks-for filter and the projects in five
+// sections with their accurate counts (decision #44), each loading more on request or as the page is
+// scrolled, and Recently updated. Everything is fetched after sign-in.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from './forms';
 import { Icon } from './Icons';
-import type { ApiResult, LogbookApi, Overview, ProjectSummary, Settings } from './logbook-api';
-import { toNumber } from './logbook-api';
+import type {
+  ApiResult,
+  LogbookApi,
+  Overview,
+  ProjectSummary,
+  Section,
+  SectionId,
+  Settings,
+} from './logbook-api';
+import { mergeSection, toNumber } from './logbook-api';
 import {
   DEFAULT_LIST_STATE,
   LIST_RETURN_KEY,
-  STATUS_LABELS,
-  TILES,
+  SECTION_IDS,
+  SECTION_LABELS,
   assigneeName,
   assigneesOf,
   boatTimeZoneOf,
   createRequestSequence,
   defaultDirection,
   doneCount,
-  forWho,
   formatMoney,
+  loadedAnnouncement,
   makeContext,
   moneyTotals,
   nextTask,
@@ -29,16 +38,17 @@ import {
   projectTiming,
   recentlyUpdated,
   serializeListState,
+  shownText,
   sortOptions,
   taskTiming,
   tileCounts,
   toggleSort,
-  visibleProjects,
+  totalProjects,
+  visibleInSection,
   type Context,
   type ListState,
-  type ShowFilter,
+  type RecentProject,
   type SortKey,
-  type TileId,
 } from './model';
 import { Bar, PriorityTag, StatusChip, TimingTag } from './Parts';
 import { ProjectFormDialog } from './ProjectForm';
@@ -50,21 +60,56 @@ type Phase =
   | { kind: 'failed'; failure: FailureView }
   | { kind: 'ready'; overview: Overview };
 
+// What a section's "Load more" is doing: loading now, or why the last try failed.
+export interface MoreStatus {
+  loading: boolean;
+  failure: FailureView | null;
+}
+
+const IDLE: MoreStatus = { loading: false, failure: null };
+
 // More people than this, and the Tasks-for switch wraps on a phone instead of running off the side.
 const SWITCH_ONE_LINE_MAX = 3;
+
+// The id of a section's heading, which tiles and Back-from-a-project move focus to.
+const sectionHeadingId = (id: SectionId) => `lb-sec-${id}`;
+
+// After a render, put the page back where it was or focus what just loaded.
+interface PendingFocus {
+  scrollY: number | null;
+  projectIds: string[];
+  fallbackHeading: SectionId | null;
+}
 
 export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const [api] = useState<LogbookApi>(() => injected ?? logbookApi());
   const [requests] = useState(createRequestSequence);
+  const [sectionRequests] = useState(() =>
+    Object.fromEntries(SECTION_IDS.map((id) => [id, createRequestSequence()])),
+  );
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [state, setState] = useState<ListState>(DEFAULT_LIST_STATE);
   const [now, setNow] = useState(() => new Date());
   const [creating, setCreating] = useState(false);
+  const [more, setMore] = useState<Partial<Record<SectionId, MoreStatus>>>({});
+  const [announcement, setAnnouncement] = useState('');
   const restored = useRef(false);
+  const loading = useRef(new Set<SectionId>());
+  // Bumped by every reload, so a "load more" that was on its way when the list reloaded is dropped.
+  const generation = useRef(0);
+  const sections = useRef<Section[]>([]);
+  const pending = useRef<PendingFocus | null>(null);
+
+  // What the handlers read: the sections as last drawn.
+  useEffect(() => {
+    sections.current = phase.kind === 'ready' ? phase.overview.sections : [];
+  }, [phase]);
 
   // Only the latest answer is applied, so a slow earlier load can't overwrite a newer one.
   const fetchOverview = useCallback(() => {
     const isLatest = requests.start();
+    generation.current += 1;
+    loading.current.clear();
     void api.overview().then(async (result: ApiResult<Overview>) => {
       if (!result.ok) {
         const failure = await readFailure(result);
@@ -78,6 +123,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       }
       signInWorked();
       setNow(new Date());
+      setMore({});
+      setAnnouncement('');
       setState(parseListState(window.location.search, result.data.settings));
       setPhase({ kind: 'ready', overview: result.data });
     });
@@ -92,6 +139,84 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     fetchOverview();
   };
 
+  // One more page of one section. A button press also moves focus to the first new row; the scroll
+  // trigger never moves focus. Only the latest answer for the section counts (decision #44).
+  const loadMore = useCallback(
+    (id: SectionId, via: 'button' | 'scroll') => {
+      const current = sections.current.find((section) => section.id === id);
+      if (current === undefined || current.nextCursor === null || loading.current.has(id)) {
+        return;
+      }
+      loading.current.add(id);
+      setMore((previous) => ({ ...previous, [id]: { loading: true, failure: null } }));
+      const isLatest = sectionRequests[id]?.start() ?? (() => true);
+      const startedIn = generation.current;
+      void api.loadSection({ section: id, cursor: current.nextCursor }).then(async (result) => {
+        if (startedIn !== generation.current) {
+          return;
+        }
+        loading.current.delete(id);
+        if (!isLatest()) {
+          return;
+        }
+        if (!result.ok) {
+          const failure = await readFailure(result);
+          setMore((previous) => ({ ...previous, [id]: { loading: false, failure } }));
+          return;
+        }
+        const before = sections.current.find((section) => section.id === id);
+        if (before === undefined) {
+          return;
+        }
+        const merged = mergeSection(before, result.data);
+        const added = merged.items.slice(before.items.length).map((item) => item.project.id);
+        if (via === 'button') {
+          pending.current = { scrollY: null, projectIds: added, fallbackHeading: id };
+        }
+        setAnnouncement(loadedAnnouncement(before, merged));
+        setMore((previous) => ({ ...previous, [id]: IDLE }));
+        setPhase((previous) =>
+          previous.kind === 'ready'
+            ? {
+                kind: 'ready',
+                overview: {
+                  ...previous.overview,
+                  sections: previous.overview.sections.map((section) =>
+                    section.id === id ? mergeSection(section, result.data) : section,
+                  ),
+                },
+              }
+            : previous,
+        );
+      });
+    },
+    [api, sectionRequests],
+  );
+
+  // Runs after the loaded rows are in the page.
+  const applyPending = useCallback(() => {
+    const wanted = pending.current;
+    if (wanted === null) {
+      return;
+    }
+    pending.current = null;
+    if (wanted.scrollY !== null) {
+      window.scrollTo(0, wanted.scrollY);
+    }
+    for (const projectId of wanted.projectIds) {
+      const row = document.querySelector<HTMLElement>(
+        `[data-project-link="${CSS.escape(projectId)}"]`,
+      );
+      if (row !== null) {
+        row.focus({ preventScroll: wanted.scrollY !== null });
+        return;
+      }
+    }
+    if (wanted.fallbackHeading !== null) {
+      document.getElementById(sectionHeadingId(wanted.fallbackHeading))?.focus();
+    }
+  }, []);
+
   // The URL follows the list state, so Back, reload and a shared link all show the same list.
   useEffect(() => {
     if (phase.kind !== 'ready') {
@@ -103,7 +228,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     }
   }, [phase, state]);
 
-  // Coming back from a project: scroll to where the list was and focus that project's row again.
+  // Coming back from a project: load as far as the person had got, scroll to where the list was and
+  // focus that project's row again.
   useEffect(() => {
     if (phase.kind !== 'ready' || restored.current) {
       return;
@@ -114,16 +240,60 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       return;
     }
     sessionStorage.removeItem(LIST_RETURN_KEY);
-    window.scrollTo(0, saved.scrollY);
-    document
-      .querySelector<HTMLElement>(`[data-project-link="${CSS.escape(saved.projectId)}"]`)
-      ?.focus({ preventScroll: true });
-  }, [phase]);
+    const isLatest = requests.start();
+    const startedIn = generation.current;
+    void (async () => {
+      let restoredSections = phase.overview.sections;
+      let failed = false;
+      for (const section of phase.overview.sections) {
+        const target = saved.loaded[section.id] ?? 0;
+        if (section.items.length >= target || section.nextCursor === null) {
+          continue;
+        }
+        const result = await api.loadUpTo(section, target);
+        if (!result.ok) {
+          failed = true;
+          break;
+        }
+        restoredSections = restoredSections.map((item) =>
+          item.id === section.id ? result.data : item,
+        );
+      }
+      if (!isLatest() || startedIn !== generation.current) {
+        return;
+      }
+      pending.current = {
+        scrollY: saved.scrollY,
+        projectIds: [saved.projectId],
+        fallbackHeading: null,
+      };
+      if (failed) {
+        setAnnouncement('Some of the projects you had open could not be loaded again.');
+      }
+      setPhase((previous) =>
+        previous.kind === 'ready'
+          ? { kind: 'ready', overview: { ...previous.overview, sections: restoredSections } }
+          : previous,
+      );
+    })();
+  }, [phase, api, requests, applyPending]);
+
+  useEffect(() => {
+    applyPending();
+  }, [phase, applyPending]);
 
   const remember = (projectId: string) => {
+    const loaded = Object.fromEntries(
+      sections.current.map((section) => [section.id, section.items.length]),
+    );
     sessionStorage.setItem(
       LIST_RETURN_KEY,
-      JSON.stringify({ search: window.location.search, scrollY: window.scrollY, projectId }),
+      JSON.stringify({
+        search: window.location.search,
+        scrollY: window.scrollY,
+        projectId,
+        loaded,
+      }),
     );
   };
 
@@ -160,7 +330,10 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         state={state}
         now={now}
         timeZone={timeZone}
+        more={more}
+        announcement={announcement}
         onState={setState}
+        onMore={loadMore}
         onOpen={remember}
         onCreate={() => {
           setCreating(true);
@@ -249,7 +422,12 @@ interface ViewProps {
   state: ListState;
   now: Date;
   timeZone: string;
+  // Per section: loading now, or why the last load failed.
+  more?: Partial<Record<SectionId, MoreStatus>>;
+  // The polite "N more loaded" message.
+  announcement?: string;
   onState: (state: ListState) => void;
+  onMore?: (section: SectionId, via: 'button' | 'scroll') => void;
   onOpen?: (projectId: string) => void;
   onCreate?: () => void;
 }
@@ -260,29 +438,20 @@ export function ProjectsView({
   state,
   now,
   timeZone,
+  more = {},
+  announcement = '',
   onState,
+  onMore,
   onOpen,
   onCreate,
 }: ViewProps) {
-  const { settings, projects } = overview;
+  const { settings, sections, dashboard } = overview;
   const ctx = makeContext(now, timeZone, state.who);
-  const list = visibleProjects(projects, state, ctx);
   const money = settings.canSeeMoney;
   const person = assigneeName(settings, state.who);
-  const tileLabel = TILES.find((tile) => tile.id === state.tile)?.label ?? null;
-  const filtering = person !== null || tileLabel !== null;
-  const announcement = filtering
-    ? [
-        `Showing ${plural(list.length, 'project')}`,
-        person === null ? null : `with tasks for ${person}`,
-        tileLabel,
-      ]
-        .filter((part) => part !== null)
-        .join(' · ')
-    : '';
 
   const setWho = (who: string | null) => {
-    onState({ ...state, who, tile: null, show: state.tile === null ? state.show : 'open' });
+    onState({ ...state, who });
   };
 
   return (
@@ -292,40 +461,26 @@ export function ProjectsView({
         state={state}
         now={now}
         timeZone={timeZone}
-        count={projects.length}
+        count={totalProjects(sections)}
         onWho={setWho}
       />
-      <Tiles summaries={projects} ctx={ctx} state={state} canSeeMoney={money} onState={onState} />
+      <Tiles overview={overview} />
       <div className="lb-split">
-        <section className="lb-panel lb-list" aria-labelledby="lb-list-h">
-          <div className="lb-panel-head">
-            <h2 id="lb-list-h">All projects</h2>
-            <label className="lb-ctl">
-              Show{' '}
-              <select
-                value={state.tile === null ? state.show : 'all'}
-                onChange={(event) => {
-                  onState({ ...state, show: event.target.value as ShowFilter, tile: null });
-                }}
-              >
-                <option value="open">Open projects</option>
-                <option value="all">All projects</option>
-                {settings.projectStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <div className="lb-sections">
+          <div className="lb-toolbar">
+            <h2 id="lb-list-h" className="lb-toolbar-title">
+              All projects
+            </h2>
             <label className="lb-ctl lb-sort-phone">
               Sort{' '}
               <select
-                value={state.sort}
+                value={state.sort ?? ''}
                 onChange={(event) => {
-                  const sort = event.target.value as SortKey;
+                  const sort = event.target.value === '' ? null : (event.target.value as SortKey);
                   onState({ ...state, sort, dir: defaultDirection(sort) });
                 }}
               >
+                <option value="">Default order</option>
                 {sortOptions(money).map((option) => (
                   <option key={option.key} value={option.key}>
                     {option.label}
@@ -333,6 +488,17 @@ export function ProjectsView({
                 ))}
               </select>
             </label>
+            {state.sort !== null && (
+              <button
+                type="button"
+                className="lb-linkbtn"
+                onClick={() => {
+                  onState({ ...state, sort: null, dir: 1 });
+                }}
+              >
+                Back to default order
+              </button>
+            )}
             {settings.canEdit && (
               <button type="button" className="lb-btn lb-small" onClick={onCreate}>
                 <Icon name="plus" /> New project
@@ -343,52 +509,25 @@ export function ProjectsView({
           <p className="sr-only" role="status">
             {announcement}
           </p>
-          {filtering && (
-            <div className="lb-filter-note">
-              Showing {list.length}
-              {person !== null && (
-                <>
-                  {' · '}Projects with tasks for <strong>{person}</strong>
-                </>
-              )}
-              {tileLabel !== null && <> · {tileLabel}</>}
-              {tileLabel !== null && (
-                <button
-                  type="button"
-                  className="lb-linkbtn"
-                  onClick={() => {
-                    onState({ ...state, tile: null, show: 'open' });
-                  }}
-                >
-                  Clear panel filter
-                </button>
-              )}
-              {person !== null && (
-                <button
-                  type="button"
-                  className="lb-linkbtn"
-                  onClick={() => {
-                    setWho(null);
-                  }}
-                >
-                  Show everyone
-                </button>
-              )}
-            </div>
-          )}
-          <ProjectTable
-            list={list}
-            settings={settings}
-            ctx={ctx}
-            now={now}
-            state={state}
-            person={person}
-            onState={onState}
-            {...(onOpen === undefined ? {} : { onOpen })}
-          />
-        </section>
+          {sections.map((section) => (
+            <SectionPanel
+              key={section.id}
+              section={section}
+              settings={settings}
+              ctx={ctx}
+              now={now}
+              state={state}
+              person={person}
+              status={more[section.id] ?? IDLE}
+              onState={onState}
+              onWho={setWho}
+              {...(onMore === undefined ? {} : { onMore })}
+              {...(onOpen === undefined ? {} : { onOpen })}
+            />
+          ))}
+        </div>
         <Pane
-          summaries={projects}
+          recent={recentlyUpdated(dashboard, sections, state.who)}
           ctx={ctx}
           now={now}
           {...(onOpen === undefined ? {} : { onOpen })}
@@ -398,23 +537,155 @@ export function ProjectsView({
   );
 }
 
-interface TilesProps {
-  summaries: readonly ProjectSummary[];
+interface SectionProps {
+  section: Section;
+  settings: Settings;
   ctx: Context;
+  now: Date;
   state: ListState;
-  canSeeMoney: boolean;
+  person: string | null;
+  status: MoreStatus;
   onState: (state: ListState) => void;
+  onWho: (who: string | null) => void;
+  onMore?: (section: SectionId, via: 'button' | 'scroll') => void;
+  onOpen?: (projectId: string) => void;
 }
 
-function Tiles({ summaries, ctx, state, canSeeMoney, onState }: TilesProps) {
-  const counts = tileCounts(summaries, ctx);
-  const totals = canSeeMoney ? moneyTotals(forWho(summaries, ctx.who)) : null;
-  const toggle = (id: TileId) => {
-    onState(
-      state.tile === id
-        ? { ...state, tile: null, show: 'open' }
-        : { ...state, tile: id, show: 'all' },
+// One section: its heading with the server's count, the loaded projects, and Load more.
+function SectionPanel({
+  section,
+  settings,
+  ctx,
+  now,
+  state,
+  person,
+  status,
+  onState,
+  onWho,
+  onMore,
+  onOpen,
+}: SectionProps) {
+  const meta = SECTION_LABELS[section.id];
+  const list = visibleInSection(section, state, ctx);
+  const headingId = sectionHeadingId(section.id);
+  return (
+    <section className="lb-panel lb-list lb-section" aria-labelledby={headingId}>
+      <div className="lb-panel-head">
+        <h2 id={headingId} tabIndex={-1}>
+          {meta.label} <span className="lb-count">({section.total})</span>
+        </h2>
+        <span className="lb-muted lb-hint">{meta.hint}</span>
+      </div>
+      {person !== null && (
+        <div className="lb-filter-note">
+          Showing {list.length} of the {section.items.length} loaded
+          {' · '}Projects with tasks for <strong>{person}</strong>
+          {section.nextCursor !== null && <> · More may be on the next pages</>}
+          <button
+            type="button"
+            className="lb-linkbtn"
+            onClick={() => {
+              onWho(null);
+            }}
+          >
+            Show everyone
+          </button>
+        </div>
+      )}
+      <ProjectTable
+        list={list}
+        settings={settings}
+        ctx={ctx}
+        now={now}
+        state={state}
+        person={person}
+        labelId={headingId}
+        empty={section.total === 0 ? 'No projects here.' : 'No loaded projects match.'}
+        onState={onState}
+        {...(onOpen === undefined ? {} : { onOpen })}
+      />
+      {section.nextCursor !== null && onMore !== undefined && (
+        <MoreControl section={section} status={status} auto={person === null} onMore={onMore} />
+      )}
+    </section>
+  );
+}
+
+interface MoreProps {
+  section: Section;
+  status: MoreStatus;
+  // Load as the end of the list scrolls into view. Off while Tasks for narrows the list, so a short
+  // filtered list doesn't keep loading page after page.
+  auto: boolean;
+  onMore: (section: SectionId, via: 'button' | 'scroll') => void;
+}
+
+// A visible Load more button (keyboard and screen readers), plus an unseen marker that loads the next
+// page when scrolled into view. Neither moves focus unless the person pressed the button.
+function MoreControl({ section, status, auto, onMore }: MoreProps) {
+  const marker = useRef<HTMLDivElement>(null);
+  const loaded = section.items.length;
+  const label = SECTION_LABELS[section.id].label;
+  const failed = status.failure !== null;
+  useEffect(() => {
+    const node = marker.current;
+    if (
+      !auto ||
+      node === null ||
+      status.loading ||
+      failed ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onMore(section.id, 'scroll');
+        }
+      },
+      { rootMargin: '0px 0px 240px 0px' },
     );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, [auto, loaded, status.loading, failed, onMore, section.id]);
+
+  return (
+    <div className="lb-more">
+      <p className="lb-muted">{shownText(section)}</p>
+      <button
+        type="button"
+        className="lb-btn lb-small"
+        disabled={status.loading}
+        aria-disabled={status.loading}
+        onClick={() => {
+          onMore(section.id, 'button');
+        }}
+      >
+        {status.loading ? 'Loading…' : 'Load more'}
+        <span className="sr-only"> {label} projects</span>
+      </button>
+      {status.failure !== null && (
+        <FailureNote
+          failure={status.failure}
+          onReload={() => {
+            onMore(section.id, 'button');
+          }}
+        />
+      )}
+      <div ref={marker} className="lb-sentinel" aria-hidden="true" />
+    </div>
+  );
+}
+
+function Tiles({ overview }: { overview: Overview }) {
+  const { settings, dashboard } = overview;
+  const counts = tileCounts(dashboard);
+  const totals = settings.canSeeMoney ? moneyTotals(dashboard) : [];
+  const jump = (id: SectionId) => {
+    document.getElementById(sectionHeadingId(id))?.focus();
   };
   return (
     <section aria-labelledby="lb-glance-h">
@@ -422,22 +693,34 @@ function Tiles({ summaries, ctx, state, canSeeMoney, onState }: TilesProps) {
         At a glance
       </h2>
       <div className="lb-tiles">
-        {counts.map((tile) => (
-          <button
-            key={tile.id}
-            type="button"
-            className={tile.alert ? 'lb-tile lb-alert' : 'lb-tile'}
-            aria-pressed={state.tile === tile.id}
-            onClick={() => {
-              toggle(tile.id);
-            }}
-          >
-            <span className="lb-n">{tile.count}</span>
-            <span className="lb-l">{tile.label}</span>
-            {tile.sub !== '' && <span className="lb-s">{tile.sub}</span>}
-          </button>
-        ))}
-        {canSeeMoney && (
+        {counts.map((tile) => {
+          const inner = (
+            <>
+              <span className="lb-n">{tile.count}</span>
+              <span className="lb-l">{tile.label}</span>
+              {tile.sub !== '' && <span className="lb-s">{tile.sub}</span>}
+            </>
+          );
+          const { section } = tile;
+          return section === null ? (
+            <div key={tile.id} className={tile.alert ? 'lb-tile lb-alert' : 'lb-tile'}>
+              {inner}
+            </div>
+          ) : (
+            <button
+              key={tile.id}
+              type="button"
+              className={tile.alert ? 'lb-tile lb-alert' : 'lb-tile'}
+              onClick={() => {
+                jump(section);
+              }}
+            >
+              {inner}
+              <span className="sr-only"> Go to the {SECTION_LABELS[section].label} list</span>
+            </button>
+          );
+        })}
+        {settings.canSeeMoney && (
           <div
             className="lb-tile lb-money"
             role="group"
@@ -447,27 +730,29 @@ function Tiles({ summaries, ctx, state, canSeeMoney, onState }: TilesProps) {
             <span className="lb-l">
               <Icon name="lock" /> Money · open projects
             </span>
-            {totals === null ? (
+            {totals.length === 0 ? (
               <span className="lb-s">No budgets set on open projects yet.</span>
             ) : (
-              <>
-                <span className="lb-row">
-                  <span>
-                    <span className="lb-n lb-num">
-                      {formatMoney(totals.spent, totals.currency)}
-                    </span>{' '}
-                    <span className="lb-s">spent</span>
+              totals.map((total) => (
+                <span key={total.currency} className="lb-money-row">
+                  <span className="lb-row">
+                    <span>
+                      <span className="lb-n lb-num">
+                        {formatMoney(total.spent, total.currency)}
+                      </span>{' '}
+                      <span className="lb-s">spent</span>
+                    </span>
+                    <span className="lb-s">
+                      of {formatMoney(total.budget, total.currency)} budgeted ·{' '}
+                      {formatMoney(total.left, total.currency)} left
+                    </span>
                   </span>
-                  <span className="lb-s">
-                    of {formatMoney(totals.budget, totals.currency)} budgeted ·{' '}
-                    {formatMoney(totals.left, totals.currency)} left
-                  </span>
+                  <Bar
+                    percent={total.percentSpent}
+                    label={`${String(total.percentSpent)}% of open budgets spent`}
+                  />
                 </span>
-                <Bar
-                  percent={totals.percentSpent}
-                  label={`${String(totals.percentSpent)}% of open budgets spent`}
-                />
-              </>
+              ))
             )}
           </div>
         )}
@@ -483,11 +768,24 @@ interface TableProps {
   now: Date;
   state: ListState;
   person: string | null;
+  labelId: string;
+  empty: string;
   onState: (state: ListState) => void;
   onOpen?: (projectId: string) => void;
 }
 
-function ProjectTable({ list, settings, ctx, now, state, person, onState, onOpen }: TableProps) {
+function ProjectTable({
+  list,
+  settings,
+  ctx,
+  now,
+  state,
+  person,
+  labelId,
+  empty,
+  onState,
+  onOpen,
+}: TableProps) {
   const money = settings.canSeeMoney;
   const columns: { key: SortKey | 'notes'; label: string; cls: string }[] = [
     { key: 'title', label: 'Project', cls: 'title' },
@@ -507,7 +805,7 @@ function ProjectTable({ list, settings, ctx, now, state, person, onState, onOpen
   };
 
   return (
-    <table className="lb-table" aria-labelledby="lb-list-h">
+    <table className="lb-table" aria-labelledby={labelId}>
       <thead>
         <tr>
           {columns.map((column) => {
@@ -545,7 +843,7 @@ function ProjectTable({ list, settings, ctx, now, state, person, onState, onOpen
         {list.length === 0 && (
           <tr>
             <td colSpan={columns.length} className="lb-muted">
-              No projects match.
+              {empty}
             </td>
           </tr>
         )}
@@ -670,14 +968,13 @@ function ProjectTable({ list, settings, ctx, now, state, person, onState, onOpen
 }
 
 interface PaneProps {
-  summaries: readonly ProjectSummary[];
+  recent: readonly RecentProject[];
   ctx: Context;
   now: Date;
   onOpen?: (projectId: string) => void;
 }
 
-function Pane({ summaries, ctx, now, onOpen }: PaneProps) {
-  const recent = recentlyUpdated(summaries, ctx.who);
+function Pane({ recent, ctx, now, onOpen }: PaneProps) {
   return (
     <div className="lb-pane">
       <section className="lb-panel" aria-labelledby="lb-recent-h">

@@ -15,6 +15,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -322,5 +323,55 @@ public class CosmosLogbookStoreFacts
         var raw = _documents.Raw(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(created.Value.Id))!;
 
         Assert.Equal((string?)raw["_etag"], created.ETag);
+    }
+
+    // Decision #44: the cost of a page doesn't grow with the number of projects shown.
+    [Fact]
+    public async Task ManyProjectsTasksAndNoteTalliesAreOneQueryEach()
+    {
+        var projects = new List<Project>();
+        foreach (var projectIdx in Enumerable.Range(0, 30))
+        {
+            var project = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
+            await _store.CreateTaskAsync(NewTask(project), None);
+            await _store.CreateNoteAsync(NewNote(project), None);
+            projects.Add(project);
+        }
+
+        var ids = projects.Select(project => project.Id).ToList();
+        var before = _documents.Calls;
+        var tasks = await _store.ListTasksOfProjectsAsync(Vessels.Nasha, ids, None);
+        var afterTasks = _documents.Calls;
+        var tallies = await _store.TallyNotesAsync(Vessels.Nasha, ids, None);
+        var afterTallies = _documents.Calls;
+
+        Assert.Equal(1, afterTasks - before);
+        Assert.Equal(1, afterTallies - afterTasks);
+        Assert.All(ids, id => Assert.Single(tasks[id]));
+        Assert.All(ids, id => Assert.Equal(1, tallies[id].Notes));
+    }
+
+    [Fact]
+    public async Task AFirstPageThatHoldsTheWholeSectionNeedsNoOrderingRead()
+    {
+        foreach (var projectIdx in Enumerable.Range(0, 5))
+        {
+            await _store.CreateProjectAsync(NewProject(), None);
+        }
+
+        var filter = ProjectSections.FilterOf(ProjectSection.Planned);
+        var before = _documents.Calls;
+        var all = await _store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(filter, ProjectOrder.PriorityThenUpdatedDesc, 10), None);
+        var allCalls = _documents.Calls - before;
+        before = _documents.Calls;
+        var partial = await _store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(filter, ProjectOrder.PriorityThenUpdatedDesc, 2), None);
+        var partialCalls = _documents.Calls - before;
+
+        // A count and one read of the documents, against a count, the ordering rows and the page's documents.
+        Assert.Equal((5, null), (all.Items.Count, all.Next));
+        Assert.Equal(2, allCalls);
+        Assert.Equal((2, 5), (partial.Items.Count, partial.Total));
+        Assert.NotNull(partial.Next);
+        Assert.Equal(3, partialCalls);
     }
 }

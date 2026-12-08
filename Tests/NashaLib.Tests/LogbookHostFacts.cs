@@ -112,6 +112,42 @@ public class LogbookHostFacts
         }
     }
 
+    // Decision #44: NashaWeb passes the query string on, so load more works end to end.
+    [Fact]
+    public async Task TheProjectListPagesByQueryStringAndRefusesBadOnesAsProblemDetails()
+    {
+        await using var app = await StartAsync();
+        using var editor = ClientFor(app, "editor");
+        using var crew = ClientFor(app, "crew");
+        foreach (var projectIdx in Enumerable.Range(0, 3))
+        {
+            using var created = await editor.PostAsJsonAsync(Projects, Request($"Project {projectIdx}"), _web);
+            Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        }
+
+        var all = (await crew.GetFromJsonAsync<ProjectListResponse>(Projects, _web))!;
+        var first = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?section=planned&limit=2", _web))!.Sections.Single();
+        var second = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?section=Planned&cursor={first.NextCursor}", _web))!.Sections.Single();
+        using var badSection = await crew.GetAsync($"{Projects}?section=nope");
+        using var badCursor = await crew.GetAsync($"{Projects}?section=planned&cursor=nope");
+        using var badLimit = await crew.GetAsync($"{Projects}?section=planned&limit=0");
+        using var anonymous = await ClientFor(app, null).GetAsync($"{Projects}?section=nope");
+
+        Assert.Equal(5, all.Sections.Count);
+        Assert.Equal(3, all.Sections.Single(section => section.Section == ProjectSection.Planned).Total);
+        Assert.Equal((2, 3), (first.Items.Count, first.Total));
+        Assert.Equal((1, null), (second.Items.Count, second.NextCursor));
+        Assert.Empty(first.Items.Select(item => item.Project.Id).Intersect(second.Items.Select(item => item.Project.Id)));
+        foreach (var refused in new[] { badSection, badCursor, badLimit })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.True(refused.Headers.CacheControl?.NoStore);
+            Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
     [Fact]
     public async Task CrewCanReadButNotWrite()
     {

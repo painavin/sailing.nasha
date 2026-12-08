@@ -17,6 +17,8 @@ This is the table of contents for every project document. **Add new documents he
 
 **Streams A, B and C merged (integration worktree, 2026-12-08):** the logbook API, the Cosmos store and audit blob, and the tabbed site with the logbook pages. **The people list is built from sign-ins (decision #43)**, not Entra Graph (it needs a premium add-on): `RolesApi` records each sign-in, and roles are as fresh as the last sign-in ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Not yet built: a person editing their display name, and an Owner view of who has signed in.
 
+**Projects page in sections (decision #44, 2026-12-08):** the landing page no longer loads every project. `GET projects` returns five sections (Blocked, Active, High priority, Planned, Completed) with accurate totals; Blocked, Active and High priority come whole, Planned and Completed show ten, and the rest load by cursor (**Load more** and endless scroll). The dashboard's counts come from `COUNT` queries, and the 1 + 2N store reads are gone. No Bicep change is needed. Details: [architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37), [site-design §8](architecture/site-design.md#8-logbook-pages-p1p3-decisions-3641).
+
 **Still open with Navin:** trial 2 tests 3, 5, 8b and 9 (need a second test email); test 6 (session length, started 2026-12-08 13:40 UTC); the secret-rotation reminder for 2027-05-06; which other items from the standard-offerings review to adopt (backups as configuration, Astro blog tooling, geometry libraries, ACS suppression lists, Cosmos full-text search, App Insights page views, an availability-test alarm path); the LICENSE; whether `/api/health` shows only the status.
 
 **Done**

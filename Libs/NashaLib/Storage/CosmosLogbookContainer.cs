@@ -16,14 +16,17 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Azure.Cosmos;
+using NashaLib.Domain.Logbook;
 
 namespace NashaLib.Storage;
 
@@ -122,11 +125,15 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
         var body = item as JsonObject ?? throw new InvalidDataException("A logbook query returned something other than a document.");
         var etag = body["_etag"] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text)
             ? text
-            : kind == LogbookQueryKind.Children
+            : IsProjection(kind)
                 ? string.Empty
                 : throw new InvalidDataException($"Logbook document {body[CosmosDocumentMapping.IdProperty]} came back without an _etag.");
         return new StoredDocument(body, etag);
     }
+
+    // Projections carry no _etag.
+    internal static bool IsProjection(LogbookQueryKind kind) =>
+        kind is LogbookQueryKind.Children or LogbookQueryKind.ProjectRows or LogbookQueryKind.NoteTallies or LogbookQueryKind.TasksDueBefore;
 
     public async Task<int> CountAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken)
     {
@@ -146,9 +153,29 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
 
         return query.Kind switch
         {
-            LogbookQueryKind.Projects => new QueryDefinition(
-                "SELECT * FROM c WHERE c.type = @type AND NOT IS_DEFINED(c.deleting) ORDER BY c.id")
+            LogbookQueryKind.Projects => WithFilter(
+                "SELECT * FROM c WHERE c.type = @type AND NOT IS_DEFINED(c.deleting)", " ORDER BY c.id", query)
                 .WithParameter("@type", CosmosDocumentMapping.ProjectType),
+            LogbookQueryKind.ProjectRows => WithFilter(
+                "SELECT c.projectId, c.status, c.priority, c.completedDate, c.stamp.updatedAt AS updatedAt FROM c WHERE c.type = @type AND NOT IS_DEFINED(c.deleting)",
+                string.Empty,
+                query)
+                .WithParameter("@type", CosmosDocumentMapping.ProjectType),
+            LogbookQueryKind.ProjectsByIds => WithIds(
+                "SELECT * FROM c WHERE c.type = @type AND NOT IS_DEFINED(c.deleting) AND c.projectId", " ORDER BY c.id", query)
+                .WithParameter("@type", CosmosDocumentMapping.ProjectType),
+            LogbookQueryKind.TasksOfProjects => WithIds(
+                "SELECT * FROM c WHERE c.type = @type AND c.projectId", string.Empty, query)
+                .WithParameter("@type", CosmosDocumentMapping.TaskType),
+            LogbookQueryKind.NoteTallies => WithIds(
+                "SELECT c.projectId, c.attachments FROM c WHERE c.type = @type AND c.projectId", string.Empty, query)
+                .WithParameter("@type", CosmosDocumentMapping.NoteType),
+            LogbookQueryKind.TasksDueBefore => new QueryDefinition(
+                "SELECT c.projectId FROM c WHERE c.type = @type AND c.status != @done AND IS_STRING(c.dueDate) AND c.dueDate < @before")
+                .WithParameter("@type", CosmosDocumentMapping.TaskType)
+                .WithParameter("@done", ProjectTaskStatus.Done.ToString())
+                .WithParameter("@before", (query.Before ?? throw new ArgumentException("A TasksDueBefore query needs a cutoff.", nameof(query)))
+                    .ToUniversalTime().ToString(UtcDateTimeOffsetConverter.Format, CultureInfo.InvariantCulture)),
             LogbookQueryKind.Tasks => new QueryDefinition(
                 "SELECT * FROM c WHERE c.type = @type AND c.projectId = @projectId ORDER BY c.id")
                 .WithParameter("@type", CosmosDocumentMapping.TaskType)
@@ -173,15 +200,71 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     {
         ArgumentNullException.ThrowIfNull(query);
 
+        if (query.Kind == LogbookQueryKind.Projects)
+        {
+            return WithFilter("SELECT VALUE COUNT(1) FROM c WHERE c.type = @type AND NOT IS_DEFINED(c.deleting)", string.Empty, query)
+                .WithParameter("@type", CosmosDocumentMapping.ProjectType);
+        }
+
         var type = query.Kind switch
         {
             LogbookQueryKind.Tasks => CosmosDocumentMapping.TaskType,
             LogbookQueryKind.Notes => CosmosDocumentMapping.NoteType,
-            _ => throw new ArgumentOutOfRangeException(nameof(query), query.Kind, "Only tasks and notes are counted."),
+            _ => throw new ArgumentOutOfRangeException(nameof(query), query.Kind, "Only projects, tasks and notes are counted."),
         };
         return new QueryDefinition("SELECT VALUE COUNT(1) FROM c WHERE c.type = @type AND c.projectId = @projectId")
             .WithParameter("@type", type)
             .WithParameter("@projectId", RequireProjectId(query));
+    }
+
+    // The clauses are fixed text chosen by the filter's shape; every value is a parameter (@s0, @only, @except).
+    private static QueryDefinition WithFilter(string select, string orderBy, LogbookQuery query)
+    {
+        var filter = query.Filter ?? ProjectFilter.Any;
+        var text = new StringBuilder(select);
+        if (filter.Statuses.Count > 0)
+        {
+            text.Append(" AND c.status IN (")
+                .AppendJoin(", ", filter.Statuses.Select((_, statusIdx) => $"@s{statusIdx}"))
+                .Append(')');
+        }
+
+        if (filter.Only is not null)
+        {
+            text.Append(" AND c.priority = @only");
+        }
+
+        if (filter.Except is not null)
+        {
+            text.Append(" AND c.priority != @except");
+        }
+
+        var definition = new QueryDefinition(text.Append(orderBy).ToString());
+        for (var statusIdx = 0; statusIdx < filter.Statuses.Count; statusIdx++)
+        {
+            definition = definition.WithParameter($"@s{statusIdx}", filter.Statuses[statusIdx].ToString());
+        }
+
+        if (filter.Only is { } only)
+        {
+            definition = definition.WithParameter("@only", only.ToString());
+        }
+
+        return filter.Except is { } except ? definition.WithParameter("@except", except.ToString()) : definition;
+    }
+
+    // `column` ends where the IN list goes: "... AND c.projectId" becomes "... AND c.projectId IN (@p0, @p1)".
+    private static QueryDefinition WithIds(string select, string orderBy, LogbookQuery query)
+    {
+        var ids = query.ProjectIds ?? throw new ArgumentException($"A {query.Kind} query needs project ids.", nameof(query));
+        var definition = new QueryDefinition(
+            $"{select} IN ({string.Join(", ", ids.Select((_, idIdx) => $"@p{idIdx}"))}){orderBy}");
+        for (var idIdx = 0; idIdx < ids.Count; idIdx++)
+        {
+            definition = definition.WithParameter($"@p{idIdx}", ids[idIdx]);
+        }
+
+        return definition;
     }
 
     private async Task<List<JsonNode?>> QueryPagesAsync(string vesselId, QueryDefinition query, CancellationToken cancellationToken)

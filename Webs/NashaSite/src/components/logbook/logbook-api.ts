@@ -51,9 +51,29 @@ export interface ProjectSummary {
   lastActivity: string;
 }
 
+export type SectionId = Schemas['ProjectSection'];
+export type Dashboard = Schemas['DashboardResponse'];
+
+// One section of the landing page (decision #44): the projects loaded so far, the server's accurate total,
+// and the cursor for the next page (null when everything is loaded).
+export interface Section {
+  id: SectionId;
+  total: number;
+  items: ProjectSummary[];
+  nextCursor: string | null;
+}
+
 export interface Overview {
   settings: Settings;
-  projects: ProjectSummary[];
+  sections: Section[];
+  dashboard: Dashboard;
+}
+
+// "Load more" of one section: the cursor the last answer sent, and optionally how many.
+export interface SectionQuery {
+  section: SectionId;
+  cursor?: string | null;
+  limit?: number;
 }
 
 // int32 and double fields arrive typed as `number | string` (OpenAPI 3.1 from .NET).
@@ -173,6 +193,31 @@ export function summariesOf(
   }));
 }
 
+export function sectionOf(response: Schemas['ProjectSectionResponse']): Section {
+  return {
+    id: response.section,
+    total: toNumber(response.total),
+    items: summariesOf(response.items),
+    nextCursor: response.nextCursor,
+  };
+}
+
+export function sectionsOf(list: Schemas['ProjectListResponse']): Section[] {
+  return list.sections.map(sectionOf);
+}
+
+// Everything after this one is loaded into the section, so a page that was open comes back as it was.
+export function mergeSection(current: Section, more: Section): Section {
+  const known = new Set(current.items.map((item) => item.project.id));
+  return {
+    id: current.id,
+    // The newest total: projects may have come or gone since the first page.
+    total: more.total,
+    items: [...current.items, ...more.items.filter((item) => !known.has(item.project.id))],
+    nextCursor: more.nextCursor,
+  };
+}
+
 export function createLogbookApi(client: LogbookClient, vesselId: string) {
   const vessel = { vesselId };
   const project = (projectId: string) => ({ vesselId, projectId });
@@ -183,8 +228,66 @@ export function createLogbookApi(client: LogbookClient, vesselId: string) {
         client.GET('/api/vessels/{vesselId}/logbook/settings', { params: { path: vessel } }),
       ),
 
-    listProjects: () =>
-      settle(() => client.GET('/api/vessels/{vesselId}/projects', { params: { path: vessel } })),
+    // No query: every section's first page. With a section: that section only, from the cursor.
+    listProjects: (query?: SectionQuery) =>
+      settle(() =>
+        client.GET('/api/vessels/{vesselId}/projects', {
+          params: {
+            path: vessel,
+            query:
+              query === undefined
+                ? {}
+                : {
+                    section: query.section,
+                    ...(query.cursor ? { cursor: query.cursor } : {}),
+                    ...(query.limit === undefined ? {} : { limit: String(query.limit) }),
+                  },
+          },
+        }),
+      ),
+
+    dashboard: () =>
+      settle(() =>
+        client.GET('/api/vessels/{vesselId}/logbook/dashboard', { params: { path: vessel } }),
+      ),
+
+    // One more page of one section, as a Section to merge in.
+    loadSection: async (query: SectionQuery): Promise<ApiResult<Section>> => {
+      const result = await api.listProjects(query);
+      if (!result.ok) {
+        return result;
+      }
+      const found = result.data.sections.find((section) => section.section === query.section);
+      return found === undefined
+        ? {
+            ok: false,
+            kind: 'failed',
+            status: 200,
+            problem: {
+              title: null,
+              detail: 'The section was missing from the answer.',
+              errors: {},
+            },
+          }
+        : { ok: true, data: sectionOf(found) };
+    },
+
+    // Load more until `target` projects of the section are in, for coming back to where the list was.
+    loadUpTo: async (section: Section, target: number): Promise<ApiResult<Section>> => {
+      let current = section;
+      while (current.items.length < target && current.nextCursor !== null) {
+        const more = await api.loadSection({
+          section: current.id,
+          cursor: current.nextCursor,
+          limit: target - current.items.length,
+        });
+        if (!more.ok) {
+          return more;
+        }
+        current = mergeSection(current, more.data);
+      }
+      return { ok: true, data: current };
+    },
 
     getProject: (projectId: string) =>
       settle(() =>
@@ -268,16 +371,27 @@ export function createLogbookApi(client: LogbookClient, vesselId: string) {
       ),
 
     overview: async (): Promise<ApiResult<Overview>> => {
-      const [settings, list] = await Promise.all([api.settings(), api.listProjects()]);
+      const [settings, list, dashboard] = await Promise.all([
+        api.settings(),
+        api.listProjects(),
+        api.dashboard(),
+      ]);
       if (!settings.ok) {
         return settings;
       }
       if (!list.ok) {
         return list;
       }
+      if (!dashboard.ok) {
+        return dashboard;
+      }
       return {
         ok: true,
-        data: { settings: settings.data, projects: summariesOf(list.data.projects) },
+        data: {
+          settings: settings.data,
+          sections: sectionsOf(list.data),
+          dashboard: dashboard.data,
+        },
       };
     },
   };

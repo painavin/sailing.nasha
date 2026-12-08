@@ -512,6 +512,49 @@
   }
 }
 
+/* ---- the sections (decision #44) ---- */
+.lb-sections {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.lb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.lb-toolbar-title {
+  font-size: 1.125rem;
+  margin-right: auto;
+}
+.lb-section .lb-hint {
+  font-size: 0.875rem;
+}
+.lb-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--nasha-line);
+}
+.lb-more p {
+  margin: 0;
+  margin-right: auto;
+}
+.lb-sentinel {
+  flex-basis: 100%;
+  height: 1px;
+}
+.lb-money-row {
+  display: block;
+}
+.lb-section h2:focus-visible {
+  outline: 2px solid var(--nasha-accent);
+  outline-offset: 2px;
+}
+
 /* ---- the list and the side pane ---- */
 .lb-split {
   display: grid;
@@ -1303,6 +1346,14 @@
 }
 .lb-form-dialog {
   width: min(44rem, calc(100vw - 1.5rem));
+}
+/* Dialog centering: Tailwind preflight sets margin: 0 on everything, which removes the browser's
+   `dialog:modal { margin: auto }` and pins the dialog top left. Restore it and keep it on screen. */
+.lb-dialog:modal {
+  margin: auto;
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
 }
 .lb-dialog-head {
   display: grid;

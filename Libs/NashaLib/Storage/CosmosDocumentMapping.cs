@@ -15,11 +15,11 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-
 using NashaLib.Directory;
 using NashaLib.Domain.Logbook;
 
@@ -98,6 +98,40 @@ internal static class CosmosDocumentMapping
     public static ProjectTask ToTask(JsonObject document) => FromDocument<ProjectTask>(document, TaskType, "taskId");
 
     public static ProjectNote ToNote(JsonObject document) => FromDocument<ProjectNote>(document, NoteType, "noteId");
+
+    // From the ProjectRows projection (not a whole document).
+    public static ProjectRow ToProjectRow(JsonObject row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        return new ProjectRow(
+            Text(row, "projectId"),
+            Enum.Parse<ProjectStatus>(Text(row, "status")),
+            Enum.Parse<ProjectPriority>(Text(row, "priority")),
+            Instant(Text(row, "updatedAt")),
+            row["completedDate"] is JsonValue completed && completed.TryGetValue<string>(out var text) ? Instant(text) : null);
+    }
+
+    public static string ProjectIdOf(JsonObject row) => Text(row, "projectId");
+
+    // From the NoteTallies projection: the attachments' kind and money flag are all it needs.
+    public static IReadOnlyList<NoteAttachment> AttachmentsOf(JsonObject row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        return row["attachments"] is JsonArray attachments
+            ? [.. attachments.Select(attachment => attachment.Deserialize<NoteAttachment>(StorageJson.Options)
+                ?? throw new InvalidDataException("A note's attachment is empty."))]
+            : [];
+    }
+
+    private static string Text(JsonObject row, string name) =>
+        row[name] is JsonValue value && value.TryGetValue<string>(out var text)
+            ? text
+            : throw new InvalidDataException($"A logbook row has no '{name}'.");
+
+    private static DateTimeOffset Instant(string text) =>
+        DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal).ToUniversalTime();
 
     public static bool IsDeleting(JsonObject document)
     {

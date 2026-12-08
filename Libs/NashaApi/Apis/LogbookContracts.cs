@@ -29,6 +29,13 @@ public static class LogbookRoutes
 
     public const string Projects = "vessels/{vesselId}/projects";
 
+    // The query-string names of GET Projects.
+    public const string SectionParameter = "section";
+
+    public const string CursorParameter = "cursor";
+
+    public const string LimitParameter = "limit";
+
     public const string Project = "vessels/{vesselId}/projects/{projectId}";
 
     public const string Tasks = "vessels/{vesselId}/projects/{projectId}/tasks";
@@ -93,7 +100,26 @@ public sealed record ProjectListItemResponse(
     int PhotoCount,
     int DocumentCount);
 
-public sealed record ProjectListResponse(IReadOnlyList<ProjectListItemResponse> Projects);
+// One section of the projects page (decision #44). Total counts every project in the section; Items holds a page of them.
+// NextCursor is opaque: send it back as `cursor` with `section` for the next page, or null when there is none.
+public sealed record ProjectSectionResponse(
+    ProjectSection Section,
+    IReadOnlyList<ProjectListItemResponse> Items,
+    int Total,
+    string? NextCursor);
+
+// Every section in ProjectSection order, or just the one asked for. Each project is in exactly one section.
+public sealed record ProjectListResponse(IReadOnlyList<ProjectSectionResponse> Sections);
+
+// Section, cursor and limit are the raw query strings, parsed by LogbookApi so both hosts answer a bad one the same way.
+public sealed record ListProjectsQuery(string VesselId)
+{
+    public string? Section { get; init; }
+
+    public string? Cursor { get; init; }
+
+    public string? Limit { get; init; }
+}
 
 // Slice 2 adds where to fetch the file; IsMoney attachments are left out for anyone who can't read the Money area.
 public sealed record NoteAttachmentResponse(

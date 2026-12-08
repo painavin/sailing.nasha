@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -417,5 +418,309 @@ public abstract class LogbookStoreContract : IAsyncLifetime
 
         Assert.Single(results, result => result.IsSuccess);
         Assert.All(results.Where(result => result.IsFailure), result => Assert.Equal(ErrorKind.Conflict, result.Error!.Kind));
+    }
+
+    // ---- Sections, counts and pages (decision #44) ----
+
+    private static DateTimeOffset Day(int day) => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(day);
+
+    private Task<Versioned<Project>> AddAsync(
+        ProjectStatus status,
+        ProjectPriority priority = ProjectPriority.Normal,
+        int updatedDay = 0,
+        int? completedDay = null,
+        string? vesselId = null,
+        string? id = null)
+    {
+        var project = NewProject(vesselId, id) with
+        {
+            Status = status,
+            Priority = priority,
+            BlockedReason = status == ProjectStatus.Blocked ? "Waiting for parts" : null,
+            CompletedDate = completedDay is { } day ? Day(day) : null,
+            Stamp = _stamp with { UpdatedAt = Day(updatedDay) },
+        };
+        return Unwrap(Store.CreateProjectAsync(project, None));
+    }
+
+    private static async Task<Versioned<T>> Unwrap<T>(Task<Result<Versioned<T>>> result) => (await result).Value;
+
+    private async Task<(IReadOnlyList<string> Ids, int Total, int Pages)> ReadAllAsync(
+        ProjectSection section, int pageSize, string? vesselId = null)
+    {
+        var ids = new List<string>();
+        var pages = 0;
+        ProjectPosition? after = null;
+        var total = 0;
+        do
+        {
+            var page = await Store.QueryProjectsAsync(
+                vesselId ?? Real,
+                new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), pageSize) { After = after },
+                None);
+            ids.AddRange(page.Items.Select(project => project.Value.Id));
+            total = page.Total;
+            after = page.Next;
+            pages++;
+            Assert.True(pages < 100, "paging never ended");
+        }
+        while (after is not null);
+
+        return (ids, total, pages);
+    }
+
+    [StoreFact]
+    public async Task EveryProjectIsInExactlyOneSectionAndTheCountsAddUp()
+    {
+        foreach (var status in Enum.GetValues<ProjectStatus>())
+        {
+            foreach (var priority in Enum.GetValues<ProjectPriority>())
+            {
+                await AddAsync(status, priority);
+            }
+        }
+
+        var seen = new List<string>();
+        var totals = 0;
+        foreach (var section in ProjectSections.All)
+        {
+            var (ids, total, _) = await ReadAllAsync(section, pageSize: 100);
+            seen.AddRange(ids);
+            totals += total;
+            Assert.Equal(total, ids.Count);
+            Assert.Equal(total, await Store.CountProjectsAsync(Real, ProjectSections.FilterOf(section), None));
+        }
+
+        Assert.Equal(18, totals);
+        Assert.Equal(18, seen.Distinct().Count());
+        Assert.Equal(18, seen.Count);
+    }
+
+    [StoreFact]
+    public async Task ASectionHoldsTheStatusesAndPrioritiesItIsDefinedBy()
+    {
+        var blockedHigh = await AddAsync(ProjectStatus.Blocked, ProjectPriority.High);
+        var testing = await AddAsync(ProjectStatus.Testing);
+        var plannedHigh = await AddAsync(ProjectStatus.Planned, ProjectPriority.High);
+        var plannedLow = await AddAsync(ProjectStatus.Planned, ProjectPriority.Low);
+        var cancelledHigh = await AddAsync(ProjectStatus.Cancelled, ProjectPriority.High);
+
+        Assert.Equal([blockedHigh.Value.Id], (await ReadAllAsync(ProjectSection.Blocked, 10)).Ids);
+        Assert.Equal([testing.Value.Id], (await ReadAllAsync(ProjectSection.Active, 10)).Ids);
+        Assert.Equal([plannedHigh.Value.Id], (await ReadAllAsync(ProjectSection.HighPriority, 10)).Ids);
+        Assert.Equal([plannedLow.Value.Id], (await ReadAllAsync(ProjectSection.Planned, 10)).Ids);
+        Assert.Equal([cancelledHigh.Value.Id], (await ReadAllAsync(ProjectSection.Completed, 10)).Ids);
+    }
+
+    [StoreFact]
+    public async Task CountsStayAccurateAfterCreateStatusChangeAndDelete()
+    {
+        var store = Store;
+        var filter = ProjectSections.FilterOf(ProjectSection.Completed);
+        var first = await AddAsync(ProjectStatus.Complete);
+        await AddAsync(ProjectStatus.Complete, completedDay: 3);
+        var planned = await AddAsync(ProjectStatus.Planned);
+        Assert.Equal(2, await store.CountProjectsAsync(Real, filter, None));
+        Assert.Equal(1, await store.CountProjectsAsync(Real, ProjectSections.FilterOf(ProjectSection.Planned), None));
+
+        // Planned to Complete moves it between sections.
+        var done = (await store.ReplaceProjectAsync(planned.Value with { Status = ProjectStatus.Complete }, planned.ETag, None)).Value;
+        Assert.Equal(3, await store.CountProjectsAsync(Real, filter, None));
+        Assert.Equal(0, await store.CountProjectsAsync(Real, ProjectSections.FilterOf(ProjectSection.Planned), None));
+
+        // A stale write changes nothing, so the count doesn't either.
+        Assert.True((await store.ReplaceProjectAsync(planned.Value with { Status = ProjectStatus.Blocked }, planned.ETag, None)).IsFailure);
+        Assert.Equal(3, await store.CountProjectsAsync(Real, filter, None));
+
+        Assert.True((await store.DeleteProjectAsync(Real, first.Value.Id, first.ETag, None)).IsSuccess);
+        Assert.True((await store.DeleteProjectAsync(Real, done.Value.Id, done.ETag, None)).IsSuccess);
+        Assert.Equal(1, await store.CountProjectsAsync(Real, filter, None));
+        Assert.Equal(1, (await store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 10), None)).Total);
+    }
+
+    [StoreFact]
+    public async Task CompletedPagesRunNewestCompletedFirstAndMeetNoProjectTwice()
+    {
+        // 25 projects: completed on days 0..24, the odd ones without a completed date (so their last update stands in).
+        var expected = new List<(DateTimeOffset At, string Id)>();
+        foreach (var day in Enumerable.Range(0, 25))
+        {
+            var project = await AddAsync(day % 2 == 0 ? ProjectStatus.Complete : ProjectStatus.Cancelled, updatedDay: 100 + (day % 2 == 0 ? 0 : day), completedDay: day % 2 == 0 ? day : null);
+            expected.Add((day % 2 == 0 ? Day(day) : Day(100 + day), project.Value.Id));
+        }
+
+        var (ids, total, pages) = await ReadAllAsync(ProjectSection.Completed, pageSize: 10);
+
+        Assert.Equal(25, total);
+        Assert.Equal(3, pages);
+        Assert.Equal(expected.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Id, StringComparer.Ordinal).Select(entry => entry.Id), ids);
+    }
+
+    [StoreFact]
+    public async Task APageThatEndsExactlyOnTheLastProjectHasNoNextPage()
+    {
+        foreach (var day in Enumerable.Range(0, 20))
+        {
+            await AddAsync(ProjectStatus.Complete, completedDay: day);
+        }
+
+        var (ids, total, pages) = await ReadAllAsync(ProjectSection.Completed, pageSize: 10);
+        var countOnly = await Store.QueryProjectsAsync(
+            Real, new ProjectPageRequest(ProjectSections.FilterOf(ProjectSection.Completed), ProjectOrder.CompletedDesc, 0), None);
+
+        Assert.Equal((20, 20, 2), (ids.Count, total, pages));
+        Assert.Empty(countOnly.Items);
+        Assert.Equal(20, countOnly.Total);
+        Assert.Null(countOnly.Next);
+    }
+
+    [StoreFact]
+    public async Task PlannedRunsByPriorityThenLatestUpdateAndTiesBreakByIdWithoutGapsOrRepeats()
+    {
+        var created = new List<(ProjectPriority Priority, int Day, string Id)>();
+        foreach (var idx in Enumerable.Range(0, 24))
+        {
+            // Three priorities and only four distinct update days, so most projects tie on both.
+            var priority = (ProjectPriority)(idx % 2);
+            var project = await AddAsync(ProjectStatus.Planned, priority, updatedDay: idx % 4);
+            created.Add((priority, idx % 4, project.Value.Id));
+        }
+
+        var (ids, total, _) = await ReadAllAsync(ProjectSection.Planned, pageSize: 5);
+
+        Assert.Equal(24, total);
+        Assert.Equal(
+            created.OrderByDescending(entry => entry.Priority).ThenByDescending(entry => entry.Day).ThenByDescending(entry => entry.Id, StringComparer.Ordinal).Select(entry => entry.Id),
+            ids);
+    }
+
+    [StoreFact]
+    public async Task APageSeesProjectsAddedOrRemovedBetweenRequestsWithoutRepeatingAny()
+    {
+        var oldest = await AddAsync(ProjectStatus.Complete, completedDay: 1);
+        await AddAsync(ProjectStatus.Complete, completedDay: 2);
+        await AddAsync(ProjectStatus.Complete, completedDay: 3);
+        var filter = ProjectSections.FilterOf(ProjectSection.Completed);
+        var first = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 2), None);
+
+        // A newer one appears and the oldest goes: the next page continues after where the first ended.
+        await AddAsync(ProjectStatus.Complete, completedDay: 9);
+        await Store.DeleteProjectAsync(Real, oldest.Value.Id, oldest.ETag, None);
+        var second = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 2) { After = first.Next }, None);
+
+        Assert.Empty(second.Items);
+        Assert.Null(second.Next);
+        Assert.Equal(3, second.Total);
+    }
+
+    [StoreFact]
+    public async Task OtherVesselsProjectsNeverShowInCountsPagesOrLookups()
+    {
+        var mine = await AddAsync(ProjectStatus.Complete);
+        var theirs = await AddAsync(ProjectStatus.Complete, vesselId: Simulated);
+        var filter = ProjectSections.FilterOf(ProjectSection.Completed);
+
+        var page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 10), None);
+        var lookup = await Store.GetProjectsAsync(Real, [mine.Value.Id, theirs.Value.Id], None);
+        var tasks = await Store.ListTasksOfProjectsAsync(Real, [theirs.Value.Id], None);
+
+        Assert.Equal([mine.Value.Id], page.Items.Select(project => project.Value.Id));
+        Assert.Equal(1, page.Total);
+        Assert.Equal(1, await Store.CountProjectsAsync(Simulated, filter, None));
+        Assert.Equal([mine.Value.Id], lookup.Select(project => project.Value.Id));
+        Assert.Empty(tasks[theirs.Value.Id]);
+    }
+
+    [StoreFact]
+    public async Task AProjectBeingDeletedOrUnknownIsLeftOutOfLookups()
+    {
+        var kept = await AddAsync(ProjectStatus.Planned);
+        var gone = await AddAsync(ProjectStatus.Planned);
+        await Store.DeleteProjectAsync(Real, gone.Value.Id, gone.ETag, None);
+
+        var found = await Store.GetProjectsAsync(Real, [kept.Value.Id, gone.Value.Id, "nope", "has:colon", "has/slash"], None);
+
+        Assert.Equal([kept.Value.Id], found.Select(project => project.Value.Id));
+        Assert.Empty(await Store.GetProjectsAsync(Real, [], None));
+    }
+
+    [StoreFact]
+    public async Task TasksOfManyProjectsComeInOneReadAndStayAccurateThroughCreateAndDelete()
+    {
+        var store = Store;
+        var busy = (await AddAsync(ProjectStatus.Planned)).Value;
+        var idle = (await AddAsync(ProjectStatus.Planned)).Value;
+        var first = (await store.CreateTaskAsync(NewTask(busy, "t-1"), None)).Value;
+        await store.CreateTaskAsync(NewTask(busy, "t-2"), None);
+        await store.CreateTaskAsync(NewTask(busy, "t-3"), None);
+
+        var tasks = await store.ListTasksOfProjectsAsync(Real, [busy.Id, idle.Id], None);
+
+        Assert.Equal(["t-1", "t-2", "t-3"], tasks[busy.Id].Select(task => task.Value.Id));
+        Assert.Empty(tasks[idle.Id]);
+        Assert.Equal(first.ETag, tasks[busy.Id][0].ETag);
+
+        await store.DeleteTaskAsync(Real, busy.Id, "t-2", tasks[busy.Id][1].ETag, None);
+        Assert.Equal(["t-1", "t-3"], (await store.ListTasksOfProjectsAsync(Real, [busy.Id], None))[busy.Id].Select(task => task.Value.Id));
+    }
+
+    [StoreFact]
+    public async Task NoteTalliesCountNotesAndAttachmentsAndStayAccurateThroughCreateAndDelete()
+    {
+        var store = Store;
+        var project = (await AddAsync(ProjectStatus.Planned)).Value;
+        var quiet = (await AddAsync(ProjectStatus.Planned)).Value;
+        NoteAttachment Attachment(string id, NoteAttachmentKind kind, bool money) =>
+            new(id, kind, $"{id}.bin", kind == NoteAttachmentKind.Photo ? "image/jpeg" : "application/pdf", 10, money, NoteAttachmentStatus.Ready);
+        var plain = (await store.CreateNoteAsync(NewNote(project, Day(1), "n-1"), None)).Value;
+        await store.CreateNoteAsync(
+            NewNote(project, Day(2), "n-2") with
+            {
+                Attachments = [Attachment("a", NoteAttachmentKind.Photo, false), Attachment("b", NoteAttachmentKind.Photo, true), Attachment("c", NoteAttachmentKind.Document, true), Attachment("d", NoteAttachmentKind.Document, false)],
+            },
+            None);
+
+        var tallies = await store.TallyNotesAsync(Real, [project.Id, quiet.Id], None);
+
+        Assert.Equal(new NoteTally(2, 1, 1, 1, 1), tallies[project.Id]);
+        Assert.Equal(NoteTally.None, tallies[quiet.Id]);
+
+        await store.DeleteNoteAsync(Real, project.Id, "n-1", plain.ETag, None);
+        Assert.Equal(1, (await store.TallyNotesAsync(Real, [project.Id], None))[project.Id].Notes);
+    }
+
+    [StoreFact]
+    public async Task UnfinishedTasksDueBeforeTheCutoffAreListedPerTaskAndDoneOrLaterOnesAreNot()
+    {
+        var store = Store;
+        var project = (await AddAsync(ProjectStatus.InProgress)).Value;
+        var other = (await AddAsync(ProjectStatus.InProgress)).Value;
+        async Task AddTask(Project owner, string id, ProjectTaskStatus status, DateTimeOffset? due) =>
+            await store.CreateTaskAsync(NewTask(owner, id) with { Status = status, DueDate = due }, None);
+        await AddTask(project, "late-1", ProjectTaskStatus.ToDo, Day(3));
+        await AddTask(project, "late-2", ProjectTaskStatus.Blocked, Day(4));
+        await AddTask(project, "done", ProjectTaskStatus.Done, Day(3));
+        await AddTask(project, "on-the-cutoff", ProjectTaskStatus.ToDo, Day(10));
+        await AddTask(project, "no-date", ProjectTaskStatus.ToDo, null);
+        await AddTask(other, "late-3", ProjectTaskStatus.InProgress, Day(9));
+
+        var ids = await store.ListProjectIdsOfTasksDueBeforeAsync(Real, Day(10), None);
+
+        Assert.Equal(new[] { project.Id, project.Id, other.Id }.Order(StringComparer.Ordinal), ids.Order(StringComparer.Ordinal));
+        Assert.Empty(await store.ListProjectIdsOfTasksDueBeforeAsync(Simulated, Day(10), None));
+    }
+
+    [StoreFact]
+    public async Task ListingWithAFilterReturnsEveryMatchByIdAndTheOpenFilterLeavesOutClosedOnes()
+    {
+        var planned = await AddAsync(ProjectStatus.Planned);
+        var active = await AddAsync(ProjectStatus.Testing);
+        await AddAsync(ProjectStatus.Complete);
+        await AddAsync(ProjectStatus.Cancelled);
+
+        var open = await Store.ListProjectsAsync(Real, ProjectFilter.Open, None);
+
+        Assert.Equal(new[] { planned.Value.Id, active.Value.Id }.Order(StringComparer.Ordinal), open.Select(project => project.Value.Id));
+        Assert.Equal(4, (await Store.ListProjectsAsync(Real, ProjectFilter.Any, None)).Count);
     }
 }

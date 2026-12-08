@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MORE_PEOPLE, SAMPLE_PEOPLE, sampleDetails, sampleSettings } from './fixtures';
-import { summariesOf } from './logbook-api';
+import { mergeSection, summariesOf, type Section } from './logbook-api';
 import {
   FORMER_MEMBER,
   assigneeName,
@@ -153,5 +153,45 @@ describe('the project list (stream A’s contract)', () => {
     );
     expect(summaries[0]).toMatchObject({ notesTotal: 7, photoCount: 2, documentCount: 1 });
     expect(summariesOf([])).toEqual([]);
+  });
+});
+
+describe('merging a loaded page into its section', () => {
+  const template = sampleDetails('crew').map((detail) => detail.project)[0];
+  if (template === undefined) {
+    throw new Error('no sample project');
+  }
+  const page = (ids: string[], total: number, nextCursor: string | null): Section => ({
+    id: 'Completed',
+    total,
+    nextCursor,
+    items: ids.map((id) => ({
+      project: { ...template, id },
+      tasks: [],
+      notesTotal: 0,
+      photoCount: 0,
+      documentCount: 0,
+      lastActivity: '2026-01-01T00:00:00Z',
+    })),
+  });
+  const idsOf = (section: Section) => section.items.map((item) => item.project.id);
+
+  it('appends the new projects in order and takes the newest total and cursor', () => {
+    const merged = mergeSection(page(['a', 'b'], 5, 'c1'), page(['c', 'd'], 5, 'c2'));
+    expect(idsOf(merged)).toEqual(['a', 'b', 'c', 'd']);
+    expect(merged).toMatchObject({ total: 5, nextCursor: 'c2' });
+  });
+
+  it('never shows a project twice, even if the server repeats one', () => {
+    expect(idsOf(mergeSection(page(['a', 'b'], 4, 'c1'), page(['b', 'c'], 4, null)))).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+  });
+
+  it('ends the section when the server sends no cursor, and follows a changed total', () => {
+    const merged = mergeSection(page(['a'], 3, 'c1'), page(['b'], 2, null));
+    expect(merged).toMatchObject({ total: 2, nextCursor: null });
   });
 });

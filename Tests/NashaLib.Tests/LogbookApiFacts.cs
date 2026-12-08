@@ -92,9 +92,9 @@ public class LogbookApiFacts
         var fixture = new F();
         await fixture.SeedAsync();
 
-        var list = (await fixture.Api.ListProjectsAsync(F.As(caller), Vessels.Nasha, None)).Value;
+        var list = (await fixture.Api.ListProjectsAsync(F.As(caller), new ListProjectsQuery(Vessels.Nasha), None)).Value;
 
-        var item = Assert.Single(list.Projects);
+        var item = Assert.Single(list.AllItems());
         Assert.Equal(seesMoney ? F.SeededBudget : null, item.Project.Money?.Budget);
 
         // The seeded note has a receipt (money) and a photo: Crew count only the photo.
@@ -112,14 +112,14 @@ public class LogbookApiFacts
         var empty = await CreateAsync(fixture, F.ProjectRequest());
         await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()), None);
 
-        var list = (await fixture.Api.ListProjectsAsync(F.Crew, Vessels.Nasha, None)).Value;
+        var list = (await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
 
-        var seeded = list.Projects.Single(item => item.Project.Id == seed.Project.Value.Id);
+        var seeded = list.AllItems().Single(item => item.Project.Id == seed.Project.Value.Id);
         var task = Assert.Single(seeded.Tasks);
         Assert.Equal(new ProjectTaskSummaryResponse(seed.Task.Value.Id, "Book the rigger", ProjectTaskStatus.ToDo, F.KeyOf(F.EditorId), "Shannon", null), task);
         Assert.Equal(1, seeded.TasksTotal);
         Assert.Equal(2, seeded.NoteCount);
-        var fresh = list.Projects.Single(item => item.Project.Id == empty.Id);
+        var fresh = list.AllItems().Single(item => item.Project.Id == empty.Id);
         Assert.Empty(fresh.Tasks);
         Assert.Equal((0, 0, 0, 0), (fresh.TasksTotal, fresh.NoteCount, fresh.PhotoCount, fresh.DocumentCount));
     }
@@ -134,7 +134,7 @@ public class LogbookApiFacts
             await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest() with { Name = $"Task {taskIdx}" }), None);
         }
 
-        var item = Assert.Single((await fixture.Api.ListProjectsAsync(F.Crew, Vessels.Nasha, None)).Value.Projects);
+        var item = Assert.Single((await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value.AllItems());
 
         Assert.Equal(LogbookLimits.MaxTasksPerProject, item.TasksTotal);
         Assert.Equal(LogbookLimits.TasksOnProjectList, item.Tasks.Count);
@@ -238,7 +238,7 @@ public class LogbookApiFacts
         [
             settings,
             dashboard,
-            (await api.ListProjectsAsync(crew, Vessels.Nasha, None)).Value,
+            (await api.ListProjectsAsync(crew, new ListProjectsQuery(Vessels.Nasha), None)).Value,
             (await api.GetProjectAsync(crew, seed.ProjectRef, None)).Value,
             (await api.ListNotesAsync(crew, seed.ProjectRef, None)).Value,
         ];
@@ -889,13 +889,13 @@ public class LogbookApiFacts
         var shannonsKey = F.KeyOf(F.EditorId);
 
         var detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
-        var list = (await fixture.Api.ListProjectsAsync(F.Crew, Vessels.Nasha, None)).Value;
+        var list = (await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
         var renamed = await fixture.Api.UpdateTaskAsync(
             F.Owner, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(shannonsKey) with { Name = "Book the rigger again" }, seed.Task.ETag), None);
         var settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
 
         Assert.Equal((shannonsKey, LogbookPeople.FormerMember), (detail.Tasks[0].AssignedTo, detail.Tasks[0].AssignedToName));
-        Assert.Equal(LogbookPeople.FormerMember, list.Projects[0].Tasks[0].AssignedToName);
+        Assert.Equal(LogbookPeople.FormerMember, list.AllItems()[0].Tasks[0].AssignedToName);
         Assert.True(renamed.IsSuccess);
         Assert.Equal(F.EditorId.ToString("D"), (await fixture.Store.GetTaskAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Task.Value.Id, None)).Value.Value.AssignedTo);
         Assert.DoesNotContain(shannonsKey, settings.Assignees.Select(assignee => assignee.Key));
@@ -947,7 +947,7 @@ public class LogbookApiFacts
         Func<Task> run = call switch
         {
             "GetSettings" => () => api.GetSettingsAsync(F.Crew, Vessels.Nasha, None),
-            "ListProjects" => () => api.ListProjectsAsync(F.Crew, Vessels.Nasha, None),
+            "ListProjects" => () => api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None),
             "GetProject" => () => api.GetProjectAsync(F.Crew, seed.ProjectRef, None),
             "ListNotes" => () => api.ListNotesAsync(F.Crew, seed.ProjectRef, None),
             "CreateTask" => () => api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest()), None),
@@ -995,7 +995,7 @@ public class LogbookApiFacts
         await fixture.SeedAsync();
         await fixture.SeedAsync();
 
-        await fixture.Api.ListProjectsAsync(F.Crew, Vessels.Nasha, None);
+        await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None);
 
         Assert.Equal(1, fixture.Directory.Calls);
     }

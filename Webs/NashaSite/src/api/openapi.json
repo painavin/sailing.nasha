@@ -199,6 +199,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1760,14 +1781,14 @@
       },
       "ProjectListResponse": {
         "required": [
-          "projects"
+          "sections"
         ],
         "type": "object",
         "properties": {
-          "projects": {
+          "sections": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProjectListItemResponse"
+              "$ref": "#/components/schemas/ProjectSectionResponse"
             }
           }
         }
@@ -2063,6 +2084,49 @@
           },
           "etag": {
             "type": "string"
+          }
+        }
+      },
+      "ProjectSection": {
+        "enum": [
+          "Blocked",
+          "Active",
+          "HighPriority",
+          "Planned",
+          "Completed"
+        ]
+      },
+      "ProjectSectionResponse": {
+        "required": [
+          "section",
+          "items",
+          "total",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "section": {
+            "$ref": "#/components/schemas/ProjectSection"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectListItemResponse"
+            }
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
