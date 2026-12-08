@@ -1,4 +1,4 @@
-// What "Nasha" means, in the order and scripts set by L4. Hindi/Urdu stays last (decision #8).
+// What "Nasha" means, in the order and scripts set by L4. Order: Slavic, Hindi and Sanskrit, Persian, Arabic (decision #45).
 
 /** Unicode script of a word, which picks its self-hosted font (L12, src/styles/fonts.css). */
 export type Script = 'cyrillic' | 'latin' | 'arabic' | 'devanagari';
@@ -25,7 +25,7 @@ export interface Word {
 export interface Meaning {
   id: string;
   words: readonly Word[];
-  /** English gloss, without quotation marks. */
+  /** A full English sentence; it may contain its own quotes and is shown without added quotes. */
   meaning: string;
   /** Never shown publicly. True until a native speaker has confirmed the word and gloss. */
   needsNativeCheck: boolean;
@@ -62,7 +62,28 @@ export const meanings: readonly Meaning[] = [
         transliteration: 'nasha',
       },
     ],
-    meaning: 'ours',
+    meaning:
+      'In Slavic, Nasha is the feminine possessive pronoun meaning “our” or “ours”. It is often used affectionately as a diminutive for Natasha, linking it to the name’s Christian and historical roots.',
+    needsNativeCheck: false,
+  },
+  {
+    id: 'hindi-sanskrit',
+    words: [
+      {
+        languages: [
+          { name: 'Hindi', lang: 'hi' },
+          { name: 'Sanskrit', lang: 'sa' },
+        ],
+        // L4: नशा, never नाश ("destruction").
+        text: 'नशा',
+        lang: 'hi',
+        dir: 'ltr',
+        script: 'devanagari',
+        transliteration: 'nashā',
+      },
+    ],
+    meaning:
+      'A deep, intoxicating passion that captivates the heart and mind, carrying the allure of an addiction and drawing one toward love, purpose, creativity, success, or even vice.',
     needsNativeCheck: false,
   },
   {
@@ -77,7 +98,8 @@ export const meanings: readonly Meaning[] = [
         transliteration: 'nash’e',
       },
     ],
-    meaning: 'euphoria, elation',
+    meaning:
+      'In Persian, Nasha can mean “judge” or, in some poetic/spiritual contexts, “intoxication” or “ecstasy”.',
     needsNativeCheck: false,
   },
   {
@@ -92,35 +114,19 @@ export const meanings: readonly Meaning[] = [
         transliteration: 'nasha’a',
       },
     ],
-    meaning: 'to arise, to come into being',
+    meaning:
+      'In Arabic, Nasha can mean “alive” or “full of life”, and in some contexts it is associated with “elevated status” or “highness”. It is also linked to the root n‑sh‑ʼ, meaning “arising” or “growing,” giving a sense of vitality and emergence.',
     // L4: confirm with a native speaker before launch.
     needsNativeCheck: true,
   },
-  {
-    id: 'hindi-urdu',
-    words: [
-      {
-        languages: [{ name: 'Hindi', lang: 'hi' }],
-        // L4: नशा, never नाश ("destruction").
-        text: 'नशा',
-        lang: 'hi',
-        dir: 'ltr',
-        script: 'devanagari',
-        transliteration: 'nashā',
-      },
-      {
-        languages: [{ name: 'Urdu', lang: 'ur' }],
-        text: 'نشہ',
-        lang: 'ur',
-        dir: 'rtl',
-        script: 'arabic',
-        transliteration: 'nashā',
-      },
-    ],
-    meaning: 'rapture',
-    needsNativeCheck: false,
-  },
 ];
+
+/** Language names for a word's label: "A and B" for two, otherwise a comma list. */
+export function languageLabel(word: Word): string {
+  return word.languages
+    .map((language) => language.name)
+    .join(word.languages.length === 2 ? ' and ' : ', ');
+}
 
 /** Items still waiting on a native speaker. */
 export function uncheckedMeanings(items: readonly Meaning[] = meanings): readonly Meaning[] {

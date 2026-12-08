@@ -30,13 +30,3 @@
   font-display: swap;
   unicode-range: U+0623, U+0626, U+0634, U+0646, U+0647;
 }
-
-/* Urdu is normally set in Nastaliq; Persian and Arabic use Naskh. */
-@font-face {
-  font-family: 'Nasha Noto Nastaliq Urdu';
-  src: url('/fonts/nasha-noto-nastaliq-urdu.woff2') format('woff2');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0634, U+0646, U+06C1;
-}

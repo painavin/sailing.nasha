@@ -1,6 +1,6 @@
 ---
 // L4 meanings in their native scripts; fonts come from src/styles/fonts.css (L12).
-import { meanings } from '../content/meanings';
+import { languageLabel, meanings } from '../content/meanings';
 ---
 
 <section aria-labelledby="meanings-heading" class="mx-auto w-full max-w-4xl">
@@ -18,7 +18,7 @@ import { meanings } from '../content/meanings';
           {item.words.map((word) => (
             <div dir={word.dir} class="flex flex-col items-start">
               <p dir="ltr" class="text-sm font-medium text-nasha-indigo dark:text-nasha-pale-blue">
-                {word.languages.map((language) => language.name).join(', ')}
+                {languageLabel(word)}
               </p>
               <p
                 lang={word.lang}
@@ -35,7 +35,7 @@ import { meanings } from '../content/meanings';
           ))}
         </div>
         <p dir="ltr" class="mt-4 text-lg">
-          “{item.meaning}”
+          {item.meaning}
         </p>
       </li>
     ))}
@@ -57,12 +57,5 @@ import { meanings } from '../content/meanings';
   .nasha-word[data-script='arabic'] {
     font-family: 'Nasha Noto Naskh Arabic', 'Noto Naskh Arabic', system-ui, sans-serif;
     line-height: 1.7;
-  }
-  /* Nastaliq's tall ascenders need the extra line height. */
-  .nasha-word[data-script='arabic']:lang(ur) {
-    font-family:
-      'Nasha Noto Nastaliq Urdu', 'Noto Nastaliq Urdu', 'Nasha Noto Naskh Arabic', system-ui,
-      sans-serif;
-    line-height: 2.2;
   }
 </style>

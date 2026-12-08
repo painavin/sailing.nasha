@@ -49,7 +49,7 @@
 | L1 | A **beautiful** landing page. It's the boat's public face. |
 | L2 | The name is shown as "SV Nasha", meaning Sailing Vessel Nasha. |
 | L3 | Tells the name's story: **Na**vin + **Sha**nnon. |
-| L4 | Shows what "Nasha" means in several languages, in this order and in their native scripts: <ol><li>Russian, Ukrainian, Bulgarian (наша) and Serbian, Croatian, Slovak (naša): **"ours"**</li><li>Persian (نشئه): **"euphoria, elation"**</li><li>Arabic (نشأ): **"to arise, to come into being"**. *Confirm with a native speaker before launch.*</li><li>Hindi / Urdu (नशा / نشہ): **"rapture"**. Last. Spell it नशा, never नाश, which means "destruction".</li></ol> |
+| L4 | Shows what "Nasha" means in several languages, in this order and in their native scripts: <ol><li>Russian, Ukrainian, Bulgarian (наша) and Serbian, Croatian, Slovak (naša): a sentence on the feminine possessive "our / ours"</li><li>Hindi and Sanskrit (नशा): a sentence on a deep, intoxicating passion. Spell it नशा, never नाश, which means "destruction".</li><li>Persian (نشئه): a sentence on "judge", "intoxication" or "ecstasy"</li><li>Arabic (نشأ): a sentence on "alive", "full of life" and the root n‑sh‑ʼ. *Confirm with a native speaker before launch.*</li></ol> |
 | L5 | Starts with the photos in the concept PDF: the bow sailing photo (p2), the couple's selfie, the two cats, and the sunset from the bow (p8). Replace them with full-resolution originals when available. |
 | L6 | Editors can add more photos later through the website, without code changes. |
 | L7 | A **"Crew" section** featuring Navin, Shannon and the two ship's cats: **Irish**, the black cat, and **Saoirse**, the medium-haired cat (pronounced "SEER-sha", Irish for "freedom"). Both are female. Photos of both are in the concept PDF (p8). |
@@ -57,7 +57,7 @@
 | L9 | **Stats bar:** counters on the landing page, for example miles sailed, passages, nights at anchor, countries visited. They are **calculated from the logged data** (S8), not typed in by hand, and follow the privacy rules. |
 | L10 | The top of the landing page can be a **photo or a short background video**. The video must be compressed and have a still image to show while it loads, and phones on slow connections get the still image instead. |
 | L11 | **Landing page sections**, with Blue Buddha Adventures as a reference: <ul><li>a grid of recent posts and journal entries</li><li>an "About us" teaser with short bios</li><li>category cards</li><li>a footer with social links (Facebook, Instagram, YouTube) and email sign-up</li></ul> |
-| L12 | **Fonts and right-to-left text** for the meanings in L4: Devanagari, Cyrillic, and Arabic script (Arabic, Persian, Urdu), with proper right-to-left layout. Load only the characters needed, so the fonts stay small. |
+| L12 | **Fonts and right-to-left text** for the meanings in L4: Devanagari, Cyrillic, and Arabic script (Arabic, Persian), with proper right-to-left layout. Load only the characters needed, so the fonts stay small. |
 
 ## 5. Public content and location privacy
 
