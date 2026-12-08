@@ -40,6 +40,13 @@
       }
     },
     {
+      "route": "/logbook*",
+      "allowedRoles": ["crew", "editor", "owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/api/*",
       "headers": {
         "Cache-Control": "no-store"
@@ -71,7 +78,7 @@
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "Cache-Control": "public, max-age=300, must-revalidate"
+    "Cache-Control": "no-cache"
   },
   "mimeTypes": {
     ".avif": "image/avif",

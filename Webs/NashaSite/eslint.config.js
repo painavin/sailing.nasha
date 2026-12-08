@@ -7,7 +7,8 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['dist/', '.astro/', 'node_modules/']),
+  // src/api/schema.d.ts is generated from openapi.json (pnpm api:types); never linted or edited by hand.
+  globalIgnores(['dist/', '.astro/', 'node_modules/', 'src/api/schema.d.ts']),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

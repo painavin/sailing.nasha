@@ -144,6 +144,8 @@ Commands that touch production need `--env prod`, Navin's own Azure sign-in and 
 
 ## 4. Tests and checks
 
+**After an API change** (decision #37): run `NASHA_UPDATE_OPENAPI=1 dotnet test -m:1` to rewrite the OpenAPI snapshot `Webs/NashaSite/src/api/openapi.json`, then `pnpm api:types` in `Webs/NashaSite` to regenerate `src/api/schema.d.ts`, and commit both. `OpenApiSnapshotFacts` and `pnpm api:types:check` (a `scripts/check.sh` and CI step) fail when either is stale ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
+
 **Before every push, run `scripts/check.sh` at the repo root.** It runs what CI runs ([`ci.yml`](../../.github/workflows/ci.yml), §5), job by job and in the same order, and stops at the first failure. If it passes, CI's check jobs pass too, except for the gaps listed below.
 
 ```bash

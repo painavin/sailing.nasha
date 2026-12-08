@@ -1,0 +1,82 @@
+/*
+ * Module Name
+ *
+ *      IAuditLog.cs
+ *
+ * Abstract
+ *
+ *      The audit log (X4, decision #38): append only. In Azure it is the write-once `audit` blob container;
+ *      locally, a list. Callers append after a successful write, and a failed append fails the request.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace NashaLib.Storage;
+
+// Names of what changed, never the values: an entry must not copy notes, money or anything personal.
+public sealed record AuditEntry(
+    DateTimeOffset At,
+    string Actor,
+    string VesselId,
+    string Action,
+    string TargetType,
+    string TargetId,
+    IReadOnlyList<string> ChangedFields);
+
+public static class AuditActions
+{
+    public const string ProjectCreate = "project.create";
+
+    public const string ProjectUpdate = "project.update";
+
+    public const string ProjectDelete = "project.delete";
+
+    public const string TaskCreate = "task.create";
+
+    public const string TaskUpdate = "task.update";
+
+    public const string TaskDelete = "task.delete";
+}
+
+public interface IAuditLog
+{
+    // Throws on failure, never swallows it: an edit that can't be audited must not look successful.
+    Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken);
+}
+
+public sealed class InMemoryAuditLog : IAuditLog
+{
+    private readonly Lock _gate = new();
+
+    private readonly List<AuditEntry> _entries = [];
+
+    public IReadOnlyList<AuditEntry> Entries
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _entries];
+            }
+        }
+    }
+
+    public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        lock (_gate)
+        {
+            _entries.Add(entry);
+        }
+
+        return Task.CompletedTask;
+    }
+}

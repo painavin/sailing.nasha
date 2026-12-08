@@ -24,6 +24,9 @@ public enum ErrorKind
     NotFound,
     Forbidden,
     BoatOffline,
+
+    // The record changed since the caller read it (an ETag mismatch); they must reload and retry.
+    Conflict,
 }
 
 public sealed record Error(ErrorKind Kind, string Message)
@@ -35,6 +38,8 @@ public sealed record Error(ErrorKind Kind, string Message)
     public static Error Forbidden(string message) => new(ErrorKind.Forbidden, message);
 
     public static Error BoatOffline(string message) => new(ErrorKind.BoatOffline, message);
+
+    public static Error Conflict(string message) => new(ErrorKind.Conflict, message);
 }
 
 // A class rather than a struct, so default(Result) can't masquerade as a success.

@@ -19,6 +19,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
+using NashaLib.Storage;
+
 namespace NashaLib;
 
 public static class NashaLibServices
@@ -32,6 +34,13 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(NashaOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NashaOptions>, NashaOptionsValidator>());
+
+        // Decision #37: categories and assignees for project tracking.
+        services.AddOptions<LogbookOptions>()
+            .Bind(configuration.GetSection(LogbookOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LogbookOptions>, LogbookOptionsValidator>());
+        services.AddNashaStorage(configuration);
 
         // Logic takes TimeProvider so tests can drive time (safety-critical code, CLAUDE.md).
         services.TryAddSingleton(TimeProvider.System);

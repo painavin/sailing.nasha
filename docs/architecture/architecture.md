@@ -95,7 +95,7 @@ Public renditions are served through `/api/media/...` with long cache headers, s
   | Area | Contents | Read | Edit | Route |
   |---|---|---|---|---|
   | Public | landing page, published blog and journal, the Boat page (F6: equipment names and makes only, no serials, costs or locations aboard) | everyone | Editor, Owner | (none) |
-  | Logbook | projects, tasks, maintenance, equipment, ship's log | Crew, Editor, Owner | Editor, Owner | `/logbook/*` |
+  | Logbook | projects, tasks, maintenance, equipment, ship's log | Crew, Editor, Owner | Editor, Owner | `/logbook*` (API: §8) |
   | Money | budget, cost and invoice fields, purchase records | Editor, Owner | Editor, Owner | API fields only, left out of responses for other roles |
   | Documents | manuals, invoices, surveys, papers | Editor, Owner | Editor, Owner | `/documents/*` |
   | Crew documents | e.g. safety briefings | Crew, Editor, Owner | Editor, Owner | `/documents/crew/*` |
@@ -171,3 +171,47 @@ A test environment can be added later without template changes (decision #26).
 | 4. Cosmos search and telemetry volume | `nextCheckInSeconds`, the telemetry indexing and TTL in §3.1 |
 | 5. Rebuild on publish | how publishing a post rebuilds the static pages |
 | 6. Map tiles | where map tiles come from (Phase 4a) |
+
+## 8. Logbook API (P1–P3, decision #37)
+
+The contract for project tracking slice 1. Code: records in `Libs/NashaLib/Domain/Logbook/`, the store and audit interfaces in `Libs/NashaLib/Storage/`, requests, responses and routes in `Libs/NashaApi/Apis/LogbookContracts.cs`, operations in `Libs/NashaApi/Apis/LogbookApi.cs`, and the NashaWeb mapping in `Apps/NashaWeb/Apis/LogbookEndpoints.cs`.
+
+**Routes** (all under `/api`, all `Cache-Control: no-store`):
+
+| Method | Route | Who | Returns |
+|---|---|---|---|
+| GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, the status and priority lists, and `canEdit` / `canSeeMoney` for drawing the page |
+| GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | P3's project panels: active, planned, blocked, high priority, recently updated, recently completed |
+| GET | `vessels/{vesselId}/projects` | Logbook readers | every project of the vessel |
+| POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
+| GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project and its tasks |
+| PUT | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | the updated project |
+| DELETE | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | 204; its tasks go with it |
+| POST | `vessels/{vesselId}/projects/{projectId}/tasks` | Editor, Owner | the created task |
+| PUT | `vessels/{vesselId}/projects/{projectId}/tasks/{taskId}` | Editor, Owner; `If-Match` required | the updated task |
+| DELETE | `vessels/{vesselId}/projects/{projectId}/tasks/{taskId}` | Editor, Owner; `If-Match` required | 204 |
+
+**Rules every operation follows:**
+- **Vessel first:** an unknown `vesselId` is 404; `sim` needs Editor (`Vessels.ReadRole`), so Crew never see simulator data.
+- **Then the area** (§4, decision #36): reading needs the Logbook area (Crew, Editor, Owner; not ShoreContact), writing needs Editor. **Money** (`budget`, `actualCost`) is returned only to callers who may read the Money area (Editor, Owner): for anyone else `money` is `null`, whatever is stored. A request carrying money from someone who can't edit the Money area is refused (400), not silently dropped.
+- **Optimistic concurrency:** every response carries the record's `etag`. `PUT` and `DELETE` must send it back as `If-Match`; if the record changed meanwhile the answer is **412** and nothing changes. The site reloads and lets the person redo their edit.
+- **Errors** are RFC 9457 problem details (`Libs/NashaApi/Helpers/ApiProblems.cs`), the same from NashaWeb and NashaFn: validation 400, not signed in 401, signed in without the role 403, not found 404, changed since read 412, boat offline 503.
+- **Audit (X4, decision #38):** after every successful write, one `AuditEntry` (actor object id, vessel, action such as `project.update`, target, and the **names** of the fields that changed, never their values) is appended to `IAuditLog`. If the append fails the request fails with a 500 and is logged at Error: an edit that can't be audited never looks successful.
+- **Blocked:** a project with status `Blocked` must say why in `blockedReason` (waiting for parts, a rigger, the weather); any other status has none (P1).
+- **Assignees and categories** come from `Nasha:Logbook` (`LogbookOptions`, decision #37); a task's `assignedTo` is an assignee key (`navin`, `shannon`), never a name or email.
+
+**Limits** (`LogbookLimits` in `Libs/NashaLib/Domain/Logbook/Projects.cs`; this table owns the values):
+
+| Limit | Value |
+|---|---|
+| Project title | 200 characters |
+| Project description | 4,000 characters |
+| Notes (project or task) | 4,000 characters |
+| Blocked reason | 500 characters |
+| Task name | 200 characters |
+| Tasks per project | 100 |
+| Projects per dashboard panel | 10 (the panel's `total` counts them all) |
+
+**Generated client:** NashaWeb publishes the OpenAPI 3.1 document at `/openapi/v1.json` (Local only; `Apps/NashaWeb/Helpers/OpenApiSetup.cs`). The committed snapshot `Webs/NashaSite/src/api/openapi.json` must match it (`Tests/NashaLib.Tests/OpenApiSnapshotFacts.cs`; `NASHA_UPDATE_OPENAPI=1 dotnet test -m:1` rewrites it), and `src/api/schema.d.ts` is generated from it by `pnpm api:types` (checked by `pnpm api:types:check` in `scripts/check.sh` and CI). The site calls the API through `src/api/client.ts` (openapi-fetch). Never hand-edit the two generated files.
+
+**Storage per environment** (`Libs/NashaLib/Storage/NashaStorageServices.cs`): Local uses `InMemoryLogbookStore` and `InMemoryAuditLog` (design rule 2: never production data). Test and Prod get the Cosmos store (container `logbook`, partition `/vesselId`, Cosmos `_etag` as the ETag, project delete as one transactional batch) and the write-once `audit` blob container from stream B; until then every logbook call there fails loudly with a 500.
