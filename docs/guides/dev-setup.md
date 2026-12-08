@@ -155,7 +155,10 @@ pnpm lint           # ESLint
 pnpm format:check   # Prettier (pnpm format to fix, if the site defines it)
 pnpm test           # Vitest
 pnpm build          # → Webs/NashaSite/dist
+pnpm test:e2e       # Playwright + axe-core against the built dist/ (run pnpm build first)
 ```
+
+**End-to-end tests** (`Webs/NashaSite/e2e/`, config in `playwright.config.ts`) aren't part of `pnpm test`. They start `pnpm preview --port 4400` themselves (or reuse one already running) and use the installed **Edge** locally (`channel: 'msedge'`) and Playwright's Chromium when `CI` is set. They check that the home page loads with exactly one `h1`, has no serious or critical axe violations in the light and the dark theme (Q13, decision #25), shows "Sample data" by the stats and timelapse ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), keeps the timelapse still under reduced motion, and lets Tab reach the theme switch. `pnpm exec playwright test --list` lists them without a browser or server. Inside the Claude Code sandbox the preview server can't open its port, so run them in a normal terminal.
 
 ## 5. Continuous integration
 

@@ -22,6 +22,7 @@ pnpm install
 | `pnpm build`        | Static build into `dist/`, which NashaWeb and Static Web Apps serve.            |
 | `pnpm preview`      | Serves the built `dist/` (add `--port 4400` to avoid other servers).            |
 | `pnpm test`         | Vitest, run once (`src/**/*.test.ts`).                                          |
+| `pnpm test:e2e`     | Playwright and axe-core on the built `dist/` (`e2e/`). Not part of `pnpm test`. |
 | `pnpm check`        | `astro check`: type-checks `.astro`, `.ts` and `.tsx` files.                    |
 | `pnpm lint`         | ESLint: typescript-eslint (strict, type-aware), Astro and React hooks rules.    |
 | `pnpm format`       | Prettier, with the Astro and Tailwind plugins, rewriting files.                 |
@@ -33,8 +34,12 @@ pnpm install
 
 ## Layout
 
-- `src/pages/`: one file per route. `src/layouts/BaseLayout.astro` is the shared page shell.
-- `src/components/`: React islands, hydrated only where a page needs them (for example `HealthBadge` with `client:load`).
-- `src/lib/`: plain TypeScript logic, kept out of components so Vitest can test it without a browser.
+- `src/pages/`: one file per route. `src/layouts/BaseLayout.astro` is the shared page shell: header, theme switch, footer, and the inline script that sets the theme before first paint.
+- `src/components/`: Astro components, plus React islands hydrated only where a page needs them (for example `HealthBadge` with `client:load`). `brand/` holds the interim wordmark and emblem; `landing/` the landing-page sections.
+- `src/content/site.ts`: the landing page's words and photos (bios, captions, photo descriptions, categories, social links), so they can be edited without touching the layout.
+- `src/assets/photos/`: source photos, which `astro:assets` turns into AVIF, WebP and JPEG at several sizes, without metadata.
+- `src/lib/`: plain TypeScript logic, kept out of components so Vitest can test it without a browser. `boat-data.ts` is the one source of boat data ([boat-data.md](../../docs/architecture/boat-data.md)).
+- `e2e/`: Playwright end-to-end and axe-core tests ([dev-setup §4](../../docs/guides/dev-setup.md#4-tests-and-checks)).
 - `src/api/`: API types. These are placeholders until the client generated from NashaApi's OpenAPI document replaces them; never edit generated files by hand.
-- `src/styles/global.css`: Tailwind and the brand colour tokens (`--color-nasha-*`).
+- `src/styles/global.css`: Tailwind, the brand colour tokens (`--color-nasha-*`) and the theme-aware ones (`page`, `ink`, `accent`, …). The values and their contrast ratios are in [site design](../../docs/architecture/site-design.md).
+- `src/components/Seo.astro` and `src/lib/seo.ts`: canonical URL, link previews, JSON-LD. `public/staticwebapp.config.json`: security headers, caching and the 404 page. `scripts/make-og-image.mjs` redraws `public/og/default.png`. All explained in [site plumbing](../../docs/architecture/site-plumbing.md), including the CSP rules (no inline `style=` attributes, no third-party scripts).

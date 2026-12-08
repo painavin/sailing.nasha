@@ -1,9 +1,117 @@
 @import 'tailwindcss';
+@import './fonts.css';
+
+/*
+ * Design tokens. Values and contrast ratios are owned by docs/architecture/site-design.md.
+ * Brand colours were sampled from page 4 (and the p1 gradient) of Shannon's concept PDF (D1).
+ */
+
+/* Decision #25: the boot script in BaseLayout sets .light or .dark; without it, follow the device. */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
-  /* placeholder values eyeballed from design page 4 */
-  --color-nasha-navy: #1b2a4a;
-  --color-nasha-teal: #00a3b4;
-  --color-nasha-indigo: #2b3990;
-  --color-nasha-pale-blue: #cfe6ee;
+  --font-display: 'Bodoni Moda Variable', 'Bodoni 72', 'Didot', Georgia, serif;
+  --font-sans:
+    'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Brand, fixed in both themes. Teal is decoration only on light backgrounds (2.5:1 on white). */
+  --color-nasha-navy: #153066;
+  --color-nasha-teal: #00b4c5;
+  --color-nasha-teal-light: #73cdd9;
+  --color-nasha-pale-blue: #bcdfe6;
+  --color-nasha-ocean: #0066a1;
+  --color-nasha-indigo: #283d91;
+  --color-nasha-slate: #213f7d;
+  /* Derived, not in the PDF: text-safe teal for light backgrounds, and the dark-theme night blues. */
+  --color-nasha-teal-ink: #006b78;
+  --color-nasha-sailcloth: #f6fafb;
+  --color-nasha-night: #0a1530;
+  --color-nasha-night-raised: #10214a;
+  --color-nasha-mist: #e8f2f5;
+  --color-nasha-fog: #a8c0cc;
+  --color-nasha-dusk: #3d5478;
+}
+
+/* Semantic tokens that switch with the theme: bg-page, text-ink, text-accent, border-line... */
+@theme inline {
+  --color-page: var(--nasha-page);
+  --color-surface: var(--nasha-surface);
+  --color-ink: var(--nasha-ink);
+  --color-ink-muted: var(--nasha-ink-muted);
+  --color-accent: var(--nasha-accent);
+  --color-line: var(--nasha-line);
+  --color-ribbon: var(--nasha-ribbon);
+}
+
+:root {
+  --nasha-page: var(--color-nasha-sailcloth);
+  --nasha-surface: #ffffff;
+  --nasha-ink: var(--color-nasha-navy);
+  --nasha-ink-muted: var(--color-nasha-dusk);
+  --nasha-accent: var(--color-nasha-teal-ink);
+  --nasha-line: var(--color-nasha-pale-blue);
+  /* The second ribbon colour in the emblem and wordmark swash: navy on light, mist on dark. */
+  --nasha-ribbon: var(--color-nasha-navy);
+  color-scheme: light;
+
+  @variant dark {
+    --nasha-page: var(--color-nasha-night);
+    --nasha-surface: var(--color-nasha-night-raised);
+    --nasha-ink: var(--color-nasha-mist);
+    --nasha-ink-muted: var(--color-nasha-fog);
+    --nasha-accent: var(--color-nasha-teal);
+    --nasha-line: var(--color-nasha-slate);
+    --nasha-ribbon: var(--color-nasha-mist);
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    font-optical-sizing: auto;
+  }
+
+  /* Q13: one focus style everywhere; the accent token keeps it above 3:1 in both themes. */
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+}
+
+@utility eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  /* Bodoni's large optical sizes have hairlines that vanish on screens; page 4's letters are sturdier. */
+  font-variation-settings: 'opsz' 10;
 }

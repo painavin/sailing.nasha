@@ -1,0 +1,107 @@
+---
+import { Picture } from 'astro:assets';
+import HullRibbon from '../brand/HullRibbon.astro';
+import Wordmark from '../brand/Wordmark.astro';
+import { heroPhoto, site } from '../../content/site';
+
+// L10: a still photo for now. A short video can replace it later, keeping this still as its poster.
+---
+
+<section aria-labelledby="hero-title" class="relative isolate overflow-hidden">
+  <svg width="0" height="0" class="absolute" aria-hidden="true" focusable="false">
+    <!-- A mainsail: straight luff, square head, a full roach and a slightly curved foot. -->
+    <clipPath id="sail-clip" clipPathUnits="objectBoundingBox">
+      <path d="M0.06 0H0.36C0.66 0.2 0.93 0.55 1 0.95Q0.52 1 0 0.97Z"></path>
+    </clipPath>
+  </svg>
+
+  <div class="mx-auto grid max-w-6xl items-center gap-10 px-5 pt-10 pb-28 sm:pb-36 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16 lg:pt-16 lg:pb-44">
+    <div class="hero-rise">
+      <p class="eyebrow text-accent" aria-hidden="true">
+        SV · Sailing Vessel
+      </p>
+      <h1 id="hero-title" class="mt-4">
+        <span class="sr-only">
+          {site.name}, {site.longName}
+        </span>
+        <Wordmark class="block h-auto w-full max-w-[36rem] text-ink" />
+      </h1>
+      <p class="eyebrow mt-3 max-w-[36rem] text-right text-ink">{site.hailingPort}</p>
+      <p class="mt-10 max-w-prose text-lg leading-relaxed text-ink-muted">
+        {`A ${String(site.year)} ${site.boat} catamaran`}, crewed by Navin, Shannon and two ship’s
+        cats. Her hailing port is Seattle; this season she’s cruising {site.cruisingRegion}.
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a
+          href="#name"
+          class="inline-flex items-center rounded-full bg-ink px-5 py-2.5 font-semibold text-page transition-colors hover:bg-nasha-ocean dark:hover:bg-nasha-pale-blue"
+        >
+          Where the name comes from
+        </a>
+        <a
+          href="#crew"
+          class="inline-flex items-center rounded-full border-2 border-ink px-5 py-2.5 font-semibold text-ink transition-colors hover:bg-ink hover:text-page"
+        >
+          Meet the crew
+        </a>
+      </div>
+    </div>
+
+    <figure class="relative mx-auto w-full max-w-md lg:max-w-none">
+      <div class="sail relative aspect-[4/5] w-full">
+        <Picture
+          src={heroPhoto.src}
+          alt={heroPhoto.alt}
+          formats={['avif', 'webp']}
+          quality={72}
+          widths={[640, 960, 1280, 1600]}
+          sizes="(min-width: 1024px) 640px, 110vw"
+          priority
+          class="absolute inset-0 size-full object-cover object-[62%_50%]"
+        />
+        <!-- The mainsail's lattice drawn over the photo, so the picture reads as Nasha's sail. -->
+        <svg
+          viewBox="0 0 100 125"
+          preserveAspectRatio="none"
+          class="absolute inset-0 size-full"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <g fill="none" stroke-width="0.35" opacity="0.75">
+            <path d="M-5 70C25 60 55 80 105 72" stroke="var(--color-nasha-teal-light)"></path>
+            <path d="M-5 76C25 66 55 86 105 78" stroke="var(--color-nasha-teal-light)"></path>
+            <path d="M-5 104C30 88 60 66 105 58" stroke="var(--color-nasha-pale-blue)"></path>
+            <path d="M-5 110C30 94 60 72 105 64" stroke="var(--color-nasha-pale-blue)"></path>
+          </g>
+        </svg>
+      </div>
+      {heroPhoto.caption && (
+        <figcaption class="mt-3 text-sm text-ink-muted lg:text-right">
+          {heroPhoto.caption}
+        </figcaption>
+      )}
+    </figure>
+  </div>
+
+  <HullRibbon class="absolute inset-x-0 bottom-0 h-16 sm:h-24 lg:h-28" />
+</section>
+
+<style>
+  .sail {
+    clip-path: url(#sail-clip);
+  }
+
+  /* One short entrance, and none at all for people who reduce motion (Q13). */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-rise {
+      animation: hero-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+  }
+
+  @keyframes hero-rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+</style>

@@ -1,0 +1,52 @@
+---
+// The hull livery from page 4 (D1) as a full-width band: a teal-to-indigo wave crossed by navy and
+// pale ribbons. It sits where the hero meets the page, like the hull at the waterline.
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+const hull = 'M0 70C240 34 520 26 820 58S1260 92 1440 44V160H0Z';
+---
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1440 160"
+  preserveAspectRatio="none"
+  class:list={['pointer-events-none block w-full', className]}
+  aria-hidden="true"
+  focusable="false"
+>
+  <defs>
+    <linearGradient id="hull-gradient" x1="0" y1="0" x2="1" y2="0.4">
+      <stop offset="0" stop-color="var(--color-nasha-teal)"></stop>
+      <stop offset="0.55" stop-color="var(--color-nasha-ocean)"></stop>
+      <stop offset="1" stop-color="var(--color-nasha-indigo)"></stop>
+    </linearGradient>
+    <clipPath id="hull-clip">
+      <path d={hull}></path>
+    </clipPath>
+  </defs>
+  <path d={hull} fill="url(#hull-gradient)"></path>
+  <g clip-path="url(#hull-clip)" fill="none" stroke-linecap="round">
+    <path
+      d="M-40 150C300 40 700 10 1480 120"
+      stroke="var(--color-nasha-pale-blue)"
+      stroke-width="14"
+      vector-effect="non-scaling-stroke"
+      opacity="0.85"
+    ></path>
+    <path
+      d="M-40 60C380 170 900 150 1480 40"
+      stroke="var(--color-nasha-navy)"
+      stroke-width="16"
+      vector-effect="non-scaling-stroke"
+    ></path>
+    <path
+      d="M-40 112C420 30 1000 40 1480 150"
+      stroke="var(--color-nasha-teal-light)"
+      stroke-width="2.5"
+      vector-effect="non-scaling-stroke"
+    ></path>
+  </g>
+</svg>

@@ -1,0 +1,65 @@
+---
+import HealthBadge from '../HealthBadge';
+import Emblem from '../brand/Emblem.astro';
+import Wordmark from '../brand/Wordmark.astro';
+import { site, socialLinks } from '../../content/site';
+
+const year = new Date().getFullYear();
+---
+
+<!-- L11: social links and email sign-up (both coming soon), plus the API status Navin asked for.
+     Navy in both themes, so the focus ring uses light teal (Q13). -->
+<footer class="bg-linear-to-br from-nasha-navy via-nasha-navy to-nasha-indigo text-nasha-mist [--emblem-gap:var(--color-nasha-navy)] [--emblem-ribbon:var(--color-nasha-mist)] [--color-accent:var(--color-nasha-teal)]">
+  <div class="mx-auto grid max-w-6xl gap-12 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
+    <div>
+      <Emblem weight="bold" class="h-10 w-auto" />
+      <Wordmark class="mt-6 block h-auto w-48" />
+      <p class="eyebrow mt-2 w-48 text-right">{site.hailingPort}</p>
+    </div>
+
+    <div>
+      <h2 class="eyebrow text-nasha-pale-blue">Follow along</h2>
+      <ul class="mt-4 space-y-2">
+        {socialLinks.map((link) => (
+          <li class="flex items-baseline justify-between gap-4 border-b border-nasha-mist/15 pb-2">
+            {link.url ? (
+              <a
+                href={link.url}
+                rel="me noopener"
+                class="font-semibold underline-offset-4 hover:underline"
+              >
+                {link.name}
+              </a>
+            ) : (
+              <>
+                <span class="font-semibold">{link.name}</span>
+                <span class="text-sm text-nasha-fog">Coming soon</span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <div class="space-y-8">
+      <div>
+        <h2 class="eyebrow text-nasha-pale-blue">Email updates</h2>
+        <p class="mt-4 text-nasha-fog">Sign-up opens with the journal.</p>
+      </div>
+      <div>
+        <h2 class="eyebrow text-nasha-pale-blue">Site status</h2>
+        <div class="mt-3">
+          <HealthBadge client:load />
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="border-t border-nasha-mist/15">
+    <div class="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-2 px-5 py-5 text-sm text-nasha-fog">
+      <p>{`© ${String(year)} ${site.name} · ${site.longName}`}</p>
+      <a href="/privacy" class="underline underline-offset-4 hover:text-nasha-mist">
+        Privacy
+      </a>
+    </div>
+  </div>
+</footer>

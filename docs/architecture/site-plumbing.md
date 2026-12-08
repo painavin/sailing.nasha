@@ -1,0 +1,69 @@
+# SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
+
+> Status: **DRAFT** (2026-12-07).
+> How the public site is found, previewed, cached and protected (Q15, Q16, Q17, B1). The front-end stack is in [tech-stack §3](tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
+
+## 1. Canonical addresses
+
+- **Canonical host:** `https://www.sailingnasha.com`. The bare domain redirects to `www`. The one copy of this value is `SITE_URL` in `src/lib/seo.ts`; `astro.config.mjs` imports it as `site`.
+- **Trailing slashes:** Astro builds `privacy.astro` to `dist/privacy/index.html`. `staticwebapp.config.json` sets `"trailingSlash": "auto"`, so `/privacy` gets a 301 to `/privacy/`. `canonicalUrl()` adds the same slash to any path without a file extension, so the canonical link, `og:url` and the sitemap all agree.
+- Query strings and fragments are dropped from canonicals.
+
+## 2. Head tags: `src/components/Seo.astro`
+
+`BaseLayout` renders `<Seo title description image? path? />` inside `<head>`. Every page gets:
+
+| Tags | Notes |
+|---|---|
+| `<link rel="canonical">`, `og:url` | From `path`, or the page's own address. The 404 page gets `<meta name="robots" content="noindex">` instead, because it's served at whatever address was missing. |
+| `theme-color` (light and dark) | Set by `BaseLayout`, not `Seo.astro`, to the page backgrounds in [site design](site-design.md) (Q9). |
+| Open Graph and Twitter card | `summary_large_image`. `image` is a site path or an absolute URL. Without it, the default share image is used, with its size and alt text. |
+| JSON-LD | **Home page only:** a schema.org `WebSite` whose `about` is the boat (`Vehicle`: Lagoon 42, 2020). `serializeJsonLd()` escapes `<`, so text can't close the script tag. |
+
+Blog posts (B1) will pass their own `image` and `description`. Logic lives in `src/lib/seo.ts`, tested by `src/lib/seo.test.ts`; the rendered tags are tested through Astro's container API in `src/components/Seo.test.ts`.
+
+**Default share image:** `public/og/default.png` (1200×630, about 25 KB). It's drawn as an SVG in `scripts/make-og-image.mjs` (navy-to-indigo gradient, a teal wave, the favicon's sail emblem, "SV Nasha", "Lagoon 42 sailing catamaran", "sailingnasha.com") and rendered with sharp, with no outside service. Re-run `node scripts/make-og-image.mjs` from `Webs/NashaSite` after the brand tokens or wordmark change (D1, D4); it uses system fonts until Stream B's web fonts exist.
+
+**Sitemap:** `@astrojs/sitemap` writes `dist/sitemap-index.xml` and `sitemap-0.xml`. `isSitemapPage()` drops the 404 and 500 pages. Only public pages are ever built, so nothing private can reach the sitemap. `public/robots.txt` allows everything except `/api/` and points at the sitemap.
+
+## 3. Static Web Apps config and the Content Security Policy
+
+`public/staticwebapp.config.json` is copied to the root of `dist/`, which is what the deploy uploads (`app_location: dist`). It sets:
+
+- **404:** `responseOverrides` rewrites to `/404.html` (built from `src/pages/404.astro`).
+- **Caching:** `/_astro/*` (content-hashed file names) is `public, max-age=31536000, immutable`. Everything else, HTML included, is `public, max-age=300, must-revalidate`, so a rebuild after publishing (tech-stack §3) shows within five minutes. Global headers don't apply to `/api` responses.
+- **Security headers:** `Strict-Transport-Security` (one year, subdomains, no preload yet), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, and a `Permissions-Policy` that turns off camera, microphone, geolocation, payment, USB and Topics. Loosen it per feature only when a page needs one of these.
+- **MIME types** for `.avif`, `.webp`, `.woff2` and `.webmanifest` (Q14, L12).
+- No role-protected routes yet: those come with sign-in in Phase 2.
+
+**The CSP is in two halves, and browsers enforce both:**
+
+1. **Header** (in `staticwebapp.config.json`): `default-src 'self'`, `img-src 'self' data:`, `font-src`, `connect-src` (so `/api` works), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `upgrade-insecure-requests`. It allows `'unsafe-inline'` for scripts and styles, because it can't know the hashes.
+2. **Meta tag** (Astro's `security.csp` in `astro.config.mjs`): Astro hashes every inline `<script>` and `<style>` it emits, including the island loader, into a per-page `<meta http-equiv="content-security-policy">`. That narrows scripts and styles to `'self'` plus those exact hashes. The header's `'unsafe-inline'` is therefore never what decides.
+
+Why two halves: a header with hard-coded hashes would break whenever Astro or a page changed, and `frame-ancestors` only works in a header. The local NashaWeb host serves `dist/` without the Static Web Apps headers, so locally only the meta half applies.
+
+**Rules this places on the front end:**
+- No inline `style="…"` attributes in markup (Astro's CSP blocks them); use Tailwind classes. Setting `element.style` from script is fine.
+- No third-party scripts, fonts or images. Anything new from another origin needs a deliberate change to both halves.
+- Shiki syntax highlighting is off (`markdown.syntaxHighlight: false`) because it uses inline styles.
+- Astro doesn't hash `is:inline` scripts. The theme boot script's hash is computed in `astro.config.mjs` from `themeBootScript` and added through `scriptDirective.hashes`. Any new `is:inline` script needs the same.
+
+Checked on 2026-12-07 by building with a test island: every inline script and style in `dist/*.html` had its hash in the meta policy, and no `style=` attributes were emitted. On 2026-12-07 the merged site was also checked in Edge through NashaWeb (meta half only): the boot script's hash is in the policy and the theme applies. Not yet checked on Static Web Apps with the header half.
+
+## 4. Visitor analytics (Q16): recommendation
+
+**Today the site runs no analytics.** The options, judged on privacy, cost and Q1 (Azure only):
+
+| Option | Privacy | Cost | Verdict |
+|---|---|---|---|
+| **First-party page counts through our own API** | Best: a `sendBeacon` to `/api/pageview` with the path and referrer host only; NashaFn adds to daily per-path counters. No IP, no user agent, no identifiers stored. | Near zero (a few Functions calls and table writes) | **Recommended**, once the API has storage (Phase 2). Fits CSP `connect-src 'self'` with no change. |
+| Application Insights browser SDK, cookies disabled, to `svnasha-appi` | No cookies, but it collects much more than page views | Ingestion on the shared Log Analytics budget | **Doesn't work as specified:** the JavaScript SDK can't use Entra sign-in, so with local auth disabled the ingestion is rejected. It would need a second App Insights resource with local auth on, whose public connection string anyone can spam. |
+| Cloudflare Web Analytics | Good, no cookies | Free | Not Azure (Q1), and needs a third-party script in the CSP |
+| Plausible (hosted), or Umami self-hosted | Good | About $9/month, or a container and database on Azure | Outside Q1, or more than the cost target is worth |
+
+Until the first-party counter exists, Static Web Apps' own request metrics in Azure Monitor give overall traffic, but not per page.
+
+## 5. Privacy policy (Q17)
+
+`src/pages/privacy.astro` is a plain-language draft, marked as a draft in a code comment only. It covers: page views without cookies (no analytics yet), hosting logs, email sign-up and the contact form "when available", no ads, no tracking cookies, no selling data, regional-only public location (S2–S4), the AIS caveat (S11), photo location removal (S7), consent for people shown publicly (A10), deletion on request, and one section for the EU, UK and California. **It contains no email address.** The contact-form link is a placeholder until LP16. Navin and Shannon review it before launch.

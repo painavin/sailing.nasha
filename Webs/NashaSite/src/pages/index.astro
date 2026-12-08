@@ -1,20 +1,29 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import HealthBadge from '../components/HealthBadge';
+import Meanings from '../components/Meanings.astro';
+import StatsBar from '../components/StatsBar.astro';
+import TimelapseTeaser from '../components/TimelapseTeaser.astro';
+import AboutTeaser from '../components/landing/AboutTeaser.astro';
+import Crew from '../components/landing/Crew.astro';
+import Hero from '../components/landing/Hero.astro';
+import JournalTeaser from '../components/landing/JournalTeaser.astro';
+import NameStory from '../components/landing/NameStory.astro';
 ---
 
+<!-- L1: the landing page. Stats, meanings and timelapse come from Streams D and B. -->
 <BaseLayout>
-  <!-- The gradient is decoration only: all text sits on the card, since white on teal fails AA contrast. -->
-  <div class="grid min-h-dvh place-items-center bg-linear-to-br from-nasha-teal to-nasha-indigo p-6">
-    <main class="w-full max-w-xl rounded-2xl bg-white p-8 text-center shadow-xl sm:p-12 dark:bg-nasha-navy">
-      <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">SV Nasha</h1>
-      <p class="mt-3 text-lg text-nasha-indigo dark:text-nasha-pale-blue">
-        Sailing Vessel Nasha · Seattle, WA
-      </p>
-      <p class="mt-6">Site under construction.</p>
-      <div class="mt-8">
-        <HealthBadge client:load />
-      </div>
-    </main>
+  <Hero />
+  <div id="stats" class="mx-auto max-w-6xl scroll-mt-6 px-5 py-10">
+    <StatsBar />
   </div>
+  <NameStory />
+  <div id="meanings" class="scroll-mt-6 px-5 py-10">
+    <Meanings />
+  </div>
+  <Crew />
+  <AboutTeaser />
+  <div id="timelapse" class="mx-auto max-w-6xl scroll-mt-6 px-5 py-10">
+    <TimelapseTeaser />
+  </div>
+  <JournalTeaser />
 </BaseLayout>

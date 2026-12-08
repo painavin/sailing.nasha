@@ -1,0 +1,53 @@
+---
+import { categories } from '../../content/site';
+
+// L11 with no blog yet (Phase 2): an honest empty state, never sample posts.
+---
+
+<section id="journal" aria-labelledby="journal-title" class="scroll-mt-6 py-20 sm:py-28">
+  <div class="mx-auto max-w-6xl px-5">
+    <p class="eyebrow text-accent">Journal</p>
+    <h2 id="journal-title" class="display mt-3 text-4xl sm:text-5xl">
+      From the logbook
+    </h2>
+
+    <div class="relative mt-10 overflow-hidden rounded-3xl bg-linear-to-br from-nasha-navy to-nasha-indigo p-8 text-nasha-mist sm:p-12">
+      <svg
+        viewBox="0 0 400 200"
+        preserveAspectRatio="xMaxYMid slice"
+        class="pointer-events-none absolute inset-0 size-full opacity-40"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <g fill="none" stroke-width="1.2">
+          <path d="M120 210C200 120 300 90 420 100" stroke="var(--color-nasha-teal)"></path>
+          <path d="M140 210C220 130 310 110 420 116" stroke="var(--color-nasha-teal)"></path>
+          <path d="M200 -10C260 80 330 150 420 170" stroke="var(--color-nasha-pale-blue)"></path>
+          <path d="M220 -10C280 70 340 130 420 150" stroke="var(--color-nasha-pale-blue)"></path>
+        </g>
+      </svg>
+      <div class="relative max-w-xl">
+        <h3 class="display text-3xl sm:text-4xl">The first entries are on their way</h3>
+        <p class="mt-4 text-lg leading-relaxed text-nasha-pale-blue">
+          Posts from passages, life aboard and boat projects will appear here once the journal
+          opens.
+        </p>
+      </div>
+    </div>
+
+    <h3 class="eyebrow mt-16 text-ink-muted">What we’ll write about</h3>
+    <ul class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {categories.map((category) => (
+        <li class="flex flex-col rounded-2xl border border-line bg-surface p-6">
+          <h4 class="display text-2xl">{category.title}</h4>
+          <p class="mt-2 grow text-ink-muted">{category.summary}</p>
+          <p class="mt-6">
+            <span class="inline-block rounded-full border border-current px-3 py-1 text-xs font-semibold tracking-wider text-accent uppercase">
+              Coming soon
+            </span>
+          </p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>

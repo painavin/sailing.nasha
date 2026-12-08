@@ -1,0 +1,27 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Page not found · SV Nasha"
+  description="That page isn't on our chart. Head back to the SV Nasha home page."
+>
+  <div class="mx-auto grid min-h-[60vh] max-w-xl place-content-center gap-6 p-6 text-center">
+    <p class="text-sm font-semibold tracking-widest uppercase">Error 404</p>
+    <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">
+      This page has drifted off the chart
+    </h1>
+    <p class="text-lg">
+      The address may have a typo, or the page may have moved. Nothing's lost at sea: the rest of
+      the site is right where we left it.
+    </p>
+    <p>
+      <a
+        href="/"
+        class="inline-block rounded-full bg-nasha-navy px-6 py-3 font-semibold text-white underline-offset-4 hover:underline dark:bg-nasha-pale-blue dark:text-nasha-navy"
+      >
+        Back to the home page
+      </a>
+    </p>
+  </div>
+</BaseLayout>
