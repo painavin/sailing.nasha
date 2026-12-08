@@ -51,13 +51,13 @@ export interface ProjectSummary {
   lastActivity: string;
 }
 
-export type SectionId = Schemas['ProjectSection'];
+export type ProjectView = Schemas['ProjectView'];
 export type Dashboard = Schemas['DashboardResponse'];
 
-// One section of the landing page (decision #44): the projects loaded so far, the server's accurate total,
+// The one list pane (decision #46): the view's projects loaded so far, the server's exact total for the view,
 // and the cursor for the next page (null when everything is loaded).
-export interface Section {
-  id: SectionId;
+export interface Pane {
+  view: ProjectView;
   total: number;
   items: ProjectSummary[];
   nextCursor: string | null;
@@ -65,13 +65,13 @@ export interface Section {
 
 export interface Overview {
   settings: Settings;
-  sections: Section[];
+  pane: Pane;
   dashboard: Dashboard;
 }
 
-// "Load more" of one section: the cursor the last answer sent, and optionally how many.
-export interface SectionQuery {
-  section: SectionId;
+// One page of a view: the cursor the last answer sent, and optionally how many.
+export interface ViewQuery {
+  view: ProjectView;
   cursor?: string | null;
   limit?: number;
 }
@@ -193,24 +193,20 @@ export function summariesOf(
   }));
 }
 
-export function sectionOf(response: Schemas['ProjectSectionResponse']): Section {
+export function paneOf(response: Schemas['ProjectPaneResponse']): Pane {
   return {
-    id: response.section,
+    view: response.view,
     total: toNumber(response.total),
     items: summariesOf(response.items),
     nextCursor: response.nextCursor,
   };
 }
 
-export function sectionsOf(list: Schemas['ProjectListResponse']): Section[] {
-  return list.sections.map(sectionOf);
-}
-
-// Everything after this one is loaded into the section, so a page that was open comes back as it was.
-export function mergeSection(current: Section, more: Section): Section {
+// Everything after this one is loaded into the pane, so a list that was open comes back as it was.
+export function mergePane(current: Pane, more: Pane): Pane {
   const known = new Set(current.items.map((item) => item.project.id));
   return {
-    id: current.id,
+    view: current.view,
     // The newest total: projects may have come or gone since the first page.
     total: more.total,
     items: [...current.items, ...more.items.filter((item) => !known.has(item.project.id))],
@@ -228,20 +224,17 @@ export function createLogbookApi(client: LogbookClient, vesselId: string) {
         client.GET('/api/vessels/{vesselId}/logbook/settings', { params: { path: vessel } }),
       ),
 
-    // No query: every section's first page. With a section: that section only, from the cursor.
-    listProjects: (query?: SectionQuery) =>
+    // One page of one view (decision #46), from the cursor when there is one.
+    listView: (query: ViewQuery) =>
       settle(() =>
         client.GET('/api/vessels/{vesselId}/projects', {
           params: {
             path: vessel,
-            query:
-              query === undefined
-                ? {}
-                : {
-                    section: query.section,
-                    ...(query.cursor ? { cursor: query.cursor } : {}),
-                    ...(query.limit === undefined ? {} : { limit: String(query.limit) }),
-                  },
+            query: {
+              view: query.view,
+              ...(query.cursor ? { cursor: query.cursor } : {}),
+              ...(query.limit === undefined ? {} : { limit: String(query.limit) }),
+            },
           },
         }),
       ),
@@ -251,40 +244,35 @@ export function createLogbookApi(client: LogbookClient, vesselId: string) {
         client.GET('/api/vessels/{vesselId}/logbook/dashboard', { params: { path: vessel } }),
       ),
 
-    // One more page of one section, as a Section to merge in.
-    loadSection: async (query: SectionQuery): Promise<ApiResult<Section>> => {
-      const result = await api.listProjects(query);
+    // One page of a view as a Pane: the first page, or the next one to merge in.
+    loadPane: async (query: ViewQuery): Promise<ApiResult<Pane>> => {
+      const result = await api.listView(query);
       if (!result.ok) {
         return result;
       }
-      const found = result.data.sections.find((section) => section.section === query.section);
-      return found === undefined
+      return result.data.pane === null || result.data.pane === undefined
         ? {
             ok: false,
             kind: 'failed',
             status: 200,
-            problem: {
-              title: null,
-              detail: 'The section was missing from the answer.',
-              errors: {},
-            },
+            problem: { title: null, detail: 'The list was missing from the answer.', errors: {} },
           }
-        : { ok: true, data: sectionOf(found) };
+        : { ok: true, data: paneOf(result.data.pane) };
     },
 
-    // Load more until `target` projects of the section are in, for coming back to where the list was.
-    loadUpTo: async (section: Section, target: number): Promise<ApiResult<Section>> => {
-      let current = section;
+    // Load more until `target` projects are in, for coming back to where the list was.
+    loadUpTo: async (pane: Pane, target: number): Promise<ApiResult<Pane>> => {
+      let current = pane;
       while (current.items.length < target && current.nextCursor !== null) {
-        const more = await api.loadSection({
-          section: current.id,
+        const more = await api.loadPane({
+          view: current.view,
           cursor: current.nextCursor,
           limit: target - current.items.length,
         });
         if (!more.ok) {
           return more;
         }
-        current = mergeSection(current, more.data);
+        current = mergePane(current, more.data);
       }
       return { ok: true, data: current };
     },
@@ -370,28 +358,25 @@ export function createLogbookApi(client: LogbookClient, vesselId: string) {
         }),
       ),
 
-    overview: async (): Promise<ApiResult<Overview>> => {
-      const [settings, list, dashboard] = await Promise.all([
+    // The landing page: the settings, the dashboard's counts and the first page of the view the URL asks for.
+    overview: async (view: ProjectView): Promise<ApiResult<Overview>> => {
+      const [settings, pane, dashboard] = await Promise.all([
         api.settings(),
-        api.listProjects(),
+        api.loadPane({ view }),
         api.dashboard(),
       ]);
       if (!settings.ok) {
         return settings;
       }
-      if (!list.ok) {
-        return list;
+      if (!pane.ok) {
+        return pane;
       }
       if (!dashboard.ok) {
         return dashboard;
       }
       return {
         ok: true,
-        data: {
-          settings: settings.data,
-          sections: sectionsOf(list.data),
-          dashboard: dashboard.data,
-        },
+        data: { settings: settings.data, pane: pane.data, dashboard: dashboard.data },
       };
     },
   };

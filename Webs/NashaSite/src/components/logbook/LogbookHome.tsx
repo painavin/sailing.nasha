@@ -1,6 +1,6 @@
-// The logbook landing page (/logbook/): the count tiles, the Tasks-for filter and the projects in five
-// sections with their accurate counts (decision #44), each loading more on request or as the page is
-// scrolled, and Recently updated. Everything is fetched after sign-in.
+// The logbook landing page (/logbook/): prototype D's count tiles, the Tasks-for filter and one list pane
+// whose contents the selected tile or Show picks, loading more on request or as the page is scrolled
+// (decision #46), and Recently updated. Everything is fetched after sign-in.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from './forms';
@@ -9,17 +9,17 @@ import type {
   ApiResult,
   LogbookApi,
   Overview,
+  Pane,
   ProjectSummary,
-  Section,
-  SectionId,
+  ProjectView,
   Settings,
 } from './logbook-api';
-import { mergeSection, toNumber } from './logbook-api';
+import { mergePane, toNumber } from './logbook-api';
 import {
   DEFAULT_LIST_STATE,
   LIST_RETURN_KEY,
-  SECTION_IDS,
-  SECTION_LABELS,
+  STATUS_LABELS,
+  TILES,
   assigneeName,
   assigneesOf,
   boatTimeZoneOf,
@@ -33,6 +33,7 @@ import {
   nextTask,
   parseListReturn,
   parseListState,
+  parseView,
   plural,
   projectHref,
   projectTiming,
@@ -43,12 +44,15 @@ import {
   taskTiming,
   tileCounts,
   toggleSort,
-  totalProjects,
-  visibleInSection,
+  viewLabel,
+  viewOf,
+  visibleInPane,
   type Context,
   type ListState,
   type RecentProject,
+  type ShowFilter,
   type SortKey,
+  type TileId,
 } from './model';
 import { Bar, PriorityTag, StatusChip, TimingTag } from './Parts';
 import { ProjectFormDialog } from './ProjectForm';
@@ -60,57 +64,70 @@ type Phase =
   | { kind: 'failed'; failure: FailureView }
   | { kind: 'ready'; overview: Overview };
 
-// What a section's "Load more" is doing: loading now, or why the last try failed.
+// A different view of the list (a tile or Show was chosen): loading it, or why it failed.
+export type PaneFetch =
+  { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; failure: FailureView };
+
+// What the pane's "Load more" is doing: loading now, or why the last try failed.
 export interface MoreStatus {
   loading: boolean;
   failure: FailureView | null;
 }
 
 const IDLE: MoreStatus = { loading: false, failure: null };
+const FETCH_IDLE: PaneFetch = { kind: 'idle' };
 
 // More people than this, and the Tasks-for switch wraps on a phone instead of running off the side.
 const SWITCH_ONE_LINE_MAX = 3;
 
-// The id of a section's heading, which tiles and Back-from-a-project move focus to.
-const sectionHeadingId = (id: SectionId) => `lb-sec-${id}`;
+const LIST_HEADING_ID = 'lb-list-h';
 
 // After a render, put the page back where it was or focus what just loaded.
 interface PendingFocus {
   scrollY: number | null;
   projectIds: string[];
-  fallbackHeading: SectionId | null;
+  fallbackHeading: boolean;
 }
 
 export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const [api] = useState<LogbookApi>(() => injected ?? logbookApi());
   const [requests] = useState(createRequestSequence);
-  const [sectionRequests] = useState(() =>
-    Object.fromEntries(SECTION_IDS.map((id) => [id, createRequestSequence()])),
-  );
+  const [paneRequests] = useState(createRequestSequence);
+  const [moreRequests] = useState(createRequestSequence);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [state, setState] = useState<ListState>(DEFAULT_LIST_STATE);
   const [now, setNow] = useState(() => new Date());
   const [creating, setCreating] = useState(false);
-  const [more, setMore] = useState<Partial<Record<SectionId, MoreStatus>>>({});
+  const [paneFetch, setPaneFetch] = useState<PaneFetch>(FETCH_IDLE);
+  const [more, setMore] = useState<MoreStatus>(IDLE);
   const [announcement, setAnnouncement] = useState('');
   const restored = useRef(false);
-  const loading = useRef(new Set<SectionId>());
-  // Bumped by every reload, so a "load more" that was on its way when the list reloaded is dropped.
+  const loadingMore = useRef(false);
+  // Bumped by every reload and every change of view, so a "load more" on its way meanwhile is dropped.
   const generation = useRef(0);
-  const sections = useRef<Section[]>([]);
+  const pane = useRef<Pane | null>(null);
+  const current = useRef<ListState>(DEFAULT_LIST_STATE);
+  // The view the pane shows, or is being loaded with.
+  const shownView = useRef<ProjectView>('Open');
   const pending = useRef<PendingFocus | null>(null);
 
-  // What the handlers read: the sections as last drawn.
+  // What the handlers read: the pane and state as last drawn.
   useEffect(() => {
-    sections.current = phase.kind === 'ready' ? phase.overview.sections : [];
+    pane.current = phase.kind === 'ready' ? phase.overview.pane : null;
   }, [phase]);
+  useEffect(() => {
+    current.current = state;
+  }, [state]);
 
   // Only the latest answer is applied, so a slow earlier load can't overwrite a newer one.
   const fetchOverview = useCallback(() => {
     const isLatest = requests.start();
     generation.current += 1;
-    loading.current.clear();
-    void api.overview().then(async (result: ApiResult<Overview>) => {
+    loadingMore.current = false;
+    // The URL already says which tile or Show was chosen, so its list is fetched with the rest.
+    const view = viewOf(parseView(window.location.search));
+    shownView.current = view;
+    void api.overview(view).then(async (result: ApiResult<Overview>) => {
       if (!result.ok) {
         const failure = await readFailure(result);
         if (isLatest()) {
@@ -123,7 +140,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       }
       signInWorked();
       setNow(new Date());
-      setMore({});
+      setMore(IDLE);
+      setPaneFetch(FETCH_IDLE);
       setAnnouncement('');
       setState(parseListState(window.location.search, result.data.settings));
       setPhase({ kind: 'ready', overview: result.data });
@@ -139,58 +157,96 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     fetchOverview();
   };
 
-  // One more page of one section. A button press also moves focus to the first new row; the scroll
-  // trigger never moves focus. Only the latest answer for the section counts (decision #44).
+  // A tile or Show picked a different set: fetch its first page; the tiles stay as they are.
+  const showView = useCallback(
+    (view: ProjectView) => {
+      shownView.current = view;
+      generation.current += 1;
+      loadingMore.current = false;
+      const isLatest = paneRequests.start();
+      setPaneFetch({ kind: 'loading' });
+      setMore(IDLE);
+      setAnnouncement('');
+      void api.loadPane({ view }).then(async (result) => {
+        if (!result.ok) {
+          const failure = await readFailure(result);
+          if (isLatest()) {
+            setPaneFetch({ kind: 'failed', failure });
+          }
+          return;
+        }
+        if (!isLatest()) {
+          return;
+        }
+        setPaneFetch(FETCH_IDLE);
+        setPhase((previous) =>
+          previous.kind === 'ready'
+            ? { kind: 'ready', overview: { ...previous.overview, pane: result.data } }
+            : previous,
+        );
+      });
+    },
+    [api, paneRequests],
+  );
+
+  const changeState = useCallback(
+    (next: ListState) => {
+      setState(next);
+      const view = viewOf(next);
+      if (view !== shownView.current) {
+        showView(view);
+      }
+    },
+    [showView],
+  );
+
+  // One more page. A button press also moves focus to the first new row; the scroll trigger never moves
+  // focus. Only the latest answer counts (decision #46).
   const loadMore = useCallback(
-    (id: SectionId, via: 'button' | 'scroll') => {
-      const current = sections.current.find((section) => section.id === id);
-      if (current === undefined || current.nextCursor === null || loading.current.has(id)) {
+    (via: 'button' | 'scroll') => {
+      const before = pane.current;
+      const cursor = before?.nextCursor ?? null;
+      if (before === null || cursor === null || loadingMore.current) {
         return;
       }
-      loading.current.add(id);
-      setMore((previous) => ({ ...previous, [id]: { loading: true, failure: null } }));
-      const isLatest = sectionRequests[id]?.start() ?? (() => true);
+      loadingMore.current = true;
+      setMore({ loading: true, failure: null });
+      const isLatest = moreRequests.start();
       const startedIn = generation.current;
-      void api.loadSection({ section: id, cursor: current.nextCursor }).then(async (result) => {
+      void api.loadPane({ view: before.view, cursor }).then(async (result) => {
         if (startedIn !== generation.current) {
           return;
         }
-        loading.current.delete(id);
+        loadingMore.current = false;
         if (!isLatest()) {
           return;
         }
         if (!result.ok) {
           const failure = await readFailure(result);
-          setMore((previous) => ({ ...previous, [id]: { loading: false, failure } }));
+          setMore({ loading: false, failure });
           return;
         }
-        const before = sections.current.find((section) => section.id === id);
-        if (before === undefined) {
-          return;
-        }
-        const merged = mergeSection(before, result.data);
+        const merged = mergePane(before, result.data);
         const added = merged.items.slice(before.items.length).map((item) => item.project.id);
         if (via === 'button') {
-          pending.current = { scrollY: null, projectIds: added, fallbackHeading: id };
+          pending.current = { scrollY: null, projectIds: added, fallbackHeading: true };
         }
-        setAnnouncement(loadedAnnouncement(before, merged));
-        setMore((previous) => ({ ...previous, [id]: IDLE }));
+        setAnnouncement(loadedAnnouncement(before, merged, viewLabel(current.current)));
+        setMore(IDLE);
         setPhase((previous) =>
           previous.kind === 'ready'
             ? {
                 kind: 'ready',
                 overview: {
                   ...previous.overview,
-                  sections: previous.overview.sections.map((section) =>
-                    section.id === id ? mergeSection(section, result.data) : section,
-                  ),
+                  pane: mergePane(previous.overview.pane, result.data),
                 },
               }
             : previous,
         );
       });
     },
-    [api, sectionRequests],
+    [api, moreRequests],
   );
 
   // Runs after the loaded rows are in the page.
@@ -212,8 +268,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         return;
       }
     }
-    if (wanted.fallbackHeading !== null) {
-      document.getElementById(sectionHeadingId(wanted.fallbackHeading))?.focus();
+    if (wanted.fallbackHeading) {
+      document.getElementById(LIST_HEADING_ID)?.focus();
     }
   }, []);
 
@@ -243,21 +299,15 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     const isLatest = requests.start();
     const startedIn = generation.current;
     void (async () => {
-      let restoredSections = phase.overview.sections;
+      let restoredPane = phase.overview.pane;
       let failed = false;
-      for (const section of phase.overview.sections) {
-        const target = saved.loaded[section.id] ?? 0;
-        if (section.items.length >= target || section.nextCursor === null) {
-          continue;
-        }
-        const result = await api.loadUpTo(section, target);
-        if (!result.ok) {
+      if (restoredPane.items.length < saved.loaded && restoredPane.nextCursor !== null) {
+        const result = await api.loadUpTo(restoredPane, saved.loaded);
+        if (result.ok) {
+          restoredPane = result.data;
+        } else {
           failed = true;
-          break;
         }
-        restoredSections = restoredSections.map((item) =>
-          item.id === section.id ? result.data : item,
-        );
       }
       if (!isLatest() || startedIn !== generation.current) {
         return;
@@ -265,34 +315,31 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       pending.current = {
         scrollY: saved.scrollY,
         projectIds: [saved.projectId],
-        fallbackHeading: null,
+        fallbackHeading: false,
       };
       if (failed) {
         setAnnouncement('Some of the projects you had open could not be loaded again.');
       }
       setPhase((previous) =>
         previous.kind === 'ready'
-          ? { kind: 'ready', overview: { ...previous.overview, sections: restoredSections } }
+          ? { kind: 'ready', overview: { ...previous.overview, pane: restoredPane } }
           : previous,
       );
     })();
-  }, [phase, api, requests, applyPending]);
+  }, [phase, api, requests]);
 
   useEffect(() => {
     applyPending();
   }, [phase, applyPending]);
 
   const remember = (projectId: string) => {
-    const loaded = Object.fromEntries(
-      sections.current.map((section) => [section.id, section.items.length]),
-    );
     sessionStorage.setItem(
       LIST_RETURN_KEY,
       JSON.stringify({
         search: window.location.search,
         scrollY: window.scrollY,
         projectId,
-        loaded,
+        loaded: pane.current?.items.length ?? 0,
       }),
     );
   };
@@ -330,10 +377,14 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         state={state}
         now={now}
         timeZone={timeZone}
+        fetch={paneFetch}
         more={more}
         announcement={announcement}
-        onState={setState}
+        onState={changeState}
         onMore={loadMore}
+        onRetry={() => {
+          showView(shownView.current);
+        }}
         onOpen={remember}
         onCreate={() => {
           setCreating(true);
@@ -422,12 +473,15 @@ interface ViewProps {
   state: ListState;
   now: Date;
   timeZone: string;
-  // Per section: loading now, or why the last load failed.
-  more?: Partial<Record<SectionId, MoreStatus>>;
+  // A different view being fetched, or why it failed.
+  fetch?: PaneFetch;
+  // Loading more of the pane now, or why the last try failed.
+  more?: MoreStatus;
   // The polite "N more loaded" message.
   announcement?: string;
   onState: (state: ListState) => void;
-  onMore?: (section: SectionId, via: 'button' | 'scroll') => void;
+  onMore?: (via: 'button' | 'scroll') => void;
+  onRetry?: () => void;
   onOpen?: (projectId: string) => void;
   onCreate?: () => void;
 }
@@ -438,20 +492,38 @@ export function ProjectsView({
   state,
   now,
   timeZone,
-  more = {},
+  fetch = FETCH_IDLE,
+  more = IDLE,
   announcement = '',
   onState,
   onMore,
+  onRetry,
   onOpen,
   onCreate,
 }: ViewProps) {
-  const { settings, sections, dashboard } = overview;
+  const { settings, pane, dashboard } = overview;
   const ctx = makeContext(now, timeZone, state.who);
   const money = settings.canSeeMoney;
+  const idle = fetch.kind === 'idle';
+  const list = idle ? visibleInPane(pane, state, ctx) : [];
   const person = assigneeName(settings, state.who);
+  const tileLabel = TILES.find((tile) => tile.id === state.tile)?.label ?? null;
+  const filtering = person !== null || tileLabel !== null;
+  const shown = person === null ? pane.total : list.length;
+  const filterAnnouncement =
+    filtering && idle
+      ? [
+          `Showing ${plural(shown, 'project')}`,
+          person === null ? null : `with tasks for ${person}`,
+          tileLabel,
+        ]
+          .filter((part) => part !== null)
+          .join(' · ')
+      : '';
 
+  // Choosing a person clears the tile, as in prototype D.
   const setWho = (who: string | null) => {
-    onState({ ...state, who });
+    onState({ ...state, who, tile: null, show: state.tile === null ? state.show : 'open' });
   };
 
   return (
@@ -461,16 +533,33 @@ export function ProjectsView({
         state={state}
         now={now}
         timeZone={timeZone}
-        count={totalProjects(sections)}
+        count={pane.total}
         onWho={setWho}
       />
-      <Tiles overview={overview} />
+      <Tiles overview={overview} state={state} onState={onState} />
       <div className="lb-split">
-        <div className="lb-sections">
-          <div className="lb-toolbar">
-            <h2 id="lb-list-h" className="lb-toolbar-title">
+        <section className="lb-panel lb-list" aria-labelledby={LIST_HEADING_ID}>
+          <div className="lb-panel-head">
+            <h2 id={LIST_HEADING_ID} tabIndex={-1}>
               All projects
             </h2>
+            <label className="lb-ctl">
+              Show{' '}
+              <select
+                value={state.tile === null ? state.show : 'all'}
+                onChange={(event) => {
+                  onState({ ...state, show: event.target.value as ShowFilter, tile: null });
+                }}
+              >
+                <option value="open">Open projects</option>
+                <option value="all">All projects</option>
+                {settings.projectStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_LABELS[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="lb-ctl lb-sort-phone">
               Sort{' '}
               <select
@@ -507,27 +596,84 @@ export function ProjectsView({
           </div>
           {/* Announced on its own, so the buttons below aren't inside a live region. */}
           <p className="sr-only" role="status">
-            {announcement}
+            {announcement === '' ? filterAnnouncement : announcement}
           </p>
-          {sections.map((section) => (
-            <SectionPanel
-              key={section.id}
-              section={section}
-              settings={settings}
-              ctx={ctx}
-              now={now}
-              state={state}
-              person={person}
-              status={more[section.id] ?? IDLE}
-              onState={onState}
-              onWho={setWho}
-              {...(onMore === undefined ? {} : { onMore })}
-              {...(onOpen === undefined ? {} : { onOpen })}
+          {filtering && (
+            <div className="lb-filter-note">
+              {!idle
+                ? 'Loading'
+                : person === null
+                  ? `Showing ${String(pane.total)}`
+                  : `Showing ${String(list.length)} of the ${String(pane.items.length)} loaded`}
+              {person !== null && (
+                <>
+                  {' · '}Projects with tasks for <strong>{person}</strong>
+                </>
+              )}
+              {tileLabel !== null && <> · {tileLabel}</>}
+              {person !== null && idle && pane.nextCursor !== null && (
+                <> · More may be on the next pages</>
+              )}
+              {tileLabel !== null && (
+                <button
+                  type="button"
+                  className="lb-linkbtn"
+                  onClick={() => {
+                    onState({ ...state, tile: null, show: 'open' });
+                  }}
+                >
+                  Clear panel filter
+                </button>
+              )}
+              {person !== null && (
+                <button
+                  type="button"
+                  className="lb-linkbtn"
+                  onClick={() => {
+                    setWho(null);
+                  }}
+                >
+                  Show everyone
+                </button>
+              )}
+            </div>
+          )}
+          {fetch.kind === 'failed' && (
+            <div className="lb-pad">
+              <FailureNote failure={fetch.failure} onReload={onRetry ?? (() => undefined)} />
+            </div>
+          )}
+          <ProjectTable
+            list={list}
+            settings={settings}
+            ctx={ctx}
+            now={now}
+            state={state}
+            person={person}
+            empty={
+              fetch.kind === 'loading'
+                ? 'Loading projects…'
+                : fetch.kind === 'failed'
+                  ? 'The projects could not be loaded.'
+                  : pane.total === 0
+                    ? 'No projects match.'
+                    : 'No loaded projects match.'
+            }
+            onState={onState}
+            {...(onOpen === undefined ? {} : { onOpen })}
+          />
+          {idle && pane.nextCursor !== null && onMore !== undefined && (
+            <MoreControl
+              pane={pane}
+              label={viewLabel(state)}
+              status={more}
+              auto={person === null}
+              onMore={onMore}
             />
-          ))}
-        </div>
+          )}
+        </section>
         <Pane
-          recent={recentlyUpdated(dashboard, sections, state.who)}
+          recent={recentlyUpdated(dashboard, pane, state.who)}
           ctx={ctx}
           now={now}
           {...(onOpen === undefined ? {} : { onOpen })}
@@ -537,95 +683,21 @@ export function ProjectsView({
   );
 }
 
-interface SectionProps {
-  section: Section;
-  settings: Settings;
-  ctx: Context;
-  now: Date;
-  state: ListState;
-  person: string | null;
-  status: MoreStatus;
-  onState: (state: ListState) => void;
-  onWho: (who: string | null) => void;
-  onMore?: (section: SectionId, via: 'button' | 'scroll') => void;
-  onOpen?: (projectId: string) => void;
-}
-
-// One section: its heading with the server's count, the loaded projects, and Load more.
-function SectionPanel({
-  section,
-  settings,
-  ctx,
-  now,
-  state,
-  person,
-  status,
-  onState,
-  onWho,
-  onMore,
-  onOpen,
-}: SectionProps) {
-  const meta = SECTION_LABELS[section.id];
-  const list = visibleInSection(section, state, ctx);
-  const headingId = sectionHeadingId(section.id);
-  return (
-    <section className="lb-panel lb-list lb-section" aria-labelledby={headingId}>
-      <div className="lb-panel-head">
-        <h2 id={headingId} tabIndex={-1}>
-          {meta.label} <span className="lb-count">({section.total})</span>
-        </h2>
-        <span className="lb-muted lb-hint">{meta.hint}</span>
-      </div>
-      {person !== null && (
-        <div className="lb-filter-note">
-          Showing {list.length} of the {section.items.length} loaded
-          {' · '}Projects with tasks for <strong>{person}</strong>
-          {section.nextCursor !== null && <> · More may be on the next pages</>}
-          <button
-            type="button"
-            className="lb-linkbtn"
-            onClick={() => {
-              onWho(null);
-            }}
-          >
-            Show everyone
-          </button>
-        </div>
-      )}
-      <ProjectTable
-        list={list}
-        settings={settings}
-        ctx={ctx}
-        now={now}
-        state={state}
-        person={person}
-        labelId={headingId}
-        empty={section.total === 0 ? 'No projects here.' : 'No loaded projects match.'}
-        onState={onState}
-        {...(onOpen === undefined ? {} : { onOpen })}
-      />
-      {section.nextCursor !== null && onMore !== undefined && (
-        <MoreControl section={section} status={status} auto={person === null} onMore={onMore} />
-      )}
-    </section>
-  );
-}
-
 interface MoreProps {
-  section: Section;
+  pane: Pane;
+  label: string;
   status: MoreStatus;
   // Load as the end of the list scrolls into view. Off while Tasks for narrows the list, so a short
   // filtered list doesn't keep loading page after page.
   auto: boolean;
-  onMore: (section: SectionId, via: 'button' | 'scroll') => void;
+  onMore: (via: 'button' | 'scroll') => void;
 }
 
 // A visible Load more button (keyboard and screen readers), plus an unseen marker that loads the next
 // page when scrolled into view. Neither moves focus unless the person pressed the button.
-function MoreControl({ section, status, auto, onMore }: MoreProps) {
+function MoreControl({ pane, label, status, auto, onMore }: MoreProps) {
   const marker = useRef<HTMLDivElement>(null);
-  const loaded = section.items.length;
-  const label = SECTION_LABELS[section.id].label;
+  const loaded = pane.items.length;
   const failed = status.failure !== null;
   useEffect(() => {
     const node = marker.current;
@@ -641,7 +713,7 @@ function MoreControl({ section, status, auto, onMore }: MoreProps) {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          onMore(section.id, 'scroll');
+          onMore('scroll');
         }
       },
       { rootMargin: '0px 0px 240px 0px' },
@@ -650,28 +722,28 @@ function MoreControl({ section, status, auto, onMore }: MoreProps) {
     return () => {
       observer.disconnect();
     };
-  }, [auto, loaded, status.loading, failed, onMore, section.id]);
+  }, [auto, loaded, status.loading, failed, onMore]);
 
   return (
     <div className="lb-more">
-      <p className="lb-muted">{shownText(section)}</p>
+      <p className="lb-muted">{shownText(pane)}</p>
       <button
         type="button"
         className="lb-btn lb-small"
         disabled={status.loading}
         aria-disabled={status.loading}
         onClick={() => {
-          onMore(section.id, 'button');
+          onMore('button');
         }}
       >
         {status.loading ? 'Loading…' : 'Load more'}
-        <span className="sr-only"> {label} projects</span>
+        <span className="sr-only"> projects in {label}</span>
       </button>
       {status.failure !== null && (
         <FailureNote
           failure={status.failure}
           onReload={() => {
-            onMore(section.id, 'button');
+            onMore('button');
           }}
         />
       )}
@@ -680,12 +752,23 @@ function MoreControl({ section, status, auto, onMore }: MoreProps) {
   );
 }
 
-function Tiles({ overview }: { overview: Overview }) {
+interface TilesProps {
+  overview: Overview;
+  state: ListState;
+  onState: (state: ListState) => void;
+}
+
+// The counts are the whole vessel's, from the dashboard, never from the rows loaded.
+function Tiles({ overview, state, onState }: TilesProps) {
   const { settings, dashboard } = overview;
   const counts = tileCounts(dashboard);
   const totals = settings.canSeeMoney ? moneyTotals(dashboard) : [];
-  const jump = (id: SectionId) => {
-    document.getElementById(sectionHeadingId(id))?.focus();
+  const toggle = (id: TileId) => {
+    onState(
+      state.tile === id
+        ? { ...state, tile: null, show: 'open' }
+        : { ...state, tile: id, show: 'all' },
+    );
   };
   return (
     <section aria-labelledby="lb-glance-h">
@@ -693,33 +776,21 @@ function Tiles({ overview }: { overview: Overview }) {
         At a glance
       </h2>
       <div className="lb-tiles">
-        {counts.map((tile) => {
-          const inner = (
-            <>
-              <span className="lb-n">{tile.count}</span>
-              <span className="lb-l">{tile.label}</span>
-              {tile.sub !== '' && <span className="lb-s">{tile.sub}</span>}
-            </>
-          );
-          const { section } = tile;
-          return section === null ? (
-            <div key={tile.id} className={tile.alert ? 'lb-tile lb-alert' : 'lb-tile'}>
-              {inner}
-            </div>
-          ) : (
-            <button
-              key={tile.id}
-              type="button"
-              className={tile.alert ? 'lb-tile lb-alert' : 'lb-tile'}
-              onClick={() => {
-                jump(section);
-              }}
-            >
-              {inner}
-              <span className="sr-only"> Go to the {SECTION_LABELS[section].label} list</span>
-            </button>
-          );
-        })}
+        {counts.map((tile) => (
+          <button
+            key={tile.id}
+            type="button"
+            className={tile.alert ? 'lb-tile lb-alert' : 'lb-tile'}
+            aria-pressed={state.tile === tile.id}
+            onClick={() => {
+              toggle(tile.id);
+            }}
+          >
+            <span className="lb-n">{tile.count}</span>
+            <span className="lb-l">{tile.label}</span>
+            {tile.sub !== '' && <span className="lb-s">{tile.sub}</span>}
+          </button>
+        ))}
         {settings.canSeeMoney && (
           <div
             className="lb-tile lb-money"
@@ -768,7 +839,6 @@ interface TableProps {
   now: Date;
   state: ListState;
   person: string | null;
-  labelId: string;
   empty: string;
   onState: (state: ListState) => void;
   onOpen?: (projectId: string) => void;
@@ -781,7 +851,6 @@ function ProjectTable({
   now,
   state,
   person,
-  labelId,
   empty,
   onState,
   onOpen,
@@ -805,7 +874,7 @@ function ProjectTable({
   };
 
   return (
-    <table className="lb-table" aria-labelledby={labelId}>
+    <table className="lb-table" aria-labelledby="lb-list-h">
       <thead>
         <tr>
           {columns.map((column) => {

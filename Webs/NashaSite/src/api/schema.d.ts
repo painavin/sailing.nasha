@@ -278,6 +278,7 @@ export interface components {
         };
         ProjectListResponse: {
             sections: components["schemas"]["ProjectSectionResponse"][];
+            pane?: null | components["schemas"]["ProjectPaneResponse"];
         };
         ProjectMoney: {
             /** Format: double */
@@ -308,6 +309,13 @@ export interface components {
         };
         ProjectNoteUpdateRequest: {
             text: string;
+        };
+        ProjectPaneResponse: {
+            view: components["schemas"]["ProjectView"];
+            items: components["schemas"]["ProjectListItemResponse"][];
+            /** Format: int32 */
+            total: number | string;
+            nextCursor: null | string;
         };
         /** @enum {unknown} */
         ProjectPriority: "Low" | "Normal" | "High";
@@ -392,6 +400,8 @@ export interface components {
             /** Format: date-time */
             dueDate: null | string;
         };
+        /** @enum {unknown} */
+        ProjectView: "Open" | "All" | "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "Overdue" | "InProgress" | "Testing" | "Cancelled";
     };
     responses: never;
     parameters: never;
@@ -561,6 +571,7 @@ export interface operations {
         parameters: {
             query?: {
                 section?: string;
+                view?: string;
                 cursor?: string;
                 limit?: string;
             };

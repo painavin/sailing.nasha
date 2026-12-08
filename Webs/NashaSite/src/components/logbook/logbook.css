@@ -512,25 +512,7 @@
   }
 }
 
-/* ---- the sections (decision #44) ---- */
-.lb-sections {
-  display: grid;
-  gap: 1.25rem;
-  min-width: 0;
-}
-.lb-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-}
-.lb-toolbar-title {
-  font-size: 1.125rem;
-  margin-right: auto;
-}
-.lb-section .lb-hint {
-  font-size: 0.875rem;
-}
+/* ---- load more under the one list (decision #46) ---- */
 .lb-more {
   display: flex;
   flex-wrap: wrap;
@@ -550,7 +532,7 @@
 .lb-money-row {
   display: block;
 }
-.lb-section h2:focus-visible {
+.lb-list h2:focus-visible {
   outline: 2px solid var(--nasha-accent);
   outline-offset: 2px;
 }

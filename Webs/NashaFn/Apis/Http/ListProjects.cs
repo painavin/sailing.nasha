@@ -38,6 +38,7 @@ public sealed class ListProjects(PrincipalReader reader, LogbookApi logbookApi)
         var query = new ListProjectsQuery(vesselId)
         {
             Section = request.Query[LogbookRoutes.SectionParameter],
+            View = request.Query[LogbookRoutes.ViewParameter],
             Cursor = request.Query[LogbookRoutes.CursorParameter],
             Limit = request.Query[LogbookRoutes.LimitParameter],
         };

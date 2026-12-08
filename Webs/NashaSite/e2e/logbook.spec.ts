@@ -6,9 +6,8 @@ import {
   sampleAllNotes,
   sampleDashboard,
   sampleDetails,
-  sampleList,
-  sampleSectionPage,
   sampleSettings,
+  sampleViewPage,
 } from '../src/components/logbook/fixtures';
 import type { Schemas } from '../src/api/client';
 import { expectNoBlockingAxeViolations, stubSignIn, type SignInState } from './support';
@@ -59,21 +58,21 @@ async function mockLogbook(
     if (path === `${API}/logbook/dashboard`) {
       return json(route, 200, sampleDashboard(role, { extraCompleted: paging.extraCompleted }));
     }
-    if (path === `${API}/projects`) {
+    if (path === `${API}/projects` && method === 'GET') {
       const query = new URL(request.url()).searchParams;
-      const section = query.get('section') as Schemas['ProjectSection'] | null;
-      if (section === null) {
-        return json(route, 200, sampleList(role, paging));
+      const view = query.get('view') as Schemas['ProjectView'] | null;
+      if (view === null) {
+        return json(route, 400, { status: 400, title: 'Bad Request', detail: 'A view is needed.' });
       }
       const limit = query.get('limit');
       return json(route, 200, {
-        sections: [
-          sampleSectionPage(role, section, {
-            cursor: query.get('cursor'),
-            limit: limit === null ? paging.firstPage : Number(limit),
-            extraCompleted: paging.extraCompleted,
-          }),
-        ],
+        sections: [],
+        pane: sampleViewPage(role, view, {
+          cursor: query.get('cursor'),
+          limit: limit === null ? null : Number(limit),
+          extraCompleted: paging.extraCompleted,
+          firstPage: paging.firstPage,
+        }),
       });
     }
     const notes = /\/projects\/([^/]+)\/notes$/.exec(path);
@@ -93,17 +92,28 @@ async function mockLogbook(
 }
 
 test.describe('logbook landing page', () => {
-  test('shows the count panels, the list and the money for an Owner', async ({ page }) => {
+  // The one list: a table of the projects the selected tile or Show picks.
+  const rows = (page: Page) =>
+    page.getByRole('table', { name: 'All projects' }).locator('tbody tr');
+  const tile = (page: Page, label: string) =>
+    page.getByRole('button', { name: new RegExp(`^\\d+\\s*${label}`) });
+  const projectCalls = <T extends { path: string }>(calls: T[]) =>
+    calls.filter((call) => call.path === `${API}/projects`);
+
+  test('shows the count tiles, the list and the money for an Owner', async ({ page }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Blocked/ }).first()).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Blocked (2)' })).toBeVisible();
+    await expect(tile(page, 'Blocked')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Show' })).toHaveValue('open');
     await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: /Spent of budget/ }).first()).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: /Spent of budget/ })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Watermaker install' }).first()).toBeVisible();
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    // One list, not sections: one table.
+    await expect(page.getByRole('table')).toHaveCount(1);
   });
 
   test('gives Crew no money and no edit controls', async ({ page }) => {
@@ -123,31 +133,88 @@ test.describe('logbook landing page', () => {
 
     await page.getByRole('radio', { name: 'Alex Sample' }).check();
     await expect(page).toHaveURL(/\?who=u-3f9a$/);
-    await expect(page.getByText('Projects with tasks for').first()).toBeVisible();
+    await expect(page.getByText('Projects with tasks for')).toBeVisible();
 
-    await page.getByRole('columnheader', { name: 'Due' }).first().getByRole('button').click();
+    await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').click();
     await expect(page).toHaveURL(/who=u-3f9a&sort=due/);
-    await expect(page.getByRole('columnheader', { name: 'Due' }).first()).toHaveAttribute(
+    await expect(page.getByRole('columnheader', { name: 'Due' })).toHaveAttribute(
       'aria-sort',
       'ascending',
     );
 
     await page.reload();
     await expect(page.getByRole('radio', { name: 'Alex Sample' })).toBeChecked();
-    await expect(page.getByRole('columnheader', { name: 'Due' }).first()).toHaveAttribute(
+    await expect(page.getByRole('columnheader', { name: 'Due' })).toHaveAttribute(
       'aria-sort',
       'ascending',
     );
   });
 
-  test('a count tile jumps to its section', async ({ page }) => {
+  test('a tile filters the one list to its set, says so, and a second click clears it', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
+    await expect(rows(page)).toHaveCount(5);
 
-    await page.getByRole('button', { name: /^2\s*Blocked/ }).click();
-    await expect(page.getByRole('heading', { name: 'Blocked (2)' })).toBeFocused();
-    // Overdue tasks has no list of its own, so it is a plain count, not a button.
-    await expect(page.getByRole('button', { name: /Overdue tasks/ })).toHaveCount(0);
+    await tile(page, 'Overdue tasks').click();
+    await expect(page).toHaveURL(/tile=overdue/);
+    await expect(tile(page, 'Overdue tasks')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText('Port bilge pump replacement');
+    await expect(page.getByText('Showing 1 · Overdue tasks')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Show' })).toHaveValue('all');
+
+    // A second click on the same tile goes back to the default list.
+    await tile(page, 'Overdue tasks').click();
+    await expect(page).not.toHaveURL(/tile=/);
+    await expect(tile(page, 'Overdue tasks')).toHaveAttribute('aria-pressed', 'false');
+    await expect(rows(page)).toHaveCount(5);
+
+    await tile(page, 'High priority').click();
+    await expect(rows(page)).toHaveCount(4);
+    await page.getByRole('button', { name: 'Clear panel filter' }).click();
+    await expect(page).not.toHaveURL(/tile=/);
+    await expect(rows(page)).toHaveCount(5);
+  });
+
+  test('the Show select picks open, all or one status, kept in the URL', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    const show = page.getByRole('combobox', { name: 'Show' });
+
+    await show.selectOption('Complete');
+    await expect(page).toHaveURL(/\?show=Complete$/);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText('Galley faucet leak');
+
+    await show.selectOption('all');
+    await expect(page).toHaveURL(/\?show=all$/);
+    await expect(rows(page)).toHaveCount(6);
+
+    await show.selectOption('Testing');
+    await expect(rows(page)).toHaveCount(1);
+
+    await page.reload();
+    await expect(show).toHaveValue('Testing');
+    await expect(rows(page)).toHaveCount(1);
+
+    await show.selectOption('open');
+    await expect(page).not.toHaveURL(/show=/);
+    await expect(rows(page)).toHaveCount(5);
+  });
+
+  test('a tile in the URL opens with its list, and an unknown one falls back', async ({ page }) => {
+    const calls = await mockLogbook(page, 'owner');
+    await page.goto('/logbook/?tile=blocked');
+    await expect(tile(page, 'Blocked')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page)).toHaveCount(2);
+    // The first load asked for the tile's own list: no Open page first.
+    expect(projectCalls(calls).map((call) => call.path)).toHaveLength(1);
+
+    await page.goto('/logbook/?tile=nonsense&show=Nonsense');
+    await expect(rows(page)).toHaveCount(5);
+    await expect(page).toHaveURL(/\/logbook\/$/);
   });
 
   test('on a phone the rows become cards with a Sort menu', async ({ page }) => {
@@ -166,89 +233,112 @@ test.describe('logbook landing page', () => {
 
   test('Back from a project returns to the list as it was', async ({ page }) => {
     await mockLogbook(page, 'owner');
-    await page.goto('/logbook/?who=u-3f9a');
+    await page.goto('/logbook/?who=u-3f9a&tile=high');
 
     await page.getByRole('link', { name: 'Watermaker install' }).first().click();
     await expect(page).toHaveURL(/\/logbook\/project\/\?id=watermaker$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Watermaker install' })).toBeFocused();
 
     await page.getByRole('link', { name: 'All projects' }).click();
-    await expect(page).toHaveURL(/\/logbook\/\?who=u-3f9a$/);
+    await expect(page).toHaveURL(/\/logbook\/\?who=u-3f9a&tile=high$/);
     await expect(page.getByRole('radio', { name: 'Alex Sample' })).toBeChecked();
+    await expect(tile(page, 'High priority')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  // 86 more finished projects than the six samples: 87 Completed, ten shown (decision #44).
+  // 86 more finished projects than the six samples: 87 Completed, ten shown at a time (decision #46).
   const LONG: Paging = { extraCompleted: 86, firstPage: 10 };
-  const completedRows = (page: Page) =>
-    page.getByRole('table', { name: /^Completed/ }).locator('tbody tr');
 
-  test('counts every project in a section but loads only its first page', async ({ page }) => {
+  test('counts every project in a tile but loads only the first page of the list', async ({
+    page,
+  }) => {
     const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
     await page.goto('/logbook/');
 
-    await expect(page.getByRole('heading', { name: 'Completed (87)' })).toBeVisible();
-    await expect(completedRows(page)).toHaveCount(10);
-    await expect(page.getByText('10 of 87 shown')).toBeVisible();
-    await expect(page.getByText('92 projects')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^87\s*Completed/ })).toBeVisible();
-    // The page asked for no more than the first page of each section, and no per-project calls.
-    expect(calls.filter((call) => call.path === `${API}/projects`)).toHaveLength(1);
+    // The default list is the open work: the 87 completed projects aren't loaded at all.
+    await expect(rows(page)).toHaveCount(5);
+    await expect(tile(page, 'Completed')).toContainText('87');
+    expect(projectCalls(calls)).toHaveLength(1);
     expect(calls.filter((call) => /projects\/[^/]+/.test(call.path))).toHaveLength(0);
+
+    await tile(page, 'Completed').click();
+    await expect(rows(page)).toHaveCount(10);
+    await expect(page.getByText('10 of 87 shown')).toBeVisible();
+    await expect(page.getByText('Showing 87 · Completed')).toBeVisible();
+  });
+
+  test('every tile’s count is the total of the list it picks', async ({ page }) => {
+    await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await page.goto('/logbook/');
+    await expect(rows(page)).toHaveCount(5);
+
+    // Overdue tasks counts tasks; its note says how many projects they are in.
+    for (const [label, expected] of [
+      ['Active', 2],
+      ['Planned', 1],
+      ['Blocked', 2],
+      ['High priority', 4],
+      ['Completed', 87],
+      ['Overdue tasks', 1],
+    ] as const) {
+      await tile(page, label).click();
+      await expect(tile(page, label)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByText(`Showing ${String(expected)} · ${label}`)).toBeVisible();
+      await expect(rows(page)).toHaveCount(Math.min(expected, 10));
+    }
   });
 
   test('Load more works from the keyboard, announces and moves focus to the first new row', async ({
     page,
   }) => {
     const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
-    await page.goto('/logbook/');
-    await expect(completedRows(page)).toHaveCount(10);
+    await page.goto('/logbook/?tile=complete');
+    await expect(rows(page)).toHaveCount(10);
 
-    const more = page.getByRole('button', { name: 'Load more Completed projects' });
+    const more = page.getByRole('button', { name: 'Load more projects in Completed' });
     await more.focus();
     await page.keyboard.press('Enter');
 
-    await expect(completedRows(page)).toHaveCount(20);
+    await expect(rows(page)).toHaveCount(20);
     await expect(page.getByRole('status').filter({ hasText: 'more loaded' })).toHaveText(
       '10 more loaded in Completed. 20 of 87 shown.',
     );
     await expect(page.getByRole('link', { name: 'Old job 10', exact: true })).toBeFocused();
     await expect(page.getByText('20 of 87 shown', { exact: true })).toBeVisible();
-    const loads = calls.filter((call) => call.path === `${API}/projects`);
-    expect(loads).toHaveLength(2);
+    expect(projectCalls(calls)).toHaveLength(2);
   });
 
-  test('scrolling to the end of a section loads the next page by itself, until all are in', async ({
+  test('scrolling to the end of the list loads the next page by itself, until all are in', async ({
     page,
   }) => {
     await mockLogbook(page, 'owner', undefined, 'owner', LONG);
-    await page.goto('/logbook/');
-    await expect(completedRows(page)).toHaveCount(10);
+    await page.goto('/logbook/?tile=complete');
+    await expect(rows(page)).toHaveCount(10);
 
     await expect(async () => {
       await page.mouse.wheel(0, 400);
-      await expect(completedRows(page)).toHaveCount(87, { timeout: 300 });
+      await expect(rows(page)).toHaveCount(87, { timeout: 300 });
     }).toPass({ timeout: 30_000 });
 
-    await expect(page.getByRole('button', { name: 'Load more Completed projects' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Completed (87)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Load more/ })).toHaveCount(0);
+    await expect(tile(page, 'Completed')).toContainText('87');
   });
 
   test('Tasks for narrows only what is loaded, says so, and does not load on scroll', async ({
     page,
   }) => {
     const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
-    await page.goto('/logbook/?who=u-3f9a');
+    await page.goto('/logbook/?who=u-3f9a&show=Complete');
     await expect(page.getByText(/of the 10 loaded/)).toBeVisible();
     await expect(page.getByText('More may be on the next pages')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Completed (87)' })).toBeVisible();
+    await expect(tile(page, 'Completed')).toContainText('87');
 
     for (let step = 0; step < 10; step += 1) {
       await page.mouse.wheel(0, 400);
     }
     await page.waitForTimeout(500);
-    expect(calls.filter((call) => call.path === `${API}/projects`)).toHaveLength(1);
+    expect(projectCalls(calls)).toHaveLength(1);
 
-    await page.getByRole('button', { name: 'Load more Completed projects' }).click();
+    await page.getByRole('button', { name: /^Load more/ }).click();
     await expect(page.getByText('20 of 87 shown', { exact: true })).toBeVisible();
   });
 
@@ -275,14 +365,64 @@ test.describe('logbook landing page', () => {
       'owner',
       LONG,
     );
-    await page.goto('/logbook/');
-    await page.getByRole('button', { name: 'Load more Completed projects' }).click();
+    await page.goto('/logbook/?tile=complete');
+    await page.getByRole('button', { name: /^Load more/ }).click();
 
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(completedRows(page)).toHaveCount(10);
+    await expect(rows(page)).toHaveCount(10);
 
-    await page.getByRole('button', { name: 'Load more Completed projects' }).click();
-    await expect(completedRows(page)).toHaveCount(20);
+    await page.getByRole('button', { name: /^Load more/ }).click();
+    await expect(rows(page)).toHaveCount(20);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('a slow answer for a tile you have left is dropped', async ({ page }) => {
+    await mockLogbook(page, 'owner', async (route, _method, path) => {
+      if (path === `${API}/projects` && route.request().url().includes('view=Blocked')) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await json(route, 200, {
+          sections: [],
+          pane: sampleViewPage('owner', 'Blocked'),
+        });
+        return true;
+      }
+      return false;
+    });
+    await page.goto('/logbook/');
+    await expect(rows(page)).toHaveCount(5);
+
+    await tile(page, 'Blocked').click();
+    await tile(page, 'Active').click();
+    await expect(rows(page)).toHaveCount(2);
+    await page.waitForTimeout(900);
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page.getByText('Showing 2 · Active')).toBeVisible();
+    await expect(page).toHaveURL(/tile=active/);
+    await expect(rows(page).filter({ hasText: 'LiFePO4' })).toHaveCount(0);
+  });
+
+  test('a failed tile load says so and offers to try again', async ({ page }) => {
+    let failures = 1;
+    await mockLogbook(page, 'owner', (route, _method, path) => {
+      if (
+        path === `${API}/projects` &&
+        route.request().url().includes('view=Blocked') &&
+        failures > 0
+      ) {
+        failures -= 1;
+        return json(route, 500, { status: 500, title: 'Server error', detail: 'Down' }).then(
+          () => true,
+        );
+      }
+      return false;
+    });
+    await page.goto('/logbook/');
+    await tile(page, 'Blocked').click();
+
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText('The projects could not be loaded.')).toBeVisible();
+    await page.getByRole('button', { name: 'Reload' }).click();
+    await expect(rows(page)).toHaveCount(2);
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
@@ -306,21 +446,22 @@ test.describe('logbook landing page', () => {
       'owner',
       LONG,
     );
-    await page.goto('/logbook/');
-    const more = page.getByRole('button', { name: 'Load more Completed projects' });
+    await page.goto('/logbook/?tile=complete');
+    const more = page.getByRole('button', { name: /^Load more/ });
     await more.click();
-    await expect(completedRows(page)).toHaveCount(20);
+    await expect(rows(page)).toHaveCount(20);
     await more.click();
-    await expect(completedRows(page)).toHaveCount(30);
+    await expect(rows(page)).toHaveCount(30);
 
     await page.getByRole('link', { name: 'Old job 25', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Old job 25' })).toBeVisible();
     await page.getByRole('link', { name: 'All projects' }).click();
 
-    await expect(completedRows(page)).toHaveCount(30);
+    await expect(rows(page)).toHaveCount(30);
+    await expect(tile(page, 'Completed')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('link', { name: 'Old job 25', exact: true })).toBeFocused();
-    // One request restored the lot: the other 20 after the first page.
-    const restore = calls.filter((call) => call.path === `${API}/projects` && call.body === null);
+    // The restore asked for the other 20 after the first page, with a cursor.
+    const restore = projectCalls(calls).filter((call) => call.body === null);
     expect(restore.length).toBeGreaterThan(0);
   });
 
@@ -328,10 +469,10 @@ test.describe('logbook landing page', () => {
     test(`axe finds no serious or critical violations (${colorScheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await mockLogbook(page, 'owner', undefined, 'owner', LONG);
-      await page.goto('/logbook/');
-      await expect(page.getByRole('link', { name: 'Watermaker install' }).first()).toBeVisible();
-      await page.getByRole('button', { name: 'Load more Completed projects' }).click();
-      await expect(completedRows(page)).toHaveCount(20);
+      await page.goto('/logbook/?tile=complete');
+      await expect(page.getByRole('link', { name: 'Galley faucet leak' }).first()).toBeVisible();
+      await page.getByRole('button', { name: /^Load more/ }).click();
+      await expect(rows(page)).toHaveCount(20);
       await expectNoBlockingAxeViolations(page);
     });
   }

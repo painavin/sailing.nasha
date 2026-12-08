@@ -1,7 +1,7 @@
 // Sample logbook data for tests and the e2e API mock only: fictional projects from prototype D, around a
 // fixed "today" (Tuesday 8 December 2026 on the boat). Never imported by the islands.
 import type { Schemas } from '../../api/client';
-import type { Note, Project, ProjectDetail, SectionId, Settings, Task } from './logbook-api';
+import type { Note, Project, ProjectDetail, ProjectView, Settings, Task } from './logbook-api';
 import { isActive, isOpen, makeContext, overdueTasks } from './model';
 import { BOAT_TIME_ZONE_FALLBACK } from './time';
 
@@ -356,25 +356,11 @@ export function sampleAllNotes(role: 'owner' | 'crew'): Note[] {
   ];
 }
 
-// ---- sections, as the API pages them (decision #44) ----
+// ---- views, as the API pages them (decision #46) ----
 
 type ListItem = Schemas['ProjectListItemResponse'];
 
-// Which section a project is in: the same rule as ProjectSections.SectionOf on the server.
-function sectionOfProject(item: Project): SectionId {
-  if (item.status === 'Blocked') {
-    return 'Blocked';
-  }
-  if (item.status === 'InProgress' || item.status === 'Testing') {
-    return 'Active';
-  }
-  if (item.status === 'Planned') {
-    return item.priority === 'High' ? 'HighPriority' : 'Planned';
-  }
-  return 'Completed';
-}
-
-// Extra finished projects ("Old job 1" ...), newest completed first, to make the Completed section long.
+// Extra finished projects ("Old job 1" ...), newest completed first, to make the Completed list long.
 function oldJobs(role: 'owner' | 'crew', count: number): ListItem[] {
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
@@ -408,49 +394,125 @@ function allListItems(role: 'owner' | 'crew', extraCompleted: number): ListItem[
   return [...sampleListItems(role), ...oldJobs(role, extraCompleted)];
 }
 
-// One page of one section: `limit` items from the cursor `cur-<offset>` (null is the start).
-export function sampleSectionPage(
-  role: 'owner' | 'crew',
-  section: SectionId,
-  options: { cursor?: string | null; limit?: number; extraCompleted?: number } = {},
-): Schemas['ProjectSectionResponse'] {
-  const { cursor = null, limit = 1000, extraCompleted = 0 } = options;
-  const members = allListItems(role, extraCompleted).filter(
-    (item) => sectionOfProject(item.project) === section,
-  );
-  if (section === 'Completed') {
-    members.sort(
-      (left, right) =>
-        Date.parse(right.project.completedDate ?? right.project.updatedAt) -
-        Date.parse(left.project.completedDate ?? left.project.updatedAt),
-    );
+const isClosed = (item: Project) => item.status === 'Complete' || item.status === 'Cancelled';
+
+// The same sets the server's views hold (ProjectViews.FilterOf); Overdue is worked out from the tasks.
+function inView(view: ProjectView, item: ListItem): boolean {
+  const { project: found } = item;
+  switch (view) {
+    case 'Open':
+      return isOpen(found);
+    case 'All':
+      return true;
+    case 'Active':
+      return isActive(found);
+    case 'Planned':
+      return found.status === 'Planned';
+    case 'Blocked':
+      return found.status === 'Blocked';
+    case 'HighPriority':
+      return isOpen(found) && found.priority === 'High';
+    case 'Completed':
+      return found.status === 'Complete';
+    case 'InProgress':
+      return found.status === 'InProgress';
+    case 'Testing':
+      return found.status === 'Testing';
+    case 'Cancelled':
+      return found.status === 'Cancelled';
+    case 'Overdue': {
+      const ctx = makeContext(SAMPLE_NOW, BOAT_TIME_ZONE_FALLBACK, null);
+      return (
+        overdueTasks(
+          {
+            project: found,
+            tasks: item.tasks,
+            notesTotal: 0,
+            photoCount: 0,
+            documentCount: 0,
+            lastActivity: found.updatedAt,
+          },
+          ctx,
+        ).length > 0
+      );
+    }
   }
+}
+
+// Open first (Blocked, Active, Planned High, Normal, Low), newest update first within each; closed work
+// after, newest completed first. Other views: the dashboard panel's order, here newest update first.
+function openFirstRank(item: Project): number {
+  if (isClosed(item)) {
+    return 0;
+  }
+  if (item.status === 'Blocked') {
+    return 5;
+  }
+  if (isActive(item)) {
+    return 4;
+  }
+  return item.priority === 'High' ? 3 : item.priority === 'Normal' ? 2 : 1;
+}
+
+function viewStamp(item: Project): number {
+  return Date.parse(isClosed(item) ? (item.completedDate ?? item.updatedAt) : item.updatedAt);
+}
+
+function orderedIn(view: ProjectView, items: ListItem[]): ListItem[] {
+  const byRank = view === 'Open' || view === 'All';
+  return [...items].sort((left, right) =>
+    byRank
+      ? openFirstRank(right.project) - openFirstRank(left.project) ||
+        viewStamp(right.project) - viewStamp(left.project)
+      : view === 'Completed' || view === 'Cancelled'
+        ? viewStamp(right.project) - viewStamp(left.project)
+        : Date.parse(right.project.updatedAt) - Date.parse(left.project.updatedAt),
+  );
+}
+
+// How many a view shows first, as the server decides: open work whole plus a page of Planned, else its page.
+function firstCount(view: ProjectView, items: ListItem[], firstPage: number): number {
+  if (view === 'Open' || view === 'All') {
+    return items.filter((item) => openFirstRank(item.project) >= 3).length + firstPage;
+  }
+  return view === 'Planned' || view === 'Completed' || view === 'Cancelled' ? firstPage : 1000;
+}
+
+// One page of one view: `limit` items from the cursor `cur-<offset>` (null is the start).
+export function sampleViewPage(
+  role: 'owner' | 'crew',
+  view: ProjectView,
+  options: {
+    cursor?: string | null;
+    limit?: number | null;
+    extraCompleted?: number;
+    firstPage?: number;
+  } = {},
+): Schemas['ProjectPaneResponse'] {
+  const { cursor = null, limit = null, extraCompleted = 0, firstPage = 10 } = options;
+  const members = orderedIn(
+    view,
+    allListItems(role, extraCompleted).filter((item) => inView(view, item)),
+  );
   const offset = cursor === null ? 0 : Number(cursor.replace('cur-', ''));
-  const items = members.slice(offset, offset + limit);
+  const size = limit ?? (cursor === null ? firstCount(view, members, firstPage) : firstPage);
+  const items = members.slice(offset, offset + size);
   const next = offset + items.length;
   return {
-    section,
+    view,
     items,
     total: members.length,
     nextCursor: next < members.length ? `cur-${String(next)}` : null,
   };
 }
 
-// The list's first answer: every section, Planned and Completed showing only `firstPage`.
+// The list's answer for a view: the pane alone, as the API sends it.
 export function sampleList(
   role: 'owner' | 'crew',
-  options: { extraCompleted?: number; firstPage?: number } = {},
+  options: { view?: ProjectView; extraCompleted?: number; firstPage?: number } = {},
 ): Schemas['ProjectListResponse'] {
-  const { extraCompleted = 0, firstPage = 10 } = options;
-  const sections: SectionId[] = ['Blocked', 'Active', 'HighPriority', 'Planned', 'Completed'];
-  return {
-    sections: sections.map((section) =>
-      sampleSectionPage(role, section, {
-        extraCompleted,
-        limit: section === 'Planned' || section === 'Completed' ? firstPage : 1000,
-      }),
-    ),
-  };
+  const { view = 'Open', ...rest } = options;
+  return { sections: [], pane: sampleViewPage(role, view, rest) };
 }
 
 // The dashboard's counts, as the server works them out from every project (not just the ones loaded).
