@@ -3,12 +3,14 @@
 # publish.sh: publish the API (Webs/NashaFn to svnasha-fn) and the site (Webs/NashaSite to svnasha-swa).
 #
 #   ./publish.sh                  both: the API first, then the site
-#   ./publish.sh api              build and test Nasha.sln, publish NashaFn, deploy it, confirm /api/health
-#   ./publish.sh site             site checks and tests, build, upload, confirm the live site answers
-#   ./publish.sh [api|site] --skip-checks   as above, without the site checks or the .NET tests
+#   ./publish.sh api              the CI dotnet checks (./check.sh dotnet), publish NashaFn, deploy, confirm /api/health
+#   ./publish.sh site             the CI site checks (./check.sh site), upload dist/, confirm the live site answers
+#   ./publish.sh [api|site] --skip-checks   as above, without the checks (the site is still built)
+#   ./publish.sh site --skip-e2e  the site checks without the Playwright tests (they can't run in the Claude sandbox)
 #
 # Needs: az signed in with access to sub-free (Website Contributor on svnasha-fn for the API), the .NET SDK
-# from global.json, zip; for the site, Node 24 (nvm), pnpm (corepack) and the SWA CLI.
+# from global.json, zip; for the site, Node 24 (nvm), pnpm (corepack), Edge (e2e tests) and the SWA CLI.
+# The secret scan isn't run here; ./check.sh runs every CI job, gitleaks included.
 # The API deploy uses your az sign-in's Entra token; the site's upload key is fetched for this run only.
 # Neither is ever printed or stored.
 set -euo pipefail
@@ -25,7 +27,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SITE_DIR="$ROOT/Webs/NashaSite"
 FN_PROJECT="$ROOT/Webs/NashaFn/NashaFn.csproj"
 
+# The same checks CI runs: check_dotnet, check_site, use_site_node and step.
+# shellcheck source=check.sh
+source "$ROOT/check.sh"
+
 skip_checks=false
+skip_e2e=false
 component=""
 for arg in "$@"; do
   case "$arg" in
@@ -33,13 +40,12 @@ for arg in "$@"; do
       if [ -n "$component" ]; then echo "Give at most one of: api, site (try --help)" >&2; exit 2; fi
       component="$arg" ;;
     --skip-checks) skip_checks=true ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    --skip-e2e) skip_e2e=true ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
 component="${component:-all}"
-
-step() { printf '\n==> %s\n' "$*"; }
 
 work_dir=""
 cleanup() { if [ -n "$work_dir" ]; then rm -rf "$work_dir"; fi; }
@@ -54,9 +60,7 @@ fi
 publish_api() {
   cd "$ROOT"
   if [ "$skip_checks" = false ]; then
-    step "Building and testing Nasha.sln"
-    dotnet build Nasha.sln -m:1 -c Release
-    dotnet test Nasha.sln -m:1 -c Release --no-build
+    check_dotnet
   fi
 
   step "Publishing NashaFn"
@@ -89,29 +93,15 @@ publish_api() {
 }
 
 publish_site() {
-  # Astro needs Node 22+; use nvm's Node 24 when the shell's default is older.
-  local node_major nvm_node
-  node_major="$(node --version 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || echo 0)"
-  if [ "${node_major:-0}" -lt 24 ]; then
-    nvm_node="$(ls -d "$HOME"/.nvm/versions/node/v24.* 2>/dev/null | sort -V | tail -1 || true)"
-    if [ -z "$nvm_node" ]; then
-      echo "Node 24 is required (found ${node_major:-none}). Install it with: nvm install 24" >&2
-      exit 1
-    fi
-    export PATH="$nvm_node/bin:$PATH"
-  fi
-  export ASTRO_TELEMETRY_DISABLED=1
-
-  step "Building the site (Node $(node --version))"
-  cd "$SITE_DIR"
-  pnpm install --frozen-lockfile
   if [ "$skip_checks" = false ]; then
-    pnpm check
-    pnpm lint
-    pnpm format:check
-    pnpm test
+    check_site "$skip_e2e"
+  else
+    use_site_node
+    step "Building the site (Node $(node --version))"
+    cd "$SITE_DIR"
+    pnpm install --frozen-lockfile
+    pnpm build
   fi
-  pnpm build
 
   step "Uploading to $SITE_NAME"
   SWA_CLI_DEPLOYMENT_TOKEN="$(az staticwebapp secrets list \

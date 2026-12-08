@@ -30,6 +30,7 @@ const shareImage = absoluteUrl(site, image ?? DEFAULT_SHARE_IMAGE.path);
 ---
 
 <title>{title}</title>
+<meta name="description" content={description} />
 {isErrorPage ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
 
 <meta property="og:type" content="website" />

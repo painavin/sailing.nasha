@@ -84,7 +84,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Always run `dotnet build -m:1` at the solution root after changes**, before reporting the work as done. Report the result honestly; if it fails, say so and show the output.
   - `-m:1` is required: without it, MSBuild's worker nodes try to open a socket that the Claude Code sandbox blocks, and the build hangs, then fails with 0 errors.
 - **Run long-running commands in the background** (`run_in_background`): builds of the whole solution, test runs, deploys, uploads, servers. The chat stays interactive, and you're told when they finish.
-- Run the affected tests (`dotnet test -m:1`, and the front end's `pnpm test`) and report the results.
+- **Before handing over, run `./check.sh` at the repo root**: everything CI runs, in CI's order. Inside the Claude Code sandbox, run `./check.sh --skip-e2e` and say plainly what wasn't run (the end-to-end tests). **Navin runs the full `./check.sh` before pushing.** A rule every built page must follow gets a check in `Webs/NashaSite/dist-tests/`.
 - Front-end changes: `pnpm build` in `Webs/NashaSite`. NashaWeb serves the built `dist/`.
 - Track multi-step work with a todo list, and mark each item done as soon as it's finished.
 - **Committing and pushing is Navin's call.** Build and verify, then hand over. **For now, commit directly to `main`** (Navin's choice, decision #22). Branches and pull requests come in once the code matures.

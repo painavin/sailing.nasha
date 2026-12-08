@@ -30,6 +30,12 @@ describe('Seo', () => {
     expect(await render('/privacy/')).toContain('<title>Privacy · SV Nasha</title>');
   });
 
+  it('gives search engines the page description (Q15)', async () => {
+    expect(await render('/privacy/')).toContain(
+      '<meta name="description" content="How we handle information.">',
+    );
+  });
+
   it('puts the site JSON-LD on the home page only', async () => {
     expect(await render('/')).toContain('application/ld+json');
     expect(await render('/privacy/')).not.toContain('application/ld+json');

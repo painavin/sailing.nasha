@@ -71,6 +71,15 @@
       "options": { "cwd": "${workspaceFolder}/Webs/NashaSite" },
       "group": "build",
       "problemMatcher": []
+    },
+    {
+      // Everything CI checks, in CI's order; run it before pushing (docs/guides/dev-setup.md §4).
+      "label": "check (as CI)",
+      "type": "shell",
+      "command": "./check.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "problemMatcher": []
     }
   ]
 }

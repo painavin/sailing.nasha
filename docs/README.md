@@ -7,6 +7,8 @@ This is the table of contents for every project document. **Add new documents he
 
 **Live (2026-12-07):** **https://www.sailingnasha.com** (the bare `sailingnasha.com` redirects to it) on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (the landing page shows "API: ok"). Also deployed: `svnashastorage`, `svnasha-log`/`appi`, `svnasha-kv`, `svnasha-cosmos`, `svnasha-email`/`acs` (sender `donotreply@sailingnasha.com`), `svnasha-evgt`, `svnasha-budget`/`alerts`. Published by `./publish.sh` or automatically on every push to `main` that passes CI ([dev-setup §5a](guides/dev-setup.md#5a-publishing-the-site-and-the-api)); infrastructure per the [deploy runbook](runbooks/deploy.md).
 
+**Local checks match CI (2026-12-07):** CI's first run of the landing page failed in the end-to-end tests (no `<title>`), which had never run locally. `./check.sh` now runs every CI step in CI's order, `pnpm test:dist` checks every built page without a browser, and `.githooks/pre-push` is opt-in ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)). In the Claude Code sandbox the end-to-end tests still can't run (Edge can't start there).
+
 **In progress:** Phase 0a is done (pushed 2026-12-07; CI's first run checks it). **Next: Phase 0c's `architecture/architecture.md`, then the first production Bicep** (trials 1–2 run on the real resources, decision #28).
 
 **Done**

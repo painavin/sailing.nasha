@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Opt-in: runs ./check.sh (everything CI checks) before a push, and stops the push if it fails.
+# Install once with: git config core.hooksPath .githooks    Skip once with: git push --no-verify
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/check.sh"
