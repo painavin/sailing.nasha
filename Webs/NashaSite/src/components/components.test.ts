@@ -1,5 +1,6 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, it } from 'vitest';
+import PowerToday from './PowerToday.astro';
 import StatsBar from './StatsBar.astro';
 import TimelapseTeaser from './TimelapseTeaser.astro';
 
@@ -20,6 +21,17 @@ describe('StatsBar', () => {
     expect(html.match(/<dt[\s>]/g)).toHaveLength(6);
     expect(html).toContain('nautical miles');
     expect(html).toContain('nights');
+  });
+});
+
+describe('PowerToday', () => {
+  it('lists solar, power used and batteries with the sample label and spoken units', async () => {
+    const html = await render(PowerToday);
+
+    expect(html).toContain('Sample data');
+    expect(html.match(/<dt[\s>]/g)).toHaveLength(3);
+    expect(html).toContain('kilowatt hours');
+    expect(html).toContain('aria-describedby="power-sample-label"');
   });
 });
 

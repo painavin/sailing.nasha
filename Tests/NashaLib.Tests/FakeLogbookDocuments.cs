@@ -1,0 +1,255 @@
+/*
+ * Module Name
+ *
+ *      FakeLogbookDocuments.cs
+ *
+ * Abstract
+ *
+ *      An in-memory logbook container that answers as Cosmos does (ETags, 404, 409, 412, all-or-nothing batches of
+ *      at most 100, the queries' filters and order), with hooks to interrupt a delete or race a create against one.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaLib.Storage;
+
+namespace NashaLib.Tests;
+
+internal sealed class FakeLogbookDocuments : ILogbookDocuments
+{
+    private readonly Lock _gate = new();
+
+    private readonly Dictionary<(string VesselId, string Id), StoredDocument> _documents = [];
+
+    private long _version;
+
+    // Batches executed, by size, so tests can see the limit was kept.
+    public List<int> BatchSizes { get; } = [];
+
+    // Throws instead of running a batch once this many have run: an interrupted delete.
+    public int? FailBatchesAfter { get; set; }
+
+    // Runs after a create has been written, before the store's next call: room for a racing delete.
+    public Func<Task>? AfterCreate { get; set; }
+
+    // The same, after a replace and after a query; each runs once.
+    public Func<Task>? AfterReplace { get; set; }
+
+    public Func<LogbookQuery, Task>? AfterQuery { get; set; }
+
+    // Every call the store made, so tests can show it made none.
+    public int Calls => _calls;
+
+    private int _calls;
+
+    public int Count
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _documents.Count;
+            }
+        }
+    }
+
+    public JsonObject? Raw(string vesselId, string id)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue((vesselId, id), out var stored) ? (JsonObject)stored.Body.DeepClone() : null;
+        }
+    }
+
+    public Task<StoredDocument?> ReadAsync(string vesselId, string id, CancellationToken cancellationToken)
+    {
+        Called(cancellationToken);
+        lock (_gate)
+        {
+            return Task.FromResult(_documents.TryGetValue((vesselId, id), out var stored) ? Copy(stored) : null);
+        }
+    }
+
+    public async Task<DocumentWrite> CreateAsync(string vesselId, JsonObject document, CancellationToken cancellationToken)
+    {
+        Called(cancellationToken);
+        DocumentWrite written;
+        lock (_gate)
+        {
+            var key = (vesselId, IdOf(document));
+            written = _documents.ContainsKey(key) ? new DocumentWrite(DocumentStatus.AlreadyExists) : Store(key, document);
+        }
+
+        if (written.Status == DocumentStatus.Ok && AfterCreate is { } afterCreate)
+        {
+            AfterCreate = null;
+            await afterCreate();
+        }
+
+        return written;
+    }
+
+    public async Task<DocumentWrite> ReplaceAsync(string vesselId, JsonObject document, string ifMatch, CancellationToken cancellationToken)
+    {
+        Called(cancellationToken);
+        DocumentWrite written;
+        lock (_gate)
+        {
+            var key = (vesselId, IdOf(document));
+            written = !_documents.TryGetValue(key, out var current)
+                ? new DocumentWrite(DocumentStatus.NotFound)
+                : current.ETag != ifMatch ? new DocumentWrite(DocumentStatus.PreconditionFailed) : Store(key, document);
+        }
+
+        if (written.Status == DocumentStatus.Ok && AfterReplace is { } afterReplace)
+        {
+            AfterReplace = null;
+            await afterReplace();
+        }
+
+        return written;
+    }
+
+    public Task<DocumentWrite> DeleteAsync(string vesselId, string id, string? ifMatch, CancellationToken cancellationToken)
+    {
+        Called(cancellationToken);
+        lock (_gate)
+        {
+            if (!_documents.TryGetValue((vesselId, id), out var current))
+            {
+                return Task.FromResult(new DocumentWrite(DocumentStatus.NotFound));
+            }
+
+            if (ifMatch is not null && current.ETag != ifMatch)
+            {
+                return Task.FromResult(new DocumentWrite(DocumentStatus.PreconditionFailed));
+            }
+
+            _documents.Remove((vesselId, id));
+            return Task.FromResult(new DocumentWrite(DocumentStatus.Ok));
+        }
+    }
+
+    public Task<DocumentWrite> DeleteBatchAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    {
+        Called(cancellationToken);
+        lock (_gate)
+        {
+            // Cosmos refuses an oversized batch outright.
+            if (ids.Count > ILogbookDocuments.MaxBatchOperations)
+            {
+                throw new InvalidOperationException($"A batch of {ids.Count} operations is over Cosmos's limit.");
+            }
+
+            if (FailBatchesAfter is { } limit && BatchSizes.Count >= limit)
+            {
+                throw new TimeoutException("Simulated: the delete was interrupted.");
+            }
+
+            BatchSizes.Add(ids.Count);
+            if (ids.Any(id => !_documents.ContainsKey((vesselId, id))))
+            {
+                return Task.FromResult(new DocumentWrite(DocumentStatus.NotFound));
+            }
+
+            foreach (var id in ids)
+            {
+                _documents.Remove((vesselId, id));
+            }
+
+            return Task.FromResult(new DocumentWrite(DocumentStatus.Ok));
+        }
+    }
+
+    public async Task<IReadOnlyList<StoredDocument>> QueryAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken)
+    {
+        Called(cancellationToken);
+        var result = Query(vesselId, query);
+        if (AfterQuery is { } afterQuery)
+        {
+            AfterQuery = null;
+            await afterQuery(query);
+        }
+
+        return result;
+    }
+
+    private IReadOnlyList<StoredDocument> Query(string vesselId, LogbookQuery query)
+    {
+        lock (_gate)
+        {
+            var matches = Matching(vesselId, query);
+            IEnumerable<StoredDocument> ordered = query.Kind switch
+            {
+                LogbookQueryKind.Notes => matches
+                    .OrderByDescending(stored => (string?)stored.Body["recordedAt"], StringComparer.Ordinal)
+                    .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
+                LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
+                _ => matches.OrderBy(stored => IdOf(stored.Body), StringComparer.Ordinal),
+            };
+            return ordered.Select(Copy).ToList();
+        }
+    }
+
+    public Task<int> CountAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken)
+    {
+        Called(cancellationToken);
+        lock (_gate)
+        {
+            return Task.FromResult(Matching(vesselId, query).Count());
+        }
+    }
+
+    private IEnumerable<StoredDocument> Matching(string vesselId, LogbookQuery query)
+    {
+        string[] types = query.Kind switch
+        {
+            LogbookQueryKind.Projects => ["project"],
+            LogbookQueryKind.Tasks => ["task"],
+            LogbookQueryKind.Notes => ["note"],
+            LogbookQueryKind.People => ["person"],
+            _ => ["task", "note"],
+        };
+        return _documents
+            .Where(entry => entry.Key.VesselId == vesselId)
+            .Select(entry => entry.Value)
+            .Where(stored => types.Contains((string?)stored.Body["type"]))
+            .Where(stored => query.Kind == LogbookQueryKind.People
+                ? true
+                : query.Kind == LogbookQueryKind.Projects
+                ? !stored.Body.ContainsKey("deleting")
+                : (string?)stored.Body["projectId"] == query.ProjectId);
+    }
+
+    // As Cosmos does: a new _etag on every write, system properties added, the body a copy of what was sent.
+    private DocumentWrite Store((string VesselId, string Id) key, JsonObject document)
+    {
+        var etag = $"\"{(++_version).ToString("x8", CultureInfo.InvariantCulture)}-0000-0000-0000-000000000000\"";
+        var body = (JsonObject)JsonNode.Parse(document.ToJsonString())!;
+        body["_etag"] = etag;
+        body["_ts"] = 1_765_000_000 + _version;
+        _documents[key] = new StoredDocument(body, etag);
+        return new DocumentWrite(DocumentStatus.Ok, etag);
+    }
+
+    private void Called(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Interlocked.Increment(ref _calls);
+    }
+
+    private static StoredDocument Copy(StoredDocument stored) => stored with { Body = (JsonObject)stored.Body.DeepClone() };
+
+    private static string IdOf(JsonObject document) =>
+        (string?)document["id"] ?? throw new InvalidOperationException("A document needs an id.");
+}

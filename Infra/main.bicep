@@ -87,6 +87,9 @@ module wwwDomain 'modules/staticSiteDomain.bicep' = if (isProd) {
 }
 
 // Storage names can't have hyphens, so the suffix loses its hyphen there.
+@description('True once the audit container\'s immutability policy is locked (architecture §3.2); deploys then leave it alone.')
+param auditPolicyLocked bool = false
+
 module storage 'modules/storage.bicep' = {
   name: 'storage'
   scope: rg
@@ -94,6 +97,7 @@ module storage 'modules/storage.bicep' = {
     name: 'svnashastorage${replace(suffix, '-', '')}'
     location: location
     tags: tags
+    auditPolicyLocked: auditPolicyLocked
   }
 }
 
@@ -130,6 +134,9 @@ module functionApp 'modules/functionApp.bicep' = {
     storageAccountName: storage.outputs.name
     appInsightsConnectionString: monitoring.outputs.connectionString
     nashaEnvironment: isProd ? 'Prod' : 'Test'
+    // Empty if deployCosmos is off, and then svnasha-fn refuses to start (StorageOptions): never a silent fallback.
+    cosmosEndpoint: cosmos.?outputs.endpoint ?? ''
+    blobEndpoint: storage.outputs.blobEndpoint
     boatTenantId: boatTenantId
     boatApiClientId: boatApiClientId
     boatDeviceClientIds: boatDeviceClientIds
@@ -227,6 +234,25 @@ module alerts 'modules/actionGroup.bicep' = if (!empty(alertEmail)) {
     name: 'svnasha-alerts${suffix}'
     tags: tags
     alertEmail: alertEmail
+  }
+}
+
+@description('The outside health check (architecture §9). Deferred: off until Navin decides, as the last item.')
+param deployAvailabilityTest bool = false
+
+// Production only: it tests www, which only production owns. Location ids and the threshold: architecture §9.
+module availability 'modules/availabilityTest.bicep' = if (isProd && deployAvailabilityTest) {
+  name: 'availability-test'
+  scope: rg
+  params: {
+    name: 'svnasha-webtest'
+    location: location
+    tags: tags
+    appInsightsName: monitoring.outputs.appInsightsName
+    url: 'https://www.${dnsZoneName}/api/health'
+    testLocations: ['us-va-ash-azr', 'us-tx-sn1-azr', 'us-ca-sjc-azr']
+    alertEnabled: !empty(alertEmail)
+    actionGroupId: alerts.?outputs.id ?? ''
   }
 }
 

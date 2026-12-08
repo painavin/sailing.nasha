@@ -1,8 +1,8 @@
 # SV Nasha — Site design
 
-**Status:** DRAFT · last updated 2026-12-07
+**Status:** DRAFT · last updated 2026-12-08
 
-The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets and the landing-page sections. It follows [decision #1](../decisions/README.md) (page 4 of Shannon's PDF, never pages 6–7) and [decision #25](../decisions/README.md) (light and dark on every page). This document **owns the colour tokens and their contrast ratios**; other docs link here rather than repeating them.
+The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages. It follows [decision #1](../decisions/README.md) (page 4 of Shannon's PDF, never pages 6–7) and [decision #25](../decisions/README.md) (light and dark on every page). This document **owns the colour tokens and their contrast ratios**; other docs link here rather than repeating them.
 
 ## 1. Direction
 
@@ -96,24 +96,125 @@ When D4 arrives, replace the paths inside `Wordmark.astro` and `Emblem.astro`, k
 - Components use `<Picture>` from `astro:assets` with AVIF and WebP plus a JPEG fallback, several widths and `sizes`, `quality={72}`. Sharp writes the outputs without metadata (S7). This was checked on every file in `dist/_astro/` on 2026-12-07.
 - The hero photo uses `priority` (eager, high fetch priority). The others load lazily.
 
-## 7. Landing page (`src/pages/index.astro`)
+## 7. The header, the tabs and the pages (decision #41)
 
-Order, top to bottom. Each section is a component in `src/components/landing/` unless noted.
+The site is tabbed, following the approved prototype (`site-tabs.html`, decision #41): one real page per tab, so links, Back and bookmarks work with no router. Logic lives in `src/lib/site-tabs.ts` (the tab list, which tab a path belongs to, the sign-in and sign-out links, the role-gating helper) and `src/lib/account-control.ts` (who is signed in, the menu's rules), both tested in Vitest.
 
-| Section | Component | Requirement |
+### 7.1 Header (`layouts/BaseLayout.astro`)
+
+Sticky, with the same two rows at every width. `BaseLayout` sets `--header-h` to the header's height (a `ResizeObserver`) and `global.css` uses it for `scroll-padding-top`, so anchors and focused content are never hidden under it (WCAG 2.4.11).
+
+| Row | Part | File |
 |---|---|---|
-| Header: emblem, "SV Nasha", section links, theme switch | `layouts/BaseLayout.astro` | Q9, decision #25 |
-| Hero: the one `<h1>` ("SV Nasha, Sailing Vessel Nasha", the wordmark shown), the sail-shaped photo, the hull band | `Hero.astro` | L2, L10 |
-| Stats bar | `components/StatsBar.astro` (Stream D) | L9 |
-| The name: NA + SHA | `NameStory.astro` | L3 |
-| Meanings | `components/Meanings.astro` (Stream B) | L4, L12 |
-| Crew: Navin and Shannon, then Irish and Saoirse | `Crew.astro` | L7 |
-| About us: the boat and its facts | `AboutTeaser.astro` | L11 |
-| Timelapse teaser | `components/TimelapseTeaser.astro` (Stream D) | L8 |
-| Journal: "coming soon" state and category cards, no sample posts | `JournalTeaser.astro` | L11 |
-| Footer: social links and email sign-up (coming soon), API status badge | `SiteFooter.astro` | L11 |
+| 1 | Emblem and "SV Nasha" (link to `/`) | `BaseLayout.astro`, `brand/Emblem.astro` |
+| 1 | Theme switch | `ThemeToggle.astro` (§4) |
+| 1 | Account control: **Sign in**, or the person's name and a menu | `header/AccountControl.tsx`, a React island (`client:load`) |
+| 2 | The tab bar | `header/SiteTabs.astro` |
 
-- **Words and photos live in one file**, `src/content/site.ts`: bios, photo descriptions and captions, categories and social links. Lines marked `PLACEHOLDER` are for Navin to rewrite. A social link appears as a link once its `url` is set.
-- **Location (S2):** the page names only the region (`cruisingRegion`, "Florida"), never a place.
+**Phones (under 480 px):** a smaller emblem, 28 px theme buttons, and the account button shows the initial; the name stays in the button's accessible name and at the top of the menu. Under 360 px "SV Nasha" is visually hidden too.
+
+### 7.2 Tabs (`header/SiteTabs.astro`)
+
+| Tab | Path | Shown to | Page |
+|---|---|---|---|
+| Home | `/` | everyone | `pages/index.astro` |
+| Journal | `/journal/` | everyone | `pages/journal/index.astro` |
+| Where we are | `/where-we-are/` | everyone | `pages/where-we-are/index.astro` |
+| Stats | `/stats/` | everyone | `pages/stats/index.astro` |
+| The boat | `/the-boat/` | everyone | `pages/the-boat/index.astro` |
+| Our story | `/our-story/` | everyone | `pages/our-story/index.astro` |
+| Logbook (lock icon) | `/logbook/` | Crew, Editor, Owner | Stream C2's pages under `pages/logbook/` |
+| Admin (lock icon) | `/admin/` | Owner | `pages/admin/index.astro` |
+
+- **Real links**, and the current one has `aria-current="page"`. `BaseLayout` works out the current tab from the page's path with `activeTabFor()` (`/logbook/project/` is under Logbook); a page can pass `tab="…"` to override it. Pages outside the tabs (`/account/`, `/privacy/`, the 404) mark none.
+- **Logbook and Admin are built `hidden`**, with a `data-show-for` attribute listing the roles, the same lists as their route rules (`LOGBOOK_ROLES`, `ADMIN_ROLES`; `swa-config.test.ts` checks they match). The account island reveals them once it knows the roles. On a Logbook or Admin page that tab is built visible, since only people with the role can open those pages. **Hiding a tab is cosmetic**: the route rules gate the pages and NashaApi checks the area on every request (A5, decision #36). Any element can use `data-show-for` the same way, as the "live position" box on Where we are does.
+- Signed-in tabs sit after a thin divider, with a lock icon and "(signed in only)" for screen readers.
+- **On a phone** the row scrolls sideways (the scrollbar is hidden) and an edge fade appears on whichever side has more tabs, only while the row overflows. The current tab is scrolled into view on load. Every tab is at least 48 px tall. Not a bottom bar: there are six to eight tabs, more than a bottom bar holds.
+
+### 7.3 Account control (`header/AccountControl.tsx`)
+
+- The built page always contains the signed-out state, a **Sign in** link to `/.auth/login/entra?post_login_redirect_uri=<this page>` (decision #34). `signInHref()` (`src/lib/site-tabs.ts`, the one helper the header and the logbook share) accepts only a path on this site with at most a plain query, encoded into the one parameter (`/logbook/project/%3Fid%3D…`), refuses `//`, `\` and fragments, and falls back to `/`, so the link can never send someone elsewhere. Once the page runs, the link uses the real path and query. **Nothing personal is built into a page.**
+- After load the island reads `/.auth/me` and, only if someone is signed in, `/api/me`. The roles from `/api/me` (what the server checks) win; if it fails, the sign-in roles are used. The name is the `name` claim, then the email, and never the object id ("Account" instead).
+- **Signed in**, it's a **disclosure button** (`aria-expanded`, `aria-controls`), not an ARIA menu, because its items are ordinary links. The menu shows the name and the highest role ("Signed in · Owner"), then **Account** (`/account/`) and **Sign out** (`/.auth/logout?post_logout_redirect_uri=/`). Opening it moves focus to Account; **Esc** closes it and returns focus to the button; it also closes when focus leaves it or on a click outside.
+
+### 7.4 The pages
+
+Each tab page has one `<h1>`, its own title and description, and a canonical URL (checked by `dist-tests/`). Tab pages other than Home start with `PageHeader.astro` (eyebrow, `<h1>`, lead). Section components are in `src/components/landing/` unless noted.
+
+| Page | Sections, top to bottom | Requirements |
+|---|---|---|
+| Home | `Hero.astro` (the `<h1>`, the sail photo, the hull band; buttons to Our story and Where we are), `StatsBar.astro` with a link to Stats, `Explore.astro` (a card into Journal, Where we are, The boat, Our story) | L1–L3, L9, L10 |
+| Journal | `JournalComingSoon.astro`: the "first entries are on their way" state and the category cards. **No sample post cards**: the prototype showed some, but the rule here is an honest empty state | B1, B2, B6, L11 |
+| Where we are | The region (`cruisingRegion`) and general plans (`generalPlans`, sample), "How we share our position" (S2–S4 wording; the delay's value isn't repeated), `where/RegionMap.astro` (a made-up coastline with one shaded region: **no point, pin or track**), and a crew-only box saying where the exact position will load from the API (S6), built hidden | S1–S6 |
+| Stats | `StatsBar.astro` (heading "Lifetime"), `TimelapseTeaser.astro`, `PowerToday.astro` (solar, power used, batteries) | S1, S8, S9, L8, L9 |
+| The boat | `BoatIntro.astro` (the `<h1>`, facts, the photo), the specs table and equipment list (`boatSpecs`, `equipment` in `site.ts`, both placeholders with "Sample data"), and "Refits and upgrades" (coming soon) | F6, L11 |
+| Our story | `NameStory.astro` (NA + SHA), `Meanings.astro`, `Crew.astro`, and "Sailing with us" (coming soon) | L3, L4, L7, L12, CR1 |
+| Admin | Owner only by its route rule. A placeholder naming what will load from the API (people and roles in the Entra admin center, alarm recipients, boat devices, public location and privacy zones, the AIS reminder). **No settings or recipients are built into it** | A4, S4, S5, S11 |
+
+Every boat figure comes from `boatData` ([boat data](boat-data.md)) and carries "Sample data" while it's a placeholder. The footer (`SiteFooter.astro`: social links and email sign-up, both coming soon, and the API status badge) is on every page.
+
+- **Words and photos live in one file**, `src/content/site.ts`: bios, photo descriptions and captions, categories, social links, specs, equipment and general plans. Lines marked `PLACEHOLDER` are for Navin to rewrite. A social link appears as a link once its `url` is set.
+- **Location (S2):** pages name only the region (`cruisingRegion`, "Florida"), never a place. `dist-tests/site-shell.test.ts` fails if a page's text holds a coordinate-like number.
 - **Motion (Q13):** one short entrance for the hero text, disabled under `prefers-reduced-motion`. Smooth scrolling is disabled the same way.
-- **Keyboard:** a "Skip to content" link, one focus outline for everything (3 px, the `accent` token: teal ink in light, teal in dark, and teal in the always-navy footer, so it stays above 3:1), and landmarks: `header`, `nav`, `main`, `footer`.
+- **Keyboard:** a "Skip to content" link, one focus outline for everything (3 px, the `accent` token: teal ink in light, teal in dark, and teal in the always-navy footer, so it stays above 3:1), and landmarks: `header`, `nav` ("Site"), `main`, `footer`.
+- **Checked** on 2026-12-08: the 48 e2e specs (tabs, each sign-in state, the menu and keyboard, the phone tab bar, axe in light and dark on every page) passed in Edge against NashaWeb with `E2E_BASE_URL`, and the header was looked at signed in through NashaWeb's development sign-in.
+
+## 8. Logbook pages (P1–P3, decisions #36–#41)
+
+Prototype D (approved as is by decision #41; the prototype files were deleted once built) built into the site, with one change: notes can be edited and deleted. Code is in `Webs/NashaSite/src/components/logbook/`; the pages are `src/pages/logbook/index.astro` and `src/pages/logbook/project/index.astro`. Nothing imports from `design/prototypes/`.
+
+**Routes**
+
+| Route | Island | What it shows |
+|---|---|---|
+| `/logbook/` | `LogbookHome.tsx` | Count panels (Active, Planned, Blocked, High priority, Completed, Overdue tasks; Money for Editor and Owner), the **Tasks for** switch (Everyone plus the settings' assignees), the sortable **All projects** list, **Recently updated**, and D's placeholders for maintenance (P4) and boat status (T2–T6) |
+| `/logbook/project/?id=<id>` | `ProjectPage.tsx` | One project: status and priority, the **Blocked because** box, the four dates (created, started, finished, due) with overdue flags, tasks, Money for Editor and Owner, and the notes log |
+
+Astro builds static pages, so there is one project page for every project: the id is in the query string and the island fetches it. The pages don't use §7's `PageHeader.astro`: the project page's `<h1>` is the project's title, which only arrives from the API, and the list page's heading shares its row with the Tasks for switch. They keep D's 1320 px wrapper (`.lb-wrap`), wider than the tab pages, because the list has nine columns; the padding matches the shell's. The sticky side panes sit below the shell's sticky header (`--header-h`). Both pages are built with **no logbook data**, only a heading and a loading message; everything comes from `/api` after sign-in (CLAUDE.md, decision #36). `/logbook*` is gated by the Static Web Apps route rule (Crew, Editor, Owner) and `Seo.astro` marks every signed-in page `noindex`, without a canonical.
+
+**Data** (`logbook-api.ts`, over `src/api/client.ts` and the generated `schema.d.ts`):
+- Every call returns an `ApiResult`: the data, or a failure with its kind (`unauthorized` 401, `forbidden` 403, `notFound` 404, `conflict` 412, `validation` 400, `failed` for anything else and for network errors) and the parsed problem details. Nothing is swallowed.
+- The landing page needs each project's tasks and note count. Stream A's list response carries them (task summaries, note, photo and document counts), and `summariesFromList()` in `logbook-api.ts` maps those items across. Until that contract is merged the list holds bare projects, so `overview()` falls back to fetching each project's detail a few at a time; a project deleted in between is skipped, and any other failure fails the page.
+- Only the latest answer is applied (`createRequestSequence()` in `model.ts`): a slow earlier load, reload or older-notes list that arrives after a newer one is dropped. While a reload is on its way the edit buttons are disabled.
+- Every change sends the record's `etag` as `If-Match` (architecture §8). After a successful save the page reloads the project from the API rather than patching its copy.
+
+**Who sees what.** The islands draw edit controls only when the settings say `canEdit`, and money only when they say `canSeeMoney` (and the API sent it). Crew get no New project, Edit, Delete, Add task or Add note controls, no money panel, no money column or Budget sort, no money box, and no receipts or invoices: attachments marked `isMoney` are dropped on the page too (`visibleNote()`), even if a response carried them. A `?sort=budget` link falls back to Next task for them.
+
+**People.** Names are never in the code. The Tasks for switch, the task form's Assigned to list and the names on tasks all come from the settings' `assignees` (`{ key, name }`, from Entra app role assignments through the API), read in one place, `assigneesOf()` in `model.ts`. Keys are opaque. The switch takes any number of people; with more than three it wraps onto further rows on a phone. A task assigned to a key that is no longer in the list shows the name the API sent with it (`assignedToName`), else "Former member". A `?who=` key that isn't in the list falls back to Everyone. The server enforces both anyway; hiding them is not the access control.
+
+**Refusals** (`forms.ts`, `describeFailure`, which words a read, a page or list loading, differently from a write, a save or delete; `session.ts` acts on them):
+- **401 on a read:** the page asks `/.auth/me`. If the person is signed out, it sends them to sign in once, back to this page (`signInHref()` in `src/lib/site-tabs.ts`, the one helper, which keeps a plain query such as `?id=…`). A `sessionStorage` timestamp stops a second automatic trip within `SIGN_IN_REDIRECT_WINDOW_MS` (`session.ts`), so an API that keeps refusing a fresh sign-in can't loop; then, and whenever `/.auth/me` still shows them signed in, the page shows the message with a **Sign in** link.
+- **401 on a write:** never navigates away. What was typed is kept in `sessionStorage` and comes back when the form is next opened; the message says it wasn't saved and offers **Sign in**.
+- **403:** a read says the account can't see the logbook; a write says it can't make changes. No retry.
+- **412:** "Someone else changed this while you were working on it…" with a **Reload** button, which fetches the current version and closes the form.
+- **404:** a write offers **Reload**; a read says the record isn't there, with a link back to the list.
+- **400:** the problem's `detail` above the buttons, and each message from its `errors` map next to its field (HttpValidationProblemDetails). A `detail` with no `errors` goes by the field it names first.
+- **Anything else:** a read offers **Reload**; a write says nothing was saved.
+
+The forms check the same rules before sending (title, the Blocked reason, date order, lengths, amounts); the limits are owned by [architecture §8](architecture.md#8-logbook-api-p1p3-decision-37) and copied into `LIMITS` in `forms.ts`.
+
+**List state in the URL.** `who` (an assignee key), `show` (`open` by default, `all`, or a status), `tile` (a count panel), `sort` and `dir` are kept in the query string (`?who=<key>&sort=due`), only where they differ from the default, so Back, reload and a shared link show the same list. Unknown values fall back to the default. Opening a project saves the list's query, scroll position and the project id in `sessionStorage` (`nasha-logbook-list`). The project page's **All projects** link goes back through history when the person came from the list, and otherwise to `/logbook/` with the saved query. The list then restores the scroll position and focuses that project's row.
+
+**Dates (Q3).** The API stores UTC. The pages show every date in the boat's time zone and decide "today" and "overdue" there. The zone is the settings' `boatTimeZone` (IANA), read by `boatTimeZoneOf()` in `model.ts`; when it is missing or not a real zone, `BOAT_TIME_ZONE_FALLBACK` in `time.ts` stands in (`America/New_York`, the boat being in Florida). A date the person didn't touch in a form goes back exactly as loaded, and so does a project's currency. A date picked in a form is sent as noon that day in boat time, so a later move of a few time zones can't change its day. Overdue, due today and due within a week use the same rule and the same tag for tasks and projects.
+
+**Notes log (decisions #40, #41).** Newest first: the project detail's `latestNotes` (the count is owned by architecture §8), then **Show N older notes** loads the full list from the notes route. Each entry shows the author, the time in boat time, how long ago, and "Edited …" when `updatedAt` is later than `recordedAt`. Editor and Owner get **Add note**, and **Edit** (the text only) and **Delete** (after a confirmation) on every entry. A new or edited note takes focus after the reload; after a note or task is deleted, focus goes to the Notes or Tasks heading; cancelling Add note or Edit returns focus to the button that opened it. Dialog titles take their ids from `useId()`.
+
+**Attachments.** Slice 1 can't upload (the API refuses them), so the note form shows D's **Attach** control as `aria-disabled` with "Photos and documents arrive in the next update". Any attachments the API returns are drawn: photos as thumbnails that open D's lightbox (arrow keys move and wrap, Esc closes, focus returns to the thumbnail), and PDFs as file chips that open the document viewer, with the "Receipt or invoice: Editor and Owner only" tag on money attachments. The API doesn't yet say where to fetch a file, so thumbnails and the viewer show placeholders and Download is disabled.
+
+**Look.** The colours are the tokens in §2; `logbook.css` adds D's status and alert tokens, built from the same brand colours, for the light and dark themes. Status is always a word plus its own icon (ring, half-filled, pause, target, tick, slash), never colour alone; priority is a word, and High also gets a flag. Overdue is D's inverted navy tag (mist in dark) with a warning icon and "Overdue N days". Bars set their width through the DOM, never a `style` attribute (site-plumbing §3). The one animation, the lightbox fade, is off under reduced motion. Below 760 px the list rows become cards and a Sort menu replaces the column headers; below 1440 px the side pane moves under the list.
+
+| Pair (logbook) | Light | Dark |
+|---|---|---|
+| Planned chip (ink on surface) | 12.75 | 13.78 |
+| In progress chip (white on ocean) | 6.15 | 6.15 |
+| Blocked chip (white on indigo) | 9.69 | 9.69 |
+| Testing chip (teal-ink on `#dcf1f4`; teal on night-raised) | 5.31 | 6.23 |
+| Complete chip (white on teal-ink; night on teal) | 6.22 | 7.17 |
+| Cancelled chip (dusk on white; fog on night-raised) | 7.67 | 8.28 |
+| Overdue tag and panel (white on navy; night on mist) | 12.75 | 15.87 |
+| Muted text on the second surface (dusk on mist; fog on `#172b5c`) | 6.74 | 7.21 |
+| Accent on the second surface (teal-ink on mist; teal on `#172b5c`) | 5.47 | 5.42 |
+| Lightbox text (mist, fog on night) | 15.87, 9.53 | the same |
+
+**Tests.** Vitest: `time.test.ts`, `model.test.ts` (counts, the assignee filter, sorting, URL state, money hidden for Crew), `forms.test.ts`, `rules.test.ts` (people from the settings, the boat time zone, money attachments, latest-answer-only, the sign-in redirect rule, the list mapping), `logbook-api.test.ts` (the generated client over a fake `fetch`: routes, `If-Match`, and 400, 401, 403, 404, 412 and network failures), and `views.test.tsx` (the rendered pages for Crew and Owner). `fixtures.ts` holds the sample data, with made-up people and opaque keys, for tests and the e2e mock only. `e2e/logbook.spec.ts` drives both pages against a mocked `/api`, including the three 401 cases and axe in both themes, with `/.auth/me` and `/api/me` stubbed through `e2e/support.ts`.
+

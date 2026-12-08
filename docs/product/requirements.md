@@ -1,6 +1,6 @@
 # SV Nasha — Requirements
 
-> Status: **DRAFT for review**, collected 2026-12-06 (P1 updated 2026-12-08, decision #40).
+> Status: **DRAFT for review**, collected 2026-12-06 (P1 updated 2026-12-08, decision #40; X6 audit note 2026-12-08).
 > Sources: Shannon's concept PDF ([`design/concepts/50 Nasha Exterior Graphics.pdf`](../../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)), and discussion with Navin.
 > Scope right now: **the server**, plus what it requires of the website. The devices on the boat are out of scope (see §14). Each requirement marked *(server contract)* states what the boat must do. The boat will be built to meet that.
 
@@ -187,7 +187,7 @@
 | X3 | **Automatic backups** of the database and files from the start. Restoring is tested. |
 | X4 | An **audit log** of every edit, command, role change, and every device certificate issued or revoked. Our own entries (edits, commands, alarm-recipient changes, device changes) are appended to **write-once (immutable) blob storage**; role changes come from **Entra's own audit log** (decision #38). |
 | X5 | **Backups outside Azure:** a regular automatic export (X1) to storage the owner controls outside Azure, so the boat's history never depends on one cloud account. |
-| X6 | **Keep the boat's records separate from personal content.** On a sale, the boat's records (maintenance, equipment, documents, logs) can be handed to the new owner, while personal content (blog, journal, recipes, crew, photos of the cats) stays with Navin and Shannon. The data is organised this way from the start. |
+| X6 | **Keep the boat's records separate from personal content.** On a sale, the boat's records (maintenance, equipment, documents, logs) can be handed to the new owner, while personal content (blog, journal, recipes, crew, photos of the cats) stays with Navin and Shannon. The data is organised this way from the start. The audit log goes over only as an export that replaces every person's object id with an alias or their role; its original blobs are never handed over ([architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)). |
 | X7 | **Designed for more than one boat:** every record belongs to a vessel, so a future boat, or friends' boats, can be added without a redesign. Only one boat at launch. |
 
 ## 12. Platform and other qualities

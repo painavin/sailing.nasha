@@ -25,6 +25,7 @@ using Microsoft.IdentityModel.Tokens;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib;
+using NashaLib.Storage;
 
 namespace NashaApi;
 
@@ -36,6 +37,8 @@ public static class NashaApiServices
         ArgumentNullException.ThrowIfNull(identity);
 
         services.AddNashaLib(configuration);
+        // The API hosts only: the CLI has no stores yet, so it needs no storage endpoints to start.
+        services.AddNashaStorage(configuration);
         services.AddSingleton(identity);
         services.AddLogging();
         services.AddSingleton<HealthApi>();
@@ -43,6 +46,7 @@ public static class NashaApiServices
         services.AddSingleton<RoleGuard>();
         services.AddSingleton<RolesApi>();
         services.AddSingleton<MeApi>();
+
         services.AddSingleton<LogbookApi>();
 
         // Decision #32: boats sign in to Entra; a malformed tenant or client ID stops startup.

@@ -2,20 +2,14 @@
 import Lattice from '../brand/Lattice.astro';
 ---
 
-<!-- L3: Na from Navin, Sha from Shannon. -->
-<section
+<!-- L3: Na from Navin, Sha from Shannon. The Our story page supplies the heading ("Two names, one boat"). -->
+<div
   id="name"
-  aria-labelledby="name-title"
-  class="relative isolate scroll-mt-6 overflow-hidden border-y border-line/70 bg-surface py-20 sm:py-28"
+  class="relative isolate overflow-hidden rounded-[28px] border border-line bg-surface px-5 py-12 sm:py-16"
 >
   <Lattice class="absolute inset-0 -z-10 size-full opacity-50" />
-  <div class="mx-auto max-w-6xl px-5">
-    <p class="eyebrow text-accent">The name</p>
-    <h2 id="name-title" class="display mt-3 text-4xl sm:text-5xl">
-      Two names, one boat
-    </h2>
-
-    <div aria-hidden="true" class="mt-14 flex flex-col items-center">
+  <div>
+    <div aria-hidden="true" class="flex flex-col items-center">
       <div class="flex items-end justify-center gap-3 sm:gap-6">
         <div class="text-center">
           <span class="display block text-[clamp(3.25rem,16vw,10.5rem)] leading-none font-bold">
@@ -60,4 +54,4 @@ import Lattice from '../brand/Lattice.astro';
       ribbons in her emblem.
     </p>
   </div>
-</section>
+</div>

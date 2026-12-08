@@ -98,6 +98,9 @@ internal static class Program
             app.UseDevSignIn();
         }
 
+        // After the dev sign-in has set the principal, and before any endpoint binds its request.
+        app.UseApiNoStore();
+        app.UseLogbookAccess();
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
         app.MapNashaApis(isLocal);
 

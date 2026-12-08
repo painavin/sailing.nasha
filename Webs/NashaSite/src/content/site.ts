@@ -1,4 +1,4 @@
-// Landing-page words and photos, kept in one file so they can be edited without touching the layout.
+// The public pages' words and photos, kept in one file so they can be edited without touching the layout.
 // Anything marked PLACEHOLDER is a stand-in for Navin to rewrite.
 import type { ImageMetadata } from 'astro';
 import nashaAtAnchor from '../assets/photos/nasha-at-anchor.jpg';
@@ -114,3 +114,32 @@ export const socialLinks: SocialLink[] = [
   { name: 'Instagram' },
   { name: 'YouTube' },
 ];
+
+export interface Spec {
+  name: string;
+  value: string;
+}
+
+// PLACEHOLDER specs (F6), shown with "Sample data": length, beam and draft are the Lagoon 42's usual
+// published figures, written from memory and not checked. Navin to confirm all of them.
+export const boatSpecs: Spec[] = [
+  { name: 'Length overall', value: '12.8 m (42 ft)' },
+  { name: 'Beam', value: '7.7 m (25 ft)' },
+  { name: 'Draft', value: '1.25 m (4 ft 1 in)' },
+  { name: 'Mast clearance', value: 'To be measured' },
+  { name: 'Displacement', value: 'Sample: 12.5 t' },
+  { name: 'Sail area', value: 'Sample: main 60 m², genoa 39 m²' },
+  { name: 'Engines', value: 'Sample: 2 × 57 hp diesel' },
+  { name: 'Tanks', value: 'Sample: fuel 2 × 300 L, water 300 L' },
+];
+
+// PLACEHOLDER equipment (F6): names and makes only, never serials, costs or where it is aboard.
+// Built from the equipment register (F4) once the logbook has one.
+export const equipment: Spec[] = [
+  { name: 'Monitoring', value: 'Victron Cerbo GX' },
+  { name: 'Navigation', value: 'Sample make and model' },
+  { name: 'Watermaker', value: 'Sample make and model' },
+];
+
+// S1 general plans, shown with "Sample data". PLACEHOLDER: never a place, a date or a route (S2, S3).
+export const generalPlans = 'Sample: heading south as the weather allows.';

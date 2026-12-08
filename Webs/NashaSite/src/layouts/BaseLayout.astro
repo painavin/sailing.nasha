@@ -3,32 +3,35 @@ import '@fontsource-variable/bodoni-moda/opsz.css';
 import '@fontsource-variable/figtree/wght.css';
 import '../styles/global.css';
 import Emblem from '../components/brand/Emblem.astro';
+import AccountControl from '../components/header/AccountControl';
+import SiteTabs from '../components/header/SiteTabs.astro';
 import SiteFooter from '../components/landing/SiteFooter.astro';
 import Seo from '../components/Seo.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
 import { site } from '../content/site';
+import { SITE_URL, canonicalUrl } from '../lib/seo';
+import { activeTabFor, type TabId } from '../lib/site-tabs';
 import { themeBootScript } from '../lib/theme';
 
 interface Props {
   title?: string;
   description?: string;
   image?: string;
+  // Which tab is marked current; by default the one whose path this page is under (/logbook/… → Logbook).
+  tab?: TabId;
 }
 
 const {
   title = `${site.name} · ${site.longName}`,
   description = site.description,
   image,
+  tab,
 } = Astro.props;
 // exactOptionalPropertyTypes: pass image only when there is one.
 const seo = { title, description, path: Astro.url.pathname, ...(image ? { image } : {}) };
-
-const nav = [
-  { href: '/#name', label: 'The name' },
-  { href: '/#crew', label: 'Crew' },
-  { href: '/#boat', label: 'The boat' },
-  { href: '/#journal', label: 'Journal' },
-];
+// The same trailing-slash form as the canonical, so sign-in returns to the address Static Web Apps serves.
+const pagePath = new URL(canonicalUrl(Astro.site ?? SITE_URL, Astro.url.pathname)).pathname;
+const activeTab = tab ?? activeTabFor(pagePath);
 ---
 
 <!doctype html>
@@ -47,31 +50,24 @@ const nav = [
   <body class="min-h-dvh bg-page font-sans text-ink antialiased">
     <a
       href="#main"
-      class="sr-only rounded-md bg-ink px-4 py-2 font-semibold text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
+      class="sr-only rounded-md bg-ink px-4 py-2 font-semibold text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60]"
     >
       Skip to content
     </a>
-    <header class="border-b border-line/70">
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
-        <a href="/" class="flex items-center gap-2.5 rounded-md">
-          <Emblem weight="bold" class="h-6 w-auto" />
-          <span class="font-display text-lg font-semibold tracking-wide">{site.name}</span>
-        </a>
-        <nav aria-label="Main" class="order-last w-full md:order-none md:ml-auto md:w-auto">
-          <ul class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm font-medium">
-            {nav.map((item) => (
-              <li>
-                <a
-                  href={item.href}
-                  class="inline-block rounded-sm py-1 text-ink-muted underline-offset-4 hover:text-ink hover:underline"
-                >
-                  {item.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <ThemeToggle />
+    <!-- Brand, theme and account on row 1, the tabs on row 2, at every width (decision #41). -->
+    <header id="site-header" class="sticky top-0 z-40 border-b border-line bg-page">
+      <div class="mx-auto max-w-6xl px-5">
+        <div class="flex min-h-15 items-center gap-3 max-[479px]:gap-2">
+          <a href="/" class="mr-auto flex items-center gap-2.5 rounded-md">
+            <Emblem weight="bold" class="h-[26px] w-auto max-[479px]:h-5" />
+            <span class="font-display text-[1.2rem] font-semibold tracking-wide whitespace-nowrap [font-variation-settings:'opsz'_10] max-[359px]:sr-only">
+              {site.name}
+            </span>
+          </a>
+          <ThemeToggle />
+          <AccountControl client:load returnPath={pagePath} />
+        </div>
+        <SiteTabs active={activeTab} />
       </div>
     </header>
     <main id="main" tabindex="-1" class="outline-none">
@@ -80,3 +76,15 @@ const nav = [
     <SiteFooter />
   </body>
 </html>
+
+<script>
+  // Keeps anchors and focused content clear of the sticky header (WCAG 2.4.11).
+  const header = document.getElementById('site-header');
+  if (header !== null) {
+    const record = () => {
+      document.documentElement.style.setProperty('--header-h', `${String(header.offsetHeight)}px`);
+    };
+    new ResizeObserver(record).observe(header);
+    record();
+  }
+</script>

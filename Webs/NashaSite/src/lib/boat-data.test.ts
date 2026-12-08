@@ -38,6 +38,18 @@ describe('sampleDataLabel', () => {
   });
 });
 
+describe('PlaceholderBoatData power today', () => {
+  it('gives plausible, fixed figures', async () => {
+    const power = await new PlaceholderBoatData().getPowerToday();
+
+    expect(power).toEqual(await new PlaceholderBoatData().getPowerToday());
+    expect(power.solarKwh).toBeGreaterThanOrEqual(0);
+    expect(power.usedKwh).toBeGreaterThanOrEqual(0);
+    expect(power.batteryPercent).toBeGreaterThanOrEqual(0);
+    expect(power.batteryPercent).toBeLessThanOrEqual(100);
+  });
+});
+
 describe('PlaceholderBoatData', () => {
   it('returns plausible, whole, non-negative lifetime stats', async () => {
     const stats = await new PlaceholderBoatData().getLifetimeStats();

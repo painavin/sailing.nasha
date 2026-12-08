@@ -1,0 +1,43 @@
+/*
+ * Module Name
+ *
+ *      DeleteProjectNote.cs
+ *
+ * Abstract
+ *
+ *      DELETE /api/vessels/{vesselId}/projects/{projectId}/notes/{noteId} on the Functions host;
+ *      LogbookApi does the work and the role checks.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+namespace NashaFn.Apis.Http;
+
+public sealed class DeleteProjectNote(PrincipalReader reader, LogbookApi logbookApi)
+{
+    [Function(nameof(DeleteProjectNote))]
+    public async Task<IActionResult> Run(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = LogbookRoutes.Note)] HttpRequest request,
+        string vesselId,
+        string projectId,
+        string noteId,
+        CancellationToken cancellationToken)
+    {
+        PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        var principal = reader.Read(request);
+        var command = new DeleteNoteCommand(new NoteRef(vesselId, projectId, noteId), LogbookHttp.IfMatch(request));
+        return LogbookHttp.ToHttp(await logbookApi.DeleteNoteAsync(principal, command, cancellationToken), principal);
+    }
+}

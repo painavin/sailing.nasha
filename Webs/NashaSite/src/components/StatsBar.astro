@@ -3,6 +3,12 @@
 import { boatData, sampleDataLabel } from '../lib/boat-data';
 import { statItems } from '../lib/stat-items';
 
+interface Props {
+  // "Lifetime" on the Stats page, whose <h1> already says "Nasha by the numbers".
+  heading?: string;
+}
+
+const { heading = 'Nasha by the numbers' } = Astro.props;
 const items = statItems(await boatData.getLifetimeStats());
 const sampleLabel = sampleDataLabel(boatData);
 ---
@@ -13,7 +19,7 @@ const sampleLabel = sampleDataLabel(boatData);
 >
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 id="stats-heading" class="text-xl font-semibold tracking-tight">
-      Nasha by the numbers
+      {heading}
     </h2>
     {sampleLabel && (
       <p
@@ -49,4 +55,5 @@ const sampleLabel = sampleDataLabel(boatData);
       </div>
     ))}
   </dl>
+  <slot />
 </section>

@@ -14,6 +14,8 @@
  *
  */
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -41,14 +43,18 @@ public static class ApiProblems
         };
     }
 
+    // A 400 is always ASP.NET Core's HttpValidationProblemDetails, so the site reads one "errors" map (empty if no field applies).
     public static ProblemDetails ToProblemDetails(Error error, bool signedIn)
     {
         var status = StatusCodeFor(error, signedIn);
-        return new ProblemDetails
-        {
-            Status = status,
-            Title = ReasonPhrases.GetReasonPhrase(status),
-            Detail = error.Message,
-        };
+        var problem = error.Kind == ErrorKind.Validation
+            ? new HttpValidationProblemDetails(
+                error.FieldErrors?.ToDictionary(field => field.Key, field => field.Value, StringComparer.Ordinal)
+                ?? new Dictionary<string, string[]>(StringComparer.Ordinal))
+            : new ProblemDetails();
+        problem.Status = status;
+        problem.Title = ReasonPhrases.GetReasonPhrase(status);
+        problem.Detail = error.Message;
+        return problem;
     }
 }

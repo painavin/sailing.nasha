@@ -15,62 +15,852 @@
  *
  */
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using NashaApi.Helpers;
 
 using NashaLib;
+using NashaLib.Directory;
+using NashaLib.Domain;
+using NashaLib.Domain.Logbook;
+using NashaLib.Storage;
 
 namespace NashaApi.Apis;
 
-// Contract only. Stream A adds the constructor (ILogbookStore, IAuditLog, RoleGuard, IOptions<LogbookOptions>,
-// TimeProvider, ILogger<LogbookApi>) and the bodies, with a role test for every operation.
-public sealed class LogbookApi
+// The directory call throws on an infrastructure failure, which reaches the host as a 5xx (decision #43): never a made-up list.
+public sealed partial class LogbookApi(
+    ILogbookStore store,
+    IAuditLog auditLog,
+    IPeopleDirectory directory,
+    RoleGuard roleGuard,
+    IOptions<LogbookOptions> options,
+    TimeProvider timeProvider,
+    ILogger<LogbookApi> logger)
 {
-    public Task<Result<LogbookSettingsResponse>> GetSettingsAsync(
-        NashaPrincipal principal, string vesselId, CancellationToken cancellationToken) => throw NotBuilt();
+    // Hosts refuse a larger body unread; the value and its reasoning are in architecture §8.
+    public const int MaxRequestBytes = 32 * 1024;
 
-    public Task<Result<DashboardResponse>> GetDashboardAsync(
-        NashaPrincipal principal, string vesselId, CancellationToken cancellationToken) => throw NotBuilt();
+    // X4: the append outlives a caller who disconnects after the write, but never hangs a request.
+    public static readonly TimeSpan AuditAppendTimeout = TimeSpan.FromSeconds(30);
 
-    public Task<Result<ProjectListResponse>> ListProjectsAsync(
-        NashaPrincipal principal, string vesselId, CancellationToken cancellationToken) => throw NotBuilt();
+    private const string ProjectTarget = "project";
 
-    public Task<Result<ProjectDetailResponse>> GetProjectAsync(
-        NashaPrincipal principal, ProjectRef project, CancellationToken cancellationToken) => throw NotBuilt();
+    private const string TaskTarget = "task";
 
-    public Task<Result<ProjectResponse>> CreateProjectAsync(
-        NashaPrincipal principal, CreateProjectCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+    private const string NoteTarget = "note";
 
-    public Task<Result<ProjectResponse>> UpdateProjectAsync(
-        NashaPrincipal principal, UpdateProjectCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+    private static readonly IReadOnlyList<string> _noFields = [];
 
-    public Task<Result> DeleteProjectAsync(
-        NashaPrincipal principal, DeleteProjectCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+    private LogbookOptions Settings => options.Value;
 
-    public Task<Result<ProjectTaskResponse>> CreateTaskAsync(
-        NashaPrincipal principal, CreateTaskCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+    // The vessel and area check every operation starts with, so a host can run it before reading a request body.
+    public Result CheckAccess(NashaPrincipal principal, string vesselId, bool edit)
+    {
+        var access = Authorize(principal, vesselId, edit);
+        return access.IsSuccess ? Result.Success() : access.Error;
+    }
 
-    public Task<Result<ProjectTaskResponse>> UpdateTaskAsync(
-        NashaPrincipal principal, UpdateTaskCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+    public async Task<Result<LogbookSettingsResponse>> GetSettingsAsync(
+        NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
+    {
+        var access = Authorize(principal, vesselId, edit: false);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
 
-    public Task<Result> DeleteTaskAsync(
-        NashaPrincipal principal, DeleteTaskCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+        var roles = access.Value;
+        var people = await PeopleAsync(cancellationToken);
 
-    public Task<Result<ProjectNoteListResponse>> ListNotesAsync(
-        NashaPrincipal principal, ProjectRef project, CancellationToken cancellationToken) => throw NotBuilt();
+        // Decision #43: person keys and display names only; object ids never leave the server.
+        return new LogbookSettingsResponse(
+            [.. Settings.EffectiveCategories],
+            [.. people.Assignable.Select(person => new LogbookAssigneeResponse(person.Key, person.Name))],
+            Enum.GetValues<ProjectStatus>(),
+            Enum.GetValues<ProjectPriority>(),
+            Enum.GetValues<ProjectTaskStatus>(),
+            AreaRules.CanEdit(roles, Area.Logbook),
+            AreaRules.CanRead(roles, Area.Money),
+            Settings.BoatTimeZone);
+    }
+
+    // Read after authorising, so a refused caller never costs a directory call.
+    private async Task<LogbookPeople> PeopleAsync(CancellationToken cancellationToken) =>
+        LogbookPeople.From(await directory.ListAsync(cancellationToken), Settings);
+
+    // Reads each project's tasks for the overdue count: the store has no per-vessel task query (architecture §8).
+    public async Task<Result<DashboardResponse>> GetDashboardAsync(
+        NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
+    {
+        var access = Authorize(principal, vesselId, edit: false);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
+        var projects = await store.ListProjectsAsync(vesselId, cancellationToken);
+        var calendar = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
+        var memberships = new List<(Versioned<Project> Project, IReadOnlySet<DashboardPanel> Panels, int Overdue)>(projects.Count);
+        foreach (var project in projects)
+        {
+            var tasks = await store.ListTasksAsync(vesselId, project.Value.Id, cancellationToken);
+            if (tasks.IsFailure)
+            {
+                // Deleted since the list was read.
+                continue;
+            }
+
+            var overdue = tasks.Value.Count(task => LogbookRules.IsOverdue(task.Value, project.Value, calendar));
+            memberships.Add((project, LogbookRules.PanelsFor(project.Value, overdue), overdue));
+        }
+
+        var panels = Enum.GetValues<DashboardPanel>()
+            .Select(panel =>
+            {
+                var members = InPanelOrder(panel, memberships.Where(member => member.Panels.Contains(panel)).Select(member => member.Project)).ToList();
+                return new DashboardPanelResponse(
+                    panel,
+                    members.Count,
+                    [.. members.Take(LogbookLimits.DashboardPanelSize).Select(member => ToResponse(member, canSeeMoney))]);
+            })
+            .ToList();
+        var money = canSeeMoney ? MoneyTotals(memberships.Select(member => member.Project.Value)) : null;
+        return new DashboardResponse(panels, memberships.Sum(member => member.Overdue), money);
+    }
+
+    // Prototype D's money tile: open projects only, summed per currency.
+    private static List<DashboardMoneyResponse> MoneyTotals(IEnumerable<Project> projects) =>
+    [
+        .. projects
+            .Where(project => LogbookRules.IsOpen(project.Status) && project.Money is not null)
+            .GroupBy(project => project.Money!.Currency, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new DashboardMoneyResponse(
+                group.Key,
+                group.Sum(project => project.Money!.Budget ?? 0m),
+                group.Sum(project => project.Money!.ActualCost ?? 0m),
+                group.Count())),
+    ];
+
+    // By id (creation order to the millisecond), each with its task summaries and counts, so the page needs no detail calls.
+    // The store has no per-vessel task or note query, so this reads each project's tasks and notes (architecture §8).
+    public async Task<Result<ProjectListResponse>> ListProjectsAsync(
+        NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
+    {
+        var access = Authorize(principal, vesselId, edit: false);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var roles = access.Value;
+        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
+        var projects = await store.ListProjectsAsync(vesselId, cancellationToken);
+        var people = await PeopleAsync(cancellationToken);
+        var items = new List<ProjectListItemResponse>(projects.Count);
+        foreach (var project in projects)
+        {
+            var tasks = await store.ListTasksAsync(vesselId, project.Value.Id, cancellationToken);
+            var notes = await store.ListNotesAsync(vesselId, project.Value.Id, cancellationToken);
+
+            // Deleted since the list was read: it is gone, so it isn't shown.
+            if (tasks.IsFailure || notes.IsFailure)
+            {
+                continue;
+            }
+
+            var visible = notes.Value.SelectMany(note => LogbookRules.VisibleAttachments(note.Value, roles)).ToList();
+            items.Add(new ProjectListItemResponse(
+                ToResponse(project, canSeeMoney),
+                [.. tasks.Value.Take(LogbookLimits.TasksOnProjectList).Select(task => ToSummary(task.Value, people))],
+                tasks.Value.Count,
+                notes.Value.Count,
+                visible.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo),
+                visible.Count(attachment => attachment.Kind == NoteAttachmentKind.Document)));
+        }
+
+        return new ProjectListResponse(items);
+    }
+
+    public async Task<Result<ProjectDetailResponse>> GetProjectAsync(
+        NashaPrincipal principal, ProjectRef project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        var access = AuthorizeProject(principal, project, edit: false);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var roles = access.Value;
+        var stored = await store.GetProjectAsync(project.VesselId, project.ProjectId, cancellationToken);
+        if (stored.IsFailure)
+        {
+            return stored.Error;
+        }
+
+        var tasks = await store.ListTasksAsync(project.VesselId, project.ProjectId, cancellationToken);
+        if (tasks.IsFailure)
+        {
+            return tasks.Error;
+        }
+
+        var notes = await store.ListNotesAsync(project.VesselId, project.ProjectId, cancellationToken);
+        if (notes.IsFailure)
+        {
+            return notes.Error;
+        }
+
+        var people = await PeopleAsync(cancellationToken);
+        return new ProjectDetailResponse(
+            ToResponse(stored.Value, AreaRules.CanRead(roles, Area.Money)),
+            [.. tasks.Value.Select(task => ToResponse(task, people))],
+            [.. notes.Value.Take(LogbookLimits.NotesOnProjectDetail).Select(note => ToResponse(note, roles, people))],
+            notes.Value.Count);
+    }
+
+    public async Task<Result<ProjectResponse>> CreateProjectAsync(
+        NashaPrincipal principal, CreateProjectCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var access = Authorize(principal, command.VesselId, edit: true);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var roles = access.Value;
+        var request = command.Request;
+        var allowed = CheckProjectRequest(roles, request);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var actor = Actor(principal);
+        var blank = new Project(
+            LogbookIds.NewId(), command.VesselId, string.Empty, null, string.Empty, ProjectPriority.Normal, ProjectStatus.Planned,
+            null, null, null, null, null, new AuditStamp(actor, now, actor, now));
+        var project = Apply(blank, request, AreaRules.CanEdit(roles, Area.Money));
+        var valid = LogbookRules.ValidateProject(project, Settings);
+        if (valid.IsFailure)
+        {
+            return valid.Error;
+        }
+
+        var created = await store.CreateProjectAsync(project, cancellationToken);
+        if (created.IsFailure)
+        {
+            return created.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(now, actor, project.VesselId, AuditActions.ProjectCreate, ProjectTarget, project.Id, ProjectChanges(null, project)));
+        return ToResponse(created.Value, AreaRules.CanRead(roles, Area.Money));
+    }
+
+    public async Task<Result<ProjectResponse>> UpdateProjectAsync(
+        NashaPrincipal principal, UpdateProjectCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var access = AuthorizeProject(principal, command.Project, edit: true);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var roles = access.Value;
+        var allowed = CheckIfMatch(command.IfMatch);
+        if (allowed.IsSuccess)
+        {
+            allowed = CheckProjectRequest(roles, command.Request);
+        }
+
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
+        var stored = await store.GetProjectAsync(command.Project.VesselId, command.Project.ProjectId, cancellationToken);
+        if (stored.IsFailure)
+        {
+            return stored.Error;
+        }
+
+        if (stored.Value.ETag != command.IfMatch)
+        {
+            return Changed();
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var actor = Actor(principal);
+        var before = stored.Value.Value;
+        var project = Apply(before, command.Request, AreaRules.CanEdit(roles, Area.Money)) with
+        {
+            Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now },
+        };
+        var valid = LogbookRules.ValidateProject(project, Settings);
+        if (valid.IsFailure)
+        {
+            return valid.Error;
+        }
+
+        var replaced = await store.ReplaceProjectAsync(project, command.IfMatch, cancellationToken);
+        if (replaced.IsFailure)
+        {
+            return replaced.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(now, actor, project.VesselId, AuditActions.ProjectUpdate, ProjectTarget, project.Id, ProjectChanges(before, project)));
+        return ToResponse(replaced.Value, AreaRules.CanRead(roles, Area.Money));
+    }
+
+    // The store removes the project's tasks and notes with it.
+    public async Task<Result> DeleteProjectAsync(
+        NashaPrincipal principal, DeleteProjectCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var access = AuthorizeProject(principal, command.Project, edit: true);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var allowed = CheckIfMatch(command.IfMatch);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
+        var deleted = await store.DeleteProjectAsync(command.Project.VesselId, command.Project.ProjectId, command.IfMatch, cancellationToken);
+        if (deleted.IsFailure)
+        {
+            return deleted.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(
+                timeProvider.GetUtcNow(), Actor(principal), command.Project.VesselId, AuditActions.ProjectDelete, ProjectTarget,
+                command.Project.ProjectId, _noFields));
+        return Result.Success();
+    }
+
+    public async Task<Result<ProjectTaskResponse>> CreateTaskAsync(
+        NashaPrincipal principal, CreateTaskCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var access = AuthorizeProject(principal, command.Project, edit: true);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        if (command.Request is null)
+        {
+            return MissingBody();
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var actor = Actor(principal);
+        var blank = new ProjectTask(
+            LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, string.Empty, ProjectTaskStatus.ToDo,
+            null, null, null, new AuditStamp(actor, now, actor, now));
+        var people = await PeopleAsync(cancellationToken);
+        var built = BuildTask(blank, command.Request, people);
+        if (built.IsFailure)
+        {
+            return built.Error;
+        }
+
+        var task = built.Value;
+        var created = await store.CreateTaskAsync(task, cancellationToken);
+        if (created.IsFailure)
+        {
+            return created.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(now, actor, task.VesselId, AuditActions.TaskCreate, TaskTarget, task.Id, TaskChanges(null, task)));
+        return ToResponse(created.Value, people);
+    }
+
+    public async Task<Result<ProjectTaskResponse>> UpdateTaskAsync(
+        NashaPrincipal principal, UpdateTaskCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var target = command.Task;
+        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.TaskId]);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        if (command.Request is null)
+        {
+            return MissingBody();
+        }
+
+        var allowed = CheckIfMatch(command.IfMatch);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
+        var stored = await store.GetTaskAsync(target.VesselId, target.ProjectId, target.TaskId, cancellationToken);
+        if (stored.IsFailure)
+        {
+            return stored.Error;
+        }
+
+        if (stored.Value.ETag != command.IfMatch)
+        {
+            return Changed();
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var actor = Actor(principal);
+        var before = stored.Value.Value;
+        var people = await PeopleAsync(cancellationToken);
+        var built = BuildTask(before with { Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } }, command.Request, people);
+        if (built.IsFailure)
+        {
+            return built.Error;
+        }
+
+        var task = built.Value;
+        var replaced = await store.ReplaceTaskAsync(task, command.IfMatch, cancellationToken);
+        if (replaced.IsFailure)
+        {
+            return replaced.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(now, actor, task.VesselId, AuditActions.TaskUpdate, TaskTarget, task.Id, TaskChanges(before, task)));
+        return ToResponse(replaced.Value, people);
+    }
+
+    public async Task<Result> DeleteTaskAsync(
+        NashaPrincipal principal, DeleteTaskCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var target = command.Task;
+        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.TaskId]);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var allowed = CheckIfMatch(command.IfMatch);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
+        var deleted = await store.DeleteTaskAsync(target.VesselId, target.ProjectId, target.TaskId, command.IfMatch, cancellationToken);
+        if (deleted.IsFailure)
+        {
+            return deleted.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(timeProvider.GetUtcNow(), Actor(principal), target.VesselId, AuditActions.TaskDelete, TaskTarget, target.TaskId, _noFields));
+        return Result.Success();
+    }
+
+    // Newest first, as the store lists them.
+    public async Task<Result<ProjectNoteListResponse>> ListNotesAsync(
+        NashaPrincipal principal, ProjectRef project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        var access = AuthorizeProject(principal, project, edit: false);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var notes = await store.ListNotesAsync(project.VesselId, project.ProjectId, cancellationToken);
+        if (notes.IsFailure)
+        {
+            return notes.Error;
+        }
+
+        var people = await PeopleAsync(cancellationToken);
+        return new ProjectNoteListResponse([.. notes.Value.Select(note => ToResponse(note, access.Value, people))]);
+    }
 
     // Slice 1: a request with any attachments is refused (400) until slice 2 can upload and store them.
-    public Task<Result<ProjectNoteResponse>> CreateNoteAsync(
-        NashaPrincipal principal, CreateNoteCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+    public async Task<Result<ProjectNoteResponse>> CreateNoteAsync(
+        NashaPrincipal principal, CreateNoteCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var access = AuthorizeProject(principal, command.Project, edit: true);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var roles = access.Value;
+        if (command.Request is null)
+        {
+            return MissingBody();
+        }
+
+        var attachments = command.Request.Attachments ?? [];
+
+        // Defence in depth: today every Logbook writer may edit Money; a future role that may not is refused here.
+        var money = LogbookRules.CheckMoneyEdit(attachments.Any(attachment => attachment?.IsMoney == true), roles);
+        if (money.IsFailure)
+        {
+            return money.Error;
+        }
+
+        if (attachments.Count > 0)
+        {
+            return Error.Validation("attachments", "Attachments arrive in slice 2; save the note without them for now.");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var actor = Actor(principal);
+        var note = new ProjectNote(
+            LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, command.Request.Text, now, [],
+            RoleRules.Satisfies(roles, Role.Owner) ? Role.Owner : Role.Editor,
+            new AuditStamp(actor, now, actor, now));
+        var valid = LogbookRules.ValidateNote(note);
+        if (valid.IsFailure)
+        {
+            return valid.Error;
+        }
+
+        var created = await store.CreateNoteAsync(note, cancellationToken);
+        if (created.IsFailure)
+        {
+            return created.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(now, actor, note.VesselId, AuditActions.NoteCreate, NoteTarget, note.Id, ["text"]));
+        return ToResponse(created.Value, roles, await PeopleAsync(cancellationToken));
+    }
 
     // Replaces the text only; RecordedAt, AuthorRole, Attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
-    public Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
-        NashaPrincipal principal, UpdateNoteCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+    public async Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
+        NashaPrincipal principal, UpdateNoteCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
 
-    public Task<Result> DeleteNoteAsync(
-        NashaPrincipal principal, DeleteNoteCommand command, CancellationToken cancellationToken) => throw NotBuilt();
+        var target = command.Note;
+        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
 
-    private static NotImplementedException NotBuilt() => new("Stream A implements LogbookApi (decision #37).");
+        if (command.Request is null)
+        {
+            return MissingBody();
+        }
+
+        var allowed = CheckIfMatch(command.IfMatch);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
+        var stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
+        if (stored.IsFailure)
+        {
+            return stored.Error;
+        }
+
+        if (stored.Value.ETag != command.IfMatch)
+        {
+            return Changed();
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var actor = Actor(principal);
+        var before = stored.Value.Value;
+        var note = before with { Text = command.Request.Text, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
+        var valid = LogbookRules.ValidateNote(note);
+        if (valid.IsFailure)
+        {
+            return valid.Error;
+        }
+
+        var replaced = await store.ReplaceNoteAsync(note, command.IfMatch, cancellationToken);
+        if (replaced.IsFailure)
+        {
+            return replaced.Error;
+        }
+
+        IReadOnlyList<string> changed = string.Equals(before.Text, note.Text, StringComparison.Ordinal) ? _noFields : ["text"];
+        await AppendAuditAsync(
+            new AuditEntry(now, actor, note.VesselId, AuditActions.NoteUpdate, NoteTarget, note.Id, changed));
+        return ToResponse(replaced.Value, access.Value, await PeopleAsync(cancellationToken));
+    }
+
+    public async Task<Result> DeleteNoteAsync(
+        NashaPrincipal principal, DeleteNoteCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var target = command.Note;
+        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var allowed = CheckIfMatch(command.IfMatch);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
+        var deleted = await store.DeleteNoteAsync(target.VesselId, target.ProjectId, target.NoteId, command.IfMatch, cancellationToken);
+        if (deleted.IsFailure)
+        {
+            return deleted.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(timeProvider.GetUtcNow(), Actor(principal), target.VesselId, AuditActions.NoteDelete, NoteTarget, target.NoteId, _noFields));
+        return Result.Success();
+    }
+
+    // Vessel first (unknown is 404, sim needs Editor), then the Logbook area (decision #36).
+    private Result<IReadOnlySet<Role>> Authorize(NashaPrincipal principal, string vesselId, bool edit)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+
+        if (!Vessels.IsKnown(vesselId))
+        {
+            return Error.NotFound("There is no such vessel.");
+        }
+
+        var vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
+        if (vessel.IsFailure)
+        {
+            return vessel;
+        }
+
+        return roleGuard.RequireRole(principal, edit ? AreaRules.EditRole(Area.Logbook) : AreaRules.ReadRole(Area.Logbook));
+    }
+
+    private Result<IReadOnlySet<Role>> AuthorizeProject(NashaPrincipal principal, ProjectRef project, bool edit)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        var access = Authorize(principal, project.VesselId, edit);
+        return access.IsSuccess && !IsId(project.ProjectId) ? ProjectNotFound() : access;
+    }
+
+    // Writes to a task or note: editing rights, and ids that could exist.
+    private Result<IReadOnlySet<Role>> AuthorizeIds(NashaPrincipal principal, string vesselId, string[] ids)
+    {
+        var access = Authorize(principal, vesselId, edit: true);
+        return access.IsSuccess && !ids.All(IsId) ? Error.NotFound("It was not found.") : access;
+    }
+
+    // Defence in depth, as for notes: no role today writes the Logbook without being able to edit Money.
+    private static Result CheckProjectRequest(IReadOnlySet<Role> roles, ProjectRequest? request) =>
+        request is null ? MissingBody() : LogbookRules.CheckMoneyEdit(request.Money is not null, roles);
+
+    // "*" would match any version, which is what If-Match is here to prevent.
+    private static Result CheckIfMatch(string? ifMatch) =>
+        string.IsNullOrWhiteSpace(ifMatch) || ifMatch.Trim() == "*"
+            ? Error.Validation(LogbookRoutes.IfMatchHeader, $"Send the etag you read in an {LogbookRoutes.IfMatchHeader} header.")
+            : Result.Success();
+
+    // Ids are LogbookIds.NewId(): anything else can't name a record.
+    private static bool IsId(string? id) => id is { Length: 32 } && Guid.TryParseExact(id, "N", out _);
+
+    private static string Actor(NashaPrincipal principal) =>
+        principal.User?.Value ?? throw new InvalidOperationException("A write reached the store without a signed-in actor.");
+
+    // A caller who can't edit money keeps what is stored; CheckProjectRequest has already refused any they sent.
+    private static Project Apply(Project baseline, ProjectRequest request, bool canEditMoney) => baseline with
+    {
+        Title = request.Title,
+        Description = EmptyToNull(request.Description),
+        Category = request.Category,
+        Priority = request.Priority,
+        Status = request.Status,
+        BlockedReason = EmptyToNull(request.BlockedReason),
+        StartDate = request.StartDate?.ToUniversalTime(),
+        CompletedDate = request.CompletedDate?.ToUniversalTime(),
+        DueDate = request.DueDate?.ToUniversalTime(),
+        Money = canEditMoney ? request.Money : baseline.Money,
+    };
+
+    private static ProjectTask Apply(ProjectTask baseline, ProjectTaskRequest request) => baseline with
+    {
+        Name = request.Name,
+        Status = request.Status,
+        DueDate = request.DueDate?.ToUniversalTime(),
+        Notes = EmptyToNull(request.Notes),
+    };
+
+    // Decision #43: the request's person key becomes the object id stored; every bad field is reported together.
+    private static Result<ProjectTask> BuildTask(ProjectTask baseline, ProjectTaskRequest request, LogbookPeople people)
+    {
+        var assignee = ResolveAssignee(request.AssignedTo, baseline.AssignedTo, people);
+        var task = Apply(baseline, request) with { AssignedTo = assignee.IsSuccess ? assignee.Value : null };
+        var valid = LogbookRules.ValidateTask(task);
+        if (assignee.IsSuccess)
+        {
+            return valid.IsSuccess ? task : valid.Error;
+        }
+
+        var fields = new Dictionary<string, string[]>(assignee.Error.FieldErrors!, StringComparer.Ordinal);
+        foreach (var (field, messages) in valid.Error?.FieldErrors ?? new Dictionary<string, string[]>())
+        {
+            fields[field] = fields.TryGetValue(field, out var earlier) ? [.. earlier, .. messages] : messages;
+        }
+
+        return Error.Validation(fields);
+    }
+
+    // Someone assignable now, or the task's current assignee kept as they are, even if they've since lost their role.
+    private static Result<string?> ResolveAssignee(string? key, string? currentObjectId, LogbookPeople people)
+    {
+        if (string.IsNullOrEmpty(key))
+        {
+            return Result.Success<string?>(null);
+        }
+
+        if (IdentityKey.TryParse(currentObjectId, out var current) && PersonKeys.For(current) == key)
+        {
+            return current.Value;
+        }
+
+        return people.AssignableObjectId(key) is { } id
+            ? id.Value
+            : Error.Validation("assignedTo", "Assign the task to someone in the logbook settings, or to no one.");
+    }
+
+    // X4: field names only, never values. A create lists every field it set.
+    private static List<string> ProjectChanges(Project? before, Project after) =>
+        Present(
+        [
+            IfChanged("title", before?.Title, after.Title),
+            IfChanged("description", before?.Description, after.Description),
+            IfChanged("category", before?.Category, after.Category),
+            IfChanged("priority", before?.Priority, after.Priority),
+            IfChanged("status", before?.Status, after.Status),
+            IfChanged("blockedReason", before?.BlockedReason, after.BlockedReason),
+            IfChanged("startDate", before?.StartDate, after.StartDate),
+            IfChanged("completedDate", before?.CompletedDate, after.CompletedDate),
+            IfChanged("dueDate", before?.DueDate, after.DueDate),
+            IfChanged("money", before?.Money, after.Money),
+        ]);
+
+    private static List<string> TaskChanges(ProjectTask? before, ProjectTask after) =>
+        Present(
+        [
+            IfChanged("name", before?.Name, after.Name),
+            IfChanged("status", before?.Status, after.Status),
+            IfChanged("dueDate", before?.DueDate, after.DueDate),
+            IfChanged("assignedTo", before?.AssignedTo, after.AssignedTo),
+            IfChanged("notes", before?.Notes, after.Notes),
+        ]);
+
+    private static string? IfChanged<T>(string field, T before, T after) =>
+        EqualityComparer<T>.Default.Equals(before, after) ? null : field;
+
+    private static List<string> Present(string?[] fields) => [.. fields.OfType<string>()];
+
+    private static IEnumerable<Versioned<Project>> InPanelOrder(DashboardPanel panel, IEnumerable<Versioned<Project>> projects) => panel switch
+    {
+        DashboardPanel.RecentlyUpdated => projects
+            .OrderByDescending(project => project.Value.Stamp.UpdatedAt)
+            .ThenByDescending(project => project.Value.Id, StringComparer.Ordinal),
+        DashboardPanel.Completed => projects
+            .OrderByDescending(project => LogbookRules.CompletedAt(project.Value))
+            .ThenByDescending(project => project.Value.Id, StringComparer.Ordinal),
+        _ => projects
+            .OrderByDescending(project => project.Value.Priority)
+            .ThenByDescending(project => project.Value.Stamp.UpdatedAt)
+            .ThenByDescending(project => project.Value.Id, StringComparer.Ordinal),
+    };
+
+    // Decision #36: money is null for anyone who can't read the Money area, whatever is stored.
+    private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney)
+    {
+        var project = stored.Value;
+        return new ProjectResponse(
+            project.Id, project.VesselId, project.Title, project.Description, project.Category, project.Priority, project.Status,
+            project.BlockedReason, project.StartDate, project.CompletedDate, project.DueDate, canSeeMoney ? project.Money : null,
+            project.Stamp.CreatedAt, project.Stamp.UpdatedAt, stored.ETag);
+    }
+
+    private static ProjectTaskSummaryResponse ToSummary(ProjectTask task, LogbookPeople people)
+    {
+        var (key, name) = LogbookRules.AssigneeOf(task, people);
+        return new(task.Id, task.Name, task.Status, key, name, task.DueDate);
+    }
+
+    private static ProjectTaskResponse ToResponse(Versioned<ProjectTask> stored, LogbookPeople people)
+    {
+        var task = stored.Value;
+        var (key, name) = LogbookRules.AssigneeOf(task, people);
+        return new ProjectTaskResponse(
+            task.Id, task.ProjectId, task.Name, task.Status, task.DueDate, key, name, task.Notes, task.Stamp.UpdatedAt, stored.ETag);
+    }
+
+    private static ProjectNoteResponse ToResponse(Versioned<ProjectNote> stored, IReadOnlySet<Role> roles, LogbookPeople people)
+    {
+        var note = stored.Value;
+        var attachments = LogbookRules.VisibleAttachments(note, roles)
+            .Select(attachment => new NoteAttachmentResponse(
+                attachment.Id, attachment.Kind, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.IsMoney, attachment.Status))
+            .ToList();
+        return new ProjectNoteResponse(
+            note.Id, note.ProjectId, note.Text, note.RecordedAt, LogbookRules.AuthorName(note, people), attachments, note.Stamp.UpdatedAt, stored.ETag);
+    }
+
+    // X4: the write has happened, but an edit that can't be audited must not look successful, so this rethrows (a 500).
+    // Not the request's token: a caller who disconnects now must not leave the write unaudited.
+    private async Task AppendAuditAsync(AuditEntry entry)
+    {
+        using var timeout = new CancellationTokenSource(AuditAppendTimeout, timeProvider);
+        try
+        {
+            await auditLog.AppendAsync(entry, timeout.Token);
+        }
+        catch (Exception exception)
+        {
+            LogAuditFailed(logger, exception, entry.Action, entry.TargetType, entry.TargetId);
+            throw;
+        }
+    }
+
+    private static string? EmptyToNull(string? text) => string.IsNullOrEmpty(text) ? null : text;
+
+    private static Error MissingBody() => Error.Validation("The request needs a body.");
+
+    private static Error ProjectNotFound() => Error.NotFound("The project was not found.");
+
+    private static Error Changed() => Error.Conflict("It was changed by someone else since you opened it. Reload and try again.");
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Logbook: the audit append failed after a successful {Action} of {TargetType} {TargetId}")]
+    private static partial void LogAuditFailed(ILogger logger, Exception exception, string action, string targetType, string targetId);
 }

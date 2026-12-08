@@ -26,6 +26,13 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 
 **What every agent's brief contains:** the goal and requirement IDs; the folders and files it owns; the contract files it must not change (if it needs a change, it stops and reports back); what counts as done (the build and test commands from [plan §3](plan.md#3-what-done-means-for-every-feature)); and the doc for its subsystem, which it updates.
 
+**Progress reporting (Navin, 2026-12-08).** Every brief makes the agent plan first and report as it goes:
+- Break the work into 3 to 8 steps, each with a weight in multiples of 10 that adds up to 100%. Weights measure planned effort, not time, and the agent gives no hour estimates.
+- Write the plan to `.claude/progress/<stream>.md` (gitignored; never committed), and tick each step as it finishes.
+- After each step, send one line to the main chat, for example `A: step 3/6 done, 60% — role matrix tests passing`. Say so when the plan changes.
+- Report a blocked edit or a permission denial at once, with the path, and never work around it.
+- The main session doesn't reply to progress lines unless something is wrong. For a status table it reads the progress files.
+
 **What agents never do:**
 - Create, change or delete Azure resources. Agents write Bicep and trial code; deploying happens in the main session after Navin approves.
 - Commit or push. The main session merges, and Navin decides on commits.

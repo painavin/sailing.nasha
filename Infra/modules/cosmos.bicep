@@ -61,6 +61,36 @@ resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2025-04-15
   }
 }
 
+// Projects, tasks and notes now; maintenance, equipment and the ship's log later (architecture §3.1).
+// No throughput of its own: it shares the database's 1000 RU/s.
+resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
+  parent: database
+  name: 'logbook'
+  properties: {
+    resource: {
+      id: 'logbook'
+      partitionKey: {
+        paths: ['/vesselId']
+        kind: 'Hash'
+        version: 2
+      }
+      indexingPolicy: {
+        indexingMode: 'consistent'
+        automatic: true
+        includedPaths: [{ path: '/*' }]
+        excludedPaths: [{ path: '/"_etag"/?' }]
+        // A project's notes newest first (ORDER BY c.recordedAt DESC, c.id DESC needs this index).
+        compositeIndexes: [
+          [
+            { path: '/recordedAt', order: 'descending' }
+            { path: '/id', order: 'descending' }
+          ]
+        ]
+      }
+    }
+  }
+}
+
 resource functionApp 'Microsoft.Web/sites@2024-04-01' existing = if (!empty(functionAppName)) {
   name: functionAppName
 }
@@ -79,3 +109,4 @@ resource functionDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignme
 output name string = account.name
 output endpoint string = account.properties.documentEndpoint
 output databaseName string = database.name
+output logbookContainerName string = logbook.name

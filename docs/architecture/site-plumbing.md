@@ -1,6 +1,6 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
-> Status: **DRAFT** (2026-12-07).
+> Status: **DRAFT** (2026-12-08).
 > How the public site is found, previewed, cached and protected (Q15, Q16, Q17, B1). The front-end stack is in [tech-stack §3](tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
@@ -16,7 +16,7 @@
 | Tags | Notes |
 |---|---|
 | `<title>`, `<meta name="description">` | From `title` and `description`. The title is what a screen reader announces first (WCAG 2.4.2); the description is the search-result snippet (Q15). |
-| `<link rel="canonical">`, `og:url` | From `path`, or the page's own address. The 404 page gets `<meta name="robots" content="noindex">` instead, because it's served at whatever address was missing. |
+| `<link rel="canonical">`, `og:url` | From `path`, or the page's own address. The 404 page gets `<meta name="robots" content="noindex">` instead, because it's served at whatever address was missing; so does every signed-in page (`/account`, `/logbook`, `/documents`, `/admin`: `isSignedInPath()` in `src/lib/seo.ts`), which has nothing to index. |
 | `theme-color` (light and dark) | Set by `BaseLayout`, not `Seo.astro`, to the page backgrounds in [site design](site-design.md) (Q9). |
 | Open Graph and Twitter card | `summary_large_image`. `image` is a site path or an absolute URL. Without it, the default share image is used, with its size and alt text. |
 | JSON-LD | **Home page only:** a schema.org `WebSite` whose `about` is the boat (`Vehicle`: Lagoon 42, 2020). `serializeJsonLd()` escapes `<`, so text can't close the script tag. |
@@ -35,7 +35,7 @@ Blog posts (B1) will pass their own `image` and `description`. Logic lives in `s
 - **Caching:** `/_astro/*` (content-hashed file names) is `public, max-age=31536000, immutable`. Everything else, HTML included, is **`no-cache`** (the `globalHeaders` value in `staticwebapp.config.json`): browsers keep a copy but revalidate it on every visit, so a rebuild shows at once. It was `public, max-age=300, must-revalidate` until 2026-12-08, when that broke sign-in: **Static Web Apps sends `globalHeaders` on its own sign-in redirects** (the signed-out 302s from `/account/`, `/admin/`, `/logbook/` and `/.auth/complete`; route-level headers don't reach them). Edge cached one such 302, replayed it after a successful sign-in, Entra signed the user in silently again, and the loop ran until Static Web Apps returned a 500 (trial 2, test 8a). `src/lib/swa-config.test.ts` fails if the global value ever becomes cacheable again, and `scripts/check-live-auth.sh` checks the live redirects after every publish. Role-gated routes and `/api/*` also say `no-store` at route level. Global headers don't apply to `/api` responses ([configuration: global headers](https://learn.microsoft.com/azure/static-web-apps/configuration#global-headers)), so the API sets its own: per-user answers (`/api/me`, `/api/GetRoles`) send `Cache-Control: no-store` (`Libs/NashaApi/Helpers/PerUserResponse.cs`).
 - **Security headers:** `Strict-Transport-Security` (one year, subdomains, no preload yet), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, and a `Permissions-Policy` that turns off camera, microphone, geolocation, payment, USB and Topics. Loosen it per feature only when a page needs one of these.
 - **MIME types** for `.avif`, `.webp`, `.woff2` and `.webmanifest` (Q14, L12).
-- No role-protected routes yet: those come with sign-in in Phase 2.
+- **Role-gated routes**, each `no-store`: `/admin*` (owner), `/account*` (authenticated), `/logbook*` (crew, editor, owner), `/documents/crew` and `/documents/crew/*` (crew, editor, owner) and `/documents*` (editor, owner), per [architecture §4](architecture.md#4-security-model). The first matching rule wins, so the crew folder's two rules come before `/documents*`. They are not one `/documents/crew*`, which would also open look-alikes such as `/documents/crew-passports/` to Crew. `src/lib/swa-config.test.ts` checks the roles, the order and that no `/documents/crew*` rule exists.
 
 **The CSP is in two halves, and browsers enforce both:**
 

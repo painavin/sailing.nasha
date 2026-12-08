@@ -1,4 +1,4 @@
-import type { LifetimeStats } from './boat-data';
+import type { LifetimeStats, PowerToday } from './boat-data';
 
 /** Short unit shown after the value, with its spoken form for screen readers. */
 export interface StatUnit {
@@ -44,5 +44,24 @@ export function statItems(stats: LifetimeStats): readonly StatItem[] {
       unit: nights(stats.nightsInMarina),
     },
     { label: 'Countries visited', value: numberFormat.format(stats.countriesVisited) },
+  ];
+}
+
+const kwhFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const KWH: StatUnit = { short: 'kWh', spoken: 'kilowatt hours' };
+
+// S1: today's power on the Stats page, solar first, as the boat's own panel shows it.
+export function powerItems(power: PowerToday): readonly StatItem[] {
+  return [
+    { label: 'Solar today', value: kwhFormat.format(power.solarKwh), unit: KWH },
+    { label: 'Power used today', value: kwhFormat.format(power.usedKwh), unit: KWH },
+    {
+      label: 'Batteries',
+      value: numberFormat.format(power.batteryPercent),
+      unit: { short: '%', spoken: 'percent' },
+    },
   ];
 }

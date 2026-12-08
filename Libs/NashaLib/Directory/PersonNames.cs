@@ -1,0 +1,88 @@
+/*
+ * Module Name
+ *
+ *      PersonNames.cs
+ *
+ * Abstract
+ *
+ *      The display name and email recorded for a sign-in (decision #43): the sign-in's name claim, else the
+ *      part of the email before the "@", else the role's name. Nothing here is a person's real name by default.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using NashaLib.Domain;
+
+namespace NashaLib.Directory;
+
+public static class PersonNames
+{
+    public const int MaxNameLength = 100;
+
+    // RFC 5321's limit for a whole address.
+    public const int MaxEmailLength = 254;
+
+    // For someone with a name of nothing and no role.
+    public const string Unnamed = "Unnamed member";
+
+    // Entra's placeholder when it has no name.
+    private const string UnknownName = "unknown";
+
+    public static string Derive(string? nameClaim, string? email, IReadOnlySet<Role> roles)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+
+        // A name claim that is an address is not a name: use its local part, as for a missing claim.
+        var claim = Clean(nameClaim);
+        if (claim is not null && !claim.Equals(UnknownName, StringComparison.OrdinalIgnoreCase))
+        {
+            return claim.Contains('@') ? LocalPart(claim) ?? FromRole(roles) : claim;
+        }
+
+        return LocalPart(email) ?? FromRole(roles);
+    }
+
+    // Trimmed and lower case; null for anything that isn't shaped like an address, so odd input is never stored.
+    public static string? NormalizeEmail(string? email)
+    {
+        var text = email?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > MaxEmailLength || text.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)))
+        {
+            return null;
+        }
+
+        var at = text.IndexOf('@', StringComparison.Ordinal);
+        return at > 0 && at < text.Length - 1 && at == text.LastIndexOf('@') ? text.ToLowerInvariant() : null;
+    }
+
+    // The part before the "@" of a well-formed address; the address itself is never the name.
+    private static string? LocalPart(string? email)
+    {
+        var normalized = NormalizeEmail(email);
+        return normalized is null ? null : Clean(normalized[..normalized.IndexOf('@', StringComparison.Ordinal)]);
+    }
+
+    // The highest role's name ("Owner"), so a name is never hard-coded and never blank.
+    private static string FromRole(IReadOnlySet<Role> roles)
+    {
+        var known = roles.Where(role => role != Role.Public).ToList();
+        return known.Count == 0 ? Unnamed : known.Max().ToString();
+    }
+
+    private static string? Clean(string? text)
+    {
+        var cleaned = new string((text ?? string.Empty).Where(character => !char.IsControl(character)).ToArray()).Trim();
+        if (cleaned.Length > MaxNameLength)
+        {
+            cleaned = cleaned[..MaxNameLength].TrimEnd();
+        }
+
+        return cleaned.Length == 0 ? null : cleaned;
+    }
+}

@@ -1,0 +1,144 @@
+import { expect, test } from '@playwright/test';
+import {
+  expectNoBlockingAxeViolations,
+  PUBLIC_PAGES,
+  siteTabs,
+  stubSignIn,
+  waitForAccount,
+} from './support';
+
+// Decision #41: one real page per tab, so links, Back and bookmarks work without a router.
+test.describe('tab navigation', () => {
+  test.beforeEach(async ({ page }) => {
+    await stubSignIn(page, 'signedOut');
+  });
+
+  test('each public tab opens its own page and is marked current', async ({ page }) => {
+    await page.goto('/');
+
+    for (const target of PUBLIC_PAGES) {
+      await siteTabs(page).getByRole('link', { name: target.tab, exact: true }).click();
+
+      await expect(page).toHaveURL(target.path);
+      await expect(page).toHaveTitle(target.title);
+      await expect(page.locator('h1')).toHaveCount(1);
+      const current = siteTabs(page).locator('a[aria-current="page"]');
+      await expect(current).toHaveCount(1);
+      await expect(current).toHaveText(target.tab);
+    }
+  });
+
+  test('Back returns to the previous tab', async ({ page }) => {
+    await page.goto('/');
+    await siteTabs(page).getByRole('link', { name: 'Stats', exact: true }).click();
+    await expect(page).toHaveURL('/stats/');
+
+    await page.goBack();
+
+    await expect(page).toHaveURL('/');
+    await expect(siteTabs(page).locator('a[aria-current="page"]')).toHaveText('Home');
+  });
+
+  test('pages outside the tabs mark no tab current', async ({ page }) => {
+    await page.goto('/privacy/');
+
+    await expect(siteTabs(page).locator('a[aria-current="page"]')).toHaveCount(0);
+  });
+
+  test('the tabs are reachable and followed with the keyboard', async ({ page }) => {
+    await page.goto('/');
+    const journal = siteTabs(page).getByRole('link', { name: 'Journal', exact: true });
+
+    let reached = false;
+    for (let tabIdx = 0; tabIdx < 30 && !reached; tabIdx++) {
+      await page.keyboard.press('Tab');
+      reached = await journal.evaluate((element) => element === document.activeElement);
+    }
+    expect(reached, 'Journal tab not focused within 30 Tab presses').toBe(true);
+
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/journal/');
+  });
+
+  test('Where we are names a region and shows no point (S2–S4)', async ({ page }) => {
+    await page.goto('/where-we-are/');
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Somewhere in Florida');
+    const map = page.getByRole('img', { name: 'Sample regions map' });
+    await expect(map).toBeVisible();
+    await expect(map.locator('circle, marker, use, image')).toHaveCount(0);
+    await expect(page.getByText('Never a point.')).toBeVisible();
+    await expect(page.getByText('after we’ve left it, and after a delay')).toBeVisible();
+    await expect(page.getByText('The exact, live position')).toBeHidden();
+  });
+});
+
+test.describe('the phone tab bar', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ page }) => {
+    await stubSignIn(page, 'signedOut');
+  });
+
+  test('scrolls sideways, with an edge fade on the side that has more', async ({ page }) => {
+    await page.goto('/');
+    await waitForAccount(page, 'signedOut');
+    const nav = siteTabs(page);
+    const row = nav.locator('ul');
+
+    const overflows = await row.evaluate((element) => element.scrollWidth > element.clientWidth);
+    test.skip(!overflows, 'the six public tabs fit at this width');
+
+    await expect(nav).toHaveClass(/\bmore-r\b/);
+    await expect(nav).not.toHaveClass(/\bmore-l\b/);
+
+    await row.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+    });
+
+    await expect(nav).toHaveClass(/\bmore-l\b/);
+    await expect(nav).not.toHaveClass(/\bmore-r\b/);
+  });
+
+  test('never scrolls the page itself sideways', async ({ page }) => {
+    for (const target of PUBLIC_PAGES) {
+      await page.goto(target.path);
+
+      const scrolls = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(scrolls, target.path).toBe(false);
+    }
+  });
+
+  test('scrolls the current tab into view', async ({ page }) => {
+    await page.goto('/our-story/');
+
+    await expect(siteTabs(page).locator('a[aria-current="page"]')).toBeInViewport();
+  });
+
+  test('keeps every tab at least 48 px tall', async ({ page }) => {
+    await page.goto('/');
+
+    for (const box of await siteTabs(page)
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height))) {
+      expect(box).toBeGreaterThanOrEqual(48);
+    }
+  });
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`axe, ${colorScheme} theme`, () => {
+    for (const target of [...PUBLIC_PAGES, { path: '/admin/' }, { path: '/privacy/' }]) {
+      test(`finds no serious or critical violations on ${target.path}`, async ({ page }) => {
+        await stubSignIn(page, target.path === '/admin/' ? 'owner' : 'signedOut');
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await page.goto(target.path);
+        await waitForAccount(page, target.path === '/admin/' ? 'owner' : 'signedOut');
+
+        await expectNoBlockingAxeViolations(page);
+      });
+    }
+  });
+}

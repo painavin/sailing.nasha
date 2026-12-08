@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LogbookHome from '../../components/logbook/LogbookHome';
+import '../../components/logbook/logbook.css';
+
+// Built with no project data: the island fetches everything from /api after sign-in (Crew and up).
+---
+
+<BaseLayout
+  title="Projects · Logbook · SV Nasha"
+  description="SV Nasha's logbook: the projects and tasks aboard, for the crew."
+>
+  <LogbookHome client:load />
+</BaseLayout>

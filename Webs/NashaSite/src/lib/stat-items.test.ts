@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LifetimeStats } from './boat-data';
-import { statItems } from './stat-items';
+import { powerItems, statItems } from './stat-items';
 
 const stats: LifetimeStats = {
   milesSailedNm: 4860,
@@ -34,5 +34,20 @@ describe('statItems', () => {
     const units = statItems(stats).map((item) => item.unit?.short);
 
     expect(units.slice(2, 5)).toEqual(['nights', 'night', 'nights']);
+  });
+});
+
+describe('powerItems', () => {
+  it('lists solar, use and batteries with spoken units', () => {
+    const items = powerItems({ solarKwh: 3.4, usedKwh: 12, batteryPercent: 86.4 });
+
+    expect(items.map((item) => item.label)).toEqual([
+      'Solar today',
+      'Power used today',
+      'Batteries',
+    ]);
+    expect(items.map((item) => item.value)).toEqual(['3.4', '12.0', '86']);
+    expect(items[0]?.unit).toEqual({ short: 'kWh', spoken: 'kilowatt hours' });
+    expect(items[2]?.unit).toEqual({ short: '%', spoken: 'percent' });
   });
 });

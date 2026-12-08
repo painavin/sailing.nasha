@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ADMIN_ROLES, LOGBOOK_ROLES } from './site-tabs';
 
 interface Route {
   route: string;
@@ -19,7 +20,7 @@ const config = JSON.parse(
 ) as SwaConfig;
 
 describe('staticwebapp.config.json', () => {
-  // globalHeaders say `public, max-age=300`; a signed-in page must never sit in a shared cache.
+  // A signed-in page must never sit in any cache, whatever the global header says.
   it.each(config.routes.filter((route) => route.allowedRoles))(
     'marks the role-gated route $route as no-store',
     (route) => {
@@ -43,5 +44,38 @@ describe('staticwebapp.config.json', () => {
 
   it('has at least one role-gated route, so the check above is not vacuous', () => {
     expect(config.routes.some((route) => route.allowedRoles)).toBe(true);
+  });
+
+  // Architecture §4's area table; the first matching rule wins, so the crew documents come first.
+  it.each([
+    ['/logbook*', ['crew', 'editor', 'owner']],
+    ['/documents/crew', ['crew', 'editor', 'owner']],
+    ['/documents/crew/*', ['crew', 'editor', 'owner']],
+    ['/documents*', ['editor', 'owner']],
+    ['/admin*', ['owner']],
+    ['/account*', ['authenticated']],
+  ])('gates %s to %j', (route, roles) => {
+    expect(config.routes.find((rule) => rule.route === route)?.allowedRoles).toEqual(roles);
+  });
+
+  it('checks the crew folder before /documents*, which would otherwise shut crew out', () => {
+    const order = config.routes.map((rule) => rule.route);
+    for (const crewRoute of ['/documents/crew', '/documents/crew/*']) {
+      expect(order.indexOf(crewRoute)).toBeGreaterThanOrEqual(0);
+      expect(order.indexOf(crewRoute)).toBeLessThan(order.indexOf('/documents*'));
+    }
+  });
+
+  // /documents/crew* would also open /documents/crew-passports/ to Crew.
+  it('opens only the crew folder itself to Crew, not its look-alikes', () => {
+    expect(config.routes.some((rule) => rule.route === '/documents/crew*')).toBe(false);
+  });
+
+  // The header shows the Logbook and Admin tabs for the same roles the route rules let in.
+  it('shows the signed-in tabs to the roles their route rules allow', () => {
+    const roles = (route: string) =>
+      config.routes.find((rule) => rule.route === route)?.allowedRoles;
+    expect([...LOGBOOK_ROLES]).toEqual(roles('/logbook*'));
+    expect([...ADMIN_ROLES]).toEqual(roles('/admin*'));
   });
 });

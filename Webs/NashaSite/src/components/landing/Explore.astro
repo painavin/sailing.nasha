@@ -1,0 +1,60 @@
+---
+// Home's "Explore" cards: one into each of the other public tabs (decision #41).
+import { site } from '../../content/site';
+
+const cards = [
+  {
+    href: '/journal/',
+    tab: 'Journal',
+    title: 'From the logbook',
+    summary: 'Passages, life aboard and boat projects. The first entries are on their way.',
+    go: 'Read',
+  },
+  {
+    href: '/where-we-are/',
+    tab: 'Where we are',
+    // S2: a region name, never a place.
+    title: site.cruisingRegion,
+    summary: 'The region we’re cruising this season, never a pin on a map.',
+    go: 'See the map',
+  },
+  {
+    href: '/the-boat/',
+    tab: 'The boat',
+    title: `A ${String(site.year)} ${site.boat}`,
+    summary: 'Specs, equipment and the upgrades we’ve made.',
+    go: 'Meet her',
+  },
+  {
+    href: '/our-story/',
+    tab: 'Our story',
+    title: 'Na + Sha',
+    summary: 'Two names, one boat, and what “Nasha” means in several languages.',
+    go: 'Our story',
+  },
+];
+---
+
+<section aria-labelledby="explore-title">
+  <p class="eyebrow text-accent">Explore</p>
+  <h2 id="explore-title" class="display mt-2 text-[clamp(1.9rem,4vw,2.6rem)]">
+    Aboard Nasha
+  </h2>
+  <ul class="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    {cards.map((card) => (
+      <li>
+        <a
+          href={card.href}
+          class="flex h-full flex-col gap-2 rounded-[20px] border border-line bg-surface p-6 no-underline hover:border-accent"
+        >
+          <span class="eyebrow text-ink-muted">{card.tab}</span>
+          <h3 class="display text-[1.75rem]">{card.title}</h3>
+          <span class="text-ink-muted">{card.summary}</span>
+          <span class="mt-auto pt-3 font-bold text-accent" aria-hidden="true">
+            {card.go} →
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</section>

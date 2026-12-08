@@ -11,6 +11,10 @@ param appInsightsConnectionString string
 param nashaEnvironment string
 param runtimeVersion string = '11.0'
 
+// Storage endpoints for StorageOptions (Libs/NashaLib/Storage/StorageOptions.cs). Names, not secrets: access is by managed identity.
+param cosmosEndpoint string
+param blobEndpoint string
+
 // Boat sign-in (decision #32): IDs, not secrets. An empty tenant adds no settings, so every boat is refused.
 param boatTenantId string = ''
 param boatApiClientId string = ''
@@ -67,6 +71,10 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
           { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
           { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
           { name: 'Nasha__Environment', value: nashaEnvironment }
+          { name: 'Nasha__Storage__CosmosEndpoint', value: cosmosEndpoint }
+          { name: 'Nasha__Storage__BlobEndpoint', value: blobEndpoint }
+          // DefaultAzureCredential uses only the managed identity here, with its production retries (Azure.Identity 1.16+).
+          { name: 'AZURE_TOKEN_CREDENTIALS', value: 'ManagedIdentityCredential' }
         ],
         boatSettings
       )

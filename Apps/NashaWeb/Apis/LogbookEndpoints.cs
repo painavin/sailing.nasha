@@ -13,6 +13,8 @@
  *      Navin Pai
  *
  */
+using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,6 +23,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Template;
+using Microsoft.Extensions.DependencyInjection;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
@@ -35,15 +39,11 @@ public static class LogbookEndpoints
     {
         var logbook = api.MapGroup(string.Empty)
             .WithTags("Logbook")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .AddEndpointFilter(async (context, next) =>
-            {
-                PerUserResponse.MarkNoStore(context.HttpContext.Response);
-                return await next(context);
-            });
+            .WithMetadata(new RequestSizeLimitAttribute(LogbookApi.MaxRequestBytes));
 
         logbook.MapGet(LogbookRoutes.Settings, async (string vesselId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
         {
@@ -139,6 +139,56 @@ public static class LogbookEndpoints
 
         return logbook;
     }
+
+    // Architecture §8's order: vessel and roles before binding, so a refused caller gets 401/403 and their body is never read.
+    // By route template, not endpoint metadata: routing's 415 for a non-JSON body matches no logbook endpoint.
+    public static WebApplication UseLogbookAccess(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        app.Use(async (context, next) =>
+        {
+            if (MatchLogbookRoute(context.Request.Path) is { } vesselId)
+            {
+                var principal = context.RequestServices.GetRequiredService<PrincipalReader>().Read(context.Request);
+                var edit = !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method);
+                var access = context.RequestServices.GetRequiredService<LogbookApi>().CheckAccess(principal, vesselId, edit);
+                if (access.IsFailure)
+                {
+                    await TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated)).ExecuteAsync(context);
+                    return;
+                }
+            }
+
+            await next(context);
+        });
+
+        return app;
+    }
+
+    // The vesselId when the path is one of the logbook routes, else null.
+    private static string? MatchLogbookRoute(PathString path)
+    {
+        foreach (var matcher in _routeMatchers)
+        {
+            var values = new RouteValueDictionary();
+            if (matcher.TryMatch(path, values))
+            {
+                return values["vesselId"] as string ?? string.Empty;
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly TemplateMatcher[] _routeMatchers =
+    [
+        .. new[]
+        {
+            LogbookRoutes.Settings, LogbookRoutes.Dashboard, LogbookRoutes.Projects, LogbookRoutes.Project,
+            LogbookRoutes.Tasks, LogbookRoutes.Task, LogbookRoutes.Notes, LogbookRoutes.Note,
+        }.Select(route => new TemplateMatcher(TemplateParser.Parse($"{ApiEndpoints.Prefix.TrimStart('/')}/{route}"), new RouteValueDictionary())),
+    ];
 
     private static Results<Ok<T>, ProblemHttpResult> ToHttp<T>(Result<T> result, NashaPrincipal principal) =>
         result.IsSuccess

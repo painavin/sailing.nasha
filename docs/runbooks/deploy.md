@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Status: **DRAFT** (2026-12-07).
+> Status: **DRAFT** (2026-12-08; §4 storage settings come before the API that needs them, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering. Day-to-day publishing of the site and the API (CI's `publish-site` and `publish-fn`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here. Names come from [decision #29](../decisions/README.md) and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
 
 ## 1. Ground rules
@@ -34,7 +34,7 @@ The bicepparam file reads these from the shell. None of them is committed.
 | Variable | Feeds | If it's missing |
 |---|---|---|
 | `NASHA_DNS_SUBSCRIPTION_ID` | `dnsSubscriptionId` (the `sub-paid` ID, for the DNS modules) | The deployment fails. Required. |
-| `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data) | `svnasha-alerts` and `svnasha-budget` are skipped. They aren't deleted (incremental), so an existing action group and budget stay as they are. |
+| `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data) | `svnasha-alerts` and `svnasha-budget` are skipped, and so is the health alert `svnasha-webtest-alert` if the deferred health check is ever switched on (§4). They aren't deleted (incremental), so an existing action group and budget stay as they are. |
 | `NASHA_DMARC_RUA` | `dmarcReportAddress` | The DMARC record is written without `rua`. **If one was set before, omitting it removes `rua`**, because the `_dmarc` record is rewritten on every deploy. |
 
 ```bash
@@ -63,6 +63,10 @@ az deployment sub create --subscription sub-free --location eastus2 --name svnas
 scripts/check.sh live
 ```
 
+**Infrastructure before code.** `svnasha-fn` refuses to start without the app settings that Bicep writes (`Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint`, [architecture §3.1](../architecture/architecture.md#31-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier)), so when a change adds settings, deploy the Bicep first and publish the API after. `what-if` doesn't show app settings; check them afterwards with `az functionapp config appsettings list -n svnasha-fn -g svnasha-rg --subscription sub-free --query "[].name" -o tsv` (names only).
+
+**The outside health check** (`svnasha-webtest`, [architecture §9](../architecture/architecture.md#9-outside-monitoring)) is **deferred: off by default, to be evaluated last.** `deployAvailabilityTest` defaults to `false`, so a normal deploy creates no test and no alert. The options (a standard test at 2 locations every 15 minutes, roughly $7 a month, price unverified; a free classic URL ping test, retired 30 Sep 2028; a scheduled GitHub Actions check; or nothing until the Phase 5 alarms) are listed in §9. Until one is chosen, nothing tells you if `svnasha-fn` stops after a deploy, and a stopped app can't alert about itself, so check `https://www.sailingnasha.com/api/health` by hand after every deploy (below).
+
 **Step 3 is not optional.** `scripts/check.sh live` runs [`scripts/check-live-auth.sh`](../../scripts/check-live-auth.sh): a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get **401**, and the same header sent through `www` must not come back as Owner. What keeps direct calls out is the *Azure Static Web Apps (Linked)* identity provider that linking added to the function app, and Microsoft doesn't document whether a redeploy can reset it ([trials.md, Trial 2 risks](../plan/trials.md#t2-risks-and-open-points)). If the check fails, stop: re-link the backend (§5.2) and re-run it before anything else is deployed. CI runs the same script after every API deploy.
 
 **What-if noise** (reported as Modify or Create, but nothing actually changes):
@@ -72,9 +76,18 @@ scripts/check.sh live
 | `svnasha-swa`: `provider`, `repositoryUrl`, `stableInboundIP` removed | Read-only properties Azure fills in; the template doesn't set them. |
 | A custom domain's `expiresOn` | The managed certificate's renewal date, set by Azure. |
 | Role assignments with `principalId` unknown | The principal comes from another resource's output, which what-if can't resolve before deploying. The assignment's name is a stable `guid(...)`, so the deploy updates it in place. |
+| `svnasha-cosmos/sqlDatabases/nasha`: `options.throughput` created (1000) | Azure doesn't return the database's shared throughput with the database; it's already 1000 (`az cosmosdb sql database throughput show -a svnasha-cosmos -g svnasha-rg --subscription sub-free -n nasha`). |
 | `svnasha-alerts` or `svnasha-budget` as Create | Their condition and properties depend on the `@secure` `alertEmail`, which what-if doesn't evaluate like a normal value. Check they exist (`az monitor action-group show -n svnasha-alerts -g svnasha-rg --subscription sub-free`, `az consumption budget list --subscription sub-free`); the deploy updates them in place. |
 
 Anything else, especially a **Delete**, a change to `apexValidationToken`, `linkedDomains` or a DNS record, or a new resource, is real: stop and check with Navin.
+
+**Locking the audit log** (Navin's call, one-way; [architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)). Azure then accepts only an *extend* of the policy, so a Bicep PUT of it fails. From the lock on, every deploy must pass `--parameters auditPolicyLocked=true` (better: set it in `main.prod.bicepparam` in the same commit as the lock), and the period is changed only by extending it:
+
+```bash
+az storage container immutability-policy show --account-name svnashastorage -c audit -g svnasha-rg --subscription sub-free --query "{state:state,days:immutabilityPeriodSinceCreationInDays,etag:etag}"
+az storage container immutability-policy lock --account-name svnashastorage -c audit -g svnasha-rg --subscription sub-free --if-match "<etag>"        # the lock itself
+az storage container immutability-policy extend --account-name svnashastorage -c audit -g svnasha-rg --subscription sub-free --if-match "<etag>" --period <longer-days>
+```
 
 After the deploy:
 

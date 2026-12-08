@@ -1,0 +1,124 @@
+---
+// The tab bar (decision #41): real links, so Back and bookmarks work. On a phone it scrolls sideways,
+// with an edge fade on whichever side has more tabs.
+import { ROLES_ATTRIBUTE, SITE_TABS, type TabId } from '../../lib/site-tabs';
+
+interface Props {
+  active: TabId | undefined;
+}
+
+const { active } = Astro.props;
+---
+
+<nav aria-label="Site" class="tabs-wrap relative" data-site-tabs>
+  <ul class="tabs -mx-5 flex gap-0.5 overflow-x-auto px-5 [scroll-padding-inline:2rem] [scrollbar-width:none] lg:-mx-3.5 lg:px-0 [&::-webkit-scrollbar]:hidden">
+    {SITE_TABS.map((tab) => {
+      const isActive = tab.id === active;
+      const isPrivate = tab.roles !== undefined;
+      // Hidden until /.auth/me shows a matching role; on its own pages it's shown, since only they reach them.
+      const gate =
+        isPrivate && !isActive ? { [ROLES_ATTRIBUTE]: tab.roles.join(' '), hidden: true } : {};
+      return (
+        <li class:list={['flex flex-none', isPrivate && 'private relative']} {...gate}>
+          <a
+            href={tab.href}
+            aria-current={isActive ? 'page' : undefined}
+            class="relative inline-flex min-h-12 items-center gap-1.5 rounded-t-lg px-3.5 text-[0.9375rem] font-semibold whitespace-nowrap text-ink-muted no-underline hover:bg-nasha-pale-blue/40 hover:text-ink focus-visible:-outline-offset-3 aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-2.5 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-t-[3px] aria-[current=page]:after:bg-accent dark:hover:bg-black/20"
+          >
+            {isPrivate && (
+              <svg
+                viewBox="0 0 24 24"
+                class="size-3.5"
+                aria-hidden="true"
+                focusable="false"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+            )}
+            {tab.label}
+            {isPrivate && <span class="sr-only"> (signed in only)</span>}
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+  <span class="fade fade-l" aria-hidden="true"></span>
+  <span class="fade fade-r" aria-hidden="true"></span>
+</nav>
+
+<style>
+  /* Signed-in tabs sit after a divider, so crew always know which pages aren't public. */
+  .private:not([hidden]) {
+    margin-left: 10px;
+  }
+  .private:not([hidden])::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    top: 14px;
+    bottom: 14px;
+    width: 1px;
+    background: var(--color-line);
+  }
+  .private:not([hidden]) ~ .private:not([hidden]) {
+    margin-left: 0;
+  }
+  .private:not([hidden]) ~ .private:not([hidden])::before {
+    display: none;
+  }
+
+  .fade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 36px;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .fade-l {
+    left: -20px;
+    background: linear-gradient(90deg, var(--color-page) 30%, transparent);
+  }
+  .fade-r {
+    right: -20px;
+    background: linear-gradient(270deg, var(--color-page) 30%, transparent);
+  }
+  .more-l .fade-l,
+  .more-r .fade-r {
+    opacity: 1;
+  }
+  @media (min-width: 1024px) {
+    .fade {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { TABS_CHANGED_EVENT } from '../../lib/site-tabs';
+
+  for (const wrap of document.querySelectorAll<HTMLElement>('[data-site-tabs]')) {
+    const tabs = wrap.querySelector('ul');
+    if (tabs === null) {
+      continue;
+    }
+    // Fades only while the row really overflows; the 4 px slack ignores sub-pixel rounding.
+    const updateFades = () => {
+      wrap.classList.toggle('more-l', tabs.scrollLeft > 4);
+      wrap.classList.toggle('more-r', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4);
+    };
+    tabs.addEventListener('scroll', updateFades, { passive: true });
+    window.addEventListener('resize', updateFades);
+    document.addEventListener(TABS_CHANGED_EVENT, updateFades);
+    tabs
+      .querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    updateFades();
+  }
+</script>

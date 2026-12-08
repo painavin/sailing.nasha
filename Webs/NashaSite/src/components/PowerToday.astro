@@ -1,0 +1,43 @@
+---
+// S1: today's solar and power use on the Stats page. Values come only from `boatData` (boat-data.md).
+import { boatData, sampleDataLabel } from '../lib/boat-data';
+import { powerItems } from '../lib/stat-items';
+
+const items = powerItems(await boatData.getPowerToday());
+const sampleLabel = sampleDataLabel(boatData);
+---
+
+<section aria-labelledby="power-heading">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="power-heading" class="display text-[clamp(1.9rem,4vw,2.6rem)]">
+      On board today
+    </h2>
+    {sampleLabel && (
+      <p
+        id="power-sample-label"
+        class="rounded-full border border-nasha-indigo px-3 py-1 text-sm font-medium text-nasha-indigo dark:border-nasha-pale-blue dark:text-nasha-pale-blue"
+      >
+        {sampleLabel}
+      </p>
+    )}
+  </div>
+  <dl
+    class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+    aria-describedby={sampleLabel ? 'power-sample-label' : undefined}
+  >
+    {items.map((item) => (
+      <div class="flex flex-col-reverse rounded-2xl border border-line bg-surface p-6">
+        <dt class="mt-1 text-ink-muted">{item.label}</dt>
+        <dd class="text-3xl font-bold tabular-nums">
+          {item.value}
+          {item.unit && (
+            <span class="ml-1 text-base font-medium">
+              <span aria-hidden="true">{item.unit.short}</span>
+              <span class="sr-only">{item.unit.spoken}</span>
+            </span>
+          )}
+        </dd>
+      </div>
+    ))}
+  </dl>
+</section>

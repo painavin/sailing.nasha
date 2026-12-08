@@ -14,7 +14,9 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 
 namespace NashaLib;
 
@@ -31,7 +33,23 @@ public enum ErrorKind
 
 public sealed record Error(ErrorKind Kind, string Message)
 {
+    // Validation only: request field name (as on the wire) to its messages, the shape of RFC 9457's "errors" extension.
+    public IReadOnlyDictionary<string, string[]>? FieldErrors { get; init; }
+
     public static Error Validation(string message) => new(ErrorKind.Validation, message);
+
+    public static Error Validation(string field, string message) =>
+        new(ErrorKind.Validation, message) { FieldErrors = new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] } };
+
+    // Message is the first problem, for callers that show only one.
+    public static Error Validation(IReadOnlyDictionary<string, string[]> fieldErrors)
+    {
+        ArgumentNullException.ThrowIfNull(fieldErrors);
+
+        var first = fieldErrors.Values.SelectMany(messages => messages).FirstOrDefault()
+            ?? throw new ArgumentException("A validation error needs at least one message.", nameof(fieldErrors));
+        return new(ErrorKind.Validation, first) { FieldErrors = fieldErrors };
+    }
 
     public static Error NotFound(string message) => new(ErrorKind.NotFound, message);
 

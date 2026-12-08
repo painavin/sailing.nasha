@@ -1,0 +1,102 @@
+// The site shell on every built page (decision #41): the shared header, the tabs, the account control,
+// and nothing signed-in, personal or precise built into a static page (CLAUDE.md, S2, A5).
+import { describe, expect, it } from 'vitest';
+import { activeTabFor, ROLES_ATTRIBUTE, signInHref, SITE_TABS } from '../src/lib/site-tabs';
+import { builtPages, servedPath } from './dist-pages';
+
+const pages = builtPages();
+const TAB_PAGES = ['/', '/journal/', '/where-we-are/', '/stats/', '/the-boat/', '/our-story/'];
+const PUBLIC_TABS = SITE_TABS.filter((tab) => tab.roles === undefined);
+const PRIVATE_TABS = SITE_TABS.filter((tab) => tab.roles !== undefined);
+
+function siteNav(html: string): string {
+  return /<nav aria-label="Site"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '';
+}
+
+// The <li> that holds the link to href, with its attributes.
+function tabItem(nav: string, href: string): string {
+  const items = nav.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) ?? [];
+  return items.find((item) => item.includes(`href="${href}"`)) ?? '';
+}
+
+function text(html: string, tag: string): string | undefined {
+  return new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html)?.[1]?.trim();
+}
+
+describe('site pages', () => {
+  it.each([...TAB_PAGES, '/admin/'])('builds %s', (path) => {
+    expect(pages.map((page) => servedPath(page.name))).toContain(path);
+  });
+
+  it('gives every page its own title and description', () => {
+    const titles = pages.map((page) => text(page.html, 'title'));
+    const descriptions = pages.map(
+      (page) => /<meta name="description" content="([^"]*)"/.exec(page.html)?.[1],
+    );
+
+    expect(new Set(titles).size).toBe(pages.length);
+    expect(new Set(descriptions).size).toBe(pages.length);
+  });
+});
+
+describe.each(pages.map((page) => [servedPath(page.name), page.html]))('%s', (path, html) => {
+  const nav = siteNav(html);
+  const active = SITE_TABS.find((tab) => tab.id === activeTabFor(path));
+
+  it('uses the shared header with the site tabs', () => {
+    expect(html.match(/<header id="site-header"/g)).toHaveLength(1);
+    expect(html.match(/<nav aria-label="Site"/g)).toHaveLength(1);
+    for (const tab of PUBLIC_TABS) {
+      expect(nav, tab.label).toContain(`href="${tab.href}"`);
+    }
+  });
+
+  it('marks its own tab, and only that one, as the current page', () => {
+    const current = [...nav.matchAll(/<a href="([^"]*)" aria-current="page"/g)].map((m) => m[1]);
+
+    expect(current).toEqual(active ? [active.href] : []);
+  });
+
+  it('hides Logbook and Admin until sign-in shows a role, except on their own pages', () => {
+    for (const tab of PRIVATE_TABS) {
+      const item = tabItem(nav, tab.href);
+      expect(item, tab.label).not.toBe('');
+      if (tab.id === active?.id) {
+        expect(item).not.toContain(ROLES_ATTRIBUTE);
+      } else {
+        expect(item).toMatch(new RegExp(`${ROLES_ATTRIBUTE}="${(tab.roles ?? []).join(' ')}"`));
+        expect(item).toMatch(/<li\b[^>]*\shidden[\s>]/);
+      }
+    }
+  });
+
+  it('builds every role-gated element hidden', () => {
+    const gated = html.match(new RegExp(`<[a-z]+\\b[^>]*\\s${ROLES_ATTRIBUTE}="[^"]*"[^>]*>`, 'g'));
+
+    for (const tag of gated ?? []) {
+      expect(tag).toMatch(/\shidden[\s>=]/);
+    }
+  });
+
+  it('is built signed out: a Sign in link that comes back here, and no account menu', () => {
+    const signIn = /<a href="(\/\.auth\/login\/entra\?[^"]*)"[^>]*>Sign in<\/a>/.exec(html)?.[1];
+
+    expect(signIn).toBeDefined();
+    if (!path.startsWith('/404')) {
+      expect(signIn).toBe(signInHref(path));
+    }
+    expect(html).not.toContain('Account menu, signed in as');
+  });
+
+  it('has no email addresses in it', () => {
+    expect(html).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+  });
+
+  // S2: the public sees a region only, so no text reads like a latitude or longitude to 4+ decimals.
+  it('has no precise coordinates in its text', () => {
+    const visible = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]*>/g, ' ');
+
+    expect(visible).not.toMatch(/-?\d{1,3}\.\d{4,}/);
+    expect(visible).not.toMatch(/\d{1,3}°\s*\d{1,2}(\.\d+)?′/);
+  });
+});

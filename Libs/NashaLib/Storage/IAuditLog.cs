@@ -15,8 +15,11 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+
+using NashaLib.Domain;
 
 namespace NashaLib.Storage;
 
@@ -28,7 +31,36 @@ public sealed record AuditEntry(
     string Action,
     string TargetType,
     string TargetId,
-    IReadOnlyList<string> ChangedFields);
+    IReadOnlyList<string> ChangedFields)
+{
+    // Throws: an entry outside these is a bug in its caller, and the request must fail with it (X4).
+    public void EnsureValid()
+    {
+        if (!Vessels.IsKnown(VesselId))
+        {
+            throw new ArgumentException($"Audit entry for unknown vessel '{VesselId}'.");
+        }
+
+        ArgumentNullException.ThrowIfNull(ChangedFields);
+        if ((TargetId?.Length ?? 0) > AuditLimits.MaxTargetIdLength
+            || ChangedFields.Count > AuditLimits.MaxChangedFields
+            || ChangedFields.Any(field => string.IsNullOrEmpty(field) || field.Length > AuditLimits.MaxFieldNameLength))
+        {
+            throw new ArgumentException(
+                $"Audit entry for {TargetType} {TargetId} is over the limits in {nameof(AuditLimits)} (architecture §3.2).");
+        }
+    }
+}
+
+// Values in architecture §3.2; they keep one entry well inside an append block.
+public static class AuditLimits
+{
+    public const int MaxTargetIdLength = 200;
+
+    public const int MaxChangedFields = 50;
+
+    public const int MaxFieldNameLength = 100;
+}
 
 public static class AuditActions
 {
@@ -77,6 +109,7 @@ public sealed class InMemoryAuditLog : IAuditLog
     public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        entry.EnsureValid();
 
         lock (_gate)
         {

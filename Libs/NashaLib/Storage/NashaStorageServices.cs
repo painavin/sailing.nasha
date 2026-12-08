@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Which stores each environment gets: Local is in memory (design rule 2: never production data),
- *      Test and Prod use Cosmos and the write-once audit container (stream B of decision #37).
+ *      Which stores each environment gets: Local is in memory (design rule 2: never production data) and never
+ *      creates an Azure client; Test and Prod use the Cosmos `logbook` container and the write-once `audit`
+ *      blob container, signed in with the app's managed identity (decisions #37, #38).
  *
  * Author
  *
@@ -14,100 +15,75 @@
  *
  */
 using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 
+using Azure.Core;
+using Azure.Identity;
+using Azure.Storage.Blobs;
+
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
-using NashaLib.Domain.Logbook;
+using NashaLib.Directory;
 
 namespace NashaLib.Storage;
 
 public static class NashaStorageServices
 {
-    // TryAdd, so a host or stream B's Cosmos registration added first wins over these.
+    // TryAdd, so a host or a test registration added first wins over these.
     public static IServiceCollection AddNashaStorage(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var isLocal = Enum.TryParse<NashaEnvironment>(configuration[NashaOptions.EnvironmentKey], ignoreCase: false, out var environment)
-            && Enum.IsDefined(environment)
-            && environment == NashaEnvironment.Local;
-
-        if (isLocal)
+        // The same lenient parse as EnvironmentGuard, so "local" can't mean Local to NashaWeb but Azure to storage.
+        var parsed = NashaEnvironments.TryParse(configuration[NashaOptions.EnvironmentKey], out var environment);
+        if (parsed && environment == NashaEnvironment.Local)
         {
             services.TryAddSingleton<ILogbookStore, InMemoryLogbookStore>();
+            services.TryAddSingleton<InMemoryPeopleStore>(provider => new InMemoryPeopleStore(provider.GetRequiredService<TimeProvider>()));
+            services.TryAddSingleton<IPeopleDirectory>(provider => provider.GetRequiredService<InMemoryPeopleStore>());
+            services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<InMemoryPeopleStore>());
             services.TryAddSingleton<InMemoryAuditLog>();
             services.TryAddSingleton<IAuditLog>(provider => provider.GetRequiredService<InMemoryAuditLog>());
+            return services;
         }
-        else
-        {
-            // Not a silent fallback: until stream B, every logbook call outside Local throws and shows as a 500.
-            services.TryAddSingleton<ILogbookStore, UnavailableLogbookStore>();
-            services.TryAddSingleton<IAuditLog, UnavailableAuditLog>();
-        }
+
+        // Never a fallback to memory: missing endpoints stop startup (ValidateOnStart).
+        services.AddOptions<StorageOptions>()
+            .Bind(configuration.GetSection(StorageOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<StorageOptions>>(
+            new StorageOptionsValidator(parsed ? environment : null)));
+
+        // In Azure, AZURE_TOKEN_CREDENTIALS narrows this to the managed identity (functionApp.bicep); elsewhere, your sign-in.
+        services.TryAddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
+
+        // One client per account for the app's lifetime, as both SDKs recommend.
+        services.TryAddSingleton(provider => new CosmosClient(
+            Options(provider).CosmosEndpoint!.AbsoluteUri,
+            provider.GetRequiredService<TokenCredential>(),
+            new CosmosClientOptions { ApplicationName = "svnasha" }));
+        services.TryAddSingleton(provider => new BlobServiceClient(
+            Options(provider).BlobEndpoint, provider.GetRequiredService<TokenCredential>()));
+
+        services.TryAddSingleton<ILogbookDocuments>(provider => new CosmosLogbookContainer(
+            provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.LogbookContainer)));
+        services.TryAddSingleton<ILogbookStore>(provider => new CosmosLogbookStore(
+            provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
+        // Decision #43: the people list is built from sign-ins, in the same container.
+        services.TryAddSingleton<CosmosPeopleStore>(provider => new CosmosPeopleStore(
+            provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<IPeopleDirectory>(provider => provider.GetRequiredService<CosmosPeopleStore>());
+        services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<CosmosPeopleStore>());
+        services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
+            provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.AuditContainer)));
 
         return services;
     }
-}
 
-internal sealed class UnavailableLogbookStore : ILogbookStore
-{
-    private static InvalidOperationException NotBuilt() =>
-        new("The Cosmos logbook store isn't built yet (decision #37, stream B); only Local has a logbook store.");
-
-    public Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(string vesselId, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result<Versioned<Project>>> GetProjectAsync(string vesselId, string projectId, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result<Versioned<Project>>> CreateProjectAsync(Project project, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result<Versioned<Project>>> ReplaceProjectAsync(Project project, string ifMatch, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result> DeleteProjectAsync(string vesselId, string projectId, string ifMatch, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result<IReadOnlyList<Versioned<ProjectTask>>>> ListTasksAsync(
-        string vesselId, string projectId, CancellationToken cancellationToken) => throw NotBuilt();
-
-    public Task<Result<Versioned<ProjectTask>>> GetTaskAsync(
-        string vesselId, string projectId, string taskId, CancellationToken cancellationToken) => throw NotBuilt();
-
-    public Task<Result<Versioned<ProjectTask>>> CreateTaskAsync(ProjectTask task, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result<Versioned<ProjectTask>>> ReplaceTaskAsync(ProjectTask task, string ifMatch, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result> DeleteTaskAsync(
-        string vesselId, string projectId, string taskId, string ifMatch, CancellationToken cancellationToken) => throw NotBuilt();
-
-    public Task<Result<IReadOnlyList<Versioned<ProjectNote>>>> ListNotesAsync(
-        string vesselId, string projectId, CancellationToken cancellationToken) => throw NotBuilt();
-
-    public Task<Result<Versioned<ProjectNote>>> GetNoteAsync(
-        string vesselId, string projectId, string noteId, CancellationToken cancellationToken) => throw NotBuilt();
-
-    public Task<Result<Versioned<ProjectNote>>> CreateNoteAsync(ProjectNote note, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result<Versioned<ProjectNote>>> ReplaceNoteAsync(ProjectNote note, string ifMatch, CancellationToken cancellationToken) =>
-        throw NotBuilt();
-
-    public Task<Result> DeleteNoteAsync(
-        string vesselId, string projectId, string noteId, string ifMatch, CancellationToken cancellationToken) => throw NotBuilt();
-}
-
-internal sealed class UnavailableAuditLog : IAuditLog
-{
-    public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken) =>
-        throw new InvalidOperationException("The write-once audit log isn't built yet (decision #38, stream B).");
+    private static StorageOptions Options(IServiceProvider provider) =>
+        provider.GetRequiredService<IOptions<StorageOptions>>().Value;
 }

@@ -24,7 +24,9 @@ using Microsoft.Extensions.DependencyInjection;
 using NashaApi;
 using NashaApi.Helpers;
 
+using NashaLib.Directory;
 using NashaLib.Domain;
+using NashaLib.Storage;
 
 namespace NashaLib.Tests;
 
@@ -43,6 +45,8 @@ internal sealed class ApiHarness : IDisposable
 
         _services = new ServiceCollection()
             .AddLogging()
+            // Prod would otherwise want Cosmos for the people list; these facts never reach a store.
+            .AddSingleton<IPeopleRecorder>(new InMemoryPeopleStore(TimeProvider.System))
             .AddNashaApi(configuration, new ServiceIdentity("NashaTests", "1"))
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }

@@ -7,7 +7,6 @@
  *
  *      Pure rules for projects, tasks and notes (P1–P3, decision #40): validation, the dashboard panels,
  *      note authors and money redaction.
- *      The contract only: stream A implements and tests each rule.
  *
  * Author
  *
@@ -16,11 +15,12 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace NashaLib.Domain.Logbook;
 
-// What a dashboard panel holds (P3); the panel order on the page follows this enum.
+// P3's panels as prototype D draws them (decision #41); the page order follows this enum. Money is a total, not a panel.
 [JsonConverter(typeof(JsonStringEnumConverter<DashboardPanel>))]
 public enum DashboardPanel
 {
@@ -28,39 +28,369 @@ public enum DashboardPanel
     Planned = 1,
     Blocked = 2,
     HighPriority = 3,
-    RecentlyUpdated = 4,
-    RecentlyCompleted = 5,
+    Completed = 4,
+    OverdueTasks = 5,
+
+    // Every project, newest update first: a list, not a count.
+    RecentlyUpdated = 6,
+}
+
+// Days as the boat lives them (Q3): "due today" and "overdue" turn over at the boat's midnight, not UTC's.
+public sealed record BoatCalendar(TimeZoneInfo Zone, DateTimeOffset Now)
+{
+    public DateOnly Today => DayOf(Now);
+
+    public DateOnly DayOf(DateTimeOffset instant) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, Zone).DateTime);
 }
 
 public static class LogbookRules
 {
-    // Title, category, lengths, date order and non-negative money; categories come from LogbookOptions.
-    // BlockedReason is required when Status is Blocked and must be empty otherwise.
-    // Dates: CompletedDate and DueDate are on or after StartDate when both are set; DueDate is optional.
-    // Q3: the API stores every date it receives as UTC (ToUniversalTime()).
-    public static Result ValidateProject(Project project, LogbookOptions options) =>
-        throw new NotImplementedException("Stream A implements LogbookRules.ValidateProject.");
+    private const string PdfContentType = "application/pdf";
 
-    // Name, lengths, and AssignedTo either empty or one of the configured assignee keys.
-    public static Result ValidateTask(ProjectTask task, LogbookOptions options) =>
-        throw new NotImplementedException("Stream A implements LogbookRules.ValidateTask.");
+    private const string ImageContentTypePrefix = "image/";
 
-    // Text is required (not just whitespace) and at most MaxNoteTextLength.
-    // RecordedAt is UTC (offset zero) and AuthorRole is Editor or Owner, the only roles that write notes.
-    // Attachments: at most MaxAttachmentsPerNote, each with a file name, a content type and 1..MaxAttachmentBytes.
-    // Content types: image/* for Photo, application/pdf for Document.
-    public static Result ValidateNote(ProjectNote note) =>
-        throw new NotImplementedException("Stream A implements LogbookRules.ValidateNote.");
+    // P1 and decision #39; each rule and limit is listed in architecture §8. Q3: a date with an offset is refused.
+    public static Result ValidateProject(Project project, LogbookOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(options);
 
-    // The assignee whose ObjectId (normalised by IdentityKey) is Stamp.CreatedBy, else "Owner" or "Editor" from AuthorRole.
-    public static string AuthorName(ProjectNote note, LogbookOptions options) =>
-        throw new NotImplementedException("Stream A implements LogbookRules.AuthorName.");
+        var errors = new FieldErrors();
+        if (string.IsNullOrWhiteSpace(project.Title))
+        {
+            errors.Add("title", "A project needs a title.");
+        }
+        else if (project.Title.Length > LogbookLimits.MaxTitleLength)
+        {
+            errors.Add("title", $"The title can be at most {LogbookLimits.MaxTitleLength} characters.");
+        }
+
+        if (LengthOf(project.Description) > LogbookLimits.MaxDescriptionLength)
+        {
+            errors.Add("description", $"The description can be at most {LogbookLimits.MaxDescriptionLength} characters.");
+        }
+
+        if (project.Category is null || !options.EffectiveCategories.Contains(project.Category, StringComparer.Ordinal))
+        {
+            errors.Add("category", "Choose one of the categories in the logbook settings.");
+        }
+
+        if (!Enum.IsDefined(project.Priority))
+        {
+            errors.Add("priority", "Unknown priority.");
+        }
+
+        if (!Enum.IsDefined(project.Status))
+        {
+            errors.Add("status", "Unknown status.");
+        }
+
+        AddBlockedReasonErrors(errors, project);
+        AddDateErrors(errors, project);
+        AddMoneyErrors(errors, project.Money);
+        return errors.ToResult();
+    }
+
+    // Name, lengths, and AssignedTo empty or an object id: the API has already turned the request's person key into one.
+    public static Result ValidateTask(ProjectTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+
+        var errors = new FieldErrors();
+        if (string.IsNullOrWhiteSpace(task.Name))
+        {
+            errors.Add("name", "A task needs a name.");
+        }
+        else if (task.Name.Length > LogbookLimits.MaxTaskNameLength)
+        {
+            errors.Add("name", $"The task name can be at most {LogbookLimits.MaxTaskNameLength} characters.");
+        }
+
+        if (!Enum.IsDefined(task.Status))
+        {
+            errors.Add("status", "Unknown task status.");
+        }
+
+        if (LengthOf(task.Notes) > LogbookLimits.MaxTaskNotesLength)
+        {
+            errors.Add("notes", $"Task notes can be at most {LogbookLimits.MaxTaskNotesLength} characters.");
+        }
+
+        if (!IsUtcOrNull(task.DueDate))
+        {
+            errors.Add("dueDate", "Dates must be in UTC.");
+        }
+
+        // Decision #43: stored as the object id, never a name, email or person key.
+        if (!string.IsNullOrEmpty(task.AssignedTo) && !IdentityKey.TryParse(task.AssignedTo, out _))
+        {
+            errors.Add("assignedTo", "Assign the task to someone in the logbook settings, or to no one.");
+        }
+
+        return errors.ToResult();
+    }
+
+    // Decision #40; the text, author and attachment rules are listed in architecture §8.
+    public static Result ValidateNote(ProjectNote note)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+
+        var errors = new FieldErrors();
+        if (string.IsNullOrWhiteSpace(note.Text))
+        {
+            errors.Add("text", "A note needs some text.");
+        }
+        else if (note.Text.Length > LogbookLimits.MaxNoteTextLength)
+        {
+            errors.Add("text", $"A note can be at most {LogbookLimits.MaxNoteTextLength} characters.");
+        }
+
+        // Server-set fields: a failure here is the API's bug, reported as a 400 rather than stored.
+        if (note.RecordedAt.Offset != TimeSpan.Zero)
+        {
+            errors.Add("recordedAt", "Dates must be in UTC.");
+        }
+
+        if (note.AuthorRole is not (Role.Editor or Role.Owner))
+        {
+            errors.Add("authorRole", "Only an Editor or the Owner writes notes.");
+        }
+
+        var attachments = note.Attachments ?? [];
+        if (attachments.Count > LogbookLimits.MaxAttachmentsPerNote)
+        {
+            errors.Add("attachments", $"A note can have at most {LogbookLimits.MaxAttachmentsPerNote} attachments.");
+        }
+
+        for (var attachmentIdx = 0; attachmentIdx < attachments.Count; attachmentIdx++)
+        {
+            if (AttachmentProblem(attachments[attachmentIdx]) is { } problem)
+            {
+                errors.Add($"attachments[{attachmentIdx}]", problem);
+            }
+        }
+
+        return errors.ToResult();
+    }
+
+    // Decision #43: the author's directory name by object id; once they're gone from it, "Owner" or "Editor" from AuthorRole.
+    public static string AuthorName(ProjectNote note, LogbookPeople people)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        ArgumentNullException.ThrowIfNull(people);
+
+        return people.NameOf(note.Stamp.CreatedBy) ?? (note.AuthorRole == Role.Owner ? nameof(Role.Owner) : nameof(Role.Editor));
+    }
+
+    // Decision #43: a task's assignee as the site sees them. Unknown to the directory is "Former member", never an error.
+    public static (string? Key, string? Name) AssigneeOf(ProjectTask task, LogbookPeople people)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(people);
+
+        if (string.IsNullOrEmpty(task.AssignedTo))
+        {
+            return (null, null);
+        }
+
+        return IdentityKey.TryParse(task.AssignedTo, out var id)
+            ? (PersonKeys.For(id), people.NameOf(id.Value) ?? LogbookPeople.FormerMember)
+            : (null, LogbookPeople.FormerMember);
+    }
 
     // Money attachments only for callers who can read Area.Money (decisions #36, #40); the rest keep their order.
-    public static IReadOnlyList<NoteAttachment> VisibleAttachments(ProjectNote note, IReadOnlySet<Role> effectiveRoles) =>
-        throw new NotImplementedException("Stream A implements LogbookRules.VisibleAttachments.");
+    public static IReadOnlyList<NoteAttachment> VisibleAttachments(ProjectNote note, IReadOnlySet<Role> effectiveRoles)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        ArgumentNullException.ThrowIfNull(effectiveRoles);
 
-    // Which panels a project belongs in, given the current time (RecentlyUpdated and RecentlyCompleted use it).
-    public static IReadOnlySet<DashboardPanel> PanelsFor(Project project, DateTimeOffset now) =>
-        throw new NotImplementedException("Stream A implements LogbookRules.PanelsFor.");
+        var attachments = note.Attachments ?? [];
+        return AreaRules.CanRead(effectiveRoles, Area.Money)
+            ? attachments
+            : attachments.Where(attachment => !attachment.IsMoney).ToList();
+    }
+
+    // P3, following prototype D (decision #41); the panel table is in architecture §8.
+    public static IReadOnlySet<DashboardPanel> PanelsFor(Project project, int overdueTasks)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        var panels = new HashSet<DashboardPanel> { DashboardPanel.RecentlyUpdated };
+        switch (project.Status)
+        {
+            case ProjectStatus.InProgress or ProjectStatus.Testing:
+                panels.Add(DashboardPanel.Active);
+                break;
+            case ProjectStatus.Planned:
+                panels.Add(DashboardPanel.Planned);
+                break;
+            case ProjectStatus.Blocked:
+                panels.Add(DashboardPanel.Blocked);
+                break;
+            case ProjectStatus.Complete:
+                panels.Add(DashboardPanel.Completed);
+                break;
+        }
+
+        if (project.Priority == ProjectPriority.High && IsOpen(project.Status))
+        {
+            panels.Add(DashboardPanel.HighPriority);
+        }
+
+        if (overdueTasks > 0)
+        {
+            panels.Add(DashboardPanel.OverdueTasks);
+        }
+
+        return panels;
+    }
+
+    // Prototype D: an open project's unfinished task whose due day, on the boat's calendar, has passed. Due today isn't overdue.
+    public static bool IsOverdue(ProjectTask task, Project project, BoatCalendar calendar)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(calendar);
+
+        return task.Status != ProjectTaskStatus.Done
+            && IsOpen(project.Status)
+            && task.DueDate is { } due
+            && calendar.DayOf(due) < calendar.Today;
+    }
+
+    // Decision #36: money from someone who can't edit the Money area is refused, never silently dropped.
+    public static Result CheckMoneyEdit(bool carriesMoney, IReadOnlySet<Role> effectiveRoles)
+    {
+        ArgumentNullException.ThrowIfNull(effectiveRoles);
+
+        return carriesMoney && !AreaRules.CanEdit(effectiveRoles, Area.Money)
+            ? Error.Validation("money", "Only an Editor or the Owner can set the budget or cost, or attach receipts and invoices.")
+            : Result.Success();
+    }
+
+    // A Complete project without a completed date counts from its last update.
+    public static DateTimeOffset CompletedAt(Project project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        return project.CompletedDate ?? project.Stamp.UpdatedAt;
+    }
+
+    public static bool IsOpen(ProjectStatus status) => status is not (ProjectStatus.Complete or ProjectStatus.Cancelled);
+
+    private static void AddBlockedReasonErrors(FieldErrors errors, Project project)
+    {
+        if (project.Status != ProjectStatus.Blocked)
+        {
+            if (!string.IsNullOrEmpty(project.BlockedReason))
+            {
+                errors.Add("blockedReason", "Only a Blocked project has a blocked reason.");
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(project.BlockedReason))
+        {
+            errors.Add("blockedReason", "Say why the project is blocked.");
+        }
+        else if (project.BlockedReason.Length > LogbookLimits.MaxBlockedReasonLength)
+        {
+            errors.Add("blockedReason", $"The blocked reason can be at most {LogbookLimits.MaxBlockedReasonLength} characters.");
+        }
+    }
+
+    private static void AddDateErrors(FieldErrors errors, Project project)
+    {
+        foreach (var (field, date) in new[] { ("startDate", project.StartDate), ("completedDate", project.CompletedDate), ("dueDate", project.DueDate) })
+        {
+            if (!IsUtcOrNull(date))
+            {
+                errors.Add(field, "Dates must be in UTC.");
+            }
+        }
+
+        if (project.StartDate is { } start)
+        {
+            if (project.CompletedDate < start)
+            {
+                errors.Add("completedDate", "The completed date can't be before the start date.");
+            }
+
+            if (project.DueDate < start)
+            {
+                errors.Add("dueDate", "The due date can't be before the start date.");
+            }
+        }
+    }
+
+    private static void AddMoneyErrors(FieldErrors errors, ProjectMoney? money)
+    {
+        if (money is null)
+        {
+            return;
+        }
+
+        if (money.Budget < 0)
+        {
+            errors.Add("money.budget", "The budget can't be negative.");
+        }
+
+        if (money.ActualCost < 0)
+        {
+            errors.Add("money.actualCost", "The actual cost can't be negative.");
+        }
+
+        // ISO 4217: three upper-case letters.
+        if (money.Currency is not { Length: 3 } currency || !currency.All(char.IsAsciiLetterUpper))
+        {
+            errors.Add("money.currency", "The currency is a three-letter code such as USD.");
+        }
+    }
+
+    private static string? AttachmentProblem(NoteAttachment? attachment)
+    {
+        if (attachment is null || string.IsNullOrWhiteSpace(attachment.FileName) || string.IsNullOrWhiteSpace(attachment.ContentType))
+        {
+            return "Each attachment needs a file name and a content type.";
+        }
+
+        if (attachment.SizeBytes < 1 || attachment.SizeBytes > LogbookLimits.MaxAttachmentBytes)
+        {
+            return $"Each attachment must be between 1 byte and {LogbookLimits.MaxAttachmentBytes / (1024 * 1024)} MiB.";
+        }
+
+        // MIME types are case-insensitive (RFC 2045).
+        var matchesKind = attachment.Kind switch
+        {
+            NoteAttachmentKind.Photo => attachment.ContentType.Length > ImageContentTypePrefix.Length
+                && attachment.ContentType.StartsWith(ImageContentTypePrefix, StringComparison.OrdinalIgnoreCase),
+            NoteAttachmentKind.Document => string.Equals(attachment.ContentType, PdfContentType, StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
+        return matchesKind ? null : "A photo must be an image and a document must be a PDF.";
+    }
+
+    private static bool IsUtcOrNull(DateTimeOffset? date) => date is null || date.Value.Offset == TimeSpan.Zero;
+
+    private static int LengthOf(string? text) => text?.Length ?? 0;
+
+    // Field names as on the wire (camelCase, dotted into money), in the order they were found.
+    private sealed class FieldErrors
+    {
+        private readonly Dictionary<string, List<string>> _byField = new(StringComparer.Ordinal);
+
+        public void Add(string field, string message)
+        {
+            if (!_byField.TryGetValue(field, out var messages))
+            {
+                messages = [];
+                _byField[field] = messages;
+            }
+
+            messages.Add(message);
+        }
+
+        public Result ToResult() =>
+            _byField.Count == 0
+                ? Result.Success()
+                : Error.Validation(_byField.ToDictionary(field => field.Key, field => field.Value.ToArray(), StringComparer.Ordinal));
+    }
 }

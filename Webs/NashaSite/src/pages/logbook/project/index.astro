@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ProjectPage from '../../../components/logbook/ProjectPage';
+import '../../../components/logbook/logbook.css';
+
+// One static page for every project (/logbook/project/?id=…): the island reads the id and fetches it.
+---
+
+<BaseLayout
+  title="Project · Logbook · SV Nasha"
+  description="A project in SV Nasha's logbook: its tasks, dates and notes."
+>
+  <ProjectPage client:load />
+</BaseLayout>
