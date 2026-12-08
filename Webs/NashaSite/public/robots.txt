@@ -1,0 +1,6 @@
+# Everything built into this site is public; private content only comes from /api after sign-in.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://www.sailingnasha.com/sitemap-index.xml

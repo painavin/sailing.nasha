@@ -1,0 +1,63 @@
+---
+import Lattice from '../brand/Lattice.astro';
+---
+
+<!-- L3: Na from Navin, Sha from Shannon. -->
+<section
+  id="name"
+  aria-labelledby="name-title"
+  class="relative isolate scroll-mt-6 overflow-hidden border-y border-line/70 bg-surface py-20 sm:py-28"
+>
+  <Lattice class="absolute inset-0 -z-10 size-full opacity-50" />
+  <div class="mx-auto max-w-6xl px-5">
+    <p class="eyebrow text-accent">The name</p>
+    <h2 id="name-title" class="display mt-3 text-4xl sm:text-5xl">
+      Two names, one boat
+    </h2>
+
+    <div aria-hidden="true" class="mt-14 flex flex-col items-center">
+      <div class="flex items-end justify-center gap-3 sm:gap-6">
+        <div class="text-center">
+          <span class="display block text-[clamp(3.25rem,16vw,10.5rem)] leading-none font-bold">
+            NA
+          </span>
+          <span class="eyebrow mt-3 block text-ink-muted">from Navin</span>
+        </div>
+        <span class="pb-14 font-sans text-[clamp(2rem,7vw,4.5rem)] leading-none font-light text-accent sm:pb-16">
+          +
+        </span>
+        <div class="text-center">
+          <span class="display block text-[clamp(3.25rem,16vw,10.5rem)] leading-none font-bold">
+            SHA
+          </span>
+          <span class="eyebrow mt-3 block text-ink-muted">from Shannon</span>
+        </div>
+      </div>
+      <!-- Two ribbons that cross under the "+", as the two loops of the emblem do. -->
+      <svg viewBox="0 0 600 60" class="mt-6 w-full max-w-xl" focusable="false">
+        <path
+          d="M10 18C160 10 220 52 300 32S460 8 590 46"
+          fill="none"
+          stroke="var(--color-ribbon)"
+          stroke-width="6"
+          stroke-linecap="round"
+        ></path>
+        <path
+          d="M10 46C150 54 230 10 300 30S450 52 590 16"
+          fill="none"
+          stroke="var(--color-nasha-teal)"
+          stroke-width="6"
+          stroke-linecap="round"
+        ></path>
+      </svg>
+    </div>
+
+    <p class="mx-auto mt-10 max-w-2xl text-center text-lg leading-relaxed text-ink-muted sm:text-xl">
+      Nasha takes the <strong class="font-semibold text-ink">Na</strong> from{' '}
+      <strong class="font-semibold text-ink">Na</strong>vin and the{' '}
+      <strong class="font-semibold text-ink">Sha</strong> from{' '}
+      <strong class="font-semibold text-ink">Sha</strong>nnon: two names joined, like the two
+      ribbons in her emblem.
+    </p>
+  </div>
+</section>

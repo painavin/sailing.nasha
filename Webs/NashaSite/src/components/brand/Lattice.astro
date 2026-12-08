@@ -1,0 +1,39 @@
+---
+// The crossing-curve lattice from the page-4 mainsail (D1): pairs of curves forming ribbons that cross.
+// Decoration only, so it stays faint enough not to compete with text laid over it.
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+const ribbons = [
+  { d: 'M-60 90C260 40 640 300 1260 250', tone: 'teal' },
+  { d: 'M-60 420C380 470 780 170 1260 110', tone: 'slate' },
+  { d: 'M-60 260C300 520 880 560 1260 400', tone: 'teal' },
+  { d: 'M-60 560C420 360 760 40 1260 -10', tone: 'slate' },
+] as const;
+---
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 600"
+  preserveAspectRatio="xMidYMid slice"
+  class:list={['pointer-events-none', className]}
+  aria-hidden="true"
+  focusable="false"
+>
+  <g fill="none" stroke-width="1.5">
+    {ribbons.map((ribbon) => (
+      <g
+        class={
+          ribbon.tone === 'teal'
+            ? 'stroke-nasha-teal-light dark:stroke-nasha-teal/60'
+            : 'stroke-nasha-slate/40 dark:stroke-nasha-fog/30'
+        }
+      >
+        <path d={ribbon.d} />
+        <path d={ribbon.d} transform="translate(0 56)" />
+      </g>
+    ))}
+  </g>
+</svg>

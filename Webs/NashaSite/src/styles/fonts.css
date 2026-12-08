@@ -1,0 +1,42 @@
+/*
+ * Self-hosted fonts for the meanings of "Nasha" (L4, L12). Trimmed to the characters used (Q14);
+ * no font CDN (Q16). Sources, licence and how to rebuild: public/fonts/README.md.
+ * unicode-range must list exactly the characters each file was subset to (checked by meanings.test.ts).
+ */
+
+@font-face {
+  font-family: 'Nasha Noto Sans';
+  src: url('/fonts/nasha-noto-sans-cyrillic-latin.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0061, U+006E, U+0161, U+0430, U+043D, U+0448;
+}
+
+@font-face {
+  font-family: 'Nasha Noto Sans Devanagari';
+  src: url('/fonts/nasha-noto-sans-devanagari.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0928, U+0936, U+093E;
+}
+
+@font-face {
+  font-family: 'Nasha Noto Naskh Arabic';
+  src: url('/fonts/nasha-noto-naskh-arabic.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0623, U+0626, U+0634, U+0646, U+0647;
+}
+
+/* Urdu is normally set in Nastaliq; Persian and Arabic use Naskh. */
+@font-face {
+  font-family: 'Nasha Noto Nastaliq Urdu';
+  src: url('/fonts/nasha-noto-nastaliq-urdu.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0634, U+0646, U+06C1;
+}

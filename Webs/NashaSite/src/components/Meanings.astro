@@ -1,0 +1,68 @@
+---
+// L4 meanings in their native scripts; fonts come from src/styles/fonts.css (L12).
+import { meanings } from '../content/meanings';
+---
+
+<section aria-labelledby="meanings-heading" class="mx-auto w-full max-w-4xl">
+  <h2 id="meanings-heading" class="text-2xl font-bold tracking-tight sm:text-3xl">
+    What “Nasha” means
+  </h2>
+  <ol role="list" class="mt-6 grid list-none gap-4 p-0 sm:grid-cols-2">
+    {meanings.map((item) => (
+      <li
+        data-meaning={item.id}
+        class="rounded-xl border-s-4 border-nasha-teal bg-white p-6 shadow-sm ring-1 ring-nasha-navy/10 dark:bg-nasha-navy dark:ring-nasha-pale-blue/25"
+      >
+        {/* The row takes the first word's direction, so a lone RTL word sits at the inline start (right). */}
+        <div dir={item.words[0]?.dir} class="flex flex-wrap justify-between gap-x-8 gap-y-4">
+          {item.words.map((word) => (
+            <div dir={word.dir} class="flex flex-col items-start">
+              <p dir="ltr" class="text-sm font-medium text-nasha-indigo dark:text-nasha-pale-blue">
+                {word.languages.map((language) => language.name).join(', ')}
+              </p>
+              <p
+                lang={word.lang}
+                dir={word.dir}
+                data-script={word.script}
+                class="nasha-word mt-1 text-4xl font-semibold"
+              >
+                {word.text}
+              </p>
+              <p dir="ltr" class="mt-1 italic">
+                {word.transliteration}
+              </p>
+            </div>
+          ))}
+        </div>
+        <p dir="ltr" class="mt-4 text-lg">
+          “{item.meaning}”
+        </p>
+      </li>
+    ))}
+  </ol>
+</section>
+
+<style>
+  /* Fallbacks after our subset faces keep the word readable if a font file fails to load. */
+  .nasha-word {
+    line-height: 1.3;
+  }
+  .nasha-word[data-script='cyrillic'],
+  .nasha-word[data-script='latin'] {
+    font-family: 'Nasha Noto Sans', 'Noto Sans', system-ui, sans-serif;
+  }
+  .nasha-word[data-script='devanagari'] {
+    font-family: 'Nasha Noto Sans Devanagari', 'Noto Sans Devanagari', system-ui, sans-serif;
+  }
+  .nasha-word[data-script='arabic'] {
+    font-family: 'Nasha Noto Naskh Arabic', 'Noto Naskh Arabic', system-ui, sans-serif;
+    line-height: 1.7;
+  }
+  /* Nastaliq's tall ascenders need the extra line height. */
+  .nasha-word[data-script='arabic']:lang(ur) {
+    font-family:
+      'Nasha Noto Nastaliq Urdu', 'Noto Nastaliq Urdu', 'Nasha Noto Naskh Arabic', system-ui,
+      sans-serif;
+    line-height: 2.2;
+  }
+</style>

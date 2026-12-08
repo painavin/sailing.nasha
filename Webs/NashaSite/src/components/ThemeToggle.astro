@@ -1,0 +1,94 @@
+---
+// Decision #25: device setting by default, with a switch to override it. Hidden until the boot script runs.
+const options = [
+  { value: 'system', label: 'Match device' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+] as const;
+---
+
+<fieldset class="theme-toggle flex items-center rounded-full border border-ink-muted/60 p-0.5">
+  <legend class="sr-only">Colour theme</legend>
+  {options.map((option) => (
+    <label
+      class="relative grid size-8 cursor-pointer place-items-center rounded-full text-ink-muted transition-colors hover:text-ink has-checked:bg-ink has-checked:text-page has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+      title={option.label}
+    >
+      <input type="radio" name="nasha-theme" value={option.value} class="sr-only" />
+      <span class="sr-only">{option.label}</span>
+      <svg
+        viewBox="0 0 24 24"
+        class="size-4"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        {option.value === 'system' && (
+          <>
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
+          </>
+        )}
+        {option.value === 'light' && (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </>
+        )}
+        {option.value === 'dark' && <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />}
+      </svg>
+    </label>
+  ))}
+</fieldset>
+
+<style>
+  /* Without the boot script there's nothing to switch, so don't offer it. */
+  :global(html:not([data-theme-preference])) .theme-toggle {
+    display: none;
+  }
+</style>
+
+<script>
+  import {
+    applyTheme,
+    parseThemePreference,
+    resolveTheme,
+    THEME_STORAGE_KEY,
+    type ThemePreference,
+  } from '../lib/theme';
+
+  const root = document.documentElement;
+  const deviceDark = window.matchMedia('(prefers-color-scheme: dark)');
+  const current = (): ThemePreference =>
+    parseThemePreference(root.getAttribute('data-theme-preference'));
+  const show = (preference: ThemePreference) => {
+    applyTheme(root, preference, resolveTheme(preference, deviceDark.matches));
+  };
+
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[name="nasha-theme"]')) {
+    input.checked = input.value === current();
+    input.addEventListener('change', () => {
+      if (!input.checked) {
+        return;
+      }
+      const preference = parseThemePreference(input.value);
+      try {
+        if (preference === 'system') {
+          localStorage.removeItem(THEME_STORAGE_KEY);
+        } else {
+          localStorage.setItem(THEME_STORAGE_KEY, preference);
+        }
+      } catch {
+        // Storage is blocked (private browsing): the choice still applies to this page.
+      }
+      show(preference);
+    });
+  }
+
+  deviceDark.addEventListener('change', () => {
+    show(current());
+  });
+</script>

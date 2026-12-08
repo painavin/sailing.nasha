@@ -1,0 +1,52 @@
+---
+// L9 stats bar. Values come only from `boatData`, so Phase 4a's real source needs no change here.
+import { boatData, sampleDataLabel } from '../lib/boat-data';
+import { statItems } from '../lib/stat-items';
+
+const items = statItems(await boatData.getLifetimeStats());
+const sampleLabel = sampleDataLabel(boatData);
+---
+
+<section
+  aria-labelledby="stats-heading"
+  class="rounded-2xl border border-nasha-navy/15 bg-white p-6 text-nasha-navy sm:p-8 dark:border-nasha-pale-blue/20 dark:bg-nasha-navy dark:text-nasha-pale-blue"
+>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="stats-heading" class="text-xl font-semibold tracking-tight">
+      Nasha by the numbers
+    </h2>
+    {sampleLabel && (
+      <p
+        id="stats-sample-label"
+        class="rounded-full border border-nasha-indigo px-3 py-1 text-sm font-medium text-nasha-indigo dark:border-nasha-pale-blue dark:text-nasha-pale-blue"
+      >
+        {sampleLabel}
+      </p>
+    )}
+  </div>
+  <dl
+    class="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6"
+    aria-describedby={sampleLabel ? 'stats-sample-label' : undefined}
+  >
+    {items.map((item) => (
+      <div class="flex flex-col-reverse">
+        <dt class="mt-1 text-sm">{item.label}</dt>
+        <dd class="text-3xl font-bold tabular-nums">
+          {item.value}
+          {item.unit && (
+            <span class="ml-1 text-base font-medium">
+              {item.unit.short === item.unit.spoken ? (
+                item.unit.short
+              ) : (
+                <>
+                  <span aria-hidden="true">{item.unit.short}</span>
+                  <span class="sr-only">{item.unit.spoken}</span>
+                </>
+              )}
+            </span>
+          )}
+        </dd>
+      </div>
+    ))}
+  </dl>
+</section>

@@ -1,0 +1,63 @@
+// Canonical addresses, link previews and structured data for public pages (Q15, B1).
+
+// The bare domain redirects here, so every canonical URL and sitemap entry uses www.
+export const SITE_URL = 'https://www.sailingnasha.com';
+export const SITE_NAME = 'SV Nasha';
+
+export const DEFAULT_SHARE_IMAGE = {
+  path: '/og/default.png',
+  width: 1200,
+  height: 630,
+  alt: 'SV Nasha, Lagoon 42 sailing catamaran: a sailboat emblem and white lettering on navy, above a teal wave.',
+} as const;
+
+// Static Web Apps redirects /privacy to /privacy/ (trailingSlash "auto"), so canonicals match that.
+export function canonicalUrl(site: URL | string, path: string): string {
+  const url = new URL(path, site);
+  url.search = '';
+  url.hash = '';
+  const lastSegment = url.pathname.split('/').pop() ?? '';
+  if (!url.pathname.endsWith('/') && !lastSegment.includes('.')) {
+    url.pathname += '/';
+  }
+  return url.href;
+}
+
+// Link-preview crawlers need absolute image URLs; already-absolute ones (a CDN) pass through.
+export function absoluteUrl(site: URL | string, pathOrUrl: string): string {
+  return new URL(pathOrUrl, site).href;
+}
+
+export function isNotFoundPath(path: string): boolean {
+  return /^\/(404|500)(\.html|\/)?$/.test(path);
+}
+
+// Only public pages are ever built (CLAUDE.md), so this only drops the error pages.
+export function isSitemapPage(page: string): boolean {
+  return !isNotFoundPath(new URL(page).pathname);
+}
+
+export function websiteJsonLd(site: URL | string, description: string): Record<string, unknown> {
+  const url = canonicalUrl(site, '/');
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE_NAME,
+    alternateName: 'Sailing Nasha',
+    url,
+    description,
+    inLanguage: 'en',
+    about: {
+      '@type': 'Vehicle',
+      name: SITE_NAME,
+      model: 'Lagoon 42',
+      manufacturer: { '@type': 'Organization', name: 'Lagoon' },
+      vehicleModelDate: '2020',
+    },
+  };
+}
+
+// "<" is escaped so that text like "</script>" in a description can't end the tag early.
+export function serializeJsonLd(data: Record<string, unknown>): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
