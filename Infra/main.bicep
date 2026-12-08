@@ -90,6 +90,9 @@ module wwwDomain 'modules/staticSiteDomain.bicep' = if (isProd) {
 @description('True once the audit container\'s immutability policy is locked (architecture §3.2); deploys then leave it alone.')
 param auditPolicyLocked bool = false
 
+@description('Entra object id of the Owner, from NASHA_OWNER_OBJECT_ID by the bicepparam file; never commit it. Empty creates no Owner data roles.')
+param ownerPrincipalId string = ''
+
 module storage 'modules/storage.bicep' = {
   name: 'storage'
   scope: rg
@@ -98,6 +101,7 @@ module storage 'modules/storage.bicep' = {
     location: location
     tags: tags
     auditPolicyLocked: auditPolicyLocked
+    ownerPrincipalId: ownerPrincipalId
   }
 }
 
@@ -317,6 +321,7 @@ module cosmos 'modules/cosmos.bicep' = if (deployCosmos) {
     tags: tags
     isProd: environment == 'prod'
     functionAppName: grantFunctionApp ? functionAppName : ''
+    ownerPrincipalId: ownerPrincipalId
   }
 }
 
