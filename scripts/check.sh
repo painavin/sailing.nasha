@@ -51,7 +51,7 @@ check_dotnet() {
   dotnet format "$CHECK_SOLUTION" --verify-no-changes --no-restore
 }
 
-# CI job `site`. CI sets CI=true, which makes Vitest and Playwright reject `.only`; the flags do the same here.
+# CI jobs `site` and `e2e` (CI runs the end-to-end tests in their own job). CI sets CI=true, which makes Vitest and Playwright reject `.only`; the flags do the same here.
 check_site() {
   local skip_e2e="${1:-false}"
   use_site_node
