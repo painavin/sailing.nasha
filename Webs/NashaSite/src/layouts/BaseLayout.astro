@@ -10,6 +10,7 @@ import Seo from '../components/Seo.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
 import { site } from '../content/site';
 import { SITE_URL, canonicalUrl } from '../lib/seo';
+import { rolesBootScript } from '../lib/roles-cache';
 import { activeTabFor, type TabId } from '../lib/site-tabs';
 import { themeBootScript } from '../lib/theme';
 
@@ -68,6 +69,8 @@ const activeTab = tab ?? activeTabFor(pagePath);
           <AccountControl client:load returnPath={pagePath} />
         </div>
         <SiteTabs active={activeTab} />
+        <!-- Draws the tabs the last check allowed, before first paint. Cosmetic: the server enforces access. -->
+        <script is:inline set:html={rolesBootScript} />
       </div>
     </header>
     <main id="main" tabindex="-1" class="outline-none">

@@ -31,7 +31,7 @@ export function TaskFormDialog(props: Props) {
   const { api, settings, timeZone, projectId, task, onSaved, onClose, onReload } = props;
   const draftKey = `task:${projectId}:${task?.id ?? 'new'}`;
   const [form, setForm] = useState<TaskForm>(() => {
-    const blank = task === null ? emptyTaskForm() : taskFormFrom(task, timeZone);
+    const blank = task === null ? emptyTaskForm(settings) : taskFormFrom(task, timeZone);
     const draft = loadDraft(draftKey);
     return typeof draft === 'object' && draft !== null
       ? { ...blank, ...(draft as Partial<TaskForm>) }

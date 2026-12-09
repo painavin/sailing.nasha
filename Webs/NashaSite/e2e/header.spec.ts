@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   accountButton,
   expectNoBlockingAxeViolations,
@@ -205,4 +205,172 @@ test.describe('on a phone', () => {
     const menu = page.locator(`[id="${(await button.getAttribute('aria-controls')) ?? ''}"]`);
     await expect(menu.getByText(personName('crew'), { exact: true })).toBeVisible();
   });
+});
+
+// Decision #50: the last check is remembered for the session, so a page draws the right tabs at first
+// paint instead of popping them in. It is cosmetic; the server still checks every request (A5).
+const TAB_KEY = 'nasha.roles';
+
+// Records which private tabs were visible when the document finished parsing, before any island ran
+// its checks (those are held back by the stubs' delays in these tests).
+async function recordTabsAtParse(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const shown = (href: string) =>
+        document.querySelector<HTMLLIElement>(`nav[aria-label="Site"] li:has(a[href="${href}"])`)
+          ?.hidden === false;
+      (window as unknown as { tabsAtParse: unknown }).tabsAtParse = {
+        logbook: shown('/logbook/'),
+        admin: shown('/admin/'),
+      };
+    });
+  });
+}
+
+async function tabsAtParse(page: Page): Promise<{ logbook: boolean; admin: boolean }> {
+  return page.evaluate(
+    () => (window as unknown as { tabsAtParse: { logbook: boolean; admin: boolean } }).tabsAtParse,
+  );
+}
+
+test.describe('remembered tabs', () => {
+  test('owner: Logbook and Admin are drawn at parse on every page, with both calls slow', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'owner', { authMeMs: 1500, apiMeMs: 2000 });
+    await recordTabsAtParse(page);
+
+    // The first visit has nothing remembered, so it waits for the check, as before.
+    await page.goto('/');
+    await waitForAccount(page, 'owner');
+    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toBeVisible();
+
+    for (const target of ['Journal', 'Home', 'Stats']) {
+      await siteTabs(page).getByRole('link', { name: target, exact: true }).click();
+      await page.waitForLoadState('domcontentloaded');
+
+      expect(await tabsAtParse(page), `after opening ${target}`).toEqual({
+        logbook: true,
+        admin: true,
+      });
+      // The slow answers arrive later and change nothing the visitor can see.
+      await waitForAccount(page, 'owner');
+      await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toBeVisible();
+      await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toBeVisible();
+    }
+  });
+
+  test('crew: Logbook is drawn at parse and Admin never is', async ({ page }) => {
+    await stubSignIn(page, 'crew', { authMeMs: 1500, apiMeMs: 2000 });
+    await recordTabsAtParse(page);
+    await page.goto('/');
+    await waitForAccount(page, 'crew');
+
+    await siteTabs(page).getByRole('link', { name: 'Journal', exact: true }).click();
+    await page.waitForLoadState('domcontentloaded');
+
+    expect(await tabsAtParse(page)).toEqual({ logbook: true, admin: false });
+    await waitForAccount(page, 'crew');
+    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+  });
+
+  test('a remembered owner who is now crew is corrected when the check answers', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'crew');
+    await page.addInitScript(
+      ([key, at]) => {
+        sessionStorage.setItem(key, JSON.stringify({ roles: ['owner'], at }));
+      },
+      [TAB_KEY, Date.now()] as const,
+    );
+    await page.goto('/');
+    await waitForAccount(page, 'crew');
+
+    await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toBeVisible();
+    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+    const stored = await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY);
+    expect(JSON.parse(stored ?? '{}')).toMatchObject({ roles: ['crew'] });
+  });
+
+  test('stores role names and a time, nothing about the person', async ({ page }) => {
+    await stubSignIn(page, 'owner');
+    await page.goto('/');
+    await waitForAccount(page, 'owner');
+
+    const stored = await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY);
+    expect(Object.keys(JSON.parse(stored ?? '{}') as object).sort()).toEqual(['at', 'roles']);
+    expect(stored).not.toContain(personName('owner'));
+  });
+
+  test('signing out clears it before leaving, and the tabs go', async ({ page }) => {
+    await stubSignIn(page, 'owner');
+    // Static Web Apps isn't here, so answer the sign-out request with a page of its own.
+    await page.route('**/.auth/logout**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Signed out</title>' }),
+    );
+    await page.goto('/');
+    await waitForAccount(page, 'owner');
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY)).not.toBeNull();
+
+    await accountButton(page).click();
+    await page.getByRole('link', { name: 'Sign out', exact: true }).click();
+
+    await expect(page).toHaveTitle('Signed out');
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY)).toBeNull();
+  });
+
+  test('a signed-out answer clears a remembered entry and hides the tabs', async ({ page }) => {
+    await stubSignIn(page, 'signedOut');
+    await page.addInitScript(
+      ([key, at]) => {
+        sessionStorage.setItem(key, JSON.stringify({ roles: ['owner'], at }));
+      },
+      [TAB_KEY, Date.now()] as const,
+    );
+    await page.goto('/');
+    await waitForAccount(page, 'signedOut');
+
+    await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toHaveCount(0);
+    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY)).toBeNull();
+  });
+
+  const IGNORED = {
+    expired: JSON.stringify({ roles: ['owner'], at: Date.now() - 2 * 60 * 60 * 1000 }),
+    'from the future': JSON.stringify({ roles: ['owner'], at: Date.now() + 60 * 60 * 1000 }),
+    'with an unknown role': JSON.stringify({ roles: ['owner', 'root'], at: Date.now() }),
+    'not an array': JSON.stringify({ roles: 'owner', at: Date.now() }),
+    'not JSON': '{owner',
+  };
+  for (const [label, value] of Object.entries(IGNORED)) {
+    test(`an entry that is ${label} draws nothing`, async ({ page }) => {
+      await stubSignIn(page, 'signedOut', { authMeMs: 1500 });
+      await recordTabsAtParse(page);
+      await page.addInitScript(
+        ([key, entry]) => {
+          sessionStorage.setItem(key, entry);
+        },
+        [TAB_KEY, value] as const,
+      );
+      await page.goto('/');
+      await page.waitForLoadState('domcontentloaded');
+
+      expect(await tabsAtParse(page)).toEqual({ logbook: false, admin: false });
+    });
+  }
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe finds no serious or critical violations with Logbook and Admin drawn, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await stubSignIn(page, 'owner');
+      await page.goto('/');
+      await waitForAccount(page, 'owner');
+      await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toBeVisible();
+
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
 });

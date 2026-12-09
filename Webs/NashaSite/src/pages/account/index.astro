@@ -50,6 +50,7 @@ import { SIGN_IN_PATH } from './_account';
 
 <!-- Processed (not is:inline), so Astro's security.csp hashes it. -->
 <script>
+  import { browserStorage, clearRolesCache } from '../../lib/roles-cache';
   import {
     API_ME_PATH,
     AUTH_ME_PATH,
@@ -94,6 +95,11 @@ import { SIGN_IN_PATH } from './_account';
     element('account-details').hidden = false;
     element('account-sign-out').hidden = false;
   }
+
+  // Before navigating, so the next page can't draw the last person's tabs.
+  element('account-sign-out').addEventListener('click', () => {
+    clearRolesCache(browserStorage());
+  });
 
   void render();
 </script>

@@ -21,6 +21,7 @@ import type {
   ProjectDetail,
   Settings,
   Task,
+  TaskRequest,
 } from './logbook-api';
 import { lastActivity, toNumber } from './logbook-api';
 import {
@@ -32,6 +33,7 @@ import {
   formatMoney,
   listHref,
   parseListReturn,
+  projectAssigneeName,
   projectTiming,
   sortTasks,
   taskAssigneeName,
@@ -40,7 +42,7 @@ import {
 import { NOTES_HEADING_ID, NotesLog, noteDomId } from './NotesLog';
 import { Bar, PriorityTag, StatusChip, TaskIcon, TaskStatusTag, TimingTag, Who } from './Parts';
 import { DeleteProjectDialog, ProjectFormDialog } from './ProjectForm';
-import { logbookApi, readFailure, signInWorked } from './session';
+import { logbookApi, readFailure, signInWorked, writeFailure } from './session';
 import { DeleteTaskDialog, TaskFormDialog } from './TaskForm';
 import { agoText, formatDay, formatStamp, todayOnBoat } from './time';
 
@@ -139,6 +141,11 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
   const [notesFailure, setNotesFailure] = useState<FailureView | null>(null);
   const [editing, setEditing] = useState<Editing>({ kind: 'none' });
   const [now, setNow] = useState(() => new Date());
+  // The task being ticked or unticked (one at a time), what went wrong, and what screen readers are told.
+  const [togglingTask, setTogglingTask] = useState<string | null>(null);
+  const [toggleFailure, setToggleFailure] = useState<FailureView | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [toggles] = useState(createRequestSequence);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusAfterLoad = useRef<FocusTarget>('heading');
 
@@ -194,6 +201,52 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     setEditing({ kind: 'none' });
     setReloading(true);
     fetchPage(projectId, allNotes !== null);
+  };
+
+  // Decision #49: the mark is a checkbox. The tick shows at once and is put back if the save is refused;
+  // the task's own If-Match and its loaded fields go in the one PUT, and the page reloads after a save.
+  const toggleTask = (task: Task) => {
+    if (phase.kind !== 'ready' || togglingTask !== null || reloading) {
+      return;
+    }
+    const reopening = task.status === 'Done';
+    const next = reopening ? 'ToDo' : 'Done';
+    const before = phase.detail;
+    const isLatest = toggles.start();
+    setTogglingTask(task.id);
+    setToggleFailure(null);
+    setAnnouncement('');
+    setPhase({
+      ...phase,
+      detail: {
+        ...before,
+        tasks: before.tasks.map((each) => (each.id === task.id ? { ...each, status: next } : each)),
+      },
+    });
+    const body: TaskRequest = {
+      name: task.name,
+      status: next,
+      dueDate: task.dueDate,
+      assignedTo: task.assignedTo ?? null,
+      notes: task.notes,
+    };
+    void api.updateTask(before.project.id, task.id, task.etag, body).then((result) => {
+      if (!isLatest()) {
+        return;
+      }
+      setTogglingTask(null);
+      if (result.ok) {
+        setAnnouncement(reopening ? 'Task reopened' : 'Task marked done');
+        reload();
+        return;
+      }
+      setPhase((current) => (current.kind === 'ready' ? { ...current, detail: before } : current));
+      const failure = writeFailure(result);
+      setToggleFailure(failure);
+      if (failure.action === 'reload') {
+        reload();
+      }
+    });
   };
 
   const showOlder = () => {
@@ -294,6 +347,10 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
         now={now}
         busy={reloading}
         headingRef={headingRef}
+        togglingTask={togglingTask}
+        announcement={announcement}
+        taskFailure={toggleFailure}
+        onToggleTask={toggleTask}
         onEditProject={() => {
           setEditing({ kind: 'project' });
         }}
@@ -421,12 +478,18 @@ interface ViewProps {
   onAddTask?: () => void;
   onEditTask?: (task: Task) => void;
   onDeleteTask?: (task: Task) => void;
+  onToggleTask?: (task: Task) => void;
+  // The task whose tick is being saved: every checkbox waits until it is done.
+  togglingTask?: string | null;
+  announcement?: string;
+  taskFailure?: FailureView | null;
 }
 
 // What the page draws for one project; edit controls only when settings say so (canEdit).
 export function ProjectView(props: ViewProps) {
   const { settings, detail, timeZone, now, headingRef, notes, busy = false } = props;
   const { onEditProject, onDeleteProject, onAddTask, onEditTask, onDeleteTask } = props;
+  const { onToggleTask, togglingTask = null, announcement = '', taskFailure = null } = props;
   const project = detail.project;
   const tasks = sortTasks(detail.tasks);
   const today = todayOnBoat(now, timeZone);
@@ -444,6 +507,13 @@ export function ProjectView(props: ViewProps) {
           <StatusChip status={project.status} />
           <PriorityTag priority={project.priority} />
         </div>
+        <p className="lb-assigned">
+          <span className="lb-muted">Assigned to</span>{' '}
+          <Who
+            name={projectAssigneeName(settings, project)}
+            tone={assigneeTone(settings, project.assignedTo ?? null)}
+          />
+        </p>
         {project.status === 'Blocked' && (
           <p className="lb-blocked-box">
             <Icon name="paused" />
@@ -497,12 +567,34 @@ export function ProjectView(props: ViewProps) {
                 </button>
               )}
             </div>
+            <p className="sr-only" role="status">
+              {announcement}
+            </p>
+            {taskFailure !== null && <FailureNote failure={taskFailure} />}
             <ul className="lb-tasklist">
               {tasks.length === 0 && <li className="lb-muted">No tasks yet.</li>}
               {tasks.map((task) => (
                 <li key={task.id} className={task.status === 'Done' ? 'lb-done' : ''}>
                   <span className="lb-ti">
-                    <TaskIcon status={task.status} />
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={task.status === 'Done'}
+                        aria-disabled={busy || togglingTask !== null}
+                        className="lb-check"
+                        aria-label={`${task.status === 'Done' ? 'Mark task not done' : 'Mark task done'}: ${task.name}`}
+                        onClick={() => {
+                          if (!busy && togglingTask === null) {
+                            onToggleTask?.(task);
+                          }
+                        }}
+                      >
+                        <TaskIcon status={task.status} />
+                      </button>
+                    ) : (
+                      <TaskIcon status={task.status} />
+                    )}
                   </span>
                   <span className="lb-tn">{task.name}</span>
                   <span className="lb-tm">

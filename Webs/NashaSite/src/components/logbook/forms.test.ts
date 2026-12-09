@@ -17,6 +17,8 @@ import {
 import { BOAT_TIME_ZONE_FALLBACK as TZ } from './time';
 
 const owner = sampleSettings('owner');
+// Crew aren't assignable, so currentAssignee is null and a new form starts on nobody.
+const nobodyCurrent = sampleSettings('crew');
 const NEW_MONEY = { timeZone: TZ, canSeeMoney: true, original: null };
 const NEW_CREW = { timeZone: TZ, canSeeMoney: false, original: null };
 const form = (changes: Partial<ProjectForm> = {}): ProjectForm => ({
@@ -132,19 +134,59 @@ describe('project form', () => {
   });
 });
 
+describe('project owner (decision #49)', () => {
+  it('starts a new project and a new task on the signed-in person, or nobody when they cannot be assigned', () => {
+    expect(emptyProjectForm(owner).assignedTo).toBe('u-3f9a');
+    expect(emptyTaskForm(owner).assignedTo).toBe('u-3f9a');
+    expect(emptyProjectForm(nobodyCurrent).assignedTo).toBe('');
+    expect(emptyTaskForm(nobodyCurrent).assignedTo).toBe('');
+  });
+
+  it('shows an existing project as stored, never as the signed-in person', () => {
+    const details = sampleDetails('owner');
+    const unassigned = details.find((detail) => detail.project.assignedTo === null);
+    const assigned = details.find((detail) => detail.project.assignedTo !== null);
+    if (unassigned === undefined || assigned === undefined) {
+      throw new Error('the samples need an assigned and an unassigned project');
+    }
+    expect(projectFormFrom(unassigned.project, TZ).assignedTo).toBe('');
+    expect(projectFormFrom(assigned.project, TZ).assignedTo).toBe('u-81c2');
+  });
+
+  it('accepts a listed person or nobody, refuses anyone else, and lets an unchanged one stay', () => {
+    const check = (unchanged: string | null) => ({ settings: owner, unchanged });
+    expect(validateProject(form({ assignedTo: 'u-81c2' }), true, check(null))).toEqual({});
+    expect(validateProject(form({ assignedTo: '' }), true, check(null))).toEqual({});
+    expect(validateProject(form({ assignedTo: 'bob' }), true, check(null))).toHaveProperty(
+      'assignedTo',
+    );
+    expect(validateProject(form({ assignedTo: 'gone' }), true, check('gone'))).toEqual({});
+  });
+
+  it('sends the key, or null for nobody', () => {
+    expect(projectRequestFrom(form({ assignedTo: 'u-81c2' }), NEW_MONEY).assignedTo).toBe('u-81c2');
+    expect(projectRequestFrom(form({ assignedTo: '' }), NEW_MONEY).assignedTo).toBeNull();
+  });
+});
+
 describe('task form', () => {
   it('needs a name and a known assignee', () => {
-    expect(validateTask(emptyTaskForm(), owner)).toHaveProperty('name');
+    expect(validateTask(emptyTaskForm(nobodyCurrent), owner)).toHaveProperty('name');
     expect(
-      validateTask({ ...emptyTaskForm(), name: 'Fit tee', assignedTo: 'bob' }, owner),
+      validateTask({ ...emptyTaskForm(nobodyCurrent), name: 'Fit tee', assignedTo: 'bob' }, owner),
     ).toHaveProperty('assignedTo');
     expect(
-      validateTask({ ...emptyTaskForm(), name: 'Fit tee', assignedTo: 'u-81c2' }, owner),
+      validateTask(
+        { ...emptyTaskForm(nobodyCurrent), name: 'Fit tee', assignedTo: 'u-81c2' },
+        owner,
+      ),
     ).toEqual({});
   });
 
   it('sends nobody as null and keeps the assignee key, never a name (decision #37)', () => {
-    expect(taskRequestFrom({ ...emptyTaskForm(), name: ' Fit tee ' }, TZ, null)).toEqual({
+    expect(
+      taskRequestFrom({ ...emptyTaskForm(nobodyCurrent), name: ' Fit tee ' }, TZ, null),
+    ).toEqual({
       name: 'Fit tee',
       status: 'ToDo',
       dueDate: null,

@@ -128,6 +128,18 @@ public class CosmosDocumentMappingFacts
             written.Select((text, idx) => (text, idx)).OrderBy(pair => pair.text, StringComparer.Ordinal).Select(pair => pair.idx));
     }
 
+    // Decision #49: documents written before projects had an owner have no assignedTo, and read as no one.
+    [Fact]
+    public void AnOlderProjectDocumentWithoutAnOwnerReadsAsUnassigned()
+    {
+        var owned = _project with { AssignedTo = "bbbbbbbb-0000-4000-8000-000000000001" };
+        var document = AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(owned));
+
+        Assert.Equal(owned, CosmosDocumentMapping.ToProject(document));
+        document.Remove("assignedTo");
+        Assert.Null(CosmosDocumentMapping.ToProject(document).AssignedTo);
+    }
+
     [Fact]
     public void TheDeleteMarkKeepsTheProjectAndWhoseDeleteItIs()
     {

@@ -110,7 +110,7 @@ describe('landing page', () => {
     expect(html).toContain('<legend>Tasks for</legend>');
     expect(count(html, /name="lb-who"/g)).toBe(3);
     expect(html).toContain('checked="" value="u-81c2"');
-    expect(html).toContain('Projects with tasks for <strong>Sam Example</strong>');
+    expect(html).toContain('Projects assigned to, or with tasks for, <strong>Sam Example</strong>');
     expect(html).toContain('Show everyone');
     expect(html).toContain('Next task (Sam Example)');
   });
@@ -254,7 +254,7 @@ describe('landing page', () => {
   it('announces what a tile or person narrowed the list to', () => {
     const html = landing('crew', 'u-81c2', SAMPLE_PEOPLE, {}, 0, { tile: 'high', show: 'all' });
     expect(html).toContain(
-      '<p class="sr-only" role="status">Showing 2 projects · with tasks for Sam Example · High priority</p>',
+      '<p class="sr-only" role="status">Showing 2 projects · assigned to, or with tasks for, Sam Example · High priority</p>',
     );
   });
 
@@ -300,6 +300,23 @@ describe('people and dates from the settings', () => {
 });
 
 describe('project page', () => {
+  it('shows who the project is assigned to, and an Editor or Owner a checkbox for each task (decision #49)', () => {
+    const owner = detail('owner');
+    expect(owner).toContain('Assigned to');
+    expect(owner).toContain('Sam Example');
+    expect(count(owner, /role="checkbox"/g)).toBeGreaterThan(0);
+    expect(owner).toMatch(/aria-label="Mark task done: [^"]+"/);
+    expect(owner).toMatch(/aria-label="Mark task not done: [^"]+"/);
+    expect(owner).toMatch(/aria-checked="true"/);
+  });
+
+  it('gives Crew the name, with no checkbox and no edit controls', () => {
+    const crew = detail('crew');
+    expect(crew).toContain('Sam Example');
+    expect(crew).not.toContain('role="checkbox"');
+    expect(crew).not.toContain('Mark task');
+  });
+
   it('drops money for Crew even when the API sends it (decision #36)', () => {
     const html = detail('crew', 'watermaker', 'owner');
     expect(html).not.toContain('data-money');

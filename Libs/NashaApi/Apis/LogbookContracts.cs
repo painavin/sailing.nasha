@@ -53,6 +53,7 @@ public static class LogbookRoutes
 }
 
 // Money is null unless the caller may read the Money area (decision #36), whatever is stored.
+// AssignedTo is an opaque person key and AssignedToName "Former member" once they leave, as for tasks (decision #49).
 public sealed record ProjectResponse(
     string Id,
     string VesselId,
@@ -66,6 +67,8 @@ public sealed record ProjectResponse(
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
     ProjectMoney? Money,
+    string? AssignedTo,
+    string? AssignedToName,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string Etag);
@@ -176,7 +179,8 @@ public sealed record ProjectRequest(
     DateTimeOffset? StartDate,
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
-    ProjectMoney? Money);
+    ProjectMoney? Money,
+    string? AssignedTo = null);
 
 // AssignedTo is a person key from the settings' assignees, or empty for no one (decision #43).
 public sealed record ProjectTaskRequest(
@@ -218,6 +222,7 @@ public sealed record LogbookAssigneeResponse(string Key, string Name);
 
 // What the site needs to draw forms and hide what the caller can't do; the server checks again on every call.
 // Assignees are everyone holding an assignable role, sorted by name. BoatTimeZone is an IANA id: the site shows every date in it (Q3).
+// CurrentAssignee is the caller as an assignee (key and name), or null when they aren't assignable; forms start on them.
 public sealed record LogbookSettingsResponse(
     IReadOnlyList<string> Categories,
     IReadOnlyList<LogbookAssigneeResponse> Assignees,
@@ -226,7 +231,8 @@ public sealed record LogbookSettingsResponse(
     IReadOnlyList<ProjectTaskStatus> TaskStatuses,
     bool CanEdit,
     bool CanSeeMoney,
-    string BoatTimeZone);
+    string BoatTimeZone,
+    LogbookAssigneeResponse? CurrentAssignee = null);
 
 public sealed record ProjectRef(string VesselId, string ProjectId);
 

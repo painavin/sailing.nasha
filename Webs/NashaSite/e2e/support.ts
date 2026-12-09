@@ -25,11 +25,26 @@ export function personName(state: Exclude<SignInState, 'signedOut'>): string {
   return PEOPLE[state].name;
 }
 
+export interface StubDelays {
+  // How long each answer is held back, to show what the header draws while it waits.
+  authMeMs?: number;
+  apiMeMs?: number;
+}
+
+function wait(ms: number | undefined): Promise<void> {
+  return ms ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
 // Stands in for Static Web Apps' /.auth/me and NashaApi's /api/me, whichever server is running.
-export async function stubSignIn(page: Page, state: SignInState): Promise<void> {
+export async function stubSignIn(
+  page: Page,
+  state: SignInState,
+  delays: StubDelays = {},
+): Promise<void> {
   const person = state === 'signedOut' ? null : PEOPLE[state];
-  await page.route('**/.auth/me', (route) =>
-    route.fulfill({
+  await page.route('**/.auth/me', async (route) => {
+    await wait(delays.authMeMs);
+    await route.fulfill({
       json: {
         clientPrincipal: person && {
           identityProvider: 'entra',
@@ -39,15 +54,16 @@ export async function stubSignIn(page: Page, state: SignInState): Promise<void> 
           claims: [{ typ: 'name', val: person.name }],
         },
       },
-    }),
-  );
-  await page.route('**/api/me', (route) =>
-    route.fulfill({
+    });
+  });
+  await page.route('**/api/me', async (route) => {
+    await wait(delays.apiMeMs);
+    await route.fulfill({
       json: person
         ? { signedIn: true, id: person.id, roles: person.roles }
         : { signedIn: false, id: null, roles: [] },
-    }),
-  );
+    });
+  });
 }
 
 export function siteTabs(page: Page) {

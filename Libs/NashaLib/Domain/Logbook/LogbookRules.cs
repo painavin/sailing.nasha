@@ -106,6 +106,11 @@ public static class LogbookRules
         AddBlockedReasonErrors(errors, project);
         AddDateErrors(errors, project);
         AddMoneyErrors(errors, project.Money);
+        if (!string.IsNullOrEmpty(project.AssignedTo) && !IdentityKey.TryParse(project.AssignedTo, out _))
+        {
+            errors.Add("assignedTo", "Assign the project to someone in the logbook settings, or to no one.");
+        }
+
         return errors.ToResult();
     }
 
@@ -204,14 +209,28 @@ public static class LogbookRules
     public static (string? Key, string? Name) AssigneeOf(ProjectTask task, LogbookPeople people)
     {
         ArgumentNullException.ThrowIfNull(task);
+
+        return AssigneeOf(task.AssignedTo, people);
+    }
+
+    // Decision #49: a project's assignee, shown the same way.
+    public static (string? Key, string? Name) AssigneeOf(Project project, LogbookPeople people)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        return AssigneeOf(project.AssignedTo, people);
+    }
+
+    private static (string? Key, string? Name) AssigneeOf(string? assignedTo, LogbookPeople people)
+    {
         ArgumentNullException.ThrowIfNull(people);
 
-        if (string.IsNullOrEmpty(task.AssignedTo))
+        if (string.IsNullOrEmpty(assignedTo))
         {
             return (null, null);
         }
 
-        return IdentityKey.TryParse(task.AssignedTo, out var id)
+        return IdentityKey.TryParse(assignedTo, out var id)
             ? (PersonKeys.For(id), people.NameOf(id.Value) ?? LogbookPeople.FormerMember)
             : (null, LogbookPeople.FormerMember);
     }

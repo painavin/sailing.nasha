@@ -196,6 +196,21 @@ public class LogbookHostFacts
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
     }
 
+    // Decision #49: the owner travels through the host as a key; one nobody can be assigned is a 400 on assignedTo.
+    [Fact]
+    public async Task AProjectOwnerThatCannotBeAssignedIsA400OnAssignedTo()
+    {
+        await using var app = await StartAsync();
+        using var editor = ClientFor(app, "editor");
+
+        using var refused = await editor.PostAsJsonAsync(Projects, Request() with { AssignedTo = "nobody" }, _web);
+        using var unassigned = await editor.PostAsJsonAsync(Projects, Request() with { AssignedTo = "" }, _web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("assignedTo", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, unassigned.StatusCode);
+    }
+
     [Fact]
     public async Task AStaleIfMatchIsA412AndTheFreshOneWorks()
     {

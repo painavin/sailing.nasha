@@ -72,7 +72,11 @@ public sealed record Project(
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
     ProjectMoney? Money,
-    AuditStamp Stamp);
+    AuditStamp Stamp)
+{
+    // The project's owner as an object id, like a task's (decision #49); null in older documents and for no one.
+    public string? AssignedTo { get; init; }
+}
 
 // AssignedTo is an assignee key from LogbookOptions (decision #37), never a person's name or email.
 public sealed record ProjectTask(

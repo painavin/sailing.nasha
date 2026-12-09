@@ -1,6 +1,8 @@
 // The site shell on every built page (decision #41): the shared header, the tabs, the account control,
 // and nothing signed-in, personal or precise built into a static page (CLAUDE.md, S2, A5).
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { ROLES_CACHE_KEY, rolesBootScript } from '../src/lib/roles-cache';
 import { activeTabFor, ROLES_ATTRIBUTE, signInHref, SITE_TABS } from '../src/lib/site-tabs';
 import { builtPages, servedPath } from './dist-pages';
 
@@ -68,6 +70,20 @@ describe.each(pages.map((page) => [servedPath(page.name), page.html]))('%s', (pa
         expect(item).toMatch(/<li\b[^>]*\shidden[\s>]/);
       }
     }
+  });
+
+  it('runs the tab-roles boot script once, after the tabs and inside the CSP (decision #50)', () => {
+    const hash = `'sha256-${createHash('sha256').update(rolesBootScript).digest('base64')}'`;
+    const policy = /<meta http-equiv="content-security-policy" content="([^"]*)"/i.exec(html)?.[1];
+
+    expect(html.split(rolesBootScript)).toHaveLength(2);
+    expect(
+      html.match(new RegExp(`sessionStorage\\.getItem\\("${ROLES_CACHE_KEY}"\\)`, 'g')),
+    ).toHaveLength(1);
+    // Right after the nav, so it runs before the browser paints the tab bar.
+    expect(html.indexOf(rolesBootScript)).toBeGreaterThan(html.indexOf('</nav>'));
+    expect(html.indexOf(rolesBootScript)).toBeLessThan(html.indexOf('</header>'));
+    expect(policy ?? '').toContain(hash);
   });
 
   it('builds every role-gated element hidden', () => {

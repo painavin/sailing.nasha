@@ -1,12 +1,23 @@
 // The header's account control: who is signed in, and the disclosure menu's rules. Kept out of the
 // React island so Vitest can test it without a browser. Nothing here is ever built into a page.
 import {
+  API_ME_PATH,
+  AUTH_ME_PATH,
   displayName,
+  fetchJson,
   parseApiMe,
   parseAuthMe,
   siteRoles,
   type ClientPrincipal,
+  type FetchLike,
 } from '../pages/account/_account';
+import {
+  clearRolesCache,
+  readRolesCache,
+  rolesDiffer,
+  writeRolesCache,
+  type RolesCacheStorage,
+} from './roles-cache';
 
 export interface SignedInAccount {
   readonly name: string;
@@ -65,6 +76,53 @@ export function accountFrom(authMe: unknown, apiMe: unknown): AccountState {
 
 export function rolesOf(state: AccountState): readonly string[] {
   return state.kind === 'signedIn' ? state.roles : [];
+}
+
+export interface AccountCheck {
+  readonly fetchFn: FetchLike;
+  readonly storage: RolesCacheStorage | null;
+  readonly now: () => number;
+  // Draws the role-gated tabs for these roles (cosmetic only; the server enforces access, A5).
+  readonly showTabs: (roles: readonly string[]) => void;
+  // The menu: called once, when /api/me has answered (or failed).
+  readonly showAccount: (account: AccountState) => void;
+  readonly cancelled: () => boolean;
+}
+
+// Tabs come from /.auth/me as soon as it answers (Static Web Apps serves it, no cold Function);
+// /api/me then wins if it disagrees, because it is what the server checks. Signed out clears the cache.
+export async function checkAccount(check: AccountCheck): Promise<void> {
+  // A fresh cache means someone was signed in a moment ago, so start both calls together.
+  const apiEarly =
+    readRolesCache(check.storage, check.now()) === null
+      ? null
+      : fetchJson(check.fetchFn, API_ME_PATH);
+  const authMe = await fetchJson(check.fetchFn, AUTH_ME_PATH);
+  if (check.cancelled()) {
+    return;
+  }
+  const fromAuth = accountFrom(authMe, null);
+  if (fromAuth.kind === 'signedOut') {
+    clearRolesCache(check.storage);
+    check.showTabs([]);
+    check.showAccount(fromAuth);
+    return;
+  }
+  const provisional = rolesOf(fromAuth);
+  check.showTabs(provisional);
+  writeRolesCache(check.storage, provisional, check.now());
+
+  const apiMe = await (apiEarly ?? fetchJson(check.fetchFn, API_ME_PATH));
+  if (check.cancelled()) {
+    return;
+  }
+  const account = accountFrom(authMe, apiMe);
+  const final = rolesOf(account);
+  if (rolesDiffer(provisional, final)) {
+    check.showTabs(final);
+  }
+  writeRolesCache(check.storage, final, check.now());
+  check.showAccount(account);
 }
 
 // Disclosure menu (not an ARIA menu: its items are ordinary links).

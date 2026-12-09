@@ -9,6 +9,7 @@ import {
 import { paneOf, summarise, type Pane, type ProjectSummary } from './logbook-api';
 import {
   DEFAULT_LIST_STATE,
+  forWho,
   listHref,
   loadedAnnouncement,
   makeContext,
@@ -227,6 +228,28 @@ describe('recently updated', () => {
 });
 
 describe('the assignee filter', () => {
+  it('keeps a project assigned to the person or with a task for them (decision #49)', () => {
+    const summaries = sampleDetails('owner').map(summarise);
+    const ids = (who: string) => forWho(summaries, who).map((summary) => summary.project.id);
+    // Watermaker is assigned to Sam but has tasks for Alex and Sam; bilge has tasks for Alex only.
+    const sam = summaries.filter((summary) => summary.project.assignedTo === 'u-81c2');
+    expect(sam.length).toBeGreaterThan(0);
+    for (const summary of sam) {
+      expect(ids('u-81c2')).toContain(summary.project.id);
+    }
+    const first = summaries[0];
+    if (first === undefined) {
+      throw new Error('no sample projects');
+    }
+    const bare = { ...first, tasks: [] };
+    expect(
+      forWho([{ ...bare, project: { ...bare.project, assignedTo: 'u-90d1' } }], 'u-90d1'),
+    ).toHaveLength(1);
+    expect(
+      forWho([{ ...bare, project: { ...bare.project, assignedTo: null } }], 'u-90d1'),
+    ).toHaveLength(0);
+  });
+
   it('finds a person’s next task', () => {
     expect(nextTask(byId('watermaker'), ctx('u-81c2'))?.name).toBe(
       'Plumb product line to the port tank',

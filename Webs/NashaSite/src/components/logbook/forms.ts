@@ -152,6 +152,7 @@ export interface ProjectForm {
   startDate: string;
   completedDate: string;
   dueDate: string;
+  assignedTo: string;
   budget: string;
   actualCost: string;
 }
@@ -166,6 +167,7 @@ export const PROJECT_FIELDS: readonly FieldSpec[] = [
   { name: 'startDate', pattern: /start(ed)?\s*date|\bstart\b/i },
   { name: 'completedDate', pattern: /complet(ed|ion)\s*date|\bfinish/i },
   { name: 'dueDate', pattern: /\bdue\s*date\b|\bdue\b/i },
+  { name: 'assignedTo', pattern: /assign/i },
   { name: 'budget', pattern: /\bbudget\b/i },
   { name: 'actualCost', pattern: /actual\s*cost|\bcost\b/i },
 ];
@@ -181,6 +183,8 @@ export function emptyProjectForm(settings: Settings): ProjectForm {
     startDate: '',
     completedDate: '',
     dueDate: '',
+    // Decision #49: a new project starts on the signed-in person, or nobody when they can't be assigned.
+    assignedTo: settings.currentAssignee?.key ?? '',
     budget: '',
     actualCost: '',
   };
@@ -201,6 +205,8 @@ export function projectFormFrom(project: Project, timeZone: string): ProjectForm
     startDate: toDateInput(project.startDate, timeZone),
     completedDate: toDateInput(project.completedDate, timeZone),
     dueDate: toDateInput(project.dueDate, timeZone),
+    // The stored value, never the signed-in person: editing doesn't assign (decision #49).
+    assignedTo: project.assignedTo ?? '',
     budget: moneyText(project.money?.budget),
     actualCost: moneyText(project.money?.actualCost),
   };
@@ -220,9 +226,16 @@ function parseAmount(text: string): number | null | 'invalid' {
 }
 
 // The same rules the server applies (P1, decision #39), so most mistakes are caught before sending.
+// `settings` lists who can be chosen; `unchanged` is the project's stored assignee, allowed even if they've left the list.
+export interface AssigneeCheck {
+  settings: Settings;
+  unchanged: string | null;
+}
+
 export function validateProject(
   form: ProjectForm,
   canSeeMoney: boolean,
+  assignees: AssigneeCheck | null = null,
 ): FieldErrors<keyof ProjectForm> {
   const errors: FieldErrors<keyof ProjectForm> = {};
   if (form.title.trim() === '') {
@@ -246,6 +259,14 @@ export function validateProject(
   }
   if (form.startDate !== '' && form.dueDate !== '' && form.dueDate < form.startDate) {
     errors.dueDate = 'The due date can’t be before the start date.';
+  }
+  if (
+    assignees !== null &&
+    form.assignedTo !== '' &&
+    form.assignedTo !== assignees.unchanged &&
+    !assigneesOf(assignees.settings).some((person) => person.key === form.assignedTo)
+  ) {
+    errors.assignedTo = 'Choose someone from the list, or nobody.';
   }
   if (canSeeMoney) {
     if (parseAmount(form.budget) === 'invalid') {
@@ -303,6 +324,7 @@ export function projectRequestFrom(
     completedDate: dateFrom(form.completedDate, original?.completedDate ?? null, timeZone),
     dueDate: dateFrom(form.dueDate, original?.dueDate ?? null, timeZone),
     money: canSeeMoney ? { budget, actualCost, currency } : null,
+    assignedTo: form.assignedTo === '' ? null : form.assignedTo,
   };
 }
 
@@ -324,8 +346,15 @@ export const TASK_FIELDS: readonly FieldSpec[] = [
   { name: 'notes', pattern: /\bnotes?\b/i },
 ];
 
-export function emptyTaskForm(): TaskForm {
-  return { name: '', status: 'ToDo', dueDate: '', assignedTo: '', notes: '' };
+// A new task starts on the signed-in person too (decision #49); editing shows the stored value.
+export function emptyTaskForm(settings: Settings): TaskForm {
+  return {
+    name: '',
+    status: 'ToDo',
+    dueDate: '',
+    assignedTo: settings.currentAssignee?.key ?? '',
+    notes: '',
+  };
 }
 
 export function taskFormFrom(task: Task, timeZone: string): TaskForm {

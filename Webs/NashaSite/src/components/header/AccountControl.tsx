@@ -1,12 +1,12 @@
 import { useEffect, useId, useReducer, useRef, useState, type FocusEvent } from 'react';
 import {
-  accountFrom,
+  checkAccount,
   MENU_CLOSED,
   menuReducer,
-  rolesOf,
   type AccountState,
   type SignedInAccount,
 } from '../../lib/account-control';
+import { browserStorage, clearRolesCache, ROLES_CHECKED_ATTRIBUTE } from '../../lib/roles-cache';
 import {
   ACCOUNT_PATH,
   applyRoleVisibility,
@@ -15,7 +15,6 @@ import {
   signInHref,
   TABS_CHANGED_EVENT,
 } from '../../lib/site-tabs';
-import { API_ME_PATH, AUTH_ME_PATH, fetchJson } from '../../pages/account/_account';
 
 interface Props {
   // The page's own path at build time; replaced by the real path and query once the page runs.
@@ -42,33 +41,25 @@ export default function AccountControl({ returnPath }: Props) {
 
   useEffect(() => {
     const unmounted = new AbortController();
-    const fetchFn = (input: string, init?: RequestInit) => fetch(input, init);
-    void (async () => {
-      const authMe = await fetchJson(fetchFn, AUTH_ME_PATH);
-      const signedOut = accountFrom(authMe, null).kind === 'signedOut';
-      const apiMe = signedOut ? null : await fetchJson(fetchFn, API_ME_PATH);
-      if (!unmounted.signal.aborted) {
-        setView({
-          account: accountFrom(authMe, apiMe),
-          path: `${window.location.pathname}${window.location.search}`,
-        });
-      }
-    })();
+    void checkAccount({
+      fetchFn: (input, init) => fetch(input, init),
+      storage: browserStorage(),
+      now: () => Date.now(),
+      showTabs: (roles) => {
+        applyRoleVisibility(document.querySelectorAll<HTMLElement>(`[${ROLES_ATTRIBUTE}]`), roles);
+        // Tells the inline first-paint script (roles-cache.ts) that a real check has drawn the tabs.
+        document.documentElement.setAttribute(ROLES_CHECKED_ATTRIBUTE, '');
+        document.dispatchEvent(new Event(TABS_CHANGED_EVENT));
+      },
+      showAccount: (account) => {
+        setView({ account, path: `${window.location.pathname}${window.location.search}` });
+      },
+      cancelled: () => unmounted.signal.aborted,
+    });
     return () => {
       unmounted.abort();
     };
   }, []);
-
-  useEffect(() => {
-    if (view.account.kind === 'checking') {
-      return;
-    }
-    applyRoleVisibility(
-      document.querySelectorAll<HTMLElement>(`[${ROLES_ATTRIBUTE}]`),
-      rolesOf(view.account),
-    );
-    document.dispatchEvent(new Event(TABS_CHANGED_EVENT));
-  }, [view.account]);
 
   return <AccountView account={view.account} signInHref={signInHref(view.path)} />;
 }
@@ -188,7 +179,14 @@ function AccountMenu({ account }: { account: SignedInAccount }) {
             </a>
           </li>
           <li>
-            <a href={SIGN_OUT_PATH} className={menuLinkClass}>
+            <a
+              href={SIGN_OUT_PATH}
+              className={menuLinkClass}
+              onClick={() => {
+                // Before navigating, so the next page can't draw the last person's tabs.
+                clearRolesCache(browserStorage());
+              }}
+            >
               <svg {...iconProps} className={menuIconClass}>
                 <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />
               </svg>
