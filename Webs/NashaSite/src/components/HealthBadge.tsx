@@ -1,10 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  apiStatusLabel,
-  fetchApiStatus,
-  HEALTH_TIMEOUT_MS,
-  type ApiStatus,
-} from '../lib/health-status';
+import { apiStatusLabel, fetchApiStatus, type ApiStatus } from '../lib/health-status';
 
 const dotColour: Record<ApiStatus, string> = {
   checking: 'bg-slate-400',
@@ -17,12 +12,13 @@ export default function HealthBadge() {
 
   useEffect(() => {
     const unmounted = new AbortController();
-    const signal = AbortSignal.any([unmounted.signal, AbortSignal.timeout(HEALTH_TIMEOUT_MS)]);
-    void fetchApiStatus((input, init) => fetch(input, init), signal).then((next) => {
-      if (!unmounted.signal.aborted) {
-        setStatus(next);
-      }
-    });
+    void fetchApiStatus((input, init) => fetch(input, init), { signal: unmounted.signal }).then(
+      (next) => {
+        if (!unmounted.signal.aborted) {
+          setStatus(next);
+        }
+      },
+    );
     return () => {
       unmounted.abort();
     };
