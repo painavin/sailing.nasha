@@ -57,6 +57,7 @@ public static class NashaCommandServices
         services.AddTransient<UsersOpenWindowCommand>();
         services.AddTransient<UsersCloseWindowCommand>();
         services.AddTransient<UsersInviteCommand>();
+        services.AddTransient<UsersFinishCommand>();
         services.AddTransient<UsersAssignCommand>();
         services.AddTransient<UsersUnassignCommand>();
         services.AddTransient<UsersSetRoleCommand>();

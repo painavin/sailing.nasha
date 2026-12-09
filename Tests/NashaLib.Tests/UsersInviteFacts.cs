@@ -37,8 +37,68 @@ public class UsersInviteFacts
         return harness;
     }
 
-    private static InviteOptions Options(UsersHarness harness, bool apply = true, bool noEmail = false, int minutes = 15) =>
-        new(harness.Connection, Email, "crew") { Apply = apply, NoEmail = noEmail, WindowMinutes = minutes, Yes = true };
+    private static InviteOptions Options(UsersHarness harness, bool apply = true, bool noEmail = false, int minutes = 15, bool wait = true) =>
+        new(harness.Connection, Email, "crew") { Apply = apply, NoEmail = noEmail, WindowMinutes = minutes, Yes = true, Wait = wait };
+
+    [Fact]
+    public async Task ByDefaultInviteOpensEmailsAndReturnsWithTheWindowOn()
+    {
+        var harness = Harness();
+
+        var result = await harness.Invite().RunAsync(Options(harness, minutes: 30, wait: false), CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.ToString());
+        Assert.Empty(harness.Pause.Pauses);
+        Assert.Equal(1, harness.Directory.ListCount); // the one up-front load, no polling
+        Assert.Equal(["set-signup:True"], harness.Directory.Writes);
+        Assert.True(harness.Directory.SignUpAllowed);
+        Assert.Single(harness.Mailer.Sent);
+        // 15:00 UTC plus 30 minutes is 10:30 in New York.
+        Assert.Contains("closed by 10:30 boat time", harness.Output);
+        Assert.Contains($"users finish --email <their email, {UserRules.MaskEmail(Email)}> --role crew --apply", harness.Output, StringComparison.Ordinal);
+        Assert.Contains("Sign-up is ON until you do", harness.Output);
+        Assert.DoesNotContain(Email, harness.Output);
+    }
+
+    [Fact]
+    public async Task DetachedInviteWithASendFailureKeepsTheWindowOnAndPrintsTheLink()
+    {
+        var harness = Harness();
+        harness.Mailer.SendFailure = Error.Conflict("refused");
+
+        var result = await harness.Invite().RunAsync(Options(harness, wait: false), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(harness.Directory.SignUpAllowed);
+        Assert.Contains($"Share this link yourself: {UserRules.SignUpUrl}", harness.Output);
+    }
+
+    [Fact]
+    public async Task DetachedInviteWhoseOpenFailsStillTriesToClose()
+    {
+        var harness = Harness();
+        harness.Directory.FailSetSignUp = allowed => allowed ? new EntraDirectoryException("Microsoft Graph answered 500.", 500) : null;
+
+        var result = await harness.Invite().RunAsync(Options(harness, wait: false), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("set-signup:False", harness.Directory.Writes.Last());
+        Assert.Empty(harness.Mailer.Sent);
+    }
+
+    [Fact]
+    public async Task TheDryRunLineAppearsOnlyOnDryRuns()
+    {
+        var dry = Harness();
+        await dry.Invite().RunAsync(Options(dry, apply: false, wait: false), CancellationToken.None);
+        var live = Harness();
+        await live.Invite().RunAsync(Options(live, wait: false), CancellationToken.None);
+
+        Assert.Contains("NOT sent (dry run)", dry.Output);
+        Assert.Contains("Return at once", dry.Output);
+        Assert.DoesNotContain("NOT sent (dry run)", live.Output);
+        Assert.Contains("Email subject:", live.Output);
+    }
 
     // Makes the person sign up when the third poll happens.
     private static void SignUpOnPoll(UsersHarness harness, int poll = 3) =>

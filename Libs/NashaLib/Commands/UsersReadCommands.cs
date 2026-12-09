@@ -37,6 +37,7 @@ internal static class UsersCommands
             UsersOpenWindowCommand.Build(cli),
             UsersCloseWindowCommand.Build(cli),
             UsersInviteCommand.Build(cli),
+            UsersFinishCommand.Build(cli),
             UsersAssignCommand.Build(cli),
             UsersUnassignCommand.Build(cli),
             UsersSetRoleCommand.Build(cli),
@@ -112,7 +113,8 @@ internal sealed class UsersStatusCommand(UsersSession session, INashaConsole con
             if (flow.Value.IsSignUpAllowed)
             {
                 await console.Out.WriteLineAsync("WARNING: sign-up is ON. Anyone can create an account (they still get no access without a role).");
-                await console.Out.WriteLineAsync("         Close it with: NashaApp users close-window --apply");
+                await console.Out.WriteLineAsync("         After an invite, run: NashaApp users finish --email <their email> --role <role> --apply");
+                await console.Out.WriteLineAsync("         Or just close it with: NashaApp users close-window --apply");
             }
             else
             {

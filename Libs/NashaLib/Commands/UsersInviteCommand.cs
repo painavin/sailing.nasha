@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      "users invite": the proven way to add a person (trials, T2 results). Opens the sign-up window, emails the person a link,
- *      waits for them to sign up by code, gives the role, and closes the window on every way out (decision #55).
+ *      "users invite": the proven way to add a person (trials, T2 results). Opens the sign-up window, emails the person a link
+ *      and returns; "users finish" gives the role and closes the window (decisions #55, #59). --wait keeps the old
+ *      wait-assign-close behaviour, closing the window on every way out.
  *
  * Author
  *
@@ -28,7 +29,7 @@ namespace NashaLib.Commands;
 
 internal sealed class InviteOptions(UsersConnection connection, string email, string role)
 {
-    public const int DefaultWindowMinutes = 15;
+    public const int DefaultWindowMinutes = 30;
 
     public const int LongestWindowMinutes = 60;
 
@@ -45,6 +46,8 @@ internal sealed class InviteOptions(UsersConnection connection, string email, st
     public bool Yes { get; init; }
 
     public bool NoEmail { get; init; }
+
+    public bool Wait { get; init; }
 }
 
 internal sealed class UsersInviteCommand(
@@ -56,8 +59,6 @@ internal sealed class UsersInviteCommand(
     IOptions<LogbookOptions> logbook)
 {
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(10);
-
-    public static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(60);
 
     private const int AssignTries = 4;
 
@@ -74,7 +75,8 @@ internal sealed class UsersInviteCommand(
         var apply = UsersCommands.ApplyOption();
         var yes = UsersCommands.YesOption();
         var noEmail = new Option<bool>("--no-email") { Description = "Don't send the invitation email; the link is printed to share by hand." };
-        var verb = new Command("invite", "Invite a person: open sign-up, email them a link, give their role, close sign-up (dry run unless --apply).")
+        var wait = new Option<bool>("--wait") { Description = "Stay and wait for them to sign up, then give the role and close sign-up (default: return, then run 'users finish')." };
+        var verb = new Command("invite", "Invite a person: open sign-up and email them a link; then run 'users finish' (dry run unless --apply).")
         {
             email,
             role,
@@ -82,6 +84,7 @@ internal sealed class UsersInviteCommand(
             apply,
             yes,
             noEmail,
+            wait,
         };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersInviteCommand>(
@@ -96,6 +99,7 @@ internal sealed class UsersInviteCommand(
                         Apply = parseResult.GetValue(apply),
                         Yes = parseResult.GetValue(yes),
                         NoEmail = parseResult.GetValue(noEmail),
+                        Wait = parseResult.GetValue(wait),
                     },
                     cancellationToken)),
             writes: parseResult => parseResult.GetValue(apply));
@@ -182,8 +186,17 @@ internal sealed class UsersInviteCommand(
         await console.Out.WriteLineAsync($"Plan: invite {UserRules.MaskEmail(person.Email)} as {person.Role}.");
         await console.Out.WriteLineAsync($"  1. Open sign-up for up to {options.WindowMinutes} minutes (it is {(flow.IsSignUpAllowed ? "ON already" : "OFF now")}).");
         await console.Out.WriteLineAsync(options.NoEmail ? $"  2. No email (--no-email): you share {UserRules.SignUpUrl}" : "  2. Email them the sign-up link.");
-        await console.Out.WriteLineAsync($"  3. Wait for them to sign up, check every {PollEvery.TotalSeconds:0} seconds.");
-        await console.Out.WriteLineAsync($"  4. Give them the role '{person.Role}', then close sign-up and check it is OFF.");
+        if (options.Wait)
+        {
+            await console.Out.WriteLineAsync($"  3. Wait for them to sign up, check every {PollEvery.TotalSeconds:0} seconds.");
+            await console.Out.WriteLineAsync($"  4. Give them the role '{person.Role}', then close sign-up and check it is OFF.");
+        }
+        else
+        {
+            await console.Out.WriteLineAsync("  3. Return at once. Sign-up stays ON until you run 'users finish' (or 'users close-window').");
+            await console.Out.WriteLineAsync($"  4. Later, 'users finish' gives them the role '{person.Role}', then closes sign-up and checks it is OFF.");
+        }
+
         if (options.NoEmail)
         {
             return;
@@ -195,13 +208,18 @@ internal sealed class UsersInviteCommand(
             await console.Out.WriteLineAsync($"  (The email can't be sent yet: {settings.Error.Message})");
         }
 
-        await console.Out.WriteLineAsync($"Email, NOT sent (dry run) unless you add --apply. Subject: {email.Subject}");
+        await console.Out.WriteLineAsync(options.Apply ? $"Email subject: {email.Subject}" : $"Email, NOT sent (dry run) unless you add --apply. Subject: {email.Subject}");
         await console.Out.WriteLineAsync(email.PlainText);
     }
 
     private async Task<Result> RunWindowAsync(
         InviteOptions options, (string Email, string Role) person, UsersConnected connected, PeopleSnapshot snapshot, CancellationToken cancellationToken)
     {
+        if (!options.Wait)
+        {
+            return await RunDetachedAsync(options, person, connected, cancellationToken);
+        }
+
         Result outcome;
         Result closed;
         try
@@ -233,7 +251,7 @@ internal sealed class UsersInviteCommand(
         }
         finally
         {
-            closed = await CloseAsync(connected.People);
+            closed = await SignUpCloser.CloseAsync(console, connected.People);
         }
 
         if (closed.IsFailure)
@@ -252,6 +270,37 @@ internal sealed class UsersInviteCommand(
         }
 
         return outcome;
+    }
+
+    // Opens, emails, returns. The close is owed only if the open or the send step fails; otherwise "users finish" closes it.
+    private async Task<Result> RunDetachedAsync(
+        InviteOptions options, (string Email, string Role) person, UsersConnected connected, CancellationToken cancellationToken)
+    {
+        var masked = UserRules.MaskEmail(person.Email);
+        try
+        {
+            var opened = await connected.People.SetWindowAsync(true, cancellationToken);
+            if (opened.IsFailure)
+            {
+                await SignUpCloser.CloseAsync(console, connected.People);
+                return opened;
+            }
+
+            var expiresAt = timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes);
+            var deadline = TimeZoneInfo.ConvertTime(expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.Value.BoatTimeZone));
+            await console.Out.WriteLineAsync($"Sign-up is ON. It should be closed by {deadline:HH:mm} boat time ({options.WindowMinutes} minutes).");
+            await SendInviteAsync(options, person, connected, expiresAt, cancellationToken);
+            await console.Out.WriteLineAsync(
+                $"Tell them: go to {UserRules.AccountUrl}, sign up with {masked} and the emailed code. They will then see AADSTS50105; that is expected.");
+            await console.Out.WriteLineAsync($"Once they have signed up, run: NashaApp users finish --email <their email, {masked}> --role {person.Role} --apply");
+            await console.Out.WriteLineAsync("Sign-up is ON until you do. To give up instead: NashaApp users close-window --apply");
+            return Result.Success();
+        }
+        catch (Exception exception) when (exception is EntraDirectoryException or OperationCanceledException)
+        {
+            await SignUpCloser.CloseAsync(console, connected.People);
+            return exception is EntraDirectoryException directoryFailure ? UsersSession.ToError(directoryFailure) : Error.Conflict("Cancelled.");
+        }
     }
 
     // Email failures never stop the invitation: the window stays open and the link is printed to share by hand.
@@ -338,31 +387,5 @@ internal sealed class UsersInviteCommand(
                 await pause.PauseAsync(PollEvery, cancellationToken);
             }
         }
-    }
-
-    // Always runs on a fresh token with its own limit, so Ctrl+C and timeouts can't stop the close.
-    private async Task<Result> CloseAsync(PeopleAdmin people)
-    {
-        await console.Out.WriteLineAsync("Closing sign-up...");
-        using var limit = new CancellationTokenSource(CloseLimit);
-        Error? failure = null;
-        try
-        {
-            var closed = await people.SetWindowAsync(false, limit.Token);
-            if (closed.IsSuccess)
-            {
-                await console.Out.WriteLineAsync("Sign-up is OFF (checked by reading it back).");
-                return Result.Success();
-            }
-
-            failure = closed.Error;
-        }
-        catch (Exception exception) when (exception is EntraDirectoryException or OperationCanceledException or HttpRequestException)
-        {
-            failure = Error.Conflict(exception.Message);
-        }
-
-        await console.Error.WriteLineAsync("WARNING: SIGN-UP MAY STILL BE ON. Close it now with: NashaApp users close-window --apply");
-        return Error.Conflict($"Could not confirm that sign-up is closed ({failure.Message})");
     }
 }
