@@ -390,6 +390,11 @@ public static class LogbookRules
 
     private static string? AttachmentProblem(NoteAttachment? attachment)
     {
+        if (attachment is not null && NoteLinks.IsLink(attachment.Kind))
+        {
+            return NoteLinks.Problem(attachment);
+        }
+
         if (attachment is null || string.IsNullOrWhiteSpace(attachment.FileName) || string.IsNullOrWhiteSpace(attachment.ContentType))
         {
             return "Each attachment needs a file name and a content type.";

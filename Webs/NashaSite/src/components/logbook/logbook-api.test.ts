@@ -66,10 +66,25 @@ describe('logbook API calls', () => {
     expect(calls[1]?.body).toEqual({ text: 'New text' });
   });
 
-  it('creates notes as text only while attachments wait for slice 2', async () => {
+  it('creates notes with their links and no file attachments', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
     await api.createNote('watermaker', 'Tee fitted.');
-    expect(calls[0]?.body).toEqual({ text: 'Tee fitted.', attachments: null });
+    await api.createNote('watermaker', 'See this.', 12.5, [
+      { url: 'https://example.com', title: null },
+    ]);
+    expect(calls[0]?.body).toEqual({ text: 'Tee fitted.', attachments: null, links: [] });
+    expect(calls[1]?.body).toEqual({
+      text: 'See this.',
+      attachments: null,
+      cost: 12.5,
+      links: [{ url: 'https://example.com', title: null }],
+    });
+  });
+
+  it('sends links on an edit only when given, and an empty list clears them', async () => {
+    const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
+    await api.updateNote('p', 'n', '"e"', 'text', undefined, []);
+    expect(calls[0]?.body).toEqual({ text: 'text', links: [] });
   });
 
   it.each([

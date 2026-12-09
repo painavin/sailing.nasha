@@ -110,6 +110,16 @@ public abstract class LogbookStoreContract : IAsyncLifetime
             [
                 new NoteAttachment("photo-1", NoteAttachmentKind.Photo, "mast.heic", "image/heic", 3_000_000, false, NoteAttachmentStatus.Pending),
                 new NoteAttachment("receipt-1", NoteAttachmentKind.Document, "receipt.pdf", "application/pdf", 80_000, true, NoteAttachmentStatus.Ready),
+                new NoteAttachment("link-1", NoteAttachmentKind.Link, string.Empty, string.Empty, 0, false, NoteAttachmentStatus.Ready)
+                {
+                    Url = "https://example.com/manual",
+                    Title = "Manual",
+                },
+                new NoteAttachment("video-1", NoteAttachmentKind.YouTube, string.Empty, string.Empty, 0, false, NoteAttachmentStatus.Ready)
+                {
+                    Url = "https://youtu.be/dQw4w9WgXcQ?t=5",
+                    VideoId = "dQw4w9WgXcQ",
+                },
             ],
             Role.Owner, stamp);
 
@@ -744,7 +754,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         await store.CreateNoteAsync(
             NewNote(project, Day(2), "n-2") with
             {
-                Attachments = [Attachment("a", NoteAttachmentKind.Photo, false), Attachment("b", NoteAttachmentKind.Photo, true), Attachment("c", NoteAttachmentKind.Document, true), Attachment("d", NoteAttachmentKind.Document, false)],
+                Attachments =
+                [
+                    Attachment("a", NoteAttachmentKind.Photo, false), Attachment("b", NoteAttachmentKind.Photo, true), Attachment("c", NoteAttachmentKind.Document, true), Attachment("d", NoteAttachmentKind.Document, false),
+                    new("e", NoteAttachmentKind.Link, string.Empty, string.Empty, 0, false, NoteAttachmentStatus.Ready) { Url = "https://example.com/" },
+                ],
             },
             None);
 

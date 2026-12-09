@@ -97,6 +97,10 @@ public enum NoteAttachmentKind
     Photo = 0,
     // A PDF: a receipt, an invoice, a manual.
     Document = 1,
+
+    // A link or a YouTube link: no blob, size or content type; Url is the content (decision #57). The server picks the kind.
+    Link = 2,
+    YouTube = 3,
 }
 
 // Pending until the upload is processed (slice 2: HEIC conversion, S7 location stripping).
@@ -115,7 +119,16 @@ public sealed record NoteAttachment(
     string ContentType,
     long SizeBytes,
     bool IsMoney,
-    NoteAttachmentStatus Status);
+    NoteAttachmentStatus Status)
+{
+    // Links only (decision #57): https, never fetched. Files have FileName, ContentType and SizeBytes instead, a link has "", "" and 0.
+    public string? Url { get; init; }
+
+    public string? Title { get; init; }
+
+    // YouTube only: the 11-character video id.
+    public string? VideoId { get; init; }
+}
 
 // One dated entry in a project's log (P1, decision #40). RecordedAt is set by the server at creation and never
 // changes; Stamp.CreatedBy is the author's object id, and AuthorRole (Editor or Owner) names them when no assignee matches.
@@ -159,6 +172,10 @@ public static class LogbookLimits
     public const int TasksOnProjectList = MaxTasksPerProject;
 
     public const int MaxAttachmentsPerNote = 10;
+
+    public const int MaxLinkUrlLength = 2048;
+
+    public const int MaxLinkTitleLength = 120;
 
     public const long MaxAttachmentBytes = 50L * 1024 * 1024;
 

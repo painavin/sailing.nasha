@@ -146,7 +146,15 @@ public sealed record NoteAttachmentResponse(
     string ContentType,
     long SizeBytes,
     bool IsMoney,
-    NoteAttachmentStatus Status);
+    NoteAttachmentStatus Status)
+{
+    // Links only (decision #57): an https address that is never fetched; Title is optional, VideoId is set for Kind YouTube.
+    public string? Url { get; init; }
+
+    public string? Title { get; init; }
+
+    public string? VideoId { get; init; }
+}
 
 // AuthorName is the author display name (decision #43), else "Owner" or "Editor"; the object id isn't sent.
 public sealed record ProjectNoteResponse(
@@ -205,17 +213,25 @@ public sealed record NoteAttachmentRequest(
     long SizeBytes,
     bool IsMoney);
 
-// The server sets RecordedAt and the author. Slice 1 refuses any attachments (400) until slice 2 can store them.
+// A link on a note (decision #57): the server sets the id, the kind (Link or YouTube) and the video id.
+public sealed record NoteLinkRequest(string Url, string? Title);
+
+// The server sets RecordedAt and the author. File attachments are refused (400) until the upload job; Links are accepted.
 // Cost is optional, not negative, in the project's currency; a caller who can't edit the Money area is refused (400).
 public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmentRequest>? Attachments)
 {
     public decimal? Cost { get; init; }
+
+    public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
 }
 
-// The text and the cost can change (null clears the cost, decision #52); RecordedAt, the author and the attachments stay as they were.
+// The text, the cost and the links can change (null cost clears it, decision #52; null Links leaves the links alone, an empty list removes them);
+// RecordedAt, the author and the file attachments stay as they were.
 public sealed record ProjectNoteUpdateRequest(string Text)
 {
     public decimal? Cost { get; init; }
+
+    public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
 }
 
 // Total counts every project in the panel; Projects holds at most LogbookLimits.DashboardPanelSize of them.
