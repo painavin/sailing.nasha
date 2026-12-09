@@ -90,6 +90,9 @@ public static class AuditActions
     public const string NoteAttachmentReady = "note.attachment.ready";
 
     public const string NoteAttachmentRemove = "note.attachment.remove";
+
+    // A person document deleted by logbook reassign-person --retire-from (decision #62).
+    public const string PersonRetire = "person.retire";
 }
 
 public interface IAuditLog

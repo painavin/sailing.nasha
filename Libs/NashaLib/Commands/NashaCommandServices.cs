@@ -41,6 +41,7 @@ public static class NashaCommandServices
         services.AddTransient<CarryOverCostsCommand>();
         services.AddTransient<CleanPendingCommand>();
         services.AddTransient<MigrateStatusesCommand>();
+        services.AddTransient<ReassignPersonCommand>();
         services.AddTransient<VerifyCommand>();
 
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
