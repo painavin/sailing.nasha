@@ -49,6 +49,7 @@ import {
   visibleInPane,
   type Context,
   type ListState,
+  type MoneyTotals,
   type RecentProject,
   type ShowFilter,
   type SortKey,
@@ -674,6 +675,7 @@ export function ProjectsView({
         </section>
         <Pane
           recent={recentlyUpdated(dashboard, pane, state.who)}
+          totals={money ? moneyTotals(dashboard) : null}
           ctx={ctx}
           now={now}
           {...(onOpen === undefined ? {} : { onOpen })}
@@ -760,9 +762,7 @@ interface TilesProps {
 
 // The counts are the whole vessel's, from the dashboard, never from the rows loaded.
 function Tiles({ overview, state, onState }: TilesProps) {
-  const { settings, dashboard } = overview;
-  const counts = tileCounts(dashboard);
-  const totals = settings.canSeeMoney ? moneyTotals(dashboard) : [];
+  const counts = tileCounts(overview.dashboard);
   const toggle = (id: TileId) => {
     onState(
       state.tile === id
@@ -791,42 +791,6 @@ function Tiles({ overview, state, onState }: TilesProps) {
             {tile.sub !== '' && <span className="lb-s">{tile.sub}</span>}
           </button>
         ))}
-        {settings.canSeeMoney && (
-          <div
-            className="lb-tile lb-money"
-            role="group"
-            aria-label="Money, open projects"
-            data-money="true"
-          >
-            <span className="lb-l">
-              <Icon name="lock" /> Money · open projects
-            </span>
-            {totals.length === 0 ? (
-              <span className="lb-s">No budgets set on open projects yet.</span>
-            ) : (
-              totals.map((total) => (
-                <span key={total.currency} className="lb-money-row">
-                  <span className="lb-row">
-                    <span>
-                      <span className="lb-n lb-num">
-                        {formatMoney(total.spent, total.currency)}
-                      </span>{' '}
-                      <span className="lb-s">spent</span>
-                    </span>
-                    <span className="lb-s">
-                      of {formatMoney(total.budget, total.currency)} budgeted ·{' '}
-                      {formatMoney(total.left, total.currency)} left
-                    </span>
-                  </span>
-                  <Bar
-                    percent={total.percentSpent}
-                    label={`${String(total.percentSpent)}% of open budgets spent`}
-                  />
-                </span>
-              ))
-            )}
-          </div>
-        )}
       </div>
     </section>
   );
@@ -1038,14 +1002,57 @@ function ProjectTable({
 
 interface PaneProps {
   recent: readonly RecentProject[];
+  // Null when the settings hide money (Crew): the panel isn't drawn at all.
+  totals: readonly MoneyTotals[] | null;
   ctx: Context;
   now: Date;
   onOpen?: (projectId: string) => void;
 }
 
-function Pane({ recent, ctx, now, onOpen }: PaneProps) {
+function Pane({ recent, totals, ctx, now, onOpen }: PaneProps) {
   return (
     <div className="lb-pane">
+      {totals !== null && (
+        <section
+          className="lb-panel lb-money"
+          role="group"
+          aria-label="Money, open projects"
+          data-money="true"
+        >
+          <div className="lb-panel-head">
+            <h2>
+              <Icon name="lock" /> Money
+            </h2>
+            <span className="lb-count">open projects</span>
+          </div>
+          <div className="lb-money-body">
+            {totals.length === 0 ? (
+              <p className="lb-muted">No budgets set on open projects yet.</p>
+            ) : (
+              totals.map((total) => (
+                <span key={total.currency} className="lb-money-row">
+                  <span className="lb-row">
+                    <span>
+                      <span className="lb-n lb-num">
+                        {formatMoney(total.spent, total.currency)}
+                      </span>{' '}
+                      <span className="lb-s">spent</span>
+                    </span>
+                    <span className="lb-s">
+                      of {formatMoney(total.budget, total.currency)} budgeted ·{' '}
+                      {formatMoney(total.left, total.currency)} left
+                    </span>
+                  </span>
+                  <Bar
+                    percent={total.percentSpent}
+                    label={`${String(total.percentSpent)}% of open budgets spent`}
+                  />
+                </span>
+              ))
+            )}
+          </div>
+        </section>
+      )}
       <section className="lb-panel" aria-labelledby="lb-recent-h">
         <div className="lb-panel-head">
           <h2 id="lb-recent-h">Recently updated</h2>

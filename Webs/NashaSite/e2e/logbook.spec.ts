@@ -109,6 +109,11 @@ test.describe('logbook landing page', () => {
     await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Show' })).toHaveValue('open');
     await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
+    // Money sits in the side pane, directly above Recently updated, not among the tiles.
+    const side = page.locator('.lb-pane');
+    await expect(side.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
+    await expect(side.getByRole('heading', { level: 2 })).toHaveText(['Money', 'Recently updated']);
+    await expect(page.locator('.lb-tiles').getByRole('group')).toHaveCount(0);
     await expect(page.getByRole('columnheader', { name: /Spent of budget/ })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Watermaker install' }).first()).toBeVisible();
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
