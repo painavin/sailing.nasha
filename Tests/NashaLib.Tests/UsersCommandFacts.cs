@@ -247,12 +247,14 @@ public class UsersCommandFacts
         var harness = WithPeople();
 
         var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
-            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com"), _none);
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer), _none);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Directory.Writes);
         Assert.Contains("Dry run", harness.Output);
-        Assert.DoesNotContain("retire-person", harness.Output, StringComparison.Ordinal);
+        var preview = Assert.Single(harness.Retirer.Calls);
+        Assert.False(preview.Options.Apply);
+        Assert.Equal("crew-1", preview.Options.Person);
     }
 
     [Fact]
@@ -261,7 +263,7 @@ public class UsersCommandFacts
         var harness = WithPeople(true, "yes");
 
         var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
-            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com") { Apply = true }, _none);
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Empty(harness.Directory.Writes);
@@ -273,7 +275,7 @@ public class UsersCommandFacts
         var harness = WithPeople(true, "shannon.sample@outlook.com");
 
         await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
-            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com") { Apply = true }, _none);
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.Contains("Would remove: Shannon, shannon.sample@outlook.com,", harness.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("*****", harness.Output, StringComparison.Ordinal);
@@ -285,13 +287,158 @@ public class UsersCommandFacts
         var harness = WithPeople(true, "shannon.sample@outlook.com");
 
         var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
-            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com") { Apply = true }, _none);
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(
             [$"remove-assignment:assign-crew-1-{FakeEntraDirectory.CrewRole}", "delete-user:crew-1", "purge:crew-1"],
             harness.Directory.Writes);
-        Assert.Contains("logbook retire-person --person <email> --env prod --apply", harness.Output, StringComparison.Ordinal);
+        var retire = Assert.Single(harness.Retirer.Calls);
+        Assert.True(retire.Options.Apply);
+        Assert.Equal("crew-1", retire.Options.Person);
+        Assert.DoesNotContain("retire-person", harness.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveRetiresOnlyAfterTheEntraAccountIsDeletedAndPurged()
+    {
+        var harness = WithPeople(true, "shannon.sample@outlook.com");
+
+        await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
+
+        Assert.Contains("delete-user:crew-1", Assert.Single(harness.Retirer.Calls).EntraWritesSoFar);
+        Assert.Contains("purge:crew-1", harness.Retirer.Calls[0].EntraWritesSoFar);
+    }
+
+    [Fact]
+    public async Task RemoveNeverRetiresWhenNotConfirmedOrRefused()
+    {
+        var declined = WithPeople(true, "no");
+        await new UsersRemoveCommand(declined.Session, declined.Console, declined.Pause)
+            .RunAsync(new RemoveOptions(declined.Connection, "shannon.sample@outlook.com", declined.Retirer) { Apply = true }, _none);
+        var lastOwner = WithPeople(true, "navin@example.com");
+        await new UsersRemoveCommand(lastOwner.Session, lastOwner.Console, lastOwner.Pause)
+            .RunAsync(new RemoveOptions(lastOwner.Connection, "navin@example.com", lastOwner.Retirer) { Apply = true }, _none);
+
+        Assert.Empty(declined.Retirer.Calls);
+        Assert.Empty(lastOwner.Retirer.Calls);
+    }
+
+    [Fact]
+    public async Task RemoveWithNoRetireSkipsTheLogbookAndPrintsTheCommand()
+    {
+        var harness = WithPeople(true, "shannon.sample@outlook.com");
+
+        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true, NoRetire = true }, _none);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(harness.Retirer.Calls);
+        Assert.Contains("NashaApp logbook retire-person --person shannon.sample@outlook.com --env prod --apply", harness.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveDryRunWithNoRetireDoesNotTouchTheLogbook()
+    {
+        var harness = WithPeople();
+
+        await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { NoRetire = true }, _none);
+
+        Assert.Empty(harness.Retirer.Calls);
+        Assert.Contains("--no-retire", harness.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveSkipsAGuestWithNoLogbookAccessAtAll()
+    {
+        var harness = WithPeople(true, "pat@example.com");
+
+        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "pat@example.com", harness.Retirer) { Apply = true }, _none);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(harness.Retirer.Calls);
+        Assert.Contains("Guest: nothing to retire.", harness.Output, StringComparison.Ordinal);
+        Assert.Contains("delete-user:none-1", harness.Directory.Writes);
+    }
+
+    [Fact]
+    public async Task RemoveDryRunForAGuestDoesNotTouchTheLogbook()
+    {
+        var harness = WithPeople();
+
+        await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "pat@example.com", harness.Retirer), _none);
+
+        Assert.Empty(harness.Retirer.Calls);
+        Assert.Contains("Guest: nothing to retire.", harness.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(FakeEntraDirectory.OwnerRole)]
+    [InlineData(FakeEntraDirectory.EditorRole)]
+    [InlineData(FakeEntraDirectory.CrewRole)]
+    [InlineData("role-shore")]
+    public async Task RemoveRetiresAnyoneHoldingASiteRole(string roleId)
+    {
+        var harness = WithPeople(true, "sam@example.com");
+        harness.Directory.WithUser(FakeEntraDirectory.CodeUser("sam-1", "sam@example.com", "sam_example.com#EXT#@svnasha.onmicrosoft.com", "Sam"), roleId);
+
+        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "sam@example.com", harness.Retirer) { Apply = true }, _none);
+
+        Assert.True(result.IsSuccess);
+        var retire = Assert.Single(harness.Retirer.Calls);
+        Assert.Equal("sam-1", retire.Options.Person);
+        Assert.True(retire.Options.Apply);
+        Assert.DoesNotContain("Guest:", harness.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveSucceedsPlainlyWhenThePersonHasNoRecord()
+    {
+        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        harness.Retirer.Outcome = Error.NotFound("No one with that email or object id has signed in.");
+
+        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("No logbook person record for shannon.sample@outlook.com, so there is nothing to retire.", harness.Output, StringComparison.Ordinal);
+        Assert.Empty(harness.Errors);
+    }
+
+    [Fact]
+    public async Task RemoveReportsLoudlyWhenRetireFailsAfterTheAccountIsDeleted()
+    {
+        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        harness.Retirer.Outcome = Error.Forbidden("Production was not confirmed; nothing was done.");
+
+        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
+
+        Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
+        Assert.Contains("Entra account IS deleted", result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("NOT retired", result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("NashaApp logbook retire-person --person shannon.sample@outlook.com --env prod --apply", result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("WARNING", harness.Errors, StringComparison.Ordinal);
+        Assert.Contains("delete-user:crew-1", harness.Directory.Writes);
+    }
+
+    [Fact]
+    public async Task RemoveDryRunPreviewsWhatWouldBeRetiredAndWritesNothing()
+    {
+        var harness = WithPeople();
+
+        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer), _none);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(harness.Directory.Writes);
+        Assert.False(Assert.Single(harness.Retirer.Calls).Options.Apply);
+        Assert.Contains("marked as former", harness.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -300,7 +447,7 @@ public class UsersCommandFacts
         var harness = WithPeople(true, "pat@example.com");
 
         await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
-            .RunAsync(new RemoveOptions(harness.Connection, "pat@example.com") { Apply = true, NoPurge = true }, _none);
+            .RunAsync(new RemoveOptions(harness.Connection, "pat@example.com", harness.Retirer) { Apply = true, NoPurge = true }, _none);
 
         Assert.Equal(["delete-user:none-1"], harness.Directory.Writes);
     }
@@ -311,12 +458,12 @@ public class UsersCommandFacts
         var harness = WithPeople(true, "navin@example.com");
         var remove = new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause);
 
-        var lastOwner = await remove.RunAsync(new RemoveOptions(harness.Connection, "navin@example.com") { Apply = true }, _none);
+        var lastOwner = await remove.RunAsync(new RemoveOptions(harness.Connection, "navin@example.com", harness.Retirer) { Apply = true }, _none);
         Assert.Equal(ErrorKind.Forbidden, lastOwner.Error!.Kind);
         Assert.Contains("last Owner", lastOwner.Error!.Message);
 
         harness.Directory.Context = harness.Directory.Context with { AdminObjectId = "crew-1" };
-        var self = await remove.RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com") { Apply = true }, _none);
+        var self = await remove.RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
         Assert.Equal(ErrorKind.Forbidden, self.Error!.Kind);
         Assert.Contains("signed in", self.Error!.Message);
         Assert.Empty(harness.Directory.Writes);
