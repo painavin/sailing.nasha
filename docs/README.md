@@ -3,7 +3,7 @@
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
 ## Current status and next steps
-*Last updated 2026-12-08. Update this section at the end of each working session.*
+*Last updated 2026-12-09. Update this section at the end of each working session.*
 
 **Live:** **https://www.sailingnasha.com** (the bare domain redirects to it): the Phase 1 landing page in light and dark, on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (footer shows "API: ok").
 
@@ -18,6 +18,8 @@ This is the table of contents for every project document. **Add new documents he
 **Streams A, B and C merged (integration worktree, 2026-12-08):** the logbook API, the Cosmos store and audit blob, and the tabbed site with the logbook pages. **The people list is built from sign-ins (decision #43)**, not Entra Graph (it needs a premium add-on): `RolesApi` records each sign-in, and roles are as fresh as the last sign-in ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Not yet built: a person editing their display name, and an Owner view of who has signed in.
 
 **Projects page is one list again (decision #46, 2026-12-08):** the stacked sections of decision #44 changed the approved prototype D without approval and are withdrawn. The landing page is one list pane: the count tiles (pressable, second click clears) and the Show select pick its set, with Tasks for, sorting and the URL state as approved, and it never loads every project. `GET projects?view=` pages each set with an exact `total` that equals its tile's count; `?section=` stays for compatibility. The paging, exact counts, cursors and one-query-per-page store reads of #44 stand. No Bicep change is needed. Details: [architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37), [site-design §8](architecture/site-design.md#8-logbook-pages-p1p3-decisions-3641).
+
+**Local SQLite store (decision #48, 2026-12-09):** set `Nasha__Storage__Provider=Sqlite` (Local only) and NashaWeb and NashaApp share `.local/nasha.db`, running the Cosmos store logic on SQLite; `import projects --env local --apply` seeds it. Default Local stays in memory. How to run, seed and wipe it, with PowerShell equivalents, and what it can't prove: [dev-setup §3](guides/dev-setup.md#local-data-in-sqlite-decision-48).
 
 **Still open with Navin:** trial 2 tests 3, 5, 8b and 9 (need a second test email); test 6 (session length, started 2026-12-08 13:40 UTC); the secret-rotation reminder for 2027-05-06; which other items from the standard-offerings review to adopt (backups as configuration, Astro blog tooling, geometry libraries, ACS suppression lists, Cosmos full-text search, App Insights page views, an availability-test alarm path); the LICENSE; whether `/api/health` shows only the status.
 

@@ -32,7 +32,9 @@ Libs/
                        device certificates. Shared basics at the root: Result<T>, NashaEnvironment,
                        NashaOptions (validated at startup), ServiceIdentity, AddNashaLib
     Domain/            Pure rules, no I/O: Visibility (defaults to Private), EnvironmentGuard
-    Storage/  Notify/  Boat/
+    Storage/           Shared contracts and registration; one folder per implementation:
+                       Cosmos/, Sqlite/, InMemory/, Blob/
+    Notify/  Boat/
     Commands/          One class per CLI verb (with a static Build() that declares its Command), plus
                        NashaCli (root command, global --env), GuardedVerbAction, ProductionGuard and
                        the console abstraction
@@ -89,7 +91,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
    - **Exit codes** (`ExitCodes` in `NashaCli.cs`): 0 success (including `-h`/`--help`), 1 the verb failed or production was refused, 2 a usage error (any parse error, an unknown verb, or no verb, which also prints help). Ctrl+C and SIGTERM cancel the verb's `CancellationToken` through System.CommandLine's process-termination handling.
 3. **Event-driven processing lives in NashaLib.** Examples are thumbnails, HEIC conversion and removing photo location data. **In Azure, NashaFn uses a blob trigger.** On Flex Consumption that must be the **Event Grid source** (`Source = BlobTriggerSource.EventGrid`): the storage account's "blob created" events go through an **Event Grid system topic and subscription** (created in Bicep) to the function app's blob endpoint. That starts within seconds and stays within Event Grid's free allowance. Polling blob triggers, as on paisa's Y1 plan, aren't supported on Flex. **Locally**, NashaWeb calls the same NashaLib code straight after an upload, because an Event Grid trigger can't receive events from Azurite without a tunnel. The real trigger is tested in Azure (production for now, decision #26).
 4. **NashaApi doesn't depend on any host.** Boats call the same linked `/api` as the website (decision #32), so no separate boat host is planned; if one were ever needed it would be just another thin host.
-5. **NashaLib folders:** `Domain/` (pure rules, no I/O), `Storage/` (Cosmos DB, Blob), `Notify/` (Pushover, web push, email), `Boat/` (check-in contract, certificates, Signal K), `Commands/` (CLI verbs). All I/O goes through interfaces.
+5. **NashaLib folders:** `Domain/` (pure rules, no I/O), `Storage/` (shared contracts, with `Cosmos/`, `Sqlite/`, `InMemory/` and `Blob/` implementation folders), `Notify/` (Pushover, web push, email), `Boat/` (check-in contract, certificates, Signal K), `Commands/` (CLI verbs). All I/O goes through interfaces.
 
 ## 3. Front end
 
@@ -114,7 +116,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 | Boat authentication | **OAuth 2.0 client credentials against Entra ID** (decision #32, replacing mutual TLS): one app registration per device with a certificate credential (the private key stays on the boat), an app role `Boat.CheckIn` on `svnasha-api`, tokens checked in NashaApi with Microsoft.IdentityModel (`JsonWebTokenHandler` and a `ConfigurationManager` over the tenant's OpenID Connect metadata, in `BoatTokenValidator`). That's Microsoft's standard token library, the one Microsoft.Identity.Web is built on; we use it directly because NashaApi must stay independent of its host (no ASP.NET Core authentication pipeline in Functions isolated) and so tests can inject the clock. Only app-only tokens count: no `scp` claim, and `idtyp` must be `app`, an optional claim `svnasha-api` requests ([optional claims reference](https://learn.microsoft.com/entra/identity-platform/optional-claims-reference#v10-and-v20-optional-claims-set)). Boats call `https://www.sailingnasha.com/api/boat/...`. | Trial 1 | Whether the token survives the Static Web Apps proxy, the Bicep for Entra, and token lifetime: [trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api). |
 | Long-running workflows | **Durable Functions** (.NET isolated) for alarm escalation (wait for acknowledgement, otherwise alert the next person), float-plan deadlines, command expiry, and camera auto-off | Proposed | Flex supports Durable Functions with the Azure Storage or Durable Task Scheduler back ends. |
 | Validation and API contract | C# request and response records with **System.Text.Json** and validation. An **OpenAPI** document is generated at build time, and the TypeScript API client in `Webs/NashaSite/src/api/` is generated from it (for example with `openapi-typescript`). | Proposed | One contract for the front end, the boat's check-in (T2–T6), and later the AI connector (LP10). |
-| Azure SDKs | `Microsoft.Azure.Cosmos`, `Azure.Storage.Blobs` (user-delegation SAS), `Azure.Identity` (**managed identity, no keys in code**), `Azure.Communication.Email`, plus Key Vault references for secrets | Proposed | |
+| Azure SDKs | `Microsoft.Azure.Cosmos`, `Azure.Storage.Blobs` (user-delegation SAS), `Azure.Identity` (**managed identity, no keys in code**), `Azure.Communication.Email`, plus Key Vault references for secrets. **`Microsoft.Data.Sqlite`** for the Local-only SQLite store (#48; plain SQL, no EF) | Proposed | |
 | Images | **Magick.NET** for thumbnails, AVIF/WebP and **HEIC** (iPhone photos, F7), and for stripping photo location data (S7) | Trial | Check that the native library runs on Flex Consumption (Linux), and check its size and cold-start effect. Fallback: SkiaSharp, with a separate HEIC decoder. |
 | PDFs | **QuestPDF** (free Community licence, for organisations under the revenue limit): signed crew documents (CR4), season logbook and history package (X2) | Proposed | |
 | Notifications | Pushover (HTTPS API), the `WebPush` NuGet package for browser notifications, Azure Communication Services Email | Decided / Proposed | |
@@ -168,7 +170,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 | SWA CLI | 2.1 ✅ | Optional: to check `staticwebapp.config.json` routing and roles against the real Static Web Apps behaviour. Day-to-day development uses NashaWeb. |
 | GitHub CLI | 2.105 ✅ | — |
 | Storage emulator | — | **Azurite**, installed through npm. No Docker needed. |
-| Cosmos DB locally | No Docker | **Proposed:** NashaWeb and the tests use a **local store** (in-memory, or JSON files in a gitignored folder) behind the same `Storage/` interfaces as Cosmos DB, and Azurite for blobs. There's no test environment to borrow (decision #26), and NashaWeb must never use production data. Optionally install Docker (OrbStack or Colima) later to run the Cosmos emulator. |
+| Cosmos DB locally | No Docker | **Decided (#48):** Local uses a **local store** behind the same `ILogbookDocuments` seam as Cosmos DB: in memory by default, or a **SQLite file** (`Microsoft.Data.Sqlite`, `.local/nasha.db`, gitignored) shared by NashaWeb and NashaApp, running the same store logic; Azurite for blobs. There's no test environment to borrow (decision #26), and NashaWeb must never use production data. The Cosmos emulator isn't used: it needs Docker and isn't supported in the sandbox. See [dev-setup §3](../guides/dev-setup.md#local-data-in-sqlite-decision-48). |
 | VS Code | 1.149 ✅ | Recommended extensions: C# Dev Kit, Azure Functions, Bicep, Astro, ESLint, Prettier, Tailwind |
 
 ## 9. Claude Code setup

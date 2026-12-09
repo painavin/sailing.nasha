@@ -13,6 +13,7 @@
  *
  */
 using NashaLib.Storage;
+using NashaLib.Storage.InMemory;
 
 namespace NashaLib.Tests;
 

@@ -20,6 +20,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using NashaLib.Domain.Logbook;
 using NashaLib.Storage;
+using NashaLib.Storage.Cosmos;
 using Xunit;
 
 namespace NashaLib.Tests;

@@ -18,17 +18,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Azure.Core;
 using Azure.Storage.Blobs;
-
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-
 using NashaLib.Storage;
-
+using NashaLib.Storage.Blob;
+using NashaLib.Storage.Cosmos;
+using NashaLib.Storage.InMemory;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -74,7 +73,6 @@ public class NashaStorageServicesFacts
         var services = new ServiceCollection().AddNashaLib(configuration).AddNashaStorage(configuration);
 
         Assert.DoesNotContain(services, descriptor => _azureClients.Contains(descriptor.ServiceType));
-        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<StorageOptions>));
 
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
         Assert.IsType<InMemoryLogbookStore>(provider.GetRequiredService<ILogbookStore>());

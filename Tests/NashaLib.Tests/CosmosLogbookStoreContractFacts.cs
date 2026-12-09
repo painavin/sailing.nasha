@@ -24,6 +24,7 @@ using Microsoft.Azure.Cosmos;
 
 using NashaLib.Domain.Logbook;
 using NashaLib.Storage;
+using NashaLib.Storage.Cosmos;
 
 namespace NashaLib.Tests;
 

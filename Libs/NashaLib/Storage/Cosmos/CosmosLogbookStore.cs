@@ -22,8 +22,9 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Domain.Logbook;
+using NashaLib.Storage.InMemory;
 
-namespace NashaLib.Storage;
+namespace NashaLib.Storage.Cosmos;
 
 internal sealed class CosmosLogbookStore : ILogbookStore
 {

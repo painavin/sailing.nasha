@@ -31,6 +31,8 @@ using NashaLib.Directory;
 using NashaLib.Domain;
 using NashaLib.Domain.Logbook;
 using NashaLib.Storage;
+using NashaLib.Storage.Cosmos;
+using NashaLib.Storage.InMemory;
 
 using Xunit;
 

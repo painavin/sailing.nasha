@@ -12,6 +12,7 @@
     <PackageReference Include="CsvHelper" />
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="Microsoft.Azure.Cosmos" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <!-- The Cosmos SDK requires an explicit Newtonsoft.Json reference (its build check); only its internals use it. -->
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />

@@ -30,7 +30,7 @@ using Azure.Storage.Blobs.Specialized;
 
 using NashaLib.Domain.Logbook;
 
-namespace NashaLib.Storage;
+namespace NashaLib.Storage.Blob;
 
 internal sealed class BlobAuditLog : IAuditLog
 {

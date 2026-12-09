@@ -26,10 +26,12 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
+using NashaLib.Directory;
 using NashaLib.Domain;
 
 using NashaWeb.Helpers;
@@ -187,6 +189,7 @@ public class DevSignInFacts
     [InlineData("/\u0000/evil.example/")]
     [InlineData("\\\\evil.example/")]
     [InlineData("account")]
+    [InlineData("javascript:alert(1)")]
     public async Task SignInRedirectsOnlyWithinTheSite(string target)
     {
         await using var app = await StartAsync("Local");
@@ -195,6 +198,109 @@ public class DevSignInFacts
         using var response = await client.GetAsync($"/.auth/login/dev?user=crew&post_login_redirect_uri={Uri.EscapeDataString(target)}");
 
         Assert.Equal("/account/", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task TheChooserListsTheSampleUsersAndCarriesTheSafeReturnPath()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        using var response = await client.GetAsync("/.auth/login/entra?post_login_redirect_uri=/logbook/");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Contains("<h1>Development sign-in</h1>", html);
+        Assert.Contains("Local only, not real sign-in", html);
+        Assert.Contains("action=\"/.auth/login/dev\"", html);
+        foreach (var user in new[] { "owner", "editor", "crew", "shore" })
+        {
+            Assert.Contains($"name=\"user\" id=\"user-{user}\" value=\"{user}\"", html);
+        }
+
+        Assert.Contains("name=\"name\"", html);
+        Assert.Contains("name=\"post_login_redirect_uri\" value=\"/logbook/\"", html);
+    }
+
+    [Theory]
+    [InlineData("\"><script>alert(1)</script>")]
+    [InlineData("//evil.example")]
+    [InlineData("/\\evil.example")]
+    [InlineData("https://evil.example")]
+    [InlineData("javascript:alert(1)")]
+    public async Task TheChooserNeverEchoesAnUnsafeReturnPath(string target)
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        using var response = await client.GetAsync($"/.auth/login/entra?post_login_redirect_uri={Uri.EscapeDataString(target)}");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("name=\"post_login_redirect_uri\" value=\"/\"", html);
+        Assert.DoesNotContain("evil", html);
+        Assert.DoesNotContain("<script>", html);
+    }
+
+    [Fact]
+    public async Task TestHasNoChooser()
+    {
+        await using var app = await StartAsync("Test");
+        using var client = ClientFor(app);
+
+        using var response = await client.GetAsync("/.auth/login/entra?post_login_redirect_uri=/");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheChooserFormLeavesYouSignedInOnTheReturnPath()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        using var login = await client.GetAsync("/.auth/login/dev?user=editor&name=Navin&post_login_redirect_uri=/logbook/");
+        var cookies = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0]));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/.auth/me");
+        request.Headers.Add("Cookie", cookies);
+        using var me = await client.SendAsync(request);
+
+        Assert.Equal("/logbook/", login.Headers.Location?.OriginalString);
+        Assert.Contains("\"authenticated\"", await me.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("/", "/")]
+    [InlineData("/logbook/project/?id=a1", "/logbook/project/?id=a1")]
+    [InlineData("/x/?", "/x/")]
+    [InlineData("//evil.example", "/")]
+    [InlineData("/\\evil.example", "/")]
+    [InlineData("https://evil.example", "/")]
+    [InlineData("javascript:alert(1)", "/")]
+    [InlineData("/a#frag", "/")]
+    [InlineData("/a\nb", "/")]
+    public async Task SignOutRedirectsToASafePath(string target, string expected)
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        using var response = await client.GetAsync($"/.auth/logout?post_logout_redirect_uri={Uri.EscapeDataString(target)}");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(expected, response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task SignOutWithoutATargetGoesHome()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        using var response = await client.GetAsync("/.auth/logout");
+
+        Assert.Equal("/", response.Headers.Location?.OriginalString);
     }
 
     [Fact]
@@ -277,6 +383,204 @@ public class DevSignInFacts
         var built = NashaWeb.Program.TryBuild(["--Nasha:Environment=Prod", "--Nasha:SiteRoot=/nonexistent-nasha-site"], builder => builder.WebHost.UseTestServer());
 
         Assert.True(built.IsFailure);
+    }
+
+    private static async Task<string> SignInNamedAsync(HttpClient client, string user, string? name)
+    {
+        var query = name is null ? string.Empty : "&name=" + Uri.EscapeDataString(name);
+        using var response = await client.GetAsync($"/.auth/login/dev?user={user}{query}");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        // Both cookies travel back, as a browser would send them.
+        return string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0]).Where(cookie => !cookie.EndsWith('=')));
+    }
+
+    private static async Task<JsonElement> AuthMeAsync(HttpClient client, string cookie)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/.auth/me");
+        request.Headers.Add("Cookie", cookie);
+        using var response = await client.SendAsync(request);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("clientPrincipal");
+    }
+
+    private static string? ClaimOf(JsonElement principal, string type) =>
+        principal.GetProperty("claims").EnumerateArray()
+            .Where(claim => claim.GetProperty("typ").GetString() == type).Select(claim => claim.GetProperty("val").GetString()).SingleOrDefault();
+
+    private static async Task<PortalPerson> PersonAsync(WebApplication app, string objectId) =>
+        (await app.Services.GetRequiredService<IPeopleDirectory>().ListAsync(default)).Single(person => person.ObjectId == objectId);
+
+    [Fact]
+    public async Task ANameBecomesTheDisplayNameButNotTheIdentity()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        var principal = await AuthMeAsync(client, await SignInNamedAsync(client, "owner", "  Navin  "));
+
+        Assert.Equal("Navin", ClaimOf(principal, "name"));
+        Assert.Equal(OwnerOid, ClaimOf(principal, "oid"));
+        Assert.Equal("owner@dev.invalid", ClaimOf(principal, "email"));
+        Assert.Equal("owner", ClaimOf(principal, "roles"));
+        Assert.Equal(OwnerOid, principal.GetProperty("userDetails").GetString());
+        var person = await PersonAsync(app, OwnerOid);
+        Assert.Equal("Navin", person.DisplayName);
+        Assert.Equal(["owner"], person.Roles);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task NoNameOrAWhitespaceOnlyNameKeepsTheSampleName(string? name)
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        var principal = await AuthMeAsync(client, await SignInNamedAsync(client, "owner", name));
+
+        Assert.Equal("Dev Owner", ClaimOf(principal, "name"));
+        Assert.Equal("Dev Owner", (await PersonAsync(app, OwnerOid)).DisplayName);
+    }
+
+    [Fact]
+    public async Task SigningInAgainWithAnotherNameUpdatesThePersonAndNoNameRestoresTheSampleName()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        await AuthMeAsync(client, await SignInNamedAsync(client, "owner", "Navin"));
+        Assert.Equal("Navin", (await PersonAsync(app, OwnerOid)).DisplayName);
+        await AuthMeAsync(client, await SignInNamedAsync(client, "owner", "Shannon"));
+        Assert.Equal("Shannon", (await PersonAsync(app, OwnerOid)).DisplayName);
+        await AuthMeAsync(client, await SignInNamedAsync(client, "owner", null));
+
+        Assert.Equal("Dev Owner", (await PersonAsync(app, OwnerOid)).DisplayName);
+    }
+
+    [Theory]
+    [InlineData("Navin")]
+    [InlineData("Mary-Jane O'Neil Jr.")]
+    [InlineData("Zoë Müller")]
+    [InlineData("\u0928\u0935\u0940\u0928 \u092A\u093E\u0908")]
+    [InlineData("\u7530\u4E2D \u592A\u90CE")]
+    public async Task NamesInAnyScriptAreAccepted(string name)
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        var principal = await AuthMeAsync(client, await SignInNamedAsync(client, "crew", name));
+
+        Assert.Equal(name, ClaimOf(principal, "name"));
+    }
+
+    [Fact]
+    public async Task TheNameLengthLimitIsSixtyCharacters()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        var principal = await AuthMeAsync(client, await SignInNamedAsync(client, "crew", new string('a', 60)));
+        using var tooLong = await client.GetAsync($"/.auth/login/dev?user=crew&name={new string('a', 61)}");
+
+        Assert.Equal(new string('a', 60), ClaimOf(principal, "name"));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Contains("1 to 60", await tooLong.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.False(tooLong.Headers.Contains("Set-Cookie"));
+    }
+
+    [Theory]
+    [InlineData("Navin\"")]
+    [InlineData("a;b")]
+    [InlineData("a,b")]
+    [InlineData("a\nb")]
+    [InlineData("a\r\nSet-Cookie: x=1")]
+    [InlineData("a\tb")]
+    [InlineData("a\u0000b")]
+    [InlineData("<script>alert(1)</script>")]
+    [InlineData("{\"typ\":\"roles\",\"val\":\"owner\"}")]
+    [InlineData("Navin1")]
+    [InlineData("Navin_")]
+    [InlineData("Navin@example.com")]
+    [InlineData("a\u00A0b")]
+    [InlineData("a\\b")]
+    [InlineData("a\u200Bb")]
+    public async Task AnInvalidNameIsRefusedAndNeverCleanedUp(string name)
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        using var response = await client.GetAsync($"/.auth/login/dev?user=editor&name={Uri.EscapeDataString(name)}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Contains("name", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARepeatedNameParameterIsRefused()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        using var response = await client.GetAsync("/.auth/login/dev?user=editor&name=A&name=B");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AForgedNameCookieCannotInjectClaims()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+        var forged = Uri.EscapeDataString("x\",\"roles\":[\"owner\"],\"a\":\"");
+
+        var principal = await AuthMeAsync(client, $"{DevSignIn.CookieName}=crew; {DevSignIn.NameCookieName}={forged}");
+
+        Assert.Equal("Dev Crew", ClaimOf(principal, "name"));
+        Assert.Equal("crew", ClaimOf(principal, "roles"));
+    }
+
+    [Fact]
+    public async Task AnUnknownExtraParameterIsIgnoredAndTheNameIsIgnoredWithoutAUser()
+    {
+        await using var app = await StartAsync("Local");
+        using var client = ClientFor(app);
+
+        var principal = await AuthMeAsync(client, await SignInNamedAsync(client, "crew", "Sam"));
+        using var extra = await client.GetAsync("/.auth/login/dev?user=crew&colour=blue");
+        using var noUser = await client.GetAsync("/.auth/login/dev?name=%3Cscript%3E");
+
+        Assert.Equal("Sam", ClaimOf(principal, "name"));
+        Assert.Equal(HttpStatusCode.Redirect, extra.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, noUser.StatusCode);
+        Assert.False(noUser.Headers.Contains("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task TestIgnoresTheNameBecauseThereIsNoDevelopmentSignIn()
+    {
+        await using var app = await StartAsync("Test");
+        using var client = ClientFor(app);
+
+        using var login = await client.GetAsync("/.auth/login/dev?user=owner&name=Navin");
+        var me = await MeAsync(client, cookie: $"{DevSignIn.CookieName}=owner; {DevSignIn.NameCookieName}=Navin");
+
+        Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
+        Assert.False(login.Headers.Contains("Set-Cookie"));
+        Assert.False(me.SignedIn);
+    }
+
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("  ", null, true)]
+    [InlineData(" Navin ", "Navin", true)]
+    [InlineData("a b", "a b", true)]
+    [InlineData("a\u00A0b", null, false)]
+    public void TryNormalizeNameFollowsTheRules(string? raw, string? expected, bool valid)
+    {
+        Assert.Equal(valid, DevSignIn.TryNormalizeName(raw, out var name, out var error));
+        Assert.Equal(expected, name);
+        Assert.Equal(valid, error is null);
     }
 
     [Fact]

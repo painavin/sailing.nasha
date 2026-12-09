@@ -1,7 +1,7 @@
 /*
  * Module Name
  *
- *      CosmosLogbookDocuments.cs
+ *      LogbookDocuments.cs
  *
  * Abstract
  *
