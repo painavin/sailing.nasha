@@ -441,7 +441,7 @@ export interface MoneyTotals {
 export function moneyTotals(dashboard: Dashboard): MoneyTotals[] {
   return (dashboard.money ?? []).map((entry) => {
     const budget = toNumber(entry.budget);
-    const spent = toNumber(entry.actualCost);
+    const spent = toNumber(entry.spent);
     return {
       budget,
       spent,
@@ -452,11 +452,11 @@ export function moneyTotals(dashboard: Dashboard): MoneyTotals[] {
   });
 }
 
-export function formatMoney(amount: number, currency: string): string {
+export function formatMoney(amount: number, currency: string, maximumFractionDigits = 0): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
-    maximumFractionDigits: 0,
+    maximumFractionDigits,
   }).format(amount);
 }
 
@@ -598,7 +598,12 @@ export function visibleAttachments(note: Note, canSeeMoney: boolean): Attachment
 }
 
 export function visibleNote(note: Note, canSeeMoney: boolean): Note {
-  return { ...note, attachments: visibleAttachments(note, canSeeMoney) };
+  // A note's cost is Money-area data too (decision #52).
+  return {
+    ...note,
+    cost: canSeeMoney ? (note.cost ?? null) : null,
+    attachments: visibleAttachments(note, canSeeMoney),
+  };
 }
 
 // ---- only the latest answer counts ----

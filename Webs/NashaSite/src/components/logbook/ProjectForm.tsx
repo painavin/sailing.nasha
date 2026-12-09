@@ -12,8 +12,14 @@ import {
   type FieldErrors,
   type ProjectForm,
 } from './forms';
-import type { LogbookApi, Project, Settings } from './logbook-api';
-import { PRIORITY_LABELS, STATUS_LABELS, assigneesOf, projectAssigneeName } from './model';
+import { toNumber, type LogbookApi, type Project, type Settings } from './logbook-api';
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  assigneesOf,
+  formatMoney,
+  projectAssigneeName,
+} from './model';
 import { clearDraft, loadDraft, writeFailure } from './session';
 
 interface Props {
@@ -175,24 +181,48 @@ export function ProjectFormDialog({
             )}
           </Field>
         </div>
-        <Field id="pf-assignedTo" label="Assigned to" error={errors.assignedTo}>
-          {(describedBy, invalid) => (
-            <select
-              {...input('assignedTo', describedBy, invalid)}
-              onChange={(event) => {
-                set('assignedTo', event.target.value);
-              }}
-            >
-              <option value="">Nobody yet</option>
-              {kept !== null && <option value={kept.key}>{kept.name}</option>}
-              {assigneesOf(settings).map((person) => (
-                <option key={person.key} value={person.key}>
-                  {person.name}
-                </option>
-              ))}
-            </select>
+        <div className="lb-form-row">
+          <Field id="pf-assignedTo" label="Assigned to" error={errors.assignedTo}>
+            {(describedBy, invalid) => (
+              <select
+                {...input('assignedTo', describedBy, invalid)}
+                onChange={(event) => {
+                  set('assignedTo', event.target.value);
+                }}
+              >
+                <option value="">Nobody yet</option>
+                {kept !== null && <option value={kept.key}>{kept.name}</option>}
+                {assigneesOf(settings).map((person) => (
+                  <option key={person.key} value={person.key}>
+                    {person.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {money && (
+            <Field id="pf-budget" label="Budget (USD)" error={errors.budget}>
+              {(describedBy, invalid) => (
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  {...input('budget', describedBy, invalid)}
+                  onChange={(event) => {
+                    set('budget', event.target.value);
+                  }}
+                />
+              )}
+            </Field>
           )}
-        </Field>
+        </div>
+        {money && project !== null && (
+          <p className="lb-help" id="pf-spent">
+            Spent so far:{' '}
+            {formatMoney(toNumber(project.money?.spent), project.money?.currency ?? 'USD')}. This is
+            the total of the notes’ costs; add a cost to a note to change it.
+          </p>
+        )}
         {form.status === 'Blocked' && (
           <Field
             id="pf-blockedReason"
@@ -247,31 +277,6 @@ export function ProjectFormDialog({
         <p className="lb-help">
           Dates are the boat’s local dates. The created date is set automatically.
         </p>
-        {money && (
-          <fieldset className="lb-form-row lb-moneyfields">
-            <legend>Money (Editor and Owner only)</legend>
-            {(
-              [
-                ['budget', 'Budget (USD)'],
-                ['actualCost', 'Actual cost (USD)'],
-              ] as const
-            ).map(([key, label]) => (
-              <Field key={key} id={`pf-${key}`} label={label} error={errors[key]}>
-                {(describedBy, invalid) => (
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    {...input(key, describedBy, invalid)}
-                    onChange={(event) => {
-                      set(key, event.target.value);
-                    }}
-                  />
-                )}
-              </Field>
-            ))}
-          </fieldset>
-        )}
         <FailureNote failure={failure} onReload={onReload} />
         <div className="lb-actions">
           <button type="submit" className="lb-btn lb-primary" disabled={busy}>

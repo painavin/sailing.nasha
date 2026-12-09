@@ -1307,7 +1307,7 @@
         "required": [
           "currency",
           "budget",
-          "actualCost",
+          "spent",
           "projectCount"
         ],
         "type": "object",
@@ -1323,7 +1323,7 @@
             ],
             "format": "double"
           },
-          "actualCost": {
+          "spent": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
             "type": [
               "number",
@@ -1822,8 +1822,7 @@
       },
       "ProjectMoney": {
         "required": [
-          "budget",
-          "actualCost"
+          "budget"
         ],
         "type": "object",
         "properties": {
@@ -1836,7 +1835,30 @@
             ],
             "format": "double"
           },
-          "actualCost": {
+          "currency": {
+            "type": "string",
+            "default": "USD"
+          }
+        }
+      },
+      "ProjectMoneyResponse": {
+        "required": [
+          "budget",
+          "spent",
+          "currency"
+        ],
+        "type": "object",
+        "properties": {
+          "budget": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "spent": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
             "type": [
               "null",
@@ -1846,8 +1868,7 @@
             "format": "double"
           },
           "currency": {
-            "type": "string",
-            "default": "USD"
+            "type": "string"
           }
         }
       },
@@ -1883,6 +1904,15 @@
             "items": {
               "$ref": "#/components/schemas/NoteAttachmentRequest"
             }
+          },
+          "cost": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -1927,6 +1957,15 @@
           },
           "etag": {
             "type": "string"
+          },
+          "cost": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -1938,6 +1977,15 @@
         "properties": {
           "text": {
             "type": "string"
+          },
+          "cost": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -2139,7 +2187,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/ProjectMoney"
+                "$ref": "#/components/schemas/ProjectMoneyResponse"
               }
             ]
           },

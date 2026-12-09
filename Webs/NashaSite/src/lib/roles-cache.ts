@@ -4,6 +4,10 @@
 import { ROLES_ATTRIBUTE } from './site-tabs';
 
 export const ROLES_CACHE_KEY = 'nasha.roles';
+// The logbook's remembered answers (components/logbook/logbook-cache.ts). They leave with the roles, so
+// signing out (or learning the person is signed out) can never leave one for the next person.
+export const LOGBOOK_SNAPSHOT_KEY = 'nasha.logbook.snapshot';
+export const LOGBOOK_SETTINGS_KEY = 'nasha.logbook.settings';
 // The one place this lifetime is stated; docs/architecture/site-design.md §7.3 names it.
 export const ROLES_CACHE_TTL_MS = 30 * 60 * 1000;
 // A saved time this far ahead of the clock is treated as corrupt, not as fresh for longer.
@@ -82,10 +86,12 @@ export function writeRolesCache(
 }
 
 export function clearRolesCache(storage: RolesCacheStorage | null): void {
-  try {
-    storage?.removeItem(ROLES_CACHE_KEY);
-  } catch {
-    // Nothing more to do; the next check clears it.
+  for (const key of [ROLES_CACHE_KEY, LOGBOOK_SNAPSHOT_KEY, LOGBOOK_SETTINGS_KEY]) {
+    try {
+      storage?.removeItem(key);
+    } catch {
+      // Nothing more to do; the next check clears it.
+    }
   }
 }
 

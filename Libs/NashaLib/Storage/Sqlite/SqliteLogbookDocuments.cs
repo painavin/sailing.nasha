@@ -170,7 +170,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
                 },
                 string.Empty)),
             LogbookQueryKind.NoteTallies => matches.Select(stored => new StoredDocument(
-                new JsonObject { ["projectId"] = stored.Body["projectId"]?.DeepClone(), ["attachments"] = stored.Body["attachments"]?.DeepClone() },
+                new JsonObject { ["projectId"] = stored.Body["projectId"]?.DeepClone(), ["attachments"] = stored.Body["attachments"]?.DeepClone(), ["cost"] = stored.Body["cost"]?.DeepClone() },
                 string.Empty)),
             LogbookQueryKind.TasksDueBefore => matches.Select(stored => new StoredDocument(
                 new JsonObject { ["projectId"] = stored.Body["projectId"]?.DeepClone() }, string.Empty)),

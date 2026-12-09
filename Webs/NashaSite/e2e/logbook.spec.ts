@@ -10,7 +10,13 @@ import {
   sampleViewPage,
 } from '../src/components/logbook/fixtures';
 import type { Schemas } from '../src/api/client';
-import { expectNoBlockingAxeViolations, stubSignIn, type SignInState } from './support';
+import {
+  accountButton,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  waitForAccount,
+  type SignInState,
+} from './support';
 
 type Role = 'owner' | 'crew';
 type Handler = (route: Route, method: string, path: string) => Promise<boolean> | boolean;
@@ -483,6 +489,320 @@ test.describe('logbook landing page', () => {
   }
 });
 
+const SNAPSHOT_KEY = 'nasha.logbook.snapshot';
+const SETTINGS_KEY = 'nasha.logbook.settings';
+
+// The list remembers its last answer for this tab (decision #51): Back draws it at once, then the real
+// answer replaces it quietly.
+test.describe('logbook remembers its list', () => {
+  const OLD = 'Watermaker install';
+  const NEW = 'Watermaker install (renamed)';
+  const rowLink = (page: Page, title: string) =>
+    page.getByRole('link', { name: title, exact: true }).first();
+  const rows = (page: Page) =>
+    page.getByRole('table', { name: 'All projects' }).locator('tbody tr');
+  // 87 finished projects, ten at a time, as in the landing page's own tests.
+  const LONG: Paging = { extraCompleted: 86, firstPage: 10 };
+  const stored = (page: Page, key: string) =>
+    page.evaluate((name) => sessionStorage.getItem(name), key);
+
+  // Serves the list late, and renamed once `state.renamed`, for what the person sees on Back.
+  function slowList(
+    role: Role,
+    state: { delayMs: number; renamed: boolean },
+    extraCompleted = 0,
+  ): Handler {
+    return async (route, method, path) => {
+      if (method !== 'GET' || path !== `${API}/projects`) {
+        return false;
+      }
+      if (state.delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, state.delayMs));
+      }
+      const query = new URL(route.request().url()).searchParams;
+      const limit = query.get('limit');
+      const pane = sampleViewPage(role, query.get('view') as Schemas['ProjectView'], {
+        cursor: query.get('cursor'),
+        limit: limit === null ? null : Number(limit),
+        extraCompleted,
+      });
+      await json(route, 200, {
+        sections: [],
+        pane: {
+          ...pane,
+          items: pane.items.map((item) =>
+            state.renamed && item.project.title === OLD
+              ? { ...item, project: { ...item.project, title: NEW } }
+              : item,
+          ),
+        },
+      });
+      return true;
+    };
+  }
+
+  test('Back draws the list at once while the API is slow, then updates it quietly', async ({
+    page,
+  }) => {
+    const state = { delayMs: 0, renamed: false };
+    const calls = await mockLogbook(page, 'owner', slowList('owner', state));
+    await page.goto('/logbook/');
+    await expect(rowLink(page, OLD)).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as { listPage: number }).listPage = 1;
+    });
+
+    await rowLink(page, OLD).click();
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    state.delayMs = 2000;
+    state.renamed = true;
+    const listCallsBefore = calls.filter((call) => call.path === `${API}/projects`).length;
+    await page.getByRole('link', { name: 'All projects' }).click();
+
+    // Well before the 2 s answer: the old rows, no skeleton, the counts and the money.
+    await expect(rowLink(page, OLD)).toBeVisible({ timeout: 1000 });
+    await expect(page.getByText('Loading the logbook…')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
+    // Then the real answer replaces it, and a polite status says so.
+    await expect(rowLink(page, NEW)).toBeVisible({ timeout: 6000 });
+    await expect(page.locator('p.sr-only[role="status"]', { hasText: 'List updated' })).toHaveCount(
+      1,
+    );
+    expect(calls.filter((call) => call.path === `${API}/projects`).length).toBeGreaterThan(
+      listCallsBefore,
+    );
+  });
+
+  test('says nothing when the real answer is the same as what was drawn', async ({ page }) => {
+    const state = { delayMs: 0, renamed: false };
+    await mockLogbook(page, 'owner', slowList('owner', state));
+    await page.goto('/logbook/');
+    await rowLink(page, OLD).click();
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    state.delayMs = 300;
+    await page.getByRole('link', { name: 'All projects' }).click();
+    await expect(rowLink(page, OLD)).toBeVisible();
+    await page.waitForTimeout(800);
+
+    await expect(page.locator('p.sr-only[role="status"]', { hasText: 'List updated' })).toHaveCount(
+      0,
+    );
+  });
+
+  test('Back asks for the saved number of projects in one request', async ({ page }) => {
+    const state = { delayMs: 0, renamed: false };
+    const calls = await mockLogbook(
+      page,
+      'owner',
+      slowList('owner', state, LONG.extraCompleted),
+      'owner',
+      LONG,
+    );
+    await page.goto('/logbook/?tile=complete');
+    await expect(rows(page)).toHaveCount(10);
+    await page.getByRole('button', { name: /^Load more/ }).click();
+    await expect(rows(page)).toHaveCount(20);
+    await page.getByRole('button', { name: /^Load more/ }).click();
+    await expect(rows(page)).toHaveCount(30);
+    await rows(page).nth(25).getByRole('link').first().click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const before = calls.length;
+
+    await page.getByRole('link', { name: 'All projects' }).click();
+    await expect(rows(page)).toHaveCount(30);
+
+    const listAsks = calls
+      .slice(before)
+      .filter((call) => call.path === `${API}/projects`)
+      .map((call) => call.path);
+    expect(listAsks).toHaveLength(1);
+  });
+
+  test('settings are fetched once for the landing page and the project page', async ({ page }) => {
+    const calls = await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    await expect(rowLink(page, OLD)).toBeVisible();
+    // Kept once the header has checked the roles.
+    await expect.poll(() => stored(page, SETTINGS_KEY)).not.toBeNull();
+    await rowLink(page, OLD).click();
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await page.getByRole('link', { name: 'All projects' }).click();
+    await expect(rowLink(page, OLD)).toBeVisible();
+
+    expect(calls.filter((call) => call.path.endsWith('/logbook/settings'))).toHaveLength(1);
+    expect(await stored(page, SETTINGS_KEY)).not.toBeNull();
+  });
+
+  test('after editing a project the list shows the change', async ({ page }) => {
+    const state = { delayMs: 0, renamed: false };
+    const list = slowList('owner', state);
+    const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
+      if (method === 'PUT' && path === `${API}/projects/watermaker`) {
+        state.renamed = true;
+        await json(route, 200, sampleDetails('owner')[0]?.project);
+        return true;
+      }
+      return list(route, method, path);
+    });
+    await page.goto('/logbook/');
+    await rowLink(page, OLD).click();
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
+
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(() => calls.some((call) => call.method === 'PUT')).toBe(true);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await stored(page, SNAPSHOT_KEY)).toBeNull();
+    await page.getByRole('link', { name: 'All projects' }).click();
+
+    await expect(rowLink(page, NEW)).toBeVisible();
+    await expect(rows(page).getByRole('link', { name: OLD, exact: true })).toHaveCount(0);
+  });
+
+  test('signing out clears what was remembered, so the next person starts clean', async ({
+    page,
+  }) => {
+    await page.route('**/.auth/logout**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Signed out</title>' }),
+    );
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    await rowLink(page, OLD).click();
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
+    expect(await stored(page, SETTINGS_KEY)).not.toBeNull();
+
+    await accountButton(page).click();
+    await page.getByRole('link', { name: 'Sign out', exact: true }).click();
+    await expect(page).toHaveTitle('Signed out');
+
+    expect(await stored(page, SNAPSHOT_KEY)).toBeNull();
+    expect(await stored(page, SETTINGS_KEY)).toBeNull();
+  });
+
+  test('Crew never get money from a snapshot an Owner made in the same tab', async ({ page }) => {
+    await page.addInitScript(() => {
+      // Records any moment the page showed money, however brief.
+      const seen = () => {
+        if (document.body.textContent.includes('Money')) {
+          sessionStorage.setItem('sawMoney', location.pathname);
+        }
+      };
+      new MutationObserver(seen).observe(document, { childList: true, subtree: true });
+    });
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
+    await rowLink(page, OLD).click();
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
+    await page.evaluate(() => {
+      sessionStorage.removeItem('sawMoney');
+    });
+
+    // The same tab, now a Crew sign-in.
+    await mockLogbook(page, 'crew');
+    await page.goto('/logbook/');
+    await waitForAccount(page, 'crew');
+    await expect(rowLink(page, OLD)).toBeVisible();
+
+    await expect(page.getByRole('group', { name: 'Money, open projects' })).toHaveCount(0);
+    expect(await stored(page, 'sawMoney')).toBeNull();
+    expect(
+      await page.evaluate((key) => sessionStorage.getItem(key) ?? '', SNAPSHOT_KEY),
+    ).not.toContain('"budget"');
+  });
+
+  test('a refused refresh drops the snapshot and shows the failure', async ({ page }) => {
+    await mockLogbook(page, 'crew');
+    await page.goto('/logbook/');
+    await rowLink(page, OLD).click();
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
+
+    // Same sign-in, but the API now refuses the list.
+    await mockLogbook(page, 'crew', async (route, method, path) => {
+      if (method === 'GET' && path === `${API}/projects`) {
+        await json(route, 401, { status: 401, title: 'Unauthorized' });
+        return true;
+      }
+      return false;
+    });
+    await page.getByRole('link', { name: 'All projects' }).click();
+
+    await expect(page.getByRole('alert')).toContainText('Your sign-in has ended');
+    await expect(rowLink(page, OLD)).toHaveCount(0);
+    expect(await stored(page, SNAPSHOT_KEY)).toBeNull();
+  });
+
+  test('a page restored from the back/forward cache is revalidated in place', async ({ page }) => {
+    const state = { delayMs: 0, renamed: false };
+    const calls = await mockLogbook(page, 'owner', slowList('owner', state));
+    await page.goto('/logbook/');
+    await expect(rowLink(page, OLD)).toBeVisible();
+    const before = calls.filter((call) => call.path === `${API}/projects`).length;
+    state.renamed = true;
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+
+    await expect(rowLink(page, NEW)).toBeVisible();
+    expect(calls.filter((call) => call.path === `${API}/projects`).length).toBeGreaterThan(before);
+    // An ordinary load's pageshow does nothing.
+    const after = calls.length;
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+    });
+    await page.waitForTimeout(300);
+    expect(calls).toHaveLength(after);
+  });
+
+  test('a page restored after sign-out shows nothing and goes to sign in', async ({ page }) => {
+    await page.route('**/.auth/login/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Sign in</title>' }),
+    );
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    await expect(rowLink(page, OLD)).toBeVisible();
+    // Signed out meanwhile, in another tab.
+    await stubSignIn(page, 'signedOut');
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+
+    await page.waitForURL(/\/\.auth\/login\/entra\?post_login_redirect_uri=\/logbook\//);
+    expect(await stored(page, SNAPSHOT_KEY)).toBeNull();
+  });
+
+  test('the project page restored from the cache is revalidated, and a signed-out one is sent to sign in', async ({
+    page,
+  }) => {
+    await page.route('**/.auth/login/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Sign in</title>' }),
+    );
+    const calls = await mockLogbook(page, 'owner');
+    await page.goto('/logbook/project/?id=watermaker');
+    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    const before = calls.filter((call) => call.path === `${API}/projects/watermaker`).length;
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect
+      .poll(() => calls.filter((call) => call.path === `${API}/projects/watermaker`).length)
+      .toBeGreaterThan(before);
+
+    await stubSignIn(page, 'signedOut');
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await page.waitForURL(/\/\.auth\/login\/entra\?post_login_redirect_uri=\/logbook\/project\//);
+  });
+});
+
 test.describe('project page', () => {
   test('shows the dates, Blocked reason and tasks', async ({ page }) => {
     await mockLogbook(page, 'crew');
@@ -545,7 +865,8 @@ test.describe('project page', () => {
       'aria-disabled',
       'true',
     );
-    await expect(page.getByText('Photos and documents arrive in the next update.')).toBeVisible();
+    await expect(page.getByText('arrive in the next update')).toHaveCount(0);
+    await expect(page.getByText('location and camera data')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(page.getByText('Write the note before saving.')).toBeVisible();
 
@@ -557,6 +878,32 @@ test.describe('project page', () => {
       attachments: null,
     });
   });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the Attach button sits right of the Cost field on one row (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await mockLogbook(page, 'owner');
+      await page.goto('/logbook/project/?id=watermaker');
+      await page.getByRole('button', { name: 'Add note' }).click();
+      const attach = page.getByRole('button', { name: 'Attach' });
+      const cost = page.getByLabel('Cost (USD), optional');
+      await expect(attach).toBeVisible();
+      await expect(cost).toBeVisible();
+      const attachBox = await attach.boundingBox();
+      const costBox = await cost.boundingBox();
+      expect(attachBox).not.toBeNull();
+      expect(costBox).not.toBeNull();
+      if (attachBox === null || costBox === null) return;
+      expect(attachBox.y).toBeLessThan(costBox.y + costBox.height);
+      expect(costBox.y).toBeLessThan(attachBox.y + attachBox.height);
+      expect(attachBox.x).toBeGreaterThan(costBox.x + costBox.width);
+      await expect(page.getByText('arrive in the next update')).toHaveCount(0);
+      await expect(page.getByText('location and camera data')).toHaveCount(0);
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
 
   test('a 412 on editing a note says someone else changed it and offers Reload', async ({
     page,

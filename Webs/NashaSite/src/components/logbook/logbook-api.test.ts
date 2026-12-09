@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { paths } from '../../api/schema';
 import { sampleDashboard, sampleList, sampleSettings, sampleViewPage } from './fixtures';
 import { describeFailure, PROJECT_FIELDS } from './forms';
+import { restoreLimit } from './logbook-cache';
 import { createLogbookApi, paneOf, parseProblem, type ApiFailure } from './logbook-api';
 
 interface Call {
@@ -310,5 +311,113 @@ describe('refusals, in words', () => {
       name: ['one'],
       other: ['two'],
     });
+  });
+});
+
+describe('coming back to the list', () => {
+  function pagedApi(maxPage: number) {
+    return fakeApi((call) => {
+      if (call.path.endsWith('/logbook/settings')) {
+        return { status: 200, body: sampleSettings('crew') };
+      }
+      if (call.path.endsWith('/logbook/dashboard')) {
+        return { status: 200, body: sampleDashboard('crew', { extraCompleted: 149 }) };
+      }
+      const query = new URL(`http://x${call.search}`).searchParams;
+      return {
+        status: 200,
+        body: {
+          sections: [],
+          pane: sampleViewPage('crew', 'Completed', {
+            extraCompleted: 149,
+            cursor: query.get('cursor'),
+            limit: Math.min(Number(query.get('limit') ?? 10), maxPage),
+          }),
+        },
+      };
+    });
+  }
+  const limits = (calls: { search: string }[]) =>
+    calls
+      .filter((call) => call.search.includes('view='))
+      .map((call) => new URL(`http://x${call.search}`).searchParams.get('limit'));
+
+  it('asks for the saved count in the first request, and skips settings it already holds', async () => {
+    const { api, calls } = pagedApi(100);
+
+    const result = await api.overview('Completed', { settings: sampleSettings('crew'), limit: 60 });
+
+    expect(result.ok && result.data.pane.items).toHaveLength(60);
+    expect(limits(calls)).toEqual(['60']);
+    expect(calls.some((call) => call.path.endsWith('/logbook/settings'))).toBe(false);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('fetches the settings when none are held', async () => {
+    const { api, calls } = pagedApi(100);
+
+    await api.overview('Completed');
+
+    expect(calls.some((call) => call.path.endsWith('/logbook/settings'))).toBe(true);
+    expect(limits(calls)).toEqual([null]);
+  });
+
+  it('falls back to the cap and then loads the rest in as few calls as possible', async () => {
+    const { api, calls } = pagedApi(100);
+    const target = 150;
+
+    const first = await api.overview('Completed', { limit: restoreLimit(target) ?? 0 });
+    expect(first.ok && first.data.pane.items).toHaveLength(100);
+    const rest = await api.loadUpTo(
+      (first as { data: { pane: ReturnType<typeof paneOf> } }).data.pane,
+      target,
+    );
+
+    expect(rest.ok && rest.data.items).toHaveLength(150);
+    expect(limits(calls)).toEqual(['100', '50']);
+  });
+});
+
+describe('remembering changes', () => {
+  it('tells the page after every create, change and delete, done or refused', async () => {
+    let written = 0;
+    const calls: number[] = [];
+    const client = createClient<paths>({
+      baseUrl: 'http://nasha.test',
+      fetch: () =>
+        Promise.resolve(new Response(null, { status: calls.length % 2 === 0 ? 204 : 412 })),
+    });
+    const api = createLogbookApi(client, 'nasha', () => {
+      written += 1;
+    });
+
+    for (const write of [
+      () => api.deleteProject('p', '"e"'),
+      () => api.deleteTask('p', 't', '"e"'),
+      () => api.deleteNote('p', 'n', '"e"'),
+      () => api.updateNote('p', 'n', '"e"', 'text'),
+    ]) {
+      await write();
+      calls.push(written);
+    }
+
+    expect(written).toBe(4);
+  });
+
+  it('does not tell the page about reads', async () => {
+    let written = 0;
+    const client = createClient<paths>({
+      baseUrl: 'http://nasha.test',
+      fetch: () =>
+        Promise.resolve(Response.json({ sections: [], pane: sampleViewPage('crew', 'Open') })),
+    });
+    const api = createLogbookApi(client, 'nasha', () => {
+      written += 1;
+    });
+
+    await api.loadPane({ view: 'Open' });
+    await api.listNotes('p');
+
+    expect(written).toBe(0);
   });
 });

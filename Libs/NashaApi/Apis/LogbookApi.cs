@@ -120,15 +120,12 @@ public sealed partial class LogbookApi(
         var canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
         var calendar = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
         var overdue = await OverdueAsync(vesselId, calendar, cancellationToken);
-        var panels = new List<DashboardPanelResponse>();
+        var panelProjects = new List<(DashboardPanel Panel, int Total, List<Versioned<Project>> Projects)>();
         foreach (var panel in Enum.GetValues<DashboardPanel>())
         {
             if (panel == DashboardPanel.OverdueTasks)
             {
-                panels.Add(new DashboardPanelResponse(
-                    panel,
-                    overdue.Projects.Count,
-                    [.. overdue.Projects.Take(LogbookLimits.DashboardPanelSize).Select(project => ToResponse(project, canSeeMoney, null))]));
+                panelProjects.Add((panel, overdue.Projects.Count, [.. overdue.Projects.Take(LogbookLimits.DashboardPanelSize)]));
                 continue;
             }
 
@@ -136,13 +133,25 @@ public sealed partial class LogbookApi(
                 vesselId,
                 new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), LogbookLimits.DashboardPanelSize),
                 cancellationToken);
-            panels.Add(new DashboardPanelResponse(panel, page.Total, [.. page.Items.Select(project => ToResponse(project, canSeeMoney, null))]));
+            panelProjects.Add((panel, page.Total, [.. page.Items]));
         }
 
-        var money = canSeeMoney
-            ? MoneyTotals((await store.ListProjectsAsync(vesselId, ProjectFilter.Open, cancellationToken)).Select(project => project.Value))
-            : null;
-        return new DashboardResponse(panels, overdue.TaskCount, money);
+        // Decision #52: the spent totals come from one notes projection over the panels' and the open projects' ids; Crew skip it.
+        IReadOnlyDictionary<string, NoteTally> tallies = new Dictionary<string, NoteTally>(StringComparer.Ordinal);
+        List<Project>? open = null;
+        if (canSeeMoney)
+        {
+            open = [.. (await store.ListProjectsAsync(vesselId, ProjectFilter.Open, cancellationToken)).Select(project => project.Value)];
+            var ids = open.Select(project => project.Id).Concat(panelProjects.SelectMany(entry => entry.Projects.Select(project => project.Value.Id)))
+                .Distinct(StringComparer.Ordinal).ToList();
+            tallies = await store.TallyNotesAsync(vesselId, ids, cancellationToken);
+        }
+
+        var panels = panelProjects
+            .Select(entry => new DashboardPanelResponse(
+                entry.Panel, entry.Total, [.. entry.Projects.Select(project => ToResponse(project, canSeeMoney, null, SpentOf(tallies, project.Value.Id)))]))
+            .ToList();
+        return new DashboardResponse(panels, overdue.TaskCount, open is null ? null : MoneyTotals(open, tallies));
     }
 
     // The open projects with an overdue task (priority, then latest update) and how many overdue tasks they hold.
@@ -166,18 +175,26 @@ public sealed partial class LogbookApi(
     }
 
     // Prototype D's money tile: open projects only, summed per currency.
-    private static List<DashboardMoneyResponse> MoneyTotals(IEnumerable<Project> projects) =>
+    // A project with notes' costs but no budget still counts, in the default currency.
+    private static List<DashboardMoneyResponse> MoneyTotals(IEnumerable<Project> projects, IReadOnlyDictionary<string, NoteTally> tallies) =>
     [
         .. projects
-            .Where(project => LogbookRules.IsOpen(project.Status) && project.Money is not null)
-            .GroupBy(project => project.Money!.Currency, StringComparer.Ordinal)
+            .Where(project => LogbookRules.IsOpen(project.Status) && (project.Money is not null || SpentOf(tallies, project.Id) is not null))
+            .GroupBy(project => (project.Money?.Currency ?? ProjectMoney.DefaultCurrency), StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => new DashboardMoneyResponse(
                 group.Key,
-                group.Sum(project => project.Money!.Budget ?? 0m),
-                group.Sum(project => project.Money!.ActualCost ?? 0m),
+                group.Sum(project => project.Money?.Budget ?? 0m),
+                group.Sum(project => SpentOf(tallies, project.Id) ?? 0m),
                 group.Count())),
     ];
+
+    private static decimal? SpentOf(IReadOnlyDictionary<string, NoteTally> tallies, string projectId) =>
+        tallies.TryGetValue(projectId, out var tally) ? tally.Cost : null;
+
+    // One notes projection for the one project, and none for Crew, who never get a total.
+    private async Task<decimal?> SpentAsync(string vesselId, string projectId, bool canSeeMoney, CancellationToken cancellationToken) =>
+        canSeeMoney ? SpentOf(await store.TallyNotesAsync(vesselId, [projectId], cancellationToken), projectId) : null;
 
     // Sections hold each project once (ProjectSections). A page costs a count, an ordering read and the page's documents
     // per section, plus one read of the shown projects' tasks and one of their note tallies: no per-project reads.
@@ -369,7 +386,7 @@ public sealed partial class LogbookApi(
         var projectTasks = tasks.TryGetValue(project.Value.Id, out var found) ? found : [];
         var tally = tallies.TryGetValue(project.Value.Id, out var counted) ? counted : NoteTally.None;
         return new ProjectListItemResponse(
-            ToResponse(project, canSeeMoney, people),
+            ToResponse(project, canSeeMoney, people, canSeeMoney ? tally.Cost : null),
             [.. projectTasks.Take(LogbookLimits.TasksOnProjectList).Select(task => ToSummary(task.Value, people))],
             projectTasks.Count,
             tally.Notes,
@@ -408,8 +425,9 @@ public sealed partial class LogbookApi(
         }
 
         var people = await PeopleAsync(cancellationToken);
+        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
         return new ProjectDetailResponse(
-            ToResponse(stored.Value, AreaRules.CanRead(roles, Area.Money), people),
+            ToResponse(stored.Value, canSeeMoney, people, await SpentAsync(project.VesselId, project.ProjectId, canSeeMoney, cancellationToken)),
             [.. tasks.Value.Select(task => ToResponse(task, people))],
             [.. notes.Value.Take(LogbookLimits.NotesOnProjectDetail).Select(note => ToResponse(note, roles, people))],
             notes.Value.Count);
@@ -456,7 +474,7 @@ public sealed partial class LogbookApi(
 
         await AppendAuditAsync(
             new AuditEntry(now, actor, project.VesselId, AuditActions.ProjectCreate, ProjectTarget, project.Id, ProjectChanges(null, project)));
-        return ToResponse(created.Value, AreaRules.CanRead(roles, Area.Money), people);
+        return ToResponse(created.Value, AreaRules.CanRead(roles, Area.Money), people, null);
     }
 
     public async Task<Result<ProjectResponse>> UpdateProjectAsync(
@@ -517,7 +535,8 @@ public sealed partial class LogbookApi(
 
         await AppendAuditAsync(
             new AuditEntry(now, actor, project.VesselId, AuditActions.ProjectUpdate, ProjectTarget, project.Id, ProjectChanges(before, project)));
-        return ToResponse(replaced.Value, AreaRules.CanRead(roles, Area.Money), people);
+        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
+        return ToResponse(replaced.Value, canSeeMoney, people, await SpentAsync(project.VesselId, project.Id, canSeeMoney, cancellationToken));
     }
 
     // The store removes the project's tasks and notes with it.
@@ -719,7 +738,7 @@ public sealed partial class LogbookApi(
         var attachments = command.Request.Attachments ?? [];
 
         // Defence in depth: today every Logbook writer may edit Money; a future role that may not is refused here.
-        var money = LogbookRules.CheckMoneyEdit(attachments.Any(attachment => attachment?.IsMoney == true), roles);
+        var money = LogbookRules.CheckMoneyEdit(attachments.Any(attachment => attachment?.IsMoney == true) || command.Request.Cost is not null, roles);
         if (money.IsFailure)
         {
             return money.Error;
@@ -735,7 +754,10 @@ public sealed partial class LogbookApi(
         var note = new ProjectNote(
             LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, command.Request.Text, now, [],
             RoleRules.Satisfies(roles, Role.Owner) ? Role.Owner : Role.Editor,
-            new AuditStamp(actor, now, actor, now));
+            new AuditStamp(actor, now, actor, now))
+        {
+            Cost = command.Request.Cost,
+        };
         var valid = LogbookRules.ValidateNote(note);
         if (valid.IsFailure)
         {
@@ -749,11 +771,11 @@ public sealed partial class LogbookApi(
         }
 
         await AppendAuditAsync(
-            new AuditEntry(now, actor, note.VesselId, AuditActions.NoteCreate, NoteTarget, note.Id, ["text"]));
+            new AuditEntry(now, actor, note.VesselId, AuditActions.NoteCreate, NoteTarget, note.Id, note.Cost is null ? ["text"] : ["text", "cost"]));
         return ToResponse(created.Value, roles, await PeopleAsync(cancellationToken));
     }
 
-    // Replaces the text only; RecordedAt, AuthorRole, Attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
+    // Replaces the text and the cost (decision #52); RecordedAt, AuthorRole, Attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
     public async Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
         NashaPrincipal principal, UpdateNoteCommand command, CancellationToken cancellationToken)
     {
@@ -791,7 +813,15 @@ public sealed partial class LogbookApi(
         var now = timeProvider.GetUtcNow();
         var actor = Actor(principal);
         var before = stored.Value.Value;
-        var note = before with { Text = command.Request.Text, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
+
+        // Defence in depth, as for create: changing or clearing a cost is a Money edit.
+        var money = LogbookRules.CheckMoneyEdit(command.Request.Cost != before.Cost, access.Value);
+        if (money.IsFailure)
+        {
+            return money.Error;
+        }
+
+        var note = before with { Text = command.Request.Text, Cost = command.Request.Cost, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
         var valid = LogbookRules.ValidateNote(note);
         if (valid.IsFailure)
         {
@@ -804,7 +834,11 @@ public sealed partial class LogbookApi(
             return replaced.Error;
         }
 
-        IReadOnlyList<string> changed = string.Equals(before.Text, note.Text, StringComparison.Ordinal) ? _noFields : ["text"];
+        IReadOnlyList<string> changed = Present(
+        [
+            IfChanged("text", before.Text, note.Text),
+            IfChanged("cost", before.Cost, note.Cost),
+        ]);
         await AppendAuditAsync(
             new AuditEntry(now, actor, note.VesselId, AuditActions.NoteUpdate, NoteTarget, note.Id, changed));
         return ToResponse(replaced.Value, access.Value, await PeopleAsync(cancellationToken));
@@ -998,15 +1032,19 @@ public sealed partial class LogbookApi(
 
     // Decision #36: money is null for anyone who can't read the Money area, whatever is stored.
     // The dashboard reads no directory (decision #44), so with no `people` a project carries its owner's key and no name.
-    private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney, LogbookPeople? people)
+    // Decision #52: `spent` is the sum of the notes' costs (null: none, or Crew); nothing stored stands in for it.
+    private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney, LogbookPeople? people, decimal? spent)
     {
         var project = stored.Value;
+        var money = canSeeMoney && (project.Money is not null || spent is not null)
+            ? new ProjectMoneyResponse(project.Money?.Budget, spent, project.Money?.Currency ?? ProjectMoney.DefaultCurrency)
+            : null;
         var (assignee, assigneeName) = people is not null
             ? LogbookRules.AssigneeOf(project, people)
             : (IdentityKey.TryParse(project.AssignedTo, out var owner) ? PersonKeys.For(owner) : null, (string?)null);
         return new ProjectResponse(
             project.Id, project.VesselId, project.Title, project.Description, project.Category, project.Priority, project.Status,
-            project.BlockedReason, project.StartDate, project.CompletedDate, project.DueDate, canSeeMoney ? project.Money : null, assignee, assigneeName,
+            project.BlockedReason, project.StartDate, project.CompletedDate, project.DueDate, money, assignee, assigneeName,
             project.Stamp.CreatedAt, project.Stamp.UpdatedAt, stored.ETag);
     }
 
@@ -1032,7 +1070,10 @@ public sealed partial class LogbookApi(
                 attachment.Id, attachment.Kind, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.IsMoney, attachment.Status))
             .ToList();
         return new ProjectNoteResponse(
-            note.Id, note.ProjectId, note.Text, note.RecordedAt, LogbookRules.AuthorName(note, people), attachments, note.Stamp.UpdatedAt, stored.ETag);
+            note.Id, note.ProjectId, note.Text, note.RecordedAt, LogbookRules.AuthorName(note, people), attachments, note.Stamp.UpdatedAt, stored.ETag)
+        {
+            Cost = AreaRules.CanRead(roles, Area.Money) ? note.Cost : null,
+        };
     }
 
     // X4: the write has happened, but an edit that can't be audited must not look successful, so this rethrows (a 500).

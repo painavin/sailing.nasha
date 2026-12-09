@@ -43,6 +43,11 @@ public static class SiteFiles
         return Path.GetFullPath(Path.Combine(projectDirectory, siteRoot));
     }
 
+    public const string LogbookCacheControl = "private, no-cache";
+
+    public static bool IsLogbookPath(PathString path) =>
+        path.StartsWithSegments("/logbook", StringComparison.OrdinalIgnoreCase);
+
     public static void UseSite(this WebApplication app, string siteRoot)
     {
         if (!Directory.Exists(siteRoot))
@@ -59,8 +64,10 @@ public static class SiteFiles
         {
             FileProvider = fileProvider,
 
-            // Local editing host: always revalidate so a rebuild shows up on refresh.
-            OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+            // Local editing host: always revalidate so a rebuild shows up on refresh. The logbook shell gets the
+            // same header as staticwebapp.config.json (decision #51), so local matches what the browser sees online.
+            OnPrepareResponse = context => context.Context.Response.Headers.CacheControl =
+                IsLogbookPath(context.Context.Request.Path) ? LogbookCacheControl : "no-cache",
         });
         app.Logger.LogInformation("Serving site from {SiteRoot}", siteRoot);
     }

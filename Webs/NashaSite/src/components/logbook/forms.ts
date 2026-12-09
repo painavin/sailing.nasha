@@ -24,7 +24,7 @@ export const LIMITS = {
 } as const;
 
 // The API's default (ProjectMoney.currency); a project keeps the currency it was saved with.
-const DEFAULT_CURRENCY = 'USD';
+export const DEFAULT_CURRENCY = 'USD';
 
 export type FieldErrors<K extends string = string> = Partial<Record<K, string>>;
 
@@ -154,7 +154,6 @@ export interface ProjectForm {
   dueDate: string;
   assignedTo: string;
   budget: string;
-  actualCost: string;
 }
 
 export const PROJECT_FIELDS: readonly FieldSpec[] = [
@@ -169,7 +168,6 @@ export const PROJECT_FIELDS: readonly FieldSpec[] = [
   { name: 'dueDate', pattern: /\bdue\s*date\b|\bdue\b/i },
   { name: 'assignedTo', pattern: /assign/i },
   { name: 'budget', pattern: /\bbudget\b/i },
-  { name: 'actualCost', pattern: /actual\s*cost|\bcost\b/i },
 ];
 
 export function emptyProjectForm(settings: Settings): ProjectForm {
@@ -186,7 +184,6 @@ export function emptyProjectForm(settings: Settings): ProjectForm {
     // Decision #49: a new project starts on the signed-in person, or nobody when they can't be assigned.
     assignedTo: settings.currentAssignee?.key ?? '',
     budget: '',
-    actualCost: '',
   };
 }
 
@@ -208,7 +205,6 @@ export function projectFormFrom(project: Project, timeZone: string): ProjectForm
     // The stored value, never the signed-in person: editing doesn't assign (decision #49).
     assignedTo: project.assignedTo ?? '',
     budget: moneyText(project.money?.budget),
-    actualCost: moneyText(project.money?.actualCost),
   };
 }
 
@@ -272,9 +268,6 @@ export function validateProject(
     if (parseAmount(form.budget) === 'invalid') {
       errors.budget = 'Enter an amount, such as 1200, or leave it empty.';
     }
-    if (parseAmount(form.actualCost) === 'invalid') {
-      errors.actualCost = 'Enter an amount, such as 450, or leave it empty.';
-    }
   }
   return errors;
 }
@@ -311,7 +304,6 @@ export function projectRequestFrom(
 ): ProjectRequest {
   const { timeZone, canSeeMoney, original } = options;
   const budget = amountOrNull(form.budget);
-  const actualCost = amountOrNull(form.actualCost);
   const currency = original?.money?.currency ?? DEFAULT_CURRENCY;
   return {
     title: form.title.trim(),
@@ -323,7 +315,7 @@ export function projectRequestFrom(
     startDate: dateFrom(form.startDate, original?.startDate ?? null, timeZone),
     completedDate: dateFrom(form.completedDate, original?.completedDate ?? null, timeZone),
     dueDate: dateFrom(form.dueDate, original?.dueDate ?? null, timeZone),
-    money: canSeeMoney ? { budget, actualCost, currency } : null,
+    money: canSeeMoney ? { budget, currency } : null,
     assignedTo: form.assignedTo === '' ? null : form.assignedTo,
   };
 }
@@ -402,16 +394,32 @@ export function taskRequestFrom(
 
 // ---- notes ----
 
-export const NOTE_FIELDS: readonly FieldSpec[] = [{ name: 'text', pattern: /\btext\b|\bnote\b/i }];
+export const NOTE_FIELDS: readonly FieldSpec[] = [
+  { name: 'cost', pattern: /\bcost\b/i },
+  { name: 'text', pattern: /\btext\b|\bnote\b/i },
+];
 
-export function validateNote(text: string): FieldErrors<'text'> {
+// `cost` is the Cost field's text, checked only for those who can see money (decision #52), like the budget.
+export function validateNote(text: string, cost = ''): FieldErrors<'text' | 'cost'> {
+  const errors: FieldErrors<'text' | 'cost'> = {};
   if (text.trim() === '') {
-    return { text: 'Write the note before saving.' };
+    errors.text = 'Write the note before saving.';
+  } else if (tooLong(text, LIMITS.noteText)) {
+    errors.text = `Keep the note to ${String(LIMITS.noteText)} characters.`;
   }
-  if (tooLong(text, LIMITS.noteText)) {
-    return { text: `Keep the note to ${String(LIMITS.noteText)} characters.` };
+  if (parseAmount(cost) === 'invalid') {
+    errors.cost = 'Enter an amount, such as 450, or leave it empty.';
   }
-  return {};
+  return errors;
+}
+
+// The note's cost as sent: empty means none, which clears it on an edit.
+export function noteCostFrom(text: string): number | null {
+  return amountOrNull(text);
+}
+
+export function noteCostText(value: number | string | null | undefined): string {
+  return moneyText(value);
 }
 
 // Notes edited after they were written say so; a second's grace covers the create stamp itself.

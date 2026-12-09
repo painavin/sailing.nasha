@@ -4,6 +4,8 @@ import {
   LIMITS,
   emptyProjectForm,
   emptyTaskForm,
+  noteCostFrom,
+  noteCostText,
   projectFormFrom,
   projectRequestFrom,
   taskFormFrom,
@@ -61,12 +63,14 @@ describe('project form', () => {
   });
 
   it('sends money only for Editor and Owner (decision #36)', () => {
-    const filled = form({ budget: '$1,200', actualCost: '' });
+    const filled = form({ budget: '$1,200' });
     expect(projectRequestFrom(filled, NEW_MONEY).money).toEqual({
       budget: 1200,
-      actualCost: null,
       currency: 'USD',
     });
+    // Decision #52: what was spent is the notes' total, so a request never carries it.
+    expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty('actualCost');
+    expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty('spent');
     expect(projectRequestFrom(filled, NEW_CREW).money).toBeNull();
   });
 
@@ -94,7 +98,7 @@ describe('project form', () => {
       const loaded = {
         ...original,
         startDate: '2026-11-10T03:15:00Z',
-        money: { budget: 6800, actualCost: 5420, currency: 'EUR' },
+        money: { budget: 6800, spent: 5420, currency: 'EUR' },
       };
       const request = projectRequestFrom(projectFormFrom(loaded, TZ), {
         timeZone: TZ,
@@ -128,8 +132,8 @@ describe('project form', () => {
         blockedReason: 'Waiting for the Lynx Smart BMS; ships 15 Dec.',
         dueDate: '2026-12-05',
         budget: '9500',
-        actualCost: '7180',
       });
+      expect(projectFormFrom(lifepo4, TZ)).not.toHaveProperty('actualCost');
     }
   });
 });
@@ -208,6 +212,25 @@ describe('notes', () => {
     expect(validateNote('   ')).toHaveProperty('text');
     expect(validateNote('x'.repeat(LIMITS.noteText + 1))).toHaveProperty('text');
     expect(validateNote('Tee fitted.')).toEqual({});
+  });
+
+  it('checks a note’s cost like the budget: an amount, never negative, or empty', () => {
+    expect(validateNote('Tee fitted.', '')).toEqual({});
+    expect(validateNote('Tee fitted.', '$1,200.50')).toEqual({});
+    expect(validateNote('Tee fitted.', '0')).toEqual({});
+    expect(validateNote('Tee fitted.', '-1')).toEqual({
+      cost: 'Enter an amount, such as 450, or leave it empty.',
+    });
+    expect(validateNote('Tee fitted.', 'lots')).toHaveProperty('cost');
+    expect(validateNote('', 'lots')).toHaveProperty('text');
+  });
+
+  it('sends a typed cost as a number and an empty one as none', () => {
+    expect(noteCostFrom(' $450.25 ')).toBe(450.25);
+    expect(noteCostFrom('')).toBeNull();
+    expect(noteCostFrom('0')).toBe(0);
+    expect(noteCostText(null)).toBe('');
+    expect(noteCostText(120.5)).toBe('120.5');
   });
 
   it('marks a note edited only when it changed after it was written', () => {

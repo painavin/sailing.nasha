@@ -130,7 +130,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                     id =>
                     {
                         var notes = NotesOf(vesselId, id).ToList();
-                        return NoteTally.Of(notes.Count, notes.SelectMany(note => note.Value.Attachments ?? []));
+                        return NoteTally.Of(notes.Count, notes.SelectMany(note => note.Value.Attachments ?? []), notes.Select(note => note.Value.Cost));
                     },
                     StringComparer.Ordinal);
             return Task.FromResult(tallies);

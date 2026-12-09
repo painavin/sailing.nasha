@@ -176,7 +176,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
         ArgumentNullException.ThrowIfNull(projectIds);
 
         var ids = ValidIds(projectIds);
-        var notesOf = projectIds.Distinct(StringComparer.Ordinal).ToDictionary(id => id, _ => new List<IReadOnlyList<NoteAttachment>>(), StringComparer.Ordinal);
+        var notesOf = projectIds.Distinct(StringComparer.Ordinal).ToDictionary(id => id, _ => new List<(IReadOnlyList<NoteAttachment> Attachments, decimal? Cost)>(), StringComparer.Ordinal);
         if (ids.Count > 0)
         {
             var stored = await _documents.QueryAsync(
@@ -185,14 +185,14 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             {
                 if (notesOf.TryGetValue(CosmosDocumentMapping.ProjectIdOf(row.Body), out var notes))
                 {
-                    notes.Add(CosmosDocumentMapping.AttachmentsOf(row.Body));
+                    notes.Add((CosmosDocumentMapping.AttachmentsOf(row.Body), CosmosDocumentMapping.CostOf(row.Body)));
                 }
             }
         }
 
         return notesOf.ToDictionary(
             entry => entry.Key,
-            entry => NoteTally.Of(entry.Value.Count, entry.Value.SelectMany(attachments => attachments)),
+            entry => NoteTally.Of(entry.Value.Count, entry.Value.SelectMany(note => note.Attachments), entry.Value.Select(note => note.Cost)),
             StringComparer.Ordinal);
     }
 

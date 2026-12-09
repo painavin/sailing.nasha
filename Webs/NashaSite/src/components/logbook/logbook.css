@@ -1175,11 +1175,18 @@
   border-bottom: 1px solid var(--nasha-line);
   background: var(--lb-surface-2);
 }
-.lb-pick {
+.lb-attach-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 0.9rem;
-  align-items: center;
+  align-items: flex-end;
+}
+.lb-attach-row .lb-costfield {
+  flex: 0 1 14rem;
+  min-width: 0;
+}
+.lb-attach-btn {
+  margin-left: auto;
 }
 
 /* ---- notes log ---- */
@@ -1511,4 +1518,12 @@
   from {
     opacity: 0.2;
   }
+}
+
+/* Note cost (decision #51): a short field under the note text, and the cost shown as a money tag. */
+.lb-costfield {
+  max-width: 14rem;
+}
+.lb-entry-cost {
+  margin: 0;
 }

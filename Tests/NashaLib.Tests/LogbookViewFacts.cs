@@ -40,13 +40,24 @@ public class LogbookViewFacts
 
     private static async Task<Project> AddAsync(
         F fixture, ProjectStatus status, ProjectPriority priority = ProjectPriority.Normal, int day = 0, int? completedDay = null,
-        ProjectMoney? money = null)
+        ProjectMoney? money = null, decimal? cost = null)
     {
         var project = new Project(
             LogbookIds.NewId(), Vessels.Nasha, $"{status} {priority} {day}", null, "Rigging", priority, status,
             status == ProjectStatus.Blocked ? "Waiting for parts" : null, null, completedDay is { } done ? Day(done) : null, null, money,
             F.Stamp(F.OwnerId, Day(day)));
-        return (await fixture.Store.CreateProjectAsync(project, None)).Value.Value;
+        var stored = (await fixture.Store.CreateProjectAsync(project, None)).Value.Value;
+
+        // Decision #52: what was spent comes from a note's cost, so a project with money gets one.
+        if ((cost ?? (money is null ? (decimal?)null : 1234.5m)) is { } spent)
+        {
+            var note = new ProjectNote(
+                LogbookIds.NewId(), project.VesselId, project.Id, "Parts.", Day(day), [], Role.Editor, F.Stamp(F.OwnerId, Day(day)))
+            { Cost = spent };
+            await fixture.Store.CreateNoteAsync(note, None);
+        }
+
+        return stored;
     }
 
     private static Task<Result<ProjectListResponse>> ViewAsync(
@@ -336,7 +347,7 @@ public class LogbookViewFacts
     public async Task MoneyIsLeftOutOfEveryViewAndEveryLoadMoreForThoseWhoMayNotSeeIt(LogbookCaller caller, bool seesMoney)
     {
         var fixture = new F();
-        var money = new ProjectMoney(98765.43m, 1234.5m);
+        var money = new ProjectMoney(98765.43m);
         foreach (var status in new[] { ProjectStatus.Blocked, ProjectStatus.InProgress, ProjectStatus.Complete })
         {
             await AddAsync(fixture, status, money: money, completedDay: status == ProjectStatus.Complete ? 1 : null);

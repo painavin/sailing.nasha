@@ -127,6 +127,7 @@ public sealed class NashaCli
 
         root.Subcommands.Add(VersionCommand.Build(this));
         root.Subcommands.Add(ImportProjectsCommand.Build(this));
+        root.Subcommands.Add(CarryOverCostsCommand.Build(this));
         return root;
     }
 }

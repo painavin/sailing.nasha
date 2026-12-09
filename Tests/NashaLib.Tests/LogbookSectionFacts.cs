@@ -41,13 +41,24 @@ public class LogbookSectionFacts
 
     private static async Task<Project> AddAsync(
         F fixture, ProjectStatus status, ProjectPriority priority = ProjectPriority.Normal, int day = 0, int? completedDay = null,
-        string vesselId = Vessels.Nasha, ProjectMoney? money = null)
+        string vesselId = Vessels.Nasha, ProjectMoney? money = null, decimal? cost = null)
     {
         var project = new Project(
             LogbookIds.NewId(), vesselId, $"{status} {priority} {day}", null, "Rigging", priority, status,
             status == ProjectStatus.Blocked ? "Waiting for parts" : null, null, completedDay is { } done ? Day(done) : null, null, money,
             F.Stamp(F.OwnerId, Day(day)));
-        return (await fixture.Store.CreateProjectAsync(project, None)).Value.Value;
+        var stored = (await fixture.Store.CreateProjectAsync(project, None)).Value.Value;
+
+        // Decision #52: what was spent comes from a note's cost, so a project with money gets one.
+        if ((cost ?? (money is null ? (decimal?)null : 1234.5m)) is { } spent)
+        {
+            var note = new ProjectNote(
+                LogbookIds.NewId(), project.VesselId, project.Id, "Parts.", Day(day), [], Role.Editor, F.Stamp(F.OwnerId, Day(day)))
+            { Cost = spent };
+            await fixture.Store.CreateNoteAsync(note, None);
+        }
+
+        return stored;
     }
 
     private static Task<Result<ProjectListResponse>> ListAsync(
@@ -282,7 +293,7 @@ public class LogbookSectionFacts
     public async Task MoneyIsLeftOutOfEverySectionAndEveryLoadMoreForThoseWhoMayNotSeeIt(LogbookCaller caller, bool seesMoney)
     {
         var fixture = new F();
-        var money = new ProjectMoney(98765.43m, 1234.5m);
+        var money = new ProjectMoney(98765.43m);
         foreach (var status in new[] { ProjectStatus.Blocked, ProjectStatus.InProgress, ProjectStatus.Complete })
         {
             await AddAsync(fixture, status, money: money);
@@ -383,9 +394,9 @@ public class LogbookSectionFacts
     public async Task DashboardMoneyCoversOpenProjectsAndIsHiddenFromCrew()
     {
         var fixture = new F();
-        await AddAsync(fixture, ProjectStatus.Planned, money: new ProjectMoney(100m, 10m));
-        await AddAsync(fixture, ProjectStatus.Blocked, money: new ProjectMoney(50m, 5m));
-        await AddAsync(fixture, ProjectStatus.Complete, completedDay: 1, money: new ProjectMoney(1000m, 900m));
+        await AddAsync(fixture, ProjectStatus.Planned, money: new ProjectMoney(100m), cost: 10m);
+        await AddAsync(fixture, ProjectStatus.Blocked, money: new ProjectMoney(50m), cost: 5m);
+        await AddAsync(fixture, ProjectStatus.Complete, completedDay: 1, money: new ProjectMoney(1000m), cost: 900m);
 
         var editor = (await fixture.Api.GetDashboardAsync(F.Editor, Vessels.Nasha, None)).Value;
         var crew = (await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)).Value;

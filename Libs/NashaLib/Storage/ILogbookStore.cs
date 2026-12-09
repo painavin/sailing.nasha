@@ -36,11 +36,14 @@ public sealed record ProjectPageRequest(ProjectFilter Filter, ProjectOrder Order
 }
 
 // What a project list item shows of a project's notes. The Money counts are receipts and invoices, which Crew don't see.
+// Cost is the sum of the notes' costs, null when no note has one (decision #52); it is Money-area data.
 public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPhotos, int MoneyDocuments)
 {
     public static NoteTally None { get; } = new(0, 0, 0, 0, 0);
 
-    public static NoteTally Of(int notes, IEnumerable<NoteAttachment> attachments)
+    public decimal? Cost { get; init; }
+
+    public static NoteTally Of(int notes, IEnumerable<NoteAttachment> attachments, IEnumerable<decimal?>? costs = null)
     {
         ArgumentNullException.ThrowIfNull(attachments);
 
@@ -50,7 +53,16 @@ public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPh
             all.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo && !attachment.IsMoney),
             all.Count(attachment => attachment.Kind == NoteAttachmentKind.Document && !attachment.IsMoney),
             all.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo && attachment.IsMoney),
-            all.Count(attachment => attachment.Kind == NoteAttachmentKind.Document && attachment.IsMoney));
+            all.Count(attachment => attachment.Kind == NoteAttachmentKind.Document && attachment.IsMoney))
+        {
+            Cost = SumOf(costs),
+        };
+    }
+
+    public static decimal? SumOf(IEnumerable<decimal?>? costs)
+    {
+        var present = costs?.OfType<decimal>().ToList() ?? [];
+        return present.Count == 0 ? null : present.Sum();
     }
 }
 

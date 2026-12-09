@@ -179,6 +179,11 @@ public static class LogbookRules
             errors.Add("authorRole", "Only an Editor or the Owner writes notes.");
         }
 
+        if (note.Cost < 0)
+        {
+            errors.Add("cost", "The cost can't be negative.");
+        }
+
         var attachments = note.Attachments ?? [];
         if (attachments.Count > LogbookLimits.MaxAttachmentsPerNote)
         {
@@ -368,11 +373,6 @@ public static class LogbookRules
         if (money.Budget < 0)
         {
             errors.Add("money.budget", "The budget can't be negative.");
-        }
-
-        if (money.ActualCost < 0)
-        {
-            errors.Add("money.actualCost", "The actual cost can't be negative.");
         }
 
         // ISO 4217: three upper-case letters.

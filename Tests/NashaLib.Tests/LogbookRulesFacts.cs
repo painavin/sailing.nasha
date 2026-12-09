@@ -166,10 +166,9 @@ public class LogbookRulesFacts
     [Fact]
     public void MoneyIsNotNegativeAndZeroIsFine()
     {
-        Assert.True(LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(0m, 0m) }, _options).IsSuccess);
-        Assert.True(LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(null, null) }, _options).IsSuccess);
-        AssertInvalid(LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(-0.01m, null) }, _options));
-        AssertInvalid(LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(null, -0.01m) }, _options));
+        Assert.True(LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(0m) }, _options).IsSuccess);
+        Assert.True(LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(null) }, _options).IsSuccess);
+        AssertInvalid(LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(-0.01m) }, _options));
     }
 
     [Theory]
@@ -181,7 +180,7 @@ public class LogbookRulesFacts
     [InlineData("", false)]
     [InlineData(null, false)]
     public void TheCurrencyIsAThreeLetterCode(string? currency, bool valid) =>
-        Assert.Equal(valid, LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(10m, null, currency!) }, _options).IsSuccess);
+        Assert.Equal(valid, LogbookRules.ValidateProject(ValidProject() with { Money = new ProjectMoney(10m, currency!) }, _options).IsSuccess);
 
     // ---- ValidateTask ----
 
@@ -514,13 +513,13 @@ public class LogbookRulesFacts
             StartDate = _now,
             CompletedDate = _now.AddDays(-1),
             DueDate = _now.ToOffset(TimeSpan.FromHours(2)).AddDays(-1),
-            Money = new ProjectMoney(-1m, -1m, "usd"),
+            Money = new ProjectMoney(-1m, "usd"),
         };
 
         var fields = FieldsOf(LogbookRules.ValidateProject(project, _options));
 
         Assert.Equal(
-            ["title", "description", "category", "blockedReason", "dueDate", "completedDate", "money.budget", "money.actualCost", "money.currency"],
+            ["title", "description", "category", "blockedReason", "dueDate", "completedDate", "money.budget", "money.currency"],
             fields.Keys);
         Assert.Equal(2, fields["dueDate"].Length);
         Assert.Equal(fields["title"][0], LogbookRules.ValidateProject(project, _options).Error?.Message);

@@ -384,6 +384,8 @@ public class NashaCliFacts
 
         Assert.False(Writes("import", "projects", "x.csv"));
         Assert.True(Writes("import", "projects", "x.csv", "--apply"));
+        Assert.False(Writes("logbook", "carry-over-costs"));
+        Assert.True(Writes("logbook", "carry-over-costs", "--apply"));
         Assert.False(Writes("version"));
     }
 

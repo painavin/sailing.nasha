@@ -132,6 +132,14 @@ internal static class CosmosDocumentMapping
             : [];
     }
 
+    // From the NoteTallies projection; notes written before decision #52 have no cost.
+    public static decimal? CostOf(JsonObject row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        return row["cost"] is JsonValue cost && cost.TryGetValue<decimal>(out var value) ? value : null;
+    }
+
     private static string Text(JsonObject row, string name) =>
         row[name] is JsonValue value && value.TryGetValue<string>(out var text)
             ? text
