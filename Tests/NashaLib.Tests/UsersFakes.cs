@@ -266,3 +266,10 @@ internal sealed class UsersHarness
     public UsersInviteCommand Invite() =>
         new(Session, Console, Clock, Pause, Mailer, Options.Create(new LogbookOptions()));
 }
+
+internal sealed class FixedGuids : IGuidSource
+{
+    private int _next;
+
+    public Guid NewGuid() => new($"00000000-0000-4000-8000-{++_next:D12}");
+}

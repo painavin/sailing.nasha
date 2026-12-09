@@ -158,9 +158,13 @@ SV Nasha
 
 ## 4. `users create` (experimental)
 
-`users create --email a@b.co --display-name "Pat" --role crew --experimental [--apply]` tries to make a person **without** opening sign-up. It mimics the shape read from a real code account: user type Member, enabled, **no password profile**, identities `federated/mail` (the email) and `userPrincipalName` (the tenant's default domain, with a name built by copying the pattern of an existing code account, learned in the same run and printed; with no code account to copy it refuses). It then gives the role.
+`users create --email a@b.co --display-name "Pat" --role crew --experimental [--apply]` tries to make a person **without** opening sign-up. It mimics the shape read from a real code account: user type Member, enabled, **no password profile**, identities `federated/mail` (the email) and `userPrincipalName` (the tenant's default domain). It then gives the role.
 
-It is **unproven and may produce a password account** that asks for a password. Test: in a private browser window, with sign-up OFF, open `https://www.sailingnasha.com/account/` and sign in with that email. Success is that it emails a code; failure is a password prompt or "account doesn't exist". Clean up a failure with `users remove`, and use `users invite`. If it works, record that in the decision log.
+**What was learned (2026-12-09):** in this tenant a real code account's `userPrincipalName` is an **opaque random GUID** at the default domain (`<guid>@svnasha.onmicrosoft.com`), not derived from the email. So the sign-in name is a **fresh random GUID** (never the template's); the older email-derived shapes (`{email}`, `{local}_{domain}`, `{local}`) are still understood. Only a code account (federated issuer `mail`) is used as the template: a Microsoft-account admin (`name_outlook.com#EXT#@...`) never is.
+
+The command prints the pattern source (masked email) and the **shape** of the sign-in name it would create (letters shown as `a`, digits as `9`), never the name itself. If no code account exists it says so; if one exists with a shape it can't copy it shows that shape only. A dry run (no `--apply`) writes nothing.
+
+It is **unproven and may produce a password account** that asks for a password. **To test:** run with `--apply` for a spare address you can read, then in a private browser window, with sign-up OFF, open `https://www.sailingnasha.com/account/` and sign in with that email. **Pass:** it emails a code. **Fail:** a password prompt or "account doesn't exist". **Clean up** either way with `NashaApp users remove --email <that address> --apply`; after a failure, use `users invite`. If it passes, record that in the decision log.
 
 ## 5. Removing people
 

@@ -13,6 +13,7 @@
  *      Navin Pai
  *
  */
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -261,7 +262,7 @@ public class UsersCommandFacts
     {
         var harness = WithPeople();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console)
+        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Apply = true, Yes = true }, _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
@@ -274,11 +275,11 @@ public class UsersCommandFacts
     {
         var harness = new UsersHarness();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console)
+        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
-        Assert.Contains("No existing code account", result.Error!.Message);
+        Assert.Contains("No code account exists", result.Error!.Message);
         Assert.Empty(harness.Directory.Writes);
     }
 
@@ -287,7 +288,7 @@ public class UsersCommandFacts
     {
         var harness = WithPeople();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console)
+        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "New.Person@Example.org", "New Person", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
 
         Assert.True(result.IsSuccess);
@@ -300,12 +301,80 @@ public class UsersCommandFacts
         Assert.Contains("unproven", harness.Output);
     }
 
+    private static UsersHarness WithGuidPeople(bool withCode = true)
+    {
+        var harness = new UsersHarness(true);
+        harness.Directory.WithUser(
+            new DirectoryUser("admin-1", "Admin", null, "Member", null,
+                [new DirectoryIdentity("federated", "MicrosoftAccount", "admin@outlook.com"), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", "admin_outlook.com#EXT#@svnasha.onmicrosoft.com")]),
+            FakeEntraDirectory.OwnerRole);
+        if (withCode)
+        {
+            harness.Directory.WithUser(FakeEntraDirectory.CodeUser("crew-1", "shannon.sample@outlook.com", "7c9e6679-7425-40de-944b-e07fc1f90ae7@svnasha.onmicrosoft.com", "Shannon"), FakeEntraDirectory.CrewRole);
+        }
+
+        return harness;
+    }
+
+    [Fact]
+    public async Task CreateFromAGuidShapedCodeAccountMakesTwoDifferentFreshGuids()
+    {
+        var harness = WithGuidPeople();
+        var command = new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids());
+
+        await command.RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
+        await command.RunAsync(new CreateOptions(harness.Connection, "two@example.org", "Two", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
+
+        var upns = harness.Directory.Users.Where(user => user.DisplayName is "One" or "Two").Select(user => user.Identities[1].IssuerAssignedId).ToArray();
+        Assert.Equal(["00000000-0000-4000-8000-000000000001@svnasha.onmicrosoft.com", "00000000-0000-4000-8000-000000000002@svnasha.onmicrosoft.com"], upns);
+        Assert.Contains("99999999-9999-9999-9999-999999999999@svnasha.onmicrosoft.com", harness.Output);
+        Assert.DoesNotContain("7c9e6679", harness.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateDryRunWithAGuidTemplateWritesNothing()
+    {
+        var harness = WithGuidPeople();
+
+        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+            .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true }, _none);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(harness.Directory.Writes);
+        Assert.Contains("Dry run", harness.Output);
+    }
+
+    [Fact]
+    public async Task CreateNeverUsesAMicrosoftAdminAsTheTemplate()
+    {
+        var harness = WithGuidPeople(withCode: false);
+
+        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+            .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
+
+        Assert.Contains("No code account exists", result.Error!.Message);
+        Assert.Empty(harness.Directory.Writes);
+    }
+
+    [Fact]
+    public async Task CreateSaysTheShapeCannotBeCopiedWithoutShowingTheEmail()
+    {
+        var harness = new UsersHarness(true);
+        harness.Directory.WithUser(FakeEntraDirectory.CodeUser("crew-1", "shannon.sample@outlook.com", "zz9-weird@svnasha.onmicrosoft.com", "Shannon"), FakeEntraDirectory.CrewRole);
+
+        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+            .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true }, _none);
+
+        Assert.Contains("can't copy (shape: aa9-aaaaa@svnasha.onmicrosoft.com)", result.Error!.Message);
+        Assert.DoesNotContain("shannon", result.Error!.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task CreateDryRunWritesNothing()
     {
         var harness = WithPeople();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console)
+        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Experimental = true }, _none);
 
         Assert.True(result.IsSuccess);

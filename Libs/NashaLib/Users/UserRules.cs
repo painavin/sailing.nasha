@@ -139,7 +139,7 @@ public static partial class UserRules
             }
 
             var candidate = sampleUpn[..position] + placeholder + sampleUpn[(position + token.Length)..];
-            if (string.Equals(ApplyUpnPattern(candidate, sampleEmail), sampleUpn, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(ApplyUpnPattern(candidate, sampleEmail, Guid.Empty), sampleUpn, StringComparison.OrdinalIgnoreCase))
             {
                 pattern = candidate;
                 return true;
@@ -149,12 +149,37 @@ public static partial class UserRules
         return false;
     }
 
-    public static string ApplyUpnPattern(string pattern, string email)
+    // A real code account's UPN is an opaque GUID at the default domain; the new one gets a fresh GUID, never the template's.
+    public static bool TryDeriveGuidPattern(string sampleUpn, string defaultDomain, out string pattern)
+    {
+        pattern = string.Empty;
+        var at = sampleUpn.LastIndexOf('@');
+        if (at < 1 || !string.Equals(sampleUpn[(at + 1)..], defaultDomain, StringComparison.OrdinalIgnoreCase)
+            || !Guid.TryParseExact(sampleUpn[..at], "D", out _))
+        {
+            return false;
+        }
+
+        pattern = "{guid}@" + defaultDomain;
+        return true;
+    }
+
+    // Shows a sign-in name's shape only: letters become 'a', digits '9', the domain stays.
+    public static string MaskUpnShape(string upn)
+    {
+        var at = upn.LastIndexOf('@');
+        var local = at < 0 ? upn : upn[..at];
+        var shape = new string(local.Select(character => char.IsDigit(character) ? '9' : char.IsLetter(character) ? 'a' : character).ToArray());
+        return at < 0 ? shape : shape + upn[at..];
+    }
+
+    public static string ApplyUpnPattern(string pattern, string email, Guid freshGuid)
     {
         var at = email.LastIndexOf('@');
         var local = email[..at];
         var domain = email[(at + 1)..];
-        return pattern.Replace("{email}", email, StringComparison.Ordinal)
+        return pattern.Replace("{guid}", freshGuid.ToString("D"), StringComparison.Ordinal)
+            .Replace("{email}", email, StringComparison.Ordinal)
             .Replace("{local}_{domain}", $"{local}_{domain}", StringComparison.Ordinal)
             .Replace("{local}", local, StringComparison.Ordinal);
     }

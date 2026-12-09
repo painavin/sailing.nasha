@@ -45,6 +45,7 @@ public static class NashaCommandServices
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();
         services.TryAddSingleton<IPause, TimeProviderPause>();
+        services.TryAddSingleton<IGuidSource, GuidSource>();
         services.TryAddSingleton<IEntraConnector, EntraConnector>();
         services.TryAddSingleton<IInviteMailer>(provider => new AcsInviteMailer(
             provider.GetRequiredService<IOptions<EntraOptions>>(),
