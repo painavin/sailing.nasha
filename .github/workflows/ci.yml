@@ -218,22 +218,12 @@ jobs:
           skip_app_build: true
           skip_api_build: true
 
-      - name: Check the live site
-        run: |
-          for attempt in 1 2 3 4 5 6; do
-            status="$(curl -s -o /dev/null -w '%{http_code}' https://www.sailingnasha.com/ || true)"
-            if [ "$status" = "200" ]; then echo "Live (200)"; exit 0; fi
-            echo "Attempt $attempt: $status"; sleep 10
-          done
-          exit 1
-
   # Publishes NashaFn to the Flex Consumption app svnasha-fn, only for pushes to main that passed every check.
-  # Runs after publish-site, so the site still ships if the API deploy or its check fails, and the live checks
-  # see the new site config.
+  # Independent of publish-site and runs at the same time, so one failing never blocks the other.
   # Same OIDC sign-in as publish-site; the deploy uses an Entra token, so SCM basic auth stays off.
   publish-fn:
     name: Publish API to svnasha-fn
-    needs: [dotnet, site, secrets, publish-site]
+    needs: [dotnet, site, secrets]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -272,6 +262,31 @@ jobs:
         with:
           app-name: svnasha-fn
           package: ${{ runner.temp }}/nashafn
+
+  # Runs once both publish jobs have succeeded, so the live checks see the new site and the new API together.
+  # Nothing to deploy and no Azure sign-in: it only calls the public endpoints.
+  verify-live:
+    name: Check the live site and API
+    needs: [publish-site, publish-fn]
+    if: ${{ always() && needs.publish-site.result == 'success' && needs.publish-fn.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: verify-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the live site
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -s -o /dev/null -w '%{http_code}' https://www.sailingnasha.com/ || true)"
+            if [ "$status" = "200" ]; then echo "Live (200)"; exit 0; fi
+            echo "Attempt $attempt: $status"; sleep 10
+          done
+          exit 1
 
       # Through the site's /api proxy, so this also proves svnasha-swa is linked to svnasha-fn.
       - name: Check the live API
