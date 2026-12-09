@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The people list built from sign-ins (decision #43): name derivation, when a sign-in is written, the Cosmos
- *      document, recording in the roles function, and that the stored email never reaches a response or a log.
+ *      document, recording in the roles function, and that the stored email never reaches an API response (it may reach logs, decision #47).
  *
  * Author
  *
@@ -213,6 +213,7 @@ public class PeopleStoreFacts
         var raw = documents.Raw(Vessels.Nasha, $"person:{Id}");
         Assert.NotNull(raw);
         Assert.Equal("person", (string?)raw["type"]);
+        Assert.Equal(Vessels.Nasha, (string?)raw["vesselId"]);
         Assert.Equal(Id, (string?)raw["objectId"]);
         Assert.Equal("Sam", (string?)raw["displayName"]);
         Assert.Equal("sam@example.invalid", (string?)raw["email"]);
@@ -292,7 +293,7 @@ public class RecordingInRolesApiFacts
 
     private sealed class ThrowingRecorder : IPeopleRecorder
     {
-        public Task RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken) =>
+        public Task<SignInRecording> RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken) =>
             throw new InvalidOperationException($"Cosmos refused {signIn.Email}");
     }
 
@@ -351,7 +352,7 @@ public class RecordingInRolesApiFacts
     }
 
     [Fact]
-    public async Task AFailureToRecordStillReturnsTheRolesAndLogsAWarningWithoutTheAddress()
+    public async Task AFailureToRecordStillReturnsTheRolesAndLogsAWarningNamingThePersonButNotTheMessage()
     {
         var logger = new FakeLogger<RolesApi>();
 
@@ -361,10 +362,14 @@ public class RecordingInRolesApiFacts
         Assert.Equal(["owner"], result.Roles);
         var warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
         Assert.Contains("InvalidOperationException", warning.Message, StringComparison.Ordinal);
+        Assert.Contains(Address, warning.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Pat", warning.Message, StringComparison.Ordinal);
+        Assert.Contains(_objectId.ToString("D"), warning.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("roles=owner", warning.Message, StringComparison.Ordinal);
         Assert.All(logger.Collector.GetSnapshot(), record =>
         {
-            Assert.DoesNotContain(Address, record.Message, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("Pat", record.Message, StringComparison.Ordinal);
+            // The exception's message (which repeats the address) is never logged, so the address appears once.
+            Assert.DoesNotContain("Cosmos refused", record.Message, StringComparison.Ordinal);
             Assert.Null(record.Exception);
         });
     }

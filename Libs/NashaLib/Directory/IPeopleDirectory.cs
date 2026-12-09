@@ -19,7 +19,7 @@ using System.Threading.Tasks;
 
 namespace NashaLib.Directory;
 
-// Email is personal data: the API returns it to the Owner only, and it never goes in a log or a public response.
+// Email is personal data: the API returns it to the Owner only, never in a public response. Logs may carry it (decision #47).
 public sealed record PortalPerson(string ObjectId, string DisplayName, IReadOnlyList<string> Roles, string? Email = null);
 
 // What one sign-in tells us about someone. Roles are the app role values the token carried.
@@ -31,8 +31,15 @@ public interface IPeopleDirectory
     Task<IReadOnlyList<PortalPerson>> ListAsync(CancellationToken cancellationToken);
 }
 
+public enum SignInRecording
+{
+    Unchanged,
+    Created,
+    Updated,
+}
+
 public interface IPeopleRecorder
 {
     // Writes only when the name, email or roles changed, or the last write is a day old (saves Cosmos RUs).
-    Task RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken);
+    Task<SignInRecording> RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken);
 }

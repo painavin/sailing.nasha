@@ -41,19 +41,21 @@ public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, I
         }
     }
 
-    public Task RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken)
+    public Task<SignInRecording> RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var signedIn = PersonRecord.From(signIn, time.GetUtcNow());
         lock (_gate)
         {
-            if (!_people.TryGetValue(signedIn.Id, out var stored) || stored.NeedsWrite(signedIn))
+            var found = _people.TryGetValue(signedIn.Id, out var stored);
+            if (found && !stored!.NeedsWrite(signedIn))
             {
-                _people[signedIn.Id] = signedIn;
-                Writes++;
+                return Task.FromResult(SignInRecording.Unchanged);
             }
-        }
 
-        return Task.CompletedTask;
+            _people[signedIn.Id] = signedIn;
+            Writes++;
+            return Task.FromResult(found ? SignInRecording.Updated : SignInRecording.Created);
+        }
     }
 }

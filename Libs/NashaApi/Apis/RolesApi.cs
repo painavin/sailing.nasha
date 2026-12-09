@@ -32,6 +32,7 @@ using NashaApi.Helpers;
 using NashaLib;
 using NashaLib.Directory;
 using NashaLib.Domain;
+using NashaLib.Storage;
 
 namespace NashaApi.Apis;
 
@@ -79,20 +80,48 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     // A failure here must not stop the sign-in: the person still gets their roles, and we log that the list missed them.
     private async Task RecordAsync(SignIn signIn, CancellationToken cancellationToken)
     {
+        // Decision #47: logs may name the person. Sanitised, since the claims are the caller's text.
+        var name = PersonNames.Derive(signIn.NameClaim, signIn.EmailClaim, signIn.Roles);
+        var who = new Who(
+            UntrustedText.ForLog(signIn.ObjectId.Value),
+            UntrustedText.ForLog(name),
+            UntrustedText.ForLog(signIn.EmailClaim),
+            string.Join(",", signIn.Roles.Order().Select(RoleRules.ToSiteRoleName)));
         try
         {
-            var name = PersonNames.Derive(signIn.NameClaim, signIn.EmailClaim, signIn.Roles);
-            await recorder.RecordAsync(
+            var recording = await recorder.RecordAsync(
                 new PersonSignIn(
                     signIn.ObjectId.Value, name, signIn.EmailClaim, [.. signIn.Roles.Order().Select(RoleRules.ToSiteRoleName)]),
                 cancellationToken);
+            LogSignedIn(
+                logger, who.Name, who.Email, who.ObjectId, who.Roles,
+                recording switch { SignInRecording.Created => "true", SignInRecording.Updated => "updated", _ => "false" });
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception)
         {
-            // The exception's type only: its message could carry the document, and so the email.
-            LogRecordFailed(logger, exception.GetType().Name);
+            // Never the exception's message: it can carry the document. Type and status fields only.
+            var failure = StorageFailure.Describe(exception);
+            switch (failure.Kind)
+            {
+                case StorageFailureKind.Cosmos:
+                    LogRecordFailedCosmos(
+                        logger, failure.ExceptionType, failure.StatusCode, failure.SubStatusCode, failure.RetryAfterMs,
+                        who.Name, who.Email, who.ObjectId, who.Roles);
+                    break;
+                case StorageFailureKind.Cancelled:
+                    // Cancelled without our token means a Cosmos or network timeout; with it, the host cut the call off.
+                    LogRecordCancelled(
+                        logger, failure.ExceptionType, cancellationToken.IsCancellationRequested,
+                        who.Name, who.Email, who.ObjectId, who.Roles);
+                    break;
+                default:
+                    LogRecordFailed(logger, failure.ExceptionType, who.Name, who.Email, who.ObjectId, who.Roles);
+                    break;
+            }
         }
     }
+
+    private sealed record Who(string ObjectId, string Name, string Email, string Roles);
 
     private async Task<SignIn?> ReadRequestAsync(Stream body, CancellationToken cancellationToken)
     {
@@ -240,9 +269,19 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: unreadable or unaccepted sign-in request; no roles returned")]
     private static partial void LogUnreadable(ILogger logger);
 
-    // Never the person's name or email, nor the exception's message.
-    [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: the sign-in couldn't be recorded in the people list ({ExceptionType}); roles were still returned")]
-    private static partial void LogRecordFailed(ILogger logger, string exceptionType);
+    // The person's name, email and object id may be logged (decision #47); never the exception's message.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: the sign-in couldn't be recorded in the people list ({ExceptionType}); roles were still returned. Person {Name} {Email} {ObjectId} roles={Roles}")]
+    private static partial void LogRecordFailed(ILogger logger, string exceptionType, string name, string email, string objectId, string roles);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: the sign-in couldn't be recorded in the people list ({ExceptionType}, status {StatusCode}, substatus {SubStatusCode}, retry after {RetryAfterMs} ms); roles were still returned. Person {Name} {Email} {ObjectId} roles={Roles}")]
+    private static partial void LogRecordFailedCosmos(
+        ILogger logger, string exceptionType, int? statusCode, int? subStatusCode, int? retryAfterMs, string name, string email, string objectId, string roles);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: recording the sign-in was cancelled ({ExceptionType}), request cancelled {RequestCancelled}; roles were still returned. Person {Name} {Email} {ObjectId} roles={Roles}")]
+    private static partial void LogRecordCancelled(ILogger logger, string exceptionType, bool requestCancelled, string name, string email, string objectId, string roles);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Signed in: {Name} {Email} {ObjectId} roles={Roles}, recorded={Recorded}")]
+    private static partial void LogSignedIn(ILogger logger, string name, string email, string objectId, string roles, string recorded);
 
     // Claim names, never claim values: they are fixed protocol names, not personal data.
     [LoggerMessage(Level = LogLevel.Information, Message = "GetRoles: claim types [{ClaimTypes}], userDetails present {HasUserDetails}, identity consistent {IdentityConsistent}, roles {RoleClaims}")]

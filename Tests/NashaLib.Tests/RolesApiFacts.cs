@@ -28,6 +28,7 @@ using Microsoft.Extensions.Options;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
+using NashaLib.Directory;
 using NashaLib.Domain;
 using NashaLib.Storage;
 
@@ -255,10 +256,108 @@ public class RolesApiFacts
             CancellationToken.None);
 
         Assert.Equal(["owner"], result.Roles);
-        var line = Assert.Single(logger.Collector.GetSnapshot()).Message;
+        var line = Assert.Single(logger.Collector.GetSnapshot(), record => record.Message.Contains("claim types", StringComparison.Ordinal)).Message;
         Assert.Contains("http://schemas.microsoft.com/identity/claims/objectidentifier", line);
         Assert.Contains("roles", line);
         Assert.DoesNotContain(objectId.ToString("D"), line, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("owner", line, StringComparison.Ordinal);
+    }
+
+    private const string SecretMessage = "secret-exception-message";
+
+    private sealed class ThrowingRecorder(Exception exception, CancellationTokenSource? cancelFirst = null) : IPeopleRecorder
+    {
+        public Task<SignInRecording> RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken)
+        {
+            cancelFirst?.Cancel();
+            throw exception;
+        }
+    }
+
+    private static async Task<(GetRolesResponse Result, string Lines)> SignInWithFailureAsync(Exception failure, Guid objectId, CancellationTokenSource? cancelFirst = null)
+    {
+        var logger = new FakeLogger<RolesApi>();
+        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), new ThrowingRecorder(failure, cancelFirst), logger);
+
+        var result = await api.GetRolesAsync(
+            SignInWith("entra", objectId, ("name", "Sam Secret"), ("email", "sam@example.invalid"), ("roles", "owner")), cancelFirst?.Token ?? CancellationToken.None);
+
+        var lines = string.Join("\n", logger.Collector.GetSnapshot().Where(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning).Select(record => record.Message));
+        // Decision #47: the person is named in the log; the exception's message never is.
+        Assert.DoesNotContain(SecretMessage, lines, StringComparison.Ordinal);
+        Assert.Contains(objectId.ToString("D"), lines, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Sam Secret", lines, StringComparison.Ordinal);
+        Assert.Contains("sam@example.invalid", lines, StringComparison.Ordinal);
+        Assert.Contains("roles=owner", lines, StringComparison.Ordinal);
+        return (result, lines);
+    }
+
+    [Fact]
+    public async Task ACosmosFailureLogsItsStatusAndSubStatusOnly()
+    {
+        var failure = new Microsoft.Azure.Cosmos.CosmosException(SecretMessage, System.Net.HttpStatusCode.BadRequest, 1001, "activity", 1);
+
+        var (result, lines) = await SignInWithFailureAsync(failure, Guid.NewGuid());
+
+        Assert.Equal(["owner"], result.Roles);
+        Assert.Contains("CosmosException", lines);
+        Assert.Contains("status 400", lines);
+        Assert.Contains("substatus 1001", lines);
+    }
+
+    [Fact]
+    public async Task AWrappedCosmosFailureIsStillDescribed()
+    {
+        var inner = new Microsoft.Azure.Cosmos.CosmosException(SecretMessage, System.Net.HttpStatusCode.Forbidden, 5300, "activity", 1);
+
+        var (_, lines) = await SignInWithFailureAsync(new InvalidOperationException(SecretMessage, inner), Guid.NewGuid());
+
+        Assert.Contains("status 403", lines);
+    }
+
+    [Fact]
+    public async Task ACancellationLogsWhetherTheRequestWasCancelled()
+    {
+        using var source = new CancellationTokenSource();
+        var (_, timedOut) = await SignInWithFailureAsync(new TaskCanceledException(SecretMessage), Guid.NewGuid());
+        var (result, cut) = await SignInWithFailureAsync(new OperationCanceledException(SecretMessage), Guid.NewGuid(), source);
+
+        Assert.Contains("request cancelled False", timedOut);
+        Assert.Contains("TaskCanceledException", timedOut);
+        Assert.Contains("request cancelled True", cut);
+        Assert.Equal(["owner"], result.Roles);
+    }
+
+    [Fact]
+    public async Task AnotherFailureLogsItsTypeOnly()
+    {
+        var (result, lines) = await SignInWithFailureAsync(new InvalidOperationException(SecretMessage), Guid.NewGuid());
+
+        Assert.Equal(["owner"], result.Roles);
+        Assert.Contains("(InvalidOperationException)", lines);
+        Assert.DoesNotContain("status", lines, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ASuccessfulSignInLogsWhoItWasAndWhetherItWasRecorded()
+    {
+        var objectId = Guid.NewGuid();
+        var logger = new FakeLogger<RolesApi>();
+        var store = new InMemoryPeopleStore(TimeProvider.System);
+        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), store, logger);
+        Stream Body() => SignInWith("entra", objectId, ("name", "Pat\nForged"), ("email", "pat@example.invalid"), ("roles", "editor"));
+
+        await api.GetRolesAsync(Body(), CancellationToken.None);
+        await api.GetRolesAsync(Body(), CancellationToken.None);
+
+        var lines = logger.Collector.GetSnapshot().Select(record => record.Message).Where(message => message.StartsWith("Signed in:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Contains("pat@example.invalid", lines[0], StringComparison.Ordinal);
+        Assert.Contains(objectId.ToString("D"), lines[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("roles=editor", lines[0], StringComparison.Ordinal);
+        Assert.Contains("recorded=true", lines[0], StringComparison.Ordinal);
+        Assert.Contains("recorded=false", lines[1], StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', lines[0]);
+        Assert.DoesNotContain("accessToken", string.Join(' ', lines), StringComparison.Ordinal);
     }
 }
