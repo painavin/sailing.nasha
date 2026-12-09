@@ -86,18 +86,57 @@ function claim(principal: ClientPrincipal, ...types: string[]): string | undefin
   return principal.claims.find((item) => types.includes(item.typ) && item.val.trim() !== '')?.val;
 }
 
+const EMAIL_CLAIM_TYPES = [
+  'email',
+  'emails',
+  'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress',
+];
+
 // The person's own name or email; userDetails is their object id, which means nothing to them.
 export function displayName(principal: ClientPrincipal): string {
   return (
-    claim(principal, 'name') ??
-    claim(
-      principal,
-      'email',
-      'emails',
-      'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress',
-    ) ??
-    principal.userDetails
+    claim(principal, 'name') ?? claim(principal, ...EMAIL_CLAIM_TYPES) ?? principal.userDetails
   );
+}
+
+const EMAIL_SHAPE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+
+// An `emails` claim can arrive as a JSON array in one string.
+function candidates(value: string): string[] {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      return isStringArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [trimmed];
+}
+
+function asEmail(value: string): string | null {
+  const trimmed = value.trim();
+  return EMAIL_SHAPE.test(trimmed) ? trimmed : null;
+}
+
+// The person's own address, from /.auth/me only (decisions #43/#47: no API response carries one).
+// userDetails can be a GUID sign-in name at the tenant's .onmicrosoft.com domain, which isn't theirs to see.
+export function pickEmail(principal: ClientPrincipal): string | null {
+  for (const item of principal.claims) {
+    if (EMAIL_CLAIM_TYPES.includes(item.typ)) {
+      for (const candidate of candidates(item.val)) {
+        const found = asEmail(candidate);
+        if (found !== null) {
+          return found;
+        }
+      }
+    }
+  }
+  const fromDetails = asEmail(principal.userDetails);
+  return fromDetails !== null && !fromDetails.toLowerCase().endsWith('.onmicrosoft.com')
+    ? fromDetails
+    : null;
 }
 
 export function siteRoles(principal: ClientPrincipal): string[] {

@@ -147,6 +147,8 @@ Sticky, with the same two rows at every width. `BaseLayout` sets `--header-h` to
 
 `/account/` is open to every signed-in person (route `authenticated`). When the server's roles (`/api/me`, else `/.auth/me`'s) are only `guest` (decision #61), its status line, which is an `aria-live` polite `role="status"` paragraph in the ordinary text colour, reads "Thanks for signing up. You don't have access yet; Navin will give you a role. You can sign out below." (`GUEST_MESSAGE` in `src/pages/account/_account.ts`) instead of an error. The details list still shows the person's roles as "Guest", and Sign out is shown. It uses the page's own tokens, so it is correct in light and dark.
 
+Under "Signed in as" the page shows the person's own **Email**, for every role. It comes only from `/.auth/me` (`pickEmail()` in `_account.ts`; no API response carries an address, decisions #43 and #47): an `email` or `emails` claim, else `userDetails` if it looks like an address and does not end in `.onmicrosoft.com` (a GUID sign-in name must never be shown). With no address, the row stays hidden. It is plain text (not a mailto link) and wraps at 375 px.
+
 ### 7.4 The pages
 
 Each tab page has one `<h1>`, its own title and description, and a canonical URL (checked by `dist-tests/`). Tab pages other than Home start with `PageHeader.astro` (eyebrow, `<h1>`, lead). Section components are in `src/components/landing/` unless noted.

@@ -19,7 +19,11 @@ import { SIGN_IN_PATH } from './_account';
 
       <dl id="account-details" class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2" hidden>
         <dt class="font-semibold">Signed in as</dt>
-        <dd id="account-name"></dd>
+        <dd id="account-name" class="min-w-0 break-words"></dd>
+        <dt id="account-email-label" class="font-semibold" hidden>
+          Email
+        </dt>
+        <dd id="account-email" class="min-w-0 break-words" hidden></dd>
         <dt class="font-semibold">Account id</dt>
         <dd id="account-id" class="font-mono text-sm break-all"></dd>
         <dt class="font-semibold">Roles</dt>
@@ -61,6 +65,7 @@ import { SIGN_IN_PATH } from './_account';
     fetchJson,
     parseApiMe,
     parseAuthMe,
+    pickEmail,
     siteRoles,
   } from './_account';
 
@@ -90,6 +95,12 @@ import { SIGN_IN_PATH } from './_account';
     const atSignIn = describeRoles(siteRoles(principal));
 
     show('account-name', displayName(principal));
+    const email = pickEmail(principal);
+    if (email !== null) {
+      show('account-email', email);
+      element('account-email-label').hidden = false;
+      element('account-email').hidden = false;
+    }
     show('account-site-roles', atSignIn);
     show('account-id', api?.id ?? 'couldn’t check');
     show('account-api-roles', api === null ? 'couldn’t check' : describeRoles(api.roles));
