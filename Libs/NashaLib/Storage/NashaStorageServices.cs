@@ -71,6 +71,8 @@ public static class NashaStorageServices
             provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.LogbookContainer)));
         services.TryAddSingleton<ILogbookStore>(provider => new CosmosLogbookStore(
             provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<IStorageWarmUp>(provider => new CosmosWarmUp(
+            provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.LogbookContainer)));
         // Decision #43: the people list is built from sign-ins, in the same container.
         services.TryAddSingleton<CosmosPeopleStore>(provider => new CosmosPeopleStore(
             provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
@@ -113,6 +115,7 @@ public static class NashaStorageServices
         services.TryAddSingleton<SqliteLogbookDocuments>(provider => new SqliteLogbookDocuments(
             provider.GetRequiredService<SqliteDatabase>(), provider.GetRequiredService<TimeProvider>()));
 
+        services.TryAddSingleton<IStorageWarmUp, NoStorageWarmUp>();
         // The raw seam the one-off logbook commands read; null (and the commands refuse) when the store is in memory.
         services.TryAddSingleton<ILogbookDocuments>(provider => IsSqlite(provider) ? provider.GetRequiredService<SqliteLogbookDocuments>() : null!);
         services.TryAddSingleton<ILogbookStore>(provider => IsSqlite(provider)

@@ -121,7 +121,17 @@ public sealed partial class LogbookApi(
 
         var canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
         var calendar = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
-        var overdue = await OverdueAsync(vesselId, calendar, cancellationToken);
+        // The panels, the overdue list and the open list are independent reads: run together (one round trip, not ~25 in a row).
+        var overdueRead = OverdueAsync(vesselId, calendar, cancellationToken);
+        var openRead = canSeeMoney ? store.ListProjectsAsync(vesselId, ProjectFilter.Open, cancellationToken) : null;
+        var panelReads = Enum.GetValues<DashboardPanel>()
+            .Where(panel => panel != DashboardPanel.OverdueTasks)
+            .ToDictionary(panel => panel, panel => store.QueryProjectsAsync(
+                vesselId,
+                // Cancelled is a count only (Limit 0), the same COUNT the Cancelled view's total is.
+                new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), panel == DashboardPanel.Cancelled ? 0 : LogbookLimits.DashboardPanelSize),
+                cancellationToken));
+        var overdue = await overdueRead;
         var panelProjects = new List<(DashboardPanel Panel, int Total, List<Versioned<Project>> Projects)>();
         foreach (var panel in Enum.GetValues<DashboardPanel>())
         {
@@ -131,21 +141,16 @@ public sealed partial class LogbookApi(
                 continue;
             }
 
-            // Cancelled is a count only (Limit 0), the same COUNT the Cancelled view's total is.
-            var limit = panel == DashboardPanel.Cancelled ? 0 : LogbookLimits.DashboardPanelSize;
-            var page = await store.QueryProjectsAsync(
-                vesselId,
-                new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), limit),
-                cancellationToken);
+            var page = await panelReads[panel];
             panelProjects.Add((panel, page.Total, [.. page.Items]));
         }
 
         // Decision #52: the spent totals come from one notes projection over the panels' and the open projects' ids; Crew skip it.
         IReadOnlyDictionary<string, NoteTally> tallies = new Dictionary<string, NoteTally>(StringComparer.Ordinal);
         List<Project>? open = null;
-        if (canSeeMoney)
+        if (openRead is not null)
         {
-            open = [.. (await store.ListProjectsAsync(vesselId, ProjectFilter.Open, cancellationToken)).Select(project => project.Value)];
+            open = [.. (await openRead).Select(project => project.Value)];
             var ids = open.Select(project => project.Id).Concat(panelProjects.SelectMany(entry => entry.Projects.Select(project => project.Value.Id)))
                 .Distinct(StringComparer.Ordinal).ToList();
             tallies = await store.TallyNotesAsync(vesselId, ids, cancellationToken);
@@ -228,20 +233,27 @@ public sealed partial class LogbookApi(
             return await ListViewAsync(query.VesselId, view, plan, canSeeMoney, cancellationToken);
         }
 
-        var pages = new List<(ProjectSection Section, ProjectPage Page)>(plan.Sections.Count);
-        foreach (var section in plan.Sections)
-        {
-            var request = new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), plan.Limit ?? Settings.PageSizeFor(section))
+        // Sections are independent reads: run together.
+        var reads = plan.Sections.Select(section => (Section: section, Page: store.QueryProjectsAsync(
+            query.VesselId,
+            new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), plan.Limit ?? Settings.PageSizeFor(section))
             {
                 After = plan.After,
-            };
-            pages.Add((section, await store.QueryProjectsAsync(query.VesselId, request, cancellationToken)));
+            },
+            cancellationToken))).ToList();
+        var pages = new List<(ProjectSection Section, ProjectPage Page)>(reads.Count);
+        foreach (var read in reads)
+        {
+            pages.Add((read.Section, await read.Page));
         }
 
         var shown = pages.SelectMany(entry => entry.Page.Items.Select(project => project.Value.Id)).ToList();
-        var tasks = await store.ListTasksOfProjectsAsync(query.VesselId, shown, cancellationToken);
-        var tallies = await store.TallyNotesAsync(query.VesselId, shown, cancellationToken);
-        var people = await PeopleAsync(cancellationToken);
+        var tasksRead = store.ListTasksOfProjectsAsync(query.VesselId, shown, cancellationToken);
+        var talliesRead = store.TallyNotesAsync(query.VesselId, shown, cancellationToken);
+        var peopleRead = PeopleAsync(cancellationToken);
+        var tasks = await tasksRead;
+        var tallies = await talliesRead;
+        var people = await peopleRead;
         return new ProjectListResponse(
         [
             .. pages.Select(entry => new ProjectSectionResponse(

@@ -17,6 +17,7 @@ using System;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -40,6 +41,7 @@ public static class NashaApiServices
         // The API hosts only: the CLI has no stores yet, so it needs no storage endpoints to start.
         services.AddNashaStorage(configuration);
         services.AddSingleton(identity);
+        services.AddHostedService<StorageWarmUpService>();
         services.AddLogging();
         services.AddSingleton<HealthApi>();
         services.AddSingleton<PrincipalReader>();
