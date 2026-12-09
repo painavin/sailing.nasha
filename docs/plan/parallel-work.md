@@ -30,7 +30,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 
 **Progress reporting (Navin, 2026-12-08).** Every brief makes the agent plan first and report as it goes:
 - Break the work into 3 to 8 steps, each with a weight in multiples of 10 that adds up to 100%. Weights measure planned effort, not time, and the agent gives no hour estimates.
-- Write the plan to `.claude/progress/<stream>.md` (gitignored; never committed), and tick each step as it finishes.
+- Write the plan to `.claude/progress/<stream>.md` (gitignored; never committed). **Tick a step the moment it finishes, and before starting the next one:** an unticked step counts as not done, and the file is how Navin and the main session see progress. Agents often can't send messages, so the file is the channel that always works. Every brief repeats this rule in one line.
 - After each step, send one line to the main chat, for example `A: step 3/6 done, 60% — role matrix tests passing`. Say so when the plan changes.
 - Report a blocked edit or a permission denial at once, with the path, and never work around it.
 - The main session doesn't reply to progress lines unless something is wrong. For a status table it reads the progress files.
