@@ -43,6 +43,8 @@ public static class NashaCommandServices
         services.AddTransient<MigrateStatusesCommand>();
         services.AddTransient<ReassignPersonCommand>();
         services.AddTransient<VerifyCommand>();
+        services.AddTransient<LogbookPeopleCommand>();
+        services.AddTransient<RetirePersonCommand>();
 
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();

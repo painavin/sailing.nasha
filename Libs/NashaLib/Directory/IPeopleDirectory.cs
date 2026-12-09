@@ -13,6 +13,7 @@
  *      Navin Pai
  *
  */
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,7 +21,8 @@ using System.Threading.Tasks;
 namespace NashaLib.Directory;
 
 // Email is personal data: the API returns it to the Owner only, never in a public response. Logs may carry it (decision #47).
-public sealed record PortalPerson(string ObjectId, string DisplayName, IReadOnlyList<string> Roles, string? Email = null);
+// LeftAt marks a former person (decision #63): kept so their name still reads on their history, but not offered for new assignments.
+public sealed record PortalPerson(string ObjectId, string DisplayName, IReadOnlyList<string> Roles, string? Email = null, DateTimeOffset? LeftAt = null);
 
 // What one sign-in tells us about someone. Roles are the app role values the token carried.
 public sealed record PersonSignIn(string ObjectId, string DisplayName, string? Email, IReadOnlyList<string> Roles);

@@ -21,8 +21,9 @@ using NashaLib.Domain;
 
 namespace NashaLib.Directory;
 
-// Id is the lower-case object id. Email is personal data (lower case); only the Owner's responses carry it.
-public sealed record PersonRecord(string Id, string DisplayName, string? Email, IReadOnlyList<string> Roles, DateTimeOffset LastSeen)
+// Id is the lower-case object id. Email is personal data (lower case) and is never in a response (decision #63).
+// LeftAt is set by `logbook retire-person`; documents written before it read as not left.
+public sealed record PersonRecord(string Id, string DisplayName, string? Email, IReadOnlyList<string> Roles, DateTimeOffset LastSeen, DateTimeOffset? LeftAt = null)
 {
     // Records only the last sign-in's day, so an unchanged person costs one write a day.
     public static readonly TimeSpan RefreshAfter = TimeSpan.FromDays(1);
@@ -44,12 +45,14 @@ public sealed record PersonRecord(string Id, string DisplayName, string? Email, 
             now.ToUniversalTime());
     }
 
+    // A sign-in has no LeftAt, so it clears one: signing in again is proof they are back (decision #63).
     // A lastSeen in the future (clock moved back) isn't old, so it doesn't force a write.
     public bool NeedsWrite(PersonRecord signedIn) =>
         DisplayName != signedIn.DisplayName
         || Email != signedIn.Email
         || !Roles.SequenceEqual(signedIn.Roles)
+        || LeftAt != signedIn.LeftAt
         || signedIn.LastSeen - LastSeen > RefreshAfter;
 
-    public PortalPerson ToPerson() => new(Id, DisplayName, Roles, Email);
+    public PortalPerson ToPerson() => new(Id, DisplayName, Roles, Email, LeftAt);
 }

@@ -251,6 +251,7 @@ public class UsersCommandFacts
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Directory.Writes);
         Assert.Contains("Dry run", harness.Output);
+        Assert.DoesNotContain("retire-person", harness.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -289,6 +290,7 @@ public class UsersCommandFacts
         Assert.Equal(
             [$"remove-assignment:assign-crew-1-{FakeEntraDirectory.CrewRole}", "delete-user:crew-1", "purge:crew-1"],
             harness.Directory.Writes);
+        Assert.Contains("logbook retire-person --person <email> --env prod --apply", harness.Output, StringComparison.Ordinal);
     }
 
     [Fact]

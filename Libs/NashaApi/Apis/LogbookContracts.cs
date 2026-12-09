@@ -83,7 +83,11 @@ public sealed record ProjectResponse(
     string? AssignedToName,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string Etag);
+    string Etag)
+{
+    // Present (true) only when the owner has left; the name is still theirs (decision #63).
+    public bool? AssignedToFormer { get; init; }
+}
 
 // AssignedTo is an opaque person key (decision #43), never an object id; AssignedToName is "Former member" once they leave.
 public sealed record ProjectTaskResponse(
@@ -96,7 +100,11 @@ public sealed record ProjectTaskResponse(
     string? AssignedToName,
     string? Notes,
     DateTimeOffset UpdatedAt,
-    string Etag);
+    string Etag)
+{
+    // Present (true) only when the assignee has left (decision #63).
+    public bool? AssignedToFormer { get; init; }
+}
 
 // Enough of a task for the projects page's "Tasks for" filter; the full task is in the project detail.
 public sealed record ProjectTaskSummaryResponse(
@@ -105,7 +113,11 @@ public sealed record ProjectTaskSummaryResponse(
     ProjectTaskStatus Status,
     string? AssignedTo,
     string? AssignedToName,
-    DateTimeOffset? DueDate);
+    DateTimeOffset? DueDate)
+{
+    // Present (true) only when the assignee has left (decision #63).
+    public bool? AssignedToFormer { get; init; }
+}
 
 // One request draws the projects page. Tasks holds at most LogbookLimits.TasksOnProjectList; TasksTotal counts them all.
 // The counts cover only what the caller may see (money attachments are left out below Editor).
@@ -185,6 +197,9 @@ public sealed record ProjectNoteResponse(
 {
     // Null for anyone who can't read the Money area (decision #36), and when the note has no cost (decision #52).
     public decimal? Cost { get; init; }
+
+    // Present (true) only when the author has left; AuthorName is still theirs (decision #63).
+    public bool? AuthorFormer { get; init; }
 }
 
 // Newest first.

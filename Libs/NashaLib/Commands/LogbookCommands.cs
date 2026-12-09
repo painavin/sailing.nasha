@@ -29,8 +29,10 @@ internal static class LogbookCommands
         {
             CarryOverCostsCommand.BuildVerb(cli),
             CleanPendingCommand.BuildVerb(cli),
+            LogbookPeopleCommand.BuildVerb(cli),
             MigrateStatusesCommand.BuildVerb(cli),
             ReassignPersonCommand.BuildVerb(cli),
+            RetirePersonCommand.BuildVerb(cli),
             VerifyCommand.BuildVerb(cli),
         };
     }

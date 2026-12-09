@@ -230,6 +230,14 @@ public static class LogbookRules
         return AssigneeOf(project.AssignedTo, people);
     }
 
+    // Decision #63: set only when the assignee or author has been retired, so the site can add "(former)".
+    public static bool? FormerFlag(string? objectId, LogbookPeople people)
+    {
+        ArgumentNullException.ThrowIfNull(people);
+
+        return people.IsFormer(objectId) ? true : null;
+    }
+
     private static (string? Key, string? Name) AssigneeOf(string? assignedTo, LogbookPeople people)
     {
         ArgumentNullException.ThrowIfNull(people);
