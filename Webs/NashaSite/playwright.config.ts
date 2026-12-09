@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests against the built site (`pnpm build` first). Not part of `pnpm test`.
 const isCi = Boolean(process.env.CI);
+const useBundledChromium = process.env.E2E_BROWSER?.trim() === 'chromium';
 const port = 4400;
 // E2E_BASE_URL points the tests at a server that is already running (NashaWeb on 7180 in the Claude
 // sandbox, which can't open the preview port); then Playwright starts no server of its own.
@@ -19,8 +20,9 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   projects: [
-    // tech-stack §7: the installed Edge locally; CI runners get Playwright's Chromium.
-    isCi
+    // tech-stack §7: the installed Edge, locally and on CI (ubuntu-latest preinstalls it, so CI downloads no browser).
+    // E2E_BROWSER=chromium runs Playwright's bundled Chromium instead (needs `pnpm exec playwright install chromium`).
+    useBundledChromium
       ? { name: 'chromium', use: { ...devices['Desktop Chrome'] } }
       : { name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
   ],
