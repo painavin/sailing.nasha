@@ -145,7 +145,13 @@ describe('checkAccount', () => {
   const apiCrew = { signedIn: true, id: 'x', roles: ['crew'] };
 
   // A fetch whose answers the test releases by hand, so it can say what is on screen in between.
-  function setup(options: { stored?: string; cancelAfterAuth?: boolean } = {}) {
+  function setup(
+    options: {
+      stored?: string;
+      cancelAfterAuth?: boolean;
+      arrival?: { fromSignIn: boolean; pathname: string };
+    } = {},
+  ) {
     const pending = new Map<string, (body: unknown) => void>();
     const requested: string[] = [];
     const events: string[] = [];
@@ -178,6 +184,14 @@ describe('checkAccount', () => {
       showTabs: (roles) => events.push(`tabs:${roles.join(',')}`),
       showAccount: (account) => events.push(`account:${account.kind}`),
       cancelled: () => cancelled,
+      ...(options.arrival && {
+        arrival: {
+          ...options.arrival,
+          redirect: (path: string) => {
+            events.push(`redirect:${path}`);
+          },
+        },
+      }),
     });
     const answer = async (path: string, body: unknown) => {
       // Let the request be issued before answering it.
@@ -278,5 +292,62 @@ describe('checkAccount', () => {
 
     expect(run.events).toEqual([]);
     expect(run.stored()).toBeNull();
+  });
+
+  describe('the Guest landing (decision #65)', () => {
+    const guestAuthMe = authMe([], [{ typ: 'name', val: 'Gus Guest' }]);
+    const apiGuest = { signedIn: true, id: 'g', roles: ['guest'] };
+
+    async function arrive(fromSignIn: boolean, pathname: string, auth: unknown, api: unknown) {
+      const run = setup({ arrival: { fromSignIn, pathname } });
+      await run.answer('/.auth/me', auth);
+      await run.answer('/api/me', api);
+      await run.done;
+      return run.events;
+    }
+
+    it('sends a Guest who just signed in to the home page', async () => {
+      expect(await arrive(true, '/account/', guestAuthMe, apiGuest)).toEqual([
+        'tabs:',
+        'tabs:guest',
+        'redirect:/',
+      ]);
+    });
+
+    it('also sends a Guest the server reports with no roles at all', async () => {
+      const api = { signedIn: true, id: 'g', roles: [] };
+      expect(await arrive(true, '/stats/', guestAuthMe, api)).toContain('redirect:/');
+    });
+
+    it('leaves a Guest who opened the account page from the menu alone', async () => {
+      expect(await arrive(false, '/account/', guestAuthMe, apiGuest)).toEqual([
+        'tabs:',
+        'tabs:guest',
+        'account:signedIn',
+      ]);
+    });
+
+    it('does not redirect from the home page, so there is no loop', async () => {
+      expect(await arrive(true, '/', guestAuthMe, apiGuest)).not.toContain('redirect:/');
+    });
+
+    it('leaves an Owner who just signed in where they are', async () => {
+      const events = await arrive(true, '/account/', ownerAuthMe, apiOwner);
+      expect(events).toEqual(['tabs:owner', 'account:signedIn']);
+    });
+
+    it('does not move anyone when /api/me fails, since the roles are then unconfirmed', async () => {
+      expect(await arrive(true, '/account/', guestAuthMe, 'fail')).toEqual([
+        'tabs:',
+        'account:signedIn',
+      ]);
+    });
+
+    it('does not redirect a visitor who turns out to be signed out', async () => {
+      const run = setup({ arrival: { fromSignIn: true, pathname: '/account/' } });
+      await run.answer('/.auth/me', { clientPrincipal: null });
+      await run.done;
+      expect(run.events).toEqual(['tabs:', 'account:signedOut']);
+    });
   });
 });

@@ -89,7 +89,8 @@
       "statusCode": 302
     },
     "403": {
-      "rewrite": "/account/index.html"
+      "redirect": "/",
+      "statusCode": 302
     }
   },
   "globalHeaders": {

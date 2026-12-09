@@ -1,6 +1,6 @@
 # Runbook: managing the people of the website (`NashaApp users`)
 
-> Status: **DRAFT** (2026-12-09, emails unmasked by [decision #64](../decisions/README.md), Guest and Lookout by [decision #61](../decisions/README.md); invite detached by [decision #59](../decisions/README.md)). Code: `Libs/NashaLib/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/Users/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md) and #59. Sign-up and the invitation email have run live; `create` does not work (§4).
+> Status: **DRAFT** (2026-12-09, emails unmasked by [decision #64](../decisions/README.md), Guest and Lookout by [decision #61](../decisions/README.md), where a Guest lands by [decision #65](../decisions/README.md); invite detached by [decision #59](../decisions/README.md)). Code: `Libs/NashaLib/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/Users/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md) and #59. Sign-up and the invitation email have run live; `create` does not work (§4).
 
 `NashaApp users <verb>` adds, lists, re-roles and removes the people of the website in the Microsoft Entra External ID tenant `svnasha`. Roles are the Entra app roles on `svnasha-web` ([architecture §4](../architecture/architecture.md#4-security-model), decision #35). The verbs use **your own** Azure CLI sign-in; there is no app secret and no key.
 
@@ -81,9 +81,9 @@ dotnet run --project Apps/NashaApp -- users status
 
 | Verb | What it does |
 |---|---|
-| `users status` | Checks the tenant, says whether sign-up is ON or OFF (a loud warning if ON, naming `users finish` and `users close-window --apply`), counts people per role, with the people holding none counted as `guest`. |
-| `users list` | Name, full email (a code or password account's sign-in address, otherwise the account's `mail` property, else `(no email)`; never Google's numeric id), created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles, and `Guest (no role)` for anyone without one. |
-| `users roles` | The four assignable roles and what each means, then `guest` as implicit (never assigned). Needs no sign-in. |
+| `users status` | Checks the tenant, says whether sign-up is ON or OFF (a loud warning if ON, naming `users finish` and `users close-window --apply`), counts people per role, with the people holding none counted as `guest`, except the tenant administrator, counted on its own `admin` line. |
+| `users list` | Name, full email (a code or password account's sign-in address, otherwise the account's `mail` property, else `(no email)`; never Google's numeric id), created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles (`guest` for anyone without one; `login.live.com` sign-ins are `microsoft` and a normal site account; the tenant administrator, the built-in `MicrosoftAccount` identity whose sign-in name has `#EXT#`, shows `admin (tenant)` instead of `guest`, because it is not a site visitor). |
+| `users roles` | The four assignable roles and what each means, then `guest` as implicit (never assigned, no one can be given it). Needs no sign-in. |
 | `users open-window [--apply] [--yes]` | Turns sign-up ON in `svnasha-signin`, reads it back and reports what the tenant now says. |
 | `users close-window [--apply]` | Turns sign-up OFF, reads it back. Never asks. |
 | `users invite --email a@b.co --role crew [--window-minutes 30] [--no-email] [--wait] [--apply]` | Opens sign-up, emails the link, returns. Below. |
@@ -122,7 +122,7 @@ With `--apply` it:
 
 1. Checks the email settings (§2.2) and that the person has no account yet. If a setting is missing it stops **before** opening anything. `--no-email` skips this and the send.
 2. Opens sign-up on `svnasha-signin` and reads it back. The window is `--window-minutes` long (default 30, 1 to 60); that only sets the deadline in the email and the time printed for you.
-3. Sends **one** email from `donotreply@sailingnasha.com` with the sign-up link `https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/` (the same path the site's own sign-in uses), the steps, and an honest deadline in the boat's time. If it can't be sent it says so loudly, **keeps the window open** and prints the link to share yourself. `--no-email` prints the link instead.
+3. Sends **one** email from `donotreply@sailingnasha.com` with the sign-up link `https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin` (the account page with an arrival marker, so a no-role sign-up lands on the home page, decision #65), the steps, and an honest deadline in the boat's time. If it can't be sent it says so loudly, **keeps the window open** and prints the link to share yourself. `--no-email` prints the link instead.
 4. **Returns.** It prints the time sign-up should be closed by (boat time) and the command to run once they have signed up. **Sign-up stays ON until you run `users finish` or `users close-window --apply`; nothing closes it for you** (decision #59). Check with `users status`.
 
 The person signs up with that email and the emailed code, then sees AADSTS50105 ("no access yet"): expected. Then:
@@ -151,7 +151,7 @@ Hello,
 <inviter's name> has invited you to SV Nasha, the boat's website and logbook, as <role in words>.
 
 Sign-up link:
-https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/
+https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin
 
 This link works until about HH:mm boat time (America/New_York, UTC-05:00). After that, ask Navin to invite you again.
 
@@ -171,12 +171,12 @@ SV Nasha
 
 ### Roles: Lookout and Guest (decision #61)
 
-The assignable roles are `owner`, `editor`, `crew` and `lookout` (the person ashore keeping an eye out for the boat; it was called `shorecontact`, and that name now gives a "renamed to lookout" error). **`guest` is not a role you give**: it is what a person with no role is, with exactly the public's rights; `assign`, `set-role`, `invite`, `finish` and `create` refuse it. `list` shows them as `Guest (no role)`. They are still recorded in the people list when they sign in (decision #43).
+The assignable roles are `owner`, `editor`, `crew` and `lookout` (the person ashore keeping an eye out for the boat; it was called `shorecontact`, and that name now gives a "renamed to lookout" error). **`guest` is not a role you give**: it is what a person with no role is, with exactly the public's rights; `assign`, `set-role`, `invite`, `finish` and `create` refuse it. `list` shows them as `guest` in the Roles column. They are still recorded in the people list when they sign in (decision #43).
 
 **The order (Navin does these; the two scripts change Entra):**
 
 1. **Deploy the code first** (the roles function that answers `guest`, the site, `NashaApp`). Until it is live, turning "assignment required" off would let a role-less person sign in with no Guest handling.
-2. `pwsh Infra/entra/Set-AssignmentRequired.ps1` (dry run: prints "assignment required, before: True, wanted: False"), then again with `-Apply` and type `yes`. It reads the setting back ("after: False"). The profile is `~/.azure-svnasha` and the tenant comes from the public OpenID Connect metadata; nothing is committed or printed that is secret. From then on someone who signs up without a role is no longer stopped by Entra's AADSTS50105 page: they land on `/account/` and read "Thanks for signing up. You don't have access yet; Navin will give you a role. You can sign out below." Give them a role with `users assign` (or `users finish`) and they get it at their next sign-in. `-Required` turns the setting back on.
+2. `pwsh Infra/entra/Set-AssignmentRequired.ps1` (dry run: prints "assignment required, before: True, wanted: False"), then again with `-Apply` and type `yes`. It reads the setting back ("after: False"). The profile is `~/.azure-svnasha` and the tenant comes from the public OpenID Connect metadata; nothing is committed or printed that is secret. From then on someone who signs up without a role is no longer stopped by Entra's AADSTS50105 page: they land on the **home page** (decision #65; the account page is still one click away in the menu, where it reads "Thanks for signing up. You don't have access yet; Navin will give you a role. You can sign out below.") Give them a role with `users assign` (or `users finish`) and they get it at their next sign-in. `-Required` turns the setting back on.
 3. `pwsh Infra/entra/Rename-ShoreContactRole.ps1` (dry run, then `-Apply`) renames the app role's value to `lookout` and its display name to `Lookout` through `az ad app update --app-roles`, keeping its id and every other field; it refuses if anyone holds the role (nobody does today). Run it after the code is deployed, since the old code doesn't know `lookout`. Its description still says "shore"; it prints that so you can fix the wording in the admin center if you like.
 
 Neither script is run by the build; both are dry runs unless you pass `-Apply`.

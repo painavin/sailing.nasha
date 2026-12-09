@@ -1,6 +1,6 @@
 # SV Nasha — Site design
 
-**Status:** DRAFT · last updated 2026-12-09 (§7.3a the account page for a Guest, decision #61)
+**Status:** DRAFT · last updated 2026-12-09 (§7.3a where a Guest lands after sign-in, decision #65)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages. It follows [decision #1](../decisions/README.md) (page 4 of Shannon's PDF, never pages 6–7) and [decision #25](../decisions/README.md) (light and dark on every page). This document **owns the colour tokens and their contrast ratios**; other docs link here rather than repeating them.
 
@@ -144,6 +144,13 @@ Sticky, with the same two rows at every width. `BaseLayout` sets `--header-h` to
 - **A Guest** (signed in, no role, decision #61) is labelled "Guest" in the menu and sees no Logbook or Admin tab; the cache holds `guest` like any known role. **Signed in**, it's a **disclosure button** (`aria-expanded`, `aria-controls`), not an ARIA menu, because its items are ordinary links. The menu shows the name and the highest role ("Signed in · Owner"), then **Account** (`/account/`) and **Sign out** (`/.auth/logout?post_logout_redirect_uri=/`). Opening it moves focus to Account; **Esc** closes it and returns focus to the button; it also closes when focus leaves it or on a click outside.
 
 ### 7.3a The account page for a Guest
+
+**Where a Guest lands (decision #65).** A Guest has the public's rights, so after signing in they go to the **home page `/`**, never an error page and not the account page. It is a client-side `location.replace('/')` made by the header island once `/api/me` has confirmed the person is a Guest (`guestLandingTarget()` in `src/lib/guest-landing.ts`, called from `checkAccount()`); `replace` keeps Back from looping. It happens only on **arrival from sign-in**, so a Guest who opens `/account/` from the menu stays there (sign-out, email row). Arrival is either of two markers, both read once per page load:
+
+- **the URL `?from=signin`**: the invitation email's sign-up link (`UserRules.SignUpUrl`) and the account page's own Sign in link return to `/account/?from=signin` (`SIGN_IN_ARRIVAL_PATH`);
+- **`sessionStorage["nasha.signin"]`** (the time, valid 15 minutes, `SIGN_IN_MARKER_TTL_MS`): the header's Sign in link still returns to the page it was clicked on, and sets this on click. It is removed as it is read, so only the first load after sign-in is affected.
+
+No redirect when: not arrived from sign-in; the person has any real role (they keep the page they came back to); `/api/me` failed or said signed out (roles unconfirmed, so nobody is moved on a guess); or the page is already `/` (no loop). A **deep link** to a private page (`/logbook/`) signed out goes 401 to sign-in and back; a signed-in person without the role gets the **403 response override, a 302 to `/`** (`responseOverrides` in `public/staticwebapp.config.json`), which opens no route: no rule names `guest`, and only `/account*` admits every signed-in person (`swa-config.test.ts`). Typing `/account/` directly and signing in lands on the account page without a marker, so a Guest stays on it and reads the message below. In the account menu a Guest sees one polite text line under "Signed in · Guest": "Guest: private areas need a role from Navin." (`GUEST_MENU_NOTE`, ordinary muted text token, so it holds in light and dark). Tests: `guest-landing.test.ts`, `account-control.test.ts`, `swa-config.test.ts`, `e2e/guest-landing.spec.ts`.
 
 `/account/` is open to every signed-in person (route `authenticated`). When the server's roles (`/api/me`, else `/.auth/me`'s) are only `guest` (decision #61), its status line, which is an `aria-live` polite `role="status"` paragraph in the ordinary text colour, reads "Thanks for signing up. You don't have access yet; Navin will give you a role. You can sign out below." (`GUEST_MESSAGE` in `src/pages/account/_account.ts`) instead of an error. The details list still shows the person's roles as "Guest", and Sign out is shown. It uses the page's own tokens, so it is correct in light and dark.
 

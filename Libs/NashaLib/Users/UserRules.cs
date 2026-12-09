@@ -31,7 +31,7 @@ public static partial class UserRules
 
     public const string SignUpFlowName = "svnasha-signin";
 
-    public const string SignUpUrl = "https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/";
+    public const string SignUpUrl = "https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin";
 
     public const string AccountUrl = "https://www.sailingnasha.com/account/";
 
@@ -48,7 +48,21 @@ public static partial class UserRules
     public static SiteRoleInfo GuestInfo { get; } =
         new(RoleRules.GuestName, "Implicit, never assigned: signed in with no role. Same as the public; no private area (A1).");
 
-    public const string GuestLabel = "Guest (no role)";
+    public const string GuestLabel = RoleRules.GuestName;
+
+    // The tenant's own administrator (issuer exactly "MicrosoftAccount", UPN with #EXT#): not a site visitor, so not a Guest.
+    public const string TenantAdminName = "admin";
+
+    public const string TenantAdminLabel = "admin (tenant)";
+
+    public static bool IsTenantAdmin(DirectoryUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        return user.Identities.Any(identity =>
+            string.Equals(identity.SignInType, "federated", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(identity.Issuer, "MicrosoftAccount", StringComparison.OrdinalIgnoreCase));
+    }
 
     // Why a role can't be given, or null when it can be tried; "shorecontact" is the old name of lookout.
     public static string? RefusalFor(string? role) => role?.Trim().ToLowerInvariant() switch
@@ -202,7 +216,7 @@ public static partial class UserRules
         return identity.Issuer.ToLower(CultureInfo.InvariantCulture) switch
         {
             "mail" => IdentityKind.CodeAccount,
-            "microsoftaccount" => IdentityKind.MicrosoftAccount,
+            "microsoftaccount" or "login.live.com" => IdentityKind.MicrosoftAccount,
             "google.com" => IdentityKind.Google,
             _ => IdentityKind.Other,
         };

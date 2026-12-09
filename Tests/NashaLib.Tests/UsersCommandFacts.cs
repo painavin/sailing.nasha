@@ -89,7 +89,8 @@ public class UsersCommandFacts
 
         Assert.Contains("shannon.sample@outlook.com", harness.Output);
         Assert.DoesNotContain("*****", harness.Output);
-        Assert.Contains("Guest (no role)", harness.Output);
+        Assert.DoesNotContain("Guest (no role)", harness.Output);
+        Assert.Matches(@"(?m)\s\sguest\s*$", harness.Output);
         Assert.Contains("code", harness.Output);
         Assert.Contains("3 people, 1 guests (signed in, no role).", harness.Output);
     }

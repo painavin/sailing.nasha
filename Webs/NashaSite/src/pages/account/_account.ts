@@ -4,7 +4,7 @@ export const AUTH_ME_PATH = '/.auth/me';
 export const API_ME_PATH = '/api/me';
 
 // Decisions #34 and #35: one provider, External ID with an email code; roles are Entra app roles.
-export const SIGN_IN_PATH = '/.auth/login/entra?post_login_redirect_uri=/account/';
+export const SIGN_IN_PATH = '/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin';
 
 const BUILT_IN_ROLES = new Set(['anonymous', 'authenticated']);
 
