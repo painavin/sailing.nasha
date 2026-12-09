@@ -118,7 +118,7 @@ function project(seed: Seed, role: 'owner' | 'crew'): Project {
     // Decision #36: the API sends money only to Editor and Owner.
     money:
       role === 'owner' && seed.budget !== undefined
-        ? { budget: seed.budget, actualCost: seed.cost ?? 0, currency: 'USD' }
+        ? { budget: seed.budget, spent: seed.cost ?? null, currency: 'USD' }
         : null,
     assignedTo: seed.assigned ?? null,
     assignedToName: SAMPLE_PEOPLE.find((person) => person.key === seed.assigned)?.name ?? null,
@@ -246,6 +246,8 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
       'Alex Sample',
       'Feed line run to the sea chest. The tee goes in tomorrow.',
       {
+        // Decision #52: the notes' costs add up to the project's spent total; Crew are sent none.
+        cost: role === 'owner' ? 4800 : null,
         attachments: [
           {
             id: 'a1',
@@ -358,7 +360,9 @@ export function sampleAllNotes(role: 'owner' | 'crew'): Note[] {
   const detail = sampleDetails(role).find((item) => item.project.id === 'watermaker');
   return [
     ...(detail?.latestNotes ?? []),
-    note('watermaker', '2026-11-12T13:00:00Z', 'Sam Example', 'Ordered the 30 L/h unit.'),
+    note('watermaker', '2026-11-12T13:00:00Z', 'Sam Example', 'Ordered the 30 L/h unit.', {
+      cost: role === 'owner' ? 620 : null,
+    }),
     note('watermaker', '2026-11-10T14:30:00Z', 'Alex Sample', 'Unit delivered.'),
   ];
 }
@@ -582,7 +586,7 @@ export function sampleDashboard(
             {
               currency: 'USD',
               budget: open.reduce((sum, item) => sum + Number(item.money?.budget ?? 0), 0),
-              actualCost: open.reduce((sum, item) => sum + Number(item.money?.actualCost ?? 0), 0),
+              spent: open.reduce((sum, item) => sum + Number(item.money?.spent ?? 0), 0),
               projectCount: open.length,
             },
           ]

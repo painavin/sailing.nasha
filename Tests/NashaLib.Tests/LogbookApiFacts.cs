@@ -210,7 +210,7 @@ public class LogbookApiFacts
         var seed = await fixture.SeedAsync();
 
         var updated = await fixture.Api.UpdateProjectAsync(
-            F.Owner, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(new ProjectMoney(900m, 10m)), seed.Project.ETag), None);
+            F.Owner, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(new ProjectMoney(900m)), seed.Project.ETag), None);
 
         Assert.Equal(900m, updated.Value.Money?.Budget);
     }
@@ -228,7 +228,7 @@ public class LogbookApiFacts
     {
         var fixture = new F();
         var seed = await fixture.SeedAsync();
-        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(777.25m, 333.5m)));
+        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(777.25m)));
         var api = fixture.Api;
         var crew = F.Crew;
 
@@ -248,7 +248,7 @@ public class LogbookApiFacts
         foreach (var response in responses)
         {
             var json = JsonSerializer.Serialize(response, response.GetType(), _web);
-            foreach (var leak in new[] { "4321.5", "777.25", "333.5", "\"budget\"", "\"actualCost\"", "\"currency\"", "rigger-quote.pdf", "\"isMoney\":true" })
+            foreach (var leak in new[] { "4321.5", "777.25", "333.5", "\"budget\"", "\"spent\"", "\"currency\"", "rigger-quote.pdf", "\"isMoney\":true" })
             {
                 Assert.False(json.Contains(leak, StringComparison.Ordinal), $"{response.GetType().Name} leaks {leak}");
             }
@@ -262,7 +262,7 @@ public class LogbookApiFacts
     {
         var fixture = new F();
         var seed = await fixture.SeedAsync();
-        var money = new ProjectMoney(1m, 1m);
+        var money = new ProjectMoney(1m);
 
         var created = await fixture.Api.CreateProjectAsync(F.Crew, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(money)), None);
         var updated = await fixture.Api.UpdateProjectAsync(F.Crew, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(money), seed.Project.ETag), None);
@@ -292,7 +292,7 @@ public class LogbookApiFacts
         var fixture = new F();
 
         var created = (await fixture.Api.CreateProjectAsync(
-            F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(new ProjectMoney(500m, null))), None)).Value;
+            F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(new ProjectMoney(500m))), None)).Value;
         var cleared = await fixture.Api.UpdateProjectAsync(
             F.Editor, new UpdateProjectCommand(new ProjectRef(Vessels.Nasha, created.Id), F.ProjectRequest(), created.Etag), None);
 
@@ -358,7 +358,7 @@ public class LogbookApiFacts
         { "blocked without a reason", F.ProjectRequest() with { Status = ProjectStatus.Blocked } },
         { "a reason when not blocked", F.ProjectRequest() with { BlockedReason = "Parts" } },
         { "due before start", F.ProjectRequest() with { DueDate = F.Now.AddDays(-4) } },
-        { "negative budget", F.ProjectRequest(new ProjectMoney(-1m, null)) },
+        { "negative budget", F.ProjectRequest(new ProjectMoney(-1m)) },
         { "title too long", F.ProjectRequest() with { Title = new string('t', LogbookLimits.MaxTitleLength + 1) } },
     };
 
@@ -603,7 +603,7 @@ public class LogbookApiFacts
     {
         var fixture = new F();
 
-        await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(new ProjectMoney(1m, null))), None);
+        await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(new ProjectMoney(1m))), None);
 
         Assert.Equal(
             ["title", "description", "category", "priority", "status", "startDate", "dueDate", "money"],
@@ -615,7 +615,7 @@ public class LogbookApiFacts
     public async Task AuditEntriesCarryFieldNamesNeverValues()
     {
         var fixture = new F();
-        var request = F.ProjectRequest(new ProjectMoney(98765.43m, 12.34m)) with { Title = "Secret refit", Description = "Private words" };
+        var request = F.ProjectRequest(new ProjectMoney(98765.43m)) with { Title = "Secret refit", Description = "Private words" };
 
         var project = (await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
         await fixture.Api.CreateNoteAsync(
@@ -766,7 +766,7 @@ public class LogbookApiFacts
     public async Task AnInvalidRequestNamesEveryBadField()
     {
         var fixture = new F();
-        var request = F.ProjectRequest(new ProjectMoney(-5m, null)) with { Title = "", Category = "Sails" };
+        var request = F.ProjectRequest(new ProjectMoney(-5m)) with { Title = "", Category = "Sails" };
 
         var result = await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None);
 
@@ -1277,11 +1277,18 @@ public class LogbookApiFacts
     public async Task TheMoneyTotalsAreOnlyForMoneyReaders(LogbookCaller caller, bool seesMoney)
     {
         var fixture = new F();
-        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(1000m, 250m)));
-        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(500m, null)));
-        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(80m, 20m, "EUR")));
-        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(9999m, 9999m)) with { Status = ProjectStatus.Complete });
+        var first = await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(1000m)));
+        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(500m)));
+        var euro = await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(80m, "EUR")));
+        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(9999m)) with { Status = ProjectStatus.Complete });
         await CreateAsync(fixture, F.ProjectRequest());
+
+        // Decision #52: what was spent is the sum of the notes' costs.
+        foreach (var (project, cost) in new[] { (first, 250m), (euro, 20m) })
+        {
+            await fixture.Api.CreateNoteAsync(
+                F.Owner, new CreateNoteCommand(new ProjectRef(Vessels.Nasha, project.Id), F.NoteRequest() with { Cost = cost }), None);
+        }
 
         var dashboard = (await fixture.Api.GetDashboardAsync(F.As(caller), Vessels.Nasha, None)).Value;
 

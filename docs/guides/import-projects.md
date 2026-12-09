@@ -1,6 +1,6 @@
 # Importing the old projects sheet
 
-> Status: **DRAFT** (2026-12-08). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Status: **DRAFT** (2026-12-09; the carry-over command for note costs added at the end). A one-off: delete this guide and the verb once the import has been run in production and checked.
 > Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Code: `Libs/NashaLib/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ProjectSheetImport.cs` (the pure mapping).
 
 ## Usage
@@ -105,3 +105,41 @@ The sheet's header is `Date,Task,Priority,Assigned,Status,Notes`, read with CsvH
 | P4 | Low |
 
 **Flagged, never guessed:** an unknown status or priority on any row, a date that isn't `yyyy-MMM-dd`, a row with no task, or a project that fails `LogbookRules` (for example a note over the length limit). A flagged row's whole project is left out.
+
+## Carrying over the old actual costs (decision #52)
+
+A project used to store an "actual cost". It is now the sum of the notes' costs, so each old value becomes one note. Run this **right after the deploy that introduces note costs**; until then a legacy cost is hidden (the site shows what the notes add up to). Code: `Libs/NashaLib/Commands/CarryOverCostsCommand.cs`.
+
+```
+NashaApp logbook carry-over-costs [--apply] [--vessel nasha] [--env local|test|prod]
+```
+
+- **Dry run by default.** It reads the raw stored projects (the typed model ignores the legacy field) and prints how many projects have a cost above zero and the amounts per currency (with a warning when a project's currency isn't USD, because the note's cost is in the project's currency), how many only carry the empty legacy property, and how many already have their note. No note text is printed.
+- `--apply` adds, for each project with a cost, one note by the Import actor ("Cost carried over from the project's previous actual cost field.", cost = the old amount, recorded at the time of the run, UTC), with an id derived from the project id so a rerun cannot add it twice. It then rewrites the project without the legacy `actualCost` (If-Match), keeping the project's updated stamp so "Recently updated" doesn't reorder, and appends one audit entry per project (actor `import`; `cost` and `money`, or `money` for a project that is only cleaned). Projects whose stored cost is zero or null are cleaned without a note.
+- **Safe to run twice**, and after an interruption: a note that exists is not added again and the project is still cleaned. A project without the legacy property is never touched.
+- Locally it needs `Nasha__Storage__Provider=Sqlite` (the memory store has nothing to read); `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` exactly like the import above.
+- It is not in `scripts/run-local.ps1`.
+
+```bash
+# local SQLite file (dry run, then write)
+export Nasha__Storage__Provider=Sqlite
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --env local
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --apply --env local
+
+# production
+export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --env prod
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --apply --env prod
+```
+
+```powershell
+$env:Nasha__Storage__Provider = 'Sqlite'
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --env local
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --apply --env local
+
+$env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --env prod
+dotnet run --project Apps/NashaApp -- logbook carry-over-costs --apply --env prod
+```
+
+Delete this section and the verb once it has been run in production.

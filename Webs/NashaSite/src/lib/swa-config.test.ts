@@ -20,13 +20,21 @@ const config = JSON.parse(
 ) as SwaConfig;
 
 describe('staticwebapp.config.json', () => {
-  // A signed-in page must never sit in any cache, whatever the global header says.
-  it.each(config.routes.filter((route) => route.allowedRoles))(
+  // A signed-in page must never sit in any cache, whatever the global header says. The one exception is
+  // the logbook's static shell (decision #51): it holds no data, so it is revalidated, not refused, which
+  // lets the browser's back/forward cache keep it.
+  it.each(config.routes.filter((route) => route.allowedRoles && route.route !== '/logbook*'))(
     'marks the role-gated route $route as no-store',
     (route) => {
       expect(route.headers?.['Cache-Control']).toBe('no-store');
     },
   );
+
+  it('revalidates the logbook shell on every visit and never lets a shared cache keep it (decision #51)', () => {
+    const logbook = config.routes.find((route) => route.route === '/logbook*');
+    expect(logbook?.headers?.['Cache-Control']).toBe('private, no-cache');
+    expect(logbook?.allowedRoles).toEqual(['crew', 'editor', 'owner']);
+  });
 
   it('marks every API response no-store, since they can be per user', () => {
     const api = config.routes.find((route) => route.route === '/api/*');

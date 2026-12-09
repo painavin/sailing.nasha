@@ -34,7 +34,7 @@ public class CosmosDocumentMappingFacts
     private static readonly AuditStamp _stamp = new("creator", _at, "updater", _at.AddMinutes(5));
 
     private static readonly Project _project = new("p1", Vessels.Nasha, "Rig check", null, "Rigging", ProjectPriority.High,
-        ProjectStatus.Blocked, "Waiting on the rigger", _at, null, null, new ProjectMoney(1234.56m, null), _stamp);
+        ProjectStatus.Blocked, "Waiting on the rigger", _at, null, null, new ProjectMoney(1234.56m), _stamp);
 
     private static readonly ProjectTask _task = new("t1", Vessels.Nasha, "p1", "Order shackles", ProjectTaskStatus.InProgress,
         null, "navin", null, _stamp);

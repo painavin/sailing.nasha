@@ -168,7 +168,7 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 "SELECT * FROM c WHERE c.type = @type AND c.projectId", string.Empty, query)
                 .WithParameter("@type", CosmosDocumentMapping.TaskType),
             LogbookQueryKind.NoteTallies => WithIds(
-                "SELECT c.projectId, c.attachments FROM c WHERE c.type = @type AND c.projectId", string.Empty, query)
+                "SELECT c.projectId, c.attachments, c.cost FROM c WHERE c.type = @type AND c.projectId", string.Empty, query)
                 .WithParameter("@type", CosmosDocumentMapping.NoteType),
             LogbookQueryKind.TasksDueBefore => new QueryDefinition(
                 "SELECT c.projectId FROM c WHERE c.type = @type AND c.status != @done AND IS_STRING(c.dueDate) AND c.dueDate < @before")

@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { browserStorage } from '../../lib/roles-cache';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from './forms';
 import { Icon } from './Icons';
@@ -24,6 +25,7 @@ import type {
   TaskRequest,
 } from './logbook-api';
 import { lastActivity, toNumber } from './logbook-api';
+import { clearSettingsCache } from './logbook-cache';
 import {
   LIST_RETURN_KEY,
   assigneeTone,
@@ -42,7 +44,17 @@ import {
 import { NOTES_HEADING_ID, NotesLog, noteDomId } from './NotesLog';
 import { Bar, PriorityTag, StatusChip, TaskIcon, TaskStatusTag, TimingTag, Who } from './Parts';
 import { DeleteProjectDialog, ProjectFormDialog } from './ProjectForm';
-import { logbookApi, readFailure, signInWorked, writeFailure } from './session';
+import {
+  leaveSignedOutPage,
+  logbookApi,
+  readFailure,
+  cachedSettings,
+  rememberSettings,
+  sessionState,
+  signInWorked,
+  confirmSettings,
+  writeFailure,
+} from './session';
 import { DeleteTaskDialog, TaskFormDialog } from './TaskForm';
 import { agoText, formatDay, formatStamp, todayOnBoat } from './time';
 
@@ -83,8 +95,10 @@ async function fetchProjectPage(
   projectId: string,
   withAllNotes: boolean,
 ): Promise<Loaded | ApiFailure> {
+  // The settings hardly ever change, so a fresh copy from this tab's last visit stands in for the request.
+  const cached = cachedSettings();
   const [settings, detail, notes] = await Promise.all([
-    api.settings(),
+    cached === null ? api.settings() : confirmSettings(api, cached),
     api.getProject(projectId),
     withAllNotes ? api.listNotes(projectId) : Promise.resolve(null),
   ]);
@@ -97,6 +111,7 @@ async function fetchProjectPage(
   if (notes !== null && !notes.ok) {
     return notes;
   }
+  rememberSettings(settings.data);
   return {
     ok: true,
     settings: settings.data,
@@ -148,12 +163,16 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
   const [toggles] = useState(createRequestSequence);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusAfterLoad = useRef<FocusTarget>('heading');
+  const allNotesShown = useRef(false);
 
   const fetchPage = useCallback(
     (id: string, withAllNotes: boolean) => {
       const isLatest = requests.start();
       void fetchProjectPage(api, id, withAllNotes).then(async (result) => {
         if (!result.ok) {
+          if (result.kind === 'unauthorized' || result.kind === 'forbidden') {
+            clearSettingsCache(browserStorage());
+          }
           const failure = await readFailure(result);
           if (isLatest()) {
             setReloading(false);
@@ -180,6 +199,32 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
       return;
     }
     fetchPage(projectId, false);
+  }, [fetchPage, projectId]);
+
+  useEffect(() => {
+    allNotesShown.current = allNotes !== null;
+  }, [allNotes]);
+
+  // A page restored from the back/forward cache: check the person is still signed in, then bring the
+  // project up to date in place (a project can have been changed from another tab or by someone else).
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted || projectId === null || projectId === '') {
+        return;
+      }
+      void sessionState().then((session) => {
+        if (session === 'signedOut') {
+          setPhase({ kind: 'loading' });
+          leaveSignedOutPage();
+          return;
+        }
+        fetchPage(projectId, allNotesShown.current);
+      });
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+    };
   }, [fetchPage, projectId]);
 
   // After a load: the heading on first arrival, or what the last change points at.
@@ -748,7 +793,7 @@ function ProjectFacts({
 
 function MoneyBox({ money }: { money: NonNullable<Project['money']> }) {
   const budget = toNumber(money.budget);
-  const cost = toNumber(money.actualCost);
+  const cost = toNumber(money.spent);
   const currency = money.currency;
   return (
     <div className="lb-moneybox" data-money="true">
@@ -760,8 +805,8 @@ function MoneyBox({ money }: { money: NonNullable<Project['money']> }) {
         <span>{money.budget === null ? 'Not set' : formatMoney(budget, currency)}</span>
       </div>
       <div className="lb-row">
-        <span>Actual cost</span>
-        <span>{money.actualCost === null ? 'Not set' : formatMoney(cost, currency)}</span>
+        <span>Spent so far</span>
+        <span>{formatMoney(cost, currency)}</span>
       </div>
       <div className="lb-row">
         <strong>Remaining</strong>

@@ -173,7 +173,7 @@ export interface components {
             /** Format: double */
             budget: number | string;
             /** Format: double */
-            actualCost: number | string;
+            spent: number | string;
             /** Format: int32 */
             projectCount: number | string;
         };
@@ -284,9 +284,14 @@ export interface components {
         ProjectMoney: {
             /** Format: double */
             budget: null | number | string;
-            /** Format: double */
-            actualCost: null | number | string;
             /** @default USD */
+            currency: string;
+        };
+        ProjectMoneyResponse: {
+            /** Format: double */
+            budget: null | number | string;
+            /** Format: double */
+            spent: null | number | string;
             currency: string;
         };
         ProjectNoteListResponse: {
@@ -295,6 +300,8 @@ export interface components {
         ProjectNoteRequest: {
             text: string;
             attachments: null | components["schemas"]["NoteAttachmentRequest"][];
+            /** Format: double */
+            cost?: null | number | string;
         };
         ProjectNoteResponse: {
             id: string;
@@ -307,9 +314,13 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             etag: string;
+            /** Format: double */
+            cost?: null | number | string;
         };
         ProjectNoteUpdateRequest: {
             text: string;
+            /** Format: double */
+            cost?: null | number | string;
         };
         ProjectPaneResponse: {
             view: components["schemas"]["ProjectView"];
@@ -351,7 +362,7 @@ export interface components {
             completedDate: null | string;
             /** Format: date-time */
             dueDate: null | string;
-            money: null | components["schemas"]["ProjectMoney"];
+            money: null | components["schemas"]["ProjectMoneyResponse"];
             assignedTo: null | string;
             assignedToName: null | string;
             /** Format: date-time */

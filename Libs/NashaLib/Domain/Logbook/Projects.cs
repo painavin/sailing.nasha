@@ -53,8 +53,9 @@ public enum ProjectTaskStatus
 // Actors are External ID object ids, never names or emails (architecture §4).
 public sealed record AuditStamp(string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
 
-// Money area (decision #36): only Editor and Owner ever see these values.
-public sealed record ProjectMoney(decimal? Budget, decimal? ActualCost, string Currency = ProjectMoney.DefaultCurrency)
+// Money area (decision #36): only Editor and Owner ever see these values. What was spent is not stored: the response's
+// `money.spent` is the sum of the notes' costs (decision #52), and an old document's `actualCost` is ignored on read.
+public sealed record ProjectMoney(decimal? Budget, string Currency = ProjectMoney.DefaultCurrency)
 {
     public const string DefaultCurrency = "USD";
 }
@@ -126,7 +127,11 @@ public sealed record ProjectNote(
     DateTimeOffset RecordedAt,
     IReadOnlyList<NoteAttachment> Attachments,
     [property: JsonConverter(typeof(JsonStringEnumConverter<Role>))] Role AuthorRole,
-    AuditStamp Stamp);
+    AuditStamp Stamp)
+{
+    // The cost of what the entry records, in the project's currency; null for none, and absent in older notes (decision #52).
+    public decimal? Cost { get; init; }
+}
 
 public static class LogbookLimits
 {

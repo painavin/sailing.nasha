@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SAMPLE_NOW,
   sampleDashboard,
+  sampleAllNotes,
   sampleDetails,
   sampleSettings,
   sampleViewPage,
@@ -14,6 +15,7 @@ import {
   loadedAnnouncement,
   makeContext,
   moneyTotals,
+  visibleNote,
   nextTask,
   parseListReturn,
   parseListState,
@@ -319,5 +321,27 @@ describe('list state in the URL', () => {
     expect(parseListReturn('not json')).toBeNull();
     expect(listHref(null)).toBe('/logbook/');
     expect(projectHref('a b')).toBe('/logbook/project/?id=a%20b');
+  });
+});
+
+describe('a note’s cost (decision #52)', () => {
+  const owned = sampleDetails('owner')[0]?.latestNotes[0];
+
+  it('is kept for those who see money and dropped for everyone else', () => {
+    expect(owned?.cost).toBe(4800);
+    if (owned !== undefined) {
+      expect(visibleNote(owned, true).cost).toBe(4800);
+      expect(visibleNote(owned, false).cost).toBeNull();
+    }
+  });
+
+  it('is absent from Crew’s sample notes, and the project total adds up to the notes’ costs', () => {
+    expect(
+      sampleDetails('crew')[0]?.latestNotes.every(
+        (note) => note.cost === null || note.cost === undefined,
+      ),
+    ).toBe(true);
+    const costs = sampleAllNotes('owner').reduce((sum, note) => sum + Number(note.cost ?? 0), 0);
+    expect(costs).toBe(Number(sampleDetails('owner')[0]?.project.money?.spent));
   });
 });

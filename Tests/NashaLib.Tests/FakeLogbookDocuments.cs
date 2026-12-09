@@ -206,7 +206,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                     },
                     string.Empty)),
                 LogbookQueryKind.NoteTallies => matches.Select(stored => new StoredDocument(
-                    new JsonObject { ["projectId"] = Clone(stored.Body["projectId"]), ["attachments"] = Clone(stored.Body["attachments"]) },
+                    new JsonObject { ["projectId"] = Clone(stored.Body["projectId"]), ["attachments"] = Clone(stored.Body["attachments"]), ["cost"] = Clone(stored.Body["cost"]) },
                     string.Empty)),
                 LogbookQueryKind.TasksDueBefore => matches.Select(stored => new StoredDocument(
                     new JsonObject { ["projectId"] = Clone(stored.Body["projectId"]) }, string.Empty)),

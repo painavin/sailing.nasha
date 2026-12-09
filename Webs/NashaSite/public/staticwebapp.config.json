@@ -43,7 +43,7 @@
       "route": "/logbook*",
       "allowedRoles": ["crew", "editor", "owner"],
       "headers": {
-        "Cache-Control": "no-store"
+        "Cache-Control": "private, no-cache"
       }
     },
     {

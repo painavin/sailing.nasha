@@ -1,12 +1,13 @@
 // The logbook landing page (/logbook/): prototype D's count tiles, the Tasks-for filter and one list pane
 // whose contents the selected tile or Show picks, loading more on request or as the page is scrolled
 // (decision #46), and Recently updated. Everything is fetched after sign-in.
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { browserStorage, ROLES_CHECKED_ATTRIBUTE, readRolesCache } from '../../lib/roles-cache';
+import { TABS_CHANGED_EVENT } from '../../lib/site-tabs';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from './forms';
 import { Icon } from './Icons';
 import type {
-  ApiResult,
   LogbookApi,
   Overview,
   Pane,
@@ -15,6 +16,15 @@ import type {
   Settings,
 } from './logbook-api';
 import { mergePane, toNumber } from './logbook-api';
+import {
+  clearSettingsCache,
+  invalidateSnapshot,
+  readSnapshot,
+  restoreLimit,
+  sameOverview,
+  snapshotPresent,
+  writeSnapshot,
+} from './logbook-cache';
 import {
   DEFAULT_LIST_STATE,
   LIST_RETURN_KEY,
@@ -59,7 +69,16 @@ import {
 } from './model';
 import { Bar, PriorityTag, StatusChip, TimingTag, Who } from './Parts';
 import { ProjectFormDialog } from './ProjectForm';
-import { logbookApi, readFailure, signInWorked } from './session';
+import {
+  leaveSignedOutPage,
+  logbookApi,
+  readFailure,
+  cachedSettings,
+  rememberAnswer,
+  sessionState,
+  signInWorked,
+  withConfirmedSettings,
+} from './session';
 import { agoText, formatDay, formatFullDay } from './time';
 
 type Phase =
@@ -113,46 +132,189 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   // The view the pane shows, or is being loaded with.
   const shownView = useRef<ProjectView>('Open');
   const pending = useRef<PendingFocus | null>(null);
+  // What is drawn, for the quiet refresh and the snapshot.
+  const shown = useRef<Overview | null>(null);
+  // How many projects the last visit had loaded, so the first request asks for that many at once.
+  const wanted = useRef(0);
+  // Set once an answer from the API (not a remembered one) has been drawn.
+  const live = useRef(false);
+  // Counts the person's own changes to the pane (more loaded, another view), so a refresh that was
+  // already on its way never overwrites them.
+  const paneEdits = useRef(0);
 
   // What the handlers read: the pane and state as last drawn.
   useEffect(() => {
     pane.current = phase.kind === 'ready' ? phase.overview.pane : null;
+    shown.current = phase.kind === 'ready' ? phase.overview : null;
   }, [phase]);
   useEffect(() => {
     current.current = state;
   }, [state]);
 
-  // Only the latest answer is applied, so a slow earlier load can't overwrite a newer one.
-  const fetchOverview = useCallback(() => {
-    const isLatest = requests.start();
-    generation.current += 1;
-    loadingMore.current = false;
-    // The URL already says which tile or Show was chosen, so its list is fetched with the rest.
-    const view = viewOf(parseView(window.location.search));
-    shownView.current = view;
-    void api.overview(view).then(async (result: ApiResult<Overview>) => {
-      if (!result.ok) {
-        const failure = await readFailure(result);
-        if (isLatest()) {
-          setPhase({ kind: 'failed', failure });
-        }
+  // Puts a newer answer in place of the one on screen. A person who has since chosen another view, or
+  // loaded more, keeps their list: only the counts and settings change then.
+  const applyQuietly = useCallback(
+    (onScreen: Overview, data: Overview, view: ProjectView, editsBefore: number) => {
+      const sameList = shownView.current === view && paneEdits.current === editsBefore;
+      const next: Overview = sameList
+        ? data
+        : { ...onScreen, settings: data.settings, dashboard: data.dashboard };
+      if (sameOverview(onScreen, next)) {
         return;
       }
-      if (!isLatest()) {
-        return;
+      if (sameList) {
+        setAnnouncement('List updated');
       }
-      signInWorked();
-      setNow(new Date());
-      setMore(IDLE);
-      setPaneFetch(FETCH_IDLE);
-      setAnnouncement('');
-      setState(parseListState(window.location.search, result.data.settings));
-      setPhase({ kind: 'ready', overview: result.data });
-    });
-  }, [api, requests]);
+      setPhase({ kind: 'ready', overview: next });
+    },
+    [],
+  );
 
+  // Only the latest answer is applied, so a slow earlier load can't overwrite a newer one. With `quiet`, and
+  // a list already on screen, the answer replaces it in place: nothing blanks, scroll and focus stay.
+  const fetchOverview = useCallback(
+    (options: { quiet?: boolean; scrollY?: number } = {}) => {
+      const isLatest = requests.start();
+      const storage = browserStorage();
+      const quietStart = options.quiet === true && shown.current !== null;
+      const loadedBefore = pane.current?.items.length ?? 0;
+      const editsBefore = paneEdits.current;
+      if (!quietStart) {
+        generation.current += 1;
+        loadingMore.current = false;
+      }
+      // The URL already says which tile or Show was chosen, so its list is fetched with the rest.
+      const view = quietStart ? shownView.current : viewOf(parseView(window.location.search));
+      shownView.current = view;
+      const target = Math.max(wanted.current, loadedBefore);
+      void (async () => {
+        const cached = cachedSettings();
+        const limit = restoreLimit(target);
+        const asked = await api.overview(view, {
+          ...(cached === null ? {} : { settings: cached }),
+          ...(limit === undefined ? {} : { limit }),
+        });
+        // Remembered settings are drawn only once they are confirmed against the roles.
+        const first =
+          asked.ok && cached !== null
+            ? await withConfirmedSettings(api, cached, asked.data)
+            : asked;
+        if (!first.ok) {
+          // A refused or failed refresh never leaves the remembered copy to be drawn again.
+          invalidateSnapshot(storage);
+          clearSettingsCache(storage);
+          const failure = await readFailure(first);
+          if (isLatest()) {
+            setPhase({ kind: 'failed', failure });
+          }
+          return;
+        }
+        // The first request is capped by the API; what was loaded beyond that comes in as few calls as it can.
+        let data = first.data;
+        let incomplete = false;
+        if (target > data.pane.items.length && data.pane.nextCursor !== null) {
+          const more = await api.loadUpTo(data.pane, target);
+          if (more.ok) {
+            data = { ...data, pane: more.data };
+          } else {
+            incomplete = true;
+          }
+        }
+        if (!isLatest()) {
+          return;
+        }
+        signInWorked();
+        rememberAnswer(view, data);
+        const onScreen = shown.current;
+        setNow(new Date());
+        live.current = true;
+        wanted.current = 0;
+        if (options.quiet === true && onScreen !== null) {
+          applyQuietly(onScreen, data, view, editsBefore);
+          return;
+        }
+        setMore(IDLE);
+        setPaneFetch(FETCH_IDLE);
+        setAnnouncement(
+          incomplete ? 'Some of the projects you had open could not be loaded again.' : '',
+        );
+        if (options.scrollY !== undefined) {
+          pending.current = { scrollY: options.scrollY, projectIds: [], fallbackHeading: false };
+        }
+        setState(parseListState(window.location.search, data.settings));
+        setPhase({ kind: 'ready', overview: data });
+      })();
+    },
+    [api, requests, applyQuietly],
+  );
+
+  // Draws what was remembered the moment the page is up, then asks for the real answer. Anything that
+  // can edit or see money waits for the header's sign-in check first, so a role that has been taken away
+  // never sees the old, wider copy (the server decides anyway; this only avoids a flash).
+  useLayoutEffect(() => {
+    const storage = browserStorage();
+    const view = viewOf(parseView(window.location.search));
+    const saved = parseListReturn(sessionStorage.getItem(LIST_RETURN_KEY));
+    wanted.current = saved?.search === window.location.search ? saved.loaded : 0;
+    const draw = () => {
+      const snapshot = readSnapshot(storage, Date.now(), view);
+      if (snapshot !== null && !live.current) {
+        shown.current = snapshot;
+        pane.current = snapshot.pane;
+        setState(parseListState(window.location.search, snapshot.settings));
+        setPhase({ kind: 'ready', overview: snapshot });
+      }
+    };
+    let timer: number | undefined;
+    const remembered = readSnapshot(storage, Date.now(), view);
+    const checked = document.documentElement.hasAttribute(ROLES_CHECKED_ATTRIBUTE);
+    const onChecked = () => {
+      // The header stores the roles right after this event, so look once it has.
+      timer = window.setTimeout(draw, 0);
+    };
+    if (remembered !== null) {
+      if (checked || !(remembered.settings.canEdit || remembered.settings.canSeeMoney)) {
+        draw();
+      } else {
+        document.addEventListener(TABS_CHANGED_EVENT, onChecked, { once: true });
+      }
+    }
+    fetchOverview({ quiet: true });
+    return () => {
+      document.removeEventListener(TABS_CHANGED_EVENT, onChecked);
+      window.clearTimeout(timer);
+    };
+  }, [fetchOverview]);
+
+  // A page restored from the back/forward cache is exactly as it was left: check the person is still
+  // signed in, then bring the list up to date in place. A list known to be stale (a change dropped its
+  // snapshot) is blanked first rather than shown, and put back where it was.
   useEffect(() => {
-    fetchOverview();
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) {
+        return;
+      }
+      const storage = browserStorage();
+      const signedInBefore = readRolesCache(storage, Date.now()) !== null;
+      const stale = !snapshotPresent(storage);
+      const scrollY = window.scrollY;
+      if (!signedInBefore || stale) {
+        wanted.current = pane.current?.items.length ?? 0;
+        setPhase({ kind: 'loading' });
+      }
+      void sessionState().then((session) => {
+        if (session === 'signedOut') {
+          setPhase({ kind: 'loading' });
+          leaveSignedOutPage();
+          return;
+        }
+        fetchOverview(!signedInBefore || stale ? { scrollY } : { quiet: true });
+      });
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+    };
   }, [fetchOverview]);
 
   const load = () => {
@@ -164,6 +326,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const showView = useCallback(
     (view: ProjectView) => {
       shownView.current = view;
+      paneEdits.current += 1;
       generation.current += 1;
       loadingMore.current = false;
       const isLatest = paneRequests.start();
@@ -234,6 +397,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         if (via === 'button') {
           pending.current = { scrollY: null, projectIds: added, fallbackHeading: true };
         }
+        paneEdits.current += 1;
         setAnnouncement(loadedAnnouncement(before, merged, viewLabel(current.current)));
         setMore(IDLE);
         setPhase((previous) =>
@@ -287,8 +451,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     }
   }, [phase, state]);
 
-  // Coming back from a project: load as far as the person had got, scroll to where the list was and
-  // focus that project's row again.
+  // Coming back from a project: the list is already as long as it was (one request, or the snapshot), so
+  // scroll to where it was and focus that project's row again.
   useEffect(() => {
     if (phase.kind !== 'ready' || restored.current) {
       return;
@@ -299,43 +463,22 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       return;
     }
     sessionStorage.removeItem(LIST_RETURN_KEY);
-    const isLatest = requests.start();
-    const startedIn = generation.current;
-    void (async () => {
-      let restoredPane = phase.overview.pane;
-      let failed = false;
-      if (restoredPane.items.length < saved.loaded && restoredPane.nextCursor !== null) {
-        const result = await api.loadUpTo(restoredPane, saved.loaded);
-        if (result.ok) {
-          restoredPane = result.data;
-        } else {
-          failed = true;
-        }
-      }
-      if (!isLatest() || startedIn !== generation.current) {
-        return;
-      }
-      pending.current = {
-        scrollY: saved.scrollY,
-        projectIds: [saved.projectId],
-        fallbackHeading: false,
-      };
-      if (failed) {
-        setAnnouncement('Some of the projects you had open could not be loaded again.');
-      }
-      setPhase((previous) =>
-        previous.kind === 'ready'
-          ? { kind: 'ready', overview: { ...previous.overview, pane: restoredPane } }
-          : previous,
-      );
-    })();
-  }, [phase, api, requests]);
+    pending.current = {
+      scrollY: saved.scrollY,
+      projectIds: [saved.projectId],
+      fallbackHeading: false,
+    };
+  }, [phase]);
 
   useEffect(() => {
     applyPending();
   }, [phase, applyPending]);
 
   const remember = (projectId: string) => {
+    // The list as loaded so far, so Back draws it all at once.
+    if (shown.current !== null) {
+      writeSnapshot(browserStorage(), Date.now(), shownView.current, shown.current);
+    }
     sessionStorage.setItem(
       LIST_RETURN_KEY,
       JSON.stringify({
@@ -889,7 +1032,7 @@ function ProjectTable({
           const hasBudget = projectMoney?.budget !== null && projectMoney?.budget !== undefined;
           const currency = projectMoney?.currency ?? 'USD';
           const budget = toNumber(projectMoney?.budget);
-          const cost = toNumber(projectMoney?.actualCost);
+          const cost = toNumber(projectMoney?.spent);
           return (
             <tr key={project.id}>
               <td className="lb-c-title">

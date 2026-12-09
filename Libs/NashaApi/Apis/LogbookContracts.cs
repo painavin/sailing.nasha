@@ -52,7 +52,8 @@ public static class LogbookRoutes
     public const string IfMatchHeader = "If-Match";
 }
 
-// Money is null unless the caller may read the Money area (decision #36), whatever is stored.
+// Money is null unless the caller may read the Money area (decision #36), whatever is stored. Money.Spent is the sum of the
+// project's notes' costs, computed on read, null when no note has a cost (decision #52); it is never an input.
 // AssignedTo is an opaque person key and AssignedToName "Former member" once they leave, as for tasks (decision #49).
 public sealed record ProjectResponse(
     string Id,
@@ -66,7 +67,7 @@ public sealed record ProjectResponse(
     DateTimeOffset? StartDate,
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
-    ProjectMoney? Money,
+    ProjectMoneyResponse? Money,
     string? AssignedTo,
     string? AssignedToName,
     DateTimeOffset CreatedAt,
@@ -156,12 +157,18 @@ public sealed record ProjectNoteResponse(
     string AuthorName,
     IReadOnlyList<NoteAttachmentResponse> Attachments,
     DateTimeOffset UpdatedAt,
-    string Etag);
+    string Etag)
+{
+    // Null for anyone who can't read the Money area (decision #36), and when the note has no cost (decision #52).
+    public decimal? Cost { get; init; }
+}
 
 // Newest first.
 public sealed record ProjectNoteListResponse(IReadOnlyList<ProjectNoteResponse> Notes);
 
 // LatestNotes holds at most LogbookLimits.NotesOnProjectDetail, newest first; NotesTotal counts them all.
+public sealed record ProjectMoneyResponse(decimal? Budget, decimal? Spent, string Currency);
+
 public sealed record ProjectDetailResponse(
     ProjectResponse Project,
     IReadOnlyList<ProjectTaskResponse> Tasks,
@@ -199,16 +206,23 @@ public sealed record NoteAttachmentRequest(
     bool IsMoney);
 
 // The server sets RecordedAt and the author. Slice 1 refuses any attachments (400) until slice 2 can store them.
-public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmentRequest>? Attachments);
+// Cost is optional, not negative, in the project's currency; a caller who can't edit the Money area is refused (400).
+public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmentRequest>? Attachments)
+{
+    public decimal? Cost { get; init; }
+}
 
-// Only the text can change; RecordedAt, the author and the attachments stay as they were.
-public sealed record ProjectNoteUpdateRequest(string Text);
+// The text and the cost can change (null clears the cost, decision #52); RecordedAt, the author and the attachments stay as they were.
+public sealed record ProjectNoteUpdateRequest(string Text)
+{
+    public decimal? Cost { get; init; }
+}
 
 // Total counts every project in the panel; Projects holds at most LogbookLimits.DashboardPanelSize of them.
 public sealed record DashboardPanelResponse(DashboardPanel Panel, int Total, IReadOnlyList<ProjectResponse> Projects);
 
 // Prototype D's money tile, over open projects, one entry per currency (decision #36: Money readers only).
-public sealed record DashboardMoneyResponse(string Currency, decimal Budget, decimal ActualCost, int ProjectCount);
+public sealed record DashboardMoneyResponse(string Currency, decimal Budget, decimal Spent, int ProjectCount);
 
 // Every panel, in DashboardPanel order. OverdueTaskCount counts the tasks (the OverdueTasks panel counts their projects).
 // Money is null for anyone who can't read the Money area.

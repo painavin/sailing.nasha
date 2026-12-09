@@ -1,12 +1,21 @@
 // The project's notes log (decision #40): newest first, the latest few with the rest one click away,
 // Add, Edit and Delete for Editor and Owner (decision #41), and any attachments the API returns.
-import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type RefObject, type SubmitEvent } from 'react';
 import { ConfirmDialog, FailureNote, Modal } from './Dialogs';
-import { NOTE_FIELDS, validateNote, wasEdited, type FailureView, type FieldErrors } from './forms';
+import {
+  DEFAULT_CURRENCY,
+  NOTE_FIELDS,
+  noteCostFrom,
+  noteCostText,
+  validateNote,
+  wasEdited,
+  type FailureView,
+  type FieldErrors,
+} from './forms';
 import { Icon } from './Icons';
 import type { Attachment, LogbookApi, Note, Settings } from './logbook-api';
 import { toNumber } from './logbook-api';
-import { assigneeTone, assigneesOf, plural, visibleNote } from './model';
+import { assigneeTone, assigneesOf, formatMoney, plural, visibleNote } from './model';
 import { Who, formatSize } from './Parts';
 import { clearDraft, loadDraft, writeFailure } from './session';
 import { agoText, formatStamp } from './time';
@@ -50,11 +59,27 @@ function focusSoon(id: string): void {
 const composeDraftKey = (projectId: string) => `note:new:${projectId}`;
 const editDraftKey = (noteId: string) => `note:${noteId}`;
 
-function draftText(key: string, fallback: string): { text: string; restored: boolean } {
+interface NoteDraft {
+  text: string;
+  cost: string;
+  restored: boolean;
+}
+
+// A draft is the text and the cost's text; older drafts were the text alone.
+function draftOf(key: string, text: string, cost: string): NoteDraft {
   const draft = loadDraft(key);
-  return typeof draft === 'string'
-    ? { text: draft, restored: true }
-    : { text: fallback, restored: false };
+  if (typeof draft === 'string') {
+    return { text: draft, cost, restored: true };
+  }
+  if (typeof draft === 'object' && draft !== null) {
+    const saved = draft as { text?: unknown; cost?: unknown };
+    return {
+      text: typeof saved.text === 'string' ? saved.text : text,
+      cost: typeof saved.cost === 'string' ? saved.cost : cost,
+      restored: true,
+    };
+  }
+  return { text, cost, restored: false };
 }
 
 // The assignee whose name the API gave as the author, for the avatar colour.
@@ -256,6 +281,11 @@ export function NoteEntry({
         )}
       </div>
       {note.text !== '' && <p className="lb-entry-text">{note.text}</p>}
+      {settings.canSeeMoney && note.cost !== undefined && note.cost !== null && (
+        <p className="lb-entry-cost">
+          <CostTag amount={toNumber(note.cost)} />
+        </p>
+      )}
       {photos.length > 0 && (
         <div className="lb-thumbs">
           {photos.map((photo, photoIdx) => (
@@ -334,6 +364,53 @@ function PhotoArt() {
   );
 }
 
+interface CostFieldProps {
+  id: string;
+  value: string;
+  error: string | undefined;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onChange: (value: string) => void;
+}
+
+// The note's optional cost, for Editor and Owner only (decision #52); the budget field's rules and wording.
+function CostField({ id, value, error, inputRef, onChange }: CostFieldProps) {
+  return (
+    <div className="lb-field lb-costfield">
+      <label className="lb-f" htmlFor={id}>
+        Cost (USD), optional
+      </label>
+      <input
+        ref={inputRef}
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={value}
+        aria-invalid={error !== undefined}
+        {...(error === undefined ? {} : { 'aria-describedby': `${id}-err` })}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+      {error !== undefined && (
+        <p className="lb-field-err" id={`${id}-err`}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CostTag({ amount }: { amount: number }) {
+  return (
+    <span className="lb-moneytag" data-money="true">
+      <Icon name="lock" />
+      Cost: {formatMoney(amount, DEFAULT_CURRENCY, 2)}
+      <span className="sr-only"> (Editor and Owner only)</span>
+    </span>
+  );
+}
+
 function MoneyTag() {
   return (
     <span className="lb-moneytag">
@@ -369,12 +446,15 @@ type NoteActionProps = NotesProps & { note: Note };
 
 function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }) {
   const draftKey = composeDraftKey(props.projectId);
-  const [draft] = useState(() => draftText(draftKey, ''));
+  const money = props.settings.canSeeMoney;
+  const [draft] = useState(() => draftOf(draftKey, '', ''));
   const [text, setText] = useState(draft.text);
-  const [errors, setErrors] = useState<FieldErrors<'text'>>({});
+  const [cost, setCost] = useState(money ? draft.cost : '');
+  const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const costRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     textRef.current?.focus();
@@ -382,22 +462,26 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = validateNote(text);
+    const found = validateNote(text, money ? cost : '');
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) {
-      textRef.current?.focus();
+      (found.text === undefined ? costRef : textRef).current?.focus();
       return;
     }
     setBusy(true);
-    const result = await props.api.createNote(props.projectId, text.trim());
+    const result = await props.api.createNote(
+      props.projectId,
+      text.trim(),
+      money ? noteCostFrom(cost) : null,
+    );
     setBusy(false);
     if (result.ok) {
       clearDraft(draftKey);
       props.onDone(result.data.id);
       return;
     }
-    const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: text });
+    const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
     setErrors(view.fieldErrors);
     setFailure(view);
   };
@@ -428,20 +512,24 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
             {error}
           </p>
         )}
-        <div className="lb-pick">
+        <div className="lb-attach-row">
+          {money && (
+            <CostField
+              id="lb-note-cost"
+              value={cost}
+              error={errors.cost}
+              inputRef={costRef}
+              onChange={setCost}
+            />
+          )}
           <button
             type="button"
-            className="lb-btn lb-small"
+            className="lb-btn lb-small lb-attach-btn"
             aria-disabled="true"
-            aria-describedby="lb-attach-help"
+            title="Attachments aren't available yet"
           >
             <Icon name="clip" /> Attach
           </button>
-          <p className="lb-help" id="lb-attach-help">
-            Photos and documents arrive in the next update.
-            <br />
-            <Icon name="shield" /> Photos will be stored with location and camera data removed (S7).
-          </p>
         </div>
         <FailureNote failure={failure} onReload={props.onReload} />
         <div className="lb-actions">
@@ -467,12 +555,15 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
 function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void }) {
   const { note } = props;
   const draftKey = editDraftKey(note.id);
-  const [draft] = useState(() => draftText(draftKey, note.text));
+  const money = props.settings.canSeeMoney;
+  const [draft] = useState(() => draftOf(draftKey, note.text, noteCostText(note.cost)));
   const [text, setText] = useState(draft.text);
-  const [errors, setErrors] = useState<FieldErrors<'text'>>({});
+  const [cost, setCost] = useState(money ? draft.cost : '');
+  const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const costRef = useRef<HTMLInputElement>(null);
   const id = `lb-edit-${note.id}`;
 
   useEffect(() => {
@@ -481,22 +572,29 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = validateNote(text);
+    const found = validateNote(text, money ? cost : '');
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) {
-      textRef.current?.focus();
+      (found.text === undefined ? costRef : textRef).current?.focus();
       return;
     }
     setBusy(true);
-    const result = await props.api.updateNote(props.projectId, note.id, note.etag, text.trim());
+    // Only a person who sees money sends a cost; for anyone else the note's cost stays as it was.
+    const result = await props.api.updateNote(
+      props.projectId,
+      note.id,
+      note.etag,
+      text.trim(),
+      money ? noteCostFrom(cost) : undefined,
+    );
     setBusy(false);
     if (result.ok) {
       clearDraft(draftKey);
       props.onDone(true);
       return;
     }
-    const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: text });
+    const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
     setErrors(view.fieldErrors);
     setFailure(view);
   };
@@ -522,8 +620,18 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
           {error}
         </p>
       )}
+      {money && (
+        <CostField
+          id={`${id}-cost`}
+          value={cost}
+          error={errors.cost}
+          inputRef={costRef}
+          onChange={setCost}
+        />
+      )}
       <p className="lb-help">
-        Only the text changes; the date, time and author stay as recorded.
+        {money ? 'The text and the cost can change' : 'Only the text can change'}; the date, time
+        and author stay as recorded.
         {draft.restored && ' Restored the text you were editing before signing in.'}
       </p>
       <FailureNote failure={failure} onReload={props.onReload} />

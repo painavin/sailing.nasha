@@ -174,7 +174,7 @@ internal sealed class LogbookApiFixture
     {
         var project = new Project(
             LogbookIds.NewId(), vesselId, "Rigging inspection", null, "Rigging", ProjectPriority.Normal, ProjectStatus.Planned,
-            null, null, null, null, new ProjectMoney(SeededBudget, 120m),
+            null, null, null, null, new ProjectMoney(SeededBudget),
             Stamp(OwnerId, Now.AddDays(-10)));
         var storedProject = (await Store.CreateProjectAsync(project, CancellationToken.None)).Value;
 

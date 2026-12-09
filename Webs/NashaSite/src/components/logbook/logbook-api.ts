@@ -69,6 +69,13 @@ export interface Overview {
   dashboard: Dashboard;
 }
 
+export interface OverviewOptions {
+  // Settings the page already holds (logbook-cache.ts), so they aren't fetched again.
+  settings?: Settings;
+  // How many projects the first page asks for.
+  limit?: number;
+}
+
 // One page of a view: the cursor the last answer sent, and optionally how many.
 export interface ViewQuery {
   view: ProjectView;
@@ -214,8 +221,17 @@ export function mergePane(current: Pane, more: Pane): Pane {
   };
 }
 
-export function createLogbookApi(client: LogbookClient, vesselId: string) {
+// `onWrite` runs after every create, change or delete has settled (done or refused), so what the page
+// remembered of the list is dropped and the next visit asks again.
+export function createLogbookApi(client: LogbookClient, vesselId: string, onWrite?: () => void) {
   const vessel = { vesselId };
+  const written = async <T>(call: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> => {
+    try {
+      return await call();
+    } finally {
+      onWrite?.();
+    }
+  };
   const project = (projectId: string) => ({ vesselId, projectId });
 
   const api = {
@@ -285,46 +301,58 @@ export function createLogbookApi(client: LogbookClient, vesselId: string) {
       ),
 
     createProject: (body: ProjectRequest) =>
-      settle(() =>
-        client.POST('/api/vessels/{vesselId}/projects', { params: { path: vessel }, body }),
+      written(() =>
+        settle(() =>
+          client.POST('/api/vessels/{vesselId}/projects', { params: { path: vessel }, body }),
+        ),
       ),
 
     updateProject: (projectId: string, etag: string, body: ProjectRequest) =>
-      settle(() =>
-        client.PUT('/api/vessels/{vesselId}/projects/{projectId}', {
-          params: { path: project(projectId), header: { 'If-Match': etag } },
-          body,
-        }),
+      written(() =>
+        settle(() =>
+          client.PUT('/api/vessels/{vesselId}/projects/{projectId}', {
+            params: { path: project(projectId), header: { 'If-Match': etag } },
+            body,
+          }),
+        ),
       ),
 
     deleteProject: (projectId: string, etag: string) =>
-      settle(() =>
-        client.DELETE('/api/vessels/{vesselId}/projects/{projectId}', {
-          params: { path: project(projectId), header: { 'If-Match': etag } },
-        }),
+      written(() =>
+        settle(() =>
+          client.DELETE('/api/vessels/{vesselId}/projects/{projectId}', {
+            params: { path: project(projectId), header: { 'If-Match': etag } },
+          }),
+        ),
       ),
 
     createTask: (projectId: string, body: TaskRequest) =>
-      settle(() =>
-        client.POST('/api/vessels/{vesselId}/projects/{projectId}/tasks', {
-          params: { path: project(projectId) },
-          body,
-        }),
+      written(() =>
+        settle(() =>
+          client.POST('/api/vessels/{vesselId}/projects/{projectId}/tasks', {
+            params: { path: project(projectId) },
+            body,
+          }),
+        ),
       ),
 
     updateTask: (projectId: string, taskId: string, etag: string, body: TaskRequest) =>
-      settle(() =>
-        client.PUT('/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}', {
-          params: { path: { ...project(projectId), taskId }, header: { 'If-Match': etag } },
-          body,
-        }),
+      written(() =>
+        settle(() =>
+          client.PUT('/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}', {
+            params: { path: { ...project(projectId), taskId }, header: { 'If-Match': etag } },
+            body,
+          }),
+        ),
       ),
 
     deleteTask: (projectId: string, taskId: string, etag: string) =>
-      settle(() =>
-        client.DELETE('/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}', {
-          params: { path: { ...project(projectId), taskId }, header: { 'If-Match': etag } },
-        }),
+      written(() =>
+        settle(() =>
+          client.DELETE('/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}', {
+            params: { path: { ...project(projectId), taskId }, header: { 'If-Match': etag } },
+          }),
+        ),
       ),
 
     listNotes: (projectId: string) =>
@@ -335,34 +363,53 @@ export function createLogbookApi(client: LogbookClient, vesselId: string) {
       ),
 
     // Slice 1 refuses attachments (architecture §8), so a new note is text only.
-    createNote: (projectId: string, text: string) =>
-      settle(() =>
-        client.POST('/api/vessels/{vesselId}/projects/{projectId}/notes', {
-          params: { path: project(projectId) },
-          body: { text, attachments: null },
-        }),
+    createNote: (projectId: string, text: string, cost: number | null = null) =>
+      written(() =>
+        settle(() =>
+          client.POST('/api/vessels/{vesselId}/projects/{projectId}/notes', {
+            params: { path: project(projectId) },
+            body: { text, attachments: null, ...(cost === null ? {} : { cost }) },
+          }),
+        ),
       ),
 
-    updateNote: (projectId: string, noteId: string, etag: string, text: string) =>
-      settle(() =>
-        client.PUT('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}', {
-          params: { path: { ...project(projectId), noteId }, header: { 'If-Match': etag } },
-          body: { text },
-        }),
+    // An edit changes the text and the cost; no cost clears it (decision #52).
+    updateNote: (
+      projectId: string,
+      noteId: string,
+      etag: string,
+      text: string,
+      cost?: number | null,
+    ) =>
+      written(() =>
+        settle(() =>
+          client.PUT('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}', {
+            params: { path: { ...project(projectId), noteId }, header: { 'If-Match': etag } },
+            body: { text, ...(cost === undefined ? {} : { cost }) },
+          }),
+        ),
       ),
 
     deleteNote: (projectId: string, noteId: string, etag: string) =>
-      settle(() =>
-        client.DELETE('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}', {
-          params: { path: { ...project(projectId), noteId }, header: { 'If-Match': etag } },
-        }),
+      written(() =>
+        settle(() =>
+          client.DELETE('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}', {
+            params: { path: { ...project(projectId), noteId }, header: { 'If-Match': etag } },
+          }),
+        ),
       ),
 
-    // The landing page: the settings, the dashboard's counts and the first page of the view the URL asks for.
-    overview: async (view: ProjectView): Promise<ApiResult<Overview>> => {
+    // The landing page: the settings (unless the caller already has fresh ones), the dashboard's counts and
+    // the first page of the view the URL asks for, `limit` long when coming back to a list that was longer.
+    overview: async (
+      view: ProjectView,
+      options: OverviewOptions = {},
+    ): Promise<ApiResult<Overview>> => {
       const [settings, pane, dashboard] = await Promise.all([
-        api.settings(),
-        api.loadPane({ view }),
+        options.settings === undefined
+          ? api.settings()
+          : Promise.resolve<ApiResult<Settings>>({ ok: true, data: options.settings }),
+        api.loadPane(options.limit === undefined ? { view } : { view, limit: options.limit }),
         api.dashboard(),
       ]);
       if (!settings.ok) {

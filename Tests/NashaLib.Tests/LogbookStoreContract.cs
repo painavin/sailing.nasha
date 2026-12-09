@@ -100,7 +100,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         var stamp = new AuditStamp("creator", at, "updater", at.AddHours(2));
         var project = new Project(LogbookIds.NewId(), Real, "Rig check", "Mast, boom and standing rigging", "Rigging",
             ProjectPriority.High, ProjectStatus.Blocked, "Waiting on the rigger", at, at.AddDays(3), at.AddDays(7),
-            new ProjectMoney(1234.56m, 99.99m, "EUR"), stamp)
+            new ProjectMoney(1234.56m, "EUR"), stamp)
         {
             AssignedTo = "bbbbbbbb-0000-4000-8000-000000000002",
         };
