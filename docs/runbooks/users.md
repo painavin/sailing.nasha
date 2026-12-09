@@ -1,0 +1,186 @@
+# Runbook: managing the people of the website (`NashaApp users`)
+
+> Status: **DRAFT** (2026-12-09). Code: `Libs/NashaLib/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/Users/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md). Not yet run against the live tenant.
+
+`NashaApp users <verb>` adds, lists, re-roles and removes the people of the website in the Microsoft Entra External ID tenant `svnasha`. Roles are the Entra app roles on `svnasha-web` ([architecture §4](../architecture/architecture.md#4-security-model), decision #35). The verbs use **your own** Azure CLI sign-in; there is no app secret and no key.
+
+## 1. Why sign-up has to be opened to add someone
+
+A person created in the admin center or through Graph is an **email-with-password** account and keeps asking for a password. A person who **signs up with an email and a code** becomes a *code account*, which is what we want ([trials, T2 results, "Inviting someone"](../plan/trials.md#t2-results)). Code accounts are made only by the sign-up page, which exists only while sign-up is **on** in the user flow `svnasha-signin`. So an invitation is: open sign-up briefly, the person signs up, the Owner gives them a role, close sign-up. `users invite` does all of it and always closes it again. While it is open a stranger could create an account, but cannot get in: `svnasha-web` requires an assignment.
+
+## 2. One-time setup
+
+### 2.1 The two Azure CLI logins
+
+Two logins are used and they never share a profile folder:
+
+| Used for | Login | Profile folder |
+|---|---|---|
+| Entra (Graph): people, roles, sign-up | the svnasha tenant, no subscriptions | `~/.azure-svnasha` (override: `--config-dir` or `NASHA_ENTRA_CONFIG_DIR`) |
+| Sending the invitation email (Azure Communication Services) | your normal login, subscription `sub-free` | the default `~/.azure` |
+
+`NashaApp` sets `AZURE_CONFIG_DIR` only while it fetches each token (a lock; the old value is put back), so you don't export it yourself. If you have `AZURE_CONFIG_DIR` exported in your shell, the email's login ignores it and uses the default profile.
+
+```bash
+# Entra login, once (in the svnasha tenant's own profile folder)
+AZURE_CONFIG_DIR=~/.azure-svnasha az login --allow-no-subscriptions --tenant <svnasha tenant id>
+
+# Your normal login (for the email), if not already
+az login
+```
+
+```powershell
+$env:AZURE_CONFIG_DIR = "$HOME/.azure-svnasha"; az login --allow-no-subscriptions --tenant <svnasha tenant id>; Remove-Item Env:AZURE_CONFIG_DIR
+az login
+```
+
+The Entra account needs the **Global Administrator** (or User Administrator plus Application Administrator) role in the svnasha tenant. The tenant id is **never committed**: pass `--tenant <id>` or set `NASHA_ENTRA_TENANT_ID`. NashaApp refuses to continue if the token's tenant is not the one named.
+
+### 2.2 Settings (environment variables, nothing committed)
+
+| Variable | Meaning |
+|---|---|
+| `NASHA_ENTRA_TENANT_ID` | the svnasha tenant id (or `--tenant`) |
+| `NASHA_ENTRA_CONFIG_DIR` | the Entra profile folder, default `~/.azure-svnasha` (or `--config-dir`) |
+| `NASHA_ACS_ENDPOINT` | the Communication Services endpoint, only for sending the invitation |
+| `NASHA_EMAIL_SENDER` | the sender address, `donotreply@sailingnasha.com` (the `senderAddress` output of `Infra/modules/email.bicep`) |
+
+Look the endpoint up read-only: `az communication show -n svnasha-acs -g svnasha-rg --subscription sub-free --query hostName -o tsv`, then put `https://` in front.
+
+### 2.3 The email sender role (one time, needs Navin's approval)
+
+The email is sent with your Entra token, not a key, so your user needs a data-plane role on `svnasha-acs`. `Infra/modules/email.bicep` already defines the narrow custom role **`SV Nasha email sender (svnasha-rg)`** (Microsoft's documented minimum for sending with Entra: `Microsoft.Communication/CommunicationServices/Read`, `.../Write` and `Microsoft.Communication/EmailServices/write`; the built-in *Communication and Email Service Owner* also works but is broader). It is assigned to `svnasha-fn`; to assign it to yourself, **review, then run once**:
+
+```bash
+az role assignment create --assignee-object-id "$NASHA_OWNER_OBJECT_ID" --assignee-principal-type User \
+  --role "SV Nasha email sender (svnasha-rg)" \
+  --scope "$(az communication show -n svnasha-acs -g svnasha-rg --subscription sub-free --query id -o tsv)" --subscription sub-free
+```
+
+```powershell
+az role assignment create --assignee-object-id $env:NASHA_OWNER_OBJECT_ID --assignee-principal-type User `
+  --role "SV Nasha email sender (svnasha-rg)" `
+  --scope (az communication show -n svnasha-acs -g svnasha-rg --subscription sub-free --query id -o tsv) --subscription sub-free
+```
+
+Role assignments can take a few minutes to take effect. Without it the send fails with a 401 or 403 and the invitation falls back to sharing the link by hand (§3, `invite`). Nothing creates this assignment for you.
+
+## 3. The verbs
+
+Every writing verb is a **dry run unless you add `--apply`**. These verbs have no `--env`: they always act on the real tenant, and naming `--env` is an error. Before anything is written the tenant's name and your masked name are shown, and you type `yes` (or the exact email for `remove`). `--yes` skips the `yes` (never for `remove`). Emails are masked (`s*****@outlook.com`) in all output. Add `--tenant` / `--config-dir` to any verb instead of the variables.
+
+```bash
+export NASHA_ENTRA_TENANT_ID=<svnasha tenant id>
+dotnet run --project Apps/NashaApp -- users status
+```
+
+```powershell
+$env:NASHA_ENTRA_TENANT_ID = "<svnasha tenant id>"
+dotnet run --project Apps/NashaApp -- users status
+```
+
+| Verb | What it does |
+|---|---|
+| `users status` | Checks the tenant, says whether sign-up is ON or OFF (a loud warning if ON, with the command to close it), counts people per role and without one. |
+| `users list [--show-email]` | Name, masked email, created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles, and `NO ROLE` for anyone without one. |
+| `users roles` | The four roles and what each means. Needs no sign-in. |
+| `users open-window [--apply] [--yes]` | Turns sign-up ON in `svnasha-signin`, reads it back and reports what the tenant now says. |
+| `users close-window [--apply]` | Turns sign-up OFF, reads it back. Never asks. |
+| `users invite --email a@b.co --role crew [--window-minutes 15] [--no-email] [--apply]` | The whole invitation, below. |
+| `users assign --email a@b.co --role editor [--apply]` | Adds a role, keeping the others. |
+| `users unassign --email a@b.co --role crew [--apply]` | Removes one role. |
+| `users set-role --email a@b.co --role crew [--apply]` | Replaces all of a person's roles with one. |
+| `users remove --email a@b.co [--no-purge] [--apply]` | Deletes the person (see §5). |
+| `users create ... --experimental` | **Experimental**, §4. |
+
+A person is found by their sign-in email; none or several matches is an error. **The last Owner can't be unassigned or demoted**, and a changed role takes effect when the person signs in again (a current session keeps the old roles).
+
+```bash
+dotnet run --project Apps/NashaApp -- users list --show-email
+dotnet run --project Apps/NashaApp -- users set-role --email pat@example.org --role editor --apply
+```
+
+```powershell
+dotnet run --project Apps/NashaApp -- users list --show-email
+dotnet run --project Apps/NashaApp -- users set-role --email pat@example.org --role editor --apply
+```
+
+### Inviting someone
+
+```bash
+dotnet run --project Apps/NashaApp -- users invite --email pat@example.org --role crew            # dry run: the plan and the email text
+dotnet run --project Apps/NashaApp -- users invite --email pat@example.org --role crew --apply    # does it
+```
+
+```powershell
+dotnet run --project Apps/NashaApp -- users invite --email pat@example.org --role crew
+dotnet run --project Apps/NashaApp -- users invite --email pat@example.org --role crew --apply
+```
+
+With `--apply` it:
+
+1. Checks the email settings (§2.2) and that the person has no account yet. If a setting is missing it stops **before** opening anything. `--no-email` skips this and the send.
+2. Opens sign-up on `svnasha-signin` and reads it back.
+3. Sends **one** email from `donotreply@sailingnasha.com` with the sign-up link `https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/` (the same path the site's own sign-in uses), the steps, and an honest deadline in the boat's time. If it can't be sent it says so loudly, **keeps the window open**, prints the link, and carries on waiting: share the link yourself. `--no-email` prints the link instead.
+4. Polls every 10 seconds for the person to appear (they sign up with that email and the emailed code, then see AADSTS50105, "no access yet": expected).
+5. Gives the role, then **closes sign-up and reads it back**.
+6. Tells you to ask them to sign in again at `https://www.sailingnasha.com/account/`.
+
+The window is closed whatever happens: success, timeout (`--window-minutes`, 1 to 60), an error, or Ctrl+C (the close uses its own 60-second limit; NashaApp waits up to 90 seconds after Ctrl+C for it). If the close can't be confirmed it says **SIGN-UP MAY STILL BE ON**; run `NashaApp users close-window --apply` and check with `users status`.
+
+The email, with placeholders (plain text; an HTML twin has the same words, no images, no tracking, no scripts):
+
+```
+Subject: You're invited to SV Nasha
+
+Hello,
+
+<inviter's name> has invited you to SV Nasha, the boat's website and logbook, as <role in words>.
+
+Sign-up link:
+https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/
+
+This link works until about HH:mm boat time (America/New_York, UTC-05:00). After that, ask Navin to invite you again.
+
+What to do:
+1. Open the link above.
+2. Choose to sign up, and use THIS email address (the one this message was sent to).
+3. Enter the code that is emailed to you.
+4. You will then see a message that you have no access yet. That is expected.
+5. Wait for the confirmation from Navin, then sign in again.
+
+If you weren't expecting this, you can ignore it.
+
+SV Nasha
+```
+
+**If the mail doesn't arrive:** ask them to check spam; run `users status` to see the window is still open; or invite with `--no-email` and send the printed link yourself. The email's display name comes from the sender in Communication Services, not from NashaApp.
+
+## 4. `users create` (experimental)
+
+`users create --email a@b.co --display-name "Pat" --role crew --experimental [--apply]` tries to make a person **without** opening sign-up. It mimics the shape read from a real code account: user type Member, enabled, **no password profile**, identities `federated/mail` (the email) and `userPrincipalName` (the tenant's default domain, with a name built by copying the pattern of an existing code account, learned in the same run and printed; with no code account to copy it refuses). It then gives the role.
+
+It is **unproven and may produce a password account** that asks for a password. Test: in a private browser window, with sign-up OFF, open `https://www.sailingnasha.com/account/` and sign in with that email. Success is that it emails a code; failure is a password prompt or "account doesn't exist". Clean up a failure with `users remove`, and use `users invite`. If it works, record that in the decision log.
+
+## 5. Removing people
+
+`users remove --email a@b.co --apply` shows the person (name, masked email, sign-in kind, roles), asks you to **type their exact email**, removes their role assignments, deletes the user, and purges it from Entra's deleted items (`--no-purge` leaves it there, where it stays 30 days). It refuses the **last Owner** and **the account you are signed in with**.
+
+## 6. Safety rules
+
+- Dry run first; `--apply` is the only thing that writes (and counts as writing for the production guard).
+- Nothing is printed that identifies a person beyond a masked email and a display name; tokens are never printed.
+- The tenant is checked against the token's tenant id before any call; a mismatch refuses.
+- Graph calls retry on 429 and 503 (up to 4 tries, honouring `Retry-After`).
+- The Owner role is never lost by accident (last-Owner guard), and sign-up is never left open silently.
+- Sign-up is the only thing that makes code accounts; do not create people in the admin center or by script.
+
+## 7. Troubleshooting
+
+| Message | Meaning |
+|---|---|
+| "profile folder ... does not exist" | log in as in §2.1, or give `--config-dir` |
+| "different tenant than the one asked for" | the Entra profile is signed in to another tenant: log in again with `--tenant` |
+| "Microsoft Graph answered 403" | the signed-in account lacks an admin role in the svnasha tenant |
+| "Azure Communication Services refused the email (HTTP 401/403)" | the sender role (§2.3) isn't assigned yet or hasn't taken effect |
+| "Could not confirm that sign-up is closed" | run `users close-window --apply`, then `users status` |

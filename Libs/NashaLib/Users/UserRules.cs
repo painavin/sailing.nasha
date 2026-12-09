@@ -1,0 +1,188 @@
+/*
+ * Module Name
+ *
+ *      UserRules.cs
+ *
+ * Abstract
+ *
+ *      Pure rules for the users verbs: email checks and masking, identity classification, the site roles, and the
+ *      UPN pattern that `users create` copies from an existing code account.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+using NashaLib.Domain;
+
+namespace NashaLib.Users;
+
+public sealed record SiteRoleInfo(string Name, string Meaning);
+
+public static partial class UserRules
+{
+    public const string WebAppName = "svnasha-web";
+
+    public const string SignUpFlowName = "svnasha-signin";
+
+    public const string SignUpUrl = "https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/";
+
+    public const string AccountUrl = "https://www.sailingnasha.com/account/";
+
+    // Architecture §4: the roles are the Entra app role values on svnasha-web.
+    public static IReadOnlyList<SiteRoleInfo> SiteRoles { get; } =
+    [
+        new("owner", "Everything an Editor can do, plus the Admin area (settings, alarm recipients) (A4)."),
+        new("editor", "Edits the logbook, money, documents and public pages; includes Crew and ShoreContact (A3)."),
+        new("crew", "Reads the logbook and the crew documents (A2)."),
+        new("shorecontact", "Sees only its own pages: emergency information, float plans, the position during passages (A8)."),
+    ];
+
+    public static bool TryNormaliseEmail(string? text, out string email)
+    {
+        email = string.Empty;
+        var trimmed = text?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 254 || !PlainAddress().IsMatch(trimmed))
+        {
+            return false;
+        }
+
+        email = trimmed.ToLowerInvariant();
+        return true;
+    }
+
+    // s*****@outlook.com: the first letter and the domain only.
+    public static string MaskEmail(string? email)
+    {
+        var at = email?.LastIndexOf('@') ?? -1;
+        if (email is null || at < 1)
+        {
+            return MaskName(email);
+        }
+
+        return email[0] + "*****" + email[at..];
+    }
+
+    public static string MaskName(string? name) =>
+        string.IsNullOrEmpty(name) ? "(unknown)" : name[0] + "*****";
+
+    public static bool TryParseRole(string? text, out string role)
+    {
+        role = string.Empty;
+        var match = RoleRules.SiteRoleNames.FirstOrDefault(name => string.Equals(name, text?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            return false;
+        }
+
+        role = match;
+        return true;
+    }
+
+    // Code account: federated issuer "mail"; password account: an emailAddress identity.
+    public static IdentityKind Classify(DirectoryUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        IdentityKind[] priority = [IdentityKind.CodeAccount, IdentityKind.MicrosoftAccount, IdentityKind.Google, IdentityKind.PasswordAccount];
+        var kinds = user.Identities.Select(KindOf).ToHashSet();
+        return priority.FirstOrDefault(kinds.Contains);
+    }
+
+    public static string Describe(IdentityKind kind) => kind switch
+    {
+        IdentityKind.CodeAccount => "code",
+        IdentityKind.MicrosoftAccount => "microsoft",
+        IdentityKind.Google => "google",
+        IdentityKind.PasswordAccount => "password",
+        _ => "other",
+    };
+
+    // The address a person signs in with, else the mail property.
+    public static string? EmailOf(DirectoryUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        var identity = user.Identities.FirstOrDefault(candidate => KindOf(candidate) != IdentityKind.Other);
+        return identity?.IssuerAssignedId ?? user.Mail;
+    }
+
+    public static bool HasEmail(DirectoryUser user, string email) =>
+        user.Identities.Any(identity => KindOf(identity) != IdentityKind.Other && IsSame(identity.IssuerAssignedId, email))
+        || IsSame(user.Mail, email);
+
+    // The UPN identity is a copy of the address in some shape; learn the shape from one existing code account.
+    public static bool TryDeriveUpnPattern(string sampleEmail, string sampleUpn, out string pattern)
+    {
+        pattern = string.Empty;
+        var at = sampleEmail.LastIndexOf('@');
+        if (at < 1 || at == sampleEmail.Length - 1)
+        {
+            return false;
+        }
+
+        var local = sampleEmail[..at];
+        var domain = sampleEmail[(at + 1)..];
+        // A bare local part under four letters would match inside the tenant's own domain, so it is not trusted.
+        foreach (var (token, placeholder) in new[] { (sampleEmail, "{email}"), ($"{local}_{domain}", "{local}_{domain}"), (local, "{local}") })
+        {
+            var position = sampleUpn.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+            if (position < 0 || (placeholder == "{local}" && local.Length < 4))
+            {
+                continue;
+            }
+
+            var candidate = sampleUpn[..position] + placeholder + sampleUpn[(position + token.Length)..];
+            if (string.Equals(ApplyUpnPattern(candidate, sampleEmail), sampleUpn, StringComparison.OrdinalIgnoreCase))
+            {
+                pattern = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static string ApplyUpnPattern(string pattern, string email)
+    {
+        var at = email.LastIndexOf('@');
+        var local = email[..at];
+        var domain = email[(at + 1)..];
+        return pattern.Replace("{email}", email, StringComparison.Ordinal)
+            .Replace("{local}_{domain}", $"{local}_{domain}", StringComparison.Ordinal)
+            .Replace("{local}", local, StringComparison.Ordinal);
+    }
+
+    private static IdentityKind KindOf(DirectoryIdentity identity)
+    {
+        if (string.Equals(identity.SignInType, "emailAddress", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdentityKind.PasswordAccount;
+        }
+
+        if (!string.Equals(identity.SignInType, "federated", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdentityKind.Other;
+        }
+
+        return identity.Issuer.ToLower(CultureInfo.InvariantCulture) switch
+        {
+            "mail" => IdentityKind.CodeAccount,
+            "microsoftaccount" => IdentityKind.MicrosoftAccount,
+            "google.com" => IdentityKind.Google,
+            _ => IdentityKind.Other,
+        };
+    }
+
+    private static bool IsSame(string? left, string? right) =>
+        left is not null && string.Equals(left.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"^[^@\s'""<>(),;:\\\[\]]+@[^@\s'""<>(),;:\\\[\]]+\.[^@\s'""<>(),;:\\\[\]]+$")]
+    private static partial Regex PlainAddress();
+}
