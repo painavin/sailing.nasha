@@ -2551,6 +2551,12 @@
               "string"
             ],
             "format": "double"
+          },
+          "authorFormer": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -2807,6 +2813,12 @@
           },
           "etag": {
             "type": "string"
+          },
+          "assignedToFormer": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -2957,6 +2969,12 @@
           },
           "etag": {
             "type": "string"
+          },
+          "assignedToFormer": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -3006,6 +3024,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "assignedToFormer": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

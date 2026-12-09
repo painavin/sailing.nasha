@@ -257,3 +257,23 @@ dotnet run --project Apps/NashaApp -- users remove --email <old email> --apply -
 ```
 
 Locally, try it on a copy of the database (`$env:Nasha__Storage__Provider = 'Sqlite'`, `$env:Nasha__Storage__SqlitePath = '<copy>'`, `--env local`). Delete this section and the verb once the old account is gone and nobody else needs merging.
+
+## Retiring a person (`logbook retire-person` and `logbook people`)
+
+When crew leave, their name must stay on what they did, and they must stop being offered for new work (decision #63). Nothing deletes a person's record (`person:{objectId}`), and `users remove` touches Entra only, so this is the one step that marks them. Code: `Libs/NashaLib/Commands/RetirePersonCommand.cs`, `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
+
+```
+NashaApp logbook retire-person --person <email|object id> [--left-at <date>] [--erase] [--apply] [--vessel nasha] [--env local|test|prod]
+NashaApp logbook people [--vessel nasha] [--env local|test|prod]
+```
+
+- **`retire-person`** is a **dry run unless `--apply`**. It finds the person by email or object id (an email two records share is refused: name the one you mean by object id, from `logbook people`), prints who it found and how many projects, tasks and notes of `--vessel` point at them, and says what it would change. `--apply` sets `LeftAt` (default now, `--left-at` a past date) and writes one `person.retire` audit entry (field names only). Nothing that points at the person is touched. A rerun finds them already former and writes nothing. On `--env prod` it needs the `prod` confirmation and the owner-identity check, because `--apply` writes.
+- **`--erase`** is only for a person who has asked for their data to be removed. The dry run says it can't be undone. `--apply` then asks you to type `erase` and the first 8 characters of their id (never from redirected input, on any environment); the display name becomes "Former crew member" and the stored email is deleted, while the id, assignments, authorship and left date stay. Run it on someone already retired and it only erases. After an erase, name them by object id: the email is gone.
+- **`people`** is read-only: one line per person with the first 8 characters of the id, display name, email, roles, last seen, current or "former since <date>", and the counts of projects, tasks and notes that point at them (in `--vessel`). Operator output shows emails in full but never a full object id, note text or a token; no API response, audit entry or log line carries an email.
+- **Signing in again** clears "former" (the person is back). **A second sign-in method** is a different identity: join the histories with `logbook reassign-person`.
+
+```
+dotnet run --project Apps/NashaApp -- logbook people --env local
+dotnet run --project Apps/NashaApp -- logbook retire-person --person sam@example.com --env local
+dotnet run --project Apps/NashaApp -- logbook retire-person --person sam@example.com --apply --env local
+```

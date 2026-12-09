@@ -56,10 +56,17 @@ public sealed class LogbookPeople
 
     private readonly Dictionary<string, IdentityKey> _assignableByKey;
 
-    private LogbookPeople(Dictionary<string, string> nameByObjectId, Dictionary<string, IdentityKey> assignableByKey, IReadOnlyList<LogbookAssignable> assignable)
+    private readonly HashSet<string> _formerObjectIds;
+
+    private readonly HashSet<string> _formerKeys;
+
+    private LogbookPeople(
+        Dictionary<string, string> nameByObjectId, Dictionary<string, IdentityKey> assignableByKey, HashSet<string> formerObjectIds, IReadOnlyList<LogbookAssignable> assignable)
     {
         _nameByObjectId = nameByObjectId;
         _assignableByKey = assignableByKey;
+        _formerObjectIds = formerObjectIds;
+        _formerKeys = [.. formerObjectIds.Select(objectId => PersonKeys.For(IdentityKey.TryParse(objectId, out var id) ? id : throw new InvalidOperationException("A stored object id no longer parses.")))];
         Assignable = assignable;
     }
 
@@ -75,6 +82,7 @@ public sealed class LogbookPeople
         var assignableRoles = options.EffectiveAssignableRoles.ToHashSet(StringComparer.Ordinal);
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var assignableByKey = new Dictionary<string, IdentityKey>(StringComparer.Ordinal);
+        var former = new HashSet<string>(StringComparer.Ordinal);
         var assignable = new List<LogbookAssignable>();
         foreach (var person in people)
         {
@@ -85,6 +93,14 @@ public sealed class LogbookPeople
 
             var name = string.IsNullOrWhiteSpace(person.DisplayName) ? UnnamedMember : person.DisplayName;
             names[id.Value] = name;
+
+            // Decision #63: a former person keeps their name on their history but is never offered for new work.
+            if (person.LeftAt is not null)
+            {
+                former.Add(id.Value);
+                continue;
+            }
+
             if ((person.Roles ?? []).Any(assignableRoles.Contains))
             {
                 var key = PersonKeys.For(id);
@@ -97,13 +113,19 @@ public sealed class LogbookPeople
             .OrderBy(person => person.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(person => person.Key, StringComparer.Ordinal)
             .ToList();
-        return new LogbookPeople(names, assignableByKey, sorted);
+        return new LogbookPeople(names, assignableByKey, former, sorted);
     }
 
     // A request's key back to the object id it stands for, only for someone who may be assigned now.
+    public bool IsFormerKey(string? key) => key is not null && _formerKeys.Contains(key);
+
     public IdentityKey? AssignableObjectId(string? key) => key is not null ? _assignableByKey.GetValueOrDefault(key) : null;
+
+    // True for someone retired from the people list (decision #63); false for anyone else, listed or not.
+    public bool IsFormer(string? objectId) => IdentityKey.TryParse(objectId, out var id) && _formerObjectIds.Contains(id.Value);
 
     // Anyone the directory lists, assignable or not; null once they're gone from it.
     public string? NameOf(string? objectId) =>
         IdentityKey.TryParse(objectId, out var id) ? _nameByObjectId.GetValueOrDefault(id.Value) : null;
 }
+

@@ -38,6 +38,10 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
 {
     public const int PurgeTries = 4;
 
+    public const string RetireHint =
+        "Reminder: this removed only the Entra account. Their name still reads on their tasks and notes; mark them as former with "
+        + "`NashaApp logbook retire-person --person <email> --env prod --apply`.";
+
     public static readonly TimeSpan PurgeWait = TimeSpan.FromSeconds(5);
 
     public static Command Build(NashaCli cli)
@@ -132,12 +136,11 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
 
             await directory.DeleteUserAsync(user.Id, cancellationToken);
             await console.Out.WriteLineAsync("Deleted.");
-            if (options.NoPurge)
-            {
-                return Result.Success();
-            }
+            var purged = options.NoPurge ? Result.Success() : await PurgeAsync(directory, user.Id, cancellationToken);
 
-            return await PurgeAsync(directory, user.Id, cancellationToken);
+            // Decision #63: this touches Entra only; the person's name stays on their work until they are retired in the logbook.
+            await console.Out.WriteLineAsync(RetireHint);
+            return purged;
         });
     }
 

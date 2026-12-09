@@ -65,7 +65,15 @@ export function TimingTag({ timing }: { timing: Timing | null }) {
 }
 
 // The person's initial; the assignees alternate between the prototype's two avatar colours.
-export function Who({ name, tone = 0 }: { name: string | null; tone?: number }) {
+export function Who({
+  name,
+  tone = 0,
+  former = false,
+}: {
+  name: string | null;
+  tone?: number;
+  former?: boolean;
+}) {
   if (name === null) {
     return <span className="lb-who lb-who-none">Unassigned</span>;
   }
@@ -75,8 +83,14 @@ export function Who({ name, tone = 0 }: { name: string | null; tone?: number }) 
         {name.slice(0, 1).toUpperCase()}
       </span>
       {name}
+      {former && <FormerTag />}
     </span>
   );
+}
+
+// "(former)" after the name of someone who has left (decision #63); the name stays theirs.
+export function FormerTag() {
+  return <span className="lb-former"> (former)</span>;
 }
 
 // Width set through the DOM, never a style attribute, which the CSP blocks (site-plumbing §3).

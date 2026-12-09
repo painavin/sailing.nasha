@@ -348,6 +348,10 @@
   color: var(--nasha-ink-muted);
   font-style: italic;
 }
+.lb-former {
+  color: var(--nasha-ink-muted);
+  font-size: 0.75rem;
+}
 .lb-avatar {
   display: inline-grid;
   place-items: center;

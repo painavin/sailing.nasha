@@ -286,7 +286,7 @@ public sealed class ImportProjectsCommand(
     private static (string Outcome, string? ObjectId) Match(string name, IReadOnlyList<PortalPerson> directory)
     {
         var matching = directory
-            .Where(person => FirstName(person.DisplayName).Equals(FirstName(name), StringComparison.OrdinalIgnoreCase))
+            .Where(person => person.LeftAt is null && FirstName(person.DisplayName).Equals(FirstName(name), StringComparison.OrdinalIgnoreCase))
             .Select(person => person.ObjectId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

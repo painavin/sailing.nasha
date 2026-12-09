@@ -1031,6 +1031,7 @@ function ProjectTable({
                     <Who
                       name={projectAssigneeName(settings, project)}
                       tone={assigneeTone(settings, project.assignedTo)}
+                      former={project.assignedToFormer === true}
                     />
                   </span>
                 )}

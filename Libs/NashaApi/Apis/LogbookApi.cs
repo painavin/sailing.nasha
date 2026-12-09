@@ -1035,8 +1035,14 @@ public sealed partial class LogbookApi(
             return current.Value;
         }
 
-        return people.AssignableObjectId(key) is { } id
-            ? id.Value
+        if (people.AssignableObjectId(key) is { } id)
+        {
+            return id.Value;
+        }
+
+        // Decision #63: only a change to a former person is refused; keeping the current one returned above.
+        return people.IsFormerKey(key)
+            ? Error.Validation("assignedTo", $"That person has left, so the {noun} can't be assigned to them. Choose someone else, or no one.")
             : Error.Validation("assignedTo", $"Assign the {noun} to someone in the logbook settings, or to no one.");
     }
 
@@ -1087,13 +1093,16 @@ public sealed partial class LogbookApi(
         return new ProjectResponse(
             project.Id, project.VesselId, project.Title, project.Description, project.Category, project.Priority, project.Status,
             project.BlockedReason, project.StartDate, project.CompletedDate, project.DueDate, money, assignee, assigneeName,
-            project.Stamp.CreatedAt, project.Stamp.UpdatedAt, stored.ETag);
+            project.Stamp.CreatedAt, project.Stamp.UpdatedAt, stored.ETag)
+        {
+            AssignedToFormer = people is null ? null : LogbookRules.FormerFlag(project.AssignedTo, people),
+        };
     }
 
     private static ProjectTaskSummaryResponse ToSummary(ProjectTask task, LogbookPeople people)
     {
         var (key, name) = LogbookRules.AssigneeOf(task, people);
-        return new(task.Id, task.Name, task.Status, key, name, task.DueDate);
+        return new(task.Id, task.Name, task.Status, key, name, task.DueDate) { AssignedToFormer = LogbookRules.FormerFlag(task.AssignedTo, people) };
     }
 
     private static ProjectTaskResponse ToResponse(Versioned<ProjectTask> stored, LogbookPeople people)
@@ -1101,7 +1110,10 @@ public sealed partial class LogbookApi(
         var task = stored.Value;
         var (key, name) = LogbookRules.AssigneeOf(task, people);
         return new ProjectTaskResponse(
-            task.Id, task.ProjectId, task.Name, task.Status, task.DueDate, key, name, task.Notes, task.Stamp.UpdatedAt, stored.ETag);
+            task.Id, task.ProjectId, task.Name, task.Status, task.DueDate, key, name, task.Notes, task.Stamp.UpdatedAt, stored.ETag)
+        {
+            AssignedToFormer = LogbookRules.FormerFlag(task.AssignedTo, people),
+        };
     }
 
     private static IReadOnlyList<NoteLinkInput?>? ToInputs(IReadOnlyList<NoteLinkRequest>? links) =>
@@ -1118,6 +1130,7 @@ public sealed partial class LogbookApi(
             note.Id, note.ProjectId, note.Text, note.RecordedAt, LogbookRules.AuthorName(note, people), attachments, note.Stamp.UpdatedAt, stored.ETag)
         {
             Cost = AreaRules.CanRead(roles, Area.Money) ? note.Cost : null,
+            AuthorFormer = LogbookRules.FormerFlag(note.Stamp.CreatedBy, people),
         };
     }
 

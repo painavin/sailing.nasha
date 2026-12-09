@@ -403,6 +403,7 @@ export interface components {
             etag: string;
             /** Format: double */
             cost?: null | number | string;
+            authorFormer?: null | boolean;
         };
         ProjectNoteUpdateRequest: {
             text: string;
@@ -458,6 +459,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             etag: string;
+            assignedToFormer?: null | boolean;
         };
         /** @enum {unknown} */
         ProjectSection: "Blocked" | "Active" | "HighPriority" | "Planned" | "Completed";
@@ -491,6 +493,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             etag: string;
+            assignedToFormer?: null | boolean;
         };
         /** @enum {unknown} */
         ProjectTaskStatus: "ToDo" | "InProgress" | "Blocked" | "Done";
@@ -502,6 +505,7 @@ export interface components {
             assignedToName: null | string;
             /** Format: date-time */
             dueDate: null | string;
+            assignedToFormer?: null | boolean;
         };
         /** @enum {unknown} */
         ProjectView: "Open" | "All" | "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "Overdue" | "Cancelled";

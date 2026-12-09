@@ -42,6 +42,16 @@ export function TaskFormDialog(props: Props) {
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
+  // A stored assignee who has left stays choosable, so saving other changes keeps them (decision #63).
+  const keptKey = task?.assignedTo ?? null;
+  const kept =
+    keptKey !== null && !assigneesOf(settings).some((person) => person.key === keptKey)
+      ? {
+          key: keptKey,
+          name: `${task?.assignedToName ?? 'Former member'}${task?.assignedToFormer === true ? ' (former)' : ''}`,
+        }
+      : null;
+
   const set = <K extends keyof TaskForm>(key: K, value: TaskForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
   };
@@ -131,6 +141,7 @@ export function TaskFormDialog(props: Props) {
                 }}
               >
                 <option value="">Nobody yet</option>
+                {kept !== null && <option value={kept.key}>{kept.name}</option>}
                 {assigneesOf(settings).map((person) => (
                   <option key={person.key} value={person.key}>
                     {person.name}

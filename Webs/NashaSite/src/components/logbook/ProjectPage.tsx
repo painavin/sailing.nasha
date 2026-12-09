@@ -557,6 +557,7 @@ export function ProjectView(props: ViewProps) {
           <Who
             name={projectAssigneeName(settings, project)}
             tone={assigneeTone(settings, project.assignedTo ?? null)}
+            former={project.assignedToFormer === true}
           />
         </p>
         {project.status === 'Blocked' && (
@@ -655,6 +656,7 @@ export function ProjectView(props: ViewProps) {
                     <Who
                       name={taskAssigneeName(settings, task)}
                       tone={assigneeTone(settings, task.assignedTo)}
+                      former={task.assignedToFormer === true}
                     />
                     <TimingTag timing={taskTiming(task, project, today, timeZone)} />
                   </span>

@@ -195,6 +195,16 @@ The command prints the pattern source (its full email) and the **shape** of the 
 
 `users remove --email a@b.co --apply` shows the person (name, full email, sign-in kind, roles), asks you to **type their exact email**, removes their role assignments, deletes the user, and purges it from Entra's deleted items (`--no-purge` leaves it there, where it stays 30 days). It refuses the **last Owner** and **the account you are signed in with**.
 
+`users remove` changes **Entra only**: it never touches the logbook's people list, so the person's name stays on their tasks, projects and notes. It ends with a reminder to also mark them as former, which keeps them out of the assignee picker and shows "(former)" by their name (decision #63):
+
+```
+NashaApp logbook retire-person --person a@b.co --env prod            # dry run
+NashaApp logbook retire-person --person a@b.co --env prod --apply
+NashaApp logbook people --env prod                                   # who is current or former, and what points at them
+```
+
+Add `--erase` only if the person asks for their data to be removed: the name becomes "Former crew member" and the stored email is deleted, for good (ids, assignments and authorship stay). It asks you to type `erase` and the first 8 characters of their id. Details: [import guide](../guides/import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people). If they sign in again, they are current again.
+
 ## 6. Safety rules
 
 - Dry run first; `--apply` is the only thing that writes (and counts as writing for the production guard).

@@ -62,7 +62,10 @@ export function ProjectFormDialog({
     project !== null &&
     storedKey !== null &&
     !assigneesOf(settings).some((person) => person.key === storedKey)
-      ? { key: storedKey, name: projectAssigneeName(settings, project) ?? 'Former member' }
+      ? {
+          key: storedKey,
+          name: `${projectAssigneeName(settings, project) ?? 'Former member'}${project.assignedToFormer === true ? ' (former)' : ''}`,
+        }
       : null;
 
   const set = <K extends keyof ProjectForm>(key: K, value: ProjectForm[K]) => {

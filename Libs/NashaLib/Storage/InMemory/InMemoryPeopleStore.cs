@@ -33,6 +33,16 @@ public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, I
     // Writes made, so tests can show an unchanged sign-in made none.
     public int Writes { get; private set; }
 
+    // Test seam: stores a record as is (a retired person, say), as `logbook retire-person` does on stored documents.
+    public void Put(PersonRecord person)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        lock (_gate)
+        {
+            _people[person.Id] = person;
+        }
+    }
+
     public Task<IReadOnlyList<PortalPerson>> ListAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
