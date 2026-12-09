@@ -191,7 +191,7 @@ scripts/check.sh --skip-e2e       # without the Playwright tests; the summary li
 | Job | Steps, in order (each is the CI step of the same name) |
 |---|---|
 | `dotnet` | `dotnet restore Nasha.sln`; `dotnet build -m:1 -c Release --no-restore`; `dotnet test -m:1 -c Release --no-build`; `dotnet format --verify-no-changes --no-restore` |
-| `site` | Picks the Node in `.nvmrc` from nvm if the shell has another; then in `Webs/NashaSite`: `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build`, `test:dist`, `test:e2e` |
+| `site` (CI splits the end-to-end tests into its own `e2e` job; locally they stay the last steps here) | Picks the Node in `.nvmrc` from nvm if the shell has another; then in `Webs/NashaSite`: `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build`, `test:dist`, `test:e2e` |
 | `secrets` | `gitleaks git --config .gitleaks.toml --redact --exit-code 1 .` over the whole history, then `gitleaks git --pre-commit` (and `--staged`) over uncommitted changes, which CI never sees until they're committed. Fails if gitleaks isn't installed (`brew install gitleaks`), and notes it if the version isn't the one CI pins (`GITLEAKS_VERSION` in `ci.yml`). |
 | `live` (only when named) | `scripts/check-live-auth.sh`: a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get 401, and the same header through `www` must not come back as Owner. It calls **production**, so it's never in the default set; run `scripts/check.sh live` after every Infra deploy ([deploy runbook §4](../runbooks/deploy.md#4-routine-infrastructure-deploy)). CI runs it after every API deploy. |
 
@@ -223,12 +223,13 @@ scripts/check.sh,exact_match,Local CI check - runs Edge and the preview server f
 
 ## 5. Continuous integration
 
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push to `main` (we commit straight to `main`, [decision #22](../decisions/README.md)), on pull requests to `main` (Dependabot's, for now), and on demand. Three check jobs run in parallel; on a push to `main`, two publish jobs follow once all three pass (§5a):
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push to `main` (we commit straight to `main`, [decision #22](../decisions/README.md)), on pull requests to `main` (Dependabot's, for now), and on demand. Four check jobs run in parallel; on a push to `main`, two publish jobs follow once all four pass (§5a):
 
 | Job | What it does |
 |---|---|
 | `dotnet` | Installs the SDK from `global.json`, restores (NuGet cache keyed on the `.csproj` files and `Directory.Packages.props`), builds Release, tests, and runs `dotnet format --verify-no-changes`. Test results (`.trx`) are uploaded as the `test-results` artifact. |
-| `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build`, `test:dist`, and the end-to-end tests in Playwright's Chromium (`test:e2e`). The built site is uploaded as the `site-dist` artifact, and the Playwright report as `playwright-report` when a test fails. |
+| `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build` and `test:dist`. The built site is uploaded as the `site-dist` artifact. |
+| `e2e` | Same pnpm and Node setup, then `pnpm install --frozen-lockfile`, `build` (its own copy of `dist/`), Playwright's Chromium install and `test:e2e`, which serves `dist/` with `pnpm preview` on port 4400. Runs alongside the other jobs, and publishing waits for it. The Playwright report is uploaded as `playwright-report` when a test fails. |
 | `secrets` | Runs the gitleaks CLI (pinned version and SHA-256 in the workflow) over the **whole git history** with [`.gitleaks.toml`](../../.gitleaks.toml). Findings are redacted in the log and in the `gitleaks-report` artifact. |
 
 The workflow has read-only repository permissions (the publish jobs add only `id-token: write` for the Azure sign-in), and a newer push cancels an older run on other branches; runs on `main` are never cancelled, so a publish can't be stopped halfway.
@@ -249,7 +250,7 @@ Deploying and rebuilding the infrastructure, rolling back and recovering are in 
 
 The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha.com**. The API is the Functions app `svnasha-fn` (Flex Consumption), linked as the static web app's backend, so the site's `/api/*` is proxied to it (for example https://www.sailingnasha.com/api/health). Both are created from [`Infra/main.bicep`](../../Infra/main.bicep).
 
-**Automatically**, every push to `main` that passes all three CI jobs runs two independent jobs at the same time in [`ci.yml`](../../.github/workflows/ci.yml). Both sign in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; the repo has the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`), and each has its own non-cancelling concurrency group, so two deploys of the same thing never overlap.
+**Automatically**, every push to `main` that passes all four CI check jobs runs two independent jobs at the same time in [`ci.yml`](../../.github/workflows/ci.yml). Both sign in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; the repo has the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`), and each has its own non-cancelling concurrency group, so two deploys of the same thing never overlap.
 
 | Job | What it does |
 |---|---|
@@ -273,7 +274,7 @@ scripts/publish.sh api --skip-checks    # skips the checks (the site is still bu
 scripts/publish.sh site --skip-e2e      # the site checks without the end-to-end tests (inside the Claude Code sandbox, §4)
 ```
 
-`publish.sh` runs the same checks as CI's `dotnet` and `site` jobs by sourcing `check.sh` (§4), but not the secret scan; run `scripts/check.sh secrets` (or the whole `scripts/check.sh`) first. The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
+`publish.sh` runs the same checks as CI's `dotnet`, `site` and `e2e` jobs by sourcing `check.sh` (§4), but not the secret scan; run `scripts/check.sh secrets` (or the whole `scripts/check.sh`) first. The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
 
 **Inside Claude Code**, the deploys need these domains on the allowlist. Navin decides; a session never changes the allowlist ([CLAUDE.md](../../.claude/CLAUDE.md)).
 

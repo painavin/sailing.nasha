@@ -1,5 +1,5 @@
-# SV Nasha CI: build, test and lint the .NET solution and the site, and scan for leaked secrets.
-# Pushes to main that pass every check then publish the site and the API; see docs/guides/dev-setup.md §5 and §5a.
+# SV Nasha CI: build, test and lint the .NET solution and the site, run the browser tests, and scan for leaked secrets.
+# The four check jobs (dotnet, site, e2e, secrets) run in parallel. Pushes to main that pass every check then publish the site and the API; see docs/guides/dev-setup.md §5 and §5a.
 name: CI
 
 on:
@@ -114,10 +114,48 @@ jobs:
       - name: Built-page checks
         run: pnpm test:dist
 
-      # Q13, decision #25: axe in both themes, plus the placeholder labels, against the built dist/.
+      - name: Upload site
+        uses: actions/upload-artifact@v7
+        with:
+          name: site-dist
+          path: Webs/NashaSite/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Playwright and axe need a browser install and the longest run, so they get their own job, in parallel with
+  # the other checks (the site job's build is not shared: each job builds its own dist/). Publishing needs it too.
+  e2e:
+    name: End-to-end tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Webs/NashaSite
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm first, so setup-node can find its store for the cache. Version comes from packageManager.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: Webs/NashaSite/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: Webs/NashaSite/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The tests run against the built dist/, served by their own pnpm preview on port 4400.
+      - name: Build
+        run: pnpm build
+
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
 
+      # Q13, decision #25: axe in both themes, plus the placeholder labels, against the built dist/.
       - name: End-to-end tests
         run: pnpm test:e2e
 
@@ -127,14 +165,6 @@ jobs:
         with:
           name: playwright-report
           path: Webs/NashaSite/playwright-report/
-          retention-days: 7
-
-      - name: Upload site
-        uses: actions/upload-artifact@v7
-        with:
-          name: site-dist
-          path: Webs/NashaSite/dist/
-          if-no-files-found: error
           retention-days: 7
 
   secrets:
@@ -175,12 +205,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Publishes the site built by the site job to svnasha-swa, only for pushes to main that passed every check.
+  # Publishes the site built by the site job to svnasha-swa, only for pushes to main that passed every check
+  # (dotnet, site, e2e and secrets).
   # Signs in to Azure as svnasha-id-github through OIDC, so GitHub stores no secret; the upload key is
   # fetched for this run only and masked in the log.
   publish-site:
     name: Publish site to www.sailingnasha.com
-    needs: [dotnet, site, secrets]
+    needs: [dotnet, site, e2e, secrets]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -223,7 +254,7 @@ jobs:
   # Same OIDC sign-in as publish-site; the deploy uses an Entra token, so SCM basic auth stays off.
   publish-fn:
     name: Publish API to svnasha-fn
-    needs: [dotnet, site, secrets]
+    needs: [dotnet, site, e2e, secrets]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
