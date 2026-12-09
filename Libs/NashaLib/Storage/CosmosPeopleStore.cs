@@ -35,7 +35,7 @@ internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvide
         return [.. stored.Select(document => CosmosDocumentMapping.ToPerson(document.Body).ToPerson())];
     }
 
-    public async Task RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken)
+    public async Task<SignInRecording> RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken)
     {
         var signedIn = PersonRecord.From(signIn, time.GetUtcNow());
         var id = CosmosDocumentMapping.PersonDocumentId(signedIn.Id);
@@ -43,16 +43,17 @@ internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvide
         {
             var stored = await documents.ReadAsync(Vessels.Nasha, id, cancellationToken);
             var document = CosmosDocumentMapping.ToDocument(signedIn);
+            var wrote = stored is null || CosmosDocumentMapping.ToPerson(stored.Body).NeedsWrite(signedIn);
             var written = stored is null
                 ? await documents.CreateAsync(Vessels.Nasha, document, cancellationToken)
-                : CosmosDocumentMapping.ToPerson(stored.Body).NeedsWrite(signedIn)
+                : wrote
                     ? await documents.ReplaceAsync(Vessels.Nasha, document, stored.ETag, cancellationToken)
                     : new DocumentWrite(DocumentStatus.Ok);
 
             // Someone else wrote first (created it, or changed it): read again and decide afresh.
             if (written.Status is not (DocumentStatus.AlreadyExists or DocumentStatus.PreconditionFailed or DocumentStatus.NotFound))
             {
-                return;
+                return stored is null ? SignInRecording.Created : wrote ? SignInRecording.Updated : SignInRecording.Unchanged;
             }
         }
 

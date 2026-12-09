@@ -21,6 +21,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NashaLib.Directory;
+using NashaLib.Domain;
 using NashaLib.Domain.Logbook;
 
 namespace NashaLib.Storage;
@@ -36,6 +37,8 @@ internal static class CosmosDocumentMapping
     public const string PersonType = "person";
 
     public const string IdProperty = "id";
+
+    public const string VesselIdProperty = "vesselId";
 
     public const string TypeProperty = "type";
 
@@ -70,7 +73,11 @@ internal static class CosmosDocumentMapping
     public static JsonObject ToDocument(PersonRecord person)
     {
         ArgumentNullException.ThrowIfNull(person);
-        return Envelope(PersonDocumentId(person.Id), PersonType, "objectId", person.Id, person);
+        var document = Envelope(PersonDocumentId(person.Id), PersonType, "objectId", person.Id, person);
+
+        // The container's partition key is /vesselId; a document without it is refused (400) on create.
+        document[VesselIdProperty] = Vessels.Nasha;
+        return document;
     }
 
     public static PersonRecord ToPerson(JsonObject document) => FromDocument<PersonRecord>(document, PersonType, "objectId");
