@@ -1,7 +1,7 @@
 // The project's notes log (decision #40): newest first, the latest few with the rest one click away,
-// Add, Edit and Delete for Editor and Owner (decision #41), and any attachments the API returns.
+// Add, Edit and Delete for Editor and Owner (decision #41), and the note's photos, PDFs and links (decisions #57, #58, #60).
 import { useEffect, useRef, useState, type RefObject, type SubmitEvent } from 'react';
-import { ConfirmDialog, FailureNote, Modal } from './Dialogs';
+import { ConfirmDialog, FailureNote } from './Dialogs';
 import {
   DEFAULT_CURRENCY,
   NOTE_FIELDS,
@@ -13,19 +13,25 @@ import {
   type FieldErrors,
 } from './forms';
 import { Icon } from './Icons';
-import { LinksEditor, NoteLinkList } from './NoteLinks';
+import { LinkedText } from './LinkedText';
+import { NoteAttachments } from './NoteAttachments';
+import { AttachList, AttachMenu, useAttachItems } from './AttachPanel';
 import {
-  isLinkAttachment,
-  linksFrom,
-  rowsOf,
-  validateLinks,
-  type LinkRow,
-  type LinkRowErrors,
-} from './links';
-import type { Attachment, LogbookApi, Note, Settings } from './logbook-api';
+  existingItems,
+  filesToRemove,
+  filesToUpload,
+  linksBody,
+  saveProblem,
+  validateLinkItems,
+  countOf,
+  type AttachItem,
+  type LinkErrors,
+} from './attach';
+import { finishAttachments } from './attach-run';
+import type { LogbookApi, Note, Settings } from './logbook-api';
 import { toNumber } from './logbook-api';
 import { assigneeTone, assigneesOf, formatMoney, plural, visibleNote } from './model';
-import { Who, formatSize } from './Parts';
+import { Who } from './Parts';
 import { clearDraft, loadDraft, writeFailure } from './session';
 import { agoText, formatStamp } from './time';
 
@@ -65,20 +71,15 @@ function focusSoon(id: string): void {
   });
 }
 
-interface LinkErrors {
-  rows: Record<string, LinkRowErrors>;
-  total?: string | undefined;
-}
-
 const hasLinkErrors = (found: LinkErrors) =>
   found.total !== undefined || Object.keys(found.rows).length > 0;
 
-// The form hasn't redrawn yet, so find the field by its id: the first bad row's address (or title), else the Add link button.
+// The form hasn't redrawn yet, so find the field by its id: the first bad row's address (or title), else the Attach button.
 function focusLinkError(idPrefix: string, found: LinkErrors) {
   const [key, rowErrors] = Object.entries(found.rows)[0] ?? [];
   const target =
     key === undefined
-      ? `${idPrefix}-add`
+      ? `${idPrefix}-button`
       : `${idPrefix}-${rowErrors?.url === undefined ? 'title' : 'url'}-${key}`;
   document.getElementById(target)?.focus();
 }
@@ -121,8 +122,6 @@ export function NotesLog(props: NotesProps) {
   const [composing, setComposing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Note | null>(null);
-  const [viewer, setViewer] = useState<{ note: Note; attachment: Attachment } | null>(null);
-  const [lightbox, setLightbox] = useState<{ note: Note; index: number } | null>(null);
 
   const expanded = allNotes !== null;
   // Decision #36: receipts and invoices are dropped here too, whatever the API sent.
@@ -193,17 +192,14 @@ export function NotesLog(props: NotesProps) {
                 timeZone={props.timeZone}
                 now={props.now}
                 busy={busy}
+                api={props.api}
+                projectId={props.projectId}
+                projectTitle={props.projectTitle}
                 onEdit={() => {
                   setEditingId(note.id);
                 }}
                 onDelete={() => {
                   setDeleting(note);
-                }}
-                onOpenPhoto={(index) => {
-                  setLightbox({ note, index });
-                }}
-                onOpenDocument={(attachment) => {
-                  setViewer({ note, attachment });
                 }}
               />
             )}
@@ -240,34 +236,9 @@ export function NotesLog(props: NotesProps) {
           }}
         />
       )}
-      {lightbox !== null && (
-        <Lightbox
-          note={lightbox.note}
-          startIndex={lightbox.index}
-          projectTitle={props.projectTitle}
-          timeZone={props.timeZone}
-          onClose={() => {
-            setLightbox(null);
-          }}
-        />
-      )}
-      {viewer !== null && (
-        <DocumentViewer
-          note={viewer.note}
-          attachment={viewer.attachment}
-          projectTitle={props.projectTitle}
-          timeZone={props.timeZone}
-          onClose={() => {
-            setViewer(null);
-          }}
-        />
-      )}
     </section>
   );
 }
-
-const photosOf = (note: Note) => note.attachments.filter((item) => item.kind === 'Photo');
-const documentsOf = (note: Note) => note.attachments.filter((item) => item.kind === 'Document');
 
 interface EntryProps {
   note: Note;
@@ -275,10 +246,11 @@ interface EntryProps {
   timeZone: string;
   now: Date;
   busy?: boolean;
+  api: LogbookApi;
+  projectId: string;
+  projectTitle: string;
   onEdit: () => void;
   onDelete: () => void;
-  onOpenPhoto: (index: number) => void;
-  onOpenDocument: (attachment: Attachment) => void;
 }
 
 export function NoteEntry({
@@ -290,8 +262,6 @@ export function NoteEntry({
   ...handlers
 }: EntryProps) {
   const stamp = formatStamp(note.recordedAt, timeZone);
-  const photos = photosOf(note);
-  const documents = documentsOf(note);
   return (
     <article
       className="lb-entry"
@@ -307,57 +277,23 @@ export function NoteEntry({
           <span className="lb-edited">Edited {formatStamp(note.updatedAt, timeZone)}</span>
         )}
       </div>
-      {note.text !== '' && <p className="lb-entry-text">{note.text}</p>}
+      {note.text !== '' && (
+        <p className="lb-entry-text">
+          <LinkedText text={note.text} />
+        </p>
+      )}
       {settings.canSeeMoney && note.cost !== undefined && note.cost !== null && (
         <p className="lb-entry-cost">
           <CostTag amount={toNumber(note.cost)} />
         </p>
       )}
-      <NoteLinkList attachments={note.attachments} />
-      {photos.length > 0 && (
-        <div className="lb-thumbs">
-          {photos.map((photo, photoIdx) => (
-            <button
-              key={photo.id}
-              type="button"
-              className="lb-thumb"
-              aria-haspopup="dialog"
-              onClick={() => {
-                handlers.onOpenPhoto(photoIdx);
-              }}
-            >
-              <span className="lb-frame">
-                <PhotoArt />
-              </span>
-              <span className="lb-tcap">
-                <span className="sr-only">
-                  Open photo {photoIdx + 1} of {photos.length}:{' '}
-                </span>
-                {photo.fileName}
-                {photo.status === 'Pending' && ' (processing)'}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-      {documents.length > 0 && (
-        <ul className="lb-docs" aria-label="Documents">
-          {documents.map((doc) => (
-            <li key={doc.id}>
-              <button
-                type="button"
-                className="lb-doc"
-                aria-haspopup="dialog"
-                onClick={() => {
-                  handlers.onOpenDocument(doc);
-                }}
-              >
-                <DocChipBody attachment={doc} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NoteAttachments
+        api={handlers.api}
+        projectId={handlers.projectId}
+        projectTitle={handlers.projectTitle}
+        note={note}
+        timeZone={timeZone}
+      />
       {settings.canEdit && (
         <div className="lb-entry-actions">
           <button
@@ -380,15 +316,6 @@ export function NoteEntry({
         </div>
       )}
     </article>
-  );
-}
-
-// Files can't be fetched until slice 2 adds their routes, so photos show a placeholder tile.
-function PhotoArt() {
-  return (
-    <span className="lb-ph" aria-hidden="true">
-      <Icon name="camera" className="lb-ph-ic" />
-    </span>
   );
 }
 
@@ -439,38 +366,25 @@ function CostTag({ amount }: { amount: number }) {
   );
 }
 
-function MoneyTag() {
-  return (
-    <span className="lb-moneytag">
-      <Icon name="lock" />
-      Receipt or invoice: Editor and Owner only
-    </span>
-  );
-}
-
-function DocChipBody({ attachment }: { attachment: Attachment }) {
-  return (
-    <>
-      <span className="lb-doc-ic" aria-hidden="true">
-        <Icon name="doc" />
-        <span>PDF</span>
-      </span>
-      <span className="lb-doc-t">
-        <span className="lb-doc-n">
-          <span className="sr-only">Open </span>
-          {attachment.fileName}
-        </span>
-        <span className="lb-doc-m">
-          PDF · {formatSize(toNumber(attachment.sizeBytes))}
-          {attachment.status === 'Pending' && ' · processing'}
-        </span>
-        {attachment.isMoney && <MoneyTag />}
-      </span>
-    </>
-  );
-}
-
 type NoteActionProps = NotesProps & { note: Note };
+
+// The Attach list and what follows a save: the note is stored first, then its files go up one at a time (decision #60).
+function useAttachments(initial: () => AttachItem[]) {
+  const [items, dispatch] = useAttachItems(initial);
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  });
+  return { items, dispatch, latest };
+}
+
+function attachSummary(failed: number): FailureView {
+  return {
+    message: `The note is saved, but ${plural(failed, 'file')} couldn’t be added. Try again, or remove ${failed === 1 ? 'it' : 'them'} and close.`,
+    action: 'none',
+    fieldErrors: {},
+  };
+}
 
 function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }) {
   const draftKey = composeDraftKey(props.projectId);
@@ -479,30 +393,60 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
   const [text, setText] = useState(draft.text);
   const [cost, setCost] = useState(money ? draft.cost : '');
   const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
-  const [links, setLinks] = useState<LinkRow[]>([]);
+  const { items, dispatch, latest } = useAttachments(() => []);
   const [linkErrors, setLinkErrors] = useState<LinkErrors>({ rows: {} });
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set once the note is stored: from then on only its files are still to go.
+  const [savedId, setSavedId] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const costRef = useRef<HTMLInputElement>(null);
+  const attachRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     textRef.current?.focus();
   }, []);
 
+  const finish = async (noteId: string) => {
+    setBusy(true);
+    const failed = await finishAttachments({
+      api: props.api,
+      projectId: props.projectId,
+      noteId,
+      items: latest.current,
+      dispatch,
+    });
+    setBusy(false);
+    if (failed === 0) {
+      props.onDone(noteId);
+    } else {
+      setFailure(attachSummary(failed));
+    }
+  };
+
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setFailure(null);
+    if (savedId !== null) {
+      await finish(savedId);
+      return;
+    }
     const found = validateNote(text, money ? cost : '');
-    const foundLinks = validateLinks(links);
+    const foundLinks = validateLinkItems(items);
     setErrors(found);
     setLinkErrors(foundLinks);
-    setFailure(null);
     if (Object.keys(found).length > 0) {
       (found.text === undefined ? costRef : textRef).current?.focus();
       return;
     }
     if (hasLinkErrors(foundLinks)) {
-      focusLinkError('lb-note-links', foundLinks);
+      focusLinkError('lb-note-attach', foundLinks);
+      return;
+    }
+    const problem = saveProblem(items);
+    if (problem !== null) {
+      setFailure({ message: problem.message, action: 'none', fieldErrors: {} });
+      attachRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -510,20 +454,27 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
       props.projectId,
       text.trim(),
       money ? noteCostFrom(cost) : null,
-      linksFrom(links),
+      linksBody(items),
     );
-    setBusy(false);
-    if (result.ok) {
-      clearDraft(draftKey);
+    if (!result.ok) {
+      setBusy(false);
+      const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
+      setErrors(view.fieldErrors);
+      setFailure(view);
+      return;
+    }
+    clearDraft(draftKey);
+    setSavedId(result.data.id);
+    if (filesToUpload(latest.current).length === 0) {
+      setBusy(false);
       props.onDone(result.data.id);
       return;
     }
-    const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
-    setErrors(view.fieldErrors);
-    setFailure(view);
+    await finish(result.data.id);
   };
 
   const error = errors.text;
+  const locked = savedId !== null;
   return (
     <div className="lb-compose" id="lb-compose">
       <form noValidate onSubmit={(event) => void submit(event)} className="lb-form">
@@ -534,6 +485,7 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
           ref={textRef}
           id="lb-note-text"
           value={text}
+          readOnly={locked}
           aria-invalid={error !== undefined}
           aria-describedby={`lb-note-help${error === undefined ? '' : ' lb-note-err'}`}
           onChange={(event) => {
@@ -559,36 +511,48 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
               onChange={setCost}
             />
           )}
-          <button
-            type="button"
-            className="lb-btn lb-small lb-attach-btn"
-            aria-disabled="true"
-            title="Attachments aren't available yet"
-          >
-            <Icon name="clip" /> Attach
-          </button>
+          <AttachMenu
+            idPrefix="lb-note-attach"
+            dispatch={dispatch}
+            count={countOf(items)}
+            disabled={locked || busy}
+            buttonRef={attachRef}
+          />
         </div>
-        <LinksEditor
-          idPrefix="lb-note-links"
-          rows={links}
-          errors={linkErrors.rows}
-          totalError={linkErrors.total}
-          onChange={setLinks}
+        <AttachList
+          idPrefix="lb-note-attach"
+          items={items}
+          dispatch={dispatch}
+          canSeeMoney={money}
+          linkErrors={linkErrors}
+          locked={locked || busy}
+          onRetry={() => {
+            if (savedId !== null) {
+              void finish(savedId);
+            }
+          }}
+          attachRef={attachRef}
         />
+        {linkErrors.total !== undefined && (
+          <p className="lb-field-err" role="alert">
+            {linkErrors.total}
+          </p>
+        )}
         <FailureNote failure={failure} onReload={props.onReload} />
         <div className="lb-actions">
           <button type="submit" className="lb-btn lb-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save note'}
+            {busy ? 'Saving…' : locked ? 'Try again' : 'Save note'}
           </button>
           <button
             type="button"
             className="lb-btn"
+            disabled={busy}
             onClick={() => {
               clearDraft(draftKey);
-              props.onDone(null);
+              props.onDone(savedId);
             }}
           >
-            Cancel
+            {locked ? 'Close' : 'Cancel'}
           </button>
         </div>
       </form>
@@ -604,32 +568,61 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
   const [text, setText] = useState(draft.text);
   const [cost, setCost] = useState(money ? draft.cost : '');
   const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
-  const [links, setLinks] = useState<LinkRow[]>(() => rowsOf(note.attachments));
+  const { items, dispatch, latest } = useAttachments(() => existingItems(note.attachments));
   const [linkErrors, setLinkErrors] = useState<LinkErrors>({ rows: {} });
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
+  // True once the text, cost and links are stored: a second try sends only the files.
+  const [saved, setSaved] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const costRef = useRef<HTMLInputElement>(null);
+  const attachRef = useRef<HTMLButtonElement>(null);
   const id = `lb-edit-${note.id}`;
 
   useEffect(() => {
     textRef.current?.focus();
   }, []);
 
+  const finish = async () => {
+    setBusy(true);
+    const failed = await finishAttachments({
+      api: props.api,
+      projectId: props.projectId,
+      noteId: note.id,
+      items: latest.current,
+      dispatch,
+    });
+    setBusy(false);
+    if (failed === 0) {
+      props.onDone(true);
+    } else {
+      setFailure(attachSummary(failed));
+    }
+  };
+
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setFailure(null);
+    if (saved) {
+      await finish();
+      return;
+    }
     const found = validateNote(text, money ? cost : '');
-    const otherFiles = note.attachments.filter((item) => !isLinkAttachment(item)).length;
-    const foundLinks = validateLinks(links, otherFiles);
+    const foundLinks = validateLinkItems(items);
     setErrors(found);
     setLinkErrors(foundLinks);
-    setFailure(null);
     if (Object.keys(found).length > 0) {
       (found.text === undefined ? costRef : textRef).current?.focus();
       return;
     }
     if (hasLinkErrors(foundLinks)) {
-      focusLinkError(`${id}-links`, foundLinks);
+      focusLinkError(`${id}-attach`, foundLinks);
+      return;
+    }
+    const problem = saveProblem(items);
+    if (problem !== null) {
+      setFailure({ message: problem.message, action: 'none', fieldErrors: {} });
+      attachRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -640,17 +633,23 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
       note.etag,
       text.trim(),
       money ? noteCostFrom(cost) : undefined,
-      linksFrom(links),
+      linksBody(items),
     );
-    setBusy(false);
-    if (result.ok) {
-      clearDraft(draftKey);
+    if (!result.ok) {
+      setBusy(false);
+      const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
+      setErrors(view.fieldErrors);
+      setFailure(view);
+      return;
+    }
+    clearDraft(draftKey);
+    setSaved(true);
+    if (filesToUpload(latest.current).length === 0 && filesToRemove(latest.current).length === 0) {
+      setBusy(false);
       props.onDone(true);
       return;
     }
-    const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
-    setErrors(view.fieldErrors);
-    setFailure(view);
+    await finish();
   };
 
   const error = errors.text;
@@ -663,6 +662,7 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
         ref={textRef}
         id={id}
         value={text}
+        readOnly={saved}
         aria-invalid={error !== undefined}
         {...(error === undefined ? {} : { 'aria-describedby': `${id}-err` })}
         onChange={(event) => {
@@ -674,43 +674,65 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
           {error}
         </p>
       )}
-      {money && (
-        <CostField
-          id={`${id}-cost`}
-          value={cost}
-          error={errors.cost}
-          inputRef={costRef}
-          onChange={setCost}
+      <div className="lb-attach-row">
+        {money && (
+          <CostField
+            id={`${id}-cost`}
+            value={cost}
+            error={errors.cost}
+            inputRef={costRef}
+            onChange={setCost}
+          />
+        )}
+        <AttachMenu
+          idPrefix={`${id}-attach`}
+          dispatch={dispatch}
+          count={countOf(items)}
+          disabled={saved || busy}
+          buttonRef={attachRef}
         />
-      )}
-      <LinksEditor
-        idPrefix={`${id}-links`}
-        rows={links}
-        errors={linkErrors.rows}
-        totalError={linkErrors.total}
-        onChange={setLinks}
+      </div>
+      <AttachList
+        idPrefix={`${id}-attach`}
+        items={items}
+        dispatch={dispatch}
+        canSeeMoney={money}
+        linkErrors={linkErrors}
+        locked={saved || busy}
+        onRetry={() => {
+          if (saved) {
+            void finish();
+          }
+        }}
+        attachRef={attachRef}
       />
+      {linkErrors.total !== undefined && (
+        <p className="lb-field-err" role="alert">
+          {linkErrors.total}
+        </p>
+      )}
       <p className="lb-help">
         {money
-          ? 'The text, the cost and the links can change'
-          : 'The text and the links can change'}
+          ? 'The text, the cost, the links and the files can change'
+          : 'The text, the links and the files can change'}
         ; the date, time and author stay as recorded.
         {draft.restored && ' Restored the text you were editing before signing in.'}
       </p>
       <FailureNote failure={failure} onReload={props.onReload} />
       <div className="lb-actions">
         <button type="submit" className="lb-btn lb-primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save note'}
+          {busy ? 'Saving…' : saved ? 'Try again' : 'Save note'}
         </button>
         <button
           type="button"
           className="lb-btn"
+          disabled={busy}
           onClick={() => {
             clearDraft(draftKey);
-            props.onDone(false);
+            props.onDone(saved);
           }}
         >
-          Cancel
+          {saved ? 'Close' : 'Cancel'}
         </button>
       </div>
     </form>
@@ -744,132 +766,5 @@ function DeleteNote(props: NoteActionProps & { onDone: (deleted: boolean) => voi
       }}
       onReload={props.onReload}
     />
-  );
-}
-
-interface LightboxProps {
-  note: Note;
-  startIndex: number;
-  projectTitle: string;
-  timeZone: string;
-  onClose: () => void;
-}
-
-// Prototype D's photo viewer: always dark, arrow keys move between photos and wrap round.
-function Lightbox({ note, startIndex, projectTitle, timeZone, onClose }: LightboxProps) {
-  const photos = photosOf(note);
-  const [index, setIndex] = useState(startIndex);
-  const photo = photos[index];
-  const many = photos.length > 1;
-  const step = (delta: number) => {
-    setIndex((current) => (current + delta + photos.length) % photos.length);
-  };
-  if (photo === undefined) {
-    return null;
-  }
-  return (
-    <Modal
-      title={`Photos: ${projectTitle}`}
-      onClose={onClose}
-      className="lb-lightbox"
-      onKeyDown={(event) => {
-        if (many && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
-          event.preventDefault();
-          step(event.key === 'ArrowRight' ? 1 : -1);
-        }
-      }}
-    >
-      <div className="lb-lb-body">
-        <p className="lb-lb-count" aria-live="polite">
-          Photo {index + 1} of {photos.length}
-        </p>
-        <figure className="lb-lb-figure">
-          {many && (
-            <button
-              type="button"
-              className="lb-nav"
-              aria-label="Previous photo"
-              onClick={() => {
-                step(-1);
-              }}
-            >
-              <Icon name="back" />
-            </button>
-          )}
-          <div className="lb-stage">
-            <span className="lb-ph lb-ph-large" role="img" aria-label={`Photo: ${photo.fileName}`}>
-              <Icon name="camera" className="lb-ph-ic" />
-              <span className="lb-ph-tag" aria-hidden="true">
-                Preview arrives in the next update
-              </span>
-            </span>
-          </div>
-          {many && (
-            <button
-              type="button"
-              className="lb-nav"
-              aria-label="Next photo"
-              onClick={() => {
-                step(1);
-              }}
-            >
-              <Icon name="chevron" />
-            </button>
-          )}
-          <figcaption>
-            <span className="lb-lb-cap">{photo.fileName}</span>
-            <br />
-            <span className="lb-lb-meta">
-              {note.authorName}, {formatStamp(note.recordedAt, timeZone)}
-            </span>
-          </figcaption>
-        </figure>
-        {many && (
-          <p className="lb-lb-hint">Left and right arrow keys move between photos. Esc closes.</p>
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-interface ViewerProps {
-  note: Note;
-  attachment: Attachment;
-  projectTitle: string;
-  timeZone: string;
-  onClose: () => void;
-}
-
-function DocumentViewer({ note, attachment, projectTitle, timeZone, onClose }: ViewerProps) {
-  return (
-    <Modal title={attachment.fileName} onClose={onClose} describedBy="lb-dv-meta">
-      <p id="lb-dv-meta" className="lb-help">
-        PDF · {formatSize(toNumber(attachment.sizeBytes))} · attached by {note.authorName},{' '}
-        {formatStamp(note.recordedAt, timeZone)}
-      </p>
-      {attachment.isMoney && <MoneyTag />}
-      <div className="lb-sheet" aria-hidden="true">
-        <i />
-        <i />
-        <i className="lb-s" />
-        <i />
-        <i />
-        <i className="lb-s" />
-      </div>
-      <p className="lb-help">Filed with the notes of {projectTitle}.</p>
-      <div className="lb-actions">
-        <button
-          type="button"
-          className="lb-btn lb-primary"
-          aria-disabled="true"
-          aria-describedby="lb-dv-later"
-        >
-          <Icon name="down" /> Download
-        </button>
-        <p className="lb-help" id="lb-dv-later">
-          Opening and downloading files arrive in the next update.
-        </p>
-      </div>
-    </Modal>
   );
 }

@@ -27,7 +27,11 @@ export type IconName =
   | 'shield'
   | 'camera'
   | 'pencil'
-  | 'trash';
+  | 'trash'
+  | 'link'
+  | 'external'
+  | 'play'
+  | 'pin';
 
 const ring = <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" />;
 const box = (
@@ -190,6 +194,41 @@ const SHAPES: Record<IconName, ReactNode> = {
       {...line}
       strokeWidth="1.5"
     />
+  ),
+  link: (
+    <path
+      d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.7.7M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.7-.7"
+      {...line}
+      strokeWidth="1.5"
+    />
+  ),
+  external: <path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12 9.5v4H2.5V4h4" {...line} strokeWidth="1.5" />,
+  play: (
+    <>
+      <rect
+        x="1.8"
+        y="3.2"
+        width="12.4"
+        height="9.6"
+        rx="2.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path d="M6.7 6l3.6 2-3.6 2z" fill="currentColor" />
+    </>
+  ),
+  pin: (
+    <>
+      <path
+        d="M8 14.2s4.8-4.1 4.8-7.6a4.8 4.8 0 0 0-9.6 0c0 3.5 4.8 7.6 4.8 7.6z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="6.6" r="1.6" fill="currentColor" />
+    </>
   ),
 };
 

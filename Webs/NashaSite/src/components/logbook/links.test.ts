@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  LINK_LIMITS,
-  checkLinkUrl,
-  embedUrl,
-  linkLabel,
-  linksFrom,
-  newLinkRow,
-  rowsOf,
-  validateLinks,
-  youTubeId,
-} from './links';
+import { LINK_LIMITS, checkLinkUrl, embedUrl, linkLabel, youTubeId } from './links';
 import type { Attachment } from './logbook-api';
 
 const ID = 'dQw4w9WgXcQ';
@@ -43,30 +33,6 @@ describe('checkLinkUrl', () => {
     `https://example.com/${'a'.repeat(LINK_LIMITS.url)}`,
   ])('refuses %j', (text) => {
     expect(checkLinkUrl(text)).not.toBeNull();
-  });
-});
-
-describe('validateLinks', () => {
-  it('reports each bad row by its key and a long title', () => {
-    const good = newLinkRow('https://example.com');
-    const bad = newLinkRow('http://example.com', 't'.repeat(LINK_LIMITS.title + 1));
-    const found = validateLinks([good, bad]);
-    expect(Object.keys(found.rows)).toEqual([bad.key]);
-    expect(found.rows[bad.key]?.url).toBeDefined();
-    expect(found.rows[bad.key]?.title).toBeDefined();
-    expect(found.total).toBeUndefined();
-  });
-
-  it.each([
-    [0, 10, false],
-    [0, 11, true],
-    [4, 6, false],
-    [4, 7, true],
-  ])('with %i files, %i links the limit is hit: %s', (files, links, hit) => {
-    const rows = Array.from({ length: links }, (_, index) =>
-      newLinkRow(`https://example.com/${String(index)}`),
-    );
-    expect(validateLinks(rows, files).total !== undefined).toBe(hit);
   });
 });
 
@@ -115,21 +81,6 @@ describe('the rest', () => {
   it('labels a link by its title, else its host', () => {
     expect(linkLabel(link({ url: 'https://example.com/x', title: ' Manual ' }))).toBe('Manual');
     expect(linkLabel(link({ url: 'https://example.com/x', title: null }))).toBe('example.com');
-  });
-
-  it('builds the request body and the edit rows', () => {
-    expect(
-      linksFrom([newLinkRow(' https://example.com ', '  '), newLinkRow('https://a.b', ' T ')]),
-    ).toEqual([
-      { url: 'https://example.com', title: null },
-      { url: 'https://a.b', title: 'T' },
-    ]);
-    const rows = rowsOf([
-      link({ url: 'https://example.com', title: 'T' }),
-      link({ kind: 'Photo' }),
-    ]);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ url: 'https://example.com', title: 'T' });
   });
 
   it('only builds a player address for a valid id, on the privacy-enhanced host', () => {

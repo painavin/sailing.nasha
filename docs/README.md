@@ -11,6 +11,8 @@ This is the table of contents for every project document. **Add new documents he
 
 **People (2026-12-09, not yet run live):** `NashaApp users <verb>` manages the site's people in the svnasha tenant with your own Azure CLI login (invite with an emailed sign-up link, then `users finish` gives the role and closes sign-up, decision #59; roles, remove): [runbook](runbooks/users.md), decision #55. Needs the one-time email sender role ([runbook §2.3](runbooks/users.md#23-the-email-sender-role-one-time-needs-navins-approval)).
 
+**Note attachments in the site (2026-12-09):** one **Attach** control on the note form (photo, PDF, link), browser-side photo shrinking with EXIF/GPS dropped, one-at-a-time uploads with block upload for large PDFs, the photo grid and viewer, PDF rows, autolinked addresses and the 12-item fold ([site-design §8](architecture/site-design.md), decision #60). Tested end to end against NashaWeb Local; **not yet tried** against real Azure storage (CORS, block upload, SAS expiry), real phone photos or HEIC. Needs the blob CORS rule from decision #58 deployed before it works on the live site.
+
 **Before pushing:** `scripts/check.sh` runs everything CI runs, end-to-end tests included ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)); inside the Claude sandbox, `scripts/check.sh --skip-e2e`.
 
 **Trial 1 prepared, not run:** boat sign-in with Entra client credentials (decision #32). Needs Navin's approval for `svnasha-api` (with the `idtyp` optional claim) and `svnasha-boat-gateway` in the workforce tenant, plus the three `Nasha__Boat__*` settings ([trials §1](plan/trials.md)).

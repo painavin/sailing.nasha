@@ -1198,9 +1198,6 @@
   flex: 0 1 14rem;
   min-width: 0;
 }
-.lb-attach-btn {
-  margin-left: auto;
-}
 
 /* ---- notes log ---- */
 .lb-log {
@@ -1250,16 +1247,11 @@
   padding: 0.6rem 1rem 0.9rem;
   border-top: 1px solid var(--nasha-line);
 }
-.lb-thumbs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
 .lb-thumb {
   all: unset;
   position: relative;
   cursor: pointer;
-  width: 7.5rem;
+  width: 100%;
   display: grid;
   gap: 0.25rem;
 }
@@ -1269,6 +1261,16 @@
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--nasha-line);
+  position: relative;
+}
+/* Out of the flow, so a photo's own size never widens the grid (it did, on a phone). */
+.lb-frame img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .lb-tcap {
   font-size: 0.75rem;
@@ -1314,28 +1316,6 @@
   display: grid;
   gap: 0.45rem;
   max-width: 34rem;
-}
-.lb-doc {
-  all: unset;
-  box-sizing: border-box;
-  position: relative;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
-  min-height: 3.25rem;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid var(--lb-control-line);
-  border-radius: 10px;
-  background: var(--nasha-surface);
-}
-.lb-doc:hover {
-  background: var(--lb-surface-2);
-}
-.lb-doc:focus-visible {
-  outline: 3px solid var(--nasha-accent);
-  outline-offset: 2px;
 }
 .lb-doc-ic {
   display: grid;
@@ -1431,27 +1411,6 @@
   background: var(--nasha-surface);
   color: var(--nasha-ink);
 }
-.lb-sheet {
-  aspect-ratio: 1 / 1.25;
-  height: 36dvh;
-  justify-self: center;
-  background: #ffffff;
-  border: 1px solid var(--nasha-line);
-  border-radius: 4px;
-  padding: 12% 10%;
-  display: grid;
-  align-content: start;
-  gap: 6%;
-}
-.lb-sheet i {
-  display: block;
-  height: 0.45rem;
-  border-radius: 2px;
-  background: var(--color-nasha-pale-blue);
-}
-.lb-sheet i.lb-s {
-  width: 60%;
-}
 /* The photo viewer is always dark, like most photo viewers. */
 .lb-lightbox {
   width: 100vw;
@@ -1542,34 +1501,6 @@
 }
 
 /* Links on a note (decision #57). */
-.lb-links-edit {
-  display: grid;
-  gap: 0.6rem;
-  margin: 0.6rem 0 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-.lb-links-edit legend {
-  padding: 0;
-}
-.lb-link-row {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
-  gap: 0.5rem 0.75rem;
-  align-items: start;
-}
-.lb-link-row .lb-link-remove {
-  align-self: end;
-}
-@media (max-width: 40rem) {
-  .lb-link-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lb-link-row .lb-link-remove {
-    justify-self: start;
-  }
-}
 .lb-links {
   list-style: none;
   margin: 0;
@@ -1599,4 +1530,251 @@
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+/* Attachments on a note (decisions #58 and #60): the Attach control and its list in the form, the photo grid and rows in the log. */
+.lb-attach-wrap {
+  position: relative;
+  margin-left: auto;
+}
+.lb-attach-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--nasha-ink);
+  color: var(--nasha-page);
+  font-size: 0.75rem;
+}
+.lb-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0.3rem;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.3rem);
+  z-index: 20;
+  width: 17rem;
+  max-width: calc(100vw - 2rem);
+  border: 1px solid var(--lb-control-line);
+  border-radius: 12px;
+  background: var(--nasha-surface);
+  box-shadow: var(--lb-shadow);
+}
+.lb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--nasha-ink);
+  font-weight: 650;
+  text-align: left;
+}
+.lb-menu-item:hover,
+.lb-menu-item:focus-visible {
+  background: var(--lb-surface-2);
+}
+.lb-menu-item:focus-visible {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: -2px;
+}
+.lb-menu-hint {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--nasha-ink-muted);
+}
+.lb-att-list {
+  list-style: none;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.lb-att {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.6rem 0.75rem;
+  align-items: start;
+  padding: 0.6rem;
+  border: 1px solid var(--lb-control-line);
+  border-radius: 10px;
+  background: var(--nasha-surface);
+}
+.lb-att-bad {
+  border-width: 2px;
+  border-color: var(--nasha-ink);
+}
+.lb-att-thumb {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--lb-surface-2);
+  color: var(--nasha-ink);
+  font-size: 1.5rem;
+}
+.lb-att-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lb-att-body {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.lb-att-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.lb-att-meta {
+  font-size: 0.875rem;
+  color: var(--nasha-ink-muted);
+  overflow-wrap: anywhere;
+}
+.lb-att-msg {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.lb-att-msg .lb-ic {
+  flex: none;
+  margin-top: 0.15rem;
+}
+.lb-att-money {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.lb-att-money input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: var(--nasha-accent);
+}
+.lb-att-addtitle {
+  justify-self: start;
+}
+.lb-att-actions {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: stretch;
+}
+.lb-att progress {
+  width: 100%;
+  max-width: 20rem;
+  height: 0.6rem;
+  accent-color: var(--nasha-accent);
+}
+@media (max-width: 480px) {
+  .lb-att {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .lb-att-actions {
+    grid-column: 1 / -1;
+    grid-auto-flow: column;
+    justify-content: start;
+  }
+}
+
+.lb-atts {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+/* Wrapping tiles, not an auto-fill grid: a grid's track count made the page wider than a phone. */
+.lb-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 44rem;
+}
+.lb-grid > li {
+  flex: 1 1 7rem;
+  max-width: 9rem;
+  min-width: 0;
+}
+.lb-badge {
+  position: absolute;
+  left: 0.3rem;
+  bottom: 0.3rem;
+  margin: 0;
+}
+.lb-att-ico {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  color: var(--nasha-accent);
+  font-size: 1.25rem;
+}
+.lb-ext {
+  margin-left: 0.25rem;
+  vertical-align: -0.1em;
+}
+.lb-doc-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3.25rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--lb-control-line);
+  border-radius: 10px;
+  background: var(--nasha-surface);
+}
+.lb-doc-row .lb-btn {
+  margin-left: auto;
+  flex: none;
+}
+.lb-doc-row .lb-btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.lb-chip-soft {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--lb-control-line);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--nasha-ink);
+}
+.lb-fold {
+  justify-self: start;
+}
+.lb-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.lb-lb-capture {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+  font-size: 0.875rem;
+  color: var(--color-nasha-fog);
 }
