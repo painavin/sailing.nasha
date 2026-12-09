@@ -26,6 +26,8 @@ public static class Vessels
 
     private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { Nasha, Sim };
 
+    public static IReadOnlyList<string> All { get; } = [Nasha, Sim];
+
     public static bool IsKnown(string? vesselId) => vesselId is not null && _known.Contains(vesselId);
 
     // The least role that may see a vessel's records at all, before the area's own rule.

@@ -229,3 +229,31 @@ NashaApp logbook clean-pending [--apply] [--vessel nasha] [--env local|test|prod
 ```
 
 A **dry run unless `--apply`**: it lists, per note, how many Pending files are older than the stale age (`StalePendingHours`, [architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)) and changes nothing. With `--apply` it removes each such attachment from its note (an optimistic write, re-read and tried again up to three times) and then deletes its blob, writes one audit entry per note (`note.attachment.remove`, field `attachments`) and prints how many it removed. A newer Pending upload (one still being finished), a `Ready` file and a link are never touched, and a rerun finds nothing. On `--env prod` it needs the usual `prod` confirmation and the owner-identity check, because `--apply` writes. Output is ids and counts only.
+
+## Moving one person's work to another sign-in (`logbook reassign-person`)
+
+The same human can have two sign-in identities (a code account and a Google account), which the logbook shows as two people (decision #62). This verb moves the work from the old object id to the new one. Code: `Libs/NashaLib/Commands/ReassignPersonCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ReassignPersonRules.cs` (the pure rules).
+
+```
+NashaApp logbook reassign-person --from <email|object id> --to <email|object id> [--include-authors] [--retire-from] [--vessel nasha] [--apply] [--env local|test|prod]
+```
+
+- **Finding people:** each side is an email or an object id, looked up in the `person:{oid}` documents. An email that matches no one or several people is an error (use the object id then); `--from` equal to `--to` is refused. Emails are never printed: the report shows the display name, a masked email and the first 8 characters of the id. A `--from` object id with no person document is accepted (a rerun after `--retire-from`).
+- **Always moved:** `assignedTo` on every project and task of the vessel from the old id to the new. A different assignee is never touched, and neither are updated times. One audit entry per changed document (actor `import`, the field names only).
+- **`--include-authors`:** also moves `stamp.createdBy` and `stamp.updatedBy` on projects, tasks and notes, so notes read as one author. `authorRole` stays as stored. Without it the dry run says how many stamps it left alone.
+- **`--retire-from`:** after the reassign, deletes the old `person:{oid}` document (audit action `person.retire`). It looks at every vessel first and refuses, before writing anything, if any `assignedTo` or stamp still names the old id (so use `--include-authors`, and rerun with `--vessel sim` if the simulator holds some).
+- **Dry run by default; safe to run twice.** A rerun finds nothing to change. `--apply` is the only write and counts as writing for the production guard: `--env prod` asks you to type `prod` and checks your Azure sign-in against `NASHA_OWNER_OBJECT_ID`.
+- **Report:** counts per field (`project.assignedTo`, `task.createdBy`, ...), never titles, note text, emails or full ids. `logbook verify` check 3 flags an `assignedTo` whose person document is gone.
+
+The order to follow in production (PowerShell), then remove the old account:
+
+```powershell
+$env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
+dotnet run --project Apps/NashaApp -- logbook reassign-person --from <old email> --to <new email> --include-authors --retire-from --env prod
+dotnet run --project Apps/NashaApp -- logbook reassign-person --from <old email> --to <new email> --include-authors --retire-from --apply --env prod
+dotnet run --project Apps/NashaApp -- logbook verify --env prod
+dotnet run --project Apps/NashaApp -- users remove --email <old email> --env prod
+dotnet run --project Apps/NashaApp -- users remove --email <old email> --apply --env prod
+```
+
+Locally, try it on a copy of the database (`$env:Nasha__Storage__Provider = 'Sqlite'`, `$env:Nasha__Storage__SqlitePath = '<copy>'`, `--env local`). Delete this section and the verb once the old account is gone and nobody else needs merging.

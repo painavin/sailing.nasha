@@ -388,6 +388,8 @@ public class NashaCliFacts
         Assert.True(Writes("logbook", "carry-over-costs", "--apply"));
         Assert.False(Writes("logbook", "migrate-statuses"));
         Assert.True(Writes("logbook", "migrate-statuses", "--apply"));
+        Assert.False(Writes("logbook", "reassign-person", "--from", "a", "--to", "b"));
+        Assert.True(Writes("logbook", "reassign-person", "--from", "a", "--to", "b", "--apply"));
         Assert.False(Writes("logbook", "clean-pending"));
         Assert.True(Writes("logbook", "clean-pending", "--apply"));
         Assert.False(Writes("version"));

@@ -30,6 +30,7 @@ internal static class LogbookCommands
             CarryOverCostsCommand.BuildVerb(cli),
             CleanPendingCommand.BuildVerb(cli),
             MigrateStatusesCommand.BuildVerb(cli),
+            ReassignPersonCommand.BuildVerb(cli),
             VerifyCommand.BuildVerb(cli),
         };
     }
