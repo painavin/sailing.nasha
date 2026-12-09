@@ -122,8 +122,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Playwright and axe need a browser install and the longest run, so they get their own job, in parallel with
-  # the other checks (the site job's build is not shared: each job builds its own dist/). Publishing needs it too.
+  # Playwright and axe need the longest run, so they get their own job, in parallel with the other checks
+  # (the site job's build is not shared: each job builds its own dist/). Publishing needs it too.
   e2e:
     name: End-to-end tests (Playwright)
     runs-on: ubuntu-latest
@@ -152,8 +152,10 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+      # No browser install: ubuntu-latest preinstalls Microsoft Edge, which playwright.config.ts uses (channel
+      # 'msedge'), the same browser as local runs. This prints its version to make a failure easy to diagnose.
+      - name: Show browser version
+        run: microsoft-edge --version || true
 
       # Q13, decision #25: axe in both themes, plus the placeholder labels, against the built dist/.
       - name: End-to-end tests
