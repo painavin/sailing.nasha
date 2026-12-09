@@ -98,7 +98,11 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 ## Working with agents
 - **If a step can be split into streams, agents do it in parallel. Small work stays in the main session** (Navin's rule, 2026-12-07). The streams for each phase, what counts as small, and the briefing rules are in `docs/plan/parallel-work.md`.
 - The main session always does the **shared contract** first (records, interfaces, containers, tokens), then the **integration** (merge, full build and tests), then has a **separate agent review** the result. Review is required for safety-critical, visibility and location-privacy code.
-- Each agent works in its own git worktree. **Once a worktree is merged into `main`, delete it and its branch** (`git worktree remove`, `git branch -D`).
+- **Every agent works in its own git worktree, even when only one agent is running** (Navin's rule, 2026-12-09; launch with `isolation: "worktree"`). Never run an agent in the main working tree, and never ask an agent to edit files there.
+  - A worktree starts from the last **pushed** commit (`origin/main`), not from uncommitted or unpushed work. Before launching an agent that builds on earlier work, get that work committed and pushed (with Navin's approval), or hand the agent the patch in its brief.
+  - Agents never commit. The main session reads the worktree's diff, applies it to `main`, runs the full checks, and commits with Navin's approval. **Once a worktree is merged into `main`, delete it and its branch** (`git worktree remove`, `git branch -D`).
+  - Each agent gets its own ports for servers and e2e (for example 7181, 7182) and its own `.local` database, so nothing is shared. Never use `git stash`, `checkout` or `reset` to move work between trees.
+  - To continue a finished agent's work, start a new agent in a new worktree from the merged code, with a short brief, instead of resuming one that worked in the main tree.
 - Agents never create Azure resources, commit, push, or change the sandbox, allowlists or permissions.
 
 ## Quality Assurance
