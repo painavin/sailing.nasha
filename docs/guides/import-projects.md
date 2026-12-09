@@ -6,16 +6,17 @@
 ## Usage
 
 ```
-NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [--vessel nasha] [--env local|test|prod]
+NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [--assign-owners] [--vessel nasha] [--env local|test|prod]
 ```
 
 - **Dry run by default.** It prints a summary (rows, projects, notes, flagged), counts by status and priority, how each sheet name matched the people list, a one-line-per-project table of every project in file order (created day in the boat's time zone, status, priority, note count, name cut to the terminal width, 100 columns when there is none), and a block of flagged rows. It writes nothing and reads no store. Plain text only, so redirects stay clean.
 - `--all` prints each project's notes under its line (date, then the body wrapped to the terminal width); `--ids` adds the project and note ids, hidden otherwise.
 - `--apply` writes through `ILogbookStore` with the same `LogbookRules` as the API, and appends one audit entry per project touched (actor `import`, X4). If any row is flagged, `--apply` refuses; `--skip-flagged` leaves the flagged projects out and imports the rest.
 - **Safe to run twice.** Project and note ids are SHA-256 hashes of the vessel, the normalised task name and the row's date, status and text, so a second `--apply` creates nothing new. An existing project is never changed; only its missing notes are added (audited as `project.update`).
+- **`--assign-owners` backfills each project's owner (decision #49).** It imports nothing: for projects that already exist and have no `assignedTo`, it sets it from the sheet's Assigned column, matched by first name exactly as the summary line does (one match only; none and several are left alone and reported with the reason). Dry run first: it prints how many projects would be assigned, how many already have an owner, how many aren't imported yet, how many have no name in the sheet and how many are unmatched (by name, with why). `--apply` writes each with the project's If-Match and appends one `project.update` audit entry (fields `assignedTo`, actor `import`) per project changed. It never overwrites an existing owner, so hand edits survive, never creates or changes anything else (the project's updated time is left as it was, so Recently updated doesn't reorder), and a second run finds nothing to do. Project ids and the task normalisation are unchanged. Flagged rows don't block it; flagged projects are simply not backfilled.
 - `--env prod` asks you to type `prod` first (a dry run too). NashaApp signs in with the Azure CLI (`AzureCliCredential`, your own `az login`; one registration in `Apps/NashaApp/Program.cs` shared by the guard and the Cosmos and Blob clients), so `az` must be installed and signed in. Only **`--apply`** also checks the sign-in: after the prompt, the guard reads the `oid` of your token and compares it with `NASHA_OWNER_OBJECT_ID`; a missing variable, a different identity or an unreadable token refuses the run, and neither id is printed. Set it in your shell, never in the repo: `export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)`.
 - Production import needs two data roles for your own sign-in: Cosmos DB Built-in Data Contributor on the `nasha` database, and Storage Blob Data Contributor on the `audit` container. Bicep grants both when `NASHA_OWNER_OBJECT_ID` is set at deploy time ([deploy runbook §3](../runbooks/deploy.md#3-inputs-that-never-go-in-git)).
-- Slow steps print a progress line first (`Checking your Azure sign-in...`, `Reading the people list...`, then `Done.`). Getting the token and reading the people list each give up after 30 seconds with a message saying what to check (`az login`, the role assignments on the Cosmos account, the endpoints). Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`). Local uses an empty in-memory store, so a Local run is a dry run in effect, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.local/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite-decision-48)).
+- Slow steps print a progress line first (`Checking your Azure sign-in...`, `Reading the people list...`, then `Done.`). Getting the token and reading the people list each give up after 30 seconds with a message saying what to check (`az login`, the role assignments on the Cosmos account, the endpoints). Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`). Local uses an empty in-memory store, so a Local run is a dry run in effect, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.local/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite-decision-48)). `scripts/run-local.ps1 -Import <csv>` does the dry run, the question and the apply against that file for you ([dev-setup §3](dev-setup.md#nashaweb-built-site-and-api-in-one-process)).
 - The file path may start with `~` or use `$VAR` / `${VAR}` (an unset variable is left as typed); it is made absolute from the current directory (`CliPaths`), and "File not found" names the expanded path.
 - The CSV stays outside the repo and is never committed.
 
@@ -50,6 +51,31 @@ No flagged rows.
 Dry run: nothing was written. Add --apply to write.
 ```
 
+Backfilling owners on projects that were imported earlier (dry run first, then the same command with `--apply`):
+
+```bash
+export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)
+dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --env prod
+dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --apply --env prod
+```
+
+```powershell
+$env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
+dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --env prod
+dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --apply --env prod
+```
+
+```
+Dry run: owner backfill
+  Would assign           1
+  Already have an owner  0
+  Not imported yet       0
+  No name in the sheet   0
+  Unmatched              1
+  Unmatched: 'Shannon' on 1 project(s): ambiguous by first name among the recorded people.
+Dry run: nothing was written. Add --apply to write.
+```
+
 ## Mapping
 
 The sheet's header is `Date,Task,Priority,Assigned,Status,Notes`, read with CsvHelper (quotes, doubled quotes and embedded newlines; a BOM is ignored).
@@ -62,7 +88,7 @@ The sheet's header is `Date,Task,Priority,Assigned,Status,Notes`, read with CsvH
 | Earliest and latest row dates | Project `CreatedAt` and `UpdatedAt` |
 | Status of the latest-dated row (a later row in the file wins a tie) | Project status, below |
 | Priority of that same row | Project priority, below; the first note starts with `Priority in the sheet: P1` |
-| Assigned | Projects have no assignee (only tasks do, and none are invented), so the first note gets `Assigned in the sheet: Shannon`. The summary also says whether each name matched one person in the people list (the sheet name against the first word of the display name, split on space, dot, underscore, hyphen or plus, case-insensitive: `navin.pai` and `Navin Pai` both match Navin), none, or several |
+| Assigned | The first note gets `Assigned in the sheet: Shannon`. The summary also says whether each name matched one person in the people list (the sheet name against the first word of the display name, split on space, dot, underscore, hyphen or plus, case-insensitive: `navin.pai` and `Navin Pai` both match Navin), none, or several. The import itself sets no owner; `--assign-owners` (below) does that afterwards |
 | (author) | Fixed actor `import`, shown as `Import` (`ImportActor`) |
 
 | Sheet status | Project status |

@@ -87,7 +87,20 @@ public sealed partial class LogbookApi(
             Enum.GetValues<ProjectTaskStatus>(),
             AreaRules.CanEdit(roles, Area.Logbook),
             AreaRules.CanRead(roles, Area.Money),
-            Settings.BoatTimeZone);
+            Settings.BoatTimeZone,
+            CurrentAssignee(principal, people));
+    }
+
+    // Decision #49: the caller's own person key, derived one way like every key; null when they can't be assigned.
+    private static LogbookAssigneeResponse? CurrentAssignee(NashaPrincipal principal, LogbookPeople people)
+    {
+        if (principal.User is not { } user)
+        {
+            return null;
+        }
+
+        var key = PersonKeys.For(user);
+        return people.Assignable.FirstOrDefault(person => person.Key == key) is { } found ? new LogbookAssigneeResponse(found.Key, found.Name) : null;
     }
 
     // Read after authorising, so a refused caller never costs a directory call.
@@ -115,7 +128,7 @@ public sealed partial class LogbookApi(
                 panels.Add(new DashboardPanelResponse(
                     panel,
                     overdue.Projects.Count,
-                    [.. overdue.Projects.Take(LogbookLimits.DashboardPanelSize).Select(project => ToResponse(project, canSeeMoney))]));
+                    [.. overdue.Projects.Take(LogbookLimits.DashboardPanelSize).Select(project => ToResponse(project, canSeeMoney, null))]));
                 continue;
             }
 
@@ -123,7 +136,7 @@ public sealed partial class LogbookApi(
                 vesselId,
                 new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), LogbookLimits.DashboardPanelSize),
                 cancellationToken);
-            panels.Add(new DashboardPanelResponse(panel, page.Total, [.. page.Items.Select(project => ToResponse(project, canSeeMoney))]));
+            panels.Add(new DashboardPanelResponse(panel, page.Total, [.. page.Items.Select(project => ToResponse(project, canSeeMoney, null))]));
         }
 
         var money = canSeeMoney
@@ -356,7 +369,7 @@ public sealed partial class LogbookApi(
         var projectTasks = tasks.TryGetValue(project.Value.Id, out var found) ? found : [];
         var tally = tallies.TryGetValue(project.Value.Id, out var counted) ? counted : NoteTally.None;
         return new ProjectListItemResponse(
-            ToResponse(project, canSeeMoney),
+            ToResponse(project, canSeeMoney, people),
             [.. projectTasks.Take(LogbookLimits.TasksOnProjectList).Select(task => ToSummary(task.Value, people))],
             projectTasks.Count,
             tally.Notes,
@@ -396,7 +409,7 @@ public sealed partial class LogbookApi(
 
         var people = await PeopleAsync(cancellationToken);
         return new ProjectDetailResponse(
-            ToResponse(stored.Value, AreaRules.CanRead(roles, Area.Money)),
+            ToResponse(stored.Value, AreaRules.CanRead(roles, Area.Money), people),
             [.. tasks.Value.Select(task => ToResponse(task, people))],
             [.. notes.Value.Take(LogbookLimits.NotesOnProjectDetail).Select(note => ToResponse(note, roles, people))],
             notes.Value.Count);
@@ -421,17 +434,19 @@ public sealed partial class LogbookApi(
             return allowed.Error;
         }
 
+        var people = await PeopleAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         var actor = Actor(principal);
         var blank = new Project(
             LogbookIds.NewId(), command.VesselId, string.Empty, null, string.Empty, ProjectPriority.Normal, ProjectStatus.Planned,
             null, null, null, null, null, new AuditStamp(actor, now, actor, now));
-        var project = Apply(blank, request, AreaRules.CanEdit(roles, Area.Money));
-        var valid = LogbookRules.ValidateProject(project, Settings);
-        if (valid.IsFailure)
+        var built = BuildProject(Apply(blank, request, AreaRules.CanEdit(roles, Area.Money)), request, blank.AssignedTo, people);
+        if (built.IsFailure)
         {
-            return valid.Error;
+            return built.Error;
         }
+
+        var project = built.Value;
 
         var created = await store.CreateProjectAsync(project, cancellationToken);
         if (created.IsFailure)
@@ -441,7 +456,7 @@ public sealed partial class LogbookApi(
 
         await AppendAuditAsync(
             new AuditEntry(now, actor, project.VesselId, AuditActions.ProjectCreate, ProjectTarget, project.Id, ProjectChanges(null, project)));
-        return ToResponse(created.Value, AreaRules.CanRead(roles, Area.Money));
+        return ToResponse(created.Value, AreaRules.CanRead(roles, Area.Money), people);
     }
 
     public async Task<Result<ProjectResponse>> UpdateProjectAsync(
@@ -478,18 +493,21 @@ public sealed partial class LogbookApi(
             return Changed();
         }
 
+        var people = await PeopleAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         var actor = Actor(principal);
         var before = stored.Value.Value;
-        var project = Apply(before, command.Request, AreaRules.CanEdit(roles, Area.Money)) with
+        var applied = Apply(before, command.Request, AreaRules.CanEdit(roles, Area.Money)) with
         {
             Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now },
         };
-        var valid = LogbookRules.ValidateProject(project, Settings);
-        if (valid.IsFailure)
+        var built = BuildProject(applied, command.Request, before.AssignedTo, people);
+        if (built.IsFailure)
         {
-            return valid.Error;
+            return built.Error;
         }
+
+        var project = built.Value;
 
         var replaced = await store.ReplaceProjectAsync(project, command.IfMatch, cancellationToken);
         if (replaced.IsFailure)
@@ -499,7 +517,7 @@ public sealed partial class LogbookApi(
 
         await AppendAuditAsync(
             new AuditEntry(now, actor, project.VesselId, AuditActions.ProjectUpdate, ProjectTarget, project.Id, ProjectChanges(before, project)));
-        return ToResponse(replaced.Value, AreaRules.CanRead(roles, Area.Money));
+        return ToResponse(replaced.Value, AreaRules.CanRead(roles, Area.Money), people);
     }
 
     // The store removes the project's tasks and notes with it.
@@ -897,12 +915,26 @@ public sealed partial class LogbookApi(
     // Decision #43: the request's person key becomes the object id stored; every bad field is reported together.
     private static Result<ProjectTask> BuildTask(ProjectTask baseline, ProjectTaskRequest request, LogbookPeople people)
     {
-        var assignee = ResolveAssignee(request.AssignedTo, baseline.AssignedTo, people);
+        var assignee = ResolveAssignee(request.AssignedTo, baseline.AssignedTo, people, "task");
         var task = Apply(baseline, request) with { AssignedTo = assignee.IsSuccess ? assignee.Value : null };
-        var valid = LogbookRules.ValidateTask(task);
+        var merged = MergeErrors(assignee, LogbookRules.ValidateTask(task));
+        return merged.IsSuccess ? task : merged.Error;
+    }
+
+    // Decision #49: a project's owner is resolved exactly as a task's assignee is.
+    private Result<Project> BuildProject(Project applied, ProjectRequest request, string? currentObjectId, LogbookPeople people)
+    {
+        var assignee = ResolveAssignee(request.AssignedTo, currentObjectId, people, "project");
+        var project = applied with { AssignedTo = assignee.IsSuccess ? assignee.Value : null };
+        var merged = MergeErrors(assignee, LogbookRules.ValidateProject(project, Settings));
+        return merged.IsSuccess ? project : merged.Error;
+    }
+
+    private static Result MergeErrors(Result<string?> assignee, Result valid)
+    {
         if (assignee.IsSuccess)
         {
-            return valid.IsSuccess ? task : valid.Error;
+            return valid;
         }
 
         var fields = new Dictionary<string, string[]>(assignee.Error.FieldErrors!, StringComparer.Ordinal);
@@ -914,8 +946,8 @@ public sealed partial class LogbookApi(
         return Error.Validation(fields);
     }
 
-    // Someone assignable now, or the task's current assignee kept as they are, even if they've since lost their role.
-    private static Result<string?> ResolveAssignee(string? key, string? currentObjectId, LogbookPeople people)
+    // Someone assignable now, or the current assignee kept as they are, even if they've since lost their role.
+    private static Result<string?> ResolveAssignee(string? key, string? currentObjectId, LogbookPeople people, string noun)
     {
         if (string.IsNullOrEmpty(key))
         {
@@ -929,7 +961,7 @@ public sealed partial class LogbookApi(
 
         return people.AssignableObjectId(key) is { } id
             ? id.Value
-            : Error.Validation("assignedTo", "Assign the task to someone in the logbook settings, or to no one.");
+            : Error.Validation("assignedTo", $"Assign the {noun} to someone in the logbook settings, or to no one.");
     }
 
     // X4: field names only, never values. A create lists every field it set.
@@ -946,6 +978,7 @@ public sealed partial class LogbookApi(
             IfChanged("completedDate", before?.CompletedDate, after.CompletedDate),
             IfChanged("dueDate", before?.DueDate, after.DueDate),
             IfChanged("money", before?.Money, after.Money),
+            IfChanged("assignedTo", before?.AssignedTo, after.AssignedTo),
         ]);
 
     private static List<string> TaskChanges(ProjectTask? before, ProjectTask after) =>
@@ -964,12 +997,16 @@ public sealed partial class LogbookApi(
     private static List<string> Present(string?[] fields) => [.. fields.OfType<string>()];
 
     // Decision #36: money is null for anyone who can't read the Money area, whatever is stored.
-    private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney)
+    // The dashboard reads no directory (decision #44), so with no `people` a project carries its owner's key and no name.
+    private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney, LogbookPeople? people)
     {
         var project = stored.Value;
+        var (assignee, assigneeName) = people is not null
+            ? LogbookRules.AssigneeOf(project, people)
+            : (IdentityKey.TryParse(project.AssignedTo, out var owner) ? PersonKeys.For(owner) : null, (string?)null);
         return new ProjectResponse(
             project.Id, project.VesselId, project.Title, project.Description, project.Category, project.Priority, project.Status,
-            project.BlockedReason, project.StartDate, project.CompletedDate, project.DueDate, canSeeMoney ? project.Money : null,
+            project.BlockedReason, project.StartDate, project.CompletedDate, project.DueDate, canSeeMoney ? project.Money : null, assignee, assigneeName,
             project.Stamp.CreatedAt, project.Stamp.UpdatedAt, stored.ETag);
     }
 

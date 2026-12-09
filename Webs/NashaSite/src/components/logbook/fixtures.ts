@@ -32,6 +32,8 @@ export function sampleSettings(
     canEdit: role === 'owner',
     canSeeMoney: role === 'owner',
     boatTimeZone: BOAT_TIME_ZONE_FALLBACK,
+    // The owner is the first person in the list; Crew aren't assignable.
+    currentAssignee: role === 'owner' && people[0] !== undefined ? { ...people[0] } : null,
   };
 }
 
@@ -95,6 +97,8 @@ interface Seed {
   due?: string;
   budget?: number;
   cost?: number;
+  // A person key from SAMPLE_PEOPLE.
+  assigned?: string;
   updated: string;
 }
 
@@ -116,6 +120,8 @@ function project(seed: Seed, role: 'owner' | 'crew'): Project {
       role === 'owner' && seed.budget !== undefined
         ? { budget: seed.budget, actualCost: seed.cost ?? 0, currency: 'USD' }
         : null,
+    assignedTo: seed.assigned ?? null,
+    assignedToName: SAMPLE_PEOPLE.find((person) => person.key === seed.assigned)?.name ?? null,
     createdAt: '2026-11-01T14:00:00Z',
     updatedAt: seed.updated,
     etag: `"project-${seed.id}"`,
@@ -133,6 +139,7 @@ const SEEDS: Seed[] = [
     due: '2026-12-20',
     budget: 6800,
     cost: 5420,
+    assigned: 'u-81c2',
     updated: '2026-12-07T22:40:00Z',
   },
   {

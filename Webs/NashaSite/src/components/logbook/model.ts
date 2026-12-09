@@ -257,11 +257,15 @@ function isMine(task: TaskSummary, who: string | null): boolean {
   return who === null || task.assignedTo === who;
 }
 
-// The assignee filter keeps projects with at least one task for that person.
+// The assignee filter keeps projects assigned to that person or with at least one task for them (decision #49).
 export function forWho(summaries: readonly ProjectSummary[], who: string | null): ProjectSummary[] {
   return who === null
     ? [...summaries]
-    : summaries.filter((summary) => summary.tasks.some((task) => task.assignedTo === who));
+    : summaries.filter(
+        (summary) =>
+          summary.project.assignedTo === who ||
+          summary.tasks.some((task) => task.assignedTo === who),
+      );
 }
 
 export function openTasksFor(summary: ProjectSummary, who: string | null): TaskSummary[] {
@@ -546,6 +550,17 @@ export function assigneeName(
   }
   return (
     assigneesOf(settings).find((person) => person.key === key)?.name ?? sentName ?? FORMER_MEMBER
+  );
+}
+
+// The project's assignee, with the API's name for someone no longer in the list.
+export function projectAssigneeName(settings: Settings, project: Project): string | null {
+  return assigneeName(
+    settings,
+    project.assignedTo,
+    project.assignedToName !== null && project.assignedToName !== ''
+      ? project.assignedToName
+      : null,
   );
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountFrom,
+  checkAccount,
   MENU_CLOSED,
   menuReducer,
   roleLabel,
@@ -21,6 +22,7 @@ function authMe(roles: string[], claims: { typ: string; val: string }[]) {
   };
 }
 
+const NOW = 1_800_000_000_000;
 const crewAuthMe = authMe(['crew'], [{ typ: 'name', val: 'Alex Sample' }]);
 const ownerAuthMe = authMe(['owner'], [{ typ: 'name', val: 'Dev Owner' }]);
 
@@ -134,5 +136,146 @@ describe('menuReducer', () => {
   it.each(['focus-left', 'click-outside'] as const)('closes on %s without moving focus', (type) => {
     expect(menuReducer(open, { type })).toEqual({ open: false, focus: null });
     expect(menuReducer(MENU_CLOSED, { type })).toBe(MENU_CLOSED);
+  });
+});
+
+describe('checkAccount', () => {
+  const apiOwner = { signedIn: true, id: 'x', roles: ['owner'] };
+  const apiCrew = { signedIn: true, id: 'x', roles: ['crew'] };
+
+  // A fetch whose answers the test releases by hand, so it can say what is on screen in between.
+  function setup(options: { stored?: string; cancelAfterAuth?: boolean } = {}) {
+    const pending = new Map<string, (body: unknown) => void>();
+    const requested: string[] = [];
+    const events: string[] = [];
+    let stored = options.stored ?? null;
+    let cancelled = false;
+    const fetchFn = (path: string) => {
+      requested.push(path);
+      return new Promise<Response>((resolve) => {
+        pending.set(path, (body) => {
+          resolve(
+            body === 'fail'
+              ? new Response(null, { status: 503 })
+              : new Response(JSON.stringify(body), { status: 200 }),
+          );
+        });
+      });
+    };
+    const done = checkAccount({
+      fetchFn,
+      storage: {
+        getItem: () => stored,
+        setItem: (_key, value) => {
+          stored = value;
+        },
+        removeItem: () => {
+          stored = null;
+        },
+      },
+      now: () => NOW,
+      showTabs: (roles) => events.push(`tabs:${roles.join(',')}`),
+      showAccount: (account) => events.push(`account:${account.kind}`),
+      cancelled: () => cancelled,
+    });
+    const answer = async (path: string, body: unknown) => {
+      // Let the request be issued before answering it.
+      await Promise.resolve();
+      pending.get(path)?.(body);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    return {
+      answer,
+      done,
+      events,
+      requested,
+      stored: () => stored,
+      cancel: () => {
+        cancelled = true;
+      },
+    };
+  }
+
+  it('draws the tabs from /.auth/me before /api/me answers, then lets /api/me correct them', async () => {
+    const run = setup();
+
+    await run.answer('/.auth/me', ownerAuthMe);
+    expect(run.events).toEqual(['tabs:owner']);
+    expect(run.requested).toEqual(['/.auth/me', '/api/me']);
+
+    await run.answer('/api/me', apiCrew);
+    await run.done;
+
+    expect(run.events).toEqual(['tabs:owner', 'tabs:crew', 'account:signedIn']);
+    expect(JSON.parse(run.stored() ?? '')).toEqual({ roles: ['crew'], at: NOW });
+  });
+
+  it('does not redraw the tabs when /api/me agrees', async () => {
+    const run = setup();
+
+    await run.answer('/.auth/me', ownerAuthMe);
+    await run.answer('/api/me', apiOwner);
+    await run.done;
+
+    expect(run.events).toEqual(['tabs:owner', 'account:signedIn']);
+  });
+
+  it('keeps the /.auth/me roles when /api/me fails', async () => {
+    const run = setup();
+
+    await run.answer('/.auth/me', crewAuthMe);
+    await run.answer('/api/me', 'fail');
+    await run.done;
+
+    expect(run.events).toEqual(['tabs:crew', 'account:signedIn']);
+    expect(JSON.parse(run.stored() ?? '{}')).toEqual({ roles: ['crew'], at: NOW });
+  });
+
+  it('on a signed-out answer clears the cache, hides the tabs and never calls /api/me', async () => {
+    const run = setup({ stored: JSON.stringify({ roles: ['owner'], at: NOW }) });
+
+    await run.answer('/.auth/me', { clientPrincipal: null });
+    await run.done;
+
+    expect(run.events).toEqual(['tabs:', 'account:signedOut']);
+    expect(run.stored()).toBeNull();
+    // With a cache it asked early, but the answer is ignored.
+    expect(run.requested).toEqual(['/api/me', '/.auth/me']);
+  });
+
+  it('asks /api/me only after /.auth/me when there is no cache, and never for a signed-out visitor', async () => {
+    const run = setup();
+
+    await run.answer('/.auth/me', { clientPrincipal: null });
+    await run.done;
+
+    expect(run.requested).toEqual(['/.auth/me']);
+    expect(run.events).toEqual(['tabs:', 'account:signedOut']);
+  });
+
+  it('asks both together when the cache is fresh, and ignores an expired cache', async () => {
+    const fresh = setup({ stored: JSON.stringify({ roles: ['crew'], at: NOW - 1000 }) });
+    expect(fresh.requested).toEqual(['/api/me', '/.auth/me']);
+    await fresh.answer('/.auth/me', crewAuthMe);
+    await fresh.answer('/api/me', apiCrew);
+    await fresh.done;
+
+    const stale = setup({
+      stored: JSON.stringify({ roles: ['crew'], at: NOW - 10 * 60 * 60 * 1000 }),
+    });
+    expect(stale.requested).toEqual(['/.auth/me']);
+    await stale.answer('/.auth/me', { clientPrincipal: null });
+    await stale.done;
+  });
+
+  it('changes nothing once the page has gone away', async () => {
+    const run = setup();
+
+    run.cancel();
+    await run.answer('/.auth/me', ownerAuthMe);
+    await run.done;
+
+    expect(run.events).toEqual([]);
+    expect(run.stored()).toBeNull();
   });
 });

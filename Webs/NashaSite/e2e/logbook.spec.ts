@@ -138,7 +138,7 @@ test.describe('logbook landing page', () => {
 
     await page.getByRole('radio', { name: 'Alex Sample' }).check();
     await expect(page).toHaveURL(/\?who=u-3f9a$/);
-    await expect(page.getByText('Projects with tasks for')).toBeVisible();
+    await expect(page.getByText('Projects assigned to, or with tasks for,')).toBeVisible();
 
     await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').click();
     await expect(page).toHaveURL(/who=u-3f9a&sort=due/);
@@ -681,6 +681,135 @@ test.describe('project page', () => {
     await page.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);
     await expect(thumb).toBeFocused();
+  });
+
+  test('a new project starts on the signed-in person, who can be changed (decision #49)', async ({
+    page,
+  }) => {
+    const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
+      if (method === 'POST' && path === `${API}/projects`) {
+        await json(route, 200, sampleDetails('owner')[0]?.project);
+        return true;
+      }
+      return false;
+    });
+    await page.goto('/logbook/');
+    await page.getByRole('button', { name: 'New project' }).click();
+    const assigned = page.getByRole('dialog').getByLabel('Assigned to');
+    await expect(assigned).toHaveValue('u-3f9a');
+    await assigned.selectOption({ label: 'Sam Example' });
+    await page.getByRole('dialog').getByLabel('Title').fill('Anchor light');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect.poll(() => calls.some((call) => call.method === 'POST')).toBe(true);
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      assignedTo: 'u-81c2',
+    });
+  });
+
+  test('editing a project shows its stored owner, and changing it sends If-Match', async ({
+    page,
+  }) => {
+    const calls = await mockLogbook(page, 'owner', async (route, method) => {
+      if (method === 'PUT') {
+        await json(route, 200, sampleDetails('owner')[0]?.project);
+        return true;
+      }
+      return false;
+    });
+    await page.goto('/logbook/project/?id=watermaker');
+    await expect(page.getByText('Assigned to').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    const assigned = page.getByRole('dialog').getByLabel('Assigned to');
+    // Stored value (Sam), not the signed-in person (Alex).
+    await expect(assigned).toHaveValue('u-81c2');
+    await assigned.selectOption({ label: 'Alex Sample' });
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(() => calls.some((call) => call.method === 'PUT')).toBe(true);
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+      assignedTo: 'u-3f9a',
+    });
+  });
+
+  test('an unassigned project stays on nobody when edited', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/project/?id=bilge');
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    await expect(page.getByRole('dialog').getByLabel('Assigned to')).toHaveValue('');
+  });
+
+  test('a new task starts on the signed-in person', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/project/?id=watermaker');
+    await page.getByRole('button', { name: 'Add task' }).click();
+    await expect(page.getByRole('dialog').getByLabel('Assigned to')).toHaveValue('u-3f9a');
+  });
+
+  test('ticking a task saves it Done with its own If-Match and says so', async ({ page }) => {
+    let ifMatch: string | null = null;
+    const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
+      if (method === 'PUT' && /\/tasks\/[^/]+$/.test(path)) {
+        ifMatch = route.request().headers()['if-match'] ?? null;
+        await json(route, 200, {});
+        return true;
+      }
+      return false;
+    });
+    await page.goto('/logbook/project/?id=watermaker');
+    const box = page.getByRole('checkbox', {
+      name: 'Mark task done: Plumb product line to the port tank',
+    });
+    await expect(box).not.toBeChecked();
+    await box.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('status').filter({ hasText: 'Task marked done' })).toBeAttached();
+    expect(ifMatch).toMatch(/^"task-/);
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+      name: 'Plumb product line to the port tank',
+      status: 'Done',
+      assignedTo: 'u-81c2',
+    });
+  });
+
+  test('a done task can be reopened', async ({ page }) => {
+    const calls = await mockLogbook(page, 'owner', async (route, method) => {
+      if (method === 'PUT') {
+        await json(route, 200, {});
+        return true;
+      }
+      return false;
+    });
+    await page.goto('/logbook/project/?id=watermaker');
+    const box = page.getByRole('checkbox', {
+      name: 'Mark task not done: Mount pump and membrane housing',
+    });
+    await expect(box).toBeChecked();
+    await box.click();
+    await expect.poll(() => calls.some((call) => call.method === 'PUT')).toBe(true);
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({ status: 'ToDo' });
+  });
+
+  test('a refused tick is put back and the 412 says someone else changed it', async ({ page }) => {
+    await mockLogbook(page, 'owner', async (route, method) => {
+      if (method === 'PUT') {
+        await json(route, 412, { status: 412, title: 'Precondition Failed', detail: 'Changed.' });
+        return true;
+      }
+      return false;
+    });
+    await page.goto('/logbook/project/?id=watermaker');
+    const box = page.getByRole('checkbox', {
+      name: 'Mark task done: Plumb product line to the port tank',
+    });
+    await box.click();
+    await expect(page.getByRole('alert')).toContainText('Someone else changed this');
+    await expect(box).not.toBeChecked();
+  });
+
+  test('Crew see the project owner but no checkbox and no Money group', async ({ page }) => {
+    await mockLogbook(page, 'crew');
+    await page.goto('/logbook/project/?id=watermaker');
+    await expect(page.getByText('Sam Example').first()).toBeVisible();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {

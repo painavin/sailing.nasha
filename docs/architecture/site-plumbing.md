@@ -1,6 +1,6 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
-> Status: **DRAFT** (2026-12-08).
+> Status: **DRAFT** (2026-12-09).
 > How the public site is found, previewed, cached and protected (Q15, Q16, Q17, B1). The front-end stack is in [tech-stack §3](tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
@@ -48,7 +48,7 @@ Why two halves: a header with hard-coded hashes would break whenever Astro or a 
 - No inline `style="…"` attributes in markup (Astro's CSP blocks them); use Tailwind classes. Setting `element.style` from script is fine.
 - No third-party scripts, fonts or images. Anything new from another origin needs a deliberate change to both halves.
 - Shiki syntax highlighting is off (`markdown.syntaxHighlight: false`) because it uses inline styles.
-- Astro doesn't hash `is:inline` scripts. The theme boot script's hash is computed in `astro.config.mjs` from `themeBootScript` and added through `scriptDirective.hashes`. Any new `is:inline` script needs the same.
+- Astro doesn't hash `is:inline` scripts. The hashes of the theme boot script and the tab-roles boot script (`rolesBootScript`, `src/lib/roles-cache.ts`, decision #50) are computed in `astro.config.mjs` from the scripts' text and added through `scriptDirective.hashes`. Any new `is:inline` script needs the same. The tab-roles script sits in the body, right after the tab bar, so unlike the theme script it comes after the meta policy and **needs its hash there**; `dist-tests/site-shell.test.ts` checks it appears once per page and its hash is in the policy. The CSP stays strict: no `'unsafe-inline'` was added to the meta half.
 
 Checked on 2026-12-07 by building with a test island: every inline script and style in `dist/*.html` had its hash in the meta policy, and no `style=` attributes were emitted. On 2026-12-07 the merged site was also checked in Edge through NashaWeb (meta half only): the boot script's hash is in the policy and the theme applies. Not yet checked on Static Web Apps with the header half. The meta-half check now runs on every build: `dist-tests/built-pages.test.ts` (`pnpm test:dist`) fails if any inline script or style in `dist/` lacks its hash, or any `style=` attribute appears.
 

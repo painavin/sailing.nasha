@@ -21,6 +21,7 @@ import {
   STATUS_LABELS,
   TILES,
   assigneeName,
+  assigneeTone,
   assigneesOf,
   boatTimeZoneOf,
   createRequestSequence,
@@ -35,6 +36,7 @@ import {
   parseListState,
   parseView,
   plural,
+  projectAssigneeName,
   projectHref,
   projectTiming,
   recentlyUpdated,
@@ -55,7 +57,7 @@ import {
   type SortKey,
   type TileId,
 } from './model';
-import { Bar, PriorityTag, StatusChip, TimingTag } from './Parts';
+import { Bar, PriorityTag, StatusChip, TimingTag, Who } from './Parts';
 import { ProjectFormDialog } from './ProjectForm';
 import { logbookApi, readFailure, signInWorked } from './session';
 import { agoText, formatDay, formatFullDay } from './time';
@@ -515,7 +517,7 @@ export function ProjectsView({
     filtering && idle
       ? [
           `Showing ${plural(shown, 'project')}`,
-          person === null ? null : `with tasks for ${person}`,
+          person === null ? null : `assigned to, or with tasks for, ${person}`,
           tileLabel,
         ]
           .filter((part) => part !== null)
@@ -608,7 +610,7 @@ export function ProjectsView({
                   : `Showing ${String(list.length)} of the ${String(pane.items.length)} loaded`}
               {person !== null && (
                 <>
-                  {' · '}Projects with tasks for <strong>{person}</strong>
+                  {' · '}Projects assigned to, or with tasks for, <strong>{person}</strong>
                 </>
               )}
               {tileLabel !== null && <> · {tileLabel}</>}
@@ -902,6 +904,14 @@ function ProjectTable({
                   {project.title}
                 </a>
                 <span className="lb-cat">{project.category}</span>
+                {project.assignedTo !== null && (
+                  <span className="lb-owner">
+                    <Who
+                      name={projectAssigneeName(settings, project)}
+                      tone={assigneeTone(settings, project.assignedTo)}
+                    />
+                  </span>
+                )}
                 {project.status === 'Blocked' && (
                   <span className="lb-why">
                     <b>Blocked:</b> {project.blockedReason}

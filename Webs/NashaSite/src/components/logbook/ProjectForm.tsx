@@ -13,7 +13,7 @@ import {
   type ProjectForm,
 } from './forms';
 import type { LogbookApi, Project, Settings } from './logbook-api';
-import { PRIORITY_LABELS, STATUS_LABELS } from './model';
+import { PRIORITY_LABELS, STATUS_LABELS, assigneesOf, projectAssigneeName } from './model';
 import { clearDraft, loadDraft, writeFailure } from './session';
 
 interface Props {
@@ -50,6 +50,14 @@ export function ProjectFormDialog({
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const money = settings.canSeeMoney;
+  // A stored assignee who has left the list stays choosable, so saving other changes keeps them (decision #49).
+  const storedKey = project?.assignedTo ?? null;
+  const kept =
+    project !== null &&
+    storedKey !== null &&
+    !assigneesOf(settings).some((person) => person.key === storedKey)
+      ? { key: storedKey, name: projectAssigneeName(settings, project) ?? 'Former member' }
+      : null;
 
   const set = <K extends keyof ProjectForm>(key: K, value: ProjectForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -57,7 +65,10 @@ export function ProjectFormDialog({
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = validateProject(form, money);
+    const found = validateProject(form, money, {
+      settings,
+      unchanged: project?.assignedTo ?? null,
+    });
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) {
@@ -164,6 +175,24 @@ export function ProjectFormDialog({
             )}
           </Field>
         </div>
+        <Field id="pf-assignedTo" label="Assigned to" error={errors.assignedTo}>
+          {(describedBy, invalid) => (
+            <select
+              {...input('assignedTo', describedBy, invalid)}
+              onChange={(event) => {
+                set('assignedTo', event.target.value);
+              }}
+            >
+              <option value="">Nobody yet</option>
+              {kept !== null && <option value={kept.key}>{kept.name}</option>}
+              {assigneesOf(settings).map((person) => (
+                <option key={person.key} value={person.key}>
+                  {person.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         {form.status === 'Blocked' && (
           <Field
             id="pf-blockedReason"

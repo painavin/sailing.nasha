@@ -221,6 +221,7 @@ export interface components {
             canEdit: boolean;
             canSeeMoney: boolean;
             boatTimeZone: string;
+            currentAssignee?: null | components["schemas"]["LogbookAssigneeResponse"];
         };
         MeResponse: {
             signedIn: boolean;
@@ -333,6 +334,7 @@ export interface components {
             /** Format: date-time */
             dueDate: null | string;
             money: null | components["schemas"]["ProjectMoney"];
+            assignedTo?: null | string;
         };
         ProjectResponse: {
             id: string;
@@ -350,6 +352,8 @@ export interface components {
             /** Format: date-time */
             dueDate: null | string;
             money: null | components["schemas"]["ProjectMoney"];
+            assignedTo: null | string;
+            assignedToName: null | string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

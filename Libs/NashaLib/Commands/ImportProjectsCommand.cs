@@ -39,6 +39,9 @@ public sealed class ImportProjectsOptions(string file)
 
     public bool SkipFlagged { get; set; }
 
+    // Decision #49: instead of importing, set assignedTo on projects already imported that have none; creates nothing else.
+    public bool AssignOwners { get; set; }
+
     // Also print each project's notes under its table line.
     public bool All { get; set; }
 
@@ -86,6 +89,10 @@ public sealed class ImportProjectsCommand(
         var skipFlagged = new Option<bool>("--skip-flagged") { Description = "With --apply, leave out flagged projects instead of refusing." };
         var all = new Option<bool>("--all") { Description = "Print each project's notes under its line." };
         var ids = new Option<bool>("--ids") { Description = "Also print the project and note ids." };
+        var assignOwners = new Option<bool>("--assign-owners")
+        {
+            Description = "Backfill: set the owner of projects already imported and still unassigned, from the sheet's Assigned column. Imports nothing else.",
+        };
         var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
 
         var verb = new Command(VerbName, "Import the old projects sheet: a project per task, a note per row (dry run unless --apply).")
@@ -95,6 +102,7 @@ public sealed class ImportProjectsCommand(
             skipFlagged,
             all,
             ids,
+            assignOwners,
             vessel,
         };
         cli.SetVerbAction<ImportProjectsCommand>(
@@ -106,6 +114,7 @@ public sealed class ImportProjectsCommand(
                     SkipFlagged = parseResult.GetValue(skipFlagged),
                     All = parseResult.GetValue(all),
                     Ids = parseResult.GetValue(ids),
+                    AssignOwners = parseResult.GetValue(assignOwners),
                     VesselId = parseResult.GetValue(vessel) ?? Vessels.Nasha,
                 },
                 cancellationToken),
@@ -150,6 +159,11 @@ public sealed class ImportProjectsCommand(
         if (directory.IsFailure)
         {
             return directory.Error;
+        }
+
+        if (options.AssignOwners)
+        {
+            return await BackfillOwnersAsync(plan.Value, directory.Value, options, cancellationToken);
         }
 
         var matches = MatchAssignees(plan.Value, directory.Value);
@@ -257,21 +271,113 @@ public sealed class ImportProjectsCommand(
         return Result.Success();
     }
 
-    // Projects have no assignee, only tasks do, so a match changes nothing stored: it is reported so Navin can see who is who.
+    // The summary line's matcher, and the one --assign-owners uses: a sheet name's first name against the recorded people's.
     private static IReadOnlyDictionary<string, string> MatchAssignees(ProjectImportPlan plan, IReadOnlyList<PortalPerson> directory)
     {
         var outcomes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in plan.Projects.Select(planned => planned.SheetAssignee).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var matching = directory
-                .Where(person => FirstName(person.DisplayName).Equals(FirstName(name), StringComparison.OrdinalIgnoreCase))
-                .Select(person => person.ObjectId)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Count();
-            outcomes[name] = matching switch { 1 => "matched", 0 => "no match", _ => "ambiguous" };
+            outcomes[name] = Match(name, directory).Outcome;
         }
 
         return outcomes;
+    }
+
+    private static (string Outcome, string? ObjectId) Match(string name, IReadOnlyList<PortalPerson> directory)
+    {
+        var matching = directory
+            .Where(person => FirstName(person.DisplayName).Equals(FirstName(name), StringComparison.OrdinalIgnoreCase))
+            .Select(person => person.ObjectId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return matching.Count switch { 1 => ("matched", matching[0]), 0 => ("no match", null), _ => ("ambiguous", null) };
+    }
+
+    private sealed record OwnerChange(Versioned<Project> Stored, string ObjectId, string SheetName);
+
+    // Decision #49. Only existing, unassigned projects change, and only assignedTo: a hand-set owner is never overwritten, so a
+    // rerun finds nothing left to do. The stamp is left as it was, so the backfill doesn't reorder "recently updated".
+    private async Task<Result> BackfillOwnersAsync(
+        ProjectImportPlan plan, IReadOnlyList<PortalPerson> directory, ImportProjectsOptions options, CancellationToken cancellationToken)
+    {
+        var changes = new List<OwnerChange>();
+        int alreadyAssigned = 0, notImported = 0, noSheetName = 0;
+        var unmatched = new Dictionary<string, (string Reason, int Count)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var planned in plan.Projects)
+        {
+            var found = await store.GetProjectAsync(planned.Project.VesselId, planned.Project.Id, cancellationToken);
+            if (found.IsFailure)
+            {
+                if (found.Error.Kind != ErrorKind.NotFound)
+                {
+                    return found.Error;
+                }
+
+                notImported++;
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(found.Value.Value.AssignedTo))
+            {
+                alreadyAssigned++;
+                continue;
+            }
+
+            if (planned.SheetAssignee.Length == 0)
+            {
+                noSheetName++;
+                continue;
+            }
+
+            var (outcome, objectId) = Match(planned.SheetAssignee, directory);
+            if (objectId is null)
+            {
+                unmatched[planned.SheetAssignee] = (outcome, unmatched.GetValueOrDefault(planned.SheetAssignee).Count + 1);
+                continue;
+            }
+
+            changes.Add(new OwnerChange(found.Value, objectId, planned.SheetAssignee));
+        }
+
+        var output = console.Out;
+        await output.WriteLineAsync(options.Apply ? "Owner backfill" : "Dry run: owner backfill");
+        await WriteCountsAsync(
+        [
+            (options.Apply ? "Assigned" : "Would assign", changes.Count),
+            ("Already have an owner", alreadyAssigned),
+            ("Not imported yet", notImported),
+            ("No name in the sheet", noSheetName),
+            ("Unmatched", unmatched.Values.Sum(entry => entry.Count)),
+        ]);
+        foreach (var (name, (reason, count)) in unmatched.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            await output.WriteLineAsync($"  Unmatched: '{name}' on {count} project(s): {reason} by first name among the recorded people.");
+        }
+
+        if (!options.Apply)
+        {
+            await output.WriteLineAsync("Dry run: nothing was written. Add --apply to write.");
+            return Result.Success();
+        }
+
+        foreach (var change in changes)
+        {
+            var updated = change.Stored.Value with { AssignedTo = change.ObjectId };
+            var replaced = await store.ReplaceProjectAsync(updated, change.Stored.ETag, cancellationToken);
+            if (replaced.IsFailure)
+            {
+                return replaced.Error;
+            }
+
+            // X4: one entry per project changed; a failed append throws and stops the backfill.
+            await auditLog.AppendAsync(
+                new AuditEntry(
+                    timeProvider.GetUtcNow(), ImportActor.Id, updated.VesselId, AuditActions.ProjectUpdate, "project", updated.Id, ["assignedTo"]),
+                cancellationToken);
+        }
+
+        await output.WriteLineAsync($"Applied: {changes.Count} owners set.");
+        return Result.Success();
     }
 
     // A display name is a name claim ("Navin Pai") or an email's local part ("navin.pai", PersonNames), so split on all of these.

@@ -344,6 +344,115 @@ public class ImportProjectsCommandFacts
         Assert.Contains("Navin (no match)", none.Console.OutWriter.ToString(), StringComparison.Ordinal);
     }
 
+    // Decision #49: --assign-owners backfills assignedTo on imported projects and touches nothing else.
+    private static ImportProjectsOptions Backfill(bool apply = false) => new("x.csv") { AssignOwners = true, Apply = apply };
+
+    private async Task<Fixture> ImportedAsync(params PortalPerson[] people)
+    {
+        var fixture = Create(people);
+        await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv") { Apply = true });
+        fixture.Console.OutWriter.GetStringBuilder().Clear();
+        return fixture;
+    }
+
+    // The two import entries already there; only what a backfill adds counts.
+    private const int ImportEntries = 2;
+
+    private static IEnumerable<AuditEntry> Added(Fixture fixture) => fixture.Audit.Entries.Skip(ImportEntries);
+
+    private static async Task<Project> ProjectAsync(Fixture fixture, string title) =>
+        (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == title).Value;
+
+    [Fact]
+    public async Task AssignOwnersDryRunCountsWhatWouldChangeAndWhyTheRestWouldNot()
+    {
+        var fixture = await ImportedAsync(
+            new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]),
+            new PortalPerson(Guid.NewGuid().ToString(), "Shannon Lee", ["editor"]),
+            new PortalPerson(Guid.NewGuid().ToString(), "shannon Roe", ["editor"]));
+
+        var result = await fixture.RunAsync(Sheet, Backfill());
+
+        Assert.True(result.IsSuccess);
+        var output = fixture.Console.OutWriter.ToString();
+        Assert.Contains("Would assign", output, StringComparison.Ordinal);
+        Assert.Contains("'Shannon' on 1 project(s): ambiguous", output, StringComparison.Ordinal);
+        Assert.Contains("Dry run: nothing was written", output, StringComparison.Ordinal);
+        Assert.Null((await ProjectAsync(fixture, "Hatch")).AssignedTo);
+        Assert.Empty(Added(fixture));
+    }
+
+    [Fact]
+    public async Task AssignOwnersApplyMatchesByFirstNameAndAuditsOnlyTheChange()
+    {
+        var shannonId = Guid.NewGuid();
+        var fixture = await ImportedAsync(
+            new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]),
+            new PortalPerson(shannonId.ToString(), "Shannon Lee", ["editor"]));
+        var before = await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None);
+        var notesBefore = (await fixture.Store.ListNotesAsync(Vessels.Nasha, (await ProjectAsync(fixture, "Hatch")).Id, CancellationToken.None)).Value.Count;
+
+        var result = await fixture.RunAsync(Sheet, Backfill(apply: true));
+
+        Assert.True(result.IsSuccess);
+        var hatch = await ProjectAsync(fixture, "Hatch");
+        var faucet = await ProjectAsync(fixture, "Faucet");
+        Assert.Equal(_navinId.ToString(), hatch.AssignedTo);
+        Assert.Equal(shannonId.ToString(), faucet.AssignedTo);
+        Assert.Equal(before.Single(project => project.Value.Title == "Hatch").Value with { AssignedTo = hatch.AssignedTo }, hatch);
+        Assert.Equal(notesBefore, (await fixture.Store.ListNotesAsync(Vessels.Nasha, hatch.Id, CancellationToken.None)).Value.Count);
+        Assert.Equal(2, Added(fixture).Count());
+        Assert.All(Added(fixture), entry =>
+        {
+            Assert.Equal(ImportActor.Id, entry.Actor);
+            Assert.Equal(["assignedTo"], entry.ChangedFields);
+        });
+    }
+
+    [Fact]
+    public async Task AssignOwnersLeavesUnmatchedProjectsAndNeverOverwritesAnOwner()
+    {
+        var fixture = await ImportedAsync(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
+        var hatch = (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == "Hatch");
+        var handSet = Guid.NewGuid().ToString();
+        await fixture.Store.ReplaceProjectAsync(hatch.Value with { AssignedTo = handSet }, hatch.ETag, CancellationToken.None);
+
+        await fixture.RunAsync(Sheet, Backfill(apply: true));
+
+        Assert.Equal(handSet, (await ProjectAsync(fixture, "Hatch")).AssignedTo);
+        Assert.Null((await ProjectAsync(fixture, "Faucet")).AssignedTo);
+        Assert.Empty(Added(fixture));
+        Assert.Contains("'Shannon' on 1 project(s): no match", fixture.Console.OutWriter.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AssignOwnersAppliedTwiceChangesNothingTheSecondTime()
+    {
+        var fixture = await ImportedAsync(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
+        await fixture.RunAsync(Sheet, Backfill(apply: true));
+        var firstEtag = (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == "Hatch").ETag;
+        var entriesBefore = fixture.Audit.Entries.Count;
+
+        var again = await fixture.RunAsync(Sheet, Backfill(apply: true));
+
+        Assert.True(again.IsSuccess);
+        Assert.Equal(entriesBefore, fixture.Audit.Entries.Count);
+        Assert.Equal(firstEtag, (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == "Hatch").ETag);
+    }
+
+    [Fact]
+    public async Task AssignOwnersCreatesNothingWhenTheProjectsWereNeverImported()
+    {
+        var fixture = Create(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
+
+        var result = await fixture.RunAsync(Sheet, Backfill(apply: true));
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None));
+        Assert.Empty(fixture.Audit.Entries);
+        Assert.Contains("Not imported yet", fixture.Console.OutWriter.ToString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("navin.pai", "Navin (matched)")]
     [InlineData("Navin Pai", "Navin (matched)")]
