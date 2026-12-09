@@ -88,7 +88,11 @@ const count = (html: string, pattern: RegExp) => html.match(pattern)?.length ?? 
 describe('landing page', () => {
   it('shows Editor and Owner the money panel, column and sort', () => {
     const html = landing('owner');
-    expect(html).toContain('Money · open projects');
+    expect(html).toContain('aria-label="Money, open projects"');
+    // Money is its own panel in the side pane, directly above Recently updated.
+    expect(html.indexOf('lb-panel lb-money')).toBeGreaterThan(html.indexOf('lb-pane'));
+    expect(html.indexOf('lb-panel lb-money')).toBeLessThan(html.indexOf('lb-recent-h'));
+    expect(html.slice(0, html.indexOf('lb-split'))).not.toContain('data-money');
     expect(html).toContain('Spent of budget');
     expect(html).toContain('<option value="budget">Budget</option>');
     expect(html).toContain('New project');
