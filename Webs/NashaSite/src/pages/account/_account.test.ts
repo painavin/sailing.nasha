@@ -8,7 +8,9 @@ import {
   isGuest,
   parseApiMe,
   parseAuthMe,
+  pickEmail,
   siteRoles,
+  type ClientPrincipal,
   type FetchLike,
 } from './_account';
 
@@ -68,6 +70,64 @@ describe('displayName', () => {
       'owner@dev.invalid',
     );
     expect(displayName({ ...principal, claims: [] })).toBe('00000000-0000-4000-8000-00000000d001');
+  });
+});
+
+describe('pickEmail', () => {
+  const GUID_NAME = '00000000-0000-4000-8000-00000000d001';
+  function principal(userDetails: string, claims: { typ: string; val: string }[]): ClientPrincipal {
+    return { identityProvider: 'entra', userDetails, userRoles: [], claims };
+  }
+
+  it('prefers the email claim', () => {
+    const found = pickEmail(
+      principal('other@example.com', [{ typ: 'email', val: 'owner@example.com' }]),
+    );
+
+    expect(found).toBe('owner@example.com');
+  });
+
+  it('reads an emails claim sent as a JSON array', () => {
+    expect(pickEmail(principal(GUID_NAME, [{ typ: 'emails', val: '["a@example.com"]' }]))).toBe(
+      'a@example.com',
+    );
+  });
+
+  it('reads the long-form email claim', () => {
+    const typ = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress';
+
+    expect(pickEmail(principal(GUID_NAME, [{ typ, val: 'long@example.com' }]))).toBe(
+      'long@example.com',
+    );
+  });
+
+  it('uses userDetails when it is an address', () => {
+    expect(pickEmail(principal('me@example.com', []))).toBe('me@example.com');
+  });
+
+  it('never shows a GUID sign-in name at the tenant domain', () => {
+    expect(pickEmail(principal(`${GUID_NAME}@nashatenant.onmicrosoft.com`, []))).toBeNull();
+    expect(pickEmail(principal(`${GUID_NAME}@NASHATENANT.ONMICROSOFT.COM`, []))).toBeNull();
+  });
+
+  it('finds nothing in a bare GUID or no data', () => {
+    expect(pickEmail(principal(GUID_NAME, []))).toBeNull();
+    expect(pickEmail(principal('', [{ typ: 'email', val: '  ' }]))).toBeNull();
+    expect(pickEmail(principal(GUID_NAME, [{ typ: 'emails', val: '[' }]))).toBeNull();
+  });
+
+  it('trims whitespace and keeps the case it was given', () => {
+    expect(pickEmail(principal(GUID_NAME, [{ typ: 'email', val: '  Navin@Example.COM \n' }]))).toBe(
+      'Navin@Example.COM',
+    );
+  });
+
+  it('refuses a value that carries markup or is not an address', () => {
+    expect(
+      pickEmail(principal(GUID_NAME, [{ typ: 'email', val: '<b>x</b>@example.com' }])),
+    ).toBeNull();
+    expect(pickEmail(principal(GUID_NAME, [{ typ: 'email', val: 'a b@example.com' }]))).toBeNull();
+    expect(pickEmail(principal('Dev Owner', [{ typ: 'email', val: 'nope' }]))).toBeNull();
   });
 });
 
