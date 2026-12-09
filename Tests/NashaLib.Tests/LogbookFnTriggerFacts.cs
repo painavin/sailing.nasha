@@ -302,7 +302,7 @@ public class LogbookFnTriggerFacts
     [Fact]
     public async Task AValidPrincipalWithoutTheRoleIs403Not401()
     {
-        var (status, _, _) = await RunAsync(new TriggerCall("GetLogbookSettings", LogbookCaller.Public));
+        var (status, _, _) = await RunAsync(new TriggerCall("GetLogbookSettings", LogbookCaller.Guest));
 
         Assert.Equal(403, status);
     }
@@ -366,7 +366,7 @@ public class LogbookFnTriggerFacts
     {
         var (crew, crewContext, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
         var (anonymous, _, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Anonymous) { Query = query });
-        var (shore, _, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.ShoreContact) { Query = query });
+        var (shore, _, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Lookout) { Query = query });
 
         Assert.Equal((400, 401, 403), (crew, anonymous, shore));
         AssertNoStore(crewContext);

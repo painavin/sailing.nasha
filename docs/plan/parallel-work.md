@@ -155,7 +155,7 @@ Trials 1 and 2 shape the architecture, so they go in the first wave. The rest ca
 | **Stream A: alarm engine** | Severity, hysteresis, acknowledgement, escalation, quiet hours, history (N5) |
 | **Stream B: delivery** | Pushover emergency priority to both phones, pluggable delivery, an alarm when delivery fails (N1–N3) |
 | **Stream C: alarm rules** | Each alarm type and the context-aware rules (N4, N4a), alarms raised on the boat (N6), boat gone silent and offline on purpose (N7, N8), each with a simulator scenario |
-| **Stream D: float plans and emergencies** | Float plans, the Shore contact role, the emergency information page (N9, A8, N12) |
+| **Stream D: float plans and emergencies** | Float plans, the Lookout role, the emergency information page (N9, A8, N12) |
 | **Stream E: storm watch** | National Hurricane Center forecasts against the boat's position and planned destination (N10) |
 | **Stream F: commands** | Commands with expiry, an ID so repeating has no effect, the audit trail, wanted state compared with reported state (T6, T7) |
 | **Second wave** | **Stream G:** the weekly test alarm and monitoring of the site itself (N11, Q6), once delivery and the engine are merged |

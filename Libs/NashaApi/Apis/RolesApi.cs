@@ -7,7 +7,7 @@
  *
  *      POST /api/GetRoles: Static Web Apps' roles function (auth.rolesSource), called once at each sign-in
  *      with the identity provider's claims. It passes on the Entra app roles in the roles claim (decision #35),
- *      keeping only the four known names. It is also where a sign-in is recorded for the people list (decision
+ *      keeping only the four known names, or "guest" when there are none (decision #61). It is also where a sign-in is recorded for the people list (decision
  *      #43), since the claims (name, email) reach only this call; Static Web Apps blocks external calls to it.
  *
  * Author
@@ -74,7 +74,9 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
         }
 
         await RecordAsync(signIn, cancellationToken);
-        return new GetRolesResponse(signIn.Roles.Order().Select(RoleRules.ToSiteRoleName).ToList());
+        // Decision #61: no app role means "guest", the same rights as the public; it is not recorded as a role.
+        return new GetRolesResponse(
+            signIn.Roles.Count == 0 ? [RoleRules.GuestName] : signIn.Roles.Order().Select(RoleRules.ToSiteRoleName).ToList());
     }
 
     // A failure here must not stop the sign-in: the person still gets their roles, and we log that the list missed them.
@@ -176,7 +178,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
             return null;
         }
 
-        // Unknown role names are dropped, so only the four app roles can reach the site's route rules.
+        // Unknown role names (and "guest") are dropped, so only the four app roles can reach the site's route rules.
         var roles = new HashSet<Role>();
         foreach (var claim in claims.Where(claim => _roleClaimTypes.Contains(claim.Type)))
         {

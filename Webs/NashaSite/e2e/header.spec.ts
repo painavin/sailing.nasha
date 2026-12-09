@@ -41,6 +41,36 @@ test.describe('signed out', () => {
   });
 });
 
+// Decision #61: signed in with no role is a Guest, with the public's rights.
+test.describe('signed in as a guest', () => {
+  test.beforeEach(async ({ page }) => {
+    await stubSignIn(page, 'guest');
+  });
+
+  test('sees neither Logbook nor Admin', async ({ page }) => {
+    await page.goto('/');
+    await waitForAccount(page, 'guest');
+
+    await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toHaveCount(0);
+    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the account page thanks them and offers Sign out, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/account/');
+
+      await expect(page.locator('#account-status')).toHaveText(
+        "Thanks for signing up. You don't have access yet; Navin will give you a role. You can sign out below.",
+      );
+      await expect(page.locator('#account-sign-out')).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
+});
+
 test.describe('signed in as crew', () => {
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'crew');

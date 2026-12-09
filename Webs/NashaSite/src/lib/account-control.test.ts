@@ -98,9 +98,10 @@ describe('roleLabel', () => {
     [['owner', 'crew'], 'Owner'],
     [['editor'], 'Editor'],
     [['crew'], 'Crew'],
-    [['shorecontact'], 'Shore contact'],
-    [[], 'No role yet'],
-    [['unknown'], 'No role yet'],
+    [['lookout'], 'Lookout'],
+    [['guest'], 'Guest'],
+    [[], 'Guest'],
+    [['unknown'], 'Guest'],
   ])('labels %j as %s', (roles, label) => {
     expect(roleLabel(roles)).toBe(label);
   });

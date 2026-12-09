@@ -106,10 +106,19 @@ export function siteRoles(principal: ClientPrincipal): string[] {
 
 const ROLE_LABELS: Record<string, string> = {
   crew: 'Crew',
-  shorecontact: 'Shore contact',
+  lookout: 'Lookout',
   editor: 'Editor',
   owner: 'Owner',
+  guest: 'Guest',
 };
+
+// Decision #61: signed in with no app role. 'guest' comes from the server; none at all counts too.
+export function isGuest(roles: readonly string[]): boolean {
+  return roles.every((role) => role === 'guest');
+}
+
+export const GUEST_MESSAGE =
+  "Thanks for signing up. You don't have access yet; Navin will give you a role. You can sign out below.";
 
 export function describeRoles(roles: readonly string[]): string {
   return roles.length === 0 ? 'none' : roles.map((role) => ROLE_LABELS[role] ?? role).join(', ');

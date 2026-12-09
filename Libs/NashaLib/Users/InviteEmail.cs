@@ -117,7 +117,7 @@ public static class InviteEmailBuilder
         "owner" => "an Owner (full control of the site)",
         "editor" => "an Editor (can change the logbook and documents)",
         "crew" => "Crew (can read the logbook and crew documents)",
-        "shorecontact" => "a Shore contact (sees emergency information and float plans)",
+        "lookout" => "a Lookout (sees emergency information and float plans)",
         _ => "a member",
     };
 

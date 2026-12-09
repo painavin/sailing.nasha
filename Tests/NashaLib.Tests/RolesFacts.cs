@@ -24,24 +24,44 @@ namespace NashaLib.Tests;
 
 public class RolesFacts
 {
-    private static readonly Role[] _appRoles = [Role.Crew, Role.ShoreContact, Role.Editor, Role.Owner];
+    private static readonly Role[] _appRoles = [Role.Crew, Role.Lookout, Role.Editor, Role.Owner];
 
     [Theory]
     [InlineData(Role.Owner, Role.Owner, true)]
     [InlineData(Role.Owner, Role.Editor, true)]
     [InlineData(Role.Owner, Role.Crew, true)]
-    [InlineData(Role.Owner, Role.ShoreContact, true)]
+    [InlineData(Role.Owner, Role.Lookout, true)]
     [InlineData(Role.Editor, Role.Owner, false)]
     [InlineData(Role.Editor, Role.Crew, true)]
-    [InlineData(Role.Editor, Role.ShoreContact, true)]
-    [InlineData(Role.Crew, Role.ShoreContact, false)]
+    [InlineData(Role.Editor, Role.Lookout, true)]
+    [InlineData(Role.Crew, Role.Lookout, false)]
     [InlineData(Role.Crew, Role.Editor, false)]
-    [InlineData(Role.ShoreContact, Role.Crew, false)]
-    [InlineData(Role.ShoreContact, Role.ShoreContact, true)]
+    [InlineData(Role.Lookout, Role.Crew, false)]
+    [InlineData(Role.Lookout, Role.Lookout, true)]
     [InlineData(Role.Crew, Role.Public, true)]
-    public void HigherRolesIncludeLowerOnesButCrewAndShoreContactAreSeparate(Role held, Role required, bool satisfied)
+    public void HigherRolesIncludeLowerOnesButCrewAndLookoutAreSeparate(Role held, Role required, bool satisfied)
     {
         Assert.Equal(satisfied, RoleRules.Satisfies(new HashSet<Role> { held }, required));
+    }
+
+    // Decision #61: Guest holds exactly the public's rights, so it satisfies Public and nothing else.
+    [Fact]
+    public void GuestSatisfiesOnlyPublic()
+    {
+        var guest = new HashSet<Role> { Role.Guest };
+
+        Assert.True(RoleRules.Satisfies(guest, Role.Public));
+        Assert.All(_appRoles, role => Assert.False(RoleRules.Satisfies(guest, role)));
+    }
+
+    [Theory]
+    [InlineData("guest")]
+    [InlineData("shorecontact")]
+    public void GuestAndTheRetiredNameAreNotAppRoles(string name)
+    {
+        Assert.False(RoleRules.TryParseSiteRoleName(name, out var role));
+        Assert.Equal(Role.Public, role);
+        Assert.DoesNotContain(name, RoleRules.SiteRoleNames);
     }
 
     [Fact]
@@ -58,11 +78,11 @@ public class RolesFacts
     [InlineData("owner", true, Role.Owner)]
     [InlineData("editor", true, Role.Editor)]
     [InlineData("crew", true, Role.Crew)]
-    [InlineData("shorecontact", true, Role.ShoreContact)]
+    [InlineData("lookout", true, Role.Lookout)]
     [InlineData("Owner", false, Role.Public)]
     [InlineData(" owner", false, Role.Public)]
     [InlineData("owner ", false, Role.Public)]
-    [InlineData("SHORECONTACT", false, Role.Public)]
+    [InlineData("LOOKOUT", false, Role.Public)]
     [InlineData("4", false, Role.Public)]
     [InlineData("public", false, Role.Public)]
     [InlineData("authenticated", false, Role.Public)]
@@ -87,7 +107,7 @@ public class RolesFacts
     [Fact]
     public void SiteRoleNamesAreTheAppRoleValuesAndRoundTrip()
     {
-        Assert.Equal(["crew", "shorecontact", "editor", "owner"], _appRoles.Select(RoleRules.ToSiteRoleName));
+        Assert.Equal(["crew", "lookout", "editor", "owner"], _appRoles.Select(RoleRules.ToSiteRoleName));
         Assert.Equal(_appRoles.Select(RoleRules.ToSiteRoleName).Order(), RoleRules.SiteRoleNames.Order());
         Assert.All(_appRoles, role =>
         {

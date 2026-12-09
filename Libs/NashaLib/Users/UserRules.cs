@@ -39,10 +39,24 @@ public static partial class UserRules
     public static IReadOnlyList<SiteRoleInfo> SiteRoles { get; } =
     [
         new("owner", "Everything an Editor can do, plus the Admin area (settings, alarm recipients) (A4)."),
-        new("editor", "Edits the logbook, money, documents and public pages; includes Crew and ShoreContact (A3)."),
+        new("editor", "Edits the logbook, money, documents and public pages; includes Crew and Lookout (A3)."),
         new("crew", "Reads the logbook and the crew documents (A2)."),
-        new("shorecontact", "Sees only its own pages: emergency information, float plans, the position during passages (A8)."),
+        new("lookout", "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans, the position during passages (A8)."),
     ];
+
+    // Not assignable: the effective role of anyone signed in with no role, with the public's rights (decision #61).
+    public static SiteRoleInfo GuestInfo { get; } =
+        new(RoleRules.GuestName, "Implicit, never assigned: signed in with no role. Same as the public; no private area (A1).");
+
+    public const string GuestLabel = "Guest (no role)";
+
+    // Why a role can't be given, or null when it can be tried; "shorecontact" is the old name of lookout.
+    public static string? RefusalFor(string? role) => role?.Trim().ToLowerInvariant() switch
+    {
+        RoleRules.GuestName => "guest can't be assigned: it is what a person with no role is. Give them a real role instead, or none.",
+        RoleRules.RetiredShoreContactName => "shorecontact was renamed to lookout (decision #61); use --role lookout.",
+        _ => null,
+    };
 
     public static bool TryNormaliseEmail(string? text, out string email)
     {

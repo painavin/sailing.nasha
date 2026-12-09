@@ -37,10 +37,25 @@ public class AreaRulesFacts
     {
         Assert.Equal(anonymous, AreaRules.CanRead(As(), area));
         Assert.Equal(crew, AreaRules.CanRead(As(Role.Crew), area));
-        Assert.Equal(shoreContact, AreaRules.CanRead(As(Role.ShoreContact), area));
-        Assert.Equal(crewAndShore, AreaRules.CanRead(As(Role.Crew, Role.ShoreContact), area));
+        Assert.Equal(shoreContact, AreaRules.CanRead(As(Role.Lookout), area));
+        Assert.Equal(crewAndShore, AreaRules.CanRead(As(Role.Crew, Role.Lookout), area));
         Assert.Equal(editor, AreaRules.CanRead(As(Role.Editor), area));
         Assert.Equal(owner, AreaRules.CanRead(As(Role.Owner), area));
+    }
+
+    // Decision #61: Guest is refused where the public is, in every area, for reading and for editing.
+    [Theory]
+    [InlineData(Area.Public)]
+    [InlineData(Area.Logbook)]
+    [InlineData(Area.Money)]
+    [InlineData(Area.Documents)]
+    [InlineData(Area.CrewDocuments)]
+    [InlineData(Area.Admin)]
+    public void GuestHasExactlyTheAnonymousRightsInEveryArea(Area area)
+    {
+        Assert.Equal(AreaRules.CanRead(As(), area), AreaRules.CanRead(As(Role.Guest), area));
+        Assert.Equal(AreaRules.CanEdit(As(), area), AreaRules.CanEdit(As(Role.Guest), area));
+        Assert.False(AreaRules.CanEdit(As(Role.Guest), area));
     }
 
     [Theory]
@@ -53,7 +68,7 @@ public class AreaRulesFacts
     {
         Assert.False(AreaRules.CanEdit(As(), area));
         Assert.False(AreaRules.CanEdit(As(Role.Crew), area));
-        Assert.False(AreaRules.CanEdit(As(Role.ShoreContact), area));
+        Assert.False(AreaRules.CanEdit(As(Role.Lookout), area));
         Assert.True(AreaRules.CanEdit(As(Role.Editor), area));
         Assert.True(AreaRules.CanEdit(As(Role.Owner), area));
     }

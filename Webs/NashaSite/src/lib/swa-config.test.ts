@@ -79,6 +79,18 @@ describe('staticwebapp.config.json', () => {
     expect(config.routes.some((rule) => rule.route === '/documents/crew*')).toBe(false);
   });
 
+  // Decision #61: Guest holds the public's rights. Only the account page, open to every signed-in person,
+  // may admit it; no route may name 'guest' (or the Lookout, who has no pages here yet).
+  it('names neither guest nor lookout on any route, so a Guest reaches only what the public and every signed-in person do', () => {
+    for (const rule of config.routes) {
+      expect(rule.allowedRoles ?? []).not.toContain('guest');
+      expect(rule.allowedRoles ?? []).not.toContain('lookout');
+      expect(rule.allowedRoles ?? []).not.toContain('shorecontact');
+    }
+    const open = config.routes.filter((rule) => rule.allowedRoles?.includes('authenticated'));
+    expect(open.map((rule) => rule.route)).toEqual(['/account*']);
+  });
+
   // The header shows the Logbook and Admin tabs for the same roles the route rules let in.
   it('shows the signed-in tabs to the roles their route rules allow', () => {
     const roles = (route: string) =>

@@ -50,7 +50,7 @@ public class ClientPrincipalFacts
         Assert.True(principal.IsAuthenticated);
         Assert.Equal(OwnerOid, principal.User?.Value);
         Assert.Equal(SignInProviders.Entra, principal.IdentityProvider);
-        Assert.Empty(principal.Roles);
+        Assert.Equal(new HashSet<Role> { Role.Guest }, principal.Roles);
     }
 
     // Security review finding 3: an email-shaped principal (forged, or a wrong nameClaimType) gets no identity at all.
@@ -165,10 +165,22 @@ public class ClientPrincipalFacts
     public void UnknownOrMiscasedRoleNamesDontCount()
     {
         var principal = ClientPrincipalHeader.Parse(
-            Header(userRoles: new[] { "anonymous", "authenticated", "Owner", "admin", "public", "owner " }), NashaEnvironment.Prod);
+            Header(userRoles: new[] { "anonymous", "authenticated", "Owner", "admin", "public", "owner ", "shorecontact" }), NashaEnvironment.Prod);
 
         Assert.True(principal.IsAuthenticated);
-        Assert.Empty(principal.Roles);
+        Assert.Equal(new HashSet<Role> { Role.Guest }, principal.Roles);
+    }
+
+    // Decision #61: Guest is derived from "no app role", never read from the header; a real role replaces it.
+    [Fact]
+    public void GuestIsDerivedAndAnAppRoleReplacesIt()
+    {
+        var guest = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "anonymous", "authenticated", "guest" }), NashaEnvironment.Prod);
+        var crew = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "authenticated", "guest", "crew" }), NashaEnvironment.Prod);
+
+        Assert.Equal(new HashSet<Role> { Role.Guest }, guest.Roles);
+        Assert.Equal(new HashSet<Role> { Role.Crew }, crew.Roles);
+        Assert.Empty(NashaPrincipal.Anonymous.Roles);
     }
 
     [Fact]
@@ -178,7 +190,7 @@ public class ClientPrincipalFacts
         var principal = ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod);
 
         Assert.True(principal.IsAuthenticated);
-        Assert.Empty(principal.Roles);
+        Assert.Equal(new HashSet<Role> { Role.Guest }, principal.Roles);
     }
 
     [Theory]

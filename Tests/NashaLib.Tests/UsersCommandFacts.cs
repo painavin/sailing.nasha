@@ -51,9 +51,21 @@ public class UsersCommandFacts
         Assert.Contains("WARNING: sign-up is ON", harness.Output);
         Assert.Contains("close-window --apply", harness.Output);
         Assert.Contains("owner        1", harness.Output);
-        Assert.Contains("no role      1", harness.Output);
+        Assert.Contains("guest        1", harness.Output);
         Assert.Contains("Tenant: svnasha", harness.Output);
-        Assert.DoesNotContain("Admin Name", harness.Output);
+        Assert.Contains("Signed in as: Admin Name (admin@example.com)", harness.Output);
+    }
+
+    [Fact]
+    public async Task TheOperatorsOwnSignInIsShownInFullButWithoutAnAddressOnlyTheName()
+    {
+        var harness = WithPeople();
+        harness.Directory.Context = harness.Directory.Context with { AdminAddress = null };
+
+        await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
+
+        Assert.Contains("Signed in as: Admin Name", harness.Output);
+        Assert.DoesNotContain("Admin Name (", harness.Output);
     }
 
     [Fact]
@@ -77,9 +89,9 @@ public class UsersCommandFacts
 
         Assert.Contains("s*****@outlook.com", harness.Output);
         Assert.DoesNotContain("shannon.sample@outlook.com", harness.Output);
-        Assert.Contains("NO ROLE", harness.Output);
+        Assert.Contains("Guest (no role)", harness.Output);
         Assert.Contains("code", harness.Output);
-        Assert.Contains("3 people, 1 without a role.", harness.Output);
+        Assert.Contains("3 people, 1 guests (signed in, no role).", harness.Output);
 
         var shown = WithPeople();
         await new UsersListCommand(shown.Session, shown.Console).RunAsync(shown.Connection, showEmail: true, _none);
@@ -95,7 +107,49 @@ public class UsersCommandFacts
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Connector.Connections);
-        Assert.Contains("shorecontact", harness.Output);
+        Assert.Contains("lookout", harness.Output);
+    }
+
+    [Fact]
+    public async Task RolesListsGuestAsImplicit()
+    {
+        var harness = new UsersHarness();
+
+        await new UsersRolesCommand(harness.Console).RunAsync(_none);
+
+        Assert.Contains("guest", harness.Output);
+        Assert.Contains("never assigned", harness.Output);
+    }
+
+    [Theory]
+    [InlineData("assign", "guest", "can't be assigned")]
+    [InlineData("assign", "GUEST", "can't be assigned")]
+    [InlineData("assign", "shorecontact", "renamed to lookout")]
+    [InlineData("set-role", "guest", "can't be assigned")]
+    [InlineData("set-role", "shorecontact", "renamed to lookout")]
+    public async Task GuestAndTheRetiredShoreContactNameAreRefusedWithAClearMessage(string verb, string role, string wording)
+    {
+        var harness = WithPeople(true, "yes");
+        var input = new RoleVerbInput(harness.Connection, "pat@example.com", role, Apply: true, Yes: true);
+
+        var result = verb == "assign"
+            ? await new UsersAssignCommand(harness.Session, harness.Console).RunAsync(input, _none)
+            : await new UsersSetRoleCommand(harness.Session, harness.Console).RunAsync(input, _none);
+
+        Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
+        Assert.Contains(wording, result.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Directory.Writes);
+    }
+
+    [Fact]
+    public async Task LookoutCanBeAssigned()
+    {
+        var harness = WithPeople(true, "yes");
+
+        var result = await new UsersAssignCommand(harness.Session, harness.Console)
+            .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "lookout", Apply: false, Yes: false), _none);
+
+        Assert.True(result.IsSuccess);
     }
 
     [Fact]

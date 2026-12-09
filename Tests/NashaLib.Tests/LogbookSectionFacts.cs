@@ -281,7 +281,7 @@ public class LogbookSectionFacts
         var fixture = new F();
 
         Assert.Equal(ErrorKind.Forbidden, (await ListAsync(fixture, F.As(LogbookCaller.Anonymous), "bogus", "bogus", "bogus")).Error?.Kind);
-        Assert.Equal(ErrorKind.Forbidden, (await ListAsync(fixture, F.As(LogbookCaller.ShoreContact), "bogus", "bogus", "bogus")).Error?.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await ListAsync(fixture, F.As(LogbookCaller.Lookout), "bogus", "bogus", "bogus")).Error?.Kind);
         Assert.Equal(ErrorKind.NotFound, (await ListAsync(fixture, F.Crew, "bogus", "bogus", "bogus", vessel: F.UnknownVessel)).Error?.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await ListAsync(fixture, F.Crew, "planned", vessel: Vessels.Sim)).Error?.Kind);
     }

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Development-only sign-in for NashaWeb: /.auth/login/dev?user=owner|editor|crew|shore|public sets a cookie,
+ *      Development-only sign-in for NashaWeb: /.auth/login/dev?user=owner|editor|crew|lookout|public sets a cookie,
  *      and API requests then carry an x-ms-client-principal header shaped like Static Web Apps'. Registered only
  *      when Nasha:Environment is Local (design rule 2). The sample users carry their roles the way Entra app roles
  *      arrive (decision #35), through the real roles function code.
@@ -69,7 +69,7 @@ internal static partial class DevSignIn
         new("owner", new Guid("00000000-0000-4000-8000-00000000d001"), "Dev Owner", Role.Owner),
         new("editor", new Guid("00000000-0000-4000-8000-00000000d002"), "Dev Editor", Role.Editor),
         new("crew", new Guid("00000000-0000-4000-8000-00000000d003"), "Dev Crew", Role.Crew),
-        new("shore", new Guid("00000000-0000-4000-8000-00000000d004"), "Dev Shore Contact", Role.ShoreContact),
+        new("lookout", new Guid("00000000-0000-4000-8000-00000000d004"), "Dev Lookout", Role.Lookout),
         new("public", new Guid("00000000-0000-4000-8000-00000000d005"), "Dev Visitor", null),
     ];
 
@@ -303,7 +303,7 @@ internal static partial class DevSignIn
         html.Append(encoder.Encode(LoginPath)).Append("\">\n<fieldset>\n<legend>Sample user</legend>\n");
         var labels = new (string Name, string Label)[]
         {
-            ("owner", "Owner"), ("editor", "Editor"), ("crew", "Crew"), ("shore", "Shore contact"),
+            ("owner", "Owner"), ("editor", "Editor"), ("crew", "Crew"), ("lookout", "Lookout"),
         };
         foreach (var (name, label) in labels)
         {

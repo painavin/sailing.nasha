@@ -202,8 +202,8 @@ public class LogbookNoteLinkFacts
 
     [Theory]
     [InlineData(LogbookCaller.Anonymous)]
-    [InlineData(LogbookCaller.Public)]
-    [InlineData(LogbookCaller.ShoreContact)]
+    [InlineData(LogbookCaller.Guest)]
+    [InlineData(LogbookCaller.Lookout)]
     public async Task SomeoneWhoCannotReadTheNoteNeverGetsItsLinks(LogbookCaller caller)
     {
         var fixture = new F();

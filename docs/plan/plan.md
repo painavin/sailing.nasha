@@ -160,7 +160,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 
 - Pushover to both phones with emergency priority, built on Phase 3's delivery code, and pluggable delivery (N1–N3).
 - The alarm types, context-aware rules, severity, hysteresis, acknowledgement, escalation and quiet hours (N4, N4a, N5). Alarms raised on the boat passed on (N6). Both alarm paths (N7). Offline on purpose (N8).
-- Float plans and the Shore contact role (N9, A8). Named-storm watch (N10). The weekly end-to-end test alarm (N11). The emergency information page (N12).
+- Float plans and the Lookout role (N9, A8). Named-storm watch (N10). The weekly end-to-end test alarm (N11). The emergency information page (N12).
 - Commands to the boat with expiry, an ID so repeating has no effect, and the audit log (T6). Wanted state compared with reported state (T7).
 - Monitoring of the site itself (Q6).
 

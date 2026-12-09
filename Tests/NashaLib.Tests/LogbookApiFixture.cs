@@ -33,12 +33,12 @@ using NashaLib.Storage.InMemory;
 
 namespace NashaLib.Tests;
 
-// Public is someone signed in without an app role; Anonymous isn't signed in at all.
+// Guest is someone signed in without an app role (decision #61); Anonymous is not signed in at all.
 public enum LogbookCaller
 {
     Anonymous,
-    Public,
-    ShoreContact,
+    Guest,
+    Lookout,
     Crew,
     Editor,
     Owner,
@@ -140,13 +140,13 @@ internal sealed class LogbookApiFixture
             Microsoft.Extensions.Options.Options.Create(Settings), Clock, Logger);
     }
 
-    // Roles as Entra app role values; ShoreContact isn't assignable by default, so isn't in the settings' assignees.
+    // Roles as Entra app role values; Lookout isn't assignable by default, so isn't in the settings' assignees.
     public FakePeopleDirectory Directory { get; } = new(
     [
         new(OwnerId.ToString("D"), "Navin", ["owner"]),
         new(EditorId.ToString("D").ToUpperInvariant(), "Shannon", ["editor"]),
         new(CrewId.ToString("D"), "Alex Crew", ["crew"]),
-        new(ShoreId.ToString("D"), "Sam Shore", ["shorecontact"]),
+        new(ShoreId.ToString("D"), "Sam Shore", ["lookout"]),
     ]);
 
     public static string KeyOf(Guid objectId) => PersonKeys.For(IdentityKey.ForObjectId(objectId));
@@ -170,8 +170,8 @@ internal sealed class LogbookApiFixture
     public static NashaPrincipal As(LogbookCaller caller) => caller switch
     {
         LogbookCaller.Anonymous => NashaPrincipal.Anonymous,
-        LogbookCaller.Public => ApiHarness.SignedIn(NoRoleId),
-        LogbookCaller.ShoreContact => ApiHarness.SignedIn(ShoreId, Role.ShoreContact),
+        LogbookCaller.Guest => ApiHarness.SignedIn(NoRoleId),
+        LogbookCaller.Lookout => ApiHarness.SignedIn(ShoreId, Role.Lookout),
         LogbookCaller.Crew => ApiHarness.SignedIn(CrewId, Role.Crew),
         LogbookCaller.Editor => ApiHarness.SignedIn(EditorId, Role.Editor),
         LogbookCaller.Owner => ApiHarness.SignedIn(OwnerId, Role.Owner),

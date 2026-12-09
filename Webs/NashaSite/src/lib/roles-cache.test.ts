@@ -202,11 +202,22 @@ describe('rolesBootScript', () => {
     expect(admin.hidden).toBe(true);
   });
 
-  it('shows neither for a shore contact', () => {
-    const { logbook, admin } = runBootScript({ stored: entry(['shorecontact'], NOW) });
+  it('shows neither for a lookout', () => {
+    const { logbook, admin } = runBootScript({ stored: entry(['lookout'], NOW) });
 
     expect(logbook.hidden).toBe(true);
     expect(admin.hidden).toBe(true);
+  });
+
+  it('shows neither for a guest (decision #61)', () => {
+    const { logbook, admin } = runBootScript({ stored: entry(['guest'], NOW) });
+
+    expect(logbook.hidden).toBe(true);
+    expect(admin.hidden).toBe(true);
+  });
+
+  it('ignores a cache naming the retired shorecontact role', () => {
+    expect(parseRolesCache(entry(['shorecontact'], NOW), NOW)).toBeNull();
   });
 
   it.each([

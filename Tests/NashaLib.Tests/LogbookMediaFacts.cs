@@ -196,8 +196,8 @@ public class LogbookMediaFacts
 
     [Theory]
     [InlineData(LogbookCaller.Crew, 403)]
-    [InlineData(LogbookCaller.ShoreContact, 403)]
-    [InlineData(LogbookCaller.Public, 403)]
+    [InlineData(LogbookCaller.Lookout, 403)]
+    [InlineData(LogbookCaller.Guest, 403)]
     [InlineData(LogbookCaller.Anonymous, 401)]
     public async Task OnlyEditorsAndTheOwnerCanRequestAnUploadWithOrWithoutCapture(LogbookCaller caller, int status)
     {
@@ -434,10 +434,10 @@ public class LogbookMediaFacts
     }
 
     [Theory]
-    [InlineData(LogbookCaller.ShoreContact)]
-    [InlineData(LogbookCaller.Public)]
+    [InlineData(LogbookCaller.Lookout)]
+    [InlineData(LogbookCaller.Guest)]
     [InlineData(LogbookCaller.Anonymous)]
-    public async Task ShoreContactsThePublicAndAnonymousCallersGetNoNoteAtAll(LogbookCaller caller)
+    public async Task LookoutAndThePublicAndAnonymousCallersGetNoNoteAtAll(LogbookCaller caller)
     {
         var fixture = new F();
         var seed = await fixture.SeedAsync();

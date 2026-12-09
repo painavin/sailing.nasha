@@ -4,6 +4,8 @@ import {
   describeRoles,
   displayName,
   fetchJson,
+  GUEST_MESSAGE,
+  isGuest,
   parseApiMe,
   parseAuthMe,
   siteRoles,
@@ -78,8 +80,22 @@ describe('roles', () => {
 
   it('describes roles for people', () => {
     expect(describeRoles([])).toBe('none');
-    expect(describeRoles(['crew', 'shorecontact', 'owner'])).toBe('Crew, Shore contact, Owner');
+    expect(describeRoles(['crew', 'lookout', 'owner'])).toBe('Crew, Lookout, Owner');
+    expect(describeRoles(['guest'])).toBe('Guest');
     expect(describeRoles(['unknown'])).toBe('unknown');
+  });
+
+  it('tells a guest from a person with a role', () => {
+    expect(isGuest(['guest'])).toBe(true);
+    expect(isGuest([])).toBe(true);
+    expect(isGuest(['crew'])).toBe(false);
+    expect(isGuest(['guest', 'crew'])).toBe(false);
+  });
+
+  it('thanks the guest and says what to do next', () => {
+    expect(GUEST_MESSAGE).toBe(
+      "Thanks for signing up. You don't have access yet; Navin will give you a role. You can sign out below.",
+    );
   });
 });
 

@@ -81,9 +81,13 @@ internal sealed class UsersSession(IEntraConnector connector, IOptions<EntraOpti
         }
 
         await console.Out.WriteLineAsync("Done.");
-        await console.Out.WriteLineAsync($"Tenant: {context.TenantName}   Signed in as: {UserRules.MaskName(context.AdminName)}");
+        await console.Out.WriteLineAsync($"Tenant: {context.TenantName}   Signed in as: {SignedInAs(context)}");
         return new UsersConnected(new PeopleAdmin(directory.Value), context);
     }
+
+    // The operator's own sign-in, on their own terminal: shown in full. Everyone else stays masked.
+    private static string SignedInAs(TenantContext context) =>
+        string.IsNullOrWhiteSpace(context.AdminAddress) ? context.AdminName : $"{context.AdminName} ({context.AdminAddress})";
 
     // Graph failures are expected trouble, not bugs: they become a Result with the status in the kind.
     public static Error ToError(EntraDirectoryException exception) => exception.StatusCode switch

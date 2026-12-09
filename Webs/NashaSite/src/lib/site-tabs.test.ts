@@ -55,6 +55,8 @@ describe('canSeeTab', () => {
 
   it.each([
     [[], false, false],
+    [['lookout'], false, false],
+    [['guest'], false, false],
     [['shorecontact'], false, false],
     [['crew'], true, false],
     [['editor'], true, false],

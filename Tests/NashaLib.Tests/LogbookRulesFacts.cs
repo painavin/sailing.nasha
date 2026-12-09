@@ -250,7 +250,7 @@ public class LogbookRulesFacts
     [InlineData(Role.Editor, true)]
     [InlineData(Role.Owner, true)]
     [InlineData(Role.Crew, false)]
-    [InlineData(Role.ShoreContact, false)]
+    [InlineData(Role.Lookout, false)]
     [InlineData(Role.Public, false)]
     public void OnlyEditorsAndTheOwnerWriteNotes(Role author, bool valid) =>
         Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote() with { AuthorRole = author }).IsSuccess);
@@ -316,7 +316,7 @@ public class LogbookRulesFacts
     private static readonly LogbookPeople _people = People(
         new(_navinId.ToString("B").ToUpperInvariant(), "Navin", ["owner"]),
         new(_shannonId.ToString("N"), "Shannon", ["editor", "crew"]),
-        new(_shoreId.ToString("D"), "Sam Shore", ["shorecontact"]));
+        new(_shoreId.ToString("D"), "Sam Shore", ["lookout"]));
 
     private static ProjectNote NoteBy(string createdBy, Role role) =>
         ValidNote() with { AuthorRole = role, Stamp = new AuditStamp(createdBy, _now, createdBy, _now) };
@@ -379,7 +379,7 @@ public class LogbookRulesFacts
     [Theory]
     [InlineData(new Role[0], false)]
     [InlineData(new[] { Role.Crew }, false)]
-    [InlineData(new[] { Role.ShoreContact }, false)]
+    [InlineData(new[] { Role.Lookout }, false)]
     [InlineData(new[] { Role.Editor }, true)]
     [InlineData(new[] { Role.Owner }, true)]
     [InlineData(new[] { Role.Crew, Role.Editor }, true)]
@@ -403,8 +403,8 @@ public class LogbookRulesFacts
     [Theory]
     [InlineData(new Role[0], true, false)]
     [InlineData(new[] { Role.Crew }, true, false)]
-    [InlineData(new[] { Role.ShoreContact }, true, false)]
-    [InlineData(new[] { Role.Crew, Role.ShoreContact }, true, false)]
+    [InlineData(new[] { Role.Lookout }, true, false)]
+    [InlineData(new[] { Role.Crew, Role.Lookout }, true, false)]
     [InlineData(new[] { Role.Editor }, true, true)]
     [InlineData(new[] { Role.Owner }, true, true)]
     [InlineData(new Role[0], false, true)]

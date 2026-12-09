@@ -51,7 +51,7 @@ public class LogbookOptionsFacts
     // Configuration replaces the defaults rather than adding to them.
     [Fact]
     public void ConfiguredAssignableRolesReplaceTheDefaults() =>
-        Assert.Equal(["owner", "shorecontact"], Bind(Roles("owner", "shorecontact")).EffectiveAssignableRoles);
+        Assert.Equal(["owner", "lookout"], Bind(Roles("owner", "lookout")).EffectiveAssignableRoles);
 
     // Exact app role values, as Entra sends them: "Owner", "admin" or a repeat would match no one or be a typo.
     [Theory]

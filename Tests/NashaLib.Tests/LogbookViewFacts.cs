@@ -371,7 +371,7 @@ public class LogbookViewFacts
         var fixture = new F();
 
         Assert.Equal(ErrorKind.Forbidden, (await ViewAsync(fixture, F.As(LogbookCaller.Anonymous), "bogus", "bogus", "bogus")).Error?.Kind);
-        Assert.Equal(ErrorKind.Forbidden, (await ViewAsync(fixture, F.As(LogbookCaller.ShoreContact), "bogus")).Error?.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await ViewAsync(fixture, F.As(LogbookCaller.Lookout), "bogus")).Error?.Kind);
         Assert.Equal(ErrorKind.NotFound, (await ViewAsync(fixture, F.Crew, "bogus", vessel: F.UnknownVessel)).Error?.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await ViewAsync(fixture, F.Crew, "open", vessel: Vessels.Sim)).Error?.Kind);
     }

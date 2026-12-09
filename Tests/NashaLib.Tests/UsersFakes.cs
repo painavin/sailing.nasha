@@ -59,11 +59,11 @@ internal sealed class FakeEntraDirectory : IEntraDirectory
 
     public int AssignFailures { get; set; }
 
-    public TenantContext Context { get; set; } = new(TenantId, "svnasha", "svnasha.onmicrosoft.com", AdminId, "Admin Name");
+    public TenantContext Context { get; set; } = new(TenantId, "svnasha", "svnasha.onmicrosoft.com", AdminId, "Admin Name") { AdminAddress = "admin@example.com" };
 
     public WebApp App { get; } = new(
         "sp-1",
-        [new AppRoleInfo(OwnerRole, "owner"), new AppRoleInfo(EditorRole, "editor"), new AppRoleInfo(CrewRole, "crew"), new AppRoleInfo("role-shore", "shorecontact")]);
+        [new AppRoleInfo(OwnerRole, "owner"), new AppRoleInfo(EditorRole, "editor"), new AppRoleInfo(CrewRole, "crew"), new AppRoleInfo("role-shore", "lookout")]);
 
     public IEnumerable<string> Writes => Calls.Where(call => !call.StartsWith("get:", StringComparison.Ordinal));
 

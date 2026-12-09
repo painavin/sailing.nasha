@@ -49,12 +49,26 @@ public class RoleGuardFacts
     }
 
     [Fact]
+    public void GuestIsForbiddenWhereAnonymousIsAndAllowedWhereAnonymousIs()
+    {
+        var guest = ApiHarness.SignedIn(ApiHarness.CrewId);
+
+        Assert.Equal(new HashSet<Role> { Role.Guest }, guest.Roles);
+        foreach (var required in new[] { Role.Public, Role.Crew, Role.Lookout, Role.Editor, Role.Owner })
+        {
+            Assert.Equal(
+                _guard.RequireRole(NashaPrincipal.Anonymous, required).IsSuccess,
+                _guard.RequireRole(guest, required).IsSuccess);
+        }
+    }
+
+    [Fact]
     public void SignedInWithoutAnAppRoleIsForbiddenEverythingButPublic()
     {
         var principal = ApiHarness.SignedIn(ApiHarness.CrewId);
 
         Assert.True(_guard.RequireRole(principal, Role.Public).IsSuccess);
-        Assert.All([Role.Crew, Role.ShoreContact, Role.Editor, Role.Owner], role =>
+        Assert.All([Role.Crew, Role.Lookout, Role.Editor, Role.Owner], role =>
             Assert.Equal(ErrorKind.Forbidden, _guard.RequireRole(principal, role).Error?.Kind));
     }
 
@@ -62,11 +76,11 @@ public class RoleGuardFacts
     [InlineData(Role.Owner, Role.Owner)]
     [InlineData(Role.Owner, Role.Editor)]
     [InlineData(Role.Owner, Role.Crew)]
-    [InlineData(Role.Owner, Role.ShoreContact)]
+    [InlineData(Role.Owner, Role.Lookout)]
     [InlineData(Role.Editor, Role.Editor)]
     [InlineData(Role.Editor, Role.Crew)]
     [InlineData(Role.Crew, Role.Crew)]
-    [InlineData(Role.ShoreContact, Role.ShoreContact)]
+    [InlineData(Role.Lookout, Role.Lookout)]
     public void AHeldRoleAndTheRolesItIncludesAreAllowed(Role held, Role required)
     {
         var result = _guard.RequireRole(ApiHarness.SignedIn(ApiHarness.OwnerId, held), required);
@@ -79,7 +93,7 @@ public class RoleGuardFacts
     public void ALowerRoleIsForbiddenAHigherOne()
     {
         Assert.True(_guard.RequireRole(ApiHarness.SignedIn(ApiHarness.CrewId, Role.Crew), Role.Editor).IsFailure);
-        Assert.True(_guard.RequireRole(ApiHarness.SignedIn(ApiHarness.CrewId, Role.Crew), Role.ShoreContact).IsFailure);
+        Assert.True(_guard.RequireRole(ApiHarness.SignedIn(ApiHarness.CrewId, Role.Crew), Role.Lookout).IsFailure);
         Assert.True(_guard.RequireRole(ApiHarness.SignedIn(ApiHarness.OwnerId, Role.Editor), Role.Owner).IsFailure);
     }
 
