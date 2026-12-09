@@ -187,6 +187,7 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
             LogbookQueryKind.People => new QueryDefinition(
                 "SELECT * FROM c WHERE c.type = @type ORDER BY c.id")
                 .WithParameter("@type", CosmosDocumentMapping.PersonType),
+            LogbookQueryKind.All => new QueryDefinition("SELECT * FROM c ORDER BY c.id"),
             LogbookQueryKind.Children => new QueryDefinition(
                 "SELECT c.id FROM c WHERE (c.type = @task OR c.type = @note) AND c.projectId = @projectId")
                 .WithParameter("@task", CosmosDocumentMapping.TaskType)

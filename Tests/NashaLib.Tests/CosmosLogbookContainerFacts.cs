@@ -67,6 +67,15 @@ public class CosmosLogbookContainerFacts
     }
 
     [Fact]
+    public void TheAllQueryReadsOnePartitionWithNoParameters()
+    {
+        var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.All));
+
+        Assert.Equal("SELECT * FROM c ORDER BY c.id", query.QueryText);
+        Assert.Empty(query.GetQueryParameters());
+    }
+
+    [Fact]
     public void ProjectIdsArriveAsParametersNeverAsText()
     {
         const string Hostile = "p1' OR 1=1 --";

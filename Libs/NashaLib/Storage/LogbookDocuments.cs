@@ -58,6 +58,8 @@ internal enum LogbookQueryKind
     NoteTallies,
     // Only projectId, of every task that isn't Done and is due before Before.
     TasksDueBefore,
+    // Every document in the partition, whatever its type (`logbook verify` reads it; nothing else should).
+    All,
 }
 
 // Filter narrows Projects (also counted) and ProjectRows; ProjectIds names the projects for the kinds that take a set.
