@@ -1,0 +1,44 @@
+/*
+ * Module Name
+ *
+ *      CompleteAttachmentUpload.cs
+ *
+ * Abstract
+ *
+ *      POST .../notes/{noteId}/attachments/{attachmentId}/complete on the Functions host (decision #58): the server
+ *      checks the uploaded file and marks it Ready. LogbookApi does the work and the role checks.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+namespace NashaFn.Apis.Http;
+
+public sealed class CompleteAttachmentUpload(PrincipalReader reader, LogbookApi logbookApi)
+{
+    [Function(nameof(CompleteAttachmentUpload))]
+    public async Task<IActionResult> Run(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = LogbookRoutes.AttachmentComplete)] HttpRequest request,
+        string vesselId,
+        string projectId,
+        string noteId,
+        string attachmentId,
+        CancellationToken cancellationToken)
+    {
+        PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        var principal = reader.Read(request);
+        var target = new AttachmentRef(vesselId, projectId, noteId, attachmentId);
+        return LogbookHttp.ToHttp(await logbookApi.CompleteUploadAsync(principal, target, cancellationToken), principal);
+    }
+}

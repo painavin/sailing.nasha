@@ -138,6 +138,37 @@ public static class LogbookEndpoints
             return ToHttp(await logbookApi.DeleteNoteAsync(principal, command, cancellationToken), principal);
         }).WithName("DeleteProjectNote").ProducesProblem(StatusCodes.Status412PreconditionFailed);
 
+        logbook.MapPost(LogbookRoutes.Attachments, async (string vesselId, string projectId, string noteId, UploadAttachmentRequest request, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new UploadAttachmentCommand(new NoteRef(vesselId, projectId, noteId), request);
+            return ToHttp(await logbookApi.RequestUploadAsync(principal, command, cancellationToken), principal);
+        }).WithName("RequestAttachmentUpload");
+
+        logbook.MapPost(LogbookRoutes.AttachmentUpload, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.RenewUploadAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("RenewAttachmentUpload");
+
+        logbook.MapPost(LogbookRoutes.AttachmentComplete, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.CompleteUploadAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("CompleteAttachmentUpload");
+
+        logbook.MapGet(LogbookRoutes.Attachment, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.GetAttachmentReadAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("GetAttachmentReadLink");
+
+        logbook.MapDelete(LogbookRoutes.Attachment, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.DeleteAttachmentAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("DeleteAttachment");
+
         return logbook;
     }
 
@@ -188,6 +219,7 @@ public static class LogbookEndpoints
         {
             LogbookRoutes.Settings, LogbookRoutes.Dashboard, LogbookRoutes.Projects, LogbookRoutes.Project,
             LogbookRoutes.Tasks, LogbookRoutes.Task, LogbookRoutes.Notes, LogbookRoutes.Note,
+            LogbookRoutes.Attachments, LogbookRoutes.Attachment, LogbookRoutes.AttachmentComplete, LogbookRoutes.AttachmentUpload,
         }.Select(route => new TemplateMatcher(TemplateParser.Parse($"{ApiEndpoints.Prefix.TrimStart('/')}/{route}"), new RouteValueDictionary())),
     ];
 

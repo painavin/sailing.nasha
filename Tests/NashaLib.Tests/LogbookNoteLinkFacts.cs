@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Links on a project note (decision #57): the address rules, YouTube id extraction, the attachment limit,
- *      creating and editing links through LogbookApi, file attachments still refused, visibility and audit.
+ *      creating and editing links through LogbookApi, files sent with the note still refused, visibility and audit.
  *
  * Author
  *
@@ -113,11 +113,11 @@ public class LogbookNoteLinkFacts
     }
 
     [Theory]
-    [InlineData(0, 10, true)]
-    [InlineData(0, 11, false)]
-    [InlineData(4, 6, true)]
-    [InlineData(4, 7, false)]
-    public void AFileAndLinkTogetherMakeAtMostTenAttachments(int files, int links, bool allowed)
+    [InlineData(0, LogbookLimits.MaxAttachmentsPerNote, true)]
+    [InlineData(0, LogbookLimits.MaxAttachmentsPerNote + 1, false)]
+    [InlineData(4, LogbookLimits.MaxAttachmentsPerNote - 4, true)]
+    [InlineData(4, LogbookLimits.MaxAttachmentsPerNote - 3, false)]
+    public void AFileAndLinkTogetherMakeAtMostTheLimitOfAttachments(int files, int links, bool allowed)
     {
         var inputs = Enumerable.Range(0, links).Select(linkIdx => new NoteLinkInput($"https://example.com/{linkIdx}", null)).ToList<NoteLinkInput?>();
 
@@ -232,7 +232,7 @@ public class LogbookNoteLinkFacts
     }
 
     [Fact]
-    public async Task FilePhotosAndPdfsAreStillRefusedWithAClearMessage()
+    public async Task FilesSentWithTheNoteAreRefusedWithAMessagePointingToTheUploadRoute()
     {
         var fixture = new F();
         var seed = await fixture.SeedAsync();
@@ -244,7 +244,7 @@ public class LogbookNoteLinkFacts
         var result = await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, request), None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
-        Assert.Contains("aren't available yet", result.Error!.Message);
+        Assert.Contains("upload route", result.Error!.Message);
         Assert.Contains("attachments", result.Error.FieldErrors!.Keys);
     }
 
@@ -306,18 +306,18 @@ public class LogbookNoteLinkFacts
         var tooMany = await fixture.Api.UpdateNoteAsync(
             F.Editor,
             new UpdateNoteCommand(
-                noteRef, new ProjectNoteUpdateRequest("x") { Links = [.. Enumerable.Range(0, 7).Select(linkIdx => new NoteLinkRequest($"https://example.com/{linkIdx}", null))] },
+                noteRef, new ProjectNoteUpdateRequest("x") { Links = [.. Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote - 3).Select(linkIdx => new NoteLinkRequest($"https://example.com/{linkIdx}", null))] },
                 withFiles.ETag),
             None);
         var allowed = await fixture.Api.UpdateNoteAsync(
             F.Editor,
             new UpdateNoteCommand(
-                noteRef, new ProjectNoteUpdateRequest("x") { Links = [.. Enumerable.Range(0, 6).Select(linkIdx => new NoteLinkRequest($"https://example.com/{linkIdx}", null))] },
+                noteRef, new ProjectNoteUpdateRequest("x") { Links = [.. Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote - 4).Select(linkIdx => new NoteLinkRequest($"https://example.com/{linkIdx}", null))] },
                 withFiles.ETag),
             None);
 
         Assert.Equal(ErrorKind.Validation, tooMany.Error?.Kind);
-        Assert.Equal(10, allowed.Value.Attachments.Count);
+        Assert.Equal(LogbookLimits.MaxAttachmentsPerNote, allowed.Value.Attachments.Count);
         Assert.Equal(4, allowed.Value.Attachments.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo));
     }
 

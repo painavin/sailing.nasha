@@ -108,7 +108,13 @@ public abstract class LogbookStoreContract : IAsyncLifetime
             at.AddDays(1), "shannon", "Two 10 mm", stamp);
         var note = new ProjectNote(LogbookIds.NewId(), Real, project.Id, "Line one.\nLine two, \"quoted\".", at,
             [
-                new NoteAttachment("photo-1", NoteAttachmentKind.Photo, "mast.heic", "image/heic", 3_000_000, false, NoteAttachmentStatus.Pending),
+                new NoteAttachment("photo-1", NoteAttachmentKind.Photo, "mast.heic", "image/heic", 3_000_000, false, NoteAttachmentStatus.Pending)
+                {
+                    // Decision #58: caption, capture and the request time survive the store exactly, accents included.
+                    Caption = "Mât — étai \"avant\" ✓",
+                    Capture = new AttachmentCapture(at.AddHours(-3), 26.123456789012345, -80.98765432109876),
+                    RequestedAt = at.AddMinutes(-1),
+                },
                 new NoteAttachment("receipt-1", NoteAttachmentKind.Document, "receipt.pdf", "application/pdf", 80_000, true, NoteAttachmentStatus.Ready),
                 new NoteAttachment("link-1", NoteAttachmentKind.Link, string.Empty, string.Empty, 0, false, NoteAttachmentStatus.Ready)
                 {

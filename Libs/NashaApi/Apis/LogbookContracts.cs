@@ -48,6 +48,17 @@ public static class LogbookRoutes
 
     public const string Note = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}";
 
+    // Photos and PDFs (decision #58): POST asks for an upload slot, GET gives a read link, DELETE removes the file.
+    public const string Attachments = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments";
+
+    public const string Attachment = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}";
+
+    // POST after the browser has uploaded: the server checks the file and marks it Ready.
+    public const string AttachmentComplete = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}/complete";
+
+    // POST for a fresh upload link for a file still Pending (the first one expired).
+    public const string AttachmentUpload = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}/upload";
+
     // Updates and deletes carry the ETag the caller read (RFC 9110 §13.1.1).
     public const string IfMatchHeader = "If-Match";
 }
@@ -138,7 +149,7 @@ public sealed record ListProjectsQuery(string VesselId)
     public string? Limit { get; init; }
 }
 
-// Slice 2 adds where to fetch the file; IsMoney attachments are left out for anyone who can't read the Money area.
+// IsMoney attachments are left out for anyone who can't read the Money area. A file is read through its own route (decision #58).
 public sealed record NoteAttachmentResponse(
     string Id,
     NoteAttachmentKind Kind,
@@ -154,6 +165,11 @@ public sealed record NoteAttachmentResponse(
     public string? Title { get; init; }
 
     public string? VideoId { get; init; }
+
+    // Files only. Capture (when and where a photo was taken) is sent to Owner and Editors only: null for everyone else, whatever is stored (S2, decision #58).
+    public string? Caption { get; init; }
+
+    public AttachmentCapture? Capture { get; init; }
 }
 
 // AuthorName is the author display name (decision #43), else "Owner" or "Editor"; the object id isn't sent.
@@ -213,10 +229,34 @@ public sealed record NoteAttachmentRequest(
     long SizeBytes,
     bool IsMoney);
 
+// A photo or PDF to upload (decision #58): the browser has already shrunk and re-encoded a photo. Capture is refused (400) from a caller who can't see it.
+public sealed record UploadAttachmentRequest(NoteAttachmentKind Kind, string FileName, string ContentType, long SizeBytes, bool IsMoney)
+{
+    public string? Caption { get; init; }
+
+    public AttachmentCapture? Capture { get; init; }
+}
+
+// Send the bytes to Url with Method and Headers until ExpiresAt, then call complete. The link works for this one file only and can only write.
+// With BlockUpload (Azure), stage blocks of BlockSizeBytes and commit them; otherwise one PUT of the whole file.
+public sealed record UploadGrantResponse(
+    string Url,
+    string Method,
+    DateTimeOffset ExpiresAt,
+    IReadOnlyDictionary<string, string> Headers,
+    bool BlockUpload,
+    int BlockSizeBytes);
+
+// The new attachment (Pending), where to upload it, and the note's new etag.
+public sealed record UploadAttachmentResponse(NoteAttachmentResponse Attachment, UploadGrantResponse Upload, string NoteEtag);
+
+// A read-only link to one Ready file, good until ExpiresAt; the answer is served `Cache-Control: private, no-store`. Never a public address.
+public sealed record AttachmentReadResponse(string Url, DateTimeOffset ExpiresAt);
+
 // A link on a note (decision #57): the server sets the id, the kind (Link or YouTube) and the video id.
 public sealed record NoteLinkRequest(string Url, string? Title);
 
-// The server sets RecordedAt and the author. File attachments are refused (400) until the upload job; Links are accepted.
+// The server sets RecordedAt and the author. File attachments are refused (400) here: photos and PDFs go through the upload routes (decision #58). Links are accepted.
 // Cost is optional, not negative, in the project's currency; a caller who can't edit the Money area is refused (400).
 public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmentRequest>? Attachments)
 {
@@ -287,3 +327,10 @@ public sealed record CreateNoteCommand(ProjectRef Project, ProjectNoteRequest Re
 public sealed record UpdateNoteCommand(NoteRef Note, ProjectNoteUpdateRequest Request, string IfMatch);
 
 public sealed record DeleteNoteCommand(NoteRef Note, string IfMatch);
+
+public sealed record AttachmentRef(string VesselId, string ProjectId, string NoteId, string AttachmentId)
+{
+    public NoteRef Note => new(VesselId, ProjectId, NoteId);
+}
+
+public sealed record UploadAttachmentCommand(NoteRef Note, UploadAttachmentRequest Request);

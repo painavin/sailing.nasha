@@ -165,7 +165,7 @@ public class LogbookApiFacts
 
         Assert.Equal(seesMoney ? F.SeededBudget : null, detail.Project.Money?.Budget);
         var note = Assert.Single(detail.LatestNotes);
-        Assert.Equal(seesMoney ? ["receipt", "photo"] : ["photo"], note.Attachments.Select(attachment => attachment.Id));
+        Assert.Equal(seesMoney ? [F.ReceiptId, F.PhotoId, F.PendingId] : [F.PhotoId, F.PendingId], note.Attachments.Select(attachment => attachment.Id));
         Assert.Equal(1, detail.NotesTotal);
         AssertMoneyAbsentFromJson(detail, seesMoney);
     }
@@ -198,7 +198,7 @@ public class LogbookApiFacts
         var notes = (await fixture.Api.ListNotesAsync(F.As(caller), seed.ProjectRef, None)).Value;
 
         var note = Assert.Single(notes.Notes);
-        Assert.Equal(seesMoney ? ["receipt", "photo"] : ["photo"], note.Attachments.Select(attachment => attachment.Id));
+        Assert.Equal(seesMoney ? [F.ReceiptId, F.PhotoId, F.PendingId] : [F.PhotoId, F.PendingId], note.Attachments.Select(attachment => attachment.Id));
         Assert.Equal(seesMoney, JsonSerializer.Serialize(notes, _web).Contains("rigger-quote.pdf", StringComparison.Ordinal));
     }
 

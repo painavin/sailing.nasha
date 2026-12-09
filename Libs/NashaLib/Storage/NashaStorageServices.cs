@@ -27,6 +27,7 @@ using NashaLib.Directory;
 using NashaLib.Storage.Blob;
 using NashaLib.Storage.Cosmos;
 using NashaLib.Storage.InMemory;
+using NashaLib.Storage.Local;
 using NashaLib.Storage.Sqlite;
 
 namespace NashaLib.Storage;
@@ -45,6 +46,8 @@ public static class NashaStorageServices
         {
             return AddLocalStorage(services, configuration);
         }
+
+        AddMediaOptions(services, configuration);
 
         // Never a fallback to memory: missing endpoints stop startup (ValidateOnStart).
         services.AddOptions<StorageOptions>()
@@ -76,13 +79,29 @@ public static class NashaStorageServices
         services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.AuditContainer)));
 
+        // Decision #58: photos and PDFs in the private `media` container; there is no local-media route outside Local.
+        services.TryAddSingleton<IMediaStore>(provider => new BlobMediaStore(
+            provider.GetRequiredService<BlobServiceClient>(),
+            provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.MediaContainer),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IOptions<MediaOptions>>().Value));
+
         return services;
+    }
+
+    private static void AddMediaOptions(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<MediaOptions>()
+            .Bind(configuration.GetSection(MediaOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>());
     }
 
     // Memory or Sqlite, chosen by Nasha:Storage:Provider on first use, so a bad value fails loudly (validation) and never falls back.
     // SqliteDatabase is registered only here: Test and Prod have no way to reach it (decision #48).
     private static IServiceCollection AddLocalStorage(IServiceCollection services, IConfiguration configuration)
     {
+        AddMediaOptions(services, configuration);
         services.AddOptions<StorageOptions>()
             .Bind(configuration.GetSection(StorageOptions.SectionName))
             .ValidateOnStart();
@@ -108,6 +127,16 @@ public static class NashaStorageServices
         services.TryAddSingleton<IAuditLog>(provider => IsSqlite(provider)
             ? new SqliteAuditLog(provider.GetRequiredService<SqliteDatabase>())
             : new InMemoryAuditLog());
+
+        // Decision #58: files under `.local/media` with Sqlite, else in memory; NashaWeb's Local-only route is the other half.
+        services.TryAddSingleton<LocalMediaStoreBase>(provider => IsSqlite(provider)
+            ? new LocalMediaStore(
+                SqliteDatabase.ResolvePath(Options(provider).MediaPath, Environment.CurrentDirectory, AppContext.BaseDirectory),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<IOptions<MediaOptions>>().Value)
+            : new InMemoryMediaStore(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IOptions<MediaOptions>>().Value));
+        services.TryAddSingleton<IMediaStore>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
+        services.TryAddSingleton<ILocalMediaEndpoint>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
         return services;
     }
 

@@ -103,7 +103,7 @@ public enum NoteAttachmentKind
     YouTube = 3,
 }
 
-// Pending until the upload is processed (slice 2: HEIC conversion, S7 location stripping).
+// Pending from the upload request until the server has checked the stored file (decision #58); only Ready files are served.
 [JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentStatus>))]
 public enum NoteAttachmentStatus
 {
@@ -128,7 +128,18 @@ public sealed record NoteAttachment(
 
     // YouTube only: the 11-character video id.
     public string? VideoId { get; init; }
+
+    // Files only (decision #58). Capture is Owner and Editor eyes only: LogbookApi leaves it out of every other response.
+    public string? Caption { get; init; }
+
+    public AttachmentCapture? Capture { get; init; }
+
+    // Files only: when the upload slot was issued, so a Pending file nobody completed can be cleaned (`logbook clean-pending`).
+    public DateTimeOffset? RequestedAt { get; init; }
 }
+
+// Where and when a photo was taken, as the browser read it before stripping the photo's metadata (S7, decision #58).
+public sealed record AttachmentCapture(DateTimeOffset? CapturedAt, double? Latitude, double? Longitude);
 
 // One dated entry in a project's log (P1, decision #40). RecordedAt is set by the server at creation and never
 // changes; Stamp.CreatedBy is the author's object id, and AuthorRole (Editor or Owner) names them when no assignee matches.
@@ -171,12 +182,26 @@ public static class LogbookLimits
     // Each project list item carries this many task summaries, plus the total; every task today.
     public const int TasksOnProjectList = MaxTasksPerProject;
 
-    public const int MaxAttachmentsPerNote = 10;
+    // Files and links together (decision #58); the values and their reasons are in architecture §8.
+    public const int MaxAttachmentsPerNote = 1000;
+
+    public const int MaxCaptionLength = 300;
+
+    public const int MaxFileNameLength = 255;
+
+    // The browser shrinks photos under this before uploading (decision #58); there is no server image processing.
+    public const long MaxPhotoBytes = 1_000_000;
+
+    // Estimated stored size of one attachment apart from its text, and the budget for a note's attachments, so a note stays under Cosmos's 2 MB item limit.
+    public const int AttachmentOverheadBytes = 512;
+
+    public const int MaxAttachmentsDocumentBytes = 1_800_000;
 
     public const int MaxLinkUrlLength = 2048;
 
     public const int MaxLinkTitleLength = 120;
 
+    // PDFs; photos have MaxPhotoBytes.
     public const long MaxAttachmentBytes = 50L * 1024 * 1024;
 
     // Each dashboard panel shows at most this many projects.

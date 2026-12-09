@@ -66,10 +66,6 @@ public sealed record BoatCalendar(TimeZoneInfo Zone, DateTimeOffset Now)
 
 public static class LogbookRules
 {
-    private const string PdfContentType = "application/pdf";
-
-    private const string ImageContentTypePrefix = "image/";
-
     // P1 and decision #39; each rule and limit is listed in architecture §8. Q3: a date with an offset is refused.
     public static Result ValidateProject(Project project, LogbookOptions options)
     {
@@ -191,6 +187,11 @@ public static class LogbookRules
         if (attachments.Count > LogbookLimits.MaxAttachmentsPerNote)
         {
             errors.Add("attachments", $"A note can have at most {LogbookLimits.MaxAttachmentsPerNote} attachments.");
+        }
+
+        if (attachments.Sum(attachment => attachment is null ? 0 : NoteMedia.EstimatedBytes(attachment)) > LogbookLimits.MaxAttachmentsDocumentBytes)
+        {
+            errors.Add("attachments", "The attachments' names, captions and addresses are too long to store together on one note.");
         }
 
         for (var attachmentIdx = 0; attachmentIdx < attachments.Count; attachmentIdx++)
@@ -395,25 +396,7 @@ public static class LogbookRules
             return NoteLinks.Problem(attachment);
         }
 
-        if (attachment is null || string.IsNullOrWhiteSpace(attachment.FileName) || string.IsNullOrWhiteSpace(attachment.ContentType))
-        {
-            return "Each attachment needs a file name and a content type.";
-        }
-
-        if (attachment.SizeBytes < 1 || attachment.SizeBytes > LogbookLimits.MaxAttachmentBytes)
-        {
-            return $"Each attachment must be between 1 byte and {LogbookLimits.MaxAttachmentBytes / (1024 * 1024)} MiB.";
-        }
-
-        // MIME types are case-insensitive (RFC 2045).
-        var matchesKind = attachment.Kind switch
-        {
-            NoteAttachmentKind.Photo => attachment.ContentType.Length > ImageContentTypePrefix.Length
-                && attachment.ContentType.StartsWith(ImageContentTypePrefix, StringComparison.OrdinalIgnoreCase),
-            NoteAttachmentKind.Document => string.Equals(attachment.ContentType, PdfContentType, StringComparison.OrdinalIgnoreCase),
-            _ => false,
-        };
-        return matchesKind ? null : "A photo must be an image and a document must be a PDF.";
+        return attachment is null ? "Each attachment needs a file name and a content type." : NoteMedia.FileProblem(attachment);
     }
 
     private static bool IsUtcOrNull(DateTimeOffset? date) => date is null || date.Value.Offset == TimeSpan.Zero;

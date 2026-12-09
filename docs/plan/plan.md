@@ -77,7 +77,7 @@ The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-
 |---|---|---|---|
 | 1 | **Boat sign-in with Entra client credentials** through the site's `/api` (decision #32; replaced mutual TLS) | Phase 0c (decides the boat's token header) | Q-1 |
 | 2 | **Static Web Apps + Flex + Entra External ID** sign-in (email code, decision #34), roles | Phase 0c | Q-7 |
-| 3 | **Magick.NET with HEIC** on Flex Linux: does it run, package size, cold start | Phase 2 | — |
+| 3 | **Magick.NET with HEIC** on Flex Linux: does it run, package size, cold start (on hold for note photos: decision #58 moves resizing and HEIC conversion to the browser) | Phase 2 | — |
 | 4 | **Cosmos DB free tier:** full-text search, and how much telemetry it can take | Phase 3 (search, P7) and Phase 4a (sets how often the boat checks in) | — |
 | 5 | **Astro rebuild on publish,** with private content kept out of every build | Phase 2 | — |
 | 6 | **Map tiles:** PMTiles on Blob compared with MapTiler and Azure Maps | Phase 4a | Q-9 |
@@ -117,7 +117,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
 - The audit log (X4) starts here.
 - Blog, journal, categories, series, RSS, drafts, scheduling, autosave, holding a post until after departure (B1–B3, B5–B7). The rebuild on publish (trial 5).
 - Email sign-up with confirmation and one-click unsubscribe (B4, Q17). Email sending from the domain with SPF, DKIM and DMARC (Q10), a no-reply address and a contact form (LP16).
-- Photo upload from phones: direct to storage, resumable, HEIC converted, thumbnails, and photo location removed from Public and Crew photos (F2, F3, F7, S7). This is the first blob trigger through Event Grid.
+- Photo upload from phones: direct to storage, resumable, HEIC converted, thumbnails, and photo location removed from Public and Crew photos (F2, F3, F7, S7). Project-note photos and PDFs follow decision #58 instead: the browser shrinks and re-encodes, the API issues SAS links and checks the upload (no blob trigger); the backend is built, the upload page is not.
 - Admin screens for users and roles (Q5). Time zones (Q3) and units (Q4) per user.
 
 **Done when (M2):** an editor signs in, publishes a post with iPhone photos, and it appears publicly within a few minutes with no location data in the photos. A Private post can't be read by any route without permission (tested). Subscribers get the email.

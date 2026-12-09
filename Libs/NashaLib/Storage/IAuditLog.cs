@@ -81,6 +81,15 @@ public static class AuditActions
     public const string NoteUpdate = "note.update";
 
     public const string NoteDelete = "note.delete";
+
+    // Photos and PDFs (decision #58): the slot is issued or renewed, the file is checked and marked Ready, the file is removed.
+    public const string NoteAttachmentAdd = "note.attachment.add";
+
+    public const string NoteAttachmentRenew = "note.attachment.renew";
+
+    public const string NoteAttachmentReady = "note.attachment.ready";
+
+    public const string NoteAttachmentRemove = "note.attachment.remove";
 }
 
 public interface IAuditLog

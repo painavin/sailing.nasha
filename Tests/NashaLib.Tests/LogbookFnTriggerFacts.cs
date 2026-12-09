@@ -61,6 +61,11 @@ public class LogbookFnTriggerFacts
         ["CreateProjectNote"] = new(true, "note", null),
         ["UpdateProjectNote"] = new(true, "noteUpdate", "note"),
         ["DeleteProjectNote"] = new(true, null, "note"),
+        ["RequestAttachmentUpload"] = new(true, "upload", null),
+        ["RenewAttachmentUpload"] = new(true, null, null),
+        ["CompleteAttachmentUpload"] = new(true, null, null),
+        ["GetAttachmentReadLink"] = new(false, null, null),
+        ["DeleteAttachment"] = new(true, null, null),
     };
 
     private static readonly JsonSerializerOptions _web = new(JsonSerializerDefaults.Web);
@@ -91,6 +96,7 @@ public class LogbookFnTriggerFacts
         "task" => JsonSerializer.Serialize(F.TaskRequest(), _web),
         "note" => JsonSerializer.Serialize(F.NoteRequest(), _web),
         "noteUpdate" => JsonSerializer.Serialize(new ProjectNoteUpdateRequest("Rigger booked."), _web),
+        "upload" => JsonSerializer.Serialize(F.UploadRequest(), _web),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -145,6 +151,7 @@ public class LogbookFnTriggerFacts
             "projectId" => seed.Project.Value.Id,
             "taskId" => seed.Task.Value.Id,
             "noteId" => seed.Note.Value.Id,
+            "attachmentId" => call.Name is "RenewAttachmentUpload" or "CompleteAttachmentUpload" ? F.PendingId : F.PhotoId,
             "cancellationToken" => CancellationToken.None,
             _ => throw new InvalidOperationException($"{call.Name} has an unexpected parameter {parameter.Name}."),
         }).ToArray();
@@ -185,7 +192,7 @@ public class LogbookFnTriggerFacts
     {
         var (status, context, fixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor));
 
-        Assert.Equal(name.StartsWith("Delete", StringComparison.Ordinal) ? 204 : 200, status);
+        Assert.Equal(name.StartsWith("Delete", StringComparison.Ordinal) && name != "DeleteAttachment" ? 204 : 200, status);
         AssertNoStore(context);
         Assert.Equal(_triggers[name].Write ? 1 : 0, fixture.Audit.Entries.Count);
     }

@@ -1,0 +1,68 @@
+/*
+ * Module Name
+ *
+ *      MediaOptions.cs
+ *
+ * Abstract
+ *
+ *      Settings for photos and PDFs on project notes (decision #58): how long upload and read links live, the block size
+ *      the browser uploads in, and when an unfinished upload counts as stale. Bound from Nasha:Media, validated at startup.
+ *      The values are owned by architecture §3.2.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+
+using Microsoft.Extensions.Options;
+
+namespace NashaLib.Storage;
+
+public sealed class MediaOptions
+{
+    public const string SectionName = NashaOptions.SectionName + ":Media";
+
+    // How long the write-only link for one file works.
+    public int UploadUrlMinutes { get; set; } = 30;
+
+    // How long a read-only link works once handed out.
+    public int ReadUrlMinutes { get; set; } = 5;
+
+    // Block size the browser should stage a large file in (Put Block).
+    public int BlockSizeBytes { get; set; } = 4 * 1024 * 1024;
+
+    // A Pending file older than this is what `logbook clean-pending` removes.
+    public int StalePendingHours { get; set; } = 24;
+
+    public TimeSpan UploadUrlLifetime => TimeSpan.FromMinutes(UploadUrlMinutes);
+
+    public TimeSpan ReadUrlLifetime => TimeSpan.FromMinutes(ReadUrlMinutes);
+
+    public TimeSpan StalePendingAge => TimeSpan.FromHours(StalePendingHours);
+}
+
+public sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
+{
+    public ValidateOptionsResult Validate(string? name, MediaOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var failures = new List<string>();
+        AddRange(failures, nameof(MediaOptions.UploadUrlMinutes), options.UploadUrlMinutes, 1, 120);
+        AddRange(failures, nameof(MediaOptions.ReadUrlMinutes), options.ReadUrlMinutes, 1, 60);
+        AddRange(failures, nameof(MediaOptions.BlockSizeBytes), options.BlockSizeBytes, 256 * 1024, 16 * 1024 * 1024);
+        AddRange(failures, nameof(MediaOptions.StalePendingHours), options.StalePendingHours, 1, 24 * 30);
+        return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void AddRange(List<string> failures, string name, int value, int min, int max)
+    {
+        if (value < min || value > max)
+        {
+            failures.Add($"{MediaOptions.SectionName}:{name} must be from {min} to {max}.");
+        }
+    }
+}

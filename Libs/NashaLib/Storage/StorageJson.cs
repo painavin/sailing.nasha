@@ -25,6 +25,9 @@ internal static class StorageJson
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
     {
         Converters = { new UtcDateTimeOffsetConverter() },
+
+        // Non-ASCII stays UTF-8, not \uXXXX (3 bytes a character, not 6), which the note size budget counts on (architecture §8); the data is never put in HTML.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 }
 
