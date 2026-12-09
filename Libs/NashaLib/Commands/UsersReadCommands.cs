@@ -144,17 +144,18 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
     public static Command Build(NashaCli cli)
     {
         var connection = new UsersConnectionOptions();
-        var showEmail = new Option<bool>("--show-email") { Description = "Show whole email addresses (masked by default)." };
+        // Always full now; the flag stays so existing scripts keep working.
+        var showEmail = new Option<bool>("--show-email") { Description = "No effect: whole email addresses are always shown (kept so existing scripts work)." };
         var verb = new Command("list", "List the people: name, created, type, how they sign in, roles.") { showEmail };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersListCommand>(
             verb,
             (command, parseResult, cancellationToken) =>
-                UsersCommands.Unless(cli, parseResult, () => command.RunAsync(connection.Read(parseResult), parseResult.GetValue(showEmail), cancellationToken)));
+                UsersCommands.Unless(cli, parseResult, () => command.RunAsync(connection.Read(parseResult), cancellationToken)));
         return verb;
     }
 
-    public Task<Result> RunAsync(UsersConnection connection, bool showEmail, CancellationToken cancellationToken) =>
+    public Task<Result> RunAsync(UsersConnection connection, CancellationToken cancellationToken) =>
         session.GuardAsync(async () =>
         {
             var connected = await session.ConnectAsync(connection, cancellationToken);
@@ -178,7 +179,7 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
                     return new[]
                     {
                         user.DisplayName ?? "(none)",
-                        email is null ? "(no email)" : showEmail ? email : UserRules.MaskEmail(email),
+                        email is null ? "(no email)" : email,
                         user.CreatedAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "?",
                         user.UserType ?? "?",
                         UserRules.Describe(UserRules.Classify(user)),

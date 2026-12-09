@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Pure rules for the users verbs: email checks and masking, identity classification, the site roles, and the
+ *      Pure rules for the users verbs: email checks, identity classification, the site roles, and the
  *      UPN pattern that `users create` copies from an existing code account.
  *
  * Author
@@ -70,21 +70,6 @@ public static partial class UserRules
         email = trimmed.ToLowerInvariant();
         return true;
     }
-
-    // s*****@outlook.com: the first letter and the domain only.
-    public static string MaskEmail(string? email)
-    {
-        var at = email?.LastIndexOf('@') ?? -1;
-        if (email is null || at < 1)
-        {
-            return MaskName(email);
-        }
-
-        return email[0] + "*****" + email[at..];
-    }
-
-    public static string MaskName(string? name) =>
-        string.IsNullOrEmpty(name) ? "(unknown)" : name[0] + "*****";
 
     public static bool TryParseRole(string? text, out string role)
     {
@@ -178,6 +163,7 @@ public static partial class UserRules
         return true;
     }
 
+    // Sign-in names (not emails) still show their shape only: the account name itself is never printed.
     // Shows a sign-in name's shape only: letters become 'a', digits '9', the domain stays.
     public static string MaskUpnShape(string upn)
     {

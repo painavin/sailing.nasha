@@ -55,9 +55,9 @@ public class UsersInviteFacts
         Assert.Single(harness.Mailer.Sent);
         // 15:00 UTC plus 30 minutes is 10:30 in New York.
         Assert.Contains("closed by 10:30 boat time", harness.Output);
-        Assert.Contains($"users finish --email <their email, {UserRules.MaskEmail(Email)}> --role crew --apply", harness.Output, StringComparison.Ordinal);
+        Assert.Contains($"users finish --email <their email, {Email}> --role crew --apply", harness.Output, StringComparison.Ordinal);
         Assert.Contains("Sign-up is ON until you do", harness.Output);
-        Assert.DoesNotContain(Email, harness.Output);
+        Assert.Contains(Email, harness.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class UsersInviteFacts
         Assert.All(harness.Pause.Pauses, pause => Assert.Equal(UsersInviteCommand.PollEvery, pause));
         Assert.Contains("Sign-up is OFF", harness.Output);
         Assert.Contains("sign in again", harness.Output);
-        Assert.DoesNotContain(Email, harness.Output);
+        Assert.Contains(Email, harness.Output, StringComparison.Ordinal);
     }
 
     [Fact]

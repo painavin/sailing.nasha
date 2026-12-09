@@ -46,7 +46,7 @@ public sealed record SignUpFlow(string Id, string DisplayName, bool IsSignUpAllo
 
 public sealed record TenantContext(string TenantId, string TenantName, string DefaultDomain, string AdminObjectId, string AdminName)
 {
-    // The operator's own address, shown unmasked on their own terminal.
+    // The operator's own address, shown in full on their own terminal.
     public string? AdminAddress { get; init; }
 }
 

@@ -1,6 +1,6 @@
 # Runbook: managing the people of the website (`NashaApp users`)
 
-> Status: **DRAFT** (2026-12-09, Guest and Lookout by [decision #61](../decisions/README.md); invite detached by [decision #59](../decisions/README.md)). Code: `Libs/NashaLib/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/Users/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md) and #59. Sign-up and the invitation email have run live; `create` does not work (§4).
+> Status: **DRAFT** (2026-12-09, emails unmasked by [decision #64](../decisions/README.md), Guest and Lookout by [decision #61](../decisions/README.md); invite detached by [decision #59](../decisions/README.md)). Code: `Libs/NashaLib/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/Users/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md) and #59. Sign-up and the invitation email have run live; `create` does not work (§4).
 
 `NashaApp users <verb>` adds, lists, re-roles and removes the people of the website in the Microsoft Entra External ID tenant `svnasha`. Roles are the Entra app roles on `svnasha-web` ([architecture §4](../architecture/architecture.md#4-security-model), decision #35). The verbs use **your own** Azure CLI sign-in; there is no app secret and no key.
 
@@ -67,7 +67,7 @@ Role assignments can take a few minutes to take effect. Without it the send fail
 
 ## 3. The verbs
 
-Every writing verb is a **dry run unless you add `--apply`**. These verbs have no `--env`: they always act on the real tenant, and naming `--env` is an error. Before anything is written the tenant's name and **your own name and address, in full** (it is your own sign-in on your own terminal) are shown, and you type `yes` (or the exact email for `remove`). `--yes` skips the `yes` (never for `remove`). Everyone else's email is masked (`s*****@outlook.com`) in all output. Add `--tenant` / `--config-dir` to any verb instead of the variables.
+Every writing verb is a **dry run unless you add `--apply`**. These verbs have no `--env`: they always act on the real tenant, and naming `--env` is an error. Before anything is written the tenant's name and **your own name and address, in full** (it is your own sign-in on your own terminal) are shown, and you type `yes` (or the exact email for `remove`). `--yes` skips the `yes` (never for `remove`). Every email the verbs print is shown **in full** (`shannon.sample@outlook.com`), as is every display name: it is your own terminal ([decision #64](../decisions/README.md)). Object ids are still shown as short prefixes only. Add `--tenant` / `--config-dir` to any verb instead of the variables.
 
 ```bash
 export NASHA_ENTRA_TENANT_ID=<svnasha tenant id>
@@ -82,7 +82,7 @@ dotnet run --project Apps/NashaApp -- users status
 | Verb | What it does |
 |---|---|
 | `users status` | Checks the tenant, says whether sign-up is ON or OFF (a loud warning if ON, naming `users finish` and `users close-window --apply`), counts people per role, with the people holding none counted as `guest`. |
-| `users list [--show-email]` | Name, masked email, created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles, and `Guest (no role)` for anyone without one. |
+| `users list` | Name, full email, created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles, and `Guest (no role)` for anyone without one. |
 | `users roles` | The four assignable roles and what each means, then `guest` as implicit (never assigned). Needs no sign-in. |
 | `users open-window [--apply] [--yes]` | Turns sign-up ON in `svnasha-signin`, reads it back and reports what the tenant now says. |
 | `users close-window [--apply]` | Turns sign-up OFF, reads it back. Never asks. |
@@ -97,12 +97,12 @@ dotnet run --project Apps/NashaApp -- users status
 A person is found by their sign-in email; none or several matches is an error. **The last Owner can't be unassigned or demoted**, and a changed role takes effect when the person signs in again (a current session keeps the old roles).
 
 ```bash
-dotnet run --project Apps/NashaApp -- users list --show-email
+dotnet run --project Apps/NashaApp -- users list
 dotnet run --project Apps/NashaApp -- users set-role --email pat@example.org --role editor --apply
 ```
 
 ```powershell
-dotnet run --project Apps/NashaApp -- users list --show-email
+dotnet run --project Apps/NashaApp -- users list
 dotnet run --project Apps/NashaApp -- users set-role --email pat@example.org --role editor --apply
 ```
 
@@ -187,18 +187,19 @@ Neither script is run by the build; both are dry runs unless you pass `-Apply`.
 
 **What was learned (2026-12-09):** in this tenant a real code account's `userPrincipalName` is an **opaque random GUID** at the default domain (`<guid>@svnasha.onmicrosoft.com`), not derived from the email. So the sign-in name is a **fresh random GUID** (never the template's); the older email-derived shapes (`{email}`, `{local}_{domain}`, `{local}`) are still understood. Only a code account (federated issuer `mail`) is used as the template: a Microsoft-account admin (`name_outlook.com#EXT#@...`) never is.
 
-The command prints the pattern source (masked email) and the **shape** of the sign-in name it would create (letters shown as `a`, digits as `9`), never the name itself. If no code account exists it says so; if one exists with a shape it can't copy it shows that shape only. A dry run (no `--apply`) writes nothing.
+The command prints the pattern source (its full email) and the **shape** of the sign-in name it would create (letters shown as `a`, digits as `9`), never the name itself. If no code account exists it says so; if one exists with a shape it can't copy it shows that shape only. A dry run (no `--apply`) writes nothing.
 
 **Live result (2026-12-09): it does not work.** An account made this way is not found by the sign-in flow ("We couldn't find an account with this email address"), so use `users invite` and `users finish`. If you try it again: it is **unproven and may produce a password account**. **To test:** run with `--apply` for a spare address you can read, then in a private browser window, with sign-up OFF, open `https://www.sailingnasha.com/account/` and sign in with that email. **Pass:** it emails a code. **Fail:** a password prompt or "account doesn't exist". **Clean up** either way with `NashaApp users remove --email <that address> --apply`; after a failure, use `users invite`. If it passes, record that in the decision log.
 
 ## 5. Removing people
 
-`users remove --email a@b.co --apply` shows the person (name, masked email, sign-in kind, roles), asks you to **type their exact email**, removes their role assignments, deletes the user, and purges it from Entra's deleted items (`--no-purge` leaves it there, where it stays 30 days). It refuses the **last Owner** and **the account you are signed in with**.
+`users remove --email a@b.co --apply` shows the person (name, full email, sign-in kind, roles), asks you to **type their exact email**, removes their role assignments, deletes the user, and purges it from Entra's deleted items (`--no-purge` leaves it there, where it stays 30 days). It refuses the **last Owner** and **the account you are signed in with**.
 
 ## 6. Safety rules
 
 - Dry run first; `--apply` is the only thing that writes (and counts as writing for the production guard).
-- Nothing is printed that identifies another person beyond a masked email and a display name (the operator's own sign-in line is the one exception); tokens are never printed.
+- Output shows people's full emails and display names (your own terminal, decision #64), never full object ids or sign-in names (shapes only); tokens are never printed. Emails still never appear in an API response, an audit entry or the invitation email's body.
+- `--show-email` is still accepted and does nothing (full is the default), so old scripts keep working.
 - The tenant is checked against the token's tenant id before any call; a mismatch refuses.
 - Graph calls retry on 429 and 503 (up to 4 tries, honouring `Retry-After`).
 - The Owner role is never lost by accident (last-Owner guard), and sign-up is never left open silently: `invite` says it is ON and what to run, `finish` ends with its state, and `status` warns while it is ON.

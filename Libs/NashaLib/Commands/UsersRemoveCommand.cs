@@ -110,7 +110,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
 
             var roles = snapshot.Value.RolesOf(user.Id);
             await console.Out.WriteLineAsync(
-                $"Would remove: {user.DisplayName ?? "(no name)"}, {UserRules.MaskEmail(email)}, sign-in {UserRules.Describe(UserRules.Classify(user))}, "
+                $"Would remove: {user.DisplayName ?? "(no name)"}, {email}, sign-in {UserRules.Describe(UserRules.Classify(user))}, "
                 + $"roles {(roles.Count == 0 ? "none" : string.Join(", ", roles))}; {(options.NoPurge ? "kept in deleted items" : "then purged from deleted items")}.");
             if (!options.Apply)
             {

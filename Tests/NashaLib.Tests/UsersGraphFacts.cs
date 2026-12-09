@@ -182,13 +182,6 @@ public class UsersGraphFacts
         Assert.Equal(normalised, email);
     }
 
-    [Theory]
-    [InlineData("shannon.sample@outlook.com", "s*****@outlook.com")]
-    [InlineData("a@b.co", "a*****@b.co")]
-    [InlineData(null, "(unknown)")]
-    public void EmailsAreMaskedToTheirFirstLetterAndDomain(string? email, string expected) =>
-        Assert.Equal(expected, UserRules.MaskEmail(email));
-
     [Fact]
     public void TheUpnShapeIsLearnedFromACodeAccountAndReappliedExactly()
     {

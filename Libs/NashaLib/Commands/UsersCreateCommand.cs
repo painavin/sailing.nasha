@@ -134,7 +134,7 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
             }
 
             var upn = UserRules.ApplyUpnPattern(pattern.Value.Pattern, person.Value.Email, guids.NewGuid());
-            await console.Out.WriteLineAsync($"Sign-in name pattern copied from {UserRules.MaskEmail(pattern.Value.SampleEmail)}: {pattern.Value.Pattern}");
+            await console.Out.WriteLineAsync($"Sign-in name pattern copied from {pattern.Value.SampleEmail}: {pattern.Value.Pattern}");
             await console.Out.WriteLineAsync($"Would create: {name}, Member, enabled, no password, identities: federated/mail (the email) and userPrincipalName/{connected.Value.Context.DefaultDomain} (sign-in name in the shape {UserRules.MaskUpnShape(upn)}), then give the role '{person.Value.Role}'.");
             if (!options.Apply)
             {

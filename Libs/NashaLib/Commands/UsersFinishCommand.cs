@@ -139,10 +139,10 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
                 return Error.NotFound($"'{UserRules.WebAppName}' has no app role '{person.Value.Role}'.");
             }
 
-            var masked = UserRules.MaskEmail(person.Value.Email);
+            var emailText = person.Value.Email;
             if (!snapshot.Value.Users.Any(candidate => UserRules.HasEmail(candidate, person.Value.Email)))
             {
-                await console.Out.WriteLineAsync($"{masked} has not signed up yet. Nothing was changed.");
+                await console.Out.WriteLineAsync($"{emailText} has not signed up yet. Nothing was changed.");
                 await console.Out.WriteLineAsync("  Run 'users finish' again once they have signed up, or give up with: NashaApp users close-window --apply");
                 await PrintStateAsync(flow.Value.IsSignUpAllowed);
                 return Result.Success();
@@ -162,7 +162,7 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
 
             var held = change.Value.IsEmpty ? $"they already hold '{person.Value.Role}'" : $"give them '{person.Value.Role}'";
             var closing = options.KeepOpen ? "leave sign-up as it is (--keep-open)" : "close sign-up";
-            await console.Out.WriteLineAsync($"{masked} has signed up. Plan: {held}, then {closing}.");
+            await console.Out.WriteLineAsync($"{emailText} has signed up. Plan: {held}, then {closing}.");
             if (!options.Apply)
             {
                 await console.Out.WriteLineAsync("Dry run: nothing was changed. Add --apply to finish.");
@@ -170,17 +170,17 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
                 return Result.Success();
             }
 
-            return await ApplyAsync(options, (person.Value.Role, masked), connected.Value, (snapshot.Value, user.Value, change.Value), flow.Value, cancellationToken);
+            return await ApplyAsync(options, (person.Value.Role, emailText), connected.Value, (snapshot.Value, user.Value, change.Value), flow.Value, cancellationToken);
         });
     }
 
     private async Task<Result> ApplyAsync(
-        FinishOptions options, (string Role, string Masked) person, UsersConnected connected, (PeopleSnapshot Snapshot, DirectoryUser User, RoleChange Change) plan,
+        FinishOptions options, (string Role, string Email) person, UsersConnected connected, (PeopleSnapshot Snapshot, DirectoryUser User, RoleChange Change) plan,
         SignUpFlow flow, CancellationToken cancellationToken)
     {
         if (!plan.Change.IsEmpty)
         {
-            var confirmed = await session.ConfirmAsync($"This will give a role to {person.Masked}.", "yes", options.Yes, cancellationToken);
+            var confirmed = await session.ConfirmAsync($"This will give a role to {person.Email}.", "yes", options.Yes, cancellationToken);
             if (confirmed.IsFailure)
             {
                 await PrintStateAsync(flow.IsSignUpAllowed);
@@ -217,7 +217,7 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
             return closed;
         }
 
-        await console.Out.WriteLineAsync($"Tell {person.Masked} to sign in again at {UserRules.AccountUrl}.");
+        await console.Out.WriteLineAsync($"Tell {person.Email} to sign in again at {UserRules.AccountUrl}.");
         await PrintStateAsync(false);
         return Result.Success();
     }

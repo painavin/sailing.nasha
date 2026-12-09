@@ -238,12 +238,12 @@ The same human can have two sign-in identities (a code account and a Google acco
 NashaApp logbook reassign-person --from <email|object id> --to <email|object id> [--include-authors] [--retire-from] [--vessel nasha] [--apply] [--env local|test|prod]
 ```
 
-- **Finding people:** each side is an email or an object id, looked up in the `person:{oid}` documents. An email that matches no one or several people is an error (use the object id then); `--from` equal to `--to` is refused. Emails are never printed: the report shows the display name, a masked email and the first 8 characters of the id. A `--from` object id with no person document is accepted (a rerun after `--retire-from`).
+- **Finding people:** each side is an email or an object id, looked up in the `person:{oid}` documents. An email that matches no one or several people is an error (use the object id then); `--from` equal to `--to` is refused. The report shows the display name, the full email (your own terminal, [decision #64](../decisions/README.md)) and the first 8 characters of the id, e.g. `Navin, navin.code@example.invalid, id 1a2b3c4d...`. A `--from` object id with no person document is accepted (a rerun after `--retire-from`).
 - **Always moved:** `assignedTo` on every project and task of the vessel from the old id to the new. A different assignee is never touched, and neither are updated times. One audit entry per changed document (actor `import`, the field names only).
 - **`--include-authors`:** also moves `stamp.createdBy` and `stamp.updatedBy` on projects, tasks and notes, so notes read as one author. `authorRole` stays as stored. Without it the dry run says how many stamps it left alone.
 - **`--retire-from`:** after the reassign, deletes the old `person:{oid}` document (audit action `person.retire`). It looks at every vessel first and refuses, before writing anything, if any `assignedTo` or stamp still names the old id (so use `--include-authors`, and rerun with `--vessel sim` if the simulator holds some).
 - **Dry run by default; safe to run twice.** A rerun finds nothing to change. `--apply` is the only write and counts as writing for the production guard: `--env prod` asks you to type `prod` and checks your Azure sign-in against `NASHA_OWNER_OBJECT_ID`.
-- **Report:** counts per field (`project.assignedTo`, `task.createdBy`, ...), never titles, note text, emails or full ids. `logbook verify` check 3 flags an `assignedTo` whose person document is gone.
+- **Report:** counts per field (`project.assignedTo`, `task.createdBy`, ...), never titles, note text or full ids. `logbook verify` check 3 flags an `assignedTo` whose person document is gone.
 
 The order to follow in production (PowerShell), then remove the old account:
 
