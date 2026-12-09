@@ -132,7 +132,7 @@ public class LogbookProjectOwnerFacts
         var key = F.KeyOf(F.EditorId);
         var assigned = (await fixture.Api.UpdateProjectAsync(F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(key), seed.Project.ETag), None)).Value;
         var shannon = fixture.Directory.People.Single(person => person.DisplayName == "Shannon");
-        fixture.Directory.People[fixture.Directory.People.IndexOf(shannon)] = shannon with { Roles = ["shorecontact"] };
+        fixture.Directory.People[fixture.Directory.People.IndexOf(shannon)] = shannon with { Roles = ["lookout"] };
 
         var saved = await fixture.Api.UpdateProjectAsync(F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(key), assigned.Etag), None);
 

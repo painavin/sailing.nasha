@@ -78,7 +78,7 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
             }
 
             var current = snapshot.Value.RolesOf(user.Value.Id);
-            await console.Out.WriteLineAsync($"{UserRules.MaskEmail(person.Value.Email)} has: {(current.Count == 0 ? "no role" : string.Join(", ", current))}");
+            await console.Out.WriteLineAsync($"{UserRules.MaskEmail(person.Value.Email)} has: {(current.Count == 0 ? UserRules.GuestLabel : string.Join(", ", current))}");
             await console.Out.WriteLineAsync(
                 change.Value.IsEmpty
                     ? "Nothing to change."

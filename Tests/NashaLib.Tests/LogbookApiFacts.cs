@@ -808,7 +808,7 @@ public class LogbookApiFacts
 
     // ---- People (decision #43): person keys, the directory, former members ----
 
-    // An unknown key, a name, an email, the object id itself, or someone who can't be assigned (ShoreContact): all 400.
+    // An unknown key, a name, an email, the object id itself, or someone who can't be assigned (Lookout): all 400.
     public static TheoryData<string> UnassignableKeys() =>
     [
         "Navin",
@@ -905,14 +905,14 @@ public class LogbookApiFacts
         Assert.Equal(["assignedTo"], elsewhere.Error?.FieldErrors?.Keys);
     }
 
-    // Lost the assignable role but still in the directory (now ShoreContact only): named, not offered for new tasks.
+    // Lost the assignable role but still in the directory (now Lookout only): named, not offered for new tasks.
     [Fact]
     public async Task SomeoneWhoLostTheirRoleIsStillNamed()
     {
         var fixture = new F();
         var seed = await fixture.SeedAsync();
         var shannon = fixture.Directory.People.Single(person => person.DisplayName == "Shannon");
-        fixture.Directory.People[fixture.Directory.People.IndexOf(shannon)] = shannon with { Roles = ["shorecontact"] };
+        fixture.Directory.People[fixture.Directory.People.IndexOf(shannon)] = shannon with { Roles = ["lookout"] };
 
         var detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
         var settings = (await fixture.Api.GetSettingsAsync(F.Crew, Vessels.Nasha, None)).Value;
@@ -925,7 +925,7 @@ public class LogbookApiFacts
     public async Task TheAssignableRolesComeFromSettings()
     {
         var fixture = new F();
-        fixture.Settings.AssignableRoles = ["owner", "shorecontact"];
+        fixture.Settings.AssignableRoles = ["owner", "lookout"];
 
         var settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
 
@@ -984,7 +984,7 @@ public class LogbookApiFacts
 
         Assert.True((await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)).IsSuccess);
         Assert.True((await fixture.Api.DeleteTaskAsync(F.Editor, new DeleteTaskCommand(seed.TaskRef, seed.Task.ETag), None)).IsSuccess);
-        Assert.Equal(ErrorKind.Forbidden, (await fixture.Api.GetSettingsAsync(F.As(LogbookCaller.ShoreContact), Vessels.Nasha, None)).Error?.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await fixture.Api.GetSettingsAsync(F.As(LogbookCaller.Lookout), Vessels.Nasha, None)).Error?.Kind);
         Assert.Equal(0, fixture.Directory.Calls);
     }
 

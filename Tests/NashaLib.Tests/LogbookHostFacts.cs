@@ -50,7 +50,7 @@ public class LogbookHostFacts
         new("00000000-0000-4000-8000-00000000d001", "Dev Owner", ["owner"]),
         new("00000000-0000-4000-8000-00000000d002", "Dev Editor", ["editor"]),
         new("00000000-0000-4000-8000-00000000d003", "Dev Crew", ["crew"]),
-        new("00000000-0000-4000-8000-00000000d004", "Dev Shore Contact", ["shorecontact"]),
+        new("00000000-0000-4000-8000-00000000d004", "Dev Lookout", ["lookout"]),
     ];
 
     private static async Task<WebApplication> StartAsync(IAuditLog? auditLog = null)
@@ -94,7 +94,7 @@ public class LogbookHostFacts
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData("shore", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.Forbidden)]
     [InlineData("crew", HttpStatusCode.OK)]
     [InlineData("editor", HttpStatusCode.OK)]
     public async Task EveryAnswerIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
@@ -278,7 +278,7 @@ public class LogbookHostFacts
         new OrderCase("crew", "POST", null, "text", HttpStatusCode.Forbidden),
         new OrderCase("editor", "POST", null, "text", HttpStatusCode.UnsupportedMediaType),
         new OrderCase(null, "PUT", null, "valid", HttpStatusCode.Unauthorized),
-        new OrderCase("shore", "PUT", null, "valid", HttpStatusCode.Forbidden),
+        new OrderCase("lookout", "PUT", null, "valid", HttpStatusCode.Forbidden),
         new OrderCase("crew", "PUT", null, "valid", HttpStatusCode.Forbidden),
         new OrderCase("editor", "PUT", null, "valid", HttpStatusCode.BadRequest),
         new OrderCase("crew", "DELETE", null, "none", HttpStatusCode.Forbidden),

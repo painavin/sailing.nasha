@@ -55,6 +55,8 @@ import { SIGN_IN_PATH } from './_account';
     API_ME_PATH,
     AUTH_ME_PATH,
     describeRoles,
+    GUEST_MESSAGE,
+    isGuest,
     displayName,
     fetchJson,
     parseApiMe,
@@ -91,7 +93,12 @@ import { SIGN_IN_PATH } from './_account';
     show('account-site-roles', atSignIn);
     show('account-id', api?.id ?? 'couldn’t check');
     show('account-api-roles', api === null ? 'couldn’t check' : describeRoles(api.roles));
-    show('account-status', `Signed in as ${displayName(principal)} with roles: ${atSignIn}.`);
+    // The server's roles win, as in the header; its absence falls back to the sign-in's.
+    const guest = isGuest(api?.signedIn ? api.roles : siteRoles(principal));
+    show(
+      'account-status',
+      guest ? GUEST_MESSAGE : `Signed in as ${displayName(principal)} with roles: ${atSignIn}.`,
+    );
     element('account-details').hidden = false;
     element('account-sign-out').hidden = false;
   }

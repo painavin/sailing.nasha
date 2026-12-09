@@ -1,6 +1,6 @@
 # SV Nasha — Requirements
 
-> Status: **DRAFT for review**, collected 2026-12-06 (P1 updated 2026-12-09, decisions #40 and #57; S7 and F7 updated 2026-12-09, decision #58; X6 audit note 2026-12-08).
+> Status: **DRAFT for review**, collected 2026-12-06 (A8 and A8a updated 2026-12-09, decision #61; P1 updated 2026-12-09, decisions #40 and #57; S7 and F7 updated 2026-12-09, decision #58; X6 audit note 2026-12-08).
 > Sources: Shannon's concept PDF ([`design/concepts/50 Nasha Exterior Graphics.pdf`](../../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)), and discussion with Navin.
 > Scope right now: **the server**, plus what it requires of the website. The devices on the boat are out of scope (see §14). Each requirement marked *(server contract)* states what the boat must do. The boat will be built to meet that.
 
@@ -29,7 +29,8 @@
 | A5 | **Visibility by area and role (decision #36):** each area of the site has a fixed list of roles that can see it and that can edit it (the area table in [architecture §4](../architecture/architecture.md)). Items carry no visibility setting of their own. The server checks the role on every request, and Static Web Apps route rules gate each area's pages. *(Was: Public, Crew or Private per item, default Private.)* |
 | A6 | Crew and editors sign in without creating a new account: Google, Apple, Microsoft or a one-time email code. |
 | A7 | **No second sign-in factor (decision #34):** everyone, editors and the owner included, signs in with an email one-time code. The protection is the email account's own two-factor sign-in, plus server checks on every request and an audit trail (X4). *(Was: two-factor sign-in required for editors and the owner.)* |
-| A8 | **Shore contact role:** separate from Crew. Sees the emergency information page (N12), float plans (N9) and the exact position **during passages**, and nothing else. |
+| A8 | **Lookout role** (earlier called Shore contact, renamed in decision #61): the person ashore keeping an eye out for the boat. Separate from Crew. Sees the emergency information page (N12), float plans (N9) and the exact position **during passages**, and nothing else. |
+| A8a | **Guest (decision #61):** anyone signed in who holds no role. Rights exactly as the public (A1): no private area, no extra page, no money, no documents. Implicit, never assigned by hand, replaced by any real role (A2-A4, A8). |
 | A9 | **Account recovery and sessions:** <ul><li>a sealed **backup owner account**, so the owner can never be locked out</li><li>a list of signed-in sessions that can be revoked</li><li>email alerts on new sign-ins</li></ul> |
 | A10 | **Consent before people appear publicly:** guests, crew, and **especially children**, appear in Public content only with their consent, recorded per person. Faces can be blurred, or the person left untagged. |
 
@@ -114,7 +115,7 @@
 | CR2 | **Application form:** sailing experience, certifications, swimming ability, **medical conditions and allergies**, diet, medications, emergency contact, travel insurance, and the dates they're available. |
 | CR3 | **Onboarding steps,** each with its status: <ol><li>invited or applied</li><li>reviewed by the owner</li><li>approved</li><li>documents signed (CR4)</li><li>a pre-arrival checklist completed (packing, travel, documents)</li><li>**Crew access (A2) switches on for the dates aboard** and is removed by the owner afterwards (decision #35: Entra app roles have no automatic end date)</li></ol> |
 | CR4 | **Signing documents online,** for example a waiver and assumption of risk, a crew agreement, the rules aboard, photo and social media consent (A10), and medical disclosure with consent to emergency treatment. Each signature records: <ul><li>the typed name and the person's explicit agreement</li><li>the time, and the IP address and browser</li><li>**the exact version of the document**, with a hash of its content</li></ul> A **PDF copy** is emailed to both sides. When a document changes, crew sign it again. |
-| CR5 | **Sensitive crew data** (passport details, medical information) is **encrypted** and visible only to the owner. Medical details are also shown to the Shore contact during an emergency (N12). It's **deleted automatically** a set time after the trip, unless the person agrees to keep it. |
+| CR5 | **Sensitive crew data** (passport details, medical information) is **encrypted** and visible only to the owner. Medical details are also shown to the Lookout during an emergency (N12). It's **deleted automatically** a set time after the trip, unless the person agrees to keep it. |
 | CR6 | Crew details feed the **people aboard** list on float plans (N9), the emergency page (N12) and border-crossing crew lists (LP5). |
 | CR7 | **Legal review:** a **maritime lawyer** should review the waiver and the crew agreement. One rule in particular: on a recreational boat, money from crew must stay a **voluntary share of actual trip costs** (fuel, food, supplies). Otherwise the boat may count as **carrying passengers for hire** under US Coast Guard rules, which requires a licensed captain. The site records contributions against actual costs. |
 
@@ -142,10 +143,10 @@
 | N6 | Alarms raised on the boat, carried as Signal K `notifications.*`, are sent on to the phones. |
 | N7 | **Two independent alarm paths.** The boat may also alert the phones directly, through the same Pushover app (client side, later). The server must still raise alarms that only it can detect, chiefly "boat gone silent". |
 | N8 | **"Offline on purpose" mode:** for example, Starlink switched off overnight to save power. It suppresses the "boat gone silent" alarm for a set time and can be snoozed. |
-| N9 | **Float plan:** before a passage, an editor enters the destination, expected arrival time and people aboard. If the boat hasn't arrived by that time plus a margin, the server **alerts a chosen shore contact**. |
+| N9 | **Float plan:** before a passage, an editor enters the destination, expected arrival time and people aboard. If the boat hasn't arrived by that time plus a margin, the server **alerts a chosen Lookout**. |
 | N10 | **Named-storm watch.** Follow National Hurricane Center forecasts. Alert when the boat's position, or a planned destination, falls inside a storm's forecast cone or wind-probability area. Link to the boat's **hurricane plan**: a document setting out where to go, the haul-out or tie-down arrangements, and the insurer's rules. |
 | N11 | **Regular end-to-end alarm tests:** a weekly test alarm goes all the way from the server to every alarm recipient and must be acknowledged. Includes a "send test alarm" button, and a **separate alert when nobody acknowledges a test**. A broken alarm path must never go unnoticed. |
-| N12 | **Emergency information page** for Crew and the Shore contact. It holds what a search-and-rescue service asks for: <ul><li>MMSI and call sign, EPIRB ID</li><li>a description of the hull and its colours, with photos</li><li>life raft and safety gear</li><li>people aboard (from the float plan)</li><li>medical notes</li><li>emergency contacts</li></ul> It links to the current float plan (N9) and the latest position. |
+| N12 | **Emergency information page** for Crew and the Lookout. It holds what a search-and-rescue service asks for: <ul><li>MMSI and call sign, EPIRB ID</li><li>a description of the hull and its colours, with photos</li><li>life raft and safety gear</li><li>people aboard (from the float plan)</li><li>medical notes</li><li>emergency contacts</li></ul> It links to the current float plan (N9) and the latest position. |
 
 ## 10. Boat link (server side)
 
@@ -260,7 +261,7 @@
 5. **Native-speaker check** of the Arabic meaning (L4).
 6. Confirm with Pushover whether emergency priority breaks through **silent mode on iPhone** (Critical Alerts), and check its message limits.
 7. Check current **Entra External ID** pricing and sign-in options.
-8. Who is the **third escalation contact** and the **float-plan shore contact**? (N5, N9)
+8. Who is the **third escalation contact** and the **float-plan Lookout**? (N5, N9)
 9. **Map provider** for maps and the timelapse (Azure Maps, MapTiler, or OpenStreetMap-based maps), plus nautical chart overlays such as OpenSeaMap or NOAA charts. Compare cost and free allowances.
 10. **Email service** for sign-ups and alerts: Azure Communication Services Email, or an alternative.
 11. **Video service** for the cameras. **Public:** YouTube Live (C10). **Crew and Private:** our own media server on Azure (Container Apps or a small virtual machine), or a managed service such as Cloudflare Stream or Mux. A managed service would break "Azure only" (Q1). Also needed: **how many cameras**, the **Starlink data plan**, and whether the **YouTube channel is set up for live streaming** (it must be verified, and the first live stream may need a waiting period). The YouTube channel address is also needed (LP13).

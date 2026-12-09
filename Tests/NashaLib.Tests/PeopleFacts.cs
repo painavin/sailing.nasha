@@ -242,7 +242,7 @@ public class PeopleStoreFacts
         var crewId = "cccccccc-0000-4000-8000-0000000000c1";
         var shoreId = "cccccccc-0000-4000-8000-0000000000c2";
         await store.Recorder.RecordAsync(new PersonSignIn(crewId, "Alex", null, ["crew"]), CancellationToken.None);
-        await store.Recorder.RecordAsync(new PersonSignIn(shoreId, "Sam Shore", null, ["shorecontact"]), CancellationToken.None);
+        await store.Recorder.RecordAsync(new PersonSignIn(shoreId, "Sam Shore", null, ["lookout"]), CancellationToken.None);
 
         var people = LogbookPeople.From(await store.Directory.ListAsync(CancellationToken.None), new LogbookOptions());
 

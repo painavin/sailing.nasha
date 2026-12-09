@@ -69,6 +69,11 @@ internal static class UsersCommands
             return Error.Validation("--email must be a plain address such as name@example.com.");
         }
 
+        if (UserRules.RefusalFor(role) is { } refusal)
+        {
+            return Error.Validation(refusal);
+        }
+
         return UserRules.TryParseRole(role, out var parsedRole)
             ? (normalised, parsedRole)
             : Error.Validation($"--role must be one of {string.Join(", ", UserRules.SiteRoles.Select(candidate => candidate.Name))}.");
@@ -128,8 +133,8 @@ internal sealed class UsersStatusCommand(UsersSession session, INashaConsole con
                 await console.Out.WriteLineAsync($"  {role.Name,-13}{count}");
             }
 
-            var withoutRole = snapshot.Value.Users.Count(user => snapshot.Value.RolesOf(user.Id).Count == 0);
-            await console.Out.WriteLineAsync($"  {"no role",-13}{withoutRole}");
+            var guests = snapshot.Value.Users.Count(user => snapshot.Value.RolesOf(user.Id).Count == 0);
+            await console.Out.WriteLineAsync($"  {UserRules.GuestInfo.Name,-13}{guests}");
             return Result.Success();
         });
 }
@@ -177,7 +182,7 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
                         user.CreatedAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "?",
                         user.UserType ?? "?",
                         UserRules.Describe(UserRules.Classify(user)),
-                        roles.Count == 0 ? "NO ROLE" : string.Join(",", roles),
+                        roles.Count == 0 ? UserRules.GuestLabel : string.Join(",", roles),
                     };
                 })
                 .ToList();
@@ -189,7 +194,7 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
                 await console.Out.WriteLineAsync(Line(row, widths));
             }
 
-            await console.Out.WriteLineAsync($"{rows.Count} people, {rows.Count(row => row[5] == "NO ROLE")} without a role.");
+            await console.Out.WriteLineAsync($"{rows.Count} people, {rows.Count(row => row[5] == UserRules.GuestLabel)} guests (signed in, no role).");
             return Result.Success();
         });
 
@@ -216,6 +221,8 @@ internal sealed class UsersRolesCommand(INashaConsole console)
             cancellationToken.ThrowIfCancellationRequested();
             await console.Out.WriteLineAsync($"{role.Name,-13}{role.Meaning}");
         }
+
+        await console.Out.WriteLineAsync($"{UserRules.GuestInfo.Name,-13}{UserRules.GuestInfo.Meaning}");
 
         return Result.Success();
     }

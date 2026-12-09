@@ -44,7 +44,11 @@ public sealed record RoleAssignment(string Id, string PrincipalId, string AppRol
 
 public sealed record SignUpFlow(string Id, string DisplayName, bool IsSignUpAllowed);
 
-public sealed record TenantContext(string TenantId, string TenantName, string DefaultDomain, string AdminObjectId, string AdminName);
+public sealed record TenantContext(string TenantId, string TenantName, string DefaultDomain, string AdminObjectId, string AdminName)
+{
+    // The operator's own address, shown unmasked on their own terminal.
+    public string? AdminAddress { get; init; }
+}
 
 public sealed record NewMember(string DisplayName, IReadOnlyList<DirectoryIdentity> Identities);
 

@@ -67,7 +67,7 @@ public class RolesApiFacts
     [InlineData("owner")]
     [InlineData("editor")]
     [InlineData("crew")]
-    [InlineData("shorecontact")]
+    [InlineData("lookout")]
     public async Task EachAppRoleIsPassedOn(string role)
     {
         using var harness = new ApiHarness(NashaEnvironment.Prod);
@@ -76,11 +76,32 @@ public class RolesApiFacts
     }
 
     [Fact]
-    public async Task SomeoneWithNoAppRoleGetsNoRoles()
+    public async Task SomeoneWithNoAppRoleIsAGuest()
     {
         using var harness = new ApiHarness(NashaEnvironment.Prod);
 
-        Assert.Empty((await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.CrewId))).Roles);
+        Assert.Equal(["guest"], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.CrewId))).Roles);
+    }
+
+    // Decision #61: "guest" is never an Entra role, so a token naming it grants nothing and the person is still just a Guest.
+    [Theory]
+    [InlineData("guest")]
+    [InlineData("shorecontact")]
+    public async Task ARetiredOrGuestRoleValueInATokenIsIgnored(string role)
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        Assert.Equal(["guest"], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
+    }
+
+    [Fact]
+    public async Task AnAppRoleReplacesGuestAndGuestIsNotRecordedAsARole()
+    {
+        using var harness = new ApiHarness(NashaEnvironment.Prod);
+
+        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "guest", "crew"));
+
+        Assert.Equal(["crew"], response.Roles);
     }
 
     [Fact]
@@ -88,9 +109,9 @@ public class RolesApiFacts
     {
         using var harness = new ApiHarness(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "owner", "crew", "shorecontact", "owner"));
+        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "owner", "crew", "lookout", "owner"));
 
-        Assert.Equal(["crew", "shorecontact", "owner"], response.Roles);
+        Assert.Equal(["crew", "lookout", "owner"], response.Roles);
     }
 
     [Fact]
@@ -118,7 +139,7 @@ public class RolesApiFacts
     {
         using var harness = new ApiHarness(NashaEnvironment.Prod);
 
-        Assert.Empty((await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
+        Assert.Equal(["guest"], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
     }
 
     [Fact]
@@ -142,7 +163,7 @@ public class RolesApiFacts
 
         var response = await GetRolesAsync(harness, SignInWith(SignInProviders.Entra, ApiHarness.OwnerId, (claimType, "owner")));
 
-        Assert.Empty(response.Roles);
+        Assert.Equal(["guest"], response.Roles);
     }
 
     [Theory]

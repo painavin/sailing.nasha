@@ -13,8 +13,9 @@ export const ROLES_CACHE_TTL_MS = 30 * 60 * 1000;
 // A saved time this far ahead of the clock is treated as corrupt, not as fresh for longer.
 const CLOCK_SKEW_MS = 60 * 1000;
 
-// The site roles (Entra app roles). A cache naming anything else is ignored whole.
-export const KNOWN_ROLES: readonly string[] = ['crew', 'shorecontact', 'editor', 'owner'];
+// The site roles (Entra app roles) and 'guest', the implicit no-role identity (decision #61).
+// A cache naming anything else is ignored whole.
+export const KNOWN_ROLES: readonly string[] = ['crew', 'lookout', 'editor', 'owner', 'guest'];
 
 // Set on <html> once a real check has drawn the tabs, so the boot script's later pass leaves them alone.
 export const ROLES_CHECKED_ATTRIBUTE = 'data-roles-checked';

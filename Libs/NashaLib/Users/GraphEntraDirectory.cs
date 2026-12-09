@@ -50,14 +50,18 @@ public sealed class GraphEntraDirectory(
         var organization = await GetAsync($"{V1}/organization?$select=id,displayName,verifiedDomains", cancellationToken);
         var org = organization?["value"]?.AsArray().FirstOrDefault() ?? throw new EntraDirectoryException("Graph returned no organization.");
         var domain = org["verifiedDomains"]?.AsArray().FirstOrDefault(entry => entry?["isDefault"]?.GetValue<bool>() == true)?["name"]?.GetValue<string>() ?? string.Empty;
-        var me = await GetAsync($"{V1}/me?$select=displayName", cancellationToken);
+        var me = await GetAsync($"{V1}/me?$select=displayName,mail,userPrincipalName", cancellationToken);
         var name = me?["displayName"]?.GetValue<string>();
+        var address = me?["mail"]?.GetValue<string>() is { Length: > 0 } mail ? mail : me?["userPrincipalName"]?.GetValue<string>();
         return new TenantContext(
             org["id"]?.GetValue<string>() ?? string.Empty,
             org["displayName"]?.GetValue<string>() ?? string.Empty,
             domain,
             admin.ObjectId,
-            string.IsNullOrWhiteSpace(name) ? admin.FallbackName : name);
+            string.IsNullOrWhiteSpace(name) ? admin.FallbackName : name)
+        {
+            AdminAddress = string.IsNullOrWhiteSpace(address) ? null : address,
+        };
     }
 
     public async Task<SignUpFlow?> FindSignUpFlowAsync(string displayName, CancellationToken cancellationToken)

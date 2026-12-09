@@ -37,11 +37,12 @@ const ROLE_ORDER: readonly (readonly [string, string])[] = [
   ['owner', 'Owner'],
   ['editor', 'Editor'],
   ['crew', 'Crew'],
-  ['shorecontact', 'Shore contact'],
+  ['lookout', 'Lookout'],
+  ['guest', 'Guest'],
 ];
 
 export function roleLabel(roles: readonly string[]): string {
-  return ROLE_ORDER.find(([role]) => roles.includes(role))?.[1] ?? 'No role yet';
+  return ROLE_ORDER.find(([role]) => roles.includes(role))?.[1] ?? 'Guest';
 }
 
 // The person's name, never their object id, which means nothing to them.

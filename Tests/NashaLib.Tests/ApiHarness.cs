@@ -63,7 +63,7 @@ internal sealed class ApiHarness : IDisposable
 
     // A principal as Static Web Apps would present it, with these app roles from sign-in.
     public static NashaPrincipal SignedIn(Guid objectId, params Role[] roles) =>
-        new() { User = Key(objectId), IdentityProvider = SignInProviders.Entra, Roles = roles.ToHashSet() };
+        new() { User = Key(objectId), IdentityProvider = SignInProviders.Entra, Roles = roles.Length == 0 ? new HashSet<Role> { Role.Guest } : roles.ToHashSet() };
 
     public void Dispose() => _services.Dispose();
 }

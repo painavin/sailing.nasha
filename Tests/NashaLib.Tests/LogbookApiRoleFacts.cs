@@ -85,7 +85,7 @@ public class LogbookApiRoleFacts
     private const int Allowed = 0;
 
     // Literal, never derived from RoleRules or AreaRules, so a bug there can't hide itself. Columns follow LogbookCaller:
-    // Anonymous, Public (signed in, no role), ShoreContact, Crew, Editor, Owner.
+    // Anonymous, Public (signed in, no role), Lookout, Crew, Editor, Owner.
     private static int Expected(LogbookOperation operation, LogbookCaller caller, string vessel)
     {
         int[] row = (vessel, IsWrite(operation)) switch
@@ -167,7 +167,7 @@ public class LogbookApiRoleFacts
         ];
         foreach (var operation in withIfMatch)
         {
-            foreach (var caller in new[] { LogbookCaller.Anonymous, LogbookCaller.Public, LogbookCaller.ShoreContact, LogbookCaller.Crew })
+            foreach (var caller in new[] { LogbookCaller.Anonymous, LogbookCaller.Guest, LogbookCaller.Lookout, LogbookCaller.Crew })
             {
                 data.Add(operation, caller);
             }

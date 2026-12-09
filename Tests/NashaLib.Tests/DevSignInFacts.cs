@@ -93,9 +93,9 @@ public class DevSignInFacts
     [InlineData("owner", "owner")]
     [InlineData("editor", "editor")]
     [InlineData("crew", "crew")]
-    [InlineData("shore", "shorecontact")]
-    [InlineData("public", null)]
-    public async Task EachSampleUserCarriesTheirAppRole(string user, string? role)
+    [InlineData("lookout", "lookout")]
+    [InlineData("public", "guest")]
+    public async Task EachSampleUserCarriesTheirAppRole(string user, string role)
     {
         await using var app = await StartAsync("Local");
         using var client = ClientFor(app);
@@ -103,7 +103,7 @@ public class DevSignInFacts
         var me = await MeAsync(client, await SignInAsync(client, user));
 
         Assert.True(me.SignedIn);
-        Assert.Equal(role is null ? [] : [role], me.Roles);
+        Assert.Equal([role], me.Roles);
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class DevSignInFacts
         Assert.Contains("<h1>Development sign-in</h1>", html);
         Assert.Contains("Local only, not real sign-in", html);
         Assert.Contains("action=\"/.auth/login/dev\"", html);
-        foreach (var user in new[] { "owner", "editor", "crew", "shore" })
+        foreach (var user in new[] { "owner", "editor", "crew", "lookout" })
         {
             Assert.Contains($"name=\"user\" id=\"user-{user}\" value=\"{user}\"", html);
         }
