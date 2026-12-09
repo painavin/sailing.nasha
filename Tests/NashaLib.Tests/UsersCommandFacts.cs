@@ -80,22 +80,18 @@ public class UsersCommandFacts
     }
 
     [Fact]
-    public async Task ListMasksEmailsUnlessAsked()
+    public async Task ListShowsWholeEmailsAlways()
     {
         var harness = WithPeople();
         var list = new UsersListCommand(harness.Session, harness.Console);
 
-        await list.RunAsync(harness.Connection, showEmail: false, _none);
+        await list.RunAsync(harness.Connection, _none);
 
-        Assert.Contains("s*****@outlook.com", harness.Output);
-        Assert.DoesNotContain("shannon.sample@outlook.com", harness.Output);
+        Assert.Contains("shannon.sample@outlook.com", harness.Output);
+        Assert.DoesNotContain("*****", harness.Output);
         Assert.Contains("Guest (no role)", harness.Output);
         Assert.Contains("code", harness.Output);
         Assert.Contains("3 people, 1 guests (signed in, no role).", harness.Output);
-
-        var shown = WithPeople();
-        await new UsersListCommand(shown.Session, shown.Console).RunAsync(shown.Connection, showEmail: true, _none);
-        Assert.Contains("shannon.sample@outlook.com", shown.Output);
     }
 
     [Fact]
@@ -267,6 +263,18 @@ public class UsersCommandFacts
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Empty(harness.Directory.Writes);
+    }
+
+    [Fact]
+    public async Task RemoveSummaryAndPromptShowTheWholeEmail()
+    {
+        var harness = WithPeople(true, "shannon.sample@outlook.com");
+
+        await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+            .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com") { Apply = true }, _none);
+
+        Assert.Contains("Would remove: Shannon, shannon.sample@outlook.com,", harness.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("*****", harness.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -482,7 +490,7 @@ public class UsersCommandFacts
         harness.Directory.Users.Clear();
         harness.Directory.OnListUsers = _ => throw new EntraDirectoryException("Microsoft Graph answered 403 Forbidden.", 403);
 
-        var result = await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, false, _none);
+        var result = await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
     }

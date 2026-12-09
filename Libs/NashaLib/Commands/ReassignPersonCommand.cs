@@ -7,7 +7,7 @@
  *
  *      "NashaApp logbook reassign-person" (decision #62): moves one sign-in identity's work to another (same human, two accounts).
  *      assignedTo always moves; authorship stamps only with --include-authors; --retire-from then deletes the old person document.
- *      A dry run unless --apply; safe to run twice. Output is counts, masked emails and short id prefixes only.
+ *      A dry run unless --apply; safe to run twice. Output is counts, emails and short id prefixes only.
  *
  * Author
  *
@@ -56,7 +56,7 @@ internal sealed class ReassignPersonCommand(
 
     private const int ShortIdLength = 8;
 
-    private sealed record Side(string Id, string? DisplayName, string? MaskedEmail, StoredDocument? Document);
+    private sealed record Side(string Id, string? DisplayName, string? Email, StoredDocument? Document);
 
     public static Command BuildVerb(NashaCli cli)
     {
@@ -195,7 +195,7 @@ internal sealed class ReassignPersonCommand(
     private static Side Describe(StoredDocument person) => new(
         ((string?)person.Body["objectId"] ?? string.Empty).ToLowerInvariant(),
         (string?)person.Body["displayName"],
-        UserRules.MaskEmail((string?)person.Body["email"]),
+        (string?)person.Body["email"],
         person);
 
     // References left once the plan is applied here, plus what the other vessels still hold: the person is portal-wide.
@@ -256,7 +256,7 @@ internal sealed class ReassignPersonCommand(
     }
 
     private static string Label(Side side) =>
-        $"{side.DisplayName ?? "(no person document)"}, {side.MaskedEmail ?? "(email unknown)"}, id {side.Id[..Math.Min(ShortIdLength, side.Id.Length)]}...";
+        $"{side.DisplayName ?? "(no person document)"}, {side.Email ?? "(email unknown)"}, id {side.Id[..Math.Min(ShortIdLength, side.Id.Length)]}...";
 
     // X4: one entry per document; a failed append throws and stops the run.
     private async Task<Result> WriteAsync(string vesselId, PlannedReassignment change, string etag, DateTimeOffset now, CancellationToken cancellationToken)

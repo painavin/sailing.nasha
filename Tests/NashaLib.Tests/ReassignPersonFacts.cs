@@ -184,6 +184,18 @@ public abstract class ReassignPersonContract
         Assert.Equal(2, _audit.Entries.Count(entry => entry.Action == AuditActions.TaskUpdate));
     }
 
+    // Decision #64: the CLI prints emails in full, but nothing stored or logged by the verb carries one.
+    [Fact]
+    public async Task NoAuditEntryCarriesAnEmail()
+    {
+        await SeedAsync();
+
+        await Command().RunAsync(Options(apply: true, authors: true, retire: true), _none);
+
+        Assert.NotEmpty(_audit.Entries);
+        Assert.All(_audit.Entries, entry => Assert.DoesNotContain("example.invalid", entry.ToString(), StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task IncludeAuthorsAlsoMovesStampsOfProjectsTasksAndNotesAndKeepsTheRole()
     {
@@ -328,18 +340,19 @@ public abstract class ReassignPersonContract
     }
 
     [Fact]
-    public async Task TheReportNeverPrintsAnEmailATitleNoteTextOrAFullObjectId()
+    public async Task TheReportPrintsTheWholeEmailButNoTitleNoteTextOrFullObjectId()
     {
         await SeedAsync();
 
         await Command().RunAsync(Options(), _none);
         await Command().RunAsync(Options(apply: true, authors: true, retire: true), _none);
 
-        Assert.DoesNotContain("avin.code", Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("*****", Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Secret", Output, StringComparison.Ordinal);
         Assert.DoesNotContain(OldId, Output, StringComparison.Ordinal);
         Assert.DoesNotContain(NewId, Output, StringComparison.Ordinal);
-        Assert.Contains("n*****@example.invalid", Output, StringComparison.Ordinal);
+        Assert.Contains("navin.code@example.invalid", Output, StringComparison.Ordinal);
+        Assert.Contains("navin.google@example.invalid", Output, StringComparison.Ordinal);
         Assert.Contains("aaaaaaaa...", Output, StringComparison.Ordinal);
     }
 

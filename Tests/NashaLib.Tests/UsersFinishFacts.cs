@@ -59,7 +59,7 @@ public class UsersFinishFacts
         Assert.False(harness.Directory.SignUpAllowed);
         Assert.Contains("sign in again at", harness.Output);
         Assert.Equal("Sign-up is OFF.", LastLine(harness));
-        Assert.DoesNotContain(Email, harness.Output);
+        Assert.Contains(Email, harness.Output, System.StringComparison.Ordinal);
     }
 
     [Fact]

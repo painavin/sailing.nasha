@@ -85,7 +85,7 @@ internal sealed class UsersSession(IEntraConnector connector, IOptions<EntraOpti
         return new UsersConnected(new PeopleAdmin(directory.Value), context);
     }
 
-    // The operator's own sign-in, on their own terminal: shown in full. Everyone else stays masked.
+    // The operator's own sign-in, on their own terminal: shown in full.
     private static string SignedInAs(TenantContext context) =>
         string.IsNullOrWhiteSpace(context.AdminAddress) ? context.AdminName : $"{context.AdminName} ({context.AdminAddress})";
 

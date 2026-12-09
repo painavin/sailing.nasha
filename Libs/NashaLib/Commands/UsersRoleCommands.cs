@@ -78,7 +78,7 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
             }
 
             var current = snapshot.Value.RolesOf(user.Value.Id);
-            await console.Out.WriteLineAsync($"{UserRules.MaskEmail(person.Value.Email)} has: {(current.Count == 0 ? UserRules.GuestLabel : string.Join(", ", current))}");
+            await console.Out.WriteLineAsync($"{person.Value.Email} has: {(current.Count == 0 ? UserRules.GuestLabel : string.Join(", ", current))}");
             await console.Out.WriteLineAsync(
                 change.Value.IsEmpty
                     ? "Nothing to change."
@@ -94,7 +94,7 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
                 return Result.Success();
             }
 
-            var confirmed = await session.ConfirmAsync($"This will {request.Wording} {UserRules.MaskEmail(person.Value.Email)}.", "yes", request.Yes, cancellationToken);
+            var confirmed = await session.ConfirmAsync($"This will {request.Wording} {person.Value.Email}.", "yes", request.Yes, cancellationToken);
             if (confirmed.IsFailure)
             {
                 return confirmed;

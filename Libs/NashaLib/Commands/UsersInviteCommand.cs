@@ -183,7 +183,7 @@ internal sealed class UsersInviteCommand(
         InviteOptions options, (string Email, string Role) person, SignUpFlow flow, InviteEmail email, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await console.Out.WriteLineAsync($"Plan: invite {UserRules.MaskEmail(person.Email)} as {person.Role}.");
+        await console.Out.WriteLineAsync($"Plan: invite {person.Email} as {person.Role}.");
         await console.Out.WriteLineAsync($"  1. Open sign-up for up to {options.WindowMinutes} minutes (it is {(flow.IsSignUpAllowed ? "ON already" : "OFF now")}).");
         await console.Out.WriteLineAsync(options.NoEmail ? $"  2. No email (--no-email): you share {UserRules.SignUpUrl}" : "  2. Email them the sign-up link.");
         if (options.Wait)
@@ -236,7 +236,7 @@ internal sealed class UsersInviteCommand(
                 await console.Out.WriteLineAsync($"Sign-up is ON until about {expiresAt:HH:mm} UTC at the latest; it will be closed afterwards.");
                 await SendInviteAsync(options, person, connected, expiresAt, cancellationToken);
                 await console.Out.WriteLineAsync(
-                    $"Tell them (if you haven't): go to {UserRules.AccountUrl}, sign up with {UserRules.MaskEmail(person.Email)} and the emailed code. "
+                    $"Tell them (if you haven't): go to {UserRules.AccountUrl}, sign up with {person.Email} and the emailed code. "
                     + "They will then see AADSTS50105; that is expected.");
                 outcome = await WaitAndAssignAsync(person, connected, snapshot, expiresAt, options.WindowMinutes, cancellationToken);
             }
@@ -266,7 +266,7 @@ internal sealed class UsersInviteCommand(
 
         if (outcome.IsSuccess)
         {
-            await console.Out.WriteLineAsync($"Done. Tell {UserRules.MaskEmail(person.Email)} to sign in again at {UserRules.AccountUrl}.");
+            await console.Out.WriteLineAsync($"Done. Tell {person.Email} to sign in again at {UserRules.AccountUrl}.");
         }
 
         return outcome;
@@ -276,7 +276,6 @@ internal sealed class UsersInviteCommand(
     private async Task<Result> RunDetachedAsync(
         InviteOptions options, (string Email, string Role) person, UsersConnected connected, CancellationToken cancellationToken)
     {
-        var masked = UserRules.MaskEmail(person.Email);
         try
         {
             var opened = await connected.People.SetWindowAsync(true, cancellationToken);
@@ -291,8 +290,8 @@ internal sealed class UsersInviteCommand(
             await console.Out.WriteLineAsync($"Sign-up is ON. It should be closed by {deadline:HH:mm} boat time ({options.WindowMinutes} minutes).");
             await SendInviteAsync(options, person, connected, expiresAt, cancellationToken);
             await console.Out.WriteLineAsync(
-                $"Tell them: go to {UserRules.AccountUrl}, sign up with {masked} and the emailed code. They will then see AADSTS50105; that is expected.");
-            await console.Out.WriteLineAsync($"Once they have signed up, run: NashaApp users finish --email <their email, {masked}> --role {person.Role} --apply");
+                $"Tell them: go to {UserRules.AccountUrl}, sign up with {person.Email} and the emailed code. They will then see AADSTS50105; that is expected.");
+            await console.Out.WriteLineAsync($"Once they have signed up, run: NashaApp users finish --email <their email, {person.Email}> --role {person.Role} --apply");
             await console.Out.WriteLineAsync("Sign-up is ON until you do. To give up instead: NashaApp users close-window --apply");
             return Result.Success();
         }
@@ -316,7 +315,7 @@ internal sealed class UsersInviteCommand(
         var email = InviteEmailBuilder.Build(
             person.Email,
             new InviteEmailRequest(person.Role, connected.Context.AdminName, expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.Value.BoatTimeZone)));
-        await console.Out.WriteLineAsync($"Sending the invitation to {UserRules.MaskEmail(person.Email)}...");
+        await console.Out.WriteLineAsync($"Sending the invitation to {person.Email}...");
         Result sent;
         try
         {
