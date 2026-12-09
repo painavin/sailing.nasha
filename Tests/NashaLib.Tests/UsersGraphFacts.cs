@@ -194,7 +194,50 @@ public class UsersGraphFacts
     {
         Assert.True(UserRules.TryDeriveUpnPattern("shannon.sample@outlook.com", "shannon.sample_outlook.com#EXT#@svnasha.onmicrosoft.com", out var pattern));
         Assert.Equal("{local}_{domain}#EXT#@svnasha.onmicrosoft.com", pattern);
-        Assert.Equal("pat_example.org#EXT#@svnasha.onmicrosoft.com", UserRules.ApplyUpnPattern(pattern, "pat@example.org"));
+        Assert.Equal("pat_example.org#EXT#@svnasha.onmicrosoft.com", UserRules.ApplyUpnPattern(pattern, "pat@example.org", Guid.Empty));
+    }
+
+    private const string TemplateGuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
+    [Fact]
+    public void AGuidShapedUpnIsLearnedAsGuidAndEachApplyUsesTheFreshGuid()
+    {
+        Assert.True(UserRules.TryDeriveGuidPattern($"{TemplateGuid}@svnasha.onmicrosoft.com", "svnasha.onmicrosoft.com", out var pattern));
+        Assert.Equal("{guid}@svnasha.onmicrosoft.com", pattern);
+        var first = UserRules.ApplyUpnPattern(pattern, "pat@example.org", new Guid("00000000-0000-4000-8000-000000000001"));
+        var second = UserRules.ApplyUpnPattern(pattern, "pat@example.org", new Guid("00000000-0000-4000-8000-000000000002"));
+        Assert.Equal("00000000-0000-4000-8000-000000000001@svnasha.onmicrosoft.com", first);
+        Assert.NotEqual(first, second);
+        Assert.DoesNotContain(TemplateGuid, first, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("alice.tan_outlook.com#EXT#@svnasha.onmicrosoft.com")]
+    [InlineData("7c9e6679-7425-40de-944b-e07fc1f90ae7@other.example")]
+    [InlineData("not-a-guid@svnasha.onmicrosoft.com")]
+    [InlineData("7c9e6679-7425-40de-944b-e07fc1f90ae7#EXT#@svnasha.onmicrosoft.com")]
+    public void OnlyAGuidAtTheDefaultDomainIsAGuidTemplate(string upn)
+    {
+        Assert.False(UserRules.TryDeriveGuidPattern(upn, "svnasha.onmicrosoft.com", out _));
+    }
+
+    [Fact]
+    public void TheUpnShapeMaskHidesLettersAndDigits()
+    {
+        Assert.Equal("99999999-9999-9999-9999-999999999999@svnasha.onmicrosoft.com", UserRules.MaskUpnShape("12345678-1234-4234-8234-123456789012@svnasha.onmicrosoft.com"));
+        Assert.Equal("aaaaa.aaa_aaaaaaa.aaa#aaa#@svnasha.onmicrosoft.com", UserRules.MaskUpnShape("alice.tan_outlook.com#EXT#@svnasha.onmicrosoft.com"));
+    }
+
+    [Fact]
+    public void ARealCodeAccountAndAMicrosoftAdminAreClassifiedApart()
+    {
+        var code = new DirectoryUser("u1", "A", null, "Member", null,
+            [new DirectoryIdentity("federated", "mail", "a@example.org"), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", $"{TemplateGuid}@svnasha.onmicrosoft.com")]);
+        var admin = new DirectoryUser("u2", "B", null, "Member", null,
+            [new DirectoryIdentity("federated", "MicrosoftAccount", "b@outlook.com"), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", "b_outlook.com#EXT#@svnasha.onmicrosoft.com")]);
+
+        Assert.Equal(IdentityKind.CodeAccount, UserRules.Classify(code));
+        Assert.Equal(IdentityKind.MicrosoftAccount, UserRules.Classify(admin));
     }
 
     [Fact]

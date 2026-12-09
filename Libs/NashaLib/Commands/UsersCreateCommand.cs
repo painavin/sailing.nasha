@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
 using System.Threading;
@@ -40,7 +41,7 @@ internal sealed class CreateOptions(UsersConnection connection, string email, st
     public bool Yes { get; init; }
 }
 
-internal sealed class UsersCreateCommand(UsersSession session, INashaConsole console)
+internal sealed class UsersCreateCommand(UsersSession session, INashaConsole console, IGuidSource guids)
 {
     public static Command Build(NashaCli cli)
     {
@@ -126,15 +127,15 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
                 return Error.Validation("Someone in the tenant already has that email; use 'users assign' or 'users set-role'.");
             }
 
-            var pattern = DerivePattern(snapshot.Value.Users);
-            if (pattern is null)
+            var pattern = DerivePattern(snapshot.Value.Users, connected.Value.Context.DefaultDomain);
+            if (pattern.IsFailure)
             {
-                return Error.Validation("No existing code account to copy the sign-in name from, so there is nothing safe to copy. Use 'users invite' for the first one.");
+                return pattern.Error;
             }
 
-            var upn = UserRules.ApplyUpnPattern(pattern.Value.Pattern, person.Value.Email);
+            var upn = UserRules.ApplyUpnPattern(pattern.Value.Pattern, person.Value.Email, guids.NewGuid());
             await console.Out.WriteLineAsync($"Sign-in name pattern copied from {UserRules.MaskEmail(pattern.Value.SampleEmail)}: {pattern.Value.Pattern}");
-            await console.Out.WriteLineAsync($"Would create: {name}, Member, enabled, no password, identities: federated/mail (the email) and userPrincipalName/{connected.Value.Context.DefaultDomain} (the derived name), then give the role '{person.Value.Role}'.");
+            await console.Out.WriteLineAsync($"Would create: {name}, Member, enabled, no password, identities: federated/mail (the email) and userPrincipalName/{connected.Value.Context.DefaultDomain} (sign-in name in the shape {UserRules.MaskUpnShape(upn)}), then give the role '{person.Value.Role}'.");
             if (!options.Apply)
             {
                 await console.Out.WriteLineAsync("Dry run: nothing was created. Add --apply to create.");
@@ -173,18 +174,32 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
     }
 
     // Tries each code account in turn until one's UPN yields a pattern that reproduces it.
-    private static (string Pattern, string SampleEmail)? DerivePattern(System.Collections.Generic.IEnumerable<DirectoryUser> users)
+    private static Result<(string Pattern, string SampleEmail)> DerivePattern(IEnumerable<DirectoryUser> users, string defaultDomain)
     {
+        string? firstShape = null;
         foreach (var user in users.Where(candidate => UserRules.Classify(candidate) == IdentityKind.CodeAccount))
         {
             var email = user.Identities.FirstOrDefault(identity => identity.SignInType == "federated" && identity.Issuer == "mail")?.IssuerAssignedId;
             var upn = user.Identities.FirstOrDefault(identity => identity.SignInType == "userPrincipalName")?.IssuerAssignedId;
-            if (email is not null && upn is not null && UserRules.TryDeriveUpnPattern(email, upn, out var pattern))
+            if (email is null || upn is null)
+            {
+                continue;
+            }
+
+            firstShape ??= UserRules.MaskUpnShape(upn);
+            if (UserRules.TryDeriveGuidPattern(upn, defaultDomain, out var guidPattern))
+            {
+                return (guidPattern, email);
+            }
+
+            if (UserRules.TryDeriveUpnPattern(email, upn, out var pattern))
             {
                 return (pattern, email);
             }
         }
 
-        return null;
+        return firstShape is null
+            ? Error.Validation("No code account exists in the tenant, so there is nothing safe to copy. Use 'users invite' for the first one.")
+            : Error.Validation($"A code account exists, but its sign-in name has a shape I can't copy (shape: {firstShape}). Use 'users invite'.");
     }
 }
