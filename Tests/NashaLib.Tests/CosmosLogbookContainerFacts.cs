@@ -129,13 +129,13 @@ public class CosmosLogbookContainerFacts
     }
 
     [Fact]
-    public void AnActiveFilterAlsoMatchesTheLegacyStoredNames()
+    public void AStatusFilterMatchesOnlyTheNamedStatuses()
     {
         var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = new ProjectFilter([ProjectStatus.Active, ProjectStatus.Blocked]) });
 
-        Assert.Contains("c.status IN (@s0, @s1, @s2, @s3)", query.QueryText, StringComparison.Ordinal);
+        Assert.Contains("c.status IN (@s0, @s1)", query.QueryText, StringComparison.Ordinal);
         Assert.Equal(
-            ["Active", "InProgress", "Testing", "Blocked"],
+            ["Active", "Blocked"],
             query.GetQueryParameters().Where(parameter => parameter.Name.StartsWith("@s", StringComparison.Ordinal)).Select(parameter => (string)parameter.Value));
     }
 

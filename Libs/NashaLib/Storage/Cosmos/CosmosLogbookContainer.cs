@@ -223,7 +223,7 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     {
         var filter = query.Filter ?? ProjectFilter.Any;
         var text = new StringBuilder(select);
-        var statuses = ProjectStatusStorage.StoredNames(filter.Statuses);
+        var statuses = filter.Statuses.Select(status => status.ToString()).ToList();
         if (statuses.Count > 0)
         {
             text.Append(" AND c.status IN (")

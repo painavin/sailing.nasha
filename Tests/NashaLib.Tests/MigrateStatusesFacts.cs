@@ -1,12 +1,12 @@
 /*
  * Module Name
  *
- *      LegacyStatusFacts.cs
+ *      MigrateStatusesFacts.cs
  *
  * Abstract
  *
- *      Decision #54's compatibility window on every document store: projects stored as InProgress or Testing read, list and count
- *      as Active, and "logbook migrate-statuses" rewrites them (dry run, apply, rerun, audit, stamp, guard, SQLite end to end).
+ *      "logbook migrate-statuses" (decision #54) on every document store: it rewrites stored InProgress and Testing as Active on the raw
+ *      documents, and the typed reads no longer accept those names.
  *
  * Author
  *
@@ -32,7 +32,7 @@ using Xunit;
 
 namespace NashaLib.Tests;
 
-public abstract class LegacyStatusContract
+public abstract class MigrateStatusesContract
 {
     private static readonly CancellationToken _none = CancellationToken.None;
 
@@ -54,7 +54,7 @@ public abstract class LegacyStatusContract
 
     private CosmosLogbookStore Store => _store ??= new CosmosLogbookStore(Documents, TimeProvider.System);
 
-    private MigrateStatusesCommand Command() => new(Store, _audit, _console, new FixedTimeProvider(_run), Documents);
+    private MigrateStatusesCommand Command() => new(_audit, _console, new FixedTimeProvider(_run), Documents);
 
     // The typed write, then the status put back as an old deployment stored it.
     private async Task<string> SeedAsync(ProjectStatus status, string? storedAs = null, ProjectPriority priority = ProjectPriority.Normal, int day = 0)
@@ -77,6 +77,12 @@ public abstract class LegacyStatusContract
     private async Task<string?> StoredStatusAsync(string id) =>
         (string?)(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!.Body["status"];
 
+    private async Task<string> StoredStampAsync(string id)
+    {
+        var body = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!.Body;
+        return body["stamp"]?.ToJsonString() ?? throw new InvalidOperationException("The project has no stamp.");
+    }
+
     private async Task<Dictionary<string, string>> SeedMixAsync()
     {
         var ids = new Dictionary<string, string>
@@ -93,69 +99,24 @@ public abstract class LegacyStatusContract
     }
 
     [Fact]
-    public async Task ALegacyStoredStatusReadsAsActive()
+    public async Task ARetiredStoredNameIsNotSilentlyAcceptedByTheTypedReads()
     {
         var ids = await SeedMixAsync();
 
-        Assert.Equal(ProjectStatus.Active, (await Store.GetProjectAsync(Vessels.Nasha, ids["inprogress"], _none)).Value.Value.Status);
-        Assert.Equal(ProjectStatus.Active, (await Store.GetProjectAsync(Vessels.Nasha, ids["testing"], _none)).Value.Value.Status);
-        Assert.Equal("InProgress", await StoredStatusAsync(ids["inprogress"]));
+        await Assert.ThrowsAnyAsync<Exception>(() => Store.GetProjectAsync(Vessels.Nasha, ids["inprogress"], _none));
+        await Assert.ThrowsAnyAsync<Exception>(() => Store.CountProjectsAsync(Vessels.Nasha, new ProjectFilter([ProjectStatus.Active]), _none));
     }
 
     [Fact]
-    public async Task LegacyProjectsAreInEveryActiveListSectionViewAndCount()
+    public async Task AnUnknownStoredNameIsLeftAloneByTheMigration()
     {
-        var ids = await SeedMixAsync();
-        var active = new[] { ids["inprogress"], ids["testing"], ids["active"] }.Order(StringComparer.Ordinal).ToArray();
+        var id = await SeedAsync(ProjectStatus.Active, "Bogus");
 
-        foreach (var filter in new[]
-        {
-            ProjectSections.FilterOf(ProjectSection.Active),
-            ProjectSections.FilterOf(DashboardPanel.Active),
-            ProjectViews.FilterOf(ProjectView.Active),
-            new ProjectFilter([ProjectStatus.Active]),
-        })
-        {
-            var listed = (await Store.ListProjectsAsync(Vessels.Nasha, filter, _none)).Select(project => project.Value.Id).Order(StringComparer.Ordinal);
-            Assert.Equal(active, listed);
-            Assert.Equal(3, await Store.CountProjectsAsync(Vessels.Nasha, filter, _none));
-            var page = await Store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(filter, ProjectOrder.PriorityThenUpdatedDesc, 10), _none);
-            Assert.Equal(3, page.Total);
-            Assert.Equal(active, page.Items.Select(project => project.Value.Id).Order(StringComparer.Ordinal));
-        }
+        var result = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
 
-        // The open set and its High priority tile include them too; Planned, Blocked, Cancelled and Complete are unchanged.
-        Assert.Equal(5, await Store.CountProjectsAsync(Vessels.Nasha, ProjectFilter.Open, _none));
-        Assert.Equal(1, await Store.CountProjectsAsync(Vessels.Nasha, ProjectViews.FilterOf(ProjectView.HighPriority), _none));
-        Assert.Equal(1, await Store.CountProjectsAsync(Vessels.Nasha, ProjectViews.FilterOf(ProjectView.Planned), _none));
-        Assert.Equal(1, await Store.CountProjectsAsync(Vessels.Nasha, ProjectViews.FilterOf(ProjectView.Blocked), _none));
-        Assert.Equal(1, await Store.CountProjectsAsync(Vessels.Nasha, ProjectViews.FilterOf(ProjectView.Cancelled), _none));
-        Assert.Equal(1, await Store.CountProjectsAsync(Vessels.Nasha, ProjectViews.FilterOf(ProjectView.Completed), _none));
-        Assert.Equal(7, await Store.CountProjectsAsync(Vessels.Nasha, ProjectFilter.Any, _none));
-    }
-
-    [Fact]
-    public async Task LegacyProjectsSortInTheActiveGroupOfTheOpenFirstList()
-    {
-        var ids = await SeedMixAsync();
-
-        var page = await Store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(ProjectFilter.Any, ProjectOrder.OpenFirst, 20), _none);
-
-        // Blocked, then Active newest update first, then Planned, then closed work.
-        Assert.Equal(
-            [ids["blocked"], ids["inprogress"], ids["testing"], ids["active"], ids["planned"]],
-            page.Items.Select(project => project.Value.Id).Take(5));
-    }
-
-    [Fact]
-    public async Task TheNextWriteStoresActive()
-    {
-        var ids = await SeedMixAsync();
-        var found = (await Store.GetProjectAsync(Vessels.Nasha, ids["testing"], _none)).Value;
-
-        Assert.True((await Store.ReplaceProjectAsync(found.Value with { Title = "Edited" }, found.ETag, _none)).IsSuccess);
-
-        Assert.Equal("Active", await StoredStatusAsync(ids["testing"]));
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Bogus", await StoredStatusAsync(id));
+        Assert.Empty(_audit.Entries);
     }
 
     [Fact]
@@ -181,7 +142,7 @@ public abstract class LegacyStatusContract
     public async Task ApplyRewritesOnlyTheLegacyProjectsLeavingTheStampAndEverythingElseAlone()
     {
         var ids = await SeedMixAsync();
-        var before = (await Store.GetProjectAsync(Vessels.Nasha, ids["inprogress"], _none)).Value.Value;
+        var stampBefore = await StoredStampAsync(ids["inprogress"]);
         var untouched = await StoredStatusAsync(ids["planned"]);
 
         var result = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
@@ -190,8 +151,8 @@ public abstract class LegacyStatusContract
         Assert.Equal("Active", await StoredStatusAsync(ids["inprogress"]));
         Assert.Equal("Active", await StoredStatusAsync(ids["testing"]));
         Assert.Equal(untouched, await StoredStatusAsync(ids["planned"]));
-        Assert.Equal(before, (await Store.GetProjectAsync(Vessels.Nasha, ids["inprogress"], _none)).Value.Value);
-        Assert.Equal(before.Stamp, (await Store.GetProjectAsync(Vessels.Nasha, ids["inprogress"], _none)).Value.Value.Stamp);
+        Assert.Equal(stampBefore, await StoredStampAsync(ids["inprogress"]));
+        Assert.Equal(ProjectStatus.Active, (await Store.GetProjectAsync(Vessels.Nasha, ids["inprogress"], _none)).Value.Value.Status);
         Assert.Empty((await Store.ListNotesAsync(Vessels.Nasha, ids["inprogress"], _none)).Value);
         Assert.Empty((await Store.ListTasksAsync(Vessels.Nasha, ids["inprogress"], _none)).Value);
         Assert.Equal(2, _audit.Entries.Count);
@@ -225,28 +186,20 @@ public abstract class LegacyStatusContract
     public async Task AnUnknownVesselIsNotFoundAndWithoutStoredDocumentsItRefuses()
     {
         var unknown = await Command().RunAsync(new MigrateStatusesOptions { VesselId = "nope" }, _none);
-        var without = await new MigrateStatusesCommand(Store, _audit, _console, TimeProvider.System).RunAsync(new MigrateStatusesOptions(), _none);
+        var without = await new MigrateStatusesCommand(_audit, _console, TimeProvider.System).RunAsync(new MigrateStatusesOptions(), _none);
 
         Assert.Equal(ErrorKind.NotFound, unknown.Error?.Kind);
         Assert.Equal(ErrorKind.Validation, without.Error?.Kind);
     }
 
-    [Fact]
-    public void ActiveIsStoredUnderItsOwnNameAndTheLegacyOnes()
-    {
-        Assert.Equal(["Active", "InProgress", "Testing"], ProjectStatusStorage.StoredNames(ProjectStatus.Active));
-        Assert.Equal(["Blocked"], ProjectStatusStorage.StoredNames(ProjectStatus.Blocked));
-        Assert.Equal(ProjectStatus.Active, ProjectStatusStorage.Parse("Testing"));
-        Assert.Throws<ArgumentException>(() => ProjectStatusStorage.Parse("Bogus"));
-    }
 }
 
-public sealed class LegacyStatusFakeFacts : LegacyStatusContract
+public sealed class MigrateStatusesFakeFacts : MigrateStatusesContract
 {
     internal override ILogbookDocuments CreateDocuments() => new FakeLogbookDocuments();
 }
 
-public sealed class LegacyStatusSqliteFacts : LegacyStatusContract, IDisposable
+public sealed class MigrateStatusesSqliteFacts : MigrateStatusesContract, IDisposable
 {
     private readonly TempSqliteFile _file = new();
 

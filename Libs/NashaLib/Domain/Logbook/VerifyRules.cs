@@ -73,7 +73,7 @@ public static class VerifyRules
     private static VerifyCheck ProjectStatuses(List<JsonObject> projects)
     {
         var bad = projects.Where(project => Text(project, "status") is not { } status || !_statuses.Contains(status)).ToList();
-        var legacy = bad.Count(project => ProjectStatusStorage.IsLegacy(Text(project, "status") ?? string.Empty));
+        var legacy = bad.Count(project => Text(project, "status") is "InProgress" or "Testing");
         return Check(1, "Project statuses", bad.Select(IdOf), legacy > 0 ? [$"{legacy} use a retired name; run logbook migrate-statuses."] : []);
     }
 
