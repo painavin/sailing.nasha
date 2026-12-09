@@ -60,3 +60,20 @@ describe('AccountView', () => {
     expect(html).not.toContain('aria-haspopup');
   });
 });
+
+describe('the Guest note in the menu (decision #65)', () => {
+  const guest: AccountState = { ...crew, roleLabel: 'Guest', roles: ['guest'] };
+
+  it('tells a Guest politely, in text, that private areas need a role', () => {
+    const html = renderToStaticMarkup(<AccountView account={guest} signInHref="unused" />);
+
+    expect(html).toContain('Guest: private areas need a role from Navin.');
+    expect(html).toContain('Signed in · Guest');
+  });
+
+  it('shows nobody with a role the note', () => {
+    const html = renderToStaticMarkup(<AccountView account={crew} signInHref="unused" />);
+
+    expect(html).not.toContain('need a role from Navin');
+  });
+});

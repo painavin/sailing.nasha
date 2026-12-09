@@ -1,11 +1,14 @@
 import { useEffect, useId, useReducer, useRef, useState, type FocusEvent } from 'react';
 import {
   checkAccount,
+  GUEST_MENU_NOTE,
   MENU_CLOSED,
   menuReducer,
   type AccountState,
   type SignedInAccount,
 } from '../../lib/account-control';
+import { cameFromSignInUrl, markSignIn, takeSignInMarker } from '../../lib/guest-landing';
+import { isGuest } from '../../pages/account/_account';
 import { browserStorage, clearRolesCache, ROLES_CHECKED_ATTRIBUTE } from '../../lib/roles-cache';
 import {
   ACCOUNT_PATH,
@@ -41,10 +44,22 @@ export default function AccountControl({ returnPath }: Props) {
 
   useEffect(() => {
     const unmounted = new AbortController();
+    const storage = browserStorage();
+    // Taken here, before any await, so it is one-shot per page load whatever the checks do.
+    const fromSignIn =
+      takeSignInMarker(storage, Date.now()) || cameFromSignInUrl(window.location.search);
     void checkAccount({
       fetchFn: (input, init) => fetch(input, init),
-      storage: browserStorage(),
+      storage,
       now: () => Date.now(),
+      arrival: {
+        fromSignIn,
+        pathname: window.location.pathname,
+        // replace, not assign: Back must not return to the page that sent the Guest away.
+        redirect: (path) => {
+          window.location.replace(path);
+        },
+      },
       showTabs: (roles) => {
         applyRoleVisibility(document.querySelectorAll<HTMLElement>(`[${ROLES_ATTRIBUTE}]`), roles);
         // Tells the inline first-paint script (roles-cache.ts) that a real check has drawn the tabs.
@@ -75,6 +90,9 @@ export function AccountView({ account, signInHref: href }: ViewProps) {
     return (
       <a
         href={href}
+        onClick={() => {
+          markSignIn(browserStorage(), Date.now());
+        }}
         className="inline-flex min-h-10 items-center rounded-full border-2 border-ink bg-ink px-4 font-semibold whitespace-nowrap text-page transition-colors hover:border-nasha-ocean hover:bg-nasha-ocean hover:text-nasha-sailcloth max-[479px]:px-3.5"
       >
         Sign in
@@ -167,6 +185,7 @@ function AccountMenu({ account }: { account: SignedInAccount }) {
         <div className="mb-1.5 border-b border-line px-3 pt-2.5 pb-3">
           <p className="font-bold break-words">{account.name}</p>
           <p className="text-ink-muted">Signed in · {account.roleLabel}</p>
+          {isGuest(account.roles) ? <p className="mt-1 text-ink-muted">{GUEST_MENU_NOTE}</p> : null}
         </div>
         <ul>
           <li>

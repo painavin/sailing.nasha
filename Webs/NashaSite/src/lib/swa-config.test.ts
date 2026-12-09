@@ -12,6 +12,7 @@ interface Route {
 
 interface SwaConfig {
   routes: Route[];
+  responseOverrides?: Record<string, { redirect?: string; rewrite?: string; statusCode?: number }>;
   globalHeaders?: Record<string, string>;
 }
 
@@ -89,6 +90,19 @@ describe('staticwebapp.config.json', () => {
     }
     const open = config.routes.filter((rule) => rule.allowedRoles?.includes('authenticated'));
     expect(open.map((rule) => rule.route)).toEqual(['/account*']);
+  });
+
+  // Decision #65: a signed-in person without the role (a Guest at /logbook) goes home, not to an error page,
+  // and the redirect opens no route; the 401 for a signed-out visitor still goes to sign-in.
+  it('sends a signed-in person refused a route home with a redirect, not an error page', () => {
+    expect(config.responseOverrides?.['403']).toEqual({ redirect: '/', statusCode: 302 });
+    expect(config.responseOverrides?.['401']?.redirect).toMatch(/^\/\.auth\/login\/entra\?/);
+  });
+
+  // The header sign-in link and the sign-up email carry the arrival marker to the account page (decision #65).
+  it('keeps /account* the only route open to every signed-in person, so the marker page loads for a Guest', () => {
+    const account = config.routes.find((rule) => rule.route === '/account*');
+    expect(account?.allowedRoles).toEqual(['authenticated']);
   });
 
   // The header shows the Logbook and Admin tabs for the same roles the route rules let in.

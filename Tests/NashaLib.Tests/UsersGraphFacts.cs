@@ -260,7 +260,7 @@ public class UsersGraphFacts
         }
 
         Assert.Contains(UserRules.SignUpUrl, email.PlainText);
-        Assert.Contains("href=\"https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/\"", email.Html);
+        Assert.Contains("href=\"https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin\"", email.Html);
         Assert.DoesNotContain("<img", email.Html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<script", email.Html, StringComparison.OrdinalIgnoreCase);
     }

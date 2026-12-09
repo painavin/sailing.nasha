@@ -13,6 +13,7 @@
  *
  */
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -38,6 +39,10 @@ public class UsersEmailFacts
 
     private static readonly DirectoryUser _guest = new("ms-1", "Admin", _created, "Guest", null,
         [new DirectoryIdentity("federated", "MicrosoftAccount", string.Empty), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", "admin_live.com#EXT#@svnasha.onmicrosoft.com")]);
+
+    // The custom Microsoft sign-in's real shape: issuer login.live.com, an opaque id, a GUID sign-in name; the address is the user's mail.
+    private static readonly DirectoryUser _liveCom = new("live-1", "Shannon", _created, "Member", "shannon.sample@outlook.com",
+        [new DirectoryIdentity("federated", "login.live.com", "1a2b3c4d5e6f7a8b"), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", "7c1f0a52-0b6e-4c53-9f0e-2d3c5a7b9e11@svnasha.onmicrosoft.com")]);
 
     private static UsersHarness Harness()
     {
@@ -77,6 +82,57 @@ public class UsersEmailFacts
         Assert.DoesNotContain(GoogleId, harness.Output);
         Assert.Contains("code@example.com", harness.Output);
         Assert.Contains("(no email)", harness.Output);
+    }
+
+    [Fact]
+    public void LoginLiveComIsAMicrosoftAccountWhoseAddressIsTheMail()
+    {
+        Assert.Equal(IdentityKind.MicrosoftAccount, UserRules.Classify(_liveCom));
+        Assert.Equal("microsoft", UserRules.Describe(UserRules.Classify(_liveCom)));
+        Assert.Equal("shannon.sample@outlook.com", UserRules.EmailOf(_liveCom));
+        Assert.True(UserRules.HasEmail(_liveCom, "SHANNON.sample@outlook.com"));
+        Assert.False(UserRules.HasEmail(_liveCom, "1a2b3c4d5e6f7a8b"));
+    }
+
+    [Fact]
+    public async Task ListShowsALoginLiveComAccountAsMicrosoft()
+    {
+        var harness = new UsersHarness();
+        harness.Directory.WithUser(_liveCom);
+
+        await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
+
+        Assert.Contains("microsoft", harness.Output);
+        Assert.DoesNotContain("other", harness.Output);
+        Assert.Contains("shannon.sample@outlook.com", harness.Output);
+    }
+
+    [Fact]
+    public async Task TheTenantAdminIsLabelledAdminAndALoginLiveComAccountIsAGuest()
+    {
+        var harness = new UsersHarness();
+        harness.Directory.WithUser(_guest).WithUser(_liveCom);
+
+        await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
+
+        var lines = harness.Output.Split('\n');
+        Assert.EndsWith("admin (tenant)", lines.First(line => line.StartsWith("Admin ", StringComparison.Ordinal)).TrimEnd(), StringComparison.Ordinal);
+        Assert.EndsWith("microsoft  guest", lines.First(line => line.Contains("shannon.sample@outlook.com", StringComparison.Ordinal)).TrimEnd(), StringComparison.Ordinal);
+        Assert.True(UserRules.IsTenantAdmin(_guest));
+        Assert.False(UserRules.IsTenantAdmin(_liveCom));
+        Assert.False(UserRules.IsTenantAdmin(_code));
+    }
+
+    [Fact]
+    public async Task StatusCountsTheTenantAdminSeparatelyFromGuests()
+    {
+        var harness = new UsersHarness();
+        harness.Directory.WithUser(_guest).WithUser(_liveCom);
+
+        await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
+
+        Assert.Contains("guest        1", harness.Output);
+        Assert.Contains("admin        1", harness.Output);
     }
 
     [Fact]

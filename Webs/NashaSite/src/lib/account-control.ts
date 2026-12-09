@@ -11,6 +11,7 @@ import {
   type ClientPrincipal,
   type FetchLike,
 } from '../pages/account/_account';
+import { guestLandingTarget } from './guest-landing';
 import {
   clearRolesCache,
   readRolesCache,
@@ -75,6 +76,9 @@ export function accountFrom(authMe: unknown, apiMe: unknown): AccountState {
   };
 }
 
+// The menu's polite note for a Guest (decision #65); text only.
+export const GUEST_MENU_NOTE = 'Guest: private areas need a role from Navin.';
+
 export function rolesOf(state: AccountState): readonly string[] {
   return state.kind === 'signedIn' ? state.roles : [];
 }
@@ -88,6 +92,12 @@ export interface AccountCheck {
   // The menu: called once, when /api/me has answered (or failed).
   readonly showAccount: (account: AccountState) => void;
   readonly cancelled: () => boolean;
+  // Set when this page load is the return from sign-in (decision #65); a Guest is then sent home.
+  readonly arrival?: {
+    readonly fromSignIn: boolean;
+    readonly pathname: string;
+    readonly redirect: (path: string) => void;
+  };
 }
 
 // Tabs come from /.auth/me as soon as it answers (Static Web Apps serves it, no cold Function);
@@ -123,6 +133,19 @@ export async function checkAccount(check: AccountCheck): Promise<void> {
     check.showTabs(final);
   }
   writeRolesCache(check.storage, final, check.now());
+  const landing =
+    check.arrival === undefined
+      ? null
+      : guestLandingTarget({
+          arrivedFromSignIn: check.arrival.fromSignIn,
+          serverAnswered: parseApiMe(apiMe)?.signedIn === true,
+          roles: final,
+          pathname: check.arrival.pathname,
+        });
+  if (landing !== null) {
+    check.arrival?.redirect(landing);
+    return;
+  }
   check.showAccount(account);
 }
 

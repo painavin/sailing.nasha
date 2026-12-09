@@ -133,8 +133,9 @@ internal sealed class UsersStatusCommand(UsersSession session, INashaConsole con
                 await console.Out.WriteLineAsync($"  {role.Name,-13}{count}");
             }
 
-            var guests = snapshot.Value.Users.Count(user => snapshot.Value.RolesOf(user.Id).Count == 0);
-            await console.Out.WriteLineAsync($"  {UserRules.GuestInfo.Name,-13}{guests}");
+            var roleless = snapshot.Value.Users.Where(user => snapshot.Value.RolesOf(user.Id).Count == 0).ToList();
+            await console.Out.WriteLineAsync($"  {UserRules.GuestInfo.Name,-13}{roleless.Count(user => !UserRules.IsTenantAdmin(user))}");
+            await console.Out.WriteLineAsync($"  {UserRules.TenantAdminName,-13}{roleless.Count(UserRules.IsTenantAdmin)}");
             return Result.Success();
         });
 }
@@ -183,7 +184,7 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
                         user.CreatedAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "?",
                         user.UserType ?? "?",
                         UserRules.Describe(UserRules.Classify(user)),
-                        roles.Count == 0 ? UserRules.GuestLabel : string.Join(",", roles),
+                        roles.Count > 0 ? string.Join(",", roles) : UserRules.IsTenantAdmin(user) ? UserRules.TenantAdminLabel : UserRules.GuestLabel,
                     };
                 })
                 .ToList();
