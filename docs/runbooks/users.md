@@ -91,7 +91,7 @@ dotnet run --project Apps/NashaApp -- users status
 | `users assign --email a@b.co --role editor [--apply]` | Adds a role, keeping the others. |
 | `users unassign --email a@b.co --role crew [--apply]` | Removes one role. |
 | `users set-role --email a@b.co --role crew [--apply]` | Replaces all of a person's roles with one. |
-| `users remove --email a@b.co [--no-purge] [--apply]` | Deletes the person (see §5). |
+| `users remove --email a@b.co [--no-purge] [--no-retire] [--apply]` | Deletes the person, then marks them former in the logbook (see §5). |
 | `users create ... --experimental` | **Experimental**, §4. |
 
 A person is found by their sign-in email; none or several matches is an error. **The last Owner can't be unassigned or demoted**, and a changed role takes effect when the person signs in again (a current session keeps the old roles).
@@ -195,10 +195,15 @@ The command prints the pattern source (its full email) and the **shape** of the 
 
 `users remove --email a@b.co --apply` shows the person (name, full email, sign-in kind, roles), asks you to **type their exact email**, removes their role assignments, deletes the user, and purges it from Entra's deleted items (`--no-purge` leaves it there, where it stays 30 days). It refuses the **last Owner** and **the account you are signed in with**.
 
-`users remove` changes **Entra only**: it never touches the logbook's people list, so the person's name stays on their tasks, projects and notes. It ends with a reminder to also mark them as former, which keeps them out of the assignee picker and shows "(former)" by their name (decision #63):
+**Remove also retires (decision #66).** The person's name stays on their tasks, projects and notes, and they are marked former (kept out of the assignee picker, shown as "(former)", decision #63). In one run, `users remove` looks up their object id and email first, deletes the Entra account, and **only once that has worked** runs the same code as `logbook retire-person` against **production**. That step shows the usual `This acts on PRODUCTION data. Type 'prod'` prompt and checks your Azure sign-in against `NASHA_OWNER_OBJECT_ID`, exactly like `--env prod`; set that variable first. `users remove` itself still has no `--env`.
+
+- **Guests are skipped:** only people holding an app role (owner, editor, crew or lookout, read before the delete) can make entries or be assigned work. For a Guest (no role) it prints `Guest: nothing to retire.`, with no `prod` prompt and no logbook access.
+- **Dry run (no `--apply`):** after the "Would remove" line it asks for the `prod` confirmation and previews what would be retired (the reference counts), then writes nothing.
+- **No person record** (they never signed in to the site): it says so plainly and succeeds; there is nothing to retire.
+- **`--no-retire`:** removes from Entra only, never touches the logbook, and prints the `retire-person` command to run later.
+- **If retiring fails or you decline the `prod` prompt:** the Entra account **is already deleted**. The run prints `WARNING: The Entra account IS deleted but <email> is NOT retired ...` with the exact command, and exits with an error. Run it:
 
 ```
-NashaApp logbook retire-person --person a@b.co --env prod            # dry run
 NashaApp logbook retire-person --person a@b.co --env prod --apply
 NashaApp logbook people --env prod                                   # who is current or former, and what points at them
 ```

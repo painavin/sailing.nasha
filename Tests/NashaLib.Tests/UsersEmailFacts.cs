@@ -143,7 +143,7 @@ public class UsersEmailFacts
         var assign = await new UsersAssignCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "gabi.sample@gmail.com", "crew", Apply: true, Yes: true), _none);
         var remove = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
-            .RunAsync(new RemoveOptions(harness.Connection, "gabi.sample@gmail.com"), _none);
+            .RunAsync(new RemoveOptions(harness.Connection, "gabi.sample@gmail.com", harness.Retirer), _none);
 
         Assert.True(assign.IsSuccess);
         Assert.Contains($"add-assignment:google-1:{FakeEntraDirectory.CrewRole}", harness.Directory.Writes);

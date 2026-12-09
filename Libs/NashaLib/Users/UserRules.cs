@@ -44,6 +44,10 @@ public static partial class UserRules
         new("lookout", "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans, the position during passages (A8)."),
     ];
 
+    // A recognised site role means they can make entries or be assigned work; anyone else is a Guest (decision #61).
+    public static bool HoldsSiteRole(IEnumerable<string> roles) =>
+        roles.Any(role => SiteRoles.Any(site => string.Equals(site.Name, role, StringComparison.Ordinal)));
+
     // Not assignable: the effective role of anyone signed in with no role, with the public's rights (decision #61).
     public static SiteRoleInfo GuestInfo { get; } =
         new(RoleRules.GuestName, "Implicit, never assigned: signed in with no role. Same as the public; no private area (A1).");

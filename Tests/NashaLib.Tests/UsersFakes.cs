@@ -230,6 +230,20 @@ internal sealed class FakeMailer : IInviteMailer
 }
 
 // Everything a verb needs, wired by hand around the fakes.
+internal sealed class FakePersonRetirer(FakeEntraDirectory directory) : IPersonRetirer
+{
+    public List<(RetirePersonOptions Options, string[] EntraWritesSoFar)> Calls { get; } = [];
+
+    // What the next call returns.
+    public Result Outcome { get; set; } = Result.Success();
+
+    public Task<Result> RetireAsync(RetirePersonOptions options, CancellationToken cancellationToken)
+    {
+        Calls.Add((options, [.. directory.Writes]));
+        return Task.FromResult(Outcome);
+    }
+}
+
 internal sealed class UsersHarness
 {
     public const string Tenant = FakeEntraDirectory.TenantId;
@@ -240,6 +254,7 @@ internal sealed class UsersHarness
         Clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.Zero));
         Pause = new FakePause(Clock);
         Connector = new FakeEntraConnector(Directory);
+        Retirer = new FakePersonRetirer(Directory);
         Session = new UsersSession(Connector, Options.Create(new EntraOptions { TenantId = Tenant }), Console);
     }
 
@@ -254,6 +269,8 @@ internal sealed class UsersHarness
     public FakeEntraConnector Connector { get; }
 
     public FakeMailer Mailer { get; } = new();
+
+    public FakePersonRetirer Retirer { get; }
 
     public UsersSession Session { get; }
 

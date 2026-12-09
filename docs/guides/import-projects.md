@@ -252,15 +252,15 @@ $env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
 dotnet run --project Apps/NashaApp -- logbook reassign-person --from <old email> --to <new email> --include-authors --retire-from --env prod
 dotnet run --project Apps/NashaApp -- logbook reassign-person --from <old email> --to <new email> --include-authors --retire-from --apply --env prod
 dotnet run --project Apps/NashaApp -- logbook verify --env prod
-dotnet run --project Apps/NashaApp -- users remove --email <old email> --env prod
-dotnet run --project Apps/NashaApp -- users remove --email <old email> --apply --env prod
+dotnet run --project Apps/NashaApp -- users remove --email <old email> --no-retire
+dotnet run --project Apps/NashaApp -- users remove --email <old email> --apply --no-retire
 ```
 
 Locally, try it on a copy of the database (`$env:Nasha__Storage__Provider = 'Sqlite'`, `$env:Nasha__Storage__SqlitePath = '<copy>'`, `--env local`). Delete this section and the verb once the old account is gone and nobody else needs merging.
 
 ## Retiring a person (`logbook retire-person` and `logbook people`)
 
-When crew leave, their name must stay on what they did, and they must stop being offered for new work (decision #63). Nothing deletes a person's record (`person:{objectId}`), and `users remove` touches Entra only, so this is the one step that marks them. Code: `Libs/NashaLib/Commands/RetirePersonCommand.cs`, `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
+When crew leave, their name must stay on what they did, and they must stop being offered for new work (decision #63). Nothing deletes a person's record (`person:{objectId}`), and `users remove` runs this step for you after deleting the Entra account (decision #66; `--no-retire` skips it), so run it by hand only for people already removed or removed with `--no-retire`. Code: `Libs/NashaLib/Commands/RetirePersonCommand.cs`, `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
 
 ```
 NashaApp logbook retire-person --person <email|object id> [--left-at <date>] [--erase] [--apply] [--vessel nasha] [--env local|test|prod]
