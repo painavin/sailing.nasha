@@ -76,8 +76,7 @@ describe('project form', () => {
 
   it('drops a stale blocked reason once the project isn’t Blocked', () => {
     expect(
-      projectRequestFrom(form({ status: 'InProgress', blockedReason: 'Old' }), NEW_MONEY)
-        .blockedReason,
+      projectRequestFrom(form({ status: 'Active', blockedReason: 'Old' }), NEW_MONEY).blockedReason,
     ).toBeNull();
     expect(
       projectRequestFrom(form({ status: 'Blocked', blockedReason: ' Rigger ' }), NEW_MONEY)

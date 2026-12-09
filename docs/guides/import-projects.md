@@ -1,6 +1,6 @@
 # Importing the old projects sheet
 
-> Status: **DRAFT** (2026-12-09; the carry-over command for note costs added at the end). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Status: **DRAFT** (2026-12-09; the carry-over command for note costs and the status migration added at the end). A one-off: delete this guide and the verb once the import has been run in production and checked.
 > Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Code: `Libs/NashaLib/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ProjectSheetImport.cs` (the pure mapping).
 
 ## Usage
@@ -94,7 +94,7 @@ The sheet's header is `Date,Task,Priority,Assigned,Status,Notes`, read with CsvH
 | Sheet status | Project status |
 |---|---|
 | Completed | Complete |
-| In progress | InProgress |
+| In progress | Active |
 | Scheduled, Investigate | Planned |
 | Parts Ordered, Parts Available, Looking for Parts | Blocked, with the reason `Parts ordered`, `Parts available`, `Looking for parts` |
 
@@ -143,3 +143,47 @@ dotnet run --project Apps/NashaApp -- logbook carry-over-costs --apply --env pro
 ```
 
 Delete this section and the verb once it has been run in production.
+
+## Retiring the Testing status and renaming InProgress to Active (decision #54)
+
+Projects used to be stored as `InProgress` or `Testing`; both are now `Active`. The site and API tolerate the old stored names (the compatibility window), so nothing looks wrong at deploy time, but run this **immediately after the deploy** so the window can be deleted. Code: `Libs/NashaLib/Commands/MigrateStatusesCommand.cs`.
+
+```
+NashaApp logbook migrate-statuses [--apply] [--vessel nasha] [--env local|test|prod]
+```
+
+- **Dry run by default.** It reads the raw stored projects and prints only counts: how many are stored as `InProgress`, how many as `Testing`, and how many are already `Active`. No titles.
+- `--apply` rewrites each legacy project as `Active` (If-Match), keeps the project's updated stamp so "Recently updated" doesn't reorder, and appends one audit entry per project (actor `import`, changed field `status`). Notes, tasks and everything else are untouched.
+- **Safe to run twice**: a project already `Active` is skipped, so a rerun changes nothing and its dry run shows zeros.
+- Locally it needs `Nasha__Storage__Provider=Sqlite`; `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` exactly like the import above.
+- **Order at a deploy:** deploy, then the dry run, then `--apply`, against prod, in that sequence and straight away.
+
+```bash
+export Nasha__Storage__Provider=Sqlite
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --env local
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --apply --env local
+
+export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --env prod
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --apply --env prod
+```
+
+```powershell
+$env:Nasha__Storage__Provider = 'Sqlite'
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --env local
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --apply --env local
+
+$env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --env prod
+dotnet run --project Apps/NashaApp -- logbook migrate-statuses --apply --env prod
+```
+
+```
+Dry run summary
+  InProgress: 4
+  Testing: 1
+  Already Active: 0
+Dry run: nothing was written. Add --apply to write.
+```
+
+Delete this section and the verb together with the compatibility window once it has been run in every environment.

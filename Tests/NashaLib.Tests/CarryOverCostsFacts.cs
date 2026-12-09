@@ -61,7 +61,7 @@ public abstract class CarryOverCostsContract
         var id = LogbookIds.NewId();
         var stamp = new AuditStamp("actor", _then, "actor", _then);
         var project = new Project(
-            id, Vessels.Nasha, "Watermaker install", null, "Plumbing", ProjectPriority.Normal, ProjectStatus.InProgress, null, null, null, null,
+            id, Vessels.Nasha, "Watermaker install", null, "Plumbing", ProjectPriority.Normal, ProjectStatus.Active, null, null, null, null,
             new ProjectMoney(5000m, currency), stamp);
         Assert.True((await Store.CreateProjectAsync(project, _none)).IsSuccess);
         if (legacyProperty)

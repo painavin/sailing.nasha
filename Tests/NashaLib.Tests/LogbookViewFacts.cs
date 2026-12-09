@@ -73,7 +73,7 @@ public class LogbookViewFacts
         var fixture = new F();
         foreach (var dayIdx in Enumerable.Range(0, 12))
         {
-            await AddAsync(fixture, dayIdx % 2 == 0 ? ProjectStatus.InProgress : ProjectStatus.Testing, dayIdx == 3 ? ProjectPriority.High : ProjectPriority.Normal, dayIdx);
+            await AddAsync(fixture, ProjectStatus.Active, dayIdx == 3 ? ProjectPriority.High : ProjectPriority.Normal, dayIdx);
         }
 
         foreach (var dayIdx in Enumerable.Range(0, 3))
@@ -110,10 +110,10 @@ public class LogbookViewFacts
         Assert.Equal((ProjectView.Open, 42, 27), (pane.View, pane.Total, pane.Items.Count));
         Assert.NotNull(pane.NextCursor);
         var statuses = pane.Items.Select(item => item.Project.Status).ToList();
-        Assert.Equal([3, 12, 12], [statuses.Count(status => status == ProjectStatus.Blocked), statuses.Count(status => status is ProjectStatus.InProgress or ProjectStatus.Testing), statuses.Count(status => status == ProjectStatus.Planned)]);
+        Assert.Equal([3, 12, 12], [statuses.Count(status => status == ProjectStatus.Blocked), statuses.Count(status => status == ProjectStatus.Active), statuses.Count(status => status == ProjectStatus.Planned)]);
         Assert.Equal(
-            [ProjectStatus.Blocked, ProjectStatus.InProgress, ProjectStatus.Planned],
-            statuses.Select(status => status == ProjectStatus.Testing ? ProjectStatus.InProgress : status).Distinct());
+            [ProjectStatus.Blocked, ProjectStatus.Active, ProjectStatus.Planned],
+            statuses.Distinct());
         // After the Active ones come Planned High, and only then the rest of Planned, Normal before Low.
         var planned = pane.Items.Where(item => item.Project.Status == ProjectStatus.Planned).Select(item => item.Project.Priority).ToList();
         Assert.Equal(planned.OrderByDescending(priority => priority), planned);
@@ -186,8 +186,45 @@ public class LogbookViewFacts
         Assert.Equal(24, (await PaneAsync(fixture, "completed")).Total);
         var high = await PaneAsync(fixture, "highpriority");
         Assert.Equal(5, high.Total);
-        Assert.Equal(new[] { ProjectStatus.Blocked, ProjectStatus.Testing, ProjectStatus.Planned }.Order(), high.Items.Select(item => item.Project.Status).Distinct().Order());
+        Assert.Equal(new[] { ProjectStatus.Blocked, ProjectStatus.Active, ProjectStatus.Planned }.Order(), high.Items.Select(item => item.Project.Status).Distinct().Order());
         Assert.Equal([late.Id], (await PaneAsync(fixture, "overdue")).Items.Select(item => item.Project.Id));
+
+        // Decision #53: the Cancelled tile is the 6 Cancelled projects, a count with no list on the dashboard.
+        var cancelled = dashboard.Panels.Single(entry => entry.Panel == DashboardPanel.Cancelled);
+        Assert.Equal((6, 0), (cancelled.Total, cancelled.Projects.Count));
+        var cancelledPane = await PaneAsync(fixture, "cancelled");
+        Assert.Equal(6, cancelledPane.Total);
+        Assert.All(cancelledPane.Items, item => Assert.Equal(ProjectStatus.Cancelled, item.Project.Status));
+    }
+
+    [Fact]
+    public async Task CancelledProjectsStayOutOfTheOtherCountsTheMoneyAndTheOverdueTasks()
+    {
+        var fixture = new F();
+        var start = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(fixture.Settings.BoatTimeZone), F.Now).StartOfToday;
+        var open = await AddAsync(fixture, ProjectStatus.Planned, money: new ProjectMoney(100m), cost: 10m);
+        var cancelled = await AddAsync(fixture, ProjectStatus.Cancelled, ProjectPriority.High, completedDay: 1, money: new ProjectMoney(900m), cost: 90m);
+        await fixture.Store.CreateTaskAsync(
+            new ProjectTask("late", Vessels.Nasha, cancelled.Id, "late", ProjectTaskStatus.ToDo, start.AddDays(-3), null, null, F.Stamp(F.OwnerId, Day(1))), None);
+
+        var editor = (await fixture.Api.GetDashboardAsync(F.Editor, Vessels.Nasha, None)).Value;
+        var crew = (await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)).Value;
+
+        foreach (var dashboard in new[] { editor, crew })
+        {
+            var totals = dashboard.Panels.ToDictionary(panel => panel.Panel, panel => panel.Total);
+            Assert.Equal(1, totals[DashboardPanel.Cancelled]);
+            Assert.Equal(1, totals[DashboardPanel.Planned]);
+            Assert.Equal((0, 0, 0, 0, 0), (totals[DashboardPanel.Active], totals[DashboardPanel.Blocked], totals[DashboardPanel.HighPriority], totals[DashboardPanel.Completed], totals[DashboardPanel.OverdueTasks]));
+            Assert.Equal(0, dashboard.OverdueTaskCount);
+            Assert.Empty(dashboard.Panels.Single(panel => panel.Panel == DashboardPanel.Cancelled).Projects);
+        }
+
+        Assert.Equal(new DashboardMoneyResponse("USD", 100m, 10m, 1), Assert.Single(editor.Money!));
+        Assert.Null(crew.Money);
+        Assert.Equal(2, editor.Panels.Single(panel => panel.Panel == DashboardPanel.RecentlyUpdated).Total);
+        Assert.Equal(open.Id, Assert.Single(editor.Panels.Single(panel => panel.Panel == DashboardPanel.Planned).Projects).Id);
+        Assert.All((await PaneAsync(fixture, "cancelled", who: F.Crew)).Items, item => Assert.Null(item.Project.Money));
     }
 
     [Fact]
@@ -199,8 +236,7 @@ public class LogbookViewFacts
         {
             ("planned", ProjectStatus.Planned, 27),
             ("blocked", ProjectStatus.Blocked, 3),
-            ("inprogress", ProjectStatus.InProgress, 6),
-            ("testing", ProjectStatus.Testing, 6),
+            ("active", ProjectStatus.Active, 12),
             ("cancelled", ProjectStatus.Cancelled, 6),
             ("completed", ProjectStatus.Complete, 24),
         })
@@ -239,7 +275,7 @@ public class LogbookViewFacts
         var start = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(fixture.Settings.BoatTimeZone), F.Now).StartOfToday;
         foreach (var dayIdx in Enumerable.Range(0, 3))
         {
-            var project = await AddAsync(fixture, ProjectStatus.InProgress, day: dayIdx);
+            var project = await AddAsync(fixture, ProjectStatus.Active, day: dayIdx);
             await fixture.Store.CreateTaskAsync(
                 new ProjectTask($"t{dayIdx}", Vessels.Nasha, project.Id, "x", ProjectTaskStatus.ToDo, start.AddDays(-1), null, null, F.Stamp(F.OwnerId, Day(1))), None);
         }
@@ -348,7 +384,7 @@ public class LogbookViewFacts
     {
         var fixture = new F();
         var money = new ProjectMoney(98765.43m);
-        foreach (var status in new[] { ProjectStatus.Blocked, ProjectStatus.InProgress, ProjectStatus.Complete })
+        foreach (var status in new[] { ProjectStatus.Blocked, ProjectStatus.Active, ProjectStatus.Complete })
         {
             await AddAsync(fixture, status, money: money, completedDay: status == ProjectStatus.Complete ? 1 : null);
         }

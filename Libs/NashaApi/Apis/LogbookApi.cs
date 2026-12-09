@@ -129,9 +129,11 @@ public sealed partial class LogbookApi(
                 continue;
             }
 
+            // Cancelled is a count only (Limit 0), the same COUNT the Cancelled view's total is.
+            var limit = panel == DashboardPanel.Cancelled ? 0 : LogbookLimits.DashboardPanelSize;
             var page = await store.QueryProjectsAsync(
                 vesselId,
-                new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), LogbookLimits.DashboardPanelSize),
+                new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), limit),
                 cancellationToken);
             panelProjects.Add((panel, page.Total, [.. page.Items]));
         }

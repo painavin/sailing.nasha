@@ -35,6 +35,7 @@ function json(route: Route, status: number, body: unknown) {
 // at a time. The cursors are the fixtures' own (`cur-<offset>`); the page never reads them.
 interface Paging {
   extraCompleted: number;
+  extraCancelled?: number;
   firstPage: number;
 }
 
@@ -62,7 +63,14 @@ async function mockLogbook(
       return json(route, 200, sampleSettings(role));
     }
     if (path === `${API}/logbook/dashboard`) {
-      return json(route, 200, sampleDashboard(role, { extraCompleted: paging.extraCompleted }));
+      return json(
+        route,
+        200,
+        sampleDashboard(role, {
+          extraCompleted: paging.extraCompleted,
+          extraCancelled: paging.extraCancelled ?? 0,
+        }),
+      );
     }
     if (path === `${API}/projects` && method === 'GET') {
       const query = new URL(request.url()).searchParams;
@@ -77,6 +85,7 @@ async function mockLogbook(
           cursor: query.get('cursor'),
           limit: limit === null ? null : Number(limit),
           extraCompleted: paging.extraCompleted,
+          extraCancelled: paging.extraCancelled ?? 0,
           firstPage: paging.firstPage,
         }),
       });
@@ -98,7 +107,7 @@ async function mockLogbook(
 }
 
 test.describe('logbook landing page', () => {
-  // The one list: a table of the projects the selected tile or Show picks.
+  // The one list: a table of the projects the selected tile picks.
   const rows = (page: Page) =>
     page.getByRole('table', { name: 'All projects' }).locator('tbody tr');
   const tile = (page: Page, label: string) =>
@@ -113,7 +122,7 @@ test.describe('logbook landing page', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
     await expect(tile(page, 'Blocked')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Show' })).toHaveValue('open');
+    await expect(page.getByRole('combobox', { name: 'Show' })).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
     // Money sits in the side pane, directly above Recently updated, not among the tiles.
     const side = page.locator('.lb-pane');
@@ -174,7 +183,6 @@ test.describe('logbook landing page', () => {
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).first()).toContainText('Port bilge pump replacement');
     await expect(page.getByText('Showing 1 · Overdue tasks')).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Show' })).toHaveValue('all');
 
     // A second click on the same tile goes back to the default list.
     await tile(page, 'Overdue tasks').click();
@@ -189,30 +197,111 @@ test.describe('logbook landing page', () => {
     await expect(rows(page)).toHaveCount(5);
   });
 
-  test('the Show select picks open, all or one status, kept in the URL', async ({ page }) => {
-    await mockLogbook(page, 'owner');
+  test('the Cancelled tile lists only Cancelled projects, and a second press returns to open', async ({
+    page,
+  }) => {
+    const CANCELLED: Paging = { extraCompleted: 0, extraCancelled: 3, firstPage: 10 };
+    await mockLogbook(page, 'owner', undefined, 'owner', CANCELLED);
     await page.goto('/logbook/');
-    const show = page.getByRole('combobox', { name: 'Show' });
-
-    await show.selectOption('Complete');
-    await expect(page).toHaveURL(/\?show=Complete$/);
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toContainText('Galley faucet leak');
-
-    await show.selectOption('all');
-    await expect(page).toHaveURL(/\?show=all$/);
-    await expect(rows(page)).toHaveCount(6);
-
-    await show.selectOption('Testing');
-    await expect(rows(page)).toHaveCount(1);
-
-    await page.reload();
-    await expect(show).toHaveValue('Testing');
-    await expect(rows(page)).toHaveCount(1);
-
-    await show.selectOption('open');
-    await expect(page).not.toHaveURL(/show=/);
     await expect(rows(page)).toHaveCount(5);
+    await expect(tile(page, 'Cancelled')).toContainText('3');
+    await expect(page.getByRole('combobox', { name: 'Show' })).toHaveCount(0);
+
+    await tile(page, 'Cancelled').click();
+    await expect(page).toHaveURL(/\?tile=cancelled$/);
+    await expect(tile(page, 'Cancelled')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page).filter({ hasText: 'Dropped job' })).toHaveCount(3);
+    await expect(page.getByText('Showing 3 · Cancelled')).toBeVisible();
+
+    await tile(page, 'Cancelled').click();
+    await expect(page).not.toHaveURL(/tile=|show=/);
+    await expect(tile(page, 'Cancelled')).toHaveAttribute('aria-pressed', 'false');
+    await expect(rows(page)).toHaveCount(5);
+  });
+
+  test('an empty Cancelled list says there are none', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/?tile=cancelled');
+    await expect(tile(page, 'Cancelled')).toContainText('0');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(page.getByText('No projects match.')).toBeVisible();
+  });
+
+  test('an old ?show= link opens the matching tile, and unknown ones the default', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner');
+    for (const [search, label, count] of [
+      ['?show=Complete', 'Completed', 1],
+      ['?show=Planned', 'Planned', 1],
+      ['?show=Blocked', 'Blocked', 2],
+      ['?show=Testing', 'Active', 2],
+      ['?show=InProgress', 'Active', 2],
+    ] as const) {
+      await page.goto(`/logbook/${search}`);
+      await expect(tile(page, label)).toHaveAttribute('aria-pressed', 'true');
+      await expect(rows(page)).toHaveCount(count);
+    }
+
+    for (const search of ['?show=open', '?show=all', '?show=Nonsense']) {
+      await page.goto(`/logbook/${search}`);
+      await expect(page.locator('.lb-tile[aria-pressed="true"]')).toHaveCount(0);
+      await expect(rows(page)).toHaveCount(5);
+    }
+
+    // tile= wins over show=, and what the page writes never carries show=.
+    await page.goto('/logbook/?tile=high&show=Cancelled');
+    await expect(tile(page, 'High priority')).toHaveAttribute('aria-pressed', 'true');
+    await tile(page, 'Blocked').click();
+    await expect(page).toHaveURL(/\?tile=blocked$/);
+  });
+
+  test('seven tiles in order, with no horizontal overflow on a phone, a tablet or a desktop', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner');
+    for (const width of [360, 390, 700, 1024, 1100, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/logbook/');
+      await expect(page.locator('.lb-tile')).toHaveText([
+        /Active/,
+        /Planned/,
+        /Blocked/,
+        /High priority/,
+        /Overdue tasks/,
+        /Completed/,
+        /Cancelled/,
+      ]);
+      const fits = await page.evaluate(() => {
+        const grid = document.querySelector('.lb-tiles');
+        if (grid === null) {
+          throw new Error('no tile row');
+        }
+        const boxes = [...grid.children].map((child) => child.getBoundingClientRect());
+        const rowTops = new Set(boxes.map((box) => Math.round(box.top)));
+        const rowWidths = [...rowTops].map((top) =>
+          boxes
+            .filter((box) => Math.round(box.top) === top)
+            .reduce((sum, box) => sum + box.width, 0),
+        );
+        return {
+          grid: grid.scrollWidth <= grid.clientWidth,
+          tilesFit: [...grid.children].every((child) => child.scrollWidth <= child.clientWidth),
+          rows: rowTops.size,
+          // Every row reaches the same right edge: no empty cell, no short last row.
+          flush: Math.max(...rowWidths) - Math.min(...rowWidths) < 40,
+        };
+      });
+      expect(fits, `at ${String(width)}px`).toMatchObject({
+        grid: true,
+        tilesFit: true,
+        flush: true,
+      });
+      expect(fits.rows, `rows at ${String(width)}px`).toBe(
+        width >= 1100 ? 1 : width >= 640 ? 2 : 4,
+      );
+    }
   });
 
   test('a tile in the URL opens with its list, and an unknown one falls back', async ({ page }) => {
@@ -257,7 +346,7 @@ test.describe('logbook landing page', () => {
   });
 
   // 86 more finished projects than the six samples: 87 Completed, ten shown at a time (decision #46).
-  const LONG: Paging = { extraCompleted: 86, firstPage: 10 };
+  const LONG: Paging = { extraCompleted: 86, extraCancelled: 3, firstPage: 10 };
 
   test('counts every project in a tile but loads only the first page of the list', async ({
     page,
@@ -288,8 +377,9 @@ test.describe('logbook landing page', () => {
       ['Planned', 1],
       ['Blocked', 2],
       ['High priority', 4],
-      ['Completed', 87],
       ['Overdue tasks', 1],
+      ['Completed', 87],
+      ['Cancelled', 3],
     ] as const) {
       await tile(page, label).click();
       await expect(tile(page, label)).toHaveAttribute('aria-pressed', 'true');
@@ -338,7 +428,7 @@ test.describe('logbook landing page', () => {
     page,
   }) => {
     const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
-    await page.goto('/logbook/?who=u-3f9a&show=Complete');
+    await page.goto('/logbook/?who=u-3f9a&tile=complete');
     await expect(page.getByText(/of the 10 loaded/)).toBeVisible();
     await expect(page.getByText('More may be on the next pages')).toBeVisible();
     await expect(tile(page, 'Completed')).toContainText('87');
@@ -484,6 +574,19 @@ test.describe('logbook landing page', () => {
       await expect(page.getByRole('link', { name: 'Galley faucet leak' }).first()).toBeVisible();
       await page.getByRole('button', { name: /^Load more/ }).click();
       await expect(rows(page)).toHaveCount(20);
+      await expectNoBlockingAxeViolations(page);
+    });
+
+    test(`axe finds no serious or critical violations with the muted Cancelled tile, pressed or not (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+      await page.goto('/logbook/');
+      await expect(tile(page, 'Cancelled')).toContainText('3');
+      await expectNoBlockingAxeViolations(page);
+      await tile(page, 'Cancelled').click();
+      await expect(tile(page, 'Cancelled')).toHaveAttribute('aria-pressed', 'true');
       await expectNoBlockingAxeViolations(page);
     });
   }

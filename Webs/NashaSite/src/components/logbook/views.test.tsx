@@ -24,11 +24,12 @@ function overviewOf(
   people: readonly { key: string; name: string }[] = SAMPLE_PEOPLE,
   extraCompleted = 0,
   view: View = 'Open',
+  extraCancelled = 0,
 ): Overview {
   return {
     settings: sampleSettings(role, people),
-    pane: paneOf(sampleViewPage(role, view, { extraCompleted })),
-    dashboard: sampleDashboard(role, { extraCompleted }),
+    pane: paneOf(sampleViewPage(role, view, { extraCompleted, extraCancelled })),
+    dashboard: sampleDashboard(role, { extraCompleted, extraCancelled }),
   };
 }
 
@@ -39,11 +40,12 @@ function landing(
   more: Partial<ComponentProps<typeof ProjectsView>> = {},
   extraCompleted = 0,
   listState: Partial<ListState> = {},
+  extraCancelled = 0,
 ): string {
   const state = { ...DEFAULT_LIST_STATE, who, ...listState };
   return renderToStaticMarkup(
     <ProjectsView
-      overview={overviewOf(role, people, extraCompleted, viewOf(state))}
+      overview={overviewOf(role, people, extraCompleted, viewOf(state), extraCancelled)}
       state={state}
       now={SAMPLE_NOW}
       timeZone={TZ}
@@ -136,11 +138,10 @@ describe('landing page', () => {
 
   it('draws every tile as a pressable button with the whole-vessel count, and the pressed one', () => {
     const html = landing('owner', null, SAMPLE_PEOPLE, {}, 86);
-    expect(count(html, /class="lb-tile[^"]*" aria-pressed="false"/g)).toBe(6);
+    expect(count(html, /class="lb-tile[^"]*" aria-pressed="false"/g)).toBe(7);
     expect(html).toMatch(/<span class="lb-n">87<\/span><span class="lb-l">Completed/);
     const pressed = landing('owner', null, SAMPLE_PEOPLE, {}, 86, {
       tile: 'complete',
-      show: 'all',
     });
     expect(count(pressed, /aria-pressed="true"/g)).toBe(1);
     expect(pressed).toMatch(/aria-pressed="true"><span class="lb-n">87<\/span>/);
@@ -148,21 +149,39 @@ describe('landing page', () => {
     expect(pressed).toContain('Showing 87');
   });
 
-  it('shows the Show select with its default of open projects', () => {
+  it('has no Show select: the tiles pick the list, and open projects are the default', () => {
     const html = landing('crew');
-    expect(html).toContain('<option value="open" selected="">Open projects</option>');
-    expect(html).toContain('<option value="all">All projects</option>');
-    expect(html).toContain('<option value="Cancelled">Cancelled</option>');
+    expect(html).not.toMatch(/>Show(\s|<)/);
+    expect(html).not.toContain('<option value="open"');
     expect(html).not.toContain('Clear panel filter');
-    expect(landing('crew', null, SAMPLE_PEOPLE, {}, 0, { show: 'Complete' })).toMatch(
-      /<option value="Complete" selected="">Complete<\/option>/,
+    expect(html).toContain('Sort');
+  });
+
+  it('draws the Cancelled tile last, muted and pressable, with the whole-vessel count', () => {
+    const html = landing('owner', null, SAMPLE_PEOPLE, {}, 0, {}, 3);
+    const labels = [...html.matchAll(/<span class="lb-l">([^<]+)</g)].map((match) => match[1]);
+    expect(labels).toEqual([
+      'Active',
+      'Planned',
+      'Blocked',
+      'High priority',
+      'Overdue tasks',
+      'Completed',
+      'Cancelled',
+    ]);
+    expect(html).toMatch(
+      /class="lb-tile lb-muted" aria-pressed="false"><span class="lb-n">3<\/span><span class="lb-l">Cancelled/,
     );
+    const pressed = landing('owner', null, SAMPLE_PEOPLE, {}, 0, { tile: 'cancelled' }, 3);
+    expect(pressed).toMatch(/aria-pressed="true"><span class="lb-n">3<\/span>/);
+    expect(pressed).toContain('Showing 3');
+    expect(pressed).toContain('Cancelled');
+    expect(pressed).toContain('Clear panel filter');
   });
 
   it('shows only what is loaded of the pane, with the server’s total below', () => {
     const html = landing('crew', null, SAMPLE_PEOPLE, { onMore: () => undefined }, 86, {
       tile: 'complete',
-      show: 'all',
     });
     // The first page of ten: the galley faucet and nine old jobs.
     expect(count(html, /Old job \d+/g)).toBe(9);
@@ -173,11 +192,11 @@ describe('landing page', () => {
 
   it('offers Load more, and the page-end marker, only where there is more', () => {
     const html = landing('crew', null, SAMPLE_PEOPLE, { onMore: () => undefined }, 86, {
-      show: 'Complete',
+      tile: 'complete',
     });
     expect(count(html, /class="lb-more"/g)).toBe(1);
     expect(html).toContain('10 of 87 shown');
-    expect(html).toMatch(/>Load more<span class="sr-only"> projects in Complete<\/span>/);
+    expect(html).toMatch(/>Load more<span class="sr-only"> projects in Completed<\/span>/);
     expect(html).toContain('class="lb-sentinel" aria-hidden="true"');
     expect(landing('crew', null, SAMPLE_PEOPLE, { onMore: () => undefined })).not.toContain(
       'Load more',
@@ -185,7 +204,7 @@ describe('landing page', () => {
   });
 
   it('says a load is on its way, and why one failed, next to the button', () => {
-    const view = { show: 'Complete' as const };
+    const view = { tile: 'complete' as const };
     const loading = landing(
       'crew',
       null,
@@ -216,7 +235,6 @@ describe('landing page', () => {
   it('says a different view is loading, and why it failed, in place of the rows', () => {
     const loading = landing('crew', null, SAMPLE_PEOPLE, { fetch: { kind: 'loading' } }, 0, {
       tile: 'blocked',
-      show: 'all',
     });
     expect(loading).toContain('Loading projects…');
     expect(loading).not.toContain('data-project-link');
@@ -232,7 +250,7 @@ describe('landing page', () => {
         },
       },
       0,
-      { tile: 'blocked', show: 'all' },
+      { tile: 'blocked' },
     );
     expect(failed).toContain('Could not load.');
     expect(failed).toContain('The projects could not be loaded.');
@@ -252,7 +270,7 @@ describe('landing page', () => {
   });
 
   it('announces what a tile or person narrowed the list to', () => {
-    const html = landing('crew', 'u-81c2', SAMPLE_PEOPLE, {}, 0, { tile: 'high', show: 'all' });
+    const html = landing('crew', 'u-81c2', SAMPLE_PEOPLE, {}, 0, { tile: 'high' });
     expect(html).toContain(
       '<p class="sr-only" role="status">Showing 2 projects · assigned to, or with tasks for, Sam Example · High priority</p>',
     );
@@ -260,7 +278,7 @@ describe('landing page', () => {
 
   it('says honestly that Tasks for narrows only what is loaded', () => {
     const html = landing('crew', 'u-81c2', SAMPLE_PEOPLE, { onMore: () => undefined }, 86, {
-      show: 'Complete',
+      tile: 'complete',
     });
     expect(html).toContain('of the 10 loaded');
     expect(html).toContain('More may be on the next pages');

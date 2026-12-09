@@ -50,7 +50,7 @@ public class ProjectViewsFacts
         Assert.Throws<ArgumentOutOfRangeException>(() => ProjectViews.FilterOf(ProjectView.Overdue));
 
     [Theory]
-    [InlineData(ProjectView.Open, ProjectStatus.Testing, ProjectPriority.Low, true)]
+    [InlineData(ProjectView.Open, ProjectStatus.Active, ProjectPriority.Low, true)]
     [InlineData(ProjectView.Open, ProjectStatus.Cancelled, ProjectPriority.High, false)]
     [InlineData(ProjectView.All, ProjectStatus.Cancelled, ProjectPriority.Low, true)]
     [InlineData(ProjectView.HighPriority, ProjectStatus.Blocked, ProjectPriority.High, true)]
@@ -59,8 +59,7 @@ public class ProjectViewsFacts
     [InlineData(ProjectView.Completed, ProjectStatus.Cancelled, ProjectPriority.Normal, false)]
     [InlineData(ProjectView.Completed, ProjectStatus.Complete, ProjectPriority.Normal, true)]
     [InlineData(ProjectView.Cancelled, ProjectStatus.Cancelled, ProjectPriority.Normal, true)]
-    [InlineData(ProjectView.InProgress, ProjectStatus.Testing, ProjectPriority.Normal, false)]
-    [InlineData(ProjectView.Active, ProjectStatus.Testing, ProjectPriority.Normal, true)]
+    [InlineData(ProjectView.Active, ProjectStatus.Active, ProjectPriority.Normal, true)]
     [InlineData(ProjectView.Planned, ProjectStatus.Planned, ProjectPriority.High, true)]
     public void AViewMatchesTheProjectsItShould(ProjectView view, ProjectStatus status, ProjectPriority priority, bool expected) =>
         Assert.Equal(expected, ProjectViews.FilterOf(view).Matches(status, priority));
@@ -74,15 +73,15 @@ public class ProjectViewsFacts
             Row("low", ProjectStatus.Planned, ProjectPriority.Low, 50),
             Row("normal", ProjectStatus.Planned, ProjectPriority.Normal, 10),
             Row("high", ProjectStatus.Planned, ProjectPriority.High, 5),
-            Row("testing", ProjectStatus.Testing, ProjectPriority.Low, 20),
-            Row("active-new", ProjectStatus.InProgress, ProjectPriority.Normal, 30),
+            Row("active-old", ProjectStatus.Active, ProjectPriority.Low, 20),
+            Row("active-new", ProjectStatus.Active, ProjectPriority.Normal, 30),
             Row("blocked", ProjectStatus.Blocked, ProjectPriority.Low, 1),
             Row("done-new", ProjectStatus.Cancelled, ProjectPriority.Low, 2, completedHour: 8),
         };
 
         var slice = ProjectSections.Page(rows, ProjectOrder.OpenFirst, null, 100);
 
-        Assert.Equal(["blocked", "active-new", "testing", "high", "normal", "low", "done-new", "done-old"], slice.Ids);
+        Assert.Equal(["blocked", "active-new", "active-old", "high", "normal", "low", "done-new", "done-old"], slice.Ids);
         Assert.Null(slice.Next);
     }
 
@@ -92,7 +91,7 @@ public class ProjectViewsFacts
         var rows = new[]
         {
             Row("b", ProjectStatus.Blocked, ProjectPriority.Normal, 1),
-            Row("a", ProjectStatus.InProgress, ProjectPriority.Normal, 1),
+            Row("a", ProjectStatus.Active, ProjectPriority.Normal, 1),
             Row("h", ProjectStatus.Planned, ProjectPriority.High, 1),
             Row("n1", ProjectStatus.Planned, ProjectPriority.Normal, 1),
             Row("n2", ProjectStatus.Planned, ProjectPriority.Normal, 1),

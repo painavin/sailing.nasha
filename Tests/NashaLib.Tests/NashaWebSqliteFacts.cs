@@ -100,6 +100,74 @@ public sealed class NashaWebSqliteFacts : IDisposable
         Assert.Equal("Pat", person.DisplayName);
     }
 
+    [Fact]
+    public async Task TheStatusMigrationRunsLocallyAgainstTheSqliteFile()
+    {
+        await SeedAsync();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [NashaOptions.EnvironmentKey] = "Local",
+                [$"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}"] = "Sqlite",
+                [$"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)}"] = _file.DatabasePath,
+            })
+            .Build();
+        var console = new FakeConsole(isInputInteractive: false);
+        await using var services = new ServiceCollection()
+            .AddSingleton<INashaConsole>(console)
+            .AddNashaLib(configuration)
+            .AddNashaStorage(configuration)
+            .AddNashaCommands()
+            .BuildServiceProvider();
+
+        var result = await services.GetRequiredService<MigrateStatusesCommand>().RunAsync(new MigrateStatusesOptions { Apply = true }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Contains("Already Active: 1", console.OutWriter.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Testing")]
+    [InlineData("InProgress")]
+    public async Task TheRetiredStatusNamesAreRefusedWith400ButActiveIsAccepted(string retired)
+    {
+        var built = NashaWeb.Program.TryBuild(
+            [
+                "--Nasha:Environment=Local",
+                "--Nasha:SiteRoot=/nonexistent-nasha-site",
+                "--Nasha:Storage:Provider=Sqlite",
+                $"--Nasha:Storage:SqlitePath={_file.DatabasePath}",
+            ],
+            builder => builder.WebHost.UseTestServer());
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        await using var app = built.Value;
+        await app.StartAsync();
+        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        using var login = await client.GetAsync("/.auth/login/dev?user=owner&name=Pat");
+        var cookie = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(set => set.Split(';')[0]).Where(set => !set.EndsWith('=')));
+        using var me = await Send(client, "/.auth/me", cookie);
+
+        async Task<HttpStatusCode> PostAsync(string status)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/vessels/nasha/projects")
+            {
+                Content = new StringContent(
+                    $$"""{"title":"Mast check","description":null,"category":"Rigging","priority":"Normal","status":"{{status}}","blockedReason":null}""",
+                    System.Text.Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add("Cookie", cookie);
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, await PostAsync(retired));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync("Active"));
+        using var oldView = await Send(client, $"/api/vessels/nasha/projects?view={retired}", cookie);
+        using var activeView = await Send(client, "/api/vessels/nasha/projects?view=Active", cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, oldView.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, activeView.StatusCode);
+    }
+
     private static Task<HttpResponseMessage> Send(HttpClient client, string path, string cookie)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, path);

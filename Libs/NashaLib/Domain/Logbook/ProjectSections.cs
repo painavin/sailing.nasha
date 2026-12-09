@@ -51,7 +51,7 @@ public sealed record ProjectFilter(IReadOnlyList<ProjectStatus> Statuses)
 {
     // Declared first: the filters below are built from it when the type initialises.
     public static readonly IReadOnlyList<ProjectStatus> OpenStatuses =
-        [ProjectStatus.Planned, ProjectStatus.InProgress, ProjectStatus.Blocked, ProjectStatus.Testing];
+        [ProjectStatus.Planned, ProjectStatus.Active, ProjectStatus.Blocked];
 
     public static ProjectFilter Any { get; } = new([]);
 
@@ -92,7 +92,7 @@ public static class ProjectSections
         return project.Status switch
         {
             ProjectStatus.Blocked => ProjectSection.Blocked,
-            ProjectStatus.InProgress or ProjectStatus.Testing => ProjectSection.Active,
+            ProjectStatus.Active => ProjectSection.Active,
             ProjectStatus.Planned => project.Priority == ProjectPriority.High ? ProjectSection.HighPriority : ProjectSection.Planned,
             _ => ProjectSection.Completed,
         };
@@ -101,7 +101,7 @@ public static class ProjectSections
     public static ProjectFilter FilterOf(ProjectSection section) => section switch
     {
         ProjectSection.Blocked => new([ProjectStatus.Blocked]),
-        ProjectSection.Active => new([ProjectStatus.InProgress, ProjectStatus.Testing]),
+        ProjectSection.Active => new([ProjectStatus.Active]),
         ProjectSection.HighPriority => new([ProjectStatus.Planned]) { Only = ProjectPriority.High },
         ProjectSection.Planned => new([ProjectStatus.Planned]) { Except = ProjectPriority.High },
         ProjectSection.Completed => new([ProjectStatus.Complete, ProjectStatus.Cancelled]),
@@ -118,11 +118,12 @@ public static class ProjectSections
     // The dashboard's panels keep prototype D's membership (LogbookRules.PanelsFor); OverdueTasks isn't a filter.
     public static ProjectFilter FilterOf(DashboardPanel panel) => panel switch
     {
-        DashboardPanel.Active => new([ProjectStatus.InProgress, ProjectStatus.Testing]),
+        DashboardPanel.Active => new([ProjectStatus.Active]),
         DashboardPanel.Planned => new([ProjectStatus.Planned]),
         DashboardPanel.Blocked => new([ProjectStatus.Blocked]),
         DashboardPanel.HighPriority => new(ProjectFilter.OpenStatuses) { Only = ProjectPriority.High },
         DashboardPanel.Completed => new([ProjectStatus.Complete]),
+        DashboardPanel.Cancelled => new([ProjectStatus.Cancelled]),
         DashboardPanel.RecentlyUpdated => ProjectFilter.Any,
         _ => throw new ArgumentOutOfRangeException(nameof(panel), panel, "This panel isn't a project filter."),
     };
@@ -130,7 +131,7 @@ public static class ProjectSections
     public static ProjectOrder OrderOf(DashboardPanel panel) => panel switch
     {
         DashboardPanel.Active or DashboardPanel.Planned or DashboardPanel.Blocked or DashboardPanel.OverdueTasks => ProjectOrder.PriorityThenUpdatedDesc,
-        DashboardPanel.Completed => ProjectOrder.CompletedDesc,
+        DashboardPanel.Completed or DashboardPanel.Cancelled => ProjectOrder.CompletedDesc,
         _ => ProjectOrder.UpdatedDesc,
     };
 
@@ -152,7 +153,7 @@ public static class ProjectSections
     private static ProjectPosition OpenFirstPosition(ProjectRow row) => row.Status switch
     {
         ProjectStatus.Blocked => new(5, row.UpdatedAt, row.Id),
-        ProjectStatus.InProgress or ProjectStatus.Testing => new(4, row.UpdatedAt, row.Id),
+        ProjectStatus.Active => new(4, row.UpdatedAt, row.Id),
         ProjectStatus.Planned => new(row.Priority switch { ProjectPriority.High => 3, ProjectPriority.Normal => 2, _ => 1 }, row.UpdatedAt, row.Id),
         _ => new(0, row.CompletedAt, row.Id),
     };

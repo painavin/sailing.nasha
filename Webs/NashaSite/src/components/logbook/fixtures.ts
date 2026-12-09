@@ -26,7 +26,7 @@ export function sampleSettings(
   return {
     categories: ['Electrical', 'Engines', 'Plumbing', 'Rigging', 'Safety'],
     assignees: people.map((person) => ({ ...person })),
-    projectStatuses: ['Planned', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Cancelled'],
+    projectStatuses: ['Planned', 'Active', 'Blocked', 'Complete', 'Cancelled'],
     priorities: ['High', 'Normal', 'Low'],
     taskStatuses: ['ToDo', 'InProgress', 'Blocked', 'Done'],
     canEdit: role === 'owner',
@@ -134,7 +134,7 @@ const SEEDS: Seed[] = [
     title: 'Watermaker install',
     category: 'Plumbing',
     priority: 'High',
-    status: 'InProgress',
+    status: 'Active',
     start: '2026-11-10',
     due: '2026-12-20',
     budget: 6800,
@@ -160,7 +160,7 @@ const SEEDS: Seed[] = [
     title: 'Port bilge pump replacement',
     category: 'Safety',
     priority: 'High',
-    status: 'Testing',
+    status: 'Active',
     start: '2026-11-26',
     due: '2026-12-06',
     budget: 450,
@@ -372,18 +372,22 @@ export function sampleAllNotes(role: 'owner' | 'crew'): Note[] {
 type ListItem = Schemas['ProjectListItemResponse'];
 
 // Extra finished projects ("Old job 1" ...), newest completed first, to make the Completed list long.
-function oldJobs(role: 'owner' | 'crew', count: number): ListItem[] {
+function oldJobs(
+  role: 'owner' | 'crew',
+  count: number,
+  status: 'Complete' | 'Cancelled' = 'Complete',
+): ListItem[] {
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
     const doneDay = new Date(Date.UTC(2026, 10, 14) - number * 86_400_000);
     const done = doneDay.toISOString().slice(0, 10);
     const base = project(
       {
-        id: `old-${String(number)}`,
-        title: `Old job ${String(number)}`,
+        id: `${status === 'Complete' ? 'old' : 'dropped'}-${String(number)}`,
+        title: `${status === 'Complete' ? 'Old job' : 'Dropped job'} ${String(number)}`,
         category: 'Plumbing',
         priority: 'Normal',
-        status: 'Complete',
+        status,
         start: null,
         done,
         updated: `${done}T15:00:00Z`,
@@ -401,8 +405,16 @@ function oldJobs(role: 'owner' | 'crew', count: number): ListItem[] {
   });
 }
 
-function allListItems(role: 'owner' | 'crew', extraCompleted: number): ListItem[] {
-  return [...sampleListItems(role), ...oldJobs(role, extraCompleted)];
+function allListItems(
+  role: 'owner' | 'crew',
+  extraCompleted: number,
+  extraCancelled = 0,
+): ListItem[] {
+  return [
+    ...sampleListItems(role),
+    ...oldJobs(role, extraCompleted),
+    ...oldJobs(role, extraCancelled, 'Cancelled'),
+  ];
 }
 
 const isClosed = (item: Project) => item.status === 'Complete' || item.status === 'Cancelled';
@@ -425,10 +437,6 @@ function inView(view: ProjectView, item: ListItem): boolean {
       return isOpen(found) && found.priority === 'High';
     case 'Completed':
       return found.status === 'Complete';
-    case 'InProgress':
-      return found.status === 'InProgress';
-    case 'Testing':
-      return found.status === 'Testing';
     case 'Cancelled':
       return found.status === 'Cancelled';
     case 'Overdue': {
@@ -497,13 +505,20 @@ export function sampleViewPage(
     cursor?: string | null;
     limit?: number | null;
     extraCompleted?: number;
+    extraCancelled?: number;
     firstPage?: number;
   } = {},
 ): Schemas['ProjectPaneResponse'] {
-  const { cursor = null, limit = null, extraCompleted = 0, firstPage = 10 } = options;
+  const {
+    cursor = null,
+    limit = null,
+    extraCompleted = 0,
+    extraCancelled = 0,
+    firstPage = 10,
+  } = options;
   const members = orderedIn(
     view,
-    allListItems(role, extraCompleted).filter((item) => inView(view, item)),
+    allListItems(role, extraCompleted, extraCancelled).filter((item) => inView(view, item)),
   );
   const offset = cursor === null ? 0 : Number(cursor.replace('cur-', ''));
   const size = limit ?? (cursor === null ? firstCount(view, members, firstPage) : firstPage);
@@ -520,7 +535,12 @@ export function sampleViewPage(
 // The list's answer for a view: the pane alone, as the API sends it.
 export function sampleList(
   role: 'owner' | 'crew',
-  options: { view?: ProjectView; extraCompleted?: number; firstPage?: number } = {},
+  options: {
+    view?: ProjectView;
+    extraCompleted?: number;
+    extraCancelled?: number;
+    firstPage?: number;
+  } = {},
 ): Schemas['ProjectListResponse'] {
   const { view = 'Open', ...rest } = options;
   return { sections: [], pane: sampleViewPage(role, view, rest) };
@@ -529,9 +549,9 @@ export function sampleList(
 // The dashboard's counts, as the server works them out from every project (not just the ones loaded).
 export function sampleDashboard(
   role: 'owner' | 'crew',
-  options: { extraCompleted?: number } = {},
+  options: { extraCompleted?: number; extraCancelled?: number } = {},
 ): Schemas['DashboardResponse'] {
-  const items = allListItems(role, options.extraCompleted ?? 0);
+  const items = allListItems(role, options.extraCompleted ?? 0, options.extraCancelled ?? 0);
   const ctx = makeContext(SAMPLE_NOW, BOAT_TIME_ZONE_FALLBACK, null);
   const summaries = items.map((item) => ({
     project: item.project,
@@ -578,6 +598,14 @@ export function sampleDashboard(
           (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
         ),
       ),
+      // A count only, as the server sends it (decision #53).
+      {
+        ...panel(
+          'Cancelled',
+          projects.filter((item) => item.status === 'Cancelled'),
+        ),
+        projects: [],
+      },
     ],
     overdueTaskCount: overdue.reduce((sum, summary) => sum + overdueTasks(summary, ctx).length, 0),
     money:

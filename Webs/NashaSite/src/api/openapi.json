@@ -1349,7 +1349,8 @@
           "HighPriority",
           "Completed",
           "OverdueTasks",
-          "RecentlyUpdated"
+          "RecentlyUpdated",
+          "Cancelled"
         ]
       },
       "DashboardPanelResponse": {
@@ -2262,9 +2263,8 @@
       "ProjectStatus": {
         "enum": [
           "Planned",
-          "InProgress",
+          "Active",
           "Blocked",
-          "Testing",
           "Complete",
           "Cancelled"
         ]
@@ -2426,8 +2426,6 @@
           "HighPriority",
           "Completed",
           "Overdue",
-          "InProgress",
-          "Testing",
           "Cancelled"
         ]
       }

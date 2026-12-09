@@ -20,9 +20,8 @@ import { BOAT_TIME_ZONE_FALLBACK, boatDay, daysBetween, todayOnBoat } from './ti
 
 export const STATUS_LABELS: Record<ProjectStatus, string> = {
   Planned: 'Planned',
-  InProgress: 'In progress',
+  Active: 'Active',
   Blocked: 'Blocked',
-  Testing: 'Testing',
   Complete: 'Complete',
   Cancelled: 'Cancelled',
 };
@@ -42,14 +41,7 @@ export const PRIORITY_LABELS: Record<ProjectPriority, string> = {
 
 const PRIORITY_RANK: Record<ProjectPriority, number> = { High: 0, Normal: 1, Low: 2 };
 const TASK_ORDER: Record<TaskStatus, number> = { InProgress: 0, Blocked: 1, ToDo: 2, Done: 3 };
-const STATUS_ORDER: ProjectStatus[] = [
-  'Planned',
-  'InProgress',
-  'Blocked',
-  'Testing',
-  'Complete',
-  'Cancelled',
-];
+const STATUS_ORDER: ProjectStatus[] = ['Planned', 'Active', 'Blocked', 'Complete', 'Cancelled'];
 
 // How soon "Due in N days" shows; later dates show no tag.
 const SOON_DAYS = 7;
@@ -59,7 +51,7 @@ export function isOpen(project: Project): boolean {
 }
 
 export function isActive(project: Project): boolean {
-  return project.status === 'InProgress' || project.status === 'Testing';
+  return project.status === 'Active';
 }
 
 export interface Timing {
@@ -130,15 +122,21 @@ export const SORT_KEYS = [
 ] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
-export const TILE_IDS = ['active', 'planned', 'blocked', 'high', 'complete', 'overdue'] as const;
+export const TILE_IDS = [
+  'active',
+  'planned',
+  'blocked',
+  'high',
+  'overdue',
+  'complete',
+  'cancelled',
+] as const;
 export type TileId = (typeof TILE_IDS)[number];
-
-export type ShowFilter = 'open' | 'all' | ProjectStatus;
 
 export interface ListState {
   // An assignee key from settings, or null for everyone. It narrows the projects already loaded (decision #46).
   who: string | null;
-  show: ShowFilter;
+  // The count tile that picks the list; null is the default, open projects (decision #53).
   tile: TileId | null;
   // Null keeps the server's order; a key sorts the loaded projects.
   sort: SortKey | null;
@@ -147,7 +145,6 @@ export interface ListState {
 
 export const DEFAULT_LIST_STATE: ListState = {
   who: null,
-  show: 'open',
   tile: null,
   sort: null,
   dir: 1,
@@ -188,15 +185,33 @@ function isOneOf<T extends string>(values: readonly T[], value: string | null): 
   return value !== null && (values as readonly string[]).includes(value);
 }
 
-// The tile and Show filter the URL names; anything unknown is the default. A tile always shows everything it holds.
-export function parseView(search: string): Pick<ListState, 'show' | 'tile'> {
+// Links written before decision #53 carried `show=<status>`; each maps to the tile that holds that status.
+// `show=open`, `show=all` and anything else is the default list.
+const OLD_SHOW_TILES: Readonly<Record<string, TileId>> = {
+  Planned: 'planned',
+  Blocked: 'blocked',
+  Complete: 'complete',
+  Cancelled: 'cancelled',
+  Active: 'active',
+  // Decision #54: the retired status words still open the Active tile.
+  InProgress: 'active',
+  Testing: 'active',
+};
+
+// The tile the URL names (`tile` wins over an old `show`); anything unknown is the default.
+export function parseView(search: string): Pick<ListState, 'tile'> {
   const query = new URLSearchParams(search);
-  const showValue = query.get('show');
-  const show: ShowFilter =
-    showValue === 'all' || isOneOf(STATUS_ORDER, showValue) ? showValue : 'open';
   const tileValue = query.get('tile');
-  const tile = isOneOf(TILE_IDS, tileValue) ? tileValue : null;
-  return { show: tile === null ? show : 'all', tile };
+  if (isOneOf(TILE_IDS, tileValue)) {
+    return { tile: tileValue };
+  }
+  const showValue = query.get('show');
+  return {
+    tile:
+      showValue !== null && Object.hasOwn(OLD_SHOW_TILES, showValue)
+        ? (OLD_SHOW_TILES[showValue] ?? null)
+        : null,
+  };
 }
 
 // Anything unknown in the URL falls back to the default, so an old or edited link still opens.
@@ -222,8 +237,6 @@ export function serializeListState(state: ListState): string {
   }
   if (state.tile !== null) {
     query.set('tile', state.tile);
-  } else if (state.show !== 'open') {
-    query.set('show', state.show);
   }
   if (state.sort !== null) {
     query.set('sort', state.sort);
@@ -296,35 +309,14 @@ export function overdueTasks(summary: ProjectSummary, ctx: Context): TaskSummary
 
 // ---- the one list pane (decision #46) ----
 
-const SHOW_VIEWS: Record<ProjectStatus, ProjectView> = {
-  Planned: 'Planned',
-  InProgress: 'InProgress',
-  Blocked: 'Blocked',
-  Testing: 'Testing',
-  Complete: 'Completed',
-  Cancelled: 'Cancelled',
-};
-
-// What the server is asked for: the tile's set, else Show's (open, all, or one status).
-export function viewOf(state: Pick<ListState, 'show' | 'tile'>): ProjectView {
-  const tile = TILES.find((item) => item.id === state.tile);
-  if (tile !== undefined) {
-    return tile.view;
-  }
-  return state.show === 'open' ? 'Open' : state.show === 'all' ? 'All' : SHOW_VIEWS[state.show];
+// What the server is asked for: the tile's set, else the open projects.
+export function viewOf(state: Pick<ListState, 'tile'>): ProjectView {
+  return TILES.find((item) => item.id === state.tile)?.view ?? 'Open';
 }
 
 // What the pane is called in announcements.
-export function viewLabel(state: Pick<ListState, 'show' | 'tile'>): string {
-  const tile = TILES.find((item) => item.id === state.tile);
-  if (tile !== undefined) {
-    return tile.label;
-  }
-  return state.show === 'open'
-    ? 'Open projects'
-    : state.show === 'all'
-      ? 'All projects'
-      : STATUS_LABELS[state.show];
+export function viewLabel(state: Pick<ListState, 'tile'>): string {
+  return TILES.find((item) => item.id === state.tile)?.label ?? 'Open projects';
 }
 
 // "10 of 87 shown" under a pane that has more to load; the total is the server's, never the number loaded.
@@ -360,6 +352,8 @@ export interface TileDefinition {
   label: string;
   sub?: string;
   alert?: boolean;
+  // Closed work that isn't a result: drawn quieter than the rest.
+  muted?: boolean;
   panel: Dashboard['panels'][number]['panel'];
   // The view of the list this tile picks: its set, with the count the dashboard sends for the panel.
   view: ProjectView;
@@ -369,7 +363,6 @@ export const TILES: readonly TileDefinition[] = [
   {
     id: 'active',
     label: 'Active',
-    sub: 'In progress or testing',
     panel: 'Active',
     view: 'Active',
   },
@@ -388,7 +381,6 @@ export const TILES: readonly TileDefinition[] = [
     panel: 'HighPriority',
     view: 'HighPriority',
   },
-  { id: 'complete', label: 'Completed', panel: 'Completed', view: 'Completed' },
   {
     id: 'overdue',
     label: 'Overdue tasks',
@@ -396,6 +388,8 @@ export const TILES: readonly TileDefinition[] = [
     panel: 'OverdueTasks',
     view: 'Overdue',
   },
+  { id: 'complete', label: 'Completed', panel: 'Completed', view: 'Completed' },
+  { id: 'cancelled', label: 'Cancelled', muted: true, panel: 'Cancelled', view: 'Cancelled' },
 ];
 
 export interface TileCount {
@@ -404,6 +398,7 @@ export interface TileCount {
   count: number;
   sub: string;
   alert: boolean;
+  muted: boolean;
 }
 
 // Counts for the whole vessel, whoever Tasks for names: the server can't narrow them to a person. A tile's
@@ -418,6 +413,7 @@ export function tileCounts(dashboard: Dashboard): TileCount[] {
           count: toNumber(dashboard.overdueTaskCount),
           sub: `In ${plural(total, 'project')}`,
           alert: true,
+          muted: false,
         }
       : {
           id: tile.id,
@@ -425,6 +421,7 @@ export function tileCounts(dashboard: Dashboard): TileCount[] {
           count: total,
           sub: tile.sub ?? '',
           alert: tile.alert === true,
+          muted: tile.muted === true,
         };
   });
 }

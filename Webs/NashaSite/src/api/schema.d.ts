@@ -178,7 +178,7 @@ export interface components {
             projectCount: number | string;
         };
         /** @enum {unknown} */
-        DashboardPanel: "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "OverdueTasks" | "RecentlyUpdated";
+        DashboardPanel: "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "OverdueTasks" | "RecentlyUpdated" | "Cancelled";
         DashboardPanelResponse: {
             panel: components["schemas"]["DashboardPanel"];
             /** Format: int32 */
@@ -381,7 +381,7 @@ export interface components {
             nextCursor: null | string;
         };
         /** @enum {unknown} */
-        ProjectStatus: "Planned" | "InProgress" | "Blocked" | "Testing" | "Complete" | "Cancelled";
+        ProjectStatus: "Planned" | "Active" | "Blocked" | "Complete" | "Cancelled";
         ProjectTaskRequest: {
             name: string;
             status: components["schemas"]["ProjectTaskStatus"];
@@ -416,7 +416,7 @@ export interface components {
             dueDate: null | string;
         };
         /** @enum {unknown} */
-        ProjectView: "Open" | "All" | "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "Overdue" | "InProgress" | "Testing" | "Cancelled";
+        ProjectView: "Open" | "All" | "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "Overdue" | "Cancelled";
     };
     responses: never;
     parameters: never;

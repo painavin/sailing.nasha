@@ -64,7 +64,7 @@ public static partial class ProjectSheetImport
     private static readonly Dictionary<string, (ProjectStatus Status, string? Reason)> _statuses = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Completed"] = (ProjectStatus.Complete, null),
-        ["In progress"] = (ProjectStatus.InProgress, null),
+        ["In progress"] = (ProjectStatus.Active, null),
         ["Scheduled"] = (ProjectStatus.Planned, null),
         ["Investigate"] = (ProjectStatus.Planned, null),
         ["Parts Ordered"] = (ProjectStatus.Blocked, "Parts ordered"),

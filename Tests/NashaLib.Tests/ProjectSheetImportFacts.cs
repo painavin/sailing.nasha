@@ -77,12 +77,12 @@ public class ProjectSheetImportFacts
             "2025-Nov-18,Hatch,P1,Navin,Completed,a\n" +
             "2025-Nov-18,Hatch,P1,Navin,In progress,b\n");
 
-        Assert.Equal(ProjectStatus.InProgress, project.Status);
+        Assert.Equal(ProjectStatus.Active, project.Status);
     }
 
     [Theory]
     [InlineData("Completed", ProjectStatus.Complete, null)]
-    [InlineData("In progress", ProjectStatus.InProgress, null)]
+    [InlineData("In progress", ProjectStatus.Active, null)]
     [InlineData("Scheduled", ProjectStatus.Planned, null)]
     [InlineData("Investigate", ProjectStatus.Planned, null)]
     [InlineData("Parts Ordered", ProjectStatus.Blocked, "Parts ordered")]
@@ -139,6 +139,19 @@ public class ProjectSheetImportFacts
 
         Assert.EndsWith("Status: Completed", planned.Notes[0].Text, StringComparison.Ordinal);
         Assert.Equal("Status: Completed", planned.Notes[1].Text);
+    }
+
+    // Decision #54: renaming InProgress to Active changed no id; these are the ids the same row produced before the rename.
+    [Fact]
+    public void TheRenameLeavesTheImportIdsAsTheyWere()
+    {
+        var plan = Plan("2025-Nov-18,Hatch,P1,Navin,In progress,started\n");
+
+        var expected = new Guid(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes("svnasha.import.projects.v1:project:nasha:HATCH")).AsSpan(0, 16)).ToString("N");
+        Assert.Equal(expected, plan.Projects[0].Project.Id);
+        Assert.Equal(ProjectStatus.Active, plan.Projects[0].Project.Status);
+        Assert.Equal(expected, Plan("2025-Nov-18,Hatch,P1,Navin,Completed,started\n").Projects[0].Project.Id);
     }
 
     [Fact]

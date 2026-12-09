@@ -20,15 +20,15 @@ using System.Text.Json.Serialization;
 
 namespace NashaLib.Domain.Logbook;
 
-// P1's statuses, in the order a project moves through them. Names, not numbers, on the wire.
+// P1's statuses, in the order a project moves through them. Names, not numbers, on the wire; the gap at 3 is the retired
+// Testing (decision #54), whose stored name still reads as Active (ProjectStatusStorage).
 [JsonConverter(typeof(JsonStringEnumConverter<ProjectStatus>))]
 public enum ProjectStatus
 {
     Planned = 0,
-    InProgress = 1,
+    Active = 1,
     // Waiting on something (parts, a rigger, weather); BlockedReason says what (P1).
     Blocked = 2,
-    Testing = 3,
     Complete = 4,
     Cancelled = 5,
 }
