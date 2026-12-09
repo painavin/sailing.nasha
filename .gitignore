@@ -70,3 +70,4 @@ secrets/
 
 # Agent progress files (docs/plan/parallel-work.md)
 .claude/progress/
+.aider*
