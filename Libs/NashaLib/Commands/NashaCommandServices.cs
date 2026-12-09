@@ -35,6 +35,7 @@ public static class NashaCommandServices
         services.AddTransient<ImportProjectsCommand>();
         services.AddTransient<CarryOverCostsCommand>();
         services.AddTransient<MigrateStatusesCommand>();
+        services.AddTransient<VerifyCommand>();
 
         return services;
     }

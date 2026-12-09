@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The "NashaApp logbook" group: one-off maintenance verbs that rewrite stored logbook documents.
+ *      The "NashaApp logbook" group: one-off maintenance verbs on the stored logbook documents (verify only reads).
  *
  * Author
  *
@@ -29,6 +29,7 @@ internal static class LogbookCommands
         {
             CarryOverCostsCommand.BuildVerb(cli),
             MigrateStatusesCommand.BuildVerb(cli),
+            VerifyCommand.BuildVerb(cli),
         };
     }
 }

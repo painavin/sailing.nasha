@@ -238,10 +238,10 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         return _documents
             .Where(entry => entry.Key.VesselId == vesselId)
             .Select(entry => entry.Value)
-            .Where(stored => types.Contains((string?)stored.Body["type"]))
+            .Where(stored => query.Kind == LogbookQueryKind.All || types.Contains((string?)stored.Body["type"]))
             .Where(stored => query.Kind switch
             {
-                LogbookQueryKind.People => true,
+                LogbookQueryKind.People or LogbookQueryKind.All => true,
                 LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows => !stored.Body.ContainsKey("deleting") && MatchesFilter(stored.Body, query.Filter),
                 LogbookQueryKind.ProjectsByIds => !stored.Body.ContainsKey("deleting") && InIds(stored.Body, query.ProjectIds),
                 LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(stored.Body, query.ProjectIds),

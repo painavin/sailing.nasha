@@ -1,0 +1,90 @@
+/*
+ * Module Name
+ *
+ *      VerifyCommand.cs
+ *
+ * Abstract
+ *
+ *      "NashaApp logbook verify": read-only consistency report over the raw stored logbook documents. Writes nothing and has no
+ *      --apply; the checks themselves are VerifyRules.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.CommandLine;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaLib.Domain;
+using NashaLib.Domain.Logbook;
+using NashaLib.Storage;
+
+namespace NashaLib.Commands;
+
+public sealed class VerifyOptions
+{
+    public string VesselId { get; set; } = Vessels.Nasha;
+}
+
+internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? documents = null)
+{
+    public const string VerbName = "verify";
+
+    public static Command BuildVerb(NashaCli cli)
+    {
+        ArgumentNullException.ThrowIfNull(cli);
+
+        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        var verb = new Command(VerbName, "Check the logbook for inconsistencies and print a report (read-only).") { vessel };
+        cli.SetVerbAction<VerifyCommand>(
+            verb,
+            (command, parseResult, cancellationToken) => command.RunAsync(
+                new VerifyOptions { VesselId = parseResult.GetValue(vessel) ?? Vessels.Nasha }, cancellationToken),
+            writes: _ => false);
+        return verb;
+    }
+
+    public async Task<Result> RunAsync(VerifyOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (!Vessels.IsKnown(options.VesselId))
+        {
+            return Error.NotFound("There is no such vessel.");
+        }
+
+        if (documents is null)
+        {
+            return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
+        }
+
+        var stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
+
+        // People are portal-wide and live in the Nasha partition (decision #43), so another vessel's owners resolve there.
+        var otherPeople = options.VesselId == Vessels.Nasha
+            ? []
+            : (await documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken))
+                .Select(person => (string?)person.Body["objectId"] ?? string.Empty).ToList();
+        var report = VerifyRules.Verify(options.VesselId, [.. stored.Select(document => document.Body)], otherPeople);
+
+        var output = console.Out;
+        await output.WriteLineAsync($"Logbook verification, vessel {options.VesselId}");
+        foreach (var check in report.Checks)
+        {
+            await output.WriteLineAsync(check.Problems == 0
+                ? $"  [OK]      {check.Number}. {check.Name}"
+                : $"  [PROBLEM] {check.Number}. {check.Name}: {check.Problems} (e.g. {string.Join(", ", check.Examples)})");
+            foreach (var note in check.Notes)
+            {
+                await output.WriteLineAsync($"            {note}");
+            }
+        }
+
+        await output.WriteLineAsync(report.Problems == 0 ? "All checks passed" : $"{report.Problems} problems found");
+        return report.Problems == 0 ? Result.Success() : Error.Validation("The logbook has inconsistencies; see the report above.");
+    }
+}

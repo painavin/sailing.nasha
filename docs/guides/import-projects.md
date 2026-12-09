@@ -1,6 +1,6 @@
 # Importing the old projects sheet
 
-> Status: **DRAFT** (2026-12-09; the carry-over command for note costs and the status migration added at the end). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Status: **DRAFT** (2026-12-09; the carry-over command for note costs, the status migration and the read-only `logbook verify` added at the end). A one-off: delete this guide and the verb once the import has been run in production and checked.
 > Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Code: `Libs/NashaLib/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ProjectSheetImport.cs` (the pure mapping).
 
 ## Usage
@@ -187,3 +187,35 @@ Dry run: nothing was written. Add --apply to write.
 ```
 
 Delete this section and the verb together with the compatibility window once it has been run in every environment.
+
+## Checking the logbook (`logbook verify`)
+
+A read-only report on the stored logbook documents. It has no `--apply` and never writes (not even an audit entry); run it after the import, after the two migrations above, and whenever the data looks odd. Code: `Libs/NashaLib/Commands/VerifyCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/VerifyRules.cs` (the pure checks).
+
+```
+NashaApp logbook verify [--vessel nasha] [--env local|test|prod]
+```
+
+It reads every document in the vessel's partition (`LogbookQueryKind.All`) and prints one line per check, `[OK]` or `[PROBLEM]` with a count and up to 10 example document ids, then `All checks passed` (exit 0) or `N problems found` (exit 1). Output is ids and counts only: never an email, display name, note text or title. Person ids are object ids, so keep a pasted report out of the repo.
+
+| # | Check (problem when...) |
+|---|---|
+| 1 | a project's status isn't one of Planned, Active, Blocked, Complete, Cancelled (the retired InProgress and Testing are counted separately) |
+| 2 | a document's `vesselId` is missing or isn't the vessel's, or its type isn't project, task, note or person (the document counts by type are printed) |
+| 3 | a project's or task's `assignedTo` has no `person:{oid}` document (informational counts of unowned projects and unassigned tasks) |
+| 4 | a task or note's project doesn't exist |
+| 5 | a project still has the legacy `actualCost`, has a budget but no currency, or a negative budget; a note's cost is negative or its project has no currency |
+| 6 | an id appears twice, a document id doesn't match its record id, or an imported project or note id isn't a 32-character lowercase hex hash |
+| 7 | a timestamp isn't UTC text that parses, `createdAt` is after `updatedAt`, or a Complete project has no `completedDate` |
+| 8 | a person lacks `vesselId`, `objectId` or an email, or the document id isn't `person:{objectId}` (the email is only tested for presence) |
+
+- Another vessel's owners are resolved against the people in the Nasha partition (decision #43).
+- Locally it needs `Nasha__Storage__Provider=Sqlite` (the memory store lives in one process, so there is nothing to read); `--env prod` asks you to type `prod` and signs in with the Azure CLI, like the other verbs; being read-only it skips the owner-identity check that `--apply` runs need.
+- Limit: Cosmos documents with no `vesselId` at all sit in a different partition and can't be listed by this query; check 2 catches a wrong `vesselId` and a wrong type, not a missing partition key.
+- A project that was imported as Complete has no `completedDate` (the importer doesn't set one), so check 7 reports it; that is a real gap in the data, not a bug in the check.
+
+```bash
+export Nasha__Storage__Provider=Sqlite
+dotnet run --project Apps/NashaApp -- logbook verify --env local
+dotnet run --project Apps/NashaApp -- logbook verify --env prod
+```

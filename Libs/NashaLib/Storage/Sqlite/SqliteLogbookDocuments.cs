@@ -201,6 +201,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             LogbookQueryKind.Notes or LogbookQueryKind.NoteTallies => [CosmosDocumentMapping.NoteType],
             LogbookQueryKind.People => [CosmosDocumentMapping.PersonType],
             LogbookQueryKind.Children => [CosmosDocumentMapping.TaskType, CosmosDocumentMapping.NoteType],
+            LogbookQueryKind.All => [],
             _ => throw new ArgumentOutOfRangeException(nameof(query), query.Kind, "Unknown logbook query."),
         };
         var byProject = query.Kind is LogbookQueryKind.Tasks or LogbookQueryKind.Notes or LogbookQueryKind.Children;
@@ -221,9 +222,9 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT body, etag, updated_at FROM documents WHERE vessel_id = @vessel AND type IN ("
-            + string.Join(", ", types.Select((_, typeIdx) => $"@t{typeIdx}"))
-            + ")" + (byProject ? " AND project_id = @project" : string.Empty);
+        command.CommandText = "SELECT body, etag, updated_at FROM documents WHERE vessel_id = @vessel"
+            + (types.Length == 0 ? string.Empty : " AND type IN (" + string.Join(", ", types.Select((_, typeIdx) => $"@t{typeIdx}")) + ")")
+            + (byProject ? " AND project_id = @project" : string.Empty);
         command.Parameters.AddWithValue("@vessel", vesselId);
         for (var typeIdx = 0; typeIdx < types.Length; typeIdx++)
         {
