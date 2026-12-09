@@ -70,7 +70,7 @@ public class LogbookSectionFacts
         var fixture = new F();
         foreach (var dayIdx in Enumerable.Range(0, 12))
         {
-            await AddAsync(fixture, dayIdx % 2 == 0 ? ProjectStatus.InProgress : ProjectStatus.Testing, day: dayIdx);
+            await AddAsync(fixture, ProjectStatus.Active, day: dayIdx);
         }
 
         foreach (var dayIdx in Enumerable.Range(0, 3))
@@ -294,7 +294,7 @@ public class LogbookSectionFacts
     {
         var fixture = new F();
         var money = new ProjectMoney(98765.43m);
-        foreach (var status in new[] { ProjectStatus.Blocked, ProjectStatus.InProgress, ProjectStatus.Complete })
+        foreach (var status in new[] { ProjectStatus.Blocked, ProjectStatus.Active, ProjectStatus.Complete })
         {
             await AddAsync(fixture, status, money: money);
         }
@@ -370,7 +370,7 @@ public class LogbookSectionFacts
     {
         var fixture = new F();
         var start = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(fixture.Settings.BoatTimeZone), F.Now).StartOfToday;
-        var open = await AddAsync(fixture, ProjectStatus.InProgress);
+        var open = await AddAsync(fixture, ProjectStatus.Active);
         var closed = await AddAsync(fixture, ProjectStatus.Complete, completedDay: 1);
         var clean = await AddAsync(fixture, ProjectStatus.Planned);
         async Task Task_(Project owner, string id, ProjectTaskStatus status, DateTimeOffset? due) =>

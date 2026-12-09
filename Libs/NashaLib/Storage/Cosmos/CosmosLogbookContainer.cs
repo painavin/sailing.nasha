@@ -222,10 +222,11 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     {
         var filter = query.Filter ?? ProjectFilter.Any;
         var text = new StringBuilder(select);
-        if (filter.Statuses.Count > 0)
+        var statuses = ProjectStatusStorage.StoredNames(filter.Statuses);
+        if (statuses.Count > 0)
         {
             text.Append(" AND c.status IN (")
-                .AppendJoin(", ", filter.Statuses.Select((_, statusIdx) => $"@s{statusIdx}"))
+                .AppendJoin(", ", statuses.Select((_, statusIdx) => $"@s{statusIdx}"))
                 .Append(')');
         }
 
@@ -240,9 +241,9 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
         }
 
         var definition = new QueryDefinition(text.Append(orderBy).ToString());
-        for (var statusIdx = 0; statusIdx < filter.Statuses.Count; statusIdx++)
+        for (var statusIdx = 0; statusIdx < statuses.Count; statusIdx++)
         {
-            definition = definition.WithParameter($"@s{statusIdx}", filter.Statuses[statusIdx].ToString());
+            definition = definition.WithParameter($"@s{statusIdx}", statuses[statusIdx]);
         }
 
         if (filter.Only is { } only)

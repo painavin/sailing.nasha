@@ -120,6 +120,10 @@ describe('the landing page snapshot', () => {
   it.each([
     ['not JSON', 'nope'],
     ['an old version', JSON.stringify({ v: 0 })],
+    [
+      'the version before the Active rename',
+      JSON.stringify({ v: 1, key: 'Open', at: NOW, scope: 'owner', pane: {} }),
+    ],
     ['a list', '[]'],
     ['no pane', JSON.stringify({ v: 1, key: 'Open', at: NOW, scope: 'owner' })],
   ])('ignores %s', (_name, raw) => {

@@ -218,29 +218,29 @@ The contract for project tracking slice 1, with project notes as a dated log (de
 - **What a project spent (decision #52)** is not stored: `money.spent` is the sum of all the project's notes' costs (a missing cost counts as nothing; `null` when no note has one, which the site shows as $0), computed on read from the `NoteTallies` projection (`projectId`, `attachments`, `cost` of the shown projects' notes; `NoteTally.Cost`), so the list and the detail get it with no extra query, and the dashboard reads one such projection over the open and panel projects (Crew skip it). The same projection serves Cosmos, SQLite and memory. `ProjectMoney` stores only `budget` and `currency`; an old document's `money.actualCost` is ignored on read and dropped the next time the project is written, a client's `actualCost` or `spent` in a request is ignored, and `NashaApp logbook carry-over-costs` ([import guide](../guides/import-projects.md)) turns existing ones into notes.
 - **Note authors:** the note stores the author's object id (`stamp.createdBy`) and whether they wrote it as Owner or Editor (`authorRole`). Responses carry `authorName`: the author's display name from the people list, by object id (compared as object ids, so case and GUID format don't matter); once the list no longer has them, "Owner" or "Editor" from `authorRole` (decision #43). `authorRole` is Owner for a caller with the Owner role, else Editor. The object id is never sent.
 - **Note attachments** are photos and PDF documents (receipts, invoices, manuals) with a kind, file name, content type, size, status (`Pending` until processed, then `Ready`) and `isMoney`. Each needs a file name and a content type, an `image/*` type for a photo and `application/pdf` for a document (case-insensitive), and a size of 1 byte up to the attachment size limit. They belong to the note, so they're in the **Logbook** area, except receipts and invoices: `isMoney: true` puts an attachment in the **Money** area, and it's **left out of every response** (note lists, the project detail) for anyone who can't read Money; `notesTotal` still counts the note. A request that sets `isMoney` from someone who can't edit the Money area is refused (400). **Slice 1 refuses every attachment** (400 "attachments arrive in slice 2"; an empty list is no attachments): uploading, HEIC conversion, location stripping (S7) and PDF handling are slice 2, which adds the upload routes and where to fetch each file.
+- **Project statuses (decision #54):** `Planned`, `Active`, `Blocked`, `Complete`, `Cancelled`, stored and sent as names (the enum's numbers are never stored; 3, the retired `Testing`, is left unused). `Active` was `InProgress` and `Testing` was retired: testing is a task, and the project's creator completes it when the testing task is done. Documents written before the rename may hold `InProgress` or `Testing`; for the **compatibility window** the stores read both as `Active` (the document mapping and `StorageJson`'s converter, so the next write stores `Active`) and every status filter or `COUNT` on `Active` also matches both stored names. That lives in one place, `ProjectStatusStorage` (`Libs/NashaLib/Storage/ProjectStatusStorage.cs`), used by Cosmos (the `IN (...)` list), SQLite and the test fake; the API itself accepts only the five names (`status` or `view=InProgress|Testing` is a 400). `NashaApp logbook migrate-statuses` ([import guide](../guides/import-projects.md)) rewrites the stored documents, after which the window can be deleted.
 - **The project list in sections (decision #44; the site uses the views below, decision #46).** `GET projects` without `view` still returns five sections, and `?section=` pages one. Every project is in exactly one, so the page never shows one twice and the totals add up to the project count. `ProjectSections` (`Libs/NashaLib/Domain/Logbook/ProjectSections.cs`) owns the rules and the response lists them in this order:
 
 | Section | Holds | Order inside it | First response |
 |---|---|---|---|
 | `Blocked` | status Blocked, any priority | latest update | all of it |
-| `Active` | In progress or Testing | latest update | all of it |
+| `Active` | status Active | latest update | all of it |
 | `HighPriority` | Planned and High (the other open High projects are already in Blocked or Active) | latest update | all of it |
 | `Planned` | Planned, not High | priority (High, Normal, Low), then latest update | the first page |
 | `Completed` | Complete **and Cancelled** | completion date (`completedDate`, else the last update), newest first | the first page |
 
   The id breaks every tie, so no two projects have the same place. "All of it" is capped at `OpenSectionLimit`; past that a section gets a cursor like the others. Each item (`ProjectListItemResponse`) carries the project (money redacted as everywhere), its task summaries (`id`, `name`, `status`, `assignedTo`, `dueDate`; at most the list task limit, with `tasksTotal`), `noteCount`, and the photo and document counts over the attachments the caller may see (a receipt isn't counted for Crew; both are 0 until slice 2). A response is `{ sections: [{ section, items, total, nextCursor }] }`; with `?section=` it holds that section only.
-- **The single-pane views (decision #46).** The landing page shows one list, so `?view=` names the set a count tile or the Show select picks. A view is a **filter**: unlike the sections, a project can be in several (a Blocked High project is in Blocked and High priority, as the approved tile was). `ProjectViews` (`Libs/NashaLib/Domain/Logbook/ProjectViews.cs`) owns the filter and order of each; the tile views use the dashboard panels' filters (`ProjectSections.FilterOf(DashboardPanel)`), so a tile's `total` and its list's `total` are the same `COUNT` by construction, and a test checks every tile.
+- **The single-pane views (decision #46).** The landing page shows one list, so `?view=` names the set a count tile picks (or the default `Open`; the site no longer uses `All`, which stays in the API, decision #53; the `InProgress` and `Testing` views are gone, decision #54, so those names are a 400). A view is a **filter**: unlike the sections, a project can be in several (a Blocked High project is in Blocked and High priority, as the approved tile was). `ProjectViews` (`Libs/NashaLib/Domain/Logbook/ProjectViews.cs`) owns the filter and order of each; the tile views use the dashboard panels' filters (`ProjectSections.FilterOf(DashboardPanel)`), so a tile's `total` and its list's `total` are the same `COUNT` by construction, and a test checks every tile.
 
 | View | Holds | Order | First response |
 |---|---|---|---|
 | `Open` (the default) | every open project | Blocked, Active, Planned High, Planned Normal, Planned Low (`OpenFirst`), latest update inside each | all Blocked, Active and Planned-High projects, then one page of the rest, up to `OpenSectionLimit` |
 | `All` | `Open`, then Complete and Cancelled | `OpenFirst`, closed work by completion date | the same as `Open` |
-| `Active`, `Blocked` | the dashboard panel (In progress or Testing; Blocked) | priority, then latest update | all of it |
+| `Active`, `Blocked` | the dashboard panel (status Active; Blocked) | priority, then latest update | all of it |
 | `HighPriority` | open projects with High priority, whatever the status | latest update | all of it |
 | `Planned` | status Planned, any priority | priority, then latest update | the first page |
 | `Completed` | status Complete (Cancelled is not counted, as on the dashboard) | completion date, newest first | the first page |
-| `InProgress`, `Testing` | that status | priority, then latest update | all of it |
-| `Cancelled` | that status | completion date, newest first | the first page |
+| `Cancelled` | that status; the Cancelled tile's list, with the dashboard's count-only `Cancelled` panel as its count (the same `COUNT`) | completion date, newest first | the first page |
 | `Overdue` | open projects with an unfinished task due before the boat's day | priority, then latest update | all of it |
 
   `Overdue` is worked out as the dashboard does (one tasks query, then the open projects among them), so its `total` is the dashboard panel's; the tile's own number counts tasks. A response with `view` is `{ sections: [], pane: { view, items, total, nextCursor } }`. The id breaks every tie. "All of it" is capped at `OpenSectionLimit`; past that the view gets a cursor like the others.
@@ -261,13 +261,14 @@ The contract for project tracking slice 1, with project notes as a dated log (de
 
 | Panel | Holds | Order |
 |---|---|---|
-| `Active` | status `InProgress` or `Testing` | priority (High first), then latest update |
+| `Active` | status `Active` (and, until migrated, a document still stored as `InProgress` or `Testing`) | priority (High first), then latest update |
 | `Planned` | status `Planned` | priority, then latest update |
 | `Blocked` | status `Blocked` | priority, then latest update |
 | `HighPriority` | priority `High` and still open (not `Complete` or `Cancelled`) | latest update |
 | `Completed` | status `Complete` | latest completion first (`completedDate`, else `updatedAt`) |
 | `OverdueTasks` | open projects with at least one overdue task: not `Done`, with a due day before today on the boat's calendar (due today isn't overdue) | priority, then latest update |
 | `RecentlyUpdated` | every project: a list, not a count | latest update first |
+| `Cancelled` | status `Cancelled`; a **count only** (`Projects` is empty, the panel is read with `Limit` 0), and Cancelled projects stay out of every other panel, the overdue count and the money totals (decision #53) | none |
 
 `overdueTaskCount` counts the overdue tasks themselves (the tile reads "N overdue tasks in M projects"). **`money`** is prototype D's money tile: for open projects with money or note costs, per currency, the summed `budget` and `spent` and the `projectCount`. It is `null` for anyone who can't read the Money area (decision #36), like every other money field.
 

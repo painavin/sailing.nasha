@@ -33,6 +33,9 @@ public enum DashboardPanel
 
     // Every project, newest update first: a list, not a count.
     RecentlyUpdated = 6,
+
+    // A count only (decision #53): the Cancelled tile; the closed projects are listed by the Cancelled view.
+    Cancelled = 7,
 }
 
 // Days as the boat lives them (Q3): "due today" and "overdue" turn over at the boat's midnight, not UTC's.
@@ -260,7 +263,7 @@ public static class LogbookRules
         var panels = new HashSet<DashboardPanel> { DashboardPanel.RecentlyUpdated };
         switch (project.Status)
         {
-            case ProjectStatus.InProgress or ProjectStatus.Testing:
+            case ProjectStatus.Active:
                 panels.Add(DashboardPanel.Active);
                 break;
             case ProjectStatus.Planned:
@@ -271,6 +274,9 @@ public static class LogbookRules
                 break;
             case ProjectStatus.Complete:
                 panels.Add(DashboardPanel.Completed);
+                break;
+            case ProjectStatus.Cancelled:
+                panels.Add(DashboardPanel.Cancelled);
                 break;
         }
 

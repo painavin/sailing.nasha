@@ -54,8 +54,7 @@ public class ProjectSectionsFacts
 
     [Theory]
     [InlineData(ProjectStatus.Blocked, ProjectPriority.High, ProjectSection.Blocked)]
-    [InlineData(ProjectStatus.InProgress, ProjectPriority.High, ProjectSection.Active)]
-    [InlineData(ProjectStatus.Testing, ProjectPriority.Low, ProjectSection.Active)]
+    [InlineData(ProjectStatus.Active, ProjectPriority.High, ProjectSection.Active)]
     [InlineData(ProjectStatus.Planned, ProjectPriority.High, ProjectSection.HighPriority)]
     [InlineData(ProjectStatus.Planned, ProjectPriority.Normal, ProjectSection.Planned)]
     [InlineData(ProjectStatus.Planned, ProjectPriority.Low, ProjectSection.Planned)]
@@ -71,7 +70,7 @@ public class ProjectSectionsFacts
         var filtered = new[]
         {
             DashboardPanel.Active, DashboardPanel.Planned, DashboardPanel.Blocked, DashboardPanel.HighPriority,
-            DashboardPanel.Completed, DashboardPanel.RecentlyUpdated,
+            DashboardPanel.Completed, DashboardPanel.Cancelled, DashboardPanel.RecentlyUpdated,
         };
         foreach (var status in Enum.GetValues<ProjectStatus>())
         {

@@ -121,8 +121,7 @@ public class LogbookRulesFacts
 
     [Theory]
     [InlineData(ProjectStatus.Planned)]
-    [InlineData(ProjectStatus.InProgress)]
-    [InlineData(ProjectStatus.Testing)]
+    [InlineData(ProjectStatus.Active)]
     [InlineData(ProjectStatus.Complete)]
     [InlineData(ProjectStatus.Cancelled)]
     public void OnlyABlockedProjectHasABlockedReason(ProjectStatus status)
@@ -420,19 +419,17 @@ public class LogbookRulesFacts
 
     [Theory]
     [InlineData(ProjectStatus.Planned, new[] { DashboardPanel.Planned })]
-    [InlineData(ProjectStatus.InProgress, new[] { DashboardPanel.Active })]
-    [InlineData(ProjectStatus.Testing, new[] { DashboardPanel.Active })]
+    [InlineData(ProjectStatus.Active, new[] { DashboardPanel.Active })]
     [InlineData(ProjectStatus.Blocked, new[] { DashboardPanel.Blocked })]
     [InlineData(ProjectStatus.Complete, new[] { DashboardPanel.Completed })]
-    [InlineData(ProjectStatus.Cancelled, new DashboardPanel[0])]
+    [InlineData(ProjectStatus.Cancelled, new[] { DashboardPanel.Cancelled })]
     public void EachStatusHasItsPanelAndEveryProjectIsInRecentlyUpdated(ProjectStatus status, DashboardPanel[] expected) =>
         Assert.Equal(expected.Append(DashboardPanel.RecentlyUpdated).ToHashSet(), LogbookRules.PanelsFor(ProjectWith(status), overdueTasks: 0));
 
     [Theory]
     [InlineData(ProjectStatus.Planned, true)]
-    [InlineData(ProjectStatus.InProgress, true)]
+    [InlineData(ProjectStatus.Active, true)]
     [InlineData(ProjectStatus.Blocked, true)]
-    [InlineData(ProjectStatus.Testing, true)]
     [InlineData(ProjectStatus.Complete, false)]
     [InlineData(ProjectStatus.Cancelled, false)]
     public void HighPriorityCountsOnlyOpenProjects(ProjectStatus status, bool expected)
@@ -446,7 +443,7 @@ public class LogbookRulesFacts
     [InlineData(1, true)]
     [InlineData(5, true)]
     public void AProjectWithAnOverdueTaskIsInOverdueTasks(int overdue, bool expected) =>
-        Assert.Equal(expected, LogbookRules.PanelsFor(ProjectWith(ProjectStatus.InProgress), overdue).Contains(DashboardPanel.OverdueTasks));
+        Assert.Equal(expected, LogbookRules.PanelsFor(ProjectWith(ProjectStatus.Active), overdue).Contains(DashboardPanel.OverdueTasks));
 
     [Fact]
     public void AProjectCanBeInSeveralPanels() =>
@@ -469,7 +466,7 @@ public class LogbookRulesFacts
     {
         var dueThisMorningOnBoat = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
 
-        Assert.False(LogbookRules.IsOverdue(DueAt(dueThisMorningOnBoat), ProjectWith(ProjectStatus.InProgress), _lateEvening));
+        Assert.False(LogbookRules.IsOverdue(DueAt(dueThisMorningOnBoat), ProjectWith(ProjectStatus.Active), _lateEvening));
     }
 
     [Fact]
@@ -479,8 +476,8 @@ public class LogbookRulesFacts
         var lastMinuteOfYesterday = new DateTimeOffset(2026, 12, 7, 4, 59, 0, TimeSpan.Zero);
         var firstMinuteOfToday = new DateTimeOffset(2026, 12, 7, 5, 0, 0, TimeSpan.Zero);
 
-        Assert.True(LogbookRules.IsOverdue(DueAt(lastMinuteOfYesterday), ProjectWith(ProjectStatus.InProgress), _lateEvening));
-        Assert.False(LogbookRules.IsOverdue(DueAt(firstMinuteOfToday), ProjectWith(ProjectStatus.InProgress), _lateEvening));
+        Assert.True(LogbookRules.IsOverdue(DueAt(lastMinuteOfYesterday), ProjectWith(ProjectStatus.Active), _lateEvening));
+        Assert.False(LogbookRules.IsOverdue(DueAt(firstMinuteOfToday), ProjectWith(ProjectStatus.Active), _lateEvening));
     }
 
     [Fact]
@@ -488,8 +485,8 @@ public class LogbookRulesFacts
     {
         var longAgo = _lateEvening.Now.AddYears(-1);
 
-        Assert.False(LogbookRules.IsOverdue(DueAt(longAgo, ProjectTaskStatus.Done), ProjectWith(ProjectStatus.InProgress), _lateEvening));
-        Assert.False(LogbookRules.IsOverdue(DueAt(null), ProjectWith(ProjectStatus.InProgress), _lateEvening));
+        Assert.False(LogbookRules.IsOverdue(DueAt(longAgo, ProjectTaskStatus.Done), ProjectWith(ProjectStatus.Active), _lateEvening));
+        Assert.False(LogbookRules.IsOverdue(DueAt(null), ProjectWith(ProjectStatus.Active), _lateEvening));
         Assert.False(LogbookRules.IsOverdue(DueAt(longAgo), ProjectWith(ProjectStatus.Complete), _lateEvening));
         Assert.False(LogbookRules.IsOverdue(DueAt(longAgo), ProjectWith(ProjectStatus.Cancelled), _lateEvening));
         Assert.True(LogbookRules.IsOverdue(DueAt(longAgo, ProjectTaskStatus.Blocked), ProjectWith(ProjectStatus.Blocked), _lateEvening));

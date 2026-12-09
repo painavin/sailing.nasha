@@ -45,8 +45,6 @@ internal sealed class CarryOverCostsCommand(
     TimeProvider timeProvider,
     ILogbookDocuments? documents = null)
 {
-    public const string Name = "logbook";
-
     public const string VerbName = "carry-over-costs";
 
     public const string NoteText = "Cost carried over from the project's previous actual cost field.";
@@ -55,7 +53,7 @@ internal sealed class CarryOverCostsCommand(
 
     private sealed record Legacy(string ProjectId, decimal Amount, string Currency);
 
-    public static Command Build(NashaCli cli)
+    public static Command BuildVerb(NashaCli cli)
     {
         ArgumentNullException.ThrowIfNull(cli);
 
@@ -72,7 +70,7 @@ internal sealed class CarryOverCostsCommand(
                 new CarryOverCostsOptions { Apply = parseResult.GetValue(apply), VesselId = parseResult.GetValue(vessel) ?? Vessels.Nasha },
                 cancellationToken),
             writes: parseResult => parseResult.GetValue(apply));
-        return new Command(Name, "Logbook maintenance.") { verb };
+        return verb;
     }
 
     // The same id for the same project, so a rerun finds the note it added.

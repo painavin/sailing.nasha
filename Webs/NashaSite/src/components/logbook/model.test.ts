@@ -27,6 +27,7 @@ import {
   shownText,
   sortOptions,
   sortTasks,
+  STATUS_LABELS,
   tileCounts,
   timingFor,
   toggleSort,
@@ -52,6 +53,25 @@ const ids = (list: readonly ProjectSummary[]) => list.map((summary) => summary.p
 const state = (changes: Partial<ListState> = {}): ListState => ({
   ...DEFAULT_LIST_STATE,
   ...changes,
+});
+
+describe('project statuses (decision #54)', () => {
+  it('has Active and no Testing or InProgress, and labels every status the settings offer', () => {
+    expect(sampleSettings('owner').projectStatuses).toEqual([
+      'Planned',
+      'Active',
+      'Blocked',
+      'Complete',
+      'Cancelled',
+    ]);
+    expect(Object.values(STATUS_LABELS)).toEqual([
+      'Planned',
+      'Active',
+      'Blocked',
+      'Complete',
+      'Cancelled',
+    ]);
+  });
 });
 
 describe('timing', () => {
@@ -93,9 +113,33 @@ describe('count tiles', () => {
     const counts = Object.fromEntries(
       tileCounts(sampleDashboard('owner')).map((tile) => [tile.id, tile.count]),
     );
-    expect(counts).toEqual({ active: 2, planned: 1, blocked: 2, high: 4, complete: 1, overdue: 1 });
+    expect(counts).toEqual({
+      active: 2,
+      planned: 1,
+      blocked: 2,
+      high: 4,
+      overdue: 1,
+      complete: 1,
+      cancelled: 0,
+    });
     const overdue = tileCounts(sampleDashboard('owner')).find((tile) => tile.id === 'overdue');
     expect(overdue?.sub).toBe('In 1 project');
+  });
+
+  it('come in a fixed order, Cancelled last and muted, never an alert', () => {
+    const tiles = tileCounts(sampleDashboard('owner', { extraCancelled: 3 }));
+    expect(tiles.map((tile) => tile.id)).toEqual([
+      'active',
+      'planned',
+      'blocked',
+      'high',
+      'overdue',
+      'complete',
+      'cancelled',
+    ]);
+    const cancelled = tiles.at(-1);
+    expect(cancelled).toMatchObject({ label: 'Cancelled', count: 3, alert: false, muted: true });
+    expect(tiles.filter((tile) => tile.muted)).toHaveLength(1);
   });
 
   it('stay accurate when most projects are not loaded', () => {
@@ -107,10 +151,12 @@ describe('count tiles', () => {
   });
 
   it('agree with the total of the list each one picks', () => {
-    const dashboard = sampleDashboard('owner', { extraCompleted: 86 });
+    const dashboard = sampleDashboard('owner', { extraCompleted: 86, extraCancelled: 3 });
     for (const tile of tileCounts(dashboard).filter((item) => item.id !== 'overdue')) {
-      const view = viewOf({ tile: tile.id, show: 'all' });
-      expect(sampleViewPage('owner', view, { extraCompleted: 86 }).total).toBe(tile.count);
+      const view = viewOf({ tile: tile.id });
+      expect(sampleViewPage('owner', view, { extraCompleted: 86, extraCancelled: 3 }).total).toBe(
+        tile.count,
+      );
     }
     // Overdue tasks counts tasks; its list holds their projects, which the tile's sub-line counts.
     const overdue = sampleViewPage('owner', 'Overdue');
@@ -124,15 +170,15 @@ describe('the one list pane (decision #46)', () => {
   const pane = (view: Parameters<typeof sampleViewPage>[1], extra = 86): Pane =>
     paneOf(sampleViewPage('owner', view, { extraCompleted: extra }));
 
-  it('asks the server for the tile’s set, else Show’s', () => {
+  it('asks the server for the tile’s set, else the open projects', () => {
     expect(viewOf(state())).toBe('Open');
-    expect(viewOf(state({ show: 'all' }))).toBe('All');
-    expect(viewOf(state({ show: 'Complete' }))).toBe('Completed');
-    expect(viewOf(state({ show: 'Testing' }))).toBe('Testing');
-    expect(viewOf(state({ tile: 'high', show: 'all' }))).toBe('HighPriority');
-    expect(viewOf(state({ tile: 'overdue', show: 'all' }))).toBe('Overdue');
-    expect(viewLabel(state({ tile: 'blocked', show: 'all' }))).toBe('Blocked');
-    expect(viewLabel(state({ show: 'Cancelled' }))).toBe('Cancelled');
+    expect(viewLabel(state())).toBe('Open projects');
+    expect(viewOf(state({ tile: 'high' }))).toBe('HighPriority');
+    expect(viewOf(state({ tile: 'overdue' }))).toBe('Overdue');
+    expect(viewOf(state({ tile: 'complete' }))).toBe('Completed');
+    expect(viewOf(state({ tile: 'cancelled' }))).toBe('Cancelled');
+    expect(viewLabel(state({ tile: 'blocked' }))).toBe('Blocked');
+    expect(viewLabel(state({ tile: 'cancelled' }))).toBe('Cancelled');
   });
 
   it('opens with Blocked, Active and High priority work, then the first page of Planned', () => {
@@ -261,13 +307,13 @@ describe('the assignee filter', () => {
 
 describe('list state in the URL', () => {
   it('round-trips every setting', () => {
-    const custom = state({ who: 'u-81c2', show: 'Blocked', sort: 'priority', dir: -1 });
-    expect(serializeListState(custom)).toBe('?who=u-81c2&show=Blocked&sort=priority&dir=-1');
+    const custom = state({ who: 'u-81c2', tile: 'blocked', sort: 'priority', dir: -1 });
+    expect(serializeListState(custom)).toBe('?who=u-81c2&tile=blocked&sort=priority&dir=-1');
     expect(parseListState(serializeListState(custom), owner)).toEqual(custom);
   });
 
   it('round-trips a tile', () => {
-    const custom = state({ tile: 'high', show: 'all' });
+    const custom = state({ tile: 'high' });
     expect(serializeListState(custom)).toBe('?tile=high');
     expect(parseListState('?tile=high', owner)).toEqual(custom);
   });
@@ -283,18 +329,40 @@ describe('list state in the URL', () => {
     );
   });
 
-  it('shows everything under a panel filter', () => {
-    expect(parseListState('?tile=overdue&show=open', owner)).toMatchObject({
-      tile: 'overdue',
-      show: 'all',
-    });
-    expect(serializeListState(state({ tile: 'overdue', show: 'all' }))).toBe('?tile=overdue');
+  it('writes only the tile, never the retired show parameter', () => {
+    expect(serializeListState(state({ tile: 'cancelled' }))).toBe('?tile=cancelled');
+    expect(serializeListState(state({ tile: 'overdue', who: 'u-81c2' }))).not.toContain('show');
   });
 
   it('reads the view before the settings arrive', () => {
-    expect(parseView('?show=Testing')).toEqual({ show: 'Testing', tile: null });
-    expect(parseView('?tile=complete')).toEqual({ show: 'all', tile: 'complete' });
-    expect(parseView('?show=bogus&tile=bogus')).toEqual({ show: 'open', tile: null });
+    expect(parseView('?tile=complete')).toEqual({ tile: 'complete' });
+    expect(parseView('?tile=cancelled')).toEqual({ tile: 'cancelled' });
+    expect(parseView('?show=bogus&tile=bogus')).toEqual({ tile: null });
+  });
+
+  // Links and saved list-returns written before decision #53 carry show=<status>.
+  it.each([
+    ['?show=Planned', 'planned'],
+    ['?show=Blocked', 'blocked'],
+    ['?show=Complete', 'complete'],
+    ['?show=Cancelled', 'cancelled'],
+    ['?show=Active', 'active'],
+    ['?show=InProgress', 'active'],
+    ['?show=Testing', 'active'],
+    ['?show=open', null],
+    ['?show=all', null],
+    ['?show=Nonsense', null],
+    ['?show=toString', null],
+    ['?show=', null],
+    ['?show=complete', null],
+    ['?tile=high&show=Cancelled', 'high'],
+    ['?tile=nonsense&show=Planned', 'planned'],
+  ] as const)('maps the old link %s to the %s tile', (search, tile) => {
+    expect(parseView(search)).toEqual({ tile });
+    expect(parseListState(search, owner).tile).toBe(tile);
+    expect(serializeListState(parseListState(search, owner))).toBe(
+      tile === null ? '' : `?tile=${tile}`,
+    );
   });
 
   it('flips direction on the same column and starts a new one at its default', () => {

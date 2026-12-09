@@ -266,7 +266,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
     private static bool MatchesFilter(JsonObject body, ProjectFilter? filter) =>
         filter is null
-        || filter.Matches(Enum.Parse<ProjectStatus>((string)body["status"]!), Enum.Parse<ProjectPriority>((string)body["priority"]!));
+        || filter.Matches(ProjectStatusStorage.Parse((string)body["status"]!), Enum.Parse<ProjectPriority>((string)body["priority"]!));
 
     // As Cosmos does: system properties are added on the way out, never stored with the body.
     private static StoredDocument ToStored(SqliteDataReader reader)

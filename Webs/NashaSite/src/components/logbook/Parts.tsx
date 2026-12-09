@@ -5,9 +5,8 @@ import { PRIORITY_LABELS, STATUS_LABELS, TASK_STATUS_LABELS, type Timing } from 
 
 const STATUS_STYLE: Record<ProjectStatus, { cls: string; icon: IconName }> = {
   Planned: { cls: 'planned', icon: 'planned' },
-  InProgress: { cls: 'progress', icon: 'progress' },
+  Active: { cls: 'active', icon: 'progress' },
   Blocked: { cls: 'blocked', icon: 'paused' },
-  Testing: { cls: 'testing', icon: 'testing' },
   Complete: { cls: 'complete', icon: 'complete' },
   Cancelled: { cls: 'cancelled', icon: 'cancelled' },
 };

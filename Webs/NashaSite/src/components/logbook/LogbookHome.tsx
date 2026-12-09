@@ -1,5 +1,5 @@
 // The logbook landing page (/logbook/): prototype D's count tiles, the Tasks-for filter and one list pane
-// whose contents the selected tile or Show picks, loading more on request or as the page is scrolled
+// whose contents the selected tile picks, loading more on request or as the page is scrolled
 // (decision #46), and Recently updated. Everything is fetched after sign-in.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { browserStorage, ROLES_CHECKED_ATTRIBUTE, readRolesCache } from '../../lib/roles-cache';
@@ -28,7 +28,6 @@ import {
 import {
   DEFAULT_LIST_STATE,
   LIST_RETURN_KEY,
-  STATUS_LABELS,
   TILES,
   assigneeName,
   assigneeTone,
@@ -63,7 +62,6 @@ import {
   type ListState,
   type MoneyTotals,
   type RecentProject,
-  type ShowFilter,
   type SortKey,
   type TileId,
 } from './model';
@@ -86,7 +84,7 @@ type Phase =
   | { kind: 'failed'; failure: FailureView }
   | { kind: 'ready'; overview: Overview };
 
-// A different view of the list (a tile or Show was chosen): loading it, or why it failed.
+// A different view of the list (a tile was chosen): loading it, or why it failed.
 export type PaneFetch =
   { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; failure: FailureView };
 
@@ -183,7 +181,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         generation.current += 1;
         loadingMore.current = false;
       }
-      // The URL already says which tile or Show was chosen, so its list is fetched with the rest.
+      // The URL already says which tile was chosen, so its list is fetched with the rest.
       const view = quietStart ? shownView.current : viewOf(parseView(window.location.search));
       shownView.current = view;
       const target = Math.max(wanted.current, loadedBefore);
@@ -322,7 +320,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     fetchOverview();
   };
 
-  // A tile or Show picked a different set: fetch its first page; the tiles stay as they are.
+  // A tile picked a different set: fetch its first page; the tiles stay as they are.
   const showView = useCallback(
     (view: ProjectView) => {
       shownView.current = view;
@@ -669,7 +667,7 @@ export function ProjectsView({
 
   // Choosing a person clears the tile, as in prototype D.
   const setWho = (who: string | null) => {
-    onState({ ...state, who, tile: null, show: state.tile === null ? state.show : 'open' });
+    onState({ ...state, who, tile: null });
   };
 
   return (
@@ -689,23 +687,6 @@ export function ProjectsView({
             <h2 id={LIST_HEADING_ID} tabIndex={-1}>
               All projects
             </h2>
-            <label className="lb-ctl">
-              Show{' '}
-              <select
-                value={state.tile === null ? state.show : 'all'}
-                onChange={(event) => {
-                  onState({ ...state, show: event.target.value as ShowFilter, tile: null });
-                }}
-              >
-                <option value="open">Open projects</option>
-                <option value="all">All projects</option>
-                {settings.projectStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label className="lb-ctl lb-sort-phone">
               Sort{' '}
               <select
@@ -765,7 +746,7 @@ export function ProjectsView({
                   type="button"
                   className="lb-linkbtn"
                   onClick={() => {
-                    onState({ ...state, tile: null, show: 'open' });
+                    onState({ ...state, tile: null });
                   }}
                 >
                   Clear panel filter
@@ -909,11 +890,7 @@ interface TilesProps {
 function Tiles({ overview, state, onState }: TilesProps) {
   const counts = tileCounts(overview.dashboard);
   const toggle = (id: TileId) => {
-    onState(
-      state.tile === id
-        ? { ...state, tile: null, show: 'open' }
-        : { ...state, tile: id, show: 'all' },
-    );
+    onState({ ...state, tile: state.tile === id ? null : id });
   };
   return (
     <section aria-labelledby="lb-glance-h">
@@ -925,7 +902,9 @@ function Tiles({ overview, state, onState }: TilesProps) {
           <button
             key={tile.id}
             type="button"
-            className={tile.alert ? 'lb-tile lb-alert' : 'lb-tile'}
+            className={
+              tile.alert ? 'lb-tile lb-alert' : tile.muted ? 'lb-tile lb-muted' : 'lb-tile'
+            }
             aria-pressed={state.tile === tile.id}
             onClick={() => {
               toggle(tile.id);

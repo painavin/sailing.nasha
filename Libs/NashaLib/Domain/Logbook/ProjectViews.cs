@@ -40,9 +40,7 @@ public enum ProjectView
     // Open projects with a task past its due date; not a store filter.
     Overdue = 7,
 
-    // The Show select's other statuses.
-    InProgress = 8,
-    Testing = 9,
+    // A single status that is a tile (decision #53). 8 and 9 were the retired InProgress and Testing views (decision #54).
     Cancelled = 10,
 }
 
@@ -59,9 +57,7 @@ public static class ProjectViews
         ProjectView.Blocked => ProjectSections.FilterOf(DashboardPanel.Blocked),
         ProjectView.HighPriority => ProjectSections.FilterOf(DashboardPanel.HighPriority),
         ProjectView.Completed => ProjectSections.FilterOf(DashboardPanel.Completed),
-        ProjectView.InProgress => new([ProjectStatus.InProgress]),
-        ProjectView.Testing => new([ProjectStatus.Testing]),
-        ProjectView.Cancelled => new([ProjectStatus.Cancelled]),
+        ProjectView.Cancelled => ProjectSections.FilterOf(DashboardPanel.Cancelled),
         _ => throw new ArgumentOutOfRangeException(nameof(view), view, "This view isn't a project filter."),
     };
 
@@ -81,6 +77,7 @@ public static class ProjectViews
         ProjectView.Blocked => DashboardPanel.Blocked,
         ProjectView.HighPriority => DashboardPanel.HighPriority,
         ProjectView.Completed => DashboardPanel.Completed,
+        ProjectView.Cancelled => DashboardPanel.Cancelled,
         ProjectView.Overdue => DashboardPanel.OverdueTasks,
         _ => null,
     };

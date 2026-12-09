@@ -157,7 +157,7 @@ internal sealed class LogbookApiFixture
 
     public static ProjectRequest ProjectRequest(ProjectMoney? money = null) =>
         new("Watermaker install", "Fit the 60 l/h unit under the saloon floor.", "Plumbing", ProjectPriority.High,
-            ProjectStatus.InProgress, null, Now.AddDays(-3), null, Now.AddDays(20), money);
+            ProjectStatus.Active, null, Now.AddDays(-3), null, Now.AddDays(20), money);
 
     // Assigned to Navin (the owner) by person key, unless told otherwise.
     public static ProjectTaskRequest TaskRequest(string? assignedTo) =>

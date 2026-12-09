@@ -94,6 +94,8 @@ public static class NashaStorageServices
         services.TryAddSingleton<SqliteLogbookDocuments>(provider => new SqliteLogbookDocuments(
             provider.GetRequiredService<SqliteDatabase>(), provider.GetRequiredService<TimeProvider>()));
 
+        // The raw seam the one-off logbook commands read; null (and the commands refuse) when the store is in memory.
+        services.TryAddSingleton<ILogbookDocuments>(provider => IsSqlite(provider) ? provider.GetRequiredService<SqliteLogbookDocuments>() : null!);
         services.TryAddSingleton<ILogbookStore>(provider => IsSqlite(provider)
             ? new CosmosLogbookStore(provider.GetRequiredService<SqliteLogbookDocuments>(), provider.GetRequiredService<TimeProvider>())
             : new InMemoryLogbookStore());

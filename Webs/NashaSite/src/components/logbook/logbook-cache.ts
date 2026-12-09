@@ -10,7 +10,8 @@ import {
 } from '../../lib/roles-cache';
 import type { Overview, Pane, ProjectView, Settings } from './logbook-api';
 
-export const CACHE_VERSION = 1;
+// 2: decision #54 renamed the InProgress status to Active, so a snapshot kept by the old build is dropped, not drawn.
+export const CACHE_VERSION = 2;
 // The one place these lifetimes and the size limit are stated; site-design §8 names them.
 export const SNAPSHOT_TTL_MS = 5 * 60 * 1000;
 export const SETTINGS_TTL_MS = 30 * 60 * 1000;

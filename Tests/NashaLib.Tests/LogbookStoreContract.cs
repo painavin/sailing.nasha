@@ -155,11 +155,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         var store = Store;
         var created = (await store.CreateProjectAsync(NewProject(), None)).Value;
 
-        var replaced = await store.ReplaceProjectAsync(created.Value with { Status = ProjectStatus.InProgress }, created.ETag, None);
+        var replaced = await store.ReplaceProjectAsync(created.Value with { Status = ProjectStatus.Active }, created.ETag, None);
 
         Assert.True(replaced.IsSuccess);
         Assert.NotEqual(created.ETag, replaced.Value.ETag);
-        Assert.Equal(ProjectStatus.InProgress, (await store.GetProjectAsync(Real, created.Value.Id, None)).Value.Value.Status);
+        Assert.Equal(ProjectStatus.Active, (await store.GetProjectAsync(Real, created.Value.Id, None)).Value.Value.Status);
     }
 
     [StoreFact]
@@ -494,9 +494,9 @@ public abstract class LogbookStoreContract : IAsyncLifetime
             Assert.Equal(total, await Store.CountProjectsAsync(Real, ProjectSections.FilterOf(section), None));
         }
 
-        Assert.Equal(18, totals);
-        Assert.Equal(18, seen.Distinct().Count());
-        Assert.Equal(18, seen.Count);
+        Assert.Equal(15, totals);
+        Assert.Equal(15, seen.Distinct().Count());
+        Assert.Equal(15, seen.Count);
     }
 
     // ---- Views of the single pane (decision #46): filters, not partitions ----
@@ -534,8 +534,8 @@ public abstract class LogbookStoreContract : IAsyncLifetime
             Assert.Equal(ids.Count, ids.Distinct().Count());
         }
 
-        // High priority is every open High project whatever its status: Planned, InProgress, Blocked and Testing.
-        Assert.Equal(4, await Store.CountProjectsAsync(Real, ProjectViews.FilterOf(ProjectView.HighPriority), None));
+        // High priority is every open High project whatever its status: Planned, Active and Blocked.
+        Assert.Equal(3, await Store.CountProjectsAsync(Real, ProjectViews.FilterOf(ProjectView.HighPriority), None));
         Assert.Equal(3, await Store.CountProjectsAsync(Real, ProjectViews.FilterOf(ProjectView.Cancelled), None));
     }
 
@@ -547,8 +547,8 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         await AddAsync(ProjectStatus.Planned, ProjectPriority.Low, updatedDay: 7, id: "low");
         await AddAsync(ProjectStatus.Planned, ProjectPriority.Normal, updatedDay: 1, id: "normal");
         await AddAsync(ProjectStatus.Planned, ProjectPriority.High, updatedDay: 3, id: "high");
-        await AddAsync(ProjectStatus.Testing, ProjectPriority.Low, updatedDay: 4, id: "testing");
-        await AddAsync(ProjectStatus.InProgress, ProjectPriority.Low, updatedDay: 8, id: "active");
+        await AddAsync(ProjectStatus.Active, ProjectPriority.Low, updatedDay: 4, id: "active-old");
+        await AddAsync(ProjectStatus.Active, ProjectPriority.Low, updatedDay: 8, id: "active");
         await AddAsync(ProjectStatus.Blocked, ProjectPriority.Low, updatedDay: 0, id: "blocked");
 
         var ids = new List<string>();
@@ -561,20 +561,20 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         }
         while (after is not null);
 
-        Assert.Equal(["blocked", "active", "testing", "high", "normal", "low", "done-2", "done-1"], ids);
+        Assert.Equal(["blocked", "active", "active-old", "high", "normal", "low", "done-2", "done-1"], ids);
     }
 
     [StoreFact]
     public async Task ASectionHoldsTheStatusesAndPrioritiesItIsDefinedBy()
     {
         var blockedHigh = await AddAsync(ProjectStatus.Blocked, ProjectPriority.High);
-        var testing = await AddAsync(ProjectStatus.Testing);
+        var active = await AddAsync(ProjectStatus.Active);
         var plannedHigh = await AddAsync(ProjectStatus.Planned, ProjectPriority.High);
         var plannedLow = await AddAsync(ProjectStatus.Planned, ProjectPriority.Low);
         var cancelledHigh = await AddAsync(ProjectStatus.Cancelled, ProjectPriority.High);
 
         Assert.Equal([blockedHigh.Value.Id], (await ReadAllAsync(ProjectSection.Blocked, 10)).Ids);
-        Assert.Equal([testing.Value.Id], (await ReadAllAsync(ProjectSection.Active, 10)).Ids);
+        Assert.Equal([active.Value.Id], (await ReadAllAsync(ProjectSection.Active, 10)).Ids);
         Assert.Equal([plannedHigh.Value.Id], (await ReadAllAsync(ProjectSection.HighPriority, 10)).Ids);
         Assert.Equal([plannedLow.Value.Id], (await ReadAllAsync(ProjectSection.Planned, 10)).Ids);
         Assert.Equal([cancelledHigh.Value.Id], (await ReadAllAsync(ProjectSection.Completed, 10)).Ids);
@@ -761,8 +761,8 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     public async Task UnfinishedTasksDueBeforeTheCutoffAreListedPerTaskAndDoneOrLaterOnesAreNot()
     {
         var store = Store;
-        var project = (await AddAsync(ProjectStatus.InProgress)).Value;
-        var other = (await AddAsync(ProjectStatus.InProgress)).Value;
+        var project = (await AddAsync(ProjectStatus.Active)).Value;
+        var other = (await AddAsync(ProjectStatus.Active)).Value;
         async Task AddTask(Project owner, string id, ProjectTaskStatus status, DateTimeOffset? due) =>
             await store.CreateTaskAsync(NewTask(owner, id) with { Status = status, DueDate = due }, None);
         await AddTask(project, "late-1", ProjectTaskStatus.ToDo, Day(3));
@@ -782,7 +782,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     public async Task ListingWithAFilterReturnsEveryMatchByIdAndTheOpenFilterLeavesOutClosedOnes()
     {
         var planned = await AddAsync(ProjectStatus.Planned);
-        var active = await AddAsync(ProjectStatus.Testing);
+        var active = await AddAsync(ProjectStatus.Active);
         await AddAsync(ProjectStatus.Complete);
         await AddAsync(ProjectStatus.Cancelled);
 

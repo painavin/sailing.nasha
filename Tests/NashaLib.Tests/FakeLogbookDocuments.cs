@@ -258,7 +258,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     private static bool MatchesFilter(JsonObject body, NashaLib.Domain.Logbook.ProjectFilter? filter) =>
         filter is null
         || filter.Matches(
-            Enum.Parse<NashaLib.Domain.Logbook.ProjectStatus>((string)body["status"]!),
+            ProjectStatusStorage.Parse((string)body["status"]!),
             Enum.Parse<NashaLib.Domain.Logbook.ProjectPriority>((string)body["priority"]!));
 
     private static JsonNode? Clone(JsonNode? node) => node?.DeepClone();

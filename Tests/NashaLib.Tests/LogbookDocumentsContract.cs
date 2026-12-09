@@ -133,25 +133,25 @@ public abstract class LogbookDocumentsContract : IDisposable
     {
         var created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
 
-        var replaced = await Documents.ReplaceAsync(Vessel, Project("p1", status: "Testing"), created.ETag!, _none);
+        var replaced = await Documents.ReplaceAsync(Vessel, Project("p1", status: "Complete"), created.ETag!, _none);
 
         Assert.Equal(DocumentStatus.Ok, replaced.Status);
         Assert.NotEqual(created.ETag, replaced.ETag);
         var stored = await Documents.ReadAsync(Vessel, "project:p1", _none);
         Assert.Equal(replaced.ETag, stored!.ETag);
-        Assert.Equal("Testing", (string?)stored.Body["status"]);
+        Assert.Equal("Complete", (string?)stored.Body["status"]);
     }
 
     [Fact]
     public async Task ReplacingWithAStaleETagFailsThePreconditionAndChangesNothing()
     {
         var created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
-        await Documents.ReplaceAsync(Vessel, Project("p1", status: "Testing"), created.ETag!, _none);
+        await Documents.ReplaceAsync(Vessel, Project("p1", status: "Complete"), created.ETag!, _none);
 
         var stale = await Documents.ReplaceAsync(Vessel, Project("p1", status: "Blocked"), created.ETag!, _none);
 
         Assert.Equal(DocumentStatus.PreconditionFailed, stale.Status);
-        Assert.Equal("Testing", (string?)(await Documents.ReadAsync(Vessel, "project:p1", _none))!.Body["status"]);
+        Assert.Equal("Complete", (string?)(await Documents.ReadAsync(Vessel, "project:p1", _none))!.Body["status"]);
     }
 
     [Fact]

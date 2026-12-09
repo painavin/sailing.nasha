@@ -5,7 +5,6 @@ export type IconName =
   | 'planned'
   | 'progress'
   | 'paused'
-  | 'testing'
   | 'complete'
   | 'cancelled'
   | 'flag'
@@ -63,12 +62,6 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       {ring}
       <path d="M6.3 5.2v5.6M9.7 5.2v5.6" stroke="currentColor" strokeWidth="2" />
-    </>
-  ),
-  testing: (
-    <>
-      {ring}
-      <circle cx="8" cy="8" r="2.6" fill="currentColor" />
     </>
   ),
   complete: (
