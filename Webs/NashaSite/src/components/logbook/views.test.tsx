@@ -397,7 +397,7 @@ describe('project page', () => {
     const html = detail('owner');
     expect(html).toContain('data-money="true"');
     expect(html).toContain('$6,800');
-    expect(html).toContain('Receipt or invoice: Editor and Owner only');
+    expect(html).toContain('Money<span class="sr-only"> (Editor and Owner only)</span>');
     expect(count(html, /Edit<span class="sr-only"> note from/g)).toBe(5);
     expect(count(html, /Delete<span class="sr-only"> note from/g)).toBe(5);
     expect(html).toContain('Add note');
@@ -424,12 +424,15 @@ describe('project page', () => {
     expect(html).toContain('Set automatically');
   });
 
-  it('renders attachments: photo thumbnails and PDF chips', () => {
-    const html = detail('crew');
+  it('renders attachments: photo tiles below the text and PDF rows', () => {
+    const html = detail('crew').replaceAll('<!-- -->', '');
     expect(count(html, /class="lb-thumb"/g)).toBe(2);
-    expect(html).toContain('Open photo 1 of 2: </span>Starboard sea chest.jpg');
+    expect(html).toContain('Open photo 1 of 2: Starboard sea chest.jpg');
     expect(html).toContain('Watermaker install guide.pdf');
     expect(html).toContain('PDF · 6.8 MB');
+    // Crew are never told a hidden attachment exists.
+    expect(html).not.toContain('Receipt');
+    expect(html).not.toContain('Money');
   });
 
   it('builds with one h1 and no project data', () => {

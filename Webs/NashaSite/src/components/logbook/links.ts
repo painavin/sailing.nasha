@@ -3,18 +3,11 @@
 import type { Attachment } from './logbook-api';
 
 // The values are owned by architecture §8 (LogbookLimits).
-export const LINK_LIMITS = { url: 2048, title: 120, perNote: 10 } as const;
+export const LINK_LIMITS = { url: 2048, title: 120, perNote: 1000 } as const;
 
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 const YOUTUBE_PATHS = ['/embed/', '/shorts/', '/live/'];
-
-export interface LinkRow {
-  // Only for React keys; never sent.
-  key: string;
-  url: string;
-  title: string;
-}
 
 export interface LinkRowErrors {
   url?: string;
@@ -50,32 +43,6 @@ export function checkLinkUrl(raw: string): string | null {
     return 'A web address can’t contain a user name or password.';
   }
   return null;
-}
-
-export function validateLinks(
-  rows: readonly LinkRow[],
-  otherAttachments = 0,
-): {
-  rows: Record<string, LinkRowErrors>;
-  total?: string;
-} {
-  const found: Record<string, LinkRowErrors> = {};
-  for (const row of rows) {
-    const errors: LinkRowErrors = {};
-    const urlProblem = checkLinkUrl(row.url);
-    if (urlProblem !== null) {
-      errors.url = urlProblem;
-    }
-    if (row.title.trim().length > LINK_LIMITS.title) {
-      errors.title = `Keep the title to ${String(LINK_LIMITS.title)} characters.`;
-    }
-    if (errors.url !== undefined || errors.title !== undefined) {
-      found[row.key] = errors;
-    }
-  }
-  return rows.length + otherAttachments > LINK_LIMITS.perNote
-    ? { rows: found, total: `A note can have at most ${String(LINK_LIMITS.perNote)} attachments.` }
-    : { rows: found };
 }
 
 // The video id of a YouTube address, or null; the server sets the same id and the player uses only that.
@@ -118,24 +85,6 @@ export function linkLabel(item: Attachment): string {
     return item.url ?? '';
   }
 }
-
-// The request body's links: trimmed address, a title or null.
-export function linksFrom(rows: readonly LinkRow[]): { url: string; title: string | null }[] {
-  return rows.map((row) => ({
-    url: row.url.trim(),
-    title: row.title.trim() === '' ? null : row.title.trim(),
-  }));
-}
-
-let nextKey = 0;
-
-export function newLinkRow(url = '', title = ''): LinkRow {
-  nextKey += 1;
-  return { key: `link-${String(nextKey)}`, url, title };
-}
-
-export const rowsOf = (attachments: readonly Attachment[]): LinkRow[] =>
-  attachments.filter(isLinkAttachment).map((item) => newLinkRow(item.url ?? '', item.title ?? ''));
 
 // The player's address: only an id that passed the check, on the privacy-enhanced host.
 export function embedUrl(videoId: string): string | null {

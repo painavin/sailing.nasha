@@ -363,7 +363,7 @@ export function createLogbookApi(client: LogbookClient, vesselId: string, onWrit
         }),
       ),
 
-    // A new note is text, an optional cost and links; photos and PDFs aren't accepted yet (architecture §8).
+    // A new note is text, an optional cost and links; its photos and PDFs go up afterwards (requestUpload, architecture §8).
     createNote: (
       projectId: string,
       text: string,
@@ -398,6 +398,57 @@ export function createLogbookApi(client: LogbookClient, vesselId: string, onWrit
               ...(links === undefined ? {} : { links }),
             },
           }),
+        ),
+      ),
+
+    // Photos and PDFs (decision #58): ask for a slot, renew its link, say the file is uploaded, read it, remove it.
+    // A note's files are added after the note exists; these change the note, so each drops what the page remembered.
+    requestUpload: (projectId: string, noteId: string, body: Schemas['UploadAttachmentRequest']) =>
+      written(() =>
+        settle(() =>
+          client.POST('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments', {
+            params: { path: { ...project(projectId), noteId } },
+            body,
+          }),
+        ),
+      ),
+
+    renewUpload: (projectId: string, noteId: string, attachmentId: string) =>
+      written(() =>
+        settle(() =>
+          client.POST(
+            '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}/upload',
+            { params: { path: { ...project(projectId), noteId, attachmentId } } },
+          ),
+        ),
+      ),
+
+    completeUpload: (projectId: string, noteId: string, attachmentId: string) =>
+      written(() =>
+        settle(() =>
+          client.POST(
+            '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}/complete',
+            { params: { path: { ...project(projectId), noteId, attachmentId } } },
+          ),
+        ),
+      ),
+
+    deleteAttachment: (projectId: string, noteId: string, attachmentId: string) =>
+      written(() =>
+        settle(() =>
+          client.DELETE(
+            '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}',
+            { params: { path: { ...project(projectId), noteId, attachmentId } } },
+          ),
+        ),
+      ),
+
+    // A short-lived read link for one Ready file; asked for when a thumbnail or a PDF row is about to be seen.
+    readLink: (projectId: string, noteId: string, attachmentId: string) =>
+      settle(() =>
+        client.GET(
+          '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}',
+          { params: { path: { ...project(projectId), noteId, attachmentId } } },
         ),
       ),
 

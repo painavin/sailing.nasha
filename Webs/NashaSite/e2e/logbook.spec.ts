@@ -964,12 +964,14 @@ test.describe('project page', () => {
     await page.goto('/logbook/project/?id=watermaker');
 
     await page.getByRole('button', { name: 'Add note' }).click();
-    await expect(page.getByRole('button', { name: 'Attach' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    await expect(page.getByText('arrive in the next update')).toHaveCount(0);
-    await expect(page.getByText('location and camera data')).toHaveCount(0);
+    // One Attach control, with photo, PDF and link in its menu (decision #60).
+    await page.getByRole('button', { name: 'Attach' }).click();
+    for (const entry of ['Photo or camera', 'PDF or document', 'Link']) {
+      await expect(page.getByRole('menuitem', { name: new RegExp(entry) })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Attach' })).toBeFocused();
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(page.getByText('Write the note before saving.')).toBeVisible();
 
@@ -1004,7 +1006,6 @@ test.describe('project page', () => {
       expect(costBox.y).toBeLessThan(attachBox.y + attachBox.height);
       expect(attachBox.x).toBeGreaterThan(costBox.x + costBox.width);
       await expect(page.getByText('arrive in the next update')).toHaveCount(0);
-      await expect(page.getByText('location and camera data')).toHaveCount(0);
       await expectNoBlockingAxeViolations(page);
     });
   }

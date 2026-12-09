@@ -1,0 +1,69 @@
+// What happens to the Attach list once the note itself is saved (decision #60): files taken off the note go, then new files
+// are sent one at a time. Failures stay on their rows so the person can try again or remove them.
+import type { Dispatch } from 'react';
+import {
+  filesToRemove,
+  runUploads,
+  uploadRequestOf,
+  type AttachAction,
+  type AttachItem,
+} from './attach';
+import type { LogbookApi } from './logbook-api';
+import { browserTransfer } from './media-transfer';
+import { failureText, uploadFile, type Transfer, type UploadApi } from './media-upload';
+
+interface FinishOptions {
+  api: LogbookApi;
+  projectId: string;
+  noteId: string;
+  items: readonly AttachItem[];
+  dispatch: Dispatch<AttachAction>;
+  transfer?: Transfer;
+}
+
+// How many files could not be removed or sent.
+export async function finishAttachments(options: FinishOptions): Promise<number> {
+  const { api, projectId, noteId, items, dispatch } = options;
+  const transfer = options.transfer ?? browserTransfer;
+  let failed = 0;
+
+  for (const item of filesToRemove(items)) {
+    const removed = await api.deleteAttachment(projectId, noteId, item.existing?.id ?? '');
+    if (removed.ok || removed.kind === 'notFound') {
+      dispatch({ type: 'drop', key: item.key });
+    } else {
+      failed += 1;
+      dispatch({
+        type: 'patch',
+        key: item.key,
+        patch: { removed: false, message: failureText(removed) },
+      });
+    }
+  }
+
+  const uploadApi: UploadApi = {
+    requestUpload: (body) => api.requestUpload(projectId, noteId, body),
+    renewUpload: (attachmentId) => api.renewUpload(projectId, noteId, attachmentId),
+    completeUpload: (attachmentId) => api.completeUpload(projectId, noteId, attachmentId),
+    discardUpload: (attachmentId) => api.deleteAttachment(projectId, noteId, attachmentId),
+  };
+  failed += await runUploads(
+    items,
+    (item, onProgress) =>
+      item.data === null
+        ? Promise.resolve({
+            ok: false,
+            message: 'The file is no longer there. Remove it and add it again.',
+          })
+        : uploadFile(
+            { data: item.data, request: uploadRequestOf(item), resume: item.resume },
+            uploadApi,
+            transfer,
+            onProgress,
+          ),
+    (key, patch) => {
+      dispatch({ type: 'patch', key, patch });
+    },
+  );
+  return failed;
+}

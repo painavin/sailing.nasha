@@ -1,4 +1,4 @@
-// Links on a note (decision #57): add, show, remove, and the click-to-play YouTube player, against a stateful stub of the notes API.
+// Links on a note (decisions #57 and #60): added through the Attach menu, shown, removed, and the click-to-play YouTube player, against a stateful stub of the notes API.
 import { expect, test, type Page, type Route } from '@playwright/test';
 import {
   SAMPLE_NOW,
@@ -50,6 +50,22 @@ function attachmentsOf(links: NonNullable<Sent['links']>) {
       videoId,
     };
   });
+}
+
+// Attach > Link, then the new row's address (and title behind "Add a title").
+async function addLink(page: Page, url: string, title?: string) {
+  await page.getByRole('button', { name: 'Attach' }).click();
+  await page.getByRole('menuitem', { name: /Link/ }).click();
+  const address = page.getByLabel('Link address (https only)').last();
+  await expect(address).toBeFocused();
+  await address.fill(url);
+  if (title !== undefined) {
+    await page
+      .getByRole('button', { name: /Add a title/ })
+      .last()
+      .click();
+    await page.getByLabel('Title, optional').last().fill(title);
+  }
 }
 
 async function mockNotes(page: Page, withLinks = false) {
@@ -146,11 +162,8 @@ test.describe('links on a note', () => {
     await page.getByRole('button', { name: 'Add note' }).click();
     await page.getByLabel('New note').fill('Watched the install video.');
 
-    await page.getByRole('button', { name: 'Add link' }).click();
-    await page.getByLabel('Link 1 address').fill(`https://youtu.be/${VIDEO}?t=5`);
-    await page.getByLabel('Link 1 title, optional').fill('Install video');
-    await page.getByRole('button', { name: 'Add link' }).click();
-    await page.getByLabel('Link 2 address').fill('https://example.com/manual');
+    await addLink(page, `https://youtu.be/${VIDEO}?t=5`, 'Install video');
+    await addLink(page, 'https://example.com/manual');
     await page.getByRole('button', { name: 'Save note' }).click();
 
     const entry = page.locator('#note-n-new');
@@ -175,13 +188,16 @@ test.describe('links on a note', () => {
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Add note' }).click();
     await page.getByLabel('New note').fill('Bad link.');
-    await page.getByRole('button', { name: 'Add link' }).click();
+    await addLink(page, 'https://example.com');
 
     for (const bad of ['http://example.com', 'javascript:alert(1)', 'https://u:p@example.com']) {
-      await page.getByLabel('Link 1 address').fill(bad);
+      await page.getByLabel('Link address (https only)').fill(bad);
       await page.getByRole('button', { name: 'Save note' }).click();
-      await expect(page.getByLabel('Link 1 address')).toBeFocused();
-      await expect(page.getByLabel('Link 1 address')).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByLabel('Link address (https only)')).toBeFocused();
+      await expect(page.getByLabel('Link address (https only)')).toHaveAttribute(
+        'aria-invalid',
+        'true',
+      );
     }
     expect(bodies).toHaveLength(0);
   });
@@ -193,7 +209,7 @@ test.describe('links on a note', () => {
     await expect(entry.getByRole('link')).toHaveCount(2);
 
     await entry.getByRole('button', { name: /^Edit note from/ }).click();
-    await page.getByRole('button', { name: 'Remove link 2' }).click();
+    await page.getByRole('button', { name: 'Remove https://example.com/manual' }).click();
     await page.getByRole('button', { name: 'Save note' }).click();
 
     await expect(page.locator('.lb-links a')).toHaveCount(1);
@@ -249,8 +265,7 @@ test.describe('links on a note', () => {
       await page.getByRole('button', { name: /^Play video/ }).click();
       await expect(page.locator('iframe')).toHaveCount(1);
       await page.getByRole('button', { name: 'Add note' }).click();
-      await page.getByRole('button', { name: 'Add link' }).click();
-      await page.getByLabel('Link 1 address').fill('nope');
+      await addLink(page, 'nope');
       await page.getByRole('button', { name: 'Save note' }).click();
       await expect(page.getByText('A link must start with https://.')).toBeVisible();
 
