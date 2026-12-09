@@ -63,7 +63,7 @@ public class UsersCliFacts
         var users = cli.RootCommand.Subcommands.Single(command => command.Name == "users");
 
         Assert.Equal(
-            ["assign", "close-window", "create", "invite", "list", "open-window", "remove", "roles", "set-role", "status", "unassign"],
+            ["assign", "close-window", "create", "finish", "invite", "list", "open-window", "remove", "roles", "set-role", "status", "unassign"],
             users.Subcommands.Select(command => command.Name).Order(StringComparer.Ordinal));
         Assert.All(users.Subcommands, command => Assert.IsType<GuardedVerbAction>(command.Action));
     }

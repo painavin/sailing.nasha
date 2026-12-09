@@ -1,12 +1,12 @@
 # Runbook: managing the people of the website (`NashaApp users`)
 
-> Status: **DRAFT** (2026-12-09). Code: `Libs/NashaLib/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/Users/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md). Not yet run against the live tenant.
+> Status: **DRAFT** (2026-12-09, invite detached by [decision #59](../decisions/README.md)). Code: `Libs/NashaLib/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/Users/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md) and #59. Sign-up and the invitation email have run live; `create` does not work (§4).
 
 `NashaApp users <verb>` adds, lists, re-roles and removes the people of the website in the Microsoft Entra External ID tenant `svnasha`. Roles are the Entra app roles on `svnasha-web` ([architecture §4](../architecture/architecture.md#4-security-model), decision #35). The verbs use **your own** Azure CLI sign-in; there is no app secret and no key.
 
 ## 1. Why sign-up has to be opened to add someone
 
-A person created in the admin center or through Graph is an **email-with-password** account and keeps asking for a password. A person who **signs up with an email and a code** becomes a *code account*, which is what we want ([trials, T2 results, "Inviting someone"](../plan/trials.md#t2-results)). Code accounts are made only by the sign-up page, which exists only while sign-up is **on** in the user flow `svnasha-signin`. So an invitation is: open sign-up briefly, the person signs up, the Owner gives them a role, close sign-up. `users invite` does all of it and always closes it again. While it is open a stranger could create an account, but cannot get in: `svnasha-web` requires an assignment.
+A person created in the admin center or through Graph is an **email-with-password** account and keeps asking for a password. A person who **signs up with an email and a code** becomes a *code account*, which is what we want ([trials, T2 results, "Inviting someone"](../plan/trials.md#t2-results)). Code accounts are made only by the sign-up page, which exists only while sign-up is **on** in the user flow `svnasha-signin`. So an invitation is: open sign-up briefly, the person signs up, the Owner gives them a role, close sign-up. `users invite` opens it and emails the person and **returns at once**; `users finish` gives the role and closes it (§3). **Live finding (2026-12-09):** an account made by `users create` is *not found* by the sign-in flow ("We couldn't find an account with this email address"), so the window really is the only way. While it is open a stranger could create an account, but cannot get in: `svnasha-web` requires an assignment.
 
 ## 2. One-time setup
 
@@ -81,12 +81,13 @@ dotnet run --project Apps/NashaApp -- users status
 
 | Verb | What it does |
 |---|---|
-| `users status` | Checks the tenant, says whether sign-up is ON or OFF (a loud warning if ON, with the command to close it), counts people per role and without one. |
+| `users status` | Checks the tenant, says whether sign-up is ON or OFF (a loud warning if ON, naming `users finish` and `users close-window --apply`), counts people per role and without one. |
 | `users list [--show-email]` | Name, masked email, created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles, and `NO ROLE` for anyone without one. |
 | `users roles` | The four roles and what each means. Needs no sign-in. |
 | `users open-window [--apply] [--yes]` | Turns sign-up ON in `svnasha-signin`, reads it back and reports what the tenant now says. |
 | `users close-window [--apply]` | Turns sign-up OFF, reads it back. Never asks. |
-| `users invite --email a@b.co --role crew [--window-minutes 15] [--no-email] [--apply]` | The whole invitation, below. |
+| `users invite --email a@b.co --role crew [--window-minutes 30] [--no-email] [--wait] [--apply]` | Opens sign-up, emails the link, returns. Below. |
+| `users finish --email a@b.co --role crew [--keep-open] [--apply]` | Gives the role and closes sign-up. Below. |
 | `users assign --email a@b.co --role editor [--apply]` | Adds a role, keeping the others. |
 | `users unassign --email a@b.co --role crew [--apply]` | Removes one role. |
 | `users set-role --email a@b.co --role crew [--apply]` | Replaces all of a person's roles with one. |
@@ -120,13 +121,25 @@ dotnet run --project Apps/NashaApp -- users invite --email pat@example.org --rol
 With `--apply` it:
 
 1. Checks the email settings (§2.2) and that the person has no account yet. If a setting is missing it stops **before** opening anything. `--no-email` skips this and the send.
-2. Opens sign-up on `svnasha-signin` and reads it back.
-3. Sends **one** email from `donotreply@sailingnasha.com` with the sign-up link `https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/` (the same path the site's own sign-in uses), the steps, and an honest deadline in the boat's time. If it can't be sent it says so loudly, **keeps the window open**, prints the link, and carries on waiting: share the link yourself. `--no-email` prints the link instead.
-4. Polls every 10 seconds for the person to appear (they sign up with that email and the emailed code, then see AADSTS50105, "no access yet": expected).
-5. Gives the role, then **closes sign-up and reads it back**.
-6. Tells you to ask them to sign in again at `https://www.sailingnasha.com/account/`.
+2. Opens sign-up on `svnasha-signin` and reads it back. The window is `--window-minutes` long (default 30, 1 to 60); that only sets the deadline in the email and the time printed for you.
+3. Sends **one** email from `donotreply@sailingnasha.com` with the sign-up link `https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/` (the same path the site's own sign-in uses), the steps, and an honest deadline in the boat's time. If it can't be sent it says so loudly, **keeps the window open** and prints the link to share yourself. `--no-email` prints the link instead.
+4. **Returns.** It prints the time sign-up should be closed by (boat time) and the command to run once they have signed up. **Sign-up stays ON until you run `users finish` or `users close-window --apply`; nothing closes it for you** (decision #59). Check with `users status`.
 
-The window is closed whatever happens: success, timeout (`--window-minutes`, 1 to 60), an error, or Ctrl+C (the close uses its own 60-second limit; NashaApp waits up to 90 seconds after Ctrl+C for it). If the close can't be confirmed it says **SIGN-UP MAY STILL BE ON**; run `NashaApp users close-window --apply` and check with `users status`.
+The person signs up with that email and the emailed code, then sees AADSTS50105 ("no access yet"): expected. Then:
+
+```bash
+dotnet run --project Apps/NashaApp -- users finish --email pat@example.org --role crew            # dry run
+dotnet run --project Apps/NashaApp -- users finish --email pat@example.org --role crew --apply
+```
+
+```powershell
+dotnet run --project Apps/NashaApp -- users finish --email pat@example.org --role crew
+dotnet run --project Apps/NashaApp -- users finish --email pat@example.org --role crew --apply
+```
+
+`users finish` finds the person by email. If they exist it gives the role (if they already hold it, it says so and gives nothing), **closes sign-up and reads it back**, and tells you to ask them to sign in again at `https://www.sailingnasha.com/account/`. `--keep-open` gives the role but leaves sign-up ON, for inviting several people in a row. If they have **not signed up yet** it changes nothing, says "not signed up yet", and lists the two choices: run `finish` again later, or `users close-window --apply` to give up. Its last output line is always the sign-up state (ON or OFF). If a close can't be confirmed it says **SIGN-UP MAY STILL BE ON**; run `NashaApp users close-window --apply` and check with `users status`. If giving the role fails, sign-up is left as it was and the last line says so.
+
+**`invite --wait`** keeps the earlier behaviour: it stays in the terminal polling every 10 seconds, gives the role when the person appears, then closes sign-up. It closes the window whatever happens: success, timeout (`--window-minutes`), an error, or Ctrl+C (the close uses its own 60-second limit; NashaApp waits up to 90 seconds after Ctrl+C for it).
 
 The email, with placeholders (plain text; an HTML twin has the same words, no images, no tracking, no scripts):
 
@@ -164,7 +177,7 @@ SV Nasha
 
 The command prints the pattern source (masked email) and the **shape** of the sign-in name it would create (letters shown as `a`, digits as `9`), never the name itself. If no code account exists it says so; if one exists with a shape it can't copy it shows that shape only. A dry run (no `--apply`) writes nothing.
 
-It is **unproven and may produce a password account** that asks for a password. **To test:** run with `--apply` for a spare address you can read, then in a private browser window, with sign-up OFF, open `https://www.sailingnasha.com/account/` and sign in with that email. **Pass:** it emails a code. **Fail:** a password prompt or "account doesn't exist". **Clean up** either way with `NashaApp users remove --email <that address> --apply`; after a failure, use `users invite`. If it passes, record that in the decision log.
+**Live result (2026-12-09): it does not work.** An account made this way is not found by the sign-in flow ("We couldn't find an account with this email address"), so use `users invite` and `users finish`. If you try it again: it is **unproven and may produce a password account**. **To test:** run with `--apply` for a spare address you can read, then in a private browser window, with sign-up OFF, open `https://www.sailingnasha.com/account/` and sign in with that email. **Pass:** it emails a code. **Fail:** a password prompt or "account doesn't exist". **Clean up** either way with `NashaApp users remove --email <that address> --apply`; after a failure, use `users invite`. If it passes, record that in the decision log.
 
 ## 5. Removing people
 
@@ -176,7 +189,7 @@ It is **unproven and may produce a password account** that asks for a password. 
 - Nothing is printed that identifies a person beyond a masked email and a display name; tokens are never printed.
 - The tenant is checked against the token's tenant id before any call; a mismatch refuses.
 - Graph calls retry on 429 and 503 (up to 4 tries, honouring `Retry-After`).
-- The Owner role is never lost by accident (last-Owner guard), and sign-up is never left open silently.
+- The Owner role is never lost by accident (last-Owner guard), and sign-up is never left open silently: `invite` says it is ON and what to run, `finish` ends with its state, and `status` warns while it is ON.
 - Sign-up is the only thing that makes code accounts; do not create people in the admin center or by script.
 
 ## 7. Troubleshooting
@@ -187,4 +200,5 @@ It is **unproven and may produce a password account** that asks for a password. 
 | "different tenant than the one asked for" | the Entra profile is signed in to another tenant: log in again with `--tenant` |
 | "Microsoft Graph answered 403" | the signed-in account lacks an admin role in the svnasha tenant |
 | "Azure Communication Services refused the email (HTTP 401/403)" | the sender role (§2.3) isn't assigned yet or hasn't taken effect |
+| "has not signed up yet" (from `finish`) | they have not completed sign-up; run `finish` again later, or `close-window --apply` to give up |
 | "Could not confirm that sign-up is closed" | run `users close-window --apply`, then `users status` |

@@ -263,6 +263,8 @@ internal sealed class UsersHarness
 
     public string Errors => Console.ErrorWriter.ToString();
 
+    public UsersFinishCommand Finish() => new(Session, Console);
+
     public UsersInviteCommand Invite() =>
         new(Session, Console, Clock, Pause, Mailer, Options.Create(new LogbookOptions()));
 }
