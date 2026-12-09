@@ -1072,7 +1072,7 @@ public class LogbookApiFacts
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Slice1RefusesEveryAttachment(bool isMoney)
+    public async Task FileAttachmentsAreRefusedUntilTheUploadJob(bool isMoney)
     {
         var fixture = new F();
         var seed = await fixture.SeedAsync();

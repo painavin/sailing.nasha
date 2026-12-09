@@ -719,7 +719,7 @@ public sealed partial class LogbookApi(
         return new ProjectNoteListResponse([.. notes.Value.Select(note => ToResponse(note, access.Value, people))]);
     }
 
-    // Slice 1: a request with any attachments is refused (400) until slice 2 can upload and store them.
+    // File attachments are refused (400) until the upload job; links are stored (decision #57).
     public async Task<Result<ProjectNoteResponse>> CreateNoteAsync(
         NashaPrincipal principal, CreateNoteCommand command, CancellationToken cancellationToken)
     {
@@ -748,13 +748,19 @@ public sealed partial class LogbookApi(
 
         if (attachments.Count > 0)
         {
-            return Error.Validation("attachments", "Attachments arrive in slice 2; save the note without them for now.");
+            return Error.Validation("attachments", "Photo and PDF attachments aren't available yet; links can be added.");
+        }
+
+        var links = NoteLinks.Build(ToInputs(command.Request.Links), otherAttachments: 0);
+        if (links.IsFailure)
+        {
+            return links.Error;
         }
 
         var now = timeProvider.GetUtcNow();
         var actor = Actor(principal);
         var note = new ProjectNote(
-            LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, command.Request.Text, now, [],
+            LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, command.Request.Text, now, links.Value,
             RoleRules.Satisfies(roles, Role.Owner) ? Role.Owner : Role.Editor,
             new AuditStamp(actor, now, actor, now))
         {
@@ -773,11 +779,16 @@ public sealed partial class LogbookApi(
         }
 
         await AppendAuditAsync(
-            new AuditEntry(now, actor, note.VesselId, AuditActions.NoteCreate, NoteTarget, note.Id, note.Cost is null ? ["text"] : ["text", "cost"]));
+            new AuditEntry(now, actor, note.VesselId, AuditActions.NoteCreate, NoteTarget, note.Id, Present(
+            [
+                "text",
+                note.Cost is null ? null : "cost",
+                links.Value.Count == 0 ? null : "links",
+            ])));
         return ToResponse(created.Value, roles, await PeopleAsync(cancellationToken));
     }
 
-    // Replaces the text and the cost (decision #52); RecordedAt, AuthorRole, Attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
+    // Replaces the text, the cost (decision #52) and, when sent, the links (decision #57); RecordedAt, AuthorRole, file attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
     public async Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
         NashaPrincipal principal, UpdateNoteCommand command, CancellationToken cancellationToken)
     {
@@ -823,7 +834,21 @@ public sealed partial class LogbookApi(
             return money.Error;
         }
 
-        var note = before with { Text = command.Request.Text, Cost = command.Request.Cost, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
+        var kept = before.Attachments ?? [];
+        var attachments = kept;
+        if (command.Request.Links is not null)
+        {
+            var files = kept.Where(attachment => !NoteLinks.IsLink(attachment.Kind)).ToList();
+            var links = NoteLinks.Build(ToInputs(command.Request.Links), files.Count);
+            if (links.IsFailure)
+            {
+                return links.Error;
+            }
+
+            attachments = [.. files, .. links.Value];
+        }
+
+        var note = before with { Text = command.Request.Text, Cost = command.Request.Cost, Attachments = attachments, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
         var valid = LogbookRules.ValidateNote(note);
         if (valid.IsFailure)
         {
@@ -840,6 +865,7 @@ public sealed partial class LogbookApi(
         [
             IfChanged("text", before.Text, note.Text),
             IfChanged("cost", before.Cost, note.Cost),
+            LinkUrls(kept).SequenceEqual(LinkUrls(attachments), StringComparer.Ordinal) ? null : "links",
         ]);
         await AppendAuditAsync(
             new AuditEntry(now, actor, note.VesselId, AuditActions.NoteUpdate, NoteTarget, note.Id, changed));
@@ -1064,12 +1090,23 @@ public sealed partial class LogbookApi(
             task.Id, task.ProjectId, task.Name, task.Status, task.DueDate, key, name, task.Notes, task.Stamp.UpdatedAt, stored.ETag);
     }
 
+    private static IReadOnlyList<NoteLinkInput?>? ToInputs(IReadOnlyList<NoteLinkRequest>? links) =>
+        links?.Select(link => link is null ? null : new NoteLinkInput(link.Url, link.Title)).ToList();
+
+    private static IEnumerable<string> LinkUrls(IReadOnlyList<NoteAttachment> attachments) =>
+        attachments.Where(attachment => NoteLinks.IsLink(attachment.Kind)).Select(attachment => $"{attachment.Url}\n{attachment.Title}");
+
     private static ProjectNoteResponse ToResponse(Versioned<ProjectNote> stored, IReadOnlySet<Role> roles, LogbookPeople people)
     {
         var note = stored.Value;
         var attachments = LogbookRules.VisibleAttachments(note, roles)
             .Select(attachment => new NoteAttachmentResponse(
-                attachment.Id, attachment.Kind, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.IsMoney, attachment.Status))
+                attachment.Id, attachment.Kind, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.IsMoney, attachment.Status)
+            {
+                Url = attachment.Url,
+                Title = attachment.Title,
+                VideoId = attachment.VideoId,
+            })
             .ToList();
         return new ProjectNoteResponse(
             note.Id, note.ProjectId, note.Text, note.RecordedAt, LogbookRules.AuthorName(note, people), attachments, note.Stamp.UpdatedAt, stored.ETag)

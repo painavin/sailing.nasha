@@ -229,7 +229,7 @@ export interface components {
             roles: string[];
         };
         /** @enum {unknown} */
-        NoteAttachmentKind: "Photo" | "Document";
+        NoteAttachmentKind: "Photo" | "Document" | "Link" | "YouTube";
         NoteAttachmentRequest: {
             kind: components["schemas"]["NoteAttachmentKind"];
             fileName: string;
@@ -247,9 +247,16 @@ export interface components {
             sizeBytes: number | string;
             isMoney: boolean;
             status: components["schemas"]["NoteAttachmentStatus"];
+            url?: null | string;
+            title?: null | string;
+            videoId?: null | string;
         };
         /** @enum {unknown} */
         NoteAttachmentStatus: "Pending" | "Ready";
+        NoteLinkRequest: {
+            url: string;
+            title: null | string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -302,6 +309,7 @@ export interface components {
             attachments: null | components["schemas"]["NoteAttachmentRequest"][];
             /** Format: double */
             cost?: null | number | string;
+            links?: null | components["schemas"]["NoteLinkRequest"][];
         };
         ProjectNoteResponse: {
             id: string;
@@ -321,6 +329,7 @@ export interface components {
             text: string;
             /** Format: double */
             cost?: null | number | string;
+            links?: null | components["schemas"]["NoteLinkRequest"][];
         };
         ProjectPaneResponse: {
             view: components["schemas"]["ProjectView"];

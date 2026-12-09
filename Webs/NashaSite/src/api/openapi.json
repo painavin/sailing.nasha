@@ -1590,7 +1590,9 @@
       "NoteAttachmentKind": {
         "enum": [
           "Photo",
-          "Document"
+          "Document",
+          "Link",
+          "YouTube"
         ]
       },
       "NoteAttachmentRequest": {
@@ -1662,6 +1664,24 @@
           },
           "status": {
             "$ref": "#/components/schemas/NoteAttachmentStatus"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "videoId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1670,6 +1690,24 @@
           "Pending",
           "Ready"
         ]
+      },
+      "NoteLinkRequest": {
+        "required": [
+          "url",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "ProblemDetails": {
         "type": "object",
@@ -1914,6 +1952,15 @@
               "string"
             ],
             "format": "double"
+          },
+          "links": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NoteLinkRequest"
+            }
           }
         }
       },
@@ -1987,6 +2034,15 @@
               "string"
             ],
             "format": "double"
+          },
+          "links": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NoteLinkRequest"
+            }
           }
         }
       },

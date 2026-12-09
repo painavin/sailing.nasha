@@ -12,6 +12,7 @@ export type Task = Schemas['ProjectTaskResponse'];
 export type TaskRequest = Schemas['ProjectTaskRequest'];
 export type Note = Schemas['ProjectNoteResponse'];
 export type Attachment = Schemas['NoteAttachmentResponse'];
+export type NoteLinkBody = Schemas['NoteLinkRequest'];
 export type ProjectStatus = Schemas['ProjectStatus'];
 export type ProjectPriority = Schemas['ProjectPriority'];
 export type TaskStatus = Schemas['ProjectTaskStatus'];
@@ -362,30 +363,40 @@ export function createLogbookApi(client: LogbookClient, vesselId: string, onWrit
         }),
       ),
 
-    // Slice 1 refuses attachments (architecture §8), so a new note is text only.
-    createNote: (projectId: string, text: string, cost: number | null = null) =>
+    // A new note is text, an optional cost and links; photos and PDFs aren't accepted yet (architecture §8).
+    createNote: (
+      projectId: string,
+      text: string,
+      cost: number | null = null,
+      links: NoteLinkBody[] = [],
+    ) =>
       written(() =>
         settle(() =>
           client.POST('/api/vessels/{vesselId}/projects/{projectId}/notes', {
             params: { path: project(projectId) },
-            body: { text, attachments: null, ...(cost === null ? {} : { cost }) },
+            body: { text, attachments: null, links, ...(cost === null ? {} : { cost }) },
           }),
         ),
       ),
 
-    // An edit changes the text and the cost; no cost clears it (decision #52).
+    // An edit changes the text, the cost (no cost clears it, decision #52) and the links (the whole list; omitted leaves them).
     updateNote: (
       projectId: string,
       noteId: string,
       etag: string,
       text: string,
       cost?: number | null,
+      links?: NoteLinkBody[],
     ) =>
       written(() =>
         settle(() =>
           client.PUT('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}', {
             params: { path: { ...project(projectId), noteId }, header: { 'If-Match': etag } },
-            body: { text, ...(cost === undefined ? {} : { cost }) },
+            body: {
+              text,
+              ...(cost === undefined ? {} : { cost }),
+              ...(links === undefined ? {} : { links }),
+            },
           }),
         ),
       ),

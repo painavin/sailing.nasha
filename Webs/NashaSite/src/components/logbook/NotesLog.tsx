@@ -13,6 +13,15 @@ import {
   type FieldErrors,
 } from './forms';
 import { Icon } from './Icons';
+import { LinksEditor, NoteLinkList } from './NoteLinks';
+import {
+  isLinkAttachment,
+  linksFrom,
+  rowsOf,
+  validateLinks,
+  type LinkRow,
+  type LinkRowErrors,
+} from './links';
 import type { Attachment, LogbookApi, Note, Settings } from './logbook-api';
 import { toNumber } from './logbook-api';
 import { assigneeTone, assigneesOf, formatMoney, plural, visibleNote } from './model';
@@ -54,6 +63,24 @@ function focusSoon(id: string): void {
   requestAnimationFrame(() => {
     document.getElementById(id)?.focus();
   });
+}
+
+interface LinkErrors {
+  rows: Record<string, LinkRowErrors>;
+  total?: string | undefined;
+}
+
+const hasLinkErrors = (found: LinkErrors) =>
+  found.total !== undefined || Object.keys(found.rows).length > 0;
+
+// The form hasn't redrawn yet, so find the field by its id: the first bad row's address (or title), else the Add link button.
+function focusLinkError(idPrefix: string, found: LinkErrors) {
+  const [key, rowErrors] = Object.entries(found.rows)[0] ?? [];
+  const target =
+    key === undefined
+      ? `${idPrefix}-add`
+      : `${idPrefix}-${rowErrors?.url === undefined ? 'title' : 'url'}-${key}`;
+  document.getElementById(target)?.focus();
 }
 
 const composeDraftKey = (projectId: string) => `note:new:${projectId}`;
@@ -286,6 +313,7 @@ export function NoteEntry({
           <CostTag amount={toNumber(note.cost)} />
         </p>
       )}
+      <NoteLinkList attachments={note.attachments} />
       {photos.length > 0 && (
         <div className="lb-thumbs">
           {photos.map((photo, photoIdx) => (
@@ -451,6 +479,8 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
   const [text, setText] = useState(draft.text);
   const [cost, setCost] = useState(money ? draft.cost : '');
   const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
+  const [links, setLinks] = useState<LinkRow[]>([]);
+  const [linkErrors, setLinkErrors] = useState<LinkErrors>({ rows: {} });
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -463,10 +493,16 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found = validateNote(text, money ? cost : '');
+    const foundLinks = validateLinks(links);
     setErrors(found);
+    setLinkErrors(foundLinks);
     setFailure(null);
     if (Object.keys(found).length > 0) {
       (found.text === undefined ? costRef : textRef).current?.focus();
+      return;
+    }
+    if (hasLinkErrors(foundLinks)) {
+      focusLinkError('lb-note-links', foundLinks);
       return;
     }
     setBusy(true);
@@ -474,6 +510,7 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
       props.projectId,
       text.trim(),
       money ? noteCostFrom(cost) : null,
+      linksFrom(links),
     );
     setBusy(false);
     if (result.ok) {
@@ -531,6 +568,13 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
             <Icon name="clip" /> Attach
           </button>
         </div>
+        <LinksEditor
+          idPrefix="lb-note-links"
+          rows={links}
+          errors={linkErrors.rows}
+          totalError={linkErrors.total}
+          onChange={setLinks}
+        />
         <FailureNote failure={failure} onReload={props.onReload} />
         <div className="lb-actions">
           <button type="submit" className="lb-btn lb-primary" disabled={busy}>
@@ -560,6 +604,8 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
   const [text, setText] = useState(draft.text);
   const [cost, setCost] = useState(money ? draft.cost : '');
   const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
+  const [links, setLinks] = useState<LinkRow[]>(() => rowsOf(note.attachments));
+  const [linkErrors, setLinkErrors] = useState<LinkErrors>({ rows: {} });
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -573,10 +619,17 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found = validateNote(text, money ? cost : '');
+    const otherFiles = note.attachments.filter((item) => !isLinkAttachment(item)).length;
+    const foundLinks = validateLinks(links, otherFiles);
     setErrors(found);
+    setLinkErrors(foundLinks);
     setFailure(null);
     if (Object.keys(found).length > 0) {
       (found.text === undefined ? costRef : textRef).current?.focus();
+      return;
+    }
+    if (hasLinkErrors(foundLinks)) {
+      focusLinkError(`${id}-links`, foundLinks);
       return;
     }
     setBusy(true);
@@ -587,6 +640,7 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
       note.etag,
       text.trim(),
       money ? noteCostFrom(cost) : undefined,
+      linksFrom(links),
     );
     setBusy(false);
     if (result.ok) {
@@ -629,9 +683,18 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
           onChange={setCost}
         />
       )}
+      <LinksEditor
+        idPrefix={`${id}-links`}
+        rows={links}
+        errors={linkErrors.rows}
+        totalError={linkErrors.total}
+        onChange={setLinks}
+      />
       <p className="lb-help">
-        {money ? 'The text and the cost can change' : 'Only the text can change'}; the date, time
-        and author stay as recorded.
+        {money
+          ? 'The text, the cost and the links can change'
+          : 'The text and the links can change'}
+        ; the date, time and author stay as recorded.
         {draft.restored && ' Restored the text you were editing before signing in.'}
       </p>
       <FailureNote failure={failure} onReload={props.onReload} />

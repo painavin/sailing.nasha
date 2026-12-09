@@ -119,6 +119,7 @@ test.describe('an Owner and a note’s cost', () => {
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
       text: 'Bought the tee fittings.',
       attachments: null,
+      links: [],
       cost: 80.5,
     });
     await page.reload();
@@ -156,6 +157,7 @@ test.describe('an Owner and a note’s cost', () => {
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
       text: 'Feed line run to the sea chest. The tee goes in tomorrow.',
       cost: null,
+      links: [],
     });
   });
 

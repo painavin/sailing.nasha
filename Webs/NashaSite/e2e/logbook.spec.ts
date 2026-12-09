@@ -979,6 +979,7 @@ test.describe('project page', () => {
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
       text: 'Tee fitted.',
       attachments: null,
+      links: [],
     });
   });
 
