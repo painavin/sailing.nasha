@@ -257,7 +257,7 @@ Commands:
 | 9 | Sign in with an email that isn't in the tenant at all | No sign-up page: the flow refuses an unknown email (sign-up is off) |
 | 10 | Locally: NashaWeb, then `/.auth/login/dev?user=crew` (also owner, editor, shore, public) and `/account/` | The same page, with each sample user's role; with `Nasha__Environment=Test` there's no `/.auth/login/dev` (404) |
 
-**Hard gate:** tests 6, 7 and 8 must pass **before any role-protected data is served** (the logbook, documents, money, admin). Tests 7 and 8 are automated as `scripts/check-live-auth.sh`: CI runs it after every API deploy (`publish-fn`), and it's run by hand (`scripts/check.sh live`) after every `Infra/` deploy ([deploy runbook](../runbooks/deploy.md)). A failure means stop and fix, never serve.
+**Hard gate:** tests 6, 7 and 8 must pass **before any role-protected data is served** (the logbook, documents, money, admin). Tests 7 and 8 are automated as `scripts/check-live-auth.sh`: CI runs it in `verify-live`, after both deploys, and it's run by hand (`scripts/check.sh live`) after every `Infra/` deploy ([deploy runbook](../runbooks/deploy.md)). A failure means stop and fix, never serve.
 
 **Expected result:** all pass. Then the trial's conclusions (claim shape, session length) go into [architecture §4](../architecture/architecture.md#4-security-model), and the secret's expiry into Navin's reminders.
 
