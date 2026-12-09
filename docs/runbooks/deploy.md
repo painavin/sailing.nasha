@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Status: **DRAFT** (2026-12-08; §4 storage settings come before the API that needs them, locking the audit log, and the outside health check, deferred).
+> Status: **DRAFT** (2026-12-09; §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering. Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here. Names come from [decision #29](../decisions/README.md) and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
 
 ## 1. Ground rules
@@ -120,6 +120,18 @@ After the deploy:
 curl -s https://www.sailingnasha.com/api/health            # through the site's /api proxy
 az staticwebapp hostname list -n svnasha-swa -g svnasha-rg --subscription sub-free -o table   # both domains Ready
 ```
+
+### 4.1 Photos and PDFs on notes (decision #58): what to approve and deploy, in order
+
+The media backend adds one container and one CORS rule to `svnashastorage`, and **no role and no setting**: `svnasha-fn` already holds Storage Blob Data Owner on the account, which includes the user-delegation key the upload and read links are signed with ([architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)). Navin approves each step; nothing else changes.
+
+1. **Preview** (§4 step 1). The what-if must show exactly two changes, both under `svnashastorage`: **Create** the container `media` (`publicAccess: None`), and **Modify** the blob service `default` with one CORS rule (origins `https://www.sailingnasha.com` and `https://sailingnasha.com`; methods PUT, GET, HEAD, OPTIONS; the `x-ms-*`, `content-type`, `range` and conditional request headers). Anything else, especially a role assignment or a localhost origin, is not this change: stop. `allowLocalhostMediaCors` stays `false`.
+2. **Deploy the infrastructure** (§4 step 2) **before** publishing the API, so the container exists when the first upload is asked for.
+3. **Check it** (read-only): `az storage container show -n media --account-name svnashastorage --auth-mode login --query "{name:name,access:properties.publicAccess}"` (access is null or none, never blob or container) and `az storage cors list --services b --account-name svnashastorage --auth-mode login`.
+4. **Publish the API** through the normal pipeline (§5.5 and CI). The new routes are under `/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments` ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)); they are Logbook-area routes behind the same Static Web Apps role rules as the notes, so no route rule changes.
+5. **Not yet proven until the site has an upload page:** a real SAS upload from a browser (CORS, block upload, resume). Until then the only proof is the offline tests and the Local flow ([dev-setup, photos and PDFs locally](../guides/dev-setup.md#photos-and-pdfs-locally-decision-58)). The first browser upload in production is the real test; if it fails with a CORS error, compare `az storage cors list` with the rule above.
+6. **Housekeeping, as needed:** `NashaApp logbook clean-pending --env prod` lists uploads that were asked for but never finished and are older than the stale age ([architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)); add `--apply` to remove them. Nothing runs it on a timer.
+7. **Left as it is:** the Event Grid topic `svnasha-evgt` on the storage account is no longer used for photos (decision #58 drops the blob trigger); it costs nothing and is not removed here. Removing it, or the `media` container's contents, is a separate deliberate step.
 
 ## 5. Rebuilding from nothing
 

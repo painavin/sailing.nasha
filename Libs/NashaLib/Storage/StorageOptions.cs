@@ -42,6 +42,11 @@ public sealed class StorageOptions
 
     public const string AuditContainer = "audit";
 
+    // The private container for photos and PDFs (decision #58).
+    public const string MediaContainer = "media";
+
+    public const string DefaultMediaPath = ".local/media";
+
     // Defaults and the Sqlite rule: architecture §3.1.
     public const string DefaultSqlitePath = ".local/nasha.db";
 
@@ -50,6 +55,9 @@ public sealed class StorageOptions
 
     // Relative paths are under the repo root, so NashaWeb and NashaApp open the same file from any folder.
     public string SqlitePath { get; set; } = DefaultSqlitePath;
+
+    // Local with Sqlite: where the media files go; relative paths are under the repo root like SqlitePath.
+    public string MediaPath { get; set; } = DefaultMediaPath;
 
     // For example https://svnasha-cosmos.documents.azure.com:443/
     public Uri? CosmosEndpoint { get; set; }
@@ -122,6 +130,11 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
             if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.SqlitePath))
             {
                 failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} must name the database file.");
+            }
+
+            if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.MediaPath))
+            {
+                failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.MediaPath)} must name the media folder.");
             }
 
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

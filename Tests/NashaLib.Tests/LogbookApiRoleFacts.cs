@@ -46,6 +46,11 @@ public enum LogbookOperation
     CreateNote,
     UpdateNote,
     DeleteNote,
+    RequestUpload,
+    RenewUpload,
+    CompleteUpload,
+    GetAttachmentRead,
+    DeleteAttachment,
 }
 
 public class LogbookApiRoleFacts
@@ -53,7 +58,7 @@ public class LogbookApiRoleFacts
     private static readonly LogbookOperation[] _reads =
     [
         LogbookOperation.GetSettings, LogbookOperation.GetDashboard, LogbookOperation.ListProjects,
-        LogbookOperation.GetProject, LogbookOperation.ListNotes,
+        LogbookOperation.GetProject, LogbookOperation.ListNotes, LogbookOperation.GetAttachmentRead,
     ];
 
     private static readonly string[] _vessels = [Vessels.Nasha, Vessels.Sim, LogbookApiFixture.UnknownVessel];
@@ -143,6 +148,11 @@ public class LogbookApiRoleFacts
             LogbookOperation.UpdateNote => await api.UpdateNoteAsync(
                 principal, new UpdateNoteCommand(note, new ProjectNoteUpdateRequest("Rigger booked."), noteETag), none),
             LogbookOperation.DeleteNote => await api.DeleteNoteAsync(principal, new DeleteNoteCommand(note, noteETag), none),
+            LogbookOperation.RequestUpload => await api.RequestUploadAsync(principal, new UploadAttachmentCommand(note, LogbookApiFixture.UploadRequest()), none),
+            LogbookOperation.RenewUpload => await api.RenewUploadAsync(principal, new AttachmentRef(vessel, project.ProjectId, note.NoteId, LogbookApiFixture.PendingId), none),
+            LogbookOperation.CompleteUpload => await api.CompleteUploadAsync(principal, new AttachmentRef(vessel, project.ProjectId, note.NoteId, LogbookApiFixture.PendingId), none),
+            LogbookOperation.GetAttachmentRead => await api.GetAttachmentReadAsync(principal, new AttachmentRef(vessel, project.ProjectId, note.NoteId, LogbookApiFixture.PhotoId), none),
+            LogbookOperation.DeleteAttachment => await api.DeleteAttachmentAsync(principal, new AttachmentRef(vessel, project.ProjectId, note.NoteId, LogbookApiFixture.PhotoId), none),
             _ => throw new ArgumentOutOfRangeException(nameof(call)),
         };
     }

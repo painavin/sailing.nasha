@@ -71,6 +71,11 @@ public static class ApiEndpoints
 
         api.MapLogbookApis();
 
+        if (isLocal)
+        {
+            api.MapLocalMediaApis();
+        }
+
         return endpoints;
     }
 }

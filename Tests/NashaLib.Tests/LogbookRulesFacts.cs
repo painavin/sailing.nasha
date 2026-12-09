@@ -265,10 +265,18 @@ public class LogbookRulesFacts
     [InlineData(0L, false)]
     [InlineData(-1L, false)]
     [InlineData(1L, true)]
+    [InlineData(LogbookLimits.MaxPhotoBytes, true)]
+    [InlineData(LogbookLimits.MaxPhotoBytes + 1, false)]
+    public void PhotoSizeIsLimitedExactly(long size, bool valid) =>
+        Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote(Photo(size))).IsSuccess);
+
+    [Theory]
+    [InlineData(0L, false)]
+    [InlineData(1L, true)]
     [InlineData(LogbookLimits.MaxAttachmentBytes, true)]
     [InlineData(LogbookLimits.MaxAttachmentBytes + 1, false)]
-    public void AttachmentSizeIsLimitedExactly(long size, bool valid) =>
-        Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote(Photo(size))).IsSuccess);
+    public void PdfSizeIsLimitedExactly(long size, bool valid) =>
+        Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote(Pdf() with { SizeBytes = size })).IsSuccess);
 
     [Fact]
     public void AnAttachmentNeedsAFileNameAndAContentType()
@@ -280,8 +288,9 @@ public class LogbookRulesFacts
 
     [Theory]
     [InlineData(NoteAttachmentKind.Photo, "image/jpeg", true)]
-    [InlineData(NoteAttachmentKind.Photo, "image/heic", true)]
-    [InlineData(NoteAttachmentKind.Photo, "IMAGE/PNG", true)]
+    [InlineData(NoteAttachmentKind.Photo, "IMAGE/WEBP", true)]
+    [InlineData(NoteAttachmentKind.Photo, "image/heic", false)]
+    [InlineData(NoteAttachmentKind.Photo, "image/png", false)]
     [InlineData(NoteAttachmentKind.Photo, "image/", false)]
     [InlineData(NoteAttachmentKind.Photo, "application/pdf", false)]
     [InlineData(NoteAttachmentKind.Photo, "text/image/png", false)]

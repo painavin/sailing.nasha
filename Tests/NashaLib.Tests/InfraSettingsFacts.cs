@@ -78,6 +78,63 @@ public class InfraSettingsFacts
         Assert.Contains("ba92f5b4-2d11-453d-a403-e96b0029c9fe", storage, StringComparison.Ordinal);
     }
 
+    // Decision #58: photos and PDFs go straight to the private `media` container through short-lived SAS links.
+    [Fact]
+    public void TheMediaContainerIsPrivateAndTheAccountStaysKeyless()
+    {
+        var storage = Read("modules", "storage.bicep");
+        var block = storage[storage.IndexOf("resource mediaContainer", StringComparison.Ordinal)..];
+        block = block[..block.IndexOf("\n}\n", StringComparison.Ordinal)];
+
+        Assert.Contains("name: 'media'", block, StringComparison.Ordinal);
+        Assert.Contains("publicAccess: 'None'", block, StringComparison.Ordinal);
+        Assert.Contains("allowSharedKeyAccess: false", storage, StringComparison.Ordinal);
+        Assert.Contains("allowBlobPublicAccess: false", storage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BlobCorsAllowsOnlyTheSitesOriginsAndOnlyWhatTheBlobSdkNeeds()
+    {
+        var storage = Read("modules", "storage.bicep");
+        var rules = storage[storage.IndexOf("corsRules", StringComparison.Ordinal)..];
+        rules = rules[..rules.IndexOf("maxAgeInSeconds", StringComparison.Ordinal)];
+
+        Assert.Contains("allowedMethods: ['PUT', 'GET', 'HEAD', 'OPTIONS']", rules, StringComparison.Ordinal);
+        Assert.Contains("allowedOrigins: concat(mediaCorsOrigins, localhostOrigins)", rules, StringComparison.Ordinal);
+        foreach (var header in new[] { "'x-ms-*'", "'content-type'", "'range'" })
+        {
+            Assert.Contains(header, rules, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("'*'", rules, StringComparison.Ordinal);
+        Assert.DoesNotContain("'DELETE'", rules, StringComparison.Ordinal);
+        Assert.DoesNotContain("'POST'", rules, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSiteOriginsComeFromTheDomainAndLocalhostIsOffUnlessAskedFor()
+    {
+        var main = Read("main.bicep");
+        var storage = Read("modules", "storage.bicep");
+
+        Assert.Contains("mediaCorsOrigins: ['https://www.${dnsZoneName}', 'https://${dnsZoneName}']", main, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"^param allowLocalhostMediaCors bool = false$", RegexOptions.Multiline), main);
+        Assert.Matches(new Regex(@"^param allowLocalhostCors bool = false$", RegexOptions.Multiline), storage);
+        Assert.Contains("allowLocalhostCors ? ['http://localhost:7180'] : []", storage, StringComparison.Ordinal);
+        Assert.DoesNotContain("allowLocalhostMediaCors", Read("main.prod.bicepparam"), StringComparison.Ordinal);
+    }
+
+    // The user-delegation key behind every link comes with Storage Blob Data Owner, which svnasha-fn already holds on the account.
+    [Fact]
+    public void TheFunctionsIdentityCanSignLinksWithoutANewRole()
+    {
+        var roles = Read("modules", "functionAppRoles.bicep");
+
+        Assert.Contains("storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'", roles, StringComparison.Ordinal);
+        Assert.Contains("scope: storage", roles, StringComparison.Ordinal);
+        Assert.DoesNotContain("listKeys", roles, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void ProdParametersReadTheOwnerFromTheEnvironmentWithAnEmptyFallback()
     {

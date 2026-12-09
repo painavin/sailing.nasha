@@ -219,3 +219,13 @@ export Nasha__Storage__Provider=Sqlite
 dotnet run --project Apps/NashaApp -- logbook verify --env local
 dotnet run --project Apps/NashaApp -- logbook verify --env prod
 ```
+
+## Cleaning unfinished uploads (`logbook clean-pending`)
+
+Photos and PDFs on notes are uploaded straight to blob storage after the API creates the attachment as `Pending` (decision #58). An upload that was asked for and never completed (a closed tab, a lost connection) stays `Pending` and may leave a blob behind. This verb finds them and removes them; it is the only thing that does (no timer). Code: `Libs/NashaLib/Commands/CleanPendingCommand.cs`.
+
+```
+NashaApp logbook clean-pending [--apply] [--vessel nasha] [--env local|test|prod]
+```
+
+A **dry run unless `--apply`**: it lists, per note, how many Pending files are older than the stale age (`StalePendingHours`, [architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)) and changes nothing. With `--apply` it removes each such attachment from its note (an optimistic write, re-read and tried again up to three times) and then deletes its blob, writes one audit entry per note (`note.attachment.remove`, field `attachments`) and prints how many it removed. A newer Pending upload (one still being finished), a `Ready` file and a link are never touched, and a rerun finds nothing. On `--env prod` it needs the usual `prod` confirmation and the owner-identity check, because `--apply` writes. Output is ids and counts only.

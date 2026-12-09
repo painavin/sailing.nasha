@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Status: **DRAFT** (2026-12-09; §3 Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
+> Status: **DRAFT** (2026-12-09; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks. Versions aren't repeated here: the .NET SDK is pinned in [`global.json`](../../global.json), Node in [`.nvmrc`](../../.nvmrc), and pnpm in the `packageManager` field of [`Webs/NashaSite/package.json`](../../Webs/NashaSite/package.json).
@@ -125,6 +125,33 @@ $env:Nasha__Storage__CosmosEndpoint = "https://<cosmos-account>.documents.azure.
 $env:Nasha__Storage__BlobEndpoint = "https://<storage-account>.blob.core.windows.net/"
 Remove-Item Env:Nasha__Storage__Provider   # Prod uses Cosmos; a leftover Sqlite is refused
 ```
+
+### Photos and PDFs locally (decision #58)
+
+The upload flow runs without Azure: NashaWeb (Local only) answers the signed `/api/local-media/...` links the API hands out, the way a SAS link works in Azure. By default the files are in memory and vanish on restart; with `Nasha__Storage__Provider=Sqlite` they are files under `.local/media` (`Nasha__Storage__MediaPath`), next to the database. The links are signed fresh per process, so a link from before a restart no longer works. The numbers (link lifetimes, block size, limits) are in [architecture §3.2 and §8](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only); the site has no upload page yet, so use curl. Sign in with the development cookie (`nasha_dev_user=editor`, `crew`, `owner`).
+
+```bash
+Nasha__Environment=Local Nasha__Storage__Provider=Sqlite ASPNETCORE_URLS=http://localhost:7182 dotnet run --project Apps/NashaWeb
+B=http://localhost:7182/api; E='Cookie: nasha_dev_user=editor'; J='content-type: application/json'
+P=$(curl -s -H "$E" -H "$J" -d '{"title":"Winch service","category":"Rigging","priority":"Normal","status":"Planned"}' $B/vessels/nasha/projects | jq -r .id)
+N=$(curl -s -H "$E" -H "$J" -d '{"text":"Serviced the winch."}' $B/vessels/nasha/projects/$P/notes | jq -r .id)
+(printf '\xff\xd8\xff\xe0'; head -c 1996 /dev/zero) > winch.jpg          # 2000 bytes that start like a JPEG
+
+# 1. ask for a slot: the attachment is Pending, and you get a write-only link (capture is optional, Owner and Editors only)
+R=$(curl -s -H "$E" -H "$J" -d '{"kind":"Photo","fileName":"winch.jpg","contentType":"image/jpeg","sizeBytes":2000,"isMoney":false,"caption":"After service","capture":{"capturedAt":"2026-12-09T15:04:05Z","latitude":26.1,"longitude":-80.1}}' $B/vessels/nasha/projects/$P/notes/$N/attachments)
+A=$(echo "$R" | jq -r .attachment.id); U=$(echo "$R" | jq -r .upload.url)
+# 2. upload to the link (no sign-in: the signature is the credential)
+curl -s -X PUT -H 'x-ms-blob-type: BlockBlob' --data-binary @winch.jpg "http://localhost:7182$U"
+# 3. complete: the server checks the size and the first bytes, then marks it Ready
+curl -s -H "$E" -X POST $B/vessels/nasha/projects/$P/notes/$N/attachments/$A/complete | jq '.attachments'
+# 4. read: Crew get a read-only link (and no capture); the file is served private, no-store
+RL=$(curl -s -H 'Cookie: nasha_dev_user=crew' $B/vessels/nasha/projects/$P/notes/$N/attachments/$A | jq -r .url)
+curl -s -o out.jpg "http://localhost:7182$RL"
+# 5. delete (Editor, Owner)
+curl -s -H "$E" -X DELETE $B/vessels/nasha/projects/$P/notes/$N/attachments/$A | jq '.attachments'
+```
+
+What to try: complete before uploading (400, the slot stays), upload a PNG as `image/jpeg` and complete it (400, the blob and the attachment are removed), upload with a read link (403), ask for an upload as Crew (403), a `capture` with latitude 91 (400). `NashaApp logbook clean-pending --env local` lists uploads asked for but never completed and older than the stale age; `--apply` removes them. **What it can't prove:** a real SAS link, the blob CORS rule, block upload and resume from a browser, and the user-delegation key; those are first exercised in Azure ([deploy runbook §4.1](../runbooks/deploy.md)).
 
 ### Site: Astro dev server with hot reload
 

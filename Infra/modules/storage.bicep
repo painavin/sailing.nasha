@@ -5,6 +5,16 @@ param location string
 param tags object
 param deploymentContainerName string = 'app-package'
 
+@description('Sites whose browsers may upload and read media straight to blob storage (decision #58): the site\'s own origins.')
+param mediaCorsOrigins array
+
+@description('Also allow http://localhost:7180 (NashaWeb) to reach the account from a browser; off in every real deployment.')
+param allowLocalhostCors bool = false
+
+// A browser PUT and GET of the SAS links the API hands out (LogbookApi media routes). The headers are the ones the Azure blob SDK sends
+// (x-ms-*, content-type, range, conditional headers); nothing here grants access, which the link's signature and Entra still decide.
+var localhostOrigins = allowLocalhostCors ? ['http://localhost:7180'] : []
+
 @description('Entra object id of the Owner (the CLI import, via az login); empty skips the grant.')
 param ownerPrincipalId string = ''
 
@@ -33,6 +43,37 @@ resource account 'Microsoft.Storage/storageAccounts@2026-09-01' = {
 resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2026-09-01' = {
   parent: account
   name: 'default'
+  properties: {
+    cors: {
+      corsRules: [
+        {
+          allowedOrigins: concat(mediaCorsOrigins, localhostOrigins)
+          allowedMethods: ['PUT', 'GET', 'HEAD', 'OPTIONS']
+          allowedHeaders: [
+            'x-ms-*'
+            'content-type'
+            'content-md5'
+            'accept'
+            'range'
+            'if-match'
+            'if-none-match'
+            'cache-control'
+          ]
+          exposedHeaders: [
+            'x-ms-*'
+            'etag'
+            'content-length'
+            'content-type'
+            'content-md5'
+            'content-range'
+            'accept-ranges'
+            'last-modified'
+          ]
+          maxAgeInSeconds: 3600
+        }
+      ]
+    }
+  }
 }
 
 resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
@@ -75,6 +116,16 @@ resource lockedAuditImmutability 'Microsoft.Storage/storageAccounts/blobServices
   name: 'default'
 }
 
+// Photos and PDFs on project notes (decision #58): private, written and read only through the API's short-lived SAS links. svnasha-fn's
+// Storage Blob Data Owner at account scope (functionAppRoles.bicep) already includes the user-delegation key those links are signed with.
+resource mediaContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
+  parent: blobService
+  name: 'media'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // The import only appends audit entries, so the Owner gets the audit container, not the account.
 resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: auditContainer
@@ -87,6 +138,7 @@ resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = i
 }
 
 output auditPolicyState string = auditPolicyLocked ? lockedAuditImmutability!.properties.state : auditImmutability!.properties.state
+output mediaContainerName string = mediaContainer.name
 output name string = account.name
 output blobEndpoint string = account.properties.primaryEndpoints.blob
 output deploymentContainerUrl string = '${account.properties.primaryEndpoints.blob}${deploymentContainer.name}'

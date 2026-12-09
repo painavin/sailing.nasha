@@ -107,12 +107,37 @@ internal sealed class LogbookApiFixture
 
     public const string UnknownVessel = "atlantis";
 
+    public const string ReceiptId = "aaaaaaaa000040008000000000000001";
+
+    public const string PhotoId = "aaaaaaaa000040008000000000000002";
+
+    public const string PendingId = "aaaaaaaa000040008000000000000003";
+
+    // Somewhere in Florida; only Owner and Editors may ever see it (S2).
+    public static readonly AttachmentCapture SeededCapture = new(Now.AddDays(-9), 26.12345, -80.54321);
+
+    // The first bytes a real file of that type begins with, then zeros up to the size.
+    public static byte[] FileBytes(string contentType, int size)
+    {
+        var bytes = new byte[size];
+        byte[] head = contentType switch
+        {
+            NoteMedia.JpegType => [0xFF, 0xD8, 0xFF, 0xE0],
+            NoteMedia.WebpType => [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8],
+            _ => [.. "%PDF-1.7"u8],
+        };
+        head.CopyTo(bytes, 0);
+        return bytes;
+    }
+
     public const decimal SeededBudget = 4321.5m;
 
     public LogbookApiFixture(IAuditLog? auditLog = null)
     {
+        Media = new InMemoryMediaStore(Clock, MediaSettings);
         Api = new LogbookApi(
-            Store, auditLog ?? Audit, Directory, new RoleGuard(), Microsoft.Extensions.Options.Options.Create(Settings), Clock, Logger);
+            Store, Media, Microsoft.Extensions.Options.Options.Create(MediaSettings), auditLog ?? Audit, Directory, new RoleGuard(),
+            Microsoft.Extensions.Options.Options.Create(Settings), Clock, Logger);
     }
 
     // Roles as Entra app role values; ShoreContact isn't assignable by default, so isn't in the settings' assignees.
@@ -135,6 +160,10 @@ internal sealed class LogbookApiFixture
     public FakeLogger<LogbookApi> Logger { get; } = new();
 
     public LogbookOptions Settings { get; } = new();
+
+    public MediaOptions MediaSettings { get; } = new();
+
+    public InMemoryMediaStore Media { get; }
 
     public LogbookApi Api { get; }
 
@@ -165,6 +194,8 @@ internal sealed class LogbookApiFixture
 
     public static ProjectTaskRequest TaskRequest() => TaskRequest(KeyOf(OwnerId));
 
+    public static UploadAttachmentRequest UploadRequest(long size = 1000) => new(NoteAttachmentKind.Photo, "winch.jpg", NoteMedia.JpegType, size, false);
+
     public static ProjectNoteRequest NoteRequest(string text = "Membrane housing mounted.") => new(text, null);
 
     public static AuditStamp Stamp(Guid actor, DateTimeOffset at) => new(actor.ToString("D"), at, actor.ToString("D"), at);
@@ -183,15 +214,27 @@ internal sealed class LogbookApiFixture
             Stamp(EditorId, Now.AddDays(-10)));
         var storedTask = (await Store.CreateTaskAsync(task, CancellationToken.None)).Value;
 
+        // Real files: the receipt (money) and the photo are Ready with their bytes stored, the other photo is Pending with its bytes uploaded.
         IReadOnlyList<NoteAttachment> attachments =
         [
-            new("receipt", NoteAttachmentKind.Document, "rigger-quote.pdf", "application/pdf", 2048, IsMoney: true, NoteAttachmentStatus.Ready),
-            new("photo", NoteAttachmentKind.Photo, "chainplate.jpg", "image/jpeg", 4096, IsMoney: false, NoteAttachmentStatus.Ready),
+            new(ReceiptId, NoteAttachmentKind.Document, "rigger-quote.pdf", "application/pdf", 2048, IsMoney: true, NoteAttachmentStatus.Ready),
+            new(PhotoId, NoteAttachmentKind.Photo, "chainplate.jpg", "image/jpeg", 4096, IsMoney: false, NoteAttachmentStatus.Ready)
+            {
+                Caption = "Chainplate before",
+                Capture = SeededCapture,
+            },
+            new(PendingId, NoteAttachmentKind.Photo, "turnbuckle.jpg", "image/jpeg", 1000, IsMoney: false, NoteAttachmentStatus.Pending)
+            {
+                RequestedAt = Now.AddMinutes(-5),
+            },
         ];
         var note = new ProjectNote(
             LogbookIds.NewId(), vesselId, project.Id, "Quote in from the rigger.", Now.AddDays(-9), attachments, Role.Owner,
             Stamp(OwnerId, Now.AddDays(-9)));
         var storedNote = (await Store.CreateNoteAsync(note, CancellationToken.None)).Value;
+        Media.Put(NoteMedia.BlobName(vesselId, note.Id, ReceiptId), FileBytes(NoteMedia.PdfType, 2048));
+        Media.Put(NoteMedia.BlobName(vesselId, note.Id, PhotoId), FileBytes(NoteMedia.JpegType, 4096));
+        Media.Put(NoteMedia.BlobName(vesselId, note.Id, PendingId), FileBytes(NoteMedia.JpegType, 1000));
 
         return new LogbookSeed(storedProject, storedTask, storedNote);
     }

@@ -93,6 +93,9 @@ param auditPolicyLocked bool = false
 @description('Entra object id of the Owner, from NASHA_OWNER_OBJECT_ID by the bicepparam file; never commit it. Empty creates no Owner data roles.')
 param ownerPrincipalId string = ''
 
+@description('Also let a browser on http://localhost:7180 reach the blob account (CORS). Only for a test account; never in production.')
+param allowLocalhostMediaCors bool = false
+
 module storage 'modules/storage.bicep' = {
   name: 'storage'
   scope: rg
@@ -102,6 +105,8 @@ module storage 'modules/storage.bicep' = {
     tags: tags
     auditPolicyLocked: auditPolicyLocked
     ownerPrincipalId: ownerPrincipalId
+    mediaCorsOrigins: ['https://www.${dnsZoneName}', 'https://${dnsZoneName}']
+    allowLocalhostCors: allowLocalhostMediaCors
   }
 }
 

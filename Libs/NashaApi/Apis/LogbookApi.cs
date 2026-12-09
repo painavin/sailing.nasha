@@ -36,6 +36,8 @@ namespace NashaApi.Apis;
 // The directory call throws on an infrastructure failure, which reaches the host as a 5xx (decision #43): never a made-up list.
 public sealed partial class LogbookApi(
     ILogbookStore store,
+    IMediaStore media,
+    IOptions<MediaOptions> mediaOptions,
     IAuditLog auditLog,
     IPeopleDirectory directory,
     RoleGuard roleGuard,
@@ -559,10 +561,20 @@ public sealed partial class LogbookApi(
             return allowed.Error;
         }
 
+        // Their files go once the project does; a project that can't be listed is still deleted below and then answers its own 404.
+        var fileNotes = await store.ListNotesAsync(command.Project.VesselId, command.Project.ProjectId, cancellationToken);
         var deleted = await store.DeleteProjectAsync(command.Project.VesselId, command.Project.ProjectId, command.IfMatch, cancellationToken);
         if (deleted.IsFailure)
         {
             return deleted.Error;
+        }
+
+        if (fileNotes.IsSuccess)
+        {
+            foreach (var note in fileNotes.Value.Where(note => (note.Value.Attachments ?? []).Any(attachment => !NoteLinks.IsLink(attachment.Kind))))
+            {
+                await DeleteFilesAsync(command.Project.VesselId, note.Value.Id);
+            }
         }
 
         await AppendAuditAsync(
@@ -719,7 +731,7 @@ public sealed partial class LogbookApi(
         return new ProjectNoteListResponse([.. notes.Value.Select(note => ToResponse(note, access.Value, people))]);
     }
 
-    // File attachments are refused (400) until the upload job; links are stored (decision #57).
+    // File attachments are refused (400): they go through the upload routes (decision #58); links are stored (decision #57).
     public async Task<Result<ProjectNoteResponse>> CreateNoteAsync(
         NashaPrincipal principal, CreateNoteCommand command, CancellationToken cancellationToken)
     {
@@ -748,7 +760,7 @@ public sealed partial class LogbookApi(
 
         if (attachments.Count > 0)
         {
-            return Error.Validation("attachments", "Photo and PDF attachments aren't available yet; links can be added.");
+            return Error.Validation("attachments", "Add a photo or a PDF with the note's upload route, after the note exists; links can be sent here.");
         }
 
         var links = NoteLinks.Build(ToInputs(command.Request.Links), otherAttachments: 0);
@@ -896,6 +908,8 @@ public sealed partial class LogbookApi(
             return deleted.Error;
         }
 
+        await DeleteFilesAsync(target.VesselId, target.NoteId);
+
         await AppendAuditAsync(
             new AuditEntry(timeProvider.GetUtcNow(), Actor(principal), target.VesselId, AuditActions.NoteDelete, NoteTarget, target.NoteId, _noFields));
         return Result.Success();
@@ -929,9 +943,9 @@ public sealed partial class LogbookApi(
     }
 
     // Writes to a task or note: editing rights, and ids that could exist.
-    private Result<IReadOnlySet<Role>> AuthorizeIds(NashaPrincipal principal, string vesselId, string[] ids)
+    private Result<IReadOnlySet<Role>> AuthorizeIds(NashaPrincipal principal, string vesselId, string[] ids, bool edit = true)
     {
-        var access = Authorize(principal, vesselId, edit: true);
+        var access = Authorize(principal, vesselId, edit);
         return access.IsSuccess && !ids.All(IsId) ? Error.NotFound("It was not found.") : access;
     }
 
@@ -1099,21 +1113,24 @@ public sealed partial class LogbookApi(
     private static ProjectNoteResponse ToResponse(Versioned<ProjectNote> stored, IReadOnlySet<Role> roles, LogbookPeople people)
     {
         var note = stored.Value;
-        var attachments = LogbookRules.VisibleAttachments(note, roles)
-            .Select(attachment => new NoteAttachmentResponse(
-                attachment.Id, attachment.Kind, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.IsMoney, attachment.Status)
-            {
-                Url = attachment.Url,
-                Title = attachment.Title,
-                VideoId = attachment.VideoId,
-            })
-            .ToList();
+        var attachments = LogbookRules.VisibleAttachments(note, roles).Select(attachment => ToResponse(attachment, roles)).ToList();
         return new ProjectNoteResponse(
             note.Id, note.ProjectId, note.Text, note.RecordedAt, LogbookRules.AuthorName(note, people), attachments, note.Stamp.UpdatedAt, stored.ETag)
         {
             Cost = AreaRules.CanRead(roles, Area.Money) ? note.Cost : null,
         };
     }
+
+    // S2: Caption goes to everyone who may see the attachment; Capture only to Owner and Editors (decision #58).
+    private static NoteAttachmentResponse ToResponse(NoteAttachment attachment, IReadOnlySet<Role> roles) =>
+        new(attachment.Id, attachment.Kind, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.IsMoney, attachment.Status)
+        {
+            Url = attachment.Url,
+            Title = attachment.Title,
+            VideoId = attachment.VideoId,
+            Caption = attachment.Caption,
+            Capture = NoteMedia.CanSeeCapture(roles) ? attachment.Capture : null,
+        };
 
     // X4: the write has happened, but an edit that can't be audited must not look successful, so this rethrows (a 500).
     // Not the request's token: a caller who disconnects now must not leave the write unaudited.

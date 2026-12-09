@@ -39,6 +39,7 @@ public static class NashaCommandServices
         services.AddTransient<VersionCommand>();
         services.AddTransient<ImportProjectsCommand>();
         services.AddTransient<CarryOverCostsCommand>();
+        services.AddTransient<CleanPendingCommand>();
         services.AddTransient<MigrateStatusesCommand>();
         services.AddTransient<VerifyCommand>();
 

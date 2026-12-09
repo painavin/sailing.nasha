@@ -26,7 +26,7 @@ using NashaApi.Helpers;
 
 namespace NashaLib.Tests;
 
-internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
 

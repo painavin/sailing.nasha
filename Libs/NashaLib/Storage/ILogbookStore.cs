@@ -47,7 +47,8 @@ public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPh
     {
         ArgumentNullException.ThrowIfNull(attachments);
 
-        var all = attachments.ToList();
+        // A Pending upload isn't a photo or a document yet (decision #58); links aren't counted either.
+        var all = attachments.Where(attachment => attachment.Status == NoteAttachmentStatus.Ready).ToList();
         return new NoteTally(
             notes,
             all.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo && !attachment.IsMoney),

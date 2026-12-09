@@ -1,6 +1,6 @@
 # SV Nasha — Requirements
 
-> Status: **DRAFT for review**, collected 2026-12-06 (P1 updated 2026-12-09, decisions #40 and #57; X6 audit note 2026-12-08).
+> Status: **DRAFT for review**, collected 2026-12-06 (P1 updated 2026-12-09, decisions #40 and #57; S7 and F7 updated 2026-12-09, decision #58; X6 audit note 2026-12-08).
 > Sources: Shannon's concept PDF ([`design/concepts/50 Nasha Exterior Graphics.pdf`](../../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)), and discussion with Navin.
 > Scope right now: **the server**, plus what it requires of the website. The devices on the boat are out of scope (see §14). Each requirement marked *(server contract)* states what the boat must do. The boat will be built to meet that.
 
@@ -76,7 +76,7 @@
 | S4 | **Privacy zones**, for example the home marina or private moorings. Tracks are trimmed before they enter one. These places are never public. |
 | S5 | The owner can **hide or override** the public location at any time, for example "Somewhere in the Gulf Islands". |
 | S6 | Crew see the **exact, live** location. |
-| S7 | **Strip location data (EXIF GPS) from photos** that are Public or Crew. Optionally keep the original privately. |
+| S7 | **Strip location data (EXIF GPS) from photos** that are Public or Crew. The browser re-encodes every photo before upload, so the stored file has none; originals are not kept. Where and when a photo was taken is kept as separate capture data that only Owner and Editors can see (decision #58). |
 | S8 | **Lifetime stats and map:** total miles, **nights at anchor, on moorings and in marinas** (stays are detected automatically from the track), countries visited, and **one map of every track**. The public version follows S2–S5. |
 | S9 | **Timelapse, a headline feature:** replay a single passage, a season, or every track ever sailed as an animated track on the map. <ul><li>Speed controls and a timeline you can drag.</li><li>Journal entries and photos (B2) appear where they were taken.</li><li>Optional overlays: boat speed and wind.</li><li>A **season timelapse appears on the landing page**.</li><li>Replays can be shared through a link, and **later exported as a video** (MP4) for social media.</li><li>Public and shared replays follow the visibility and privacy rules (S2–S5): delayed, privacy zones trimmed out, and never the current anchorage.</li><li>The server pre-computes simplified tracks for each passage and season, so replays load quickly.</li></ul> |
 | S10 | **Share links** for followers without an account. Each link is private, **can be revoked**, has an optional **expiry date** and **password**, and is limited to what you choose: live position, track, conditions, photos. Every use of a link is logged. |
@@ -104,7 +104,7 @@
 | F4 | **Equipment register:** name, make and model, serial number, install date, warranty, manuals, location aboard. Projects, maintenance and logs link to equipment, giving "everything ever done to the watermaker". Also stores **exact part numbers**, suppliers, and notes on fit. For example, Yanmar 4JH57 engine mounts differ between saildrive and shaft-drive versions, and many online parts tools list the wrong size. |
 | F5 | Any document or item can have an **expiry date**, which sends reminders through the notification system (§9). |
 | F6 | **"The Boat" page:** <ul><li>a specs table: length, beam, draft, mast clearance, displacement, sail areas, engines, tank capacities</li><li>**equipment and upgrades, built automatically** from the equipment register (F4)</li><li>a **refit and upgrade history** built from projects marked Public, with before and after photos</li></ul> Each item follows its own visibility setting. |
-| F7 | **Uploading from a phone:** many photos at once, **uploads that resume** after a dropped connection, and automatic conversion of **iPhone HEIC photos** (and HEVC video where needed) into formats browsers can show. The originals are kept. |
+| F7 | **Uploading from a phone:** many photos at once, **uploads that resume** after a dropped connection, and conversion of **iPhone HEIC photos** (and HEVC video where needed) into formats browsers can show, done **in the browser**, which also shrinks each photo to under 1 MB. The originals are **not** kept (decision #58). |
 
 ### 7a. New crew
 
