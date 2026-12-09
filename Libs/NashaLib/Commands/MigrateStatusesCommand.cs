@@ -6,7 +6,7 @@
  * Abstract
  *
  *      "NashaApp logbook migrate-statuses" (decision #54): rewrites every project stored as InProgress or Testing as Active.
- *      A dry run unless --apply; safe to run twice. Delete it with the compatibility window once every environment has run it.
+ *      A dry run unless --apply; safe to run twice. The typed reads no longer accept those names, so this works on the raw documents.
  *
  * Author
  *
@@ -17,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -33,15 +34,16 @@ public sealed class MigrateStatusesOptions
     public string VesselId { get; set; } = Vessels.Nasha;
 }
 
-// Reads the raw documents because the typed mapping already shows both legacy names as Active.
+// Reads and rewrites the raw documents: the typed mapping refuses the retired names.
 internal sealed class MigrateStatusesCommand(
-    ILogbookStore store,
     IAuditLog auditLog,
     INashaConsole console,
     TimeProvider timeProvider,
     ILogbookDocuments? documents = null)
 {
     public const string VerbName = "migrate-statuses";
+
+    private static readonly string[] _retiredNames = ["InProgress", "Testing"];
 
     public static Command BuildVerb(NashaCli cli)
     {
@@ -78,14 +80,14 @@ internal sealed class MigrateStatusesCommand(
         }
 
         var stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
-        var legacy = new List<(string ProjectId, string Name)>();
+        var legacy = new List<(StoredDocument Document, string ProjectId, string Name)>();
         var alreadyActive = 0;
         foreach (var document in stored)
         {
             var name = (string?)document.Body["status"] ?? string.Empty;
-            if (ProjectStatusStorage.IsLegacy(name))
+            if (_retiredNames.Contains(name, StringComparer.Ordinal))
             {
-                legacy.Add(((string?)document.Body["projectId"] ?? throw new InvalidOperationException("A project document has no projectId."), name));
+                legacy.Add((document, (string?)document.Body["projectId"] ?? throw new InvalidOperationException("A project document has no projectId."), name));
             }
             else if (name == nameof(ProjectStatus.Active))
             {
@@ -95,7 +97,7 @@ internal sealed class MigrateStatusesCommand(
 
         var output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Status migration summary" : "Dry run summary");
-        foreach (var legacyName in ProjectStatusStorage.LegacyActiveNames)
+        foreach (var legacyName in _retiredNames)
         {
             await output.WriteLineAsync($"  {legacyName}: {legacy.Count(item => item.Name == legacyName)}");
         }
@@ -108,9 +110,9 @@ internal sealed class MigrateStatusesCommand(
         }
 
         var now = timeProvider.GetUtcNow();
-        foreach (var (projectId, _) in legacy)
+        foreach (var (document, projectId, _) in legacy)
         {
-            var result = await RewriteAsync(options.VesselId, projectId, now, cancellationToken);
+            var result = await RewriteAsync(options.VesselId, document, projectId, now, cancellationToken);
             if (result.IsFailure)
             {
                 return result.Error;
@@ -121,19 +123,15 @@ internal sealed class MigrateStatusesCommand(
         return Result.Success();
     }
 
-    // The typed read shows Active and the write stores it; the stamp is untouched so "Recently updated" keeps its order.
-    private async Task<Result> RewriteAsync(string vesselId, string projectId, DateTimeOffset now, CancellationToken cancellationToken)
+    // Only the status changes; the stamp is untouched so "Recently updated" keeps its order.
+    private async Task<Result> RewriteAsync(string vesselId, StoredDocument document, string projectId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var found = await store.GetProjectAsync(vesselId, projectId, cancellationToken);
-        if (found.IsFailure)
+        var body = (JsonObject)document.Body.DeepClone();
+        body["status"] = nameof(ProjectStatus.Active);
+        var replaced = await documents!.ReplaceAsync(vesselId, body, document.ETag, cancellationToken);
+        if (replaced.Status != DocumentStatus.Ok)
         {
-            return found.Error;
-        }
-
-        var replaced = await store.ReplaceProjectAsync(found.Value.Value, found.Value.ETag, cancellationToken);
-        if (replaced.IsFailure)
-        {
-            return replaced.Error;
+            return Error.Conflict($"Project {projectId} changed or vanished during the migration ({replaced.Status}); run it again.");
         }
 
         // X4: one entry per project; a failed append throws and stops the run.

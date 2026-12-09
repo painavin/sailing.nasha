@@ -24,7 +24,7 @@ internal static class StorageJson
 {
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new UtcDateTimeOffsetConverter(), new StoredProjectStatusConverter() },
+        Converters = { new UtcDateTimeOffsetConverter() },
     };
 }
 

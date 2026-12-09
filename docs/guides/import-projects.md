@@ -146,7 +146,7 @@ Delete this section and the verb once it has been run in production.
 
 ## Retiring the Testing status and renaming InProgress to Active (decision #54)
 
-Projects used to be stored as `InProgress` or `Testing`; both are now `Active`. The site and API tolerate the old stored names (the compatibility window), so nothing looks wrong at deploy time, but run this **immediately after the deploy** so the window can be deleted. Code: `Libs/NashaLib/Commands/MigrateStatusesCommand.cs`.
+Projects used to be stored as `InProgress` or `Testing`; both are now `Active`. Production was migrated on 2026-12-09 and the compatibility window was removed (decision #56): the stores now refuse a stored `InProgress` or `Testing`, so run this on any **local database or restore** that predates the rename, **before** using it. It works on the raw documents with its own two retired names. Code: `Libs/NashaLib/Commands/MigrateStatusesCommand.cs`.
 
 ```
 NashaApp logbook migrate-statuses [--apply] [--vessel nasha] [--env local|test|prod]
@@ -156,7 +156,7 @@ NashaApp logbook migrate-statuses [--apply] [--vessel nasha] [--env local|test|p
 - `--apply` rewrites each legacy project as `Active` (If-Match), keeps the project's updated stamp so "Recently updated" doesn't reorder, and appends one audit entry per project (actor `import`, changed field `status`). Notes, tasks and everything else are untouched.
 - **Safe to run twice**: a project already `Active` is skipped, so a rerun changes nothing and its dry run shows zeros.
 - Locally it needs `Nasha__Storage__Provider=Sqlite`; `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` exactly like the import above.
-- **Order at a deploy:** deploy, then the dry run, then `--apply`, against prod, in that sequence and straight away.
+- **Order:** dry run, then `--apply`; `logbook verify` check 1 then passes. Run it before `carry-over-costs` on an old copy, which reads projects through the typed store.
 
 ```bash
 export Nasha__Storage__Provider=Sqlite
@@ -186,7 +186,7 @@ Dry run summary
 Dry run: nothing was written. Add --apply to write.
 ```
 
-Delete this section and the verb together with the compatibility window once it has been run in every environment.
+Delete this section and the verb once no old local database or restore can still hold the retired names.
 
 ## Checking the logbook (`logbook verify`)
 

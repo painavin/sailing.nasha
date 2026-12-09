@@ -21,7 +21,7 @@ using System.Text.Json.Serialization;
 namespace NashaLib.Domain.Logbook;
 
 // P1's statuses, in the order a project moves through them. Names, not numbers, on the wire; the gap at 3 is the retired
-// Testing (decision #54), whose stored name still reads as Active (ProjectStatusStorage).
+// Testing (decision #54); the stored names InProgress and Testing are no longer read.
 [JsonConverter(typeof(JsonStringEnumConverter<ProjectStatus>))]
 public enum ProjectStatus
 {
@@ -54,7 +54,7 @@ public enum ProjectTaskStatus
 public sealed record AuditStamp(string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
 
 // Money area (decision #36): only Editor and Owner ever see these values. What was spent is not stored: the response's
-// `money.spent` is the sum of the notes' costs (decision #52), and an old document's `actualCost` is ignored on read.
+// `money.spent` is the sum of the notes' costs (decision #52), and a leftover `actualCost` property in a stored document is ignored.
 public sealed record ProjectMoney(decimal? Budget, string Currency = ProjectMoney.DefaultCurrency)
 {
     public const string DefaultCurrency = "USD";

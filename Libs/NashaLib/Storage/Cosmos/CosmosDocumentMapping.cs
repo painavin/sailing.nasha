@@ -113,7 +113,7 @@ internal static class CosmosDocumentMapping
 
         return new ProjectRow(
             Text(row, "projectId"),
-            ProjectStatusStorage.Parse(Text(row, "status")),
+            Enum.Parse<ProjectStatus>(Text(row, "status")),
             Enum.Parse<ProjectPriority>(Text(row, "priority")),
             Instant(Text(row, "updatedAt")),
             row["completedDate"] is JsonValue completed && completed.TryGetValue<string>(out var text) ? Instant(text) : null);
