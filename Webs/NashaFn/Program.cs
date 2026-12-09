@@ -26,6 +26,7 @@ internal static class Program
     {
         var builder = FunctionsApplication.CreateBuilder(args);
         builder.ConfigureFunctionsWebApplication();
+        builder.UseMiddleware<UnhandledFailureMiddleware>();
 
         builder.Services.AddNashaApi(builder.Configuration, ServiceIdentity.FromAssembly(typeof(Program).Assembly));
 
