@@ -22,7 +22,7 @@ using System.Threading.Tasks;
 using NashaLib.Directory;
 using NashaLib.Domain;
 
-namespace NashaLib.Storage;
+namespace NashaLib.Storage.Cosmos;
 
 internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvider time) : IPeopleDirectory, IPeopleRecorder
 {

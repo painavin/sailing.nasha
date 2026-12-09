@@ -22,7 +22,7 @@ using System.Threading.Tasks;
 
 using NashaLib.Domain.Logbook;
 
-namespace NashaLib.Storage;
+namespace NashaLib.Storage.InMemory;
 
 public sealed class InMemoryLogbookStore : ILogbookStore
 {

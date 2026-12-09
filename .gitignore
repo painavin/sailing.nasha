@@ -71,3 +71,6 @@ secrets/
 # Agent progress files (docs/plan/parallel-work.md)
 .claude/progress/
 .aider*
+
+# Local SQLite store (decision #48)
+.local/

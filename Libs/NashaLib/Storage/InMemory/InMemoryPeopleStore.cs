@@ -20,8 +20,9 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Directory;
+using NashaLib.Storage.Cosmos;
 
-namespace NashaLib.Storage;
+namespace NashaLib.Storage.InMemory;
 
 public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, IPeopleRecorder
 {

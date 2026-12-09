@@ -21,6 +21,7 @@ using System.Text.Json.Nodes;
 using NashaLib.Domain;
 using NashaLib.Domain.Logbook;
 using NashaLib.Storage;
+using NashaLib.Storage.Cosmos;
 
 using Xunit;
 

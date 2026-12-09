@@ -24,7 +24,7 @@ using NashaLib.Directory;
 using NashaLib.Domain;
 using NashaLib.Domain.Logbook;
 
-namespace NashaLib.Storage;
+namespace NashaLib.Storage.Cosmos;
 
 internal static class CosmosDocumentMapping
 {

@@ -28,7 +28,7 @@ using System.Threading.Tasks;
 using Microsoft.Azure.Cosmos;
 using NashaLib.Domain.Logbook;
 
-namespace NashaLib.Storage;
+namespace NashaLib.Storage.Cosmos;
 
 internal sealed class CosmosLogbookContainer : ILogbookDocuments
 {

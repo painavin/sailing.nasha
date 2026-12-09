@@ -23,6 +23,7 @@ using System.Threading.Tasks;
 using NashaLib.Domain;
 using NashaLib.Domain.Logbook;
 using NashaLib.Storage;
+using NashaLib.Storage.Cosmos;
 
 using Xunit;
 

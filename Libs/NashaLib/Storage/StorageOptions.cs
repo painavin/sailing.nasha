@@ -5,9 +5,10 @@
  *
  * Abstract
  *
- *      Where Test and Prod keep their data: the Cosmos account and database, and the storage account's blob
- *      endpoint. Bound from Nasha:Storage (app settings Nasha__Storage__*, functionApp.bicep), validated at startup.
- *      Endpoints only: access is by managed identity, never keys.
+ *      Where each environment keeps its data: the provider (Memory or Sqlite for Local, Cosmos for Test and Prod),
+ *      the Cosmos account and database, the storage account's blob endpoint and the Local SQLite file. Bound from
+ *      Nasha:Storage (app settings Nasha__Storage__*, functionApp.bicep), validated at startup. Access to Azure is
+ *      by managed identity, never keys.
  *
  * Author
  *
@@ -22,6 +23,14 @@ using Microsoft.Extensions.Options;
 
 namespace NashaLib.Storage;
 
+public enum StorageProvider
+{
+    Memory = 1,
+    // A file on this machine; Local only (decision #48).
+    Sqlite = 2,
+    Cosmos = 3,
+}
+
 public sealed class StorageOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":Storage";
@@ -33,6 +42,15 @@ public sealed class StorageOptions
 
     public const string AuditContainer = "audit";
 
+    // Defaults and the Sqlite rule: architecture §3.1.
+    public const string DefaultSqlitePath = ".local/nasha.db";
+
+    // Unset means the environment's default (Local: Memory; Test and Prod: Cosmos). A string, so an unknown value is a validation failure.
+    public string? Provider { get; set; }
+
+    // Relative paths are under the repo root, so NashaWeb and NashaApp open the same file from any folder.
+    public string SqlitePath { get; set; } = DefaultSqlitePath;
+
     // For example https://svnasha-cosmos.documents.azure.com:443/
     public Uri? CosmosEndpoint { get; set; }
 
@@ -40,6 +58,28 @@ public sealed class StorageOptions
 
     // For example https://svnashastorage.blob.core.windows.net/
     public Uri? BlobEndpoint { get; set; }
+}
+
+public static class StorageProviders
+{
+    // Null when the text names no provider; an unset one is the environment's default.
+    public static StorageProvider? Resolve(string? text, NashaEnvironment? environment)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return environment == NashaEnvironment.Local ? StorageProvider.Memory : StorageProvider.Cosmos;
+        }
+
+        foreach (var candidate in Enum.GetValues<StorageProvider>())
+        {
+            if (string.Equals(candidate.ToString(), text.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
 }
 
 public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
@@ -65,6 +105,33 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
         ArgumentNullException.ThrowIfNull(options);
 
         var failures = new List<string>();
+        var providerKey = $"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}";
+        var provider = StorageProviders.Resolve(options.Provider, _environment);
+        if (provider is null)
+        {
+            failures.Add($"{providerKey} '{options.Provider}' isn't one of Memory, Sqlite or Cosmos.");
+        }
+        else if (_environment == NashaEnvironment.Local)
+        {
+            // Design rule 2: Local never reaches Azure.
+            if (provider == StorageProvider.Cosmos)
+            {
+                failures.Add($"{providerKey} can't be Cosmos in Local (design rule 2); use Memory or Sqlite.");
+            }
+
+            if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.SqlitePath))
+            {
+                failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} must name the database file.");
+            }
+
+            return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+        }
+        else if (provider != StorageProvider.Cosmos)
+        {
+            // Never a fallback to memory, and never a file on the host (decision #48).
+            failures.Add($"{providerKey} '{provider}' is only for Local; Test and Prod use Cosmos.");
+        }
+
         if (!IsHttpsEndpoint(options.CosmosEndpoint))
         {
             failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)} must be the Cosmos account's https endpoint.");

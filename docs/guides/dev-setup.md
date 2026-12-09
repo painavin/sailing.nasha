@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Status: **DRAFT** (2026-12-08; §3 Test storage settings and §4 the live Cosmos store facts).
+> Status: **DRAFT** (2026-12-09; §3 Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks. Versions aren't repeated here: the .NET SDK is pinned in [`global.json`](../../global.json), Node in [`.nvmrc`](../../.nvmrc), and pnpm in the `packageManager` field of [`Webs/NashaSite/package.json`](../../Webs/NashaSite/package.json).
@@ -84,11 +84,43 @@ Nasha__Environment=Local dotnet run --project Apps/NashaWeb
 # open http://localhost:7180 and http://localhost:7180/api/health
 ```
 
-NashaWeb **refuses to start** unless `Nasha__Environment` is `Local` or `Test`, so development sign-in can never run against production data ([tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2). `Test` uses Cosmos and blob storage, so it also needs `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` for a test account, and signs in to them as you (`az login`); `Local` keeps everything in memory ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run <name>` (when it exists).
+NashaWeb **refuses to start** unless `Nasha__Environment` is `Local` or `Test`, so development sign-in can never run against production data ([tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2). `Test` uses Cosmos and blob storage, so it also needs `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` for a test account, and signs in to them as you (`az login`); `Local` keeps everything in memory unless you choose SQLite (next section) ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run <name>` (when it exists).
 
-**Signing in locally:** open `http://localhost:7180/.auth/login/dev?user=owner` (or `editor`, `crew`, `shore`, `public`), then `/account/`. Each sample user carries its role the way an Entra app role arrives (a `roles` claim through the real roles function code), only when `Nasha__Environment=Local`; for `Test` the route doesn't exist. `/.auth/logout` signs out. The real sign-in is [trial 2](../plan/trials.md#trial-2-sign-in-with-entra-external-id-through-static-web-apps-roles-from-entra-app-roles). (`pnpm dev` forwards only `/api`, so sign in on port 7180.)
+**Signing in locally:** click Sign in on the site (`/.auth/login/entra?post_login_redirect_uri=…`, which only exists in `Local`) to open a small chooser page with the sample users owner, editor, crew and shore contact and an optional display name; it signs you in and returns you to the page you came from (a same-site path only, else `/`). The direct URL still works: `http://localhost:7180/.auth/login/dev?user=owner` (or `editor`, `crew`, `shore`, `public`), then `/account/`. Each sample user carries its role the way an Entra app role arrives (a `roles` claim through the real roles function code), only when `Nasha__Environment=Local`; for `Test` the route doesn't exist. Add `&name=Navin` (`?user=owner&name=Navin`) to sign in as that sample user under your own display name: it reaches the roles function as the `name` claim, so the people list and the "Tasks for" switch show it; the role, object id and email stay the sample user's. The name is 1 to 60 letters (any script), spaces, hyphens, apostrophes or full stops, anything else is a 400, and signing in without `name` restores the sample name. `/.auth/logout` signs out (and honours a same-site `post_logout_redirect_uri`). The real sign-in is [trial 2](../plan/trials.md#trial-2-sign-in-with-entra-external-id-through-static-web-apps-roles-from-entra-app-roles). (`pnpm dev` forwards only `/api`, so sign in on port 7180.)
 
 VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
+
+### Local data in SQLite (decision #48)
+
+By default Local is **in memory and starts empty**. To test with data that survives restarts and is shared by NashaWeb and NashaApp, set `Nasha__Storage__Provider=Sqlite` (Local only: Test and Prod refuse it at startup). The provider values and defaults are in [architecture §3.1](../architecture/architecture.md#31-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier).
+
+- **Where:** `.local/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open. Change it with `Nasha__Storage__SqlitePath` (relative paths are under the repo root).
+- **Run it:** the VS Code launch configuration **NashaWeb (SQLite)**, or the bash and PowerShell commands below.
+- **Seed it:** `NashaApp import projects <file.csv> --env local --apply` with the same setting writes the projects, notes and audit entries into that file, and NashaWeb shows them ([import guide](import-projects.md)). Dev sign-in records each sample user in the people list, as in Azure.
+- **Wipe it:** stop NashaWeb, then delete the file (below). It's recreated empty on the next start.
+- **What it can't prove:** Cosmos request charges (RU) and throttling (429), the indexing policy and the composite index, the exact ETag format (SQLite's is a random quoted GUID), partition behaviour, and Azure latency. Run the live Cosmos facts (§4) for those. The store logic itself (paging, counts, views, ETags, delete marks, people) is the same code.
+
+```bash
+Nasha__Environment=Local Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaWeb
+Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --env local --apply
+rm -f .local/nasha.db*       # wipe
+```
+
+**PowerShell** (`VAR=value command` is bash-only; in PowerShell set `$env:` variables first, and they last for that session):
+
+```powershell
+$env:Nasha__Environment = "Local"
+$env:Nasha__Storage__Provider = "Sqlite"
+dotnet run --project Apps/NashaWeb
+dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --env local --apply
+Remove-Item .local/nasha.db* -ErrorAction SilentlyContinue   # wipe, with NashaWeb stopped
+
+# Production import ([import guide](import-projects.md)); the endpoints are your Cosmos and blob account endpoints
+$env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
+$env:Nasha__Storage__CosmosEndpoint = "https://<cosmos-account>.documents.azure.com:443/"
+$env:Nasha__Storage__BlobEndpoint = "https://<storage-account>.blob.core.windows.net/"
+Remove-Item Env:Nasha__Storage__Provider   # Prod uses Cosmos; a leftover Sqlite is refused
+```
 
 ### Site: Astro dev server with hot reload
 

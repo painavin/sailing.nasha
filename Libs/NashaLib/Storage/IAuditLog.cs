@@ -88,34 +88,3 @@ public interface IAuditLog
     // Throws on failure, never swallows it: an edit that can't be audited must not look successful.
     Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken);
 }
-
-public sealed class InMemoryAuditLog : IAuditLog
-{
-    private readonly Lock _gate = new();
-
-    private readonly List<AuditEntry> _entries = [];
-
-    public IReadOnlyList<AuditEntry> Entries
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _entries];
-            }
-        }
-    }
-
-    public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        entry.EnsureValid();
-
-        lock (_gate)
-        {
-            _entries.Add(entry);
-        }
-
-        return Task.CompletedTask;
-    }
-}
