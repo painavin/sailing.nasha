@@ -112,4 +112,12 @@ describe('staticwebapp.config.json', () => {
     expect([...LOGBOOK_ROLES]).toEqual(roles('/logbook*'));
     expect([...ADMIN_ROLES]).toEqual(roles('/admin*'));
   });
+
+  // Decision #67: photo and PDF uploads PUT to, and previews read from, our own media container, so both CSP halves allow it.
+  it('lets the page upload to and read from the media container, and nowhere else', () => {
+    const csp = config.globalHeaders?.['Content-Security-Policy'] ?? '';
+    const blobHost = 'https://svnashastorage.blob.core.windows.net';
+    expect(csp).toContain(`connect-src 'self' ${blobHost};`);
+    expect(csp).toContain(`img-src 'self' data: blob: ${blobHost};`);
+  });
 });
