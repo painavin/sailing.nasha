@@ -103,18 +103,21 @@ public static partial class UserRules
         _ => "other",
     };
 
-    // The address a person signs in with, else the mail property.
+    // Only code (`mail`) and password (`emailAddress`) identities carry the address; Google's is a numeric id, Microsoft's is empty.
     public static string? EmailOf(DirectoryUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        var identity = user.Identities.FirstOrDefault(candidate => KindOf(candidate) != IdentityKind.Other);
-        return identity?.IssuerAssignedId ?? user.Mail;
+        var address = user.Identities.Where(CarriesEmail).Select(identity => identity.IssuerAssignedId).FirstOrDefault(id => !string.IsNullOrEmpty(id));
+        return address ?? user.Mail;
     }
 
     public static bool HasEmail(DirectoryUser user, string email) =>
-        user.Identities.Any(identity => KindOf(identity) != IdentityKind.Other && IsSame(identity.IssuerAssignedId, email))
+        user.Identities.Any(identity => CarriesEmail(identity) && IsSame(identity.IssuerAssignedId, email))
         || IsSame(user.Mail, email);
+
+    private static bool CarriesEmail(DirectoryIdentity identity) =>
+        KindOf(identity) is IdentityKind.CodeAccount or IdentityKind.PasswordAccount;
 
     // The UPN identity is a copy of the address in some shape; learn the shape from one existing code account.
     public static bool TryDeriveUpnPattern(string sampleEmail, string sampleUpn, out string pattern)

@@ -82,7 +82,7 @@ dotnet run --project Apps/NashaApp -- users status
 | Verb | What it does |
 |---|---|
 | `users status` | Checks the tenant, says whether sign-up is ON or OFF (a loud warning if ON, naming `users finish` and `users close-window --apply`), counts people per role, with the people holding none counted as `guest`. |
-| `users list` | Name, full email, created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles, and `Guest (no role)` for anyone without one. |
+| `users list` | Name, full email (a code or password account's sign-in address, otherwise the account's `mail` property, else `(no email)`; never Google's numeric id), created date (UTC), user type, how they sign in (`code`, `microsoft`, `google`, `password`), roles, and `Guest (no role)` for anyone without one. |
 | `users roles` | The four assignable roles and what each means, then `guest` as implicit (never assigned). Needs no sign-in. |
 | `users open-window [--apply] [--yes]` | Turns sign-up ON in `svnasha-signin`, reads it back and reports what the tenant now says. |
 | `users close-window [--apply]` | Turns sign-up OFF, reads it back. Never asks. |
