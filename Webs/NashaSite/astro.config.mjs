@@ -26,9 +26,10 @@ export default defineConfig({
     csp: {
       directives: [
         "default-src 'self'",
-        "img-src 'self' data:",
+        // Uploads go straight to our own private media container (decision #58): preview blobs, then SAS reads and writes.
+        "img-src 'self' data: blob: https://svnashastorage.blob.core.windows.net",
         "font-src 'self'",
-        "connect-src 'self'",
+        "connect-src 'self' https://svnashastorage.blob.core.windows.net",
         // Only the click-to-play YouTube player on a note's link (decision #57).
         'frame-src https://www.youtube-nocookie.com',
         "object-src 'none'",
