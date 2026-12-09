@@ -12,6 +12,7 @@
  *      Navin Pai
  *
  */
+using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Threading;
@@ -26,14 +27,16 @@ using Microsoft.Extensions.DependencyInjection;
 using NashaLib;
 using NashaLib.Commands;
 using NashaLib.Storage;
+using NashaLib.Users;
 
 namespace NashaApp;
 
 internal static class Program
 {
-    // System.CommandLine turns Ctrl+C and SIGTERM into cancellation of the verb's token.
+    // System.CommandLine turns Ctrl+C and SIGTERM into cancellation of the verb's token; the wait lets `users invite` close sign-up first.
     private static Task<int> Main(string[] args) =>
-        new NashaCli(BuildServices).InvokeAsync(args, new InvocationConfiguration(), CancellationToken.None);
+        new NashaCli(BuildServices).InvokeAsync(
+            args, new InvocationConfiguration { ProcessTerminationTimeout = TimeSpan.FromSeconds(90) }, CancellationToken.None);
 
     // --env is the only source of the environment, so nothing ambient can point a verb at production.
     private static ServiceProvider BuildServices(NashaEnvironment environment)
@@ -54,6 +57,13 @@ internal static class Program
             .AddNashaStorage(configuration)
             .AddNashaCommands()
             .Configure<ProductionGuardOptions>(options => options.OwnerObjectId = configuration[ProductionGuardOptions.OwnerObjectIdKey])
+            .Configure<EntraOptions>(options =>
+            {
+                options.TenantId = configuration[EntraOptions.TenantIdKey];
+                options.ConfigDir = configuration[EntraOptions.ConfigDirKey];
+                options.AcsEndpoint = configuration[EntraOptions.AcsEndpointKey];
+                options.EmailSender = configuration[EntraOptions.EmailSenderKey];
+            })
             .AddSingleton(ServiceIdentity.FromAssembly(typeof(Program).Assembly))
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }

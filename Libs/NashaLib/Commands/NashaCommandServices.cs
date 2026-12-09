@@ -14,8 +14,13 @@
  */
 using System;
 
+using Azure.Identity;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+using NashaLib.Users;
 
 namespace NashaLib.Commands;
 
@@ -36,6 +41,27 @@ public static class NashaCommandServices
         services.AddTransient<CarryOverCostsCommand>();
         services.AddTransient<MigrateStatusesCommand>();
         services.AddTransient<VerifyCommand>();
+
+        // The users verbs (decision #55): the seams are replaced by fakes in tests.
+        services.AddOptions<EntraOptions>();
+        services.TryAddSingleton<IPause, TimeProviderPause>();
+        services.TryAddSingleton<IEntraConnector, EntraConnector>();
+        services.TryAddSingleton<IInviteMailer>(provider => new AcsInviteMailer(
+            provider.GetRequiredService<IOptions<EntraOptions>>(),
+            new ProfileCredential(null, new AzureCliCredential())));
+        services.AddTransient<UsersSession>();
+        services.AddTransient<UsersStatusCommand>();
+        services.AddTransient<UsersListCommand>();
+        services.AddTransient<UsersRolesCommand>();
+        services.AddTransient<UsersOpenWindowCommand>();
+        services.AddTransient<UsersCloseWindowCommand>();
+        services.AddTransient<UsersInviteCommand>();
+        services.AddTransient<UsersAssignCommand>();
+        services.AddTransient<UsersUnassignCommand>();
+        services.AddTransient<UsersSetRoleCommand>();
+        services.AddTransient<UsersRemoveCommand>();
+        services.AddTransient<UsersCreateCommand>();
+
 
         return services;
     }

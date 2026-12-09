@@ -1,0 +1,165 @@
+/*
+ * Module Name
+ *
+ *      UsersRemoveCommand.cs
+ *
+ * Abstract
+ *
+ *      "users remove": deletes a person and their role assignments, then purges the account from deleted items. Refuses the
+ *      last Owner and the signed-in account (decision #55).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.CommandLine;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaLib.Users;
+
+namespace NashaLib.Commands;
+
+internal sealed class RemoveOptions(UsersConnection connection, string email)
+{
+    public UsersConnection Connection { get; } = connection;
+
+    public string Email { get; } = email;
+
+    public bool Apply { get; init; }
+
+    public bool NoPurge { get; init; }
+}
+
+internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole console, IPause pause)
+{
+    public const int PurgeTries = 4;
+
+    public static readonly TimeSpan PurgeWait = TimeSpan.FromSeconds(5);
+
+    public static Command Build(NashaCli cli)
+    {
+        var connection = new UsersConnectionOptions();
+        var email = UsersCommands.EmailOption();
+        var apply = UsersCommands.ApplyOption();
+        var noPurge = new Option<bool>("--no-purge") { Description = "Leave the deleted account in Entra's deleted items (kept 30 days)." };
+        var verb = new Command("remove", "Delete a person and their roles; you type their email to confirm (dry run unless --apply).")
+        {
+            email,
+            apply,
+            noPurge,
+        };
+        connection.AddTo(verb);
+        cli.SetVerbAction<UsersRemoveCommand>(
+            verb,
+            (command, parseResult, cancellationToken) => UsersCommands.Unless(
+                cli,
+                parseResult,
+                () => command.RunAsync(
+                    new RemoveOptions(connection.Read(parseResult), parseResult.GetValue(email) ?? string.Empty)
+                    {
+                        Apply = parseResult.GetValue(apply),
+                        NoPurge = parseResult.GetValue(noPurge),
+                    },
+                    cancellationToken)),
+            writes: parseResult => parseResult.GetValue(apply));
+        return verb;
+    }
+
+    public Task<Result> RunAsync(RemoveOptions options, CancellationToken cancellationToken)
+    {
+        if (!UserRules.TryNormaliseEmail(options.Email, out var email))
+        {
+            return Task.FromResult<Result>(Error.Validation("--email must be a plain address such as name@example.com."));
+        }
+
+        return session.GuardAsync(async () =>
+        {
+            var connected = await session.ConnectAsync(options.Connection, cancellationToken);
+            if (connected.IsFailure)
+            {
+                return connected;
+            }
+
+            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            if (snapshot.IsFailure)
+            {
+                return snapshot;
+            }
+
+            var found = PeopleAdmin.FindPerson(snapshot.Value.Users, email);
+            if (found.IsFailure)
+            {
+                return found;
+            }
+
+            var user = found.Value;
+            if (string.Equals(user.Id, connected.Value.Context.AdminObjectId, StringComparison.OrdinalIgnoreCase))
+            {
+                return Error.Forbidden("That is the account you are signed in with; it can't remove itself.");
+            }
+
+            var assignments = snapshot.Value.Assignments.Where(assignment => assignment.PrincipalId == user.Id).ToList();
+            if (PeopleAdmin.GuardLastOwner(snapshot.Value, user, assignments) is { } lastOwner)
+            {
+                return lastOwner;
+            }
+
+            var roles = snapshot.Value.RolesOf(user.Id);
+            await console.Out.WriteLineAsync(
+                $"Would remove: {user.DisplayName ?? "(no name)"}, {UserRules.MaskEmail(email)}, sign-in {UserRules.Describe(UserRules.Classify(user))}, "
+                + $"roles {(roles.Count == 0 ? "none" : string.Join(", ", roles))}; {(options.NoPurge ? "kept in deleted items" : "then purged from deleted items")}.");
+            if (!options.Apply)
+            {
+                await console.Out.WriteLineAsync("Dry run: nothing was changed. Add --apply to remove them.");
+                return Result.Success();
+            }
+
+            var confirmed = await session.ConfirmAsync("This deletes the person.", email, skip: false, cancellationToken);
+            if (confirmed.IsFailure)
+            {
+                return confirmed;
+            }
+
+            var directory = connected.Value.People.Directory;
+            foreach (var assignment in assignments)
+            {
+                await directory.RemoveAssignmentAsync(snapshot.Value.App.ServicePrincipalId, assignment.Id, cancellationToken);
+            }
+
+            await directory.DeleteUserAsync(user.Id, cancellationToken);
+            await console.Out.WriteLineAsync("Deleted.");
+            if (options.NoPurge)
+            {
+                return Result.Success();
+            }
+
+            return await PurgeAsync(directory, user.Id, cancellationToken);
+        });
+    }
+
+    // The deleted item can take a moment to appear, so a not-found waits and tries again.
+    private async Task<Result> PurgeAsync(IEntraDirectory directory, string userId, CancellationToken cancellationToken)
+    {
+        for (var attemptIdx = 1; ; attemptIdx++)
+        {
+            try
+            {
+                await directory.PurgeDeletedUserAsync(userId, cancellationToken);
+                await console.Out.WriteLineAsync("Purged from deleted items.");
+                return Result.Success();
+            }
+            catch (EntraDirectoryException exception) when (exception.StatusCode == 404 && attemptIdx < PurgeTries)
+            {
+                await pause.PauseAsync(PurgeWait, cancellationToken);
+            }
+            catch (EntraDirectoryException exception)
+            {
+                return Error.Conflict($"The person is deleted but could not be purged: {exception.Message} They stay in Entra's deleted items for 30 days.");
+            }
+        }
+    }
+}
