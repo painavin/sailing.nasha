@@ -522,7 +522,7 @@ test.describe('logbook landing page', () => {
 
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByText('The projects could not be loaded.')).toBeVisible();
-    await page.getByRole('button', { name: 'Reload' }).click();
+    await page.getByRole('button', { name: 'Try again' }).click();
     await expect(rows(page)).toHaveCount(2);
     await expect(page.getByRole('alert')).toHaveCount(0);
   });

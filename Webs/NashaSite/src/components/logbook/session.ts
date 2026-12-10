@@ -1,6 +1,7 @@
 // Browser-side helpers the islands share: the API client, sign-in after a 401, and drafts kept
 // across a sign-in. Nothing here navigates away from a form (decision #34: sign-in is a full redirect).
-import { api, NASHA_VESSEL } from '../../api/client';
+import { createApiClient, NASHA_VESSEL } from '../../api/client';
+import { createRequestScope } from '../../api/resilient-fetch';
 import { parseAuthMe, AUTH_ME_PATH, fetchJson } from '../../pages/account/_account';
 import { signInHref } from '../../lib/site-tabs';
 import { describeFailure, type FailureView, type FieldSpec } from './forms';
@@ -23,9 +24,16 @@ import {
 } from './logbook-api';
 
 // Every change drops the remembered list, so coming back from an edit never shows the old rows.
+// Its reads time out and retry once (decision #70); abortReads() cancels them when the page goes.
 export function logbookApi(): LogbookApi {
-  return createLogbookApi(api, NASHA_VESSEL, () => {
-    invalidateSnapshot(browserStorage());
+  const scope = createRequestScope();
+  return createLogbookApi(createApiClient(scope), NASHA_VESSEL, {
+    onWrite: () => {
+      invalidateSnapshot(browserStorage());
+    },
+    abortReads: () => {
+      scope.abortAll();
+    },
   });
 }
 

@@ -83,7 +83,7 @@ export function FailureNote({ failure, onReload }: FailureNoteProps) {
           <p>{failure.message}</p>
           {failure.action === 'reload' && onReload !== undefined && (
             <button type="button" className="lb-btn lb-small" onClick={onReload}>
-              Reload
+              {failure.actionLabel ?? 'Reload'}
             </button>
           )}
           {failure.action === 'signIn' && (

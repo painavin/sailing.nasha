@@ -3,6 +3,7 @@
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import type { Schemas } from '../../api/client';
+import { isTimeoutError } from '../../api/resilient-fetch';
 
 export type Settings = Schemas['LogbookSettingsResponse'];
 export type Project = Schemas['ProjectResponse'];
@@ -34,6 +35,10 @@ export interface ApiFailure {
   kind: ApiFailureKind;
   status: number;
   problem: Problem | null;
+  // A read that got no answer within its time, even after the retry.
+  timedOut?: true;
+  // The page cancelled it (left, or asked again); not a failure to show or to clean up after.
+  aborted?: true;
 }
 
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
@@ -151,7 +156,16 @@ async function settle<T>(call: () => Promise<FetchOutcome<T>>): Promise<ApiResul
     outcome = await call();
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, kind: 'failed', status: 0, problem: { title: null, detail, errors: {} } };
+    const problem = { title: null, detail, errors: {} };
+    const name = error instanceof Error ? error.name : '';
+    return {
+      ok: false,
+      kind: 'failed',
+      status: 0,
+      problem,
+      ...(isTimeoutError(error) ? { timedOut: true as const } : {}),
+      ...(name === 'AbortError' ? { aborted: true as const } : {}),
+    };
   }
   const { response } = outcome;
   if (response.ok) {
@@ -222,9 +236,20 @@ export function mergePane(current: Pane, more: Pane): Pane {
   };
 }
 
-// `onWrite` runs after every create, change or delete has settled (done or refused), so what the page
-// remembered of the list is dropped and the next visit asks again.
-export function createLogbookApi(client: LogbookClient, vesselId: string, onWrite?: () => void) {
+export interface LogbookApiOptions {
+  // Runs after every create, change or delete has settled (done or refused), so what the page
+  // remembered of the list is dropped and the next visit asks again.
+  onWrite?: () => void;
+  // Cancels the reads still on their way (the page is going).
+  abortReads?: () => void;
+}
+
+export function createLogbookApi(
+  client: LogbookClient,
+  vesselId: string,
+  options: LogbookApiOptions = {},
+) {
+  const { onWrite, abortReads } = options;
   const vessel = { vesselId };
   const written = async <T>(call: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> => {
     try {
@@ -236,6 +261,10 @@ export function createLogbookApi(client: LogbookClient, vesselId: string, onWrit
   const project = (projectId: string) => ({ vesselId, projectId });
 
   const api = {
+    abortReads: () => {
+      abortReads?.();
+    },
+
     settings: () =>
       settle(() =>
         client.GET('/api/vessels/{vesselId}/logbook/settings', { params: { path: vessel } }),
