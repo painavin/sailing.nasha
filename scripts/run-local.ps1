@@ -43,11 +43,11 @@ Skips the Y/N and delete questions.
 Starts NashaWeb on the local SQLite file.
 
 .EXAMPLE
-./scripts/run-local.ps1 -Import "~/Downloads/Amnesia - Logs.csv"
+./scripts/run-local.ps1 -Import "~/.nasha-data/logbook/amnesia-logs.csv"
 Dry-runs, asks, imports, then starts NashaWeb.
 
 .EXAMPLE
-./scripts/run-local.ps1 -Import "~/Downloads/Amnesia - Logs.csv" -AssignOwners -ImportOnly
+./scripts/run-local.ps1 -Import "~/.nasha-data/logbook/amnesia-logs.csv" -AssignOwners -ImportOnly
 Backfills owners after signing in once as each dev user.
 
 .EXAMPLE

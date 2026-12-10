@@ -41,6 +41,7 @@ public static class VerifyRules
         CosmosDocumentMapping.TaskType,
         CosmosDocumentMapping.NoteType,
         CosmosDocumentMapping.PersonType,
+        NashaLib.Tracking.LifetimeStats.DocumentType,
     ];
 
     private static readonly HashSet<string> _statuses = new(Enum.GetNames<ProjectStatus>(), StringComparer.Ordinal);

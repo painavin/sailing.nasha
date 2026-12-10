@@ -20,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Logbook;
+using NashaLib.Tracking;
 
 namespace NashaLib.Common;
 
@@ -40,6 +41,16 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(LogbookOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LogbookOptions>, LogbookOptionsValidator>());
+
+        // S3 and L9: the public delay and where lifetime starts (docs/guides/lifetime-stats.md).
+        services.AddOptions<PublicTrackingOptions>()
+            .Bind(configuration.GetSection(PublicTrackingOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<PublicTrackingOptions>, PublicTrackingOptionsValidator>());
+        services.AddOptions<LifetimeStatsOptions>()
+            .Bind(configuration.GetSection(LifetimeStatsOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LifetimeStatsOptions>, LifetimeStatsOptionsValidator>());
 
         // Logic takes TimeProvider so tests can drive time (safety-critical code, CLAUDE.md).
         services.TryAddSingleton(TimeProvider.System);

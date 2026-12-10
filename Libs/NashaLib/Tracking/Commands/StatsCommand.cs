@@ -1,0 +1,81 @@
+/*
+ * Module Name
+ *
+ *      StatsCommand.cs
+ *
+ * Abstract
+ *
+ *      "NashaApp tracking stats": recomputes the public lifetime counters (L9). A dry run unless --apply; prints the
+ *      aggregate numbers, the cutoff and the record id, never a position or a fix time.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.CommandLine;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaLib.Common;
+
+
+namespace NashaLib.Tracking;
+
+internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConsole console)
+{
+    public const string VerbName = "stats";
+
+    public static Command BuildVerb(NashaCli cli)
+    {
+        ArgumentNullException.ThrowIfNull(cli);
+
+        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        var apply = new Option<bool>("--apply") { Description = "Store the result. Without it nothing is written." };
+        var verb = new Command(VerbName, "Recompute the public lifetime stats from the stored fixes (dry run unless --apply).")
+        {
+            vessel,
+            apply,
+        };
+        cli.SetVerbAction<StatsCommand>(
+            verb,
+            (command, parseResult, cancellationToken) => command.RunAsync(
+                parseResult.GetValue(vessel) ?? Vessels.Nasha, parseResult.GetValue(apply), cancellationToken),
+            writes: parseResult => parseResult.GetValue(apply));
+        return verb;
+    }
+
+    public async Task<Result> RunAsync(string vesselId, bool apply, CancellationToken cancellationToken)
+    {
+        var ran = await processor.RunAsync(vesselId, apply, cancellationToken);
+        if (ran.IsFailure)
+        {
+            return ran.Error;
+        }
+
+        var run = ran.Value;
+        var stats = run.Stats;
+        var number = CultureInfo.InvariantCulture;
+        var output = console.Out;
+        await output.WriteLineAsync(apply ? "Lifetime stats" : "Dry run: lifetime stats");
+        await output.WriteLineAsync(string.Create(number, $"  Miles sailed: {stats.MilesSailedNm:0.0} nm ({stats.Sources[LifetimeCounters.MilesSailed]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Passages: {stats.Passages} ({stats.Sources[LifetimeCounters.Passages]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights at anchor: {stats.NightsAtAnchor} ({stats.Sources[LifetimeCounters.NightsAtAnchor]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights on moorings: {stats.NightsOnMooring} ({stats.Sources[LifetimeCounters.NightsOnMooring]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights in marinas: {stats.NightsInMarina} ({stats.Sources[LifetimeCounters.NightsInMarina]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Countries visited: {stats.CountriesVisited} ({stats.Sources[LifetimeCounters.CountriesVisited]})"));
+        await output.WriteLineAsync(string.Create(
+            number, $"  Counted from {stats.Since:yyyy-MM-dd'T'HH:mm:ss'Z'} through the cutoff {stats.ComputedThrough:yyyy-MM-dd'T'HH:mm:ss'Z'}; {run.FixesRead} fix(es) read."));
+        await output.WriteLineAsync($"  Record: {run.RecordId}");
+        if (!apply)
+        {
+            await output.WriteLineAsync("Dry run: nothing was written. Add --apply to store the record.");
+            return Result.Success();
+        }
+
+        await output.WriteLineAsync(run.Changed ? "Applied: the record was written with new numbers." : "Applied: the numbers are unchanged; only the computed-at time moved.");
+        return Result.Success();
+    }
+}

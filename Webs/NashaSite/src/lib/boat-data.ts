@@ -7,16 +7,6 @@ export interface GeoPoint {
   readonly lon: number;
 }
 
-/** L9 / S8 lifetime counters, calculated from the logged track on the server, never typed in. */
-export interface LifetimeStats {
-  readonly milesSailedNm: number;
-  readonly passages: number;
-  readonly nightsAtAnchor: number;
-  readonly nightsOnMooring: number;
-  readonly nightsInMarina: number;
-  readonly countriesVisited: number;
-}
-
 /** The public season track for the L8 teaser: server-simplified, delayed and privacy-trimmed (S3–S5, S9). */
 export interface SeasonTrack {
   readonly season: string;
@@ -30,18 +20,23 @@ export interface PowerToday {
   readonly batteryPercent: number;
 }
 
+/** The parts of the boat data that are still placeholders; lifetime stats are real and live in lifetime-stats.ts. */
+export type SampleFeature = 'seasonTrack' | 'powerToday' | 'regionMap';
+
 export interface BoatDataSource {
-  /** True for placeholder values: every screen showing them must carry the "Sample data" label. */
-  readonly isSample: boolean;
-  getLifetimeStats(signal?: AbortSignal): Promise<LifetimeStats>;
+  /** Per feature: true while it shows placeholder values. Every screen showing one must carry the "Sample data" label. */
+  readonly sample: Readonly<Record<SampleFeature, boolean>>;
   getSeasonTrack(signal?: AbortSignal): Promise<SeasonTrack>;
   getPowerToday(signal?: AbortSignal): Promise<PowerToday>;
 }
 
 export const SAMPLE_DATA_LABEL = 'Sample data';
 
-export function sampleDataLabel(source: Pick<BoatDataSource, 'isSample'>): string | undefined {
-  return source.isSample ? SAMPLE_DATA_LABEL : undefined;
+export function sampleDataLabel(
+  source: Pick<BoatDataSource, 'sample'>,
+  feature: SampleFeature,
+): string | undefined {
+  return source.sample[feature] ? SAMPLE_DATA_LABEL : undefined;
 }
 
 // A made-up loop in the open South Indian Ocean, half a world from Florida and Seattle and
@@ -65,18 +60,7 @@ function sampleLoop(): readonly GeoPoint[] {
 // Front-end twin of NashaLib/Boat/PlaceholderBoatData (back end comes later). Never feeds alarms,
 // maintenance or exports; the front end has none of those, and the back end must keep it that way.
 export class PlaceholderBoatData implements BoatDataSource {
-  readonly isSample = true;
-
-  getLifetimeStats(): Promise<LifetimeStats> {
-    return Promise.resolve({
-      milesSailedNm: 4860,
-      passages: 37,
-      nightsAtAnchor: 212,
-      nightsOnMooring: 41,
-      nightsInMarina: 96,
-      countriesVisited: 6,
-    });
-  }
+  readonly sample = { seasonTrack: true, powerToday: true, regionMap: true } as const;
 
   getSeasonTrack(): Promise<SeasonTrack> {
     return Promise.resolve({ season: 'Sample season', points: sampleLoop() });

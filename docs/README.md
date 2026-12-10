@@ -5,6 +5,8 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-10. Update this section at the end of each working session.*
 
+**Lifetime stats (L9, 2026-12-10, built in a worktree, not deployed):** "Nasha by the numbers" on Home and Stats now loads from `GET /api/stats/lifetime`, a stored derived record written by `NashaApp tracking stats --apply`. Only miles sailed is measured (placeholder gap legs); the other five counters are 0 and marked `pending` until their detectors exist. **Navin:** run `tracking stats --env prod` (dry run) and then `--apply` after deploy; no timer yet. [Lifetime stats](guides/lifetime-stats.md).
+
 **Feature-first code layout (decision #85, 2026-12-10, built in a worktree, not merged):** `Libs/NashaLib` is one folder per feature (`Logbook/`, `Tracking/`, `People/`, `Boat/`) plus `Common/`, with the same names in NashaApi, NashaFn, NashaWeb and the tests; namespaces follow the folders; `DomainPurityFacts` guards `Domain/` folders. Moves only, no behaviour change. Rule and table: [code-layout](guides/code-layout.md).
 
 **Header placeholder chip (decision #79, 2026-12-10, built in a worktree, not deployed):** the remembered `nasha.roles` entry now also holds the display name and initial (never email or id), and the boot script draws a same-size chip at first paint, so the header no longer pops in and the theme toggle no longer jumps after a tab click ([site design §7.3](architecture/site-design.md)). **Confirm after deploy:** click Home, Logbook and Account while signed in and watch the top right.
@@ -132,6 +134,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Code layout](guides/code-layout.md) | DRAFT | One folder per feature, the fixed sub-folder vocabulary, a "where does this go?" table, the namespaces rule and the Domain purity guard (decision #85) |
 | [Basemap](guides/basemap.md) | DRAFT | The map's PMTiles file, glyphs and sprites: where they live, how to extract and refresh them, the `/basemap` URL contract, and production: the private `basemap` container, the read-only token (`GET /api/basemap/token`), upload, cost and what the token protects |
 | [Where we are](guides/where-we-are.md) | DRAFT | The `/where-we-are` page: card names, the one grid both audiences share, which data feeds each card, how the audience is decided before first paint, and what is deferred (public projection, stays, live feed) |
+| [Lifetime stats](guides/lifetime-stats.md) | DRAFT | "Nasha by the numbers" (L9): night and passage definitions, the stored `lifetime-stats` record and its `Sources`, the miles noise rule and accuracy, the public delay and `Since` options, `NashaApp tracking stats`, `GET /api/stats/lifetime`, what is 0 until the detectors exist |
 | [Map component](guides/map-component.md) | DRAFT | The `TrackMap` interface (GeoJSON in, no library types out), the MapLibre implementation, the basemap URL contract, the tracks API (`GET /api/tracking/tracks`), accessibility and the privacy rules the map relies on |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
 | [Importing the old projects sheet](guides/import-projects.md) | DRAFT | `NashaApp import projects` and the `logbook` verbs (carry-over, migrate-statuses, reassign-person, verify): usage, dry run and `--apply`, idempotence, and the mapping from the sheet to projects and notes (one-off) |
@@ -145,6 +148,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
 | [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
 | [Trials](plan/trials.md) | DRAFT | Trial questions, setup, the exact steps to run and the results. Trial 1 (boat sign-in with Entra client credentials through the site's `/api`, decision #32) and trial 2 (sign-in with an External ID email code, roles from Entra app roles, decisions #34 and #35) are prepared, not run |
+| [Admin settings page](plan/admin-settings.md) | DRAFT | The Owner's settings page: macOS/Windows-style categories, every setting listed (wired or not), the Cosmos settings store, immediate saves, and the build order |
 | [GPS tracking, working plan](plan/gps-tracking.md) | DRAFT | The working checklist for position tracking: sources, ingest and storage, detection, derived data, anchor watch, private and public display. Tick items as they are built; decisions proposed, decided and open are listed in §2 |
 
 ## Source material

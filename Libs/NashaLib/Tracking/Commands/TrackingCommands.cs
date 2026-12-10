@@ -30,6 +30,7 @@ internal static class TrackingCommands
         return new Command(Name, "Position tracking data.")
         {
             ImportGarminCommand.BuildVerb(cli),
+            StatsCommand.BuildVerb(cli),
         };
     }
 }

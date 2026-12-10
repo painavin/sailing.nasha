@@ -1,6 +1,6 @@
 # Boat data on the site: the contract and its placeholder
 
-> Status: **DRAFT** (2026-12-08).
+> Status: **DRAFT** (2026-12-10).
 > Implements [plan §1 point 5](../plan/plan.md#1-principles-for-the-order-of-work) (placeholder values until the boat sends live data) for the boat figures on Home and the Stats page (L8, L9, S1). Requirement text lives in [requirements.md](../product/requirements.md); this doc cites IDs only.
 
 ## 1. One source, one interface
@@ -9,8 +9,7 @@ Every screen that shows boat data reads it from **`boatData`** in [`Webs/NashaSi
 
 ```ts
 interface BoatDataSource {
-  readonly isSample: boolean; // true → every screen shows "Sample data"
-  getLifetimeStats(signal?: AbortSignal): Promise<LifetimeStats>; // L9, S8
+  readonly sample: Record<'seasonTrack' | 'powerToday' | 'regionMap', boolean>; // true → that feature shows "Sample data"
   getSeasonTrack(signal?: AbortSignal): Promise<SeasonTrack>; // L8, S9
   getPowerToday(signal?: AbortSignal): Promise<PowerToday>; // S1
 }
@@ -18,18 +17,19 @@ interface BoatDataSource {
 
 | Type | Fields | Requirement |
 |---|---|---|
-| `LifetimeStats` | `milesSailedNm`, `passages`, `nightsAtAnchor`, `nightsOnMooring`, `nightsInMarina`, `countriesVisited` | L9, S8: calculated on the server from the logged track, never typed in |
 | `SeasonTrack` | `season`, `points: GeoPoint[]` (`lat`, `lon` in WGS 84 degrees) | L8, S9: the public track, already simplified, delayed and privacy-trimmed by the server (S3–S5) |
 | `PowerToday` | `solarKwh`, `usedKwh` (since local midnight), `batteryPercent` (house bank) | S1: power use and solar output on the public stats page |
 
-Today `boatData` is `PlaceholderBoatData`. In **Phase 4a** it becomes a source that reads the public stats and season track from NashaApi; the components (`StatsBar.astro`, `TimelapseTeaser.astro`, `PowerToday.astro`) don't change. The back end gets its own `PlaceholderBoatData` in `NashaLib/Boat/` behind the same contract when it needs one (plan §1 point 5); the front-end class names it in a comment so the two stay paired.
+**Lifetime stats are not part of `BoatDataSource`.** They are real: `StatsBar.astro` is built with dashes and fills the six counters in the browser from `GET /api/stats/lifetime` (`lib/lifetime-stats.ts`, `lib/lifetime-stats-view.ts`), so no built page holds a count and the bar carries no "Sample data" label. Definitions, the record and the endpoint: [lifetime stats](../guides/lifetime-stats.md). The label is per feature (`sampleDataLabel(boatData, 'seasonTrack')`); the season track, power and the region map stay sample.
+
+Today `boatData` is `PlaceholderBoatData`. In **Phase 4a** it becomes a source that reads the public stats and season track from NashaApi; the components (`TimelapseTeaser.astro`, `PowerToday.astro`) don't change. The back end gets its own `PlaceholderBoatData` in `NashaLib/Boat/` behind the same contract when it needs one (plan §1 point 5); the front-end class names it in a comment so the two stay paired.
 
 ## 2. Placeholder rules, and how the code meets them
 
 | Rule (plan §1 point 5) | Where it's met |
 |---|---|
 | One source, behind the real interface | `boatData` export; `PlaceholderBoatData implements BoatDataSource` |
-| Every screen carries a visible **"Sample data"** label | `sampleDataLabel(boatData)` returns `SAMPLE_DATA_LABEL` while `isSample` is true. `StatsBar`, `TimelapseTeaser`, `PowerToday` and the Where we are map (`where/RegionMap.astro`) render it as a visible badge next to their heading. Tested in `boat-data.test.ts`, `components.test.ts` and `e2e/home.spec.ts`. |
+| Every screen carries a visible **"Sample data"** label | `sampleDataLabel(boatData, feature)` returns `SAMPLE_DATA_LABEL` while `boatData.sample[feature]` is true. `TimelapseTeaser`, `PowerToday` and the Where we are map (`where/RegionMap.astro`) render it as a visible badge next to their heading; `StatsBar` does not (real data). Tested in `boat-data.test.ts`, `components.test.ts`, `dist-tests/lifetime-stats.test.ts` and `e2e/home.spec.ts`. |
 | The position is never the boat's real position, nor near it | The sample track is a **made-up loop in the open South Indian Ocean**, centred on `SAMPLE_TRACK_CENTRE` in `boat-data.ts` (§3). `boat-data.test.ts` asserts every point and the track's bounding-box corners are more than 1,000 km from Seattle and from four points spanning Florida. |
 | Never feeds alarms, maintenance due dates or exports | The front end has none of these. It reads `boatData` only for display. |
 

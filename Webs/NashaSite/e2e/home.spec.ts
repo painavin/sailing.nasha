@@ -34,25 +34,43 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-test('"Sample data" is shown next to the stats on Home', async ({ page }) => {
+test('the stats on Home are real: no "Sample data" label, the numbers load from the API', async ({
+  page,
+}) => {
   await page.goto('/');
 
   const stats = page.getByRole('region', { name: 'Nasha by the numbers' });
-  await expect(stats.getByText('Sample data', { exact: true })).toBeVisible();
+  await expect(stats.getByText('Sample data', { exact: true })).toHaveCount(0);
   await expect(stats.getByRole('term')).toHaveCount(6);
+  await expect(stats.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
+  await expect(stats.locator('[data-stat-value]').first()).not.toHaveText('—');
   await expect(
     stats.getByRole('link', { name: 'All stats and the season timelapse' }),
   ).toHaveAttribute('href', '/stats/');
 });
 
-test('"Sample data" is shown next to every boat figure on Stats', async ({ page }) => {
+test('Stats labels the placeholders as sample data and the lifetime counters as real', async ({
+  page,
+}) => {
   await page.goto('/stats/');
 
-  for (const name of ['Lifetime', 'Season timelapse', 'On board today']) {
+  for (const name of ['Season timelapse', 'On board today']) {
     const region = page.getByRole('region', { name });
     await expect(region.getByText('Sample data', { exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('region', { name: 'Lifetime' }).getByRole('term')).toHaveCount(6);
+  const lifetime = page.getByRole('region', { name: 'Lifetime' });
+  await expect(lifetime.getByText('Sample data', { exact: true })).toHaveCount(0);
+  await expect(lifetime.getByRole('term')).toHaveCount(6);
+  await expect(lifetime.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
+});
+
+test('a failed stats call keeps the dashes and says so in plain words', async ({ page }) => {
+  await page.route('**/api/stats/lifetime', (route) => route.fulfill({ status: 500, body: '{}' }));
+  await page.goto('/');
+
+  const stats = page.getByRole('region', { name: 'Nasha by the numbers' });
+  await expect(stats.getByRole('status')).toHaveText('The numbers could not be loaded.');
+  await expect(stats.locator('[data-stat-value]').first()).toHaveText('—');
 });
 
 test('Home links into each of the other public tabs', async ({ page }) => {

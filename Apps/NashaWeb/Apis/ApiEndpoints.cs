@@ -98,6 +98,7 @@ public static class ApiEndpoints
 
         api.MapLogbookApis();
         api.MapTrackingApis();
+        api.MapStatsApis();
         api.MapBasemapTokenApi();
 
         if (isLocal)
