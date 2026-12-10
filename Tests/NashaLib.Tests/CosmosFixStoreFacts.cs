@@ -1,0 +1,339 @@
+/*
+ * Module Name
+ *
+ *      CosmosFixStoreFacts.cs
+ *
+ * Abstract
+ *
+ *      The Cosmos telemetry store's rules without an emulator (none is available here): the hierarchical partition key
+ *      and item id, a 409 counted as a duplicate, a 429 waited out and retried, the fixed query text, and that a missing
+ *      container is an error and never created. The live container is checked after deployment.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.Azure.Cosmos;
+
+using NashaLib.Domain;
+using NashaLib.Domain.Tracking;
+using NashaLib.Storage;
+using NashaLib.Storage.Cosmos;
+
+using Xunit;
+
+namespace NashaLib.Tests;
+
+public class CosmosFixStoreFacts
+{
+    private static readonly DateTimeOffset _noon = new(2025, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+    private static CancellationToken None => CancellationToken.None;
+
+    private sealed class FakeFixContainer : IFixContainer
+    {
+        public bool Exists { get; set; } = true;
+
+        public List<FixDocument> Created { get; } = [];
+
+        public HashSet<string> Existing { get; } = [];
+
+        public Queue<FixItemResult> Responses { get; } = new();
+
+        public int Attempts { get; private set; }
+
+        public List<(string Vessel, string Day, string Id)> Deleted { get; } = [];
+
+        public List<JsonObject> QueryResult { get; } = [];
+
+        public List<(string Vessel, string Text)> Queries { get; } = [];
+
+        public Task<bool> ExistsAsync(CancellationToken cancellationToken) => Task.FromResult(Exists);
+
+        public Task<FixItemResult> CreateAsync(FixDocument document, CancellationToken cancellationToken)
+        {
+            lock (this)
+            {
+                Attempts++;
+                if (Responses.TryDequeue(out var scripted))
+                {
+                    return Task.FromResult(scripted);
+                }
+
+                if (!Existing.Add($"{document.VesselId}|{document.Day}|{document.Id}"))
+                {
+                    return Task.FromResult(new FixItemResult(FixItemStatus.Conflict));
+                }
+
+                Created.Add(document);
+                return Task.FromResult(new FixItemResult(FixItemStatus.Ok));
+            }
+        }
+
+        public Task<FixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken)
+        {
+            Deleted.Add((vesselId, day, id));
+            return Task.FromResult(new FixItemResult(FixItemStatus.Ok));
+        }
+
+        public Task<IReadOnlyList<JsonObject>> QueryAsync(string vesselId, QueryDefinition query, CancellationToken cancellationToken)
+        {
+            Queries.Add((vesselId, query.QueryText));
+            return Task.FromResult<IReadOnlyList<JsonObject>>(QueryResult);
+        }
+    }
+
+    // Fires every timer at once and records how long it was asked to wait, so a retry test takes no real time.
+    private sealed class InstantTimeProvider : TimeProvider
+    {
+        public List<TimeSpan> Waits { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != Timeout.InfiniteTimeSpan)
+            {
+                lock (Waits)
+                {
+                    Waits.Add(dueTime);
+                }
+
+                ThreadPool.QueueUserWorkItem(_ => callback(state));
+            }
+
+            return new NoTimer();
+        }
+
+        private sealed class NoTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    private static PositionFix Fix(string fixId, DateTimeOffset time, string vessel = Vessels.Nasha) => PositionFixFacts.Fix(fixId, time, vessel: vessel);
+
+    private static (CosmosFixStore Store, FakeFixContainer Container, InstantTimeProvider Time) Create()
+    {
+        var container = new FakeFixContainer();
+        var time = new InstantTimeProvider();
+        return (new CosmosFixStore(container, time), container, time);
+    }
+
+    [Fact]
+    public void ThePartitionKeyIsTheVesselThenTheDay()
+    {
+        Assert.Equal("""["nasha","2025-06-15"]""", CosmosFixContainer.PartitionKeyOf("nasha", "2025-06-15").ToString());
+        Assert.Equal("""["nasha"]""", CosmosFixContainer.VesselPrefix("nasha").ToString());
+    }
+
+    [Fact]
+    public async Task EachFixIsWrittenUnderItsDeterministicIdAndItsOwnUtcDay()
+    {
+        var (store, container, _) = Create();
+
+        var counts = (await store.WriteAsync(
+            [
+                Fix("1", new DateTimeOffset(2025, 6, 15, 23, 59, 59, TimeSpan.Zero)),
+                Fix("2", new DateTimeOffset(2025, 6, 16, 0, 0, 0, TimeSpan.Zero)),
+                Fix("3", _noon, Vessels.Sim),
+            ],
+            None)).Value;
+
+        Assert.Equal(new FixWriteCounts(3, 0), counts);
+        var byId = container.Created.ToDictionary(document => document.Id);
+        Assert.Equal(("nasha", "2025-06-15"), (byId["inreach-1:1"].VesselId, byId["inreach-1:1"].Day));
+        Assert.Equal(("nasha", "2025-06-16"), (byId["inreach-1:2"].VesselId, byId["inreach-1:2"].Day));
+        Assert.Equal(("sim", "2025-06-15"), (byId["inreach-1:3"].VesselId, byId["inreach-1:3"].Day));
+        Assert.All(container.Created, document => Assert.Equal("fix", document.Type));
+    }
+
+    [Fact]
+    public async Task AConflictIsCountedAsADuplicateAndNotAsWritten()
+    {
+        var (store, container, _) = Create();
+        await store.WriteAsync([Fix("1", _noon)], None);
+
+        var counts = (await store.WriteAsync([Fix("1", _noon), Fix("2", _noon.AddMinutes(1))], None)).Value;
+
+        Assert.Equal(new FixWriteCounts(1, 1), counts);
+        Assert.Equal(2, container.Created.Count);
+    }
+
+    [Fact]
+    public async Task AThrottledWriteWaitsForTheServicesRetryAfterThenSucceeds()
+    {
+        var (store, container, time) = Create();
+        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(250)));
+        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(500)));
+
+        var counts = (await store.WriteAsync([Fix("1", _noon)], None)).Value;
+
+        Assert.Equal(new FixWriteCounts(1, 0), counts);
+        Assert.Equal(3, container.Attempts);
+        Assert.Equal([TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(500)], time.Waits);
+    }
+
+    [Fact]
+    public async Task AThrottledWriteWithNoRetryAfterUsesTheDefaultAndALongOneIsCapped()
+    {
+        var (store, container, time) = Create();
+        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled));
+        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.Zero));
+        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMinutes(5)));
+
+        await store.WriteAsync([Fix("1", _noon)], None);
+
+        Assert.Equal([CosmosFixStore.DefaultRetryAfter, CosmosFixStore.DefaultRetryAfter, CosmosFixStore.MaxRetryAfter], time.Waits);
+    }
+
+    [Fact]
+    public async Task AWriteThrottledPastTheRetryLimitFailsLoudly()
+    {
+        var (store, container, _) = Create();
+        for (var attemptIdx = 0; attemptIdx <= CosmosFixStore.MaxThrottleRetries; attemptIdx++)
+        {
+            container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
+        }
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync([Fix("1", _noon)], None));
+
+        Assert.Contains("429", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(CosmosFixStore.MaxThrottleRetries + 1, container.Attempts);
+    }
+
+    [Fact]
+    public async Task ABadFixRefusesTheBatchBeforeAnythingIsSent()
+    {
+        var (store, container, _) = Create();
+
+        var result = await store.WriteAsync([Fix("1", _noon), Fix("2", _noon) with { Longitude = 200 }], None);
+
+        Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
+        Assert.Equal(0, container.Attempts);
+    }
+
+    [Fact]
+    public async Task AMissingContainerIsAnErrorThatSaysNothingWasCreated()
+    {
+        var (store, container, _) = Create();
+        container.Exists = false;
+
+        var ready = await store.CheckReadyAsync(None);
+
+        Assert.Equal(ErrorKind.NotFound, ready.Error!.Kind);
+        Assert.Contains("telemetry", ready.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing was created", ready.Error.Message, StringComparison.Ordinal);
+        Assert.True((await Create().Store.CheckReadyAsync(None)).IsSuccess);
+    }
+
+    [Fact]
+    public void TheReadQueryIsFixedTextOrderedByTimeWithParameters()
+    {
+        var query = CosmosFixContainer.BuildReadQuery(new FixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)));
+
+        Assert.Equal("SELECT * FROM c WHERE c.time >= @from AND c.time < @to ORDER BY c.time", query.QueryText);
+        var parameters = query.GetQueryParameters().ToDictionary(parameter => parameter.Name, parameter => parameter.Value);
+        Assert.Equal(_noon.ToUnixTimeMilliseconds(), parameters["@from"]);
+        Assert.Equal(_noon.AddHours(1).ToUnixTimeMilliseconds(), parameters["@to"]);
+    }
+
+    [Fact]
+    public void ASourceFilterIsAParameterOnTheIndexedSourcePath()
+    {
+        var query = CosmosFixContainer.BuildReadQuery(new FixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)) { Source = "x' OR 1=1 --" });
+
+        Assert.Contains("c.source = @source", query.QueryText, StringComparison.Ordinal);
+        Assert.DoesNotContain("OR 1=1", query.QueryText, StringComparison.Ordinal);
+        Assert.Contains(query.GetQueryParameters(), parameter => parameter.Name == "@source" && (string)parameter.Value == "x' OR 1=1 --");
+    }
+
+    [Fact]
+    public async Task AReadMapsStoredDocumentsBackToFixesInOrder()
+    {
+        var (store, container, _) = Create();
+        foreach (var fix in new[] { Fix("b", _noon.AddMinutes(1)), Fix("a", _noon) })
+        {
+            container.QueryResult.Add(JsonNode.Parse(FixDocument.From(fix).ToJson())!.AsObject());
+        }
+
+        var found = (await store.ReadAsync(new FixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)), None)).Value;
+
+        Assert.Equal(["a", "b"], found.Select(fix => fix.SourceFixId));
+        Assert.Equal(Fix("a", _noon), found[0]);
+        Assert.Equal(Vessels.Nasha, container.Queries.Single().Vessel);
+    }
+
+    [Fact]
+    public async Task CountsAreGroupedBySourceAndDayFromAProjection()
+    {
+        var (store, container, _) = Create();
+        foreach (var (source, day) in new[] { ("inreach-1", "2025-06-16"), ("inreach-1", "2025-06-15"), ("inreach-1", "2025-06-16"), ("a-2", "2025-06-15") })
+        {
+            container.QueryResult.Add(new JsonObject { ["source"] = source, ["day"] = day });
+        }
+
+        var counts = (await store.CountAsync(Vessels.Nasha, null, None)).Value;
+
+        Assert.Equal(
+            [new FixCount("nasha", "a-2", "2025-06-15", 1), new FixCount("nasha", "inreach-1", "2025-06-15", 1), new FixCount("nasha", "inreach-1", "2025-06-16", 2)],
+            counts);
+        Assert.Equal("SELECT c.source, c.day FROM c", container.Queries.Single().Text);
+    }
+
+    [Fact]
+    public async Task DeletingAVesselDeletesEachItemInItsOwnPartition()
+    {
+        var (store, container, _) = Create();
+        container.QueryResult.Add(new JsonObject { ["id"] = "inreach-1:1", ["day"] = "2025-06-15" });
+        container.QueryResult.Add(new JsonObject { ["id"] = "inreach-1:2", ["day"] = "2025-06-16" });
+
+        var deleted = (await store.DeleteVesselAsync(Vessels.Sim, None)).Value;
+
+        Assert.Equal(2, deleted);
+        Assert.Equal([("sim", "2025-06-15", "inreach-1:1"), ("sim", "2025-06-16", "inreach-1:2")], container.Deleted);
+        Assert.Equal(ErrorKind.NotFound, (await store.DeleteVesselAsync("pirate", None)).Error!.Kind);
+    }
+
+    [Fact]
+    public void TheIndexPolicyAndTtlAreInTheBicepAsAgreed()
+    {
+        var bicep = System.IO.File.ReadAllText(System.IO.Path.Combine(RepoRoot(), "Infra", "modules", "cosmos.bicep"));
+        var start = bicep.IndexOf("name: 'telemetry'", StringComparison.Ordinal);
+        var end = bicep.IndexOf("resource functionApp", StringComparison.Ordinal);
+        var section = bicep[start..end];
+
+        Assert.Contains("paths: ['/vesselId', '/day']", section, StringComparison.Ordinal);
+        Assert.Contains("kind: 'MultiHash'", section, StringComparison.Ordinal);
+        Assert.Contains("includedPaths: [{ path: '/time/?' }, { path: '/source/?' }]", section, StringComparison.Ordinal);
+        Assert.Contains("excludedPaths: [{ path: '/*' }]", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("defaultTtl", section, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ttl:", section, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string RepoRoot()
+    {
+        for (var folder = new System.IO.DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            if (System.IO.File.Exists(System.IO.Path.Combine(folder.FullName, "Nasha.sln")))
+            {
+                return folder.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("Can't find the repo root.");
+    }
+}

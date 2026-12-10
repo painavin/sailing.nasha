@@ -7,7 +7,7 @@
  *
  *      Which stores each environment gets: Local is in memory, or a SQLite file when Nasha:Storage:Provider is Sqlite
  *      (decision #48), and never creates an Azure client (design rule 2: never production data); Test and Prod use the Cosmos `logbook` container and the write-once `audit`
- *      blob container, signed in with the app's managed identity (decisions #37, #38).
+ *      blob container, signed in with the app's managed identity (decisions #37, #38); position fixes use the `telemetry` container (decision #82).
  *
  * Author
  *
@@ -78,6 +78,10 @@ public static class NashaStorageServices
             provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IPeopleDirectory>(provider => provider.GetRequiredService<CosmosPeopleStore>());
         services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<CosmosPeopleStore>());
+        // Decision #82: position fixes in their own container, which this never creates.
+        services.TryAddSingleton<IFixStore>(provider => new CosmosFixStore(
+            new CosmosFixContainer(provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.TelemetryContainer)),
+            provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.AuditContainer)));
 
@@ -127,6 +131,9 @@ public static class NashaStorageServices
             : new LocalPeople(new InMemoryPeopleStore(provider.GetRequiredService<TimeProvider>())));
         services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Directory);
         services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Recorder);
+        services.TryAddSingleton<IFixStore>(provider => IsSqlite(provider)
+            ? new SqliteFixStore(provider.GetRequiredService<SqliteDatabase>())
+            : new InMemoryFixStore());
         services.TryAddSingleton<IAuditLog>(provider => IsSqlite(provider)
             ? new SqliteAuditLog(provider.GetRequiredService<SqliteDatabase>())
             : new InMemoryAuditLog());

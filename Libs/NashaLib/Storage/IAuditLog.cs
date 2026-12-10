@@ -102,6 +102,9 @@ public static class AuditActions
 
     // Stored ISO dates rewritten as epoch milliseconds by logbook migrate-dates (decision #81); one entry per vessel per run, counts only.
     public const string LogbookDatesMigrate = "logbook.dates.migrate";
+
+    // Position fixes written by tracking import-garmin (decision #82); one entry per run, counts only.
+    public const string TelemetryImport = "telemetry.import";
 }
 
 public interface IAuditLog

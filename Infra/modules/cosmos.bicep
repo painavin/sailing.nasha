@@ -94,6 +94,30 @@ resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
   }
 }
 
+// GPS and other position fixes (decision #82, docs/architecture/position-data.md). Hierarchical key vessel + UTC day of the fix.
+// Only /time and /source are indexed (the write cost matters on 1000 RU/s shared with `logbook`).
+// NO TTL, item or default: the archive tier that makes expiry safe does not exist yet, and imported history must never expire.
+resource telemetry 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
+  parent: database
+  name: 'telemetry'
+  properties: {
+    resource: {
+      id: 'telemetry'
+      partitionKey: {
+        paths: ['/vesselId', '/day']
+        kind: 'MultiHash'
+        version: 2
+      }
+      indexingPolicy: {
+        indexingMode: 'consistent'
+        automatic: true
+        includedPaths: [{ path: '/time/?' }, { path: '/source/?' }]
+        excludedPaths: [{ path: '/*' }]
+      }
+    }
+  }
+}
+
 resource functionApp 'Microsoft.Web/sites@2024-04-01' existing = if (!empty(functionAppName)) {
   name: functionAppName
 }
@@ -124,3 +148,4 @@ output name string = account.name
 output endpoint string = account.properties.documentEndpoint
 output databaseName string = database.name
 output logbookContainerName string = logbook.name
+output telemetryContainerName string = telemetry.name
