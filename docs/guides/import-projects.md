@@ -1,7 +1,7 @@
 # Importing the old projects sheet
 
 > Status: **DRAFT** (2026-12-09; the carry-over command for note costs, the status migration and the read-only `logbook verify` added at the end). A one-off: delete this guide and the verb once the import has been run in production and checked.
-> Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Code: `Libs/NashaLib/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ProjectSheetImport.cs` (the pure mapping).
+> Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Code: `Libs/NashaLib/Commands/Import/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ProjectSheetImport.cs` (the pure mapping).
 
 ## Usage
 
@@ -108,7 +108,7 @@ The sheet's header is `Date,Task,Priority,Assigned,Status,Notes`, read with CsvH
 
 ## Carrying over the old actual costs (decision #52)
 
-A project used to store an "actual cost". It is now the sum of the notes' costs, so each old value becomes one note. Run this **right after the deploy that introduces note costs**; until then a legacy cost is hidden (the site shows what the notes add up to). Code: `Libs/NashaLib/Commands/CarryOverCostsCommand.cs`.
+A project used to store an "actual cost". It is now the sum of the notes' costs, so each old value becomes one note. Run this **right after the deploy that introduces note costs**; until then a legacy cost is hidden (the site shows what the notes add up to). Code: `Libs/NashaLib/Commands/Logbook/CarryOverCostsCommand.cs`.
 
 ```
 NashaApp logbook carry-over-costs [--apply] [--vessel nasha] [--env local|test|prod]
@@ -146,7 +146,7 @@ Delete this section and the verb once it has been run in production.
 
 ## Retiring the Testing status and renaming InProgress to Active (decision #54)
 
-Projects used to be stored as `InProgress` or `Testing`; both are now `Active`. Production was migrated on 2026-12-09 and the compatibility window was removed (decision #56): the stores now refuse a stored `InProgress` or `Testing`, so run this on any **local database or restore** that predates the rename, **before** using it. It works on the raw documents with its own two retired names. Code: `Libs/NashaLib/Commands/MigrateStatusesCommand.cs`.
+Projects used to be stored as `InProgress` or `Testing`; both are now `Active`. Production was migrated on 2026-12-09 and the compatibility window was removed (decision #56): the stores now refuse a stored `InProgress` or `Testing`, so run this on any **local database or restore** that predates the rename, **before** using it. It works on the raw documents with its own two retired names. Code: `Libs/NashaLib/Commands/Logbook/MigrateStatusesCommand.cs`.
 
 ```
 NashaApp logbook migrate-statuses [--apply] [--vessel nasha] [--env local|test|prod]
@@ -190,7 +190,7 @@ Delete this section and the verb once no old local database or restore can still
 
 ## Checking the logbook (`logbook verify`)
 
-A read-only report on the stored logbook documents. It has no `--apply` and never writes (not even an audit entry); run it after the import, after the two migrations above, and whenever the data looks odd. Code: `Libs/NashaLib/Commands/VerifyCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/VerifyRules.cs` (the pure checks).
+A read-only report on the stored logbook documents. It has no `--apply` and never writes (not even an audit entry); run it after the import, after the two migrations above, and whenever the data looks odd. Code: `Libs/NashaLib/Commands/Logbook/VerifyCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/VerifyRules.cs` (the pure checks).
 
 ```
 NashaApp logbook verify [--vessel nasha] [--env local|test|prod]
@@ -222,7 +222,7 @@ dotnet run --project Apps/NashaApp -- logbook verify --env prod
 
 ## Cleaning unfinished uploads (`logbook clean-pending`)
 
-Photos and PDFs on notes are uploaded straight to blob storage after the API creates the attachment as `Pending` (decision #58). An upload that was asked for and never completed (a closed tab, a lost connection) stays `Pending` and may leave a blob behind. This verb finds them and removes them; it is the only thing that does (no timer). Code: `Libs/NashaLib/Commands/CleanPendingCommand.cs`.
+Photos and PDFs on notes are uploaded straight to blob storage after the API creates the attachment as `Pending` (decision #58). An upload that was asked for and never completed (a closed tab, a lost connection) stays `Pending` and may leave a blob behind. This verb finds them and removes them; it is the only thing that does (no timer). Code: `Libs/NashaLib/Commands/Logbook/CleanPendingCommand.cs`.
 
 ```
 NashaApp logbook clean-pending [--apply] [--vessel nasha] [--env local|test|prod]
@@ -232,7 +232,7 @@ A **dry run unless `--apply`**: it lists, per note, how many Pending files are o
 
 ## Moving one person's work to another sign-in (`logbook reassign-person`)
 
-The same human can have two sign-in identities (a code account and a Google account), which the logbook shows as two people (decision #62). This verb moves the work from the old object id to the new one. Code: `Libs/NashaLib/Commands/ReassignPersonCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ReassignPersonRules.cs` (the pure rules).
+The same human can have two sign-in identities (a code account and a Google account), which the logbook shows as two people (decision #62). This verb moves the work from the old object id to the new one. Code: `Libs/NashaLib/Commands/Logbook/ReassignPersonCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ReassignPersonRules.cs` (the pure rules).
 
 ```
 NashaApp logbook reassign-person --from <email|object id> --to <email|object id> [--include-authors] [--retire-from | --merge] [--vessel nasha] [--apply] [--env local|test|prod]
@@ -273,7 +273,7 @@ Locally, try it on a copy of the database (`$env:Nasha__Storage__Provider = 'Sql
 
 ## Retiring a person (`logbook retire-person` and `logbook people`)
 
-When crew leave, their name must stay on what they did, and they must stop being offered for new work (decision #63). Nothing deletes a person's record (`person:{objectId}`), and `users remove` runs this step for you after deleting the Entra account (decision #66; `--no-retire` skips it), so run it by hand only for people already removed or removed with `--no-retire`. Code: `Libs/NashaLib/Commands/RetirePersonCommand.cs`, `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
+When crew leave, their name must stay on what they did, and they must stop being offered for new work (decision #63). Nothing deletes a person's record (`person:{objectId}`), and `users remove` runs this step for you after deleting the Entra account (decision #66; `--no-retire` skips it), so run it by hand only for people already removed or removed with `--no-retire`. Code: `Libs/NashaLib/Commands/Logbook/RetirePersonCommand.cs`, `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
 
 ```
 NashaApp logbook retire-person --person <email|object id> [--left-at <date>] [--erase] [--apply] [--vessel nasha] [--env local|test|prod]

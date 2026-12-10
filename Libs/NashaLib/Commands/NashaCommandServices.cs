@@ -20,7 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-using NashaLib.Users;
+using NashaLib.Entra;
 
 namespace NashaLib.Commands;
 

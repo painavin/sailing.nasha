@@ -8,7 +8,7 @@ import {
   sampleDetails,
   sampleSettings,
   sampleViewPage,
-} from '../src/components/logbook/fixtures';
+} from '../src/components/logbook/data/fixtures';
 import type { Schemas } from '../src/api/client';
 import {
   accountButton,

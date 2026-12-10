@@ -5,7 +5,7 @@ import {
   sampleDetails,
   sampleList,
   sampleSettings,
-} from '../src/components/logbook/fixtures';
+} from '../src/components/logbook/data/fixtures';
 import { stubSignIn } from './support';
 
 const API = '/api/vessels/nasha';

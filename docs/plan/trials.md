@@ -24,7 +24,7 @@ Decision #32 replaced mutual TLS with **OAuth 2.0 client credentials against Ent
 
 ### What the server checks
 
-`Libs/NashaApi/Helpers/BoatTokenValidator.cs`, using **Microsoft.IdentityModel** (`JsonWebTokenHandler` and the OpenID Connect `ConfigurationManager`, the libraries under Microsoft.Identity.Web; NashaApi stays host-independent, so it doesn't use the ASP.NET Core middleware). It returns `Result<DeviceIdentity>`, Forbidden for every token fault:
+`Libs/NashaApi/Helpers/Auth/BoatTokenValidator.cs`, using **Microsoft.IdentityModel** (`JsonWebTokenHandler` and the OpenID Connect `ConfigurationManager`, the libraries under Microsoft.Identity.Web; NashaApi stays host-independent, so it doesn't use the ASP.NET Core middleware). It returns `Result<DeviceIdentity>`, Forbidden for every token fault:
 
 | Check | Rule |
 |---|---|
@@ -38,11 +38,11 @@ Decision #32 replaced mutual TLS with **OAuth 2.0 client credentials against Ent
 | Device | `azp` is in `Nasha:Boat:AllowedClientIds`. Removing a client ID revokes that device on its next request |
 | Identity | `oid` (the device's service principal) must be present |
 
-An Entra metadata outage **throws** (a 500, logged) instead of refusing the boat, so it's a visible fault, not a false "boat refused". Configuration is the `Nasha:Boat` section (`BoatAuthOptions`): `TenantId`, `Audience`, `AllowedClientIds`. Malformed values stop the host at startup; an empty section starts with every boat refused and logs an error on each attempt. Tests: `Tests/NashaLib.Tests/BoatTokenValidatorFacts.cs`, `BoatAuthOptionsFacts.cs`, `BoatTrialApiFacts.cs`.
+An Entra metadata outage **throws** (a 500, logged) instead of refusing the boat, so it's a visible fault, not a false "boat refused". Configuration is the `Nasha:Boat` section (`BoatAuthOptions`): `TenantId`, `Audience`, `AllowedClientIds`. Malformed values stop the host at startup; an empty section starts with every boat refused and logs an error on each attempt. Tests: `Tests/NashaLib.Tests/Api/BoatTokenValidatorFacts.cs`, `BoatAuthOptionsFacts.cs`, `BoatTrialApiFacts.cs`.
 
 ### Method
 
-- **Code (ships with the next push to `main`):** `POST /api/boat/trial-echo` (`Libs/NashaApi/Apis/BoatTrialApi.cs`, trigger `Webs/NashaFn/Apis/Http/BoatTrialEcho.cs`), anonymous to the Functions runtime. It checks `Authorization` first, then `X-Boat-Authorization`, and answers 200 with `{clientId, servicePrincipalId, expiresAt, tokenHeader}` or a bare 403. Each refusal is logged with the reason and the token's **unverified** `iss`/`aud`, which shows directly whether the proxy replaced `Authorization`. Until the settings below exist, it refuses everything.
+- **Code (ships with the next push to `main`):** `POST /api/boat/trial-echo` (`Libs/NashaApi/Apis/BoatTrialApi.cs`, trigger `Webs/NashaFn/Apis/Http/Diagnostics/BoatTrialEcho.cs`), anonymous to the Functions runtime. It checks `Authorization` first, then `X-Boat-Authorization`, and answers 200 with `{clientId, servicePrincipalId, expiresAt, tokenHeader}` or a bare 403. Each refusal is logged with the reason and the token's **unverified** `iss`/`aud`, which shows directly whether the proxy replaced `Authorization`. Until the settings below exist, it refuses everything.
 - **Entra (new, by hand):** `Infra/entra/boatIdentity.bicep` creates `svnasha-api` (v2 tokens, app role `Boat.CheckIn` for applications, assignment required) and `svnasha-boat-gateway` (certificate credential), and assigns the role. Outputs: `tenantId`, `apiClientId`, `gatewayClientId`.
 - **App settings (main Bicep):** `boatTenantId`, `boatApiClientId`, `boatDeviceClientIds` in `Infra/main.bicep` become `Nasha__Boat__*` settings on `svnasha-fn` (`Infra/modules/functionApp.bicep`). Empty by default, so nothing changes until they're set. `main.prod.bicepparam` reads them from `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` (comma-separated). They're IDs, not secrets.
 - **Client:** `scripts/trial1-get-token-and-call.sh` makes a throwaway key and self-signed certificate (30 days) in `/private/tmp/claude-501/trial1/`, never in the repo, gets a token from Entra with a PS256 client assertion, and makes the calls below.

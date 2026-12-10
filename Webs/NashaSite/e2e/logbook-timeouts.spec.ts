@@ -1,7 +1,7 @@
 // Decision #70: a slow logbook read shows a calm note, a failed one offers Try again, and a read that gets no
 // answer is cut off and asked once more. Against a stub of the API; the 20 s wait is real (AbortSignal.timeout).
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { sampleDetails, sampleSettings } from '../src/components/logbook/fixtures';
+import { sampleDetails, sampleSettings } from '../src/components/logbook/data/fixtures';
 import { expectNoBlockingAxeViolations, stubSignIn } from './support';
 
 const API = '/api/vessels/nasha';

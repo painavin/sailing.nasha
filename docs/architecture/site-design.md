@@ -83,15 +83,15 @@ Shannon's vector files aren't available yet. Until they are:
 - `src/components/brand/Wordmark.astro`: Bodoni Moda capitals (wght 750, opsz 6) converted to outlines, with the A crossbars replaced by navy wave swashes carrying a teal inline, plus teal inlines in the thick strokes. Outlines, so it renders the same before the web font loads. Letters use `currentColor`.
 - `src/components/brand/Emblem.astro`: two tapered ribbons, navy (right loop) and teal (left loop, the navy one turned 180°), interlocked. The gap around each crossing uses `--emblem-gap` (default: the page colour), and the navy ribbon uses `--emblem-ribbon` (default: the `ribbon` token), so it works on any background.
 - `public/favicon.svg`: the emblem in mist and teal on a navy tile.
-- Standalone copies for other uses: `design/brand/interim/wordmark.svg`, `design/brand/interim/emblem.svg`.
+- Standalone copies for other uses: `docs/design/brand/interim/wordmark.svg`, `docs/design/brand/interim/emblem.svg`.
 - Decoration: `brand/Lattice.astro` (the mainsail lattice) and `brand/HullRibbon.astro` (the hull livery band). Both are `aria-hidden`.
 
 When D4 arrives, replace the paths inside `Wordmark.astro` and `Emblem.astro`, keep their props, and regenerate the favicon.
 
 ## 6. Photos (L5, S7, Q14)
 
-- Extracted with `pdfimages -j` from the concept PDF (pages 2 and 8). The untouched extractions are in `design/photos/from-concept-pdf/` (the selfie is stored upside down and Saoirse's photo sideways, as they are inside the PDF). They are replaced by full-resolution originals later (L5).
-- The boat photo in "The boat" (`nasha-at-anchor.jpg`) is from Navin; the untouched original is `design/photos/from-navin/nasha-at-anchor.png`.
+- Extracted with `pdfimages -j` from the concept PDF (pages 2 and 8). The untouched extractions are in `docs/design/photos/from-concept-pdf/` (the selfie is stored upside down and Saoirse's photo sideways, as they are inside the PDF). They are replaced by full-resolution originals later (L5).
+- The boat photo in "The boat" (`nasha-at-anchor.jpg`) is from Navin; the untouched original is `docs/design/photos/from-navin/nasha-at-anchor.png`.
 - Site copies are in `Webs/NashaSite/src/assets/photos/`: turned upright, the selfie cropped to remove a bystander, and re-encoded with no EXIF, XMP, IPTC or ICC data.
 - Components use `<Picture>` from `astro:assets` with AVIF and WebP plus a JPEG fallback, several widths and `sizes`, `quality={72}`. Sharp writes the outputs without metadata (S7). This was checked on every file in `dist/_astro/` on 2026-12-07.
 - The hero photo uses `priority` (eager, high fetch priority). The others load lazily.
@@ -183,7 +183,7 @@ Every boat figure comes from `boatData` ([boat data](boat-data.md)) and carries 
 
 ## 8. Logbook pages (P1–P3, decisions #36–#41)
 
-Prototype D (approved as is by decision #41; the prototype files were deleted once built) built into the site, with one change: notes can be edited and deleted. Code is in `Webs/NashaSite/src/components/logbook/`; the pages are `src/pages/logbook/index.astro` and `src/pages/logbook/project/index.astro`. Nothing imports from `design/prototypes/`.
+Prototype D (approved as is by decision #41; the prototype files were deleted once built) built into the site, with one change: notes can be edited and deleted. Code is in `Webs/NashaSite/src/components/logbook/` (subfolders `project/`, `notes/`, `attach/`, `data/`, each with its tests); the pages are `src/pages/logbook/index.astro` and `src/pages/logbook/project/index.astro`. Nothing imports from `design/prototypes/`.
 
 **Routes**
 

@@ -76,7 +76,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - TypeScript in strict mode. Astro builds static pages, with React islands only where the page is interactive.
 - **Private and Crew content is never built into static pages.** It's fetched from the API after sign-in.
 - The API client is **generated** from NashaApi's OpenAPI document. Never edit the generated files by hand.
-- **Brand:** follow page 4 of Shannon's design (`design/concepts/`). **Never use pages 6 and 7** (the red, orange and purple scheme).
+- **Brand:** follow page 4 of Shannon's design (`docs/design/concepts/`). **Never use pages 6 and 7** (the red, orange and purple scheme).
 - **Light and dark themes** on every page and component (Q9, decision #25). Follow the visitor's device setting by default, offer a switch, and check contrast in both themes.
 - **Accessibility to WCAG 2.2 AA** (Q13): image descriptions, captions, keyboard use, reduced-motion support, and contrast (teal on white often fails).
 
