@@ -96,7 +96,7 @@ test.describe('a Guest returning from sign-in', () => {
 
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`the menu's Guest line passes axe, ${colorScheme} theme`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/');
       await waitForAccount(page, 'guest');
       await accountButton(page).click();
