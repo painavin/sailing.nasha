@@ -208,6 +208,8 @@ NashaApp logbook retire-person --person a@b.co --env prod --apply
 NashaApp logbook people --env prod                                   # who is current or former, and what points at them
 ```
 
+If the old account was the **same person** (two sign-ins, for example a code account and a Google one), do not retire them: run `NashaApp logbook reassign-person --from <old> --to <keeper> --merge --apply --env prod` to move everything and remove the old record, after signing out of the old account in every browser ([decision #76](../decisions/README.md); [import guide](../guides/import-projects.md#merging-two-sign-ins-of-one-person---merge-decision-76)).
+
 Add `--erase` only if the person asks for their data to be removed: the name becomes "Former crew member" and the stored email is deleted, for good (ids, assignments and authorship stay). It asks you to type `erase` and the first 8 characters of their id. Details: [import guide](../guides/import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people). If they sign in again, they are current again.
 
 ## 6. Safety rules

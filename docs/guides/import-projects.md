@@ -235,7 +235,7 @@ A **dry run unless `--apply`**: it lists, per note, how many Pending files are o
 The same human can have two sign-in identities (a code account and a Google account), which the logbook shows as two people (decision #62). This verb moves the work from the old object id to the new one. Code: `Libs/NashaLib/Commands/ReassignPersonCommand.cs` (the verb) and `Libs/NashaLib/Domain/Logbook/ReassignPersonRules.cs` (the pure rules).
 
 ```
-NashaApp logbook reassign-person --from <email|object id> --to <email|object id> [--include-authors] [--retire-from] [--vessel nasha] [--apply] [--env local|test|prod]
+NashaApp logbook reassign-person --from <email|object id> --to <email|object id> [--include-authors] [--retire-from | --merge] [--vessel nasha] [--apply] [--env local|test|prod]
 ```
 
 - **Finding people:** each side is an email or an object id, looked up in the `person:{oid}` documents. An email that matches no one or several people is an error (use the object id then); `--from` equal to `--to` is refused. The report shows the display name, the full email (your own terminal, [decision #64](../decisions/README.md)) and the first 8 characters of the id, e.g. `Navin, navin.code@example.invalid, id 1a2b3c4d...`. A `--from` object id with no person document is accepted (a rerun after `--retire-from`).
@@ -255,6 +255,19 @@ dotnet run --project Apps/NashaApp -- logbook verify --env prod
 dotnet run --project Apps/NashaApp -- users remove --email <old email> --no-retire
 dotnet run --project Apps/NashaApp -- users remove --email <old email> --apply --no-retire
 ```
+
+### Merging two sign-ins of one person (`--merge`, decision #76)
+
+When the old account is **the same human** (not someone who left), `--merge` joins the two people instead of leaving a "former" twin:
+
+```
+NashaApp logbook reassign-person --from <old email|id> --to <keeper email|id> --merge [--apply] [--env local|test|prod]
+```
+
+- Moves `assignedTo` and `createdBy`/`updatedBy` (implies `--include-authors`) on **every** vessel, then deletes the old `person:{oid}` document. Not allowed with `--retire-from`; `--vessel` is ignored. Audit: one entry per changed document plus `person.merge` (old object id, field `document`; no names or emails).
+- The delete happens only if a fresh read of every vessel shows no reference to the old id. An unreadable vessel or a late reference stops the run with a message naming the count, and the record stays; fix and rerun.
+- Dry run by default (shows what moves and that the old record would be removed); `--apply` needs `prod` typed on `--env prod`. A rerun after success says the record is already gone and succeeds.
+- **Stale sessions:** signing in records the person, so a browser still signed in as the old account re-creates the record on its next call. Sign out of it (or clear its cookies) before the run, or run `--merge --apply` again afterwards. A server-side guard is an option if this keeps happening.
 
 Locally, try it on a copy of the database (`$env:Nasha__Storage__Provider = 'Sqlite'`, `$env:Nasha__Storage__SqlitePath = '<copy>'`, `--env local`). Delete this section and the verb once the old account is gone and nobody else needs merging.
 

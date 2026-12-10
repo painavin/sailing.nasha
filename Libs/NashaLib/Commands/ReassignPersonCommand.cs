@@ -7,6 +7,7 @@
  *
  *      "NashaApp logbook reassign-person" (decision #62): moves one sign-in identity's work to another (same human, two accounts).
  *      assignedTo always moves; authorship stamps only with --include-authors; --retire-from then deletes the old person document.
+ *      --merge (decision #76) does it on every vessel and removes the old person only if nothing references them.
  *      A dry run unless --apply; safe to run twice. Output is counts, emails and short id prefixes only.
  *
  * Author
@@ -40,6 +41,9 @@ public sealed class ReassignPersonOptions(string from, string to)
 
     public bool RetireFrom { get; set; }
 
+    // Same human, two sign-ins (decision #76): moves everything on every vessel, then removes the old person document.
+    public bool Merge { get; set; }
+
     public bool Apply { get; set; }
 
     public string VesselId { get; set; } = Vessels.Nasha;
@@ -56,6 +60,10 @@ internal sealed class ReassignPersonCommand(
 
     private const int ShortIdLength = 8;
 
+    // GetRoles records every sign-in, so an open session of the old account recreates the person (decision #76).
+    private const string StaleSessionReminder =
+        "Reminder: if the old sign-in's browser session is still open it will re-create this record; sign out of it first, or run this again.";
+
     private sealed record Side(string Id, string? DisplayName, string? Email, StoredDocument? Document);
 
     public static Command BuildVerb(NashaCli cli)
@@ -65,6 +73,7 @@ internal sealed class ReassignPersonCommand(
         var from = new Option<string>("--from") { Description = "The old identity: email or object id.", Required = true };
         var to = new Option<string>("--to") { Description = "The identity that takes over: email or object id.", Required = true };
         var includeAuthors = new Option<bool>("--include-authors") { Description = "Also move who wrote notes and who created or edited records." };
+        var merge = new Option<bool>("--merge") { Description = "Same person, two sign-ins: move all work and authorship on every vessel, then remove the old person record (not with --retire-from)." };
         var retire = new Option<bool>("--retire-from") { Description = "Then delete the old person from the people list (refused while anything still points at them)." };
         var apply = new Option<bool>("--apply") { Description = "Write to the logbook. Without it nothing is written." };
         var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
@@ -74,6 +83,7 @@ internal sealed class ReassignPersonCommand(
             to,
             includeAuthors,
             retire,
+            merge,
             apply,
             vessel,
         };
@@ -84,6 +94,7 @@ internal sealed class ReassignPersonCommand(
                 {
                     IncludeAuthors = parseResult.GetValue(includeAuthors),
                     RetireFrom = parseResult.GetValue(retire),
+                    Merge = parseResult.GetValue(merge),
                     Apply = parseResult.GetValue(apply),
                     VesselId = parseResult.GetValue(vessel) ?? Vessels.Nasha,
                 },
@@ -95,6 +106,11 @@ internal sealed class ReassignPersonCommand(
     public async Task<Result> RunAsync(ReassignPersonOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
+
+        if (options.Merge && options.RetireFrom)
+        {
+            return Error.Validation("--merge and --retire-from can't be combined: --merge removes the old person record, --retire-from keeps it as former.");
+        }
 
         if (!Vessels.IsKnown(options.VesselId))
         {
@@ -125,14 +141,30 @@ internal sealed class ReassignPersonCommand(
             return Error.Validation("--from and --to are the same person; there is nothing to move.");
         }
 
-        var stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
-        var plan = ReassignPersonRules.Plan([.. stored.Select(document => document.Body)], from.Value.Id, to.Value.Id, options.IncludeAuthors);
-        var remaining = options.RetireFrom ? await RemainingAsync(options.VesselId, plan, stored, from.Value.Id, cancellationToken) : 0;
-
-        await ReportAsync(options, from.Value, to.Value, plan, remaining);
-        if (options.RetireFrom && remaining > 0 && options.Apply)
+        var includeAuthors = options.IncludeAuthors || options.Merge;
+        var processed = new List<Processed>();
+        foreach (var vesselId in options.Merge ? Vessels.All : [options.VesselId])
         {
-            return Error.Validation($"Nothing was changed: {remaining} reference(s) to the old person would remain, so they can't be retired. Add --include-authors or check the other vessel.");
+            var scanned = await ScanAsync(vesselId, options.Merge, cancellationToken);
+            if (scanned.IsFailure)
+            {
+                return scanned.Error;
+            }
+
+            var plan = ReassignPersonRules.Plan([.. scanned.Value.Select(document => document.Body)], from.Value.Id, to.Value.Id, includeAuthors);
+            processed.Add(new Processed(vesselId, scanned.Value, plan));
+        }
+
+        var removes = options.RetireFrom || options.Merge;
+        var remaining = removes ? await RemainingAsync(processed, from.Value.Id, cancellationToken) : 0;
+        foreach (var item in processed)
+        {
+            await ReportAsync(options, from.Value, to.Value, item, remaining, includeAuthors);
+        }
+
+        if (removes && remaining > 0 && options.Apply)
+        {
+            return Error.Validation($"Nothing was changed: {remaining} reference(s) to the old person would remain, so the record can't be removed. Add --include-authors or check the other vessel.");
         }
 
         if (!options.Apply)
@@ -142,18 +174,41 @@ internal sealed class ReassignPersonCommand(
         }
 
         var now = timeProvider.GetUtcNow();
-        var etags = stored.ToDictionary(document => (string?)document.Body["id"] ?? string.Empty, document => document.ETag, StringComparer.Ordinal);
-        foreach (var change in plan.Changes)
+        foreach (var item in processed)
         {
-            var written = await WriteAsync(options.VesselId, change, etags[change.DocumentId], now, cancellationToken);
-            if (written.IsFailure)
+            var etags = item.Stored.ToDictionary(document => (string?)document.Body["id"] ?? string.Empty, document => document.ETag, StringComparer.Ordinal);
+            foreach (var change in item.Plan.Changes)
             {
-                return written;
+                var written = await WriteAsync(item.VesselId, change, etags[change.DocumentId], now, cancellationToken);
+                if (written.IsFailure)
+                {
+                    return written;
+                }
             }
         }
 
-        await console.Out.WriteLineAsync($"Applied: {plan.Changes.Count} document(s) changed.");
-        return options.RetireFrom ? await RetireAsync(from.Value, now, cancellationToken) : Result.Success();
+        await console.Out.WriteLineAsync($"Applied: {processed.Sum(item => item.Plan.Changes.Count)} document(s) changed.");
+        return removes ? await RetireAsync(from.Value, options.Merge, now, cancellationToken) : Result.Success();
+    }
+
+    private sealed record Processed(string VesselId, IReadOnlyList<StoredDocument> Stored, ReassignPlan Plan);
+
+    // A merge must not guess: an unreadable vessel stops the run before anything is written.
+    private async Task<Result<IReadOnlyList<StoredDocument>>> ScanAsync(string vesselId, bool merge, CancellationToken cancellationToken)
+    {
+        if (!merge)
+        {
+            return Result<IReadOnlyList<StoredDocument>>.Success(await documents!.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken));
+        }
+
+        try
+        {
+            return Result<IReadOnlyList<StoredDocument>>.Success(await documents!.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return Error.Conflict($"Merge stopped, nothing was changed: vessel {vesselId} could not be read ({exception.GetType().Name}), so the old record can't be shown to be unused.");
+        }
     }
 
     // An email is matched on the server and never echoed; an object id may have no person document left (a rerun after --retire-from).
@@ -198,13 +253,17 @@ internal sealed class ReassignPersonCommand(
         (string?)person.Body["email"],
         person);
 
-    // References left once the plan is applied here, plus what the other vessels still hold: the person is portal-wide.
-    private async Task<int> RemainingAsync(string vesselId, ReassignPlan plan, IReadOnlyList<StoredDocument> stored, string fromId, CancellationToken cancellationToken)
+    // References left once the plans are applied, plus what vessels outside the run still hold: the person is portal-wide.
+    private async Task<int> RemainingAsync(IReadOnlyList<Processed> processed, string fromId, CancellationToken cancellationToken)
     {
-        var changed = plan.Changes.ToDictionary(change => change.DocumentId, change => change.Body, StringComparer.Ordinal);
-        var here = stored.Select(document => changed.GetValueOrDefault((string?)document.Body["id"] ?? string.Empty) ?? document.Body);
-        var total = ReassignPersonRules.References(here, fromId);
-        foreach (var other in Vessels.All.Where(known => known != vesselId))
+        var total = 0;
+        foreach (var item in processed)
+        {
+            var changed = item.Plan.Changes.ToDictionary(change => change.DocumentId, change => change.Body, StringComparer.Ordinal);
+            total += ReassignPersonRules.References(item.Stored.Select(document => changed.GetValueOrDefault((string?)document.Body["id"] ?? string.Empty) ?? document.Body), fromId);
+        }
+
+        foreach (var other in Vessels.All.Where(known => processed.All(item => item.VesselId != known)))
         {
             var otherStored = await documents!.QueryAsync(other, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
             total += ReassignPersonRules.References(otherStored.Select(document => document.Body), fromId);
@@ -213,22 +272,23 @@ internal sealed class ReassignPersonCommand(
         return total;
     }
 
-    private async Task ReportAsync(ReassignPersonOptions options, Side from, Side to, ReassignPlan plan, int remaining)
+    private async Task ReportAsync(ReassignPersonOptions options, Side from, Side to, Processed item, int remaining, bool includeAuthors)
     {
+        var plan = item.Plan;
         var output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Reassign summary" : "Dry run summary");
         await output.WriteLineAsync($"  From: {Label(from)}");
         await output.WriteLineAsync($"  To:   {Label(to)}");
-        await output.WriteLineAsync($"  Vessel: {options.VesselId}");
+        await output.WriteLineAsync($"  Vessel: {item.VesselId}");
         foreach (var key in new[] { "project.assignedTo", "task.assignedTo" })
         {
             await output.WriteLineAsync($"  {key}: {plan.Moved.GetValueOrDefault(key)}");
         }
 
         var authorKeys = new[] { "project", "task", "note" }.SelectMany(type => new[] { $"{type}.createdBy", $"{type}.updatedBy" }).ToList();
-        if (options.IncludeAuthors)
+        if (includeAuthors)
         {
-            await output.WriteLineAsync("  Authorship moved (--include-authors); authorRole is kept as stored");
+            await output.WriteLineAsync("  Authorship moved (--include-authors or --merge); authorRole is kept as stored");
             foreach (var key in authorKeys)
             {
                 await output.WriteLineAsync($"  {key}: {plan.Moved.GetValueOrDefault(key)}");
@@ -244,7 +304,7 @@ internal sealed class ReassignPersonCommand(
         }
 
         await output.WriteLineAsync("  Updated times are not changed; one audit entry per document, field names only.");
-        if (!options.RetireFrom)
+        if (!options.RetireFrom && !options.Merge)
         {
             return;
         }
@@ -252,7 +312,7 @@ internal sealed class ReassignPersonCommand(
         var verdict = remaining > 0
             ? $"REFUSED: {remaining} reference(s) to the old person would remain"
             : from.Document is null ? "nothing to do, the old person document is already gone" : "the old person document would be deleted";
-        await output.WriteLineAsync($"  --retire-from: {verdict}");
+        await output.WriteLineAsync($"  {(options.Merge ? "--merge" : "--retire-from")}: {verdict}");
     }
 
     private static string Label(Side side) =>
@@ -278,24 +338,35 @@ internal sealed class ReassignPersonCommand(
     }
 
     // Reads every vessel afresh, so a document written since the plan still blocks the delete.
-    private async Task<Result> RetireAsync(Side from, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<Result> RetireAsync(Side from, bool merge, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (from.Document is null)
         {
-            await console.Out.WriteLineAsync("Retire: the old person document is already gone.");
+            await console.Out.WriteLineAsync($"{(merge ? "Merge" : "Retire")}: the old person document is already gone.");
+            if (merge)
+            {
+                await console.Out.WriteLineAsync(StaleSessionReminder);
+            }
+
             return Result.Success();
         }
 
         var left = 0;
         foreach (var vesselId in Vessels.All)
         {
-            var all = await documents!.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
+            var scanned = await ScanAsync(vesselId, merge, cancellationToken);
+            if (scanned.IsFailure)
+            {
+                return scanned.Error;
+            }
+
+            var all = scanned.Value;
             left += ReassignPersonRules.References(all.Select(document => document.Body), from.Id);
         }
 
         if (left > 0)
         {
-            return Error.Conflict($"The old person was not retired: {left} reference(s) to them remain.");
+            return Error.Conflict($"The old person was not {(merge ? "merged" : "retired")}: {left} reference(s) to them remain, so the record was left in place.");
         }
 
         var deleted = await documents!.DeleteAsync(
@@ -306,8 +377,13 @@ internal sealed class ReassignPersonCommand(
         }
 
         await auditLog.AppendAsync(
-            new AuditEntry(now, ImportActor.Id, Vessels.Nasha, AuditActions.PersonRetire, "person", from.Id, ["document"]), cancellationToken);
-        await console.Out.WriteLineAsync("Retired: the old person document was deleted.");
+            new AuditEntry(now, ImportActor.Id, Vessels.Nasha, merge ? AuditActions.PersonMerge : AuditActions.PersonRetire, "person", from.Id, ["document"]), cancellationToken);
+        await console.Out.WriteLineAsync(merge ? "Merged: the old person document was deleted." : "Retired: the old person document was deleted.");
+        if (merge)
+        {
+            await console.Out.WriteLineAsync(StaleSessionReminder);
+        }
+
         return Result.Success();
     }
 }

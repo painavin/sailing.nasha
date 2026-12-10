@@ -380,6 +380,165 @@ public abstract class ReassignPersonContract
         Assert.Equal(ErrorKind.NotFound, unknown.Error?.Kind);
         Assert.Equal(ErrorKind.Validation, without.Error?.Kind);
     }
+
+    private ReassignPersonCommand MergeCommand(ILogbookDocuments documents) => new(_audit, _console, new FixedTimeProvider(_run), documents);
+
+    private static ReassignPersonOptions MergeOptions(bool apply = false, bool retire = false, string from = OldEmail, string to = NewEmail) =>
+        new(from, to) { Apply = apply, Merge = true, RetireFrom = retire };
+
+    [Fact]
+    public async Task MergeMovesAssignmentsAndAuthorsOnEveryVesselThenRemovesTheOldPerson()
+    {
+        var seed = await SeedAsync();
+        var simProject = await ProjectAsync(OldId, vessel: Vessels.Sim);
+        var keeperBefore = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(NewId), _none))!.Body.ToJsonString();
+
+        var result = await Command().RunAsync(MergeOptions(apply: true), _none);
+
+        Assert.True(result.IsSuccess);
+        var p1 = await RawAsync(CosmosDocumentMapping.ProjectDocumentId(seed.P1));
+        Assert.Equal((NewId, NewId, NewId), ((string?)p1["assignedTo"], Stamp(p1, "createdBy"), Stamp(p1, "updatedBy")));
+        Assert.Equal(NewId, Stamp(await RawAsync(CosmosDocumentMapping.NoteDocumentId(seed.P1, seed.NoteOld)), "createdBy"));
+        var sim = await RawAsync(CosmosDocumentMapping.ProjectDocumentId(simProject), Vessels.Sim);
+        Assert.Equal((NewId, NewId), ((string?)sim["assignedTo"], Stamp(sim, "createdBy")));
+        Assert.Equal(OtherId, (string?)(await RawAsync(CosmosDocumentMapping.ProjectDocumentId(seed.P2)))["assignedTo"]);
+        Assert.Null(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+        Assert.Equal(keeperBefore, (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(NewId), _none))!.Body.ToJsonString());
+        Assert.Contains("Merged: the old person document was deleted", Output, StringComparison.Ordinal);
+        Assert.Contains("will re-create this record; sign out of it first, or run this again", Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MergeAuditsTheRemovalWithIdsOnlyAndNoNamesOrEmails()
+    {
+        await SeedAsync();
+
+        await Command().RunAsync(MergeOptions(apply: true), _none);
+
+        var merged = Assert.Single(_audit.Entries, entry => entry.Action == AuditActions.PersonMerge);
+        Assert.Equal(OldId, merged.TargetId);
+        Assert.Equal(["document"], merged.ChangedFields);
+        Assert.DoesNotContain(_audit.Entries, entry => entry.Action == AuditActions.PersonRetire);
+        Assert.All(_audit.Entries, entry =>
+        {
+            Assert.DoesNotContain("example.invalid", entry.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Navin", entry.ToString(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task MergeDryRunChangesNothingAndSaysTheOldRecordWouldBeRemoved()
+    {
+        await SeedAsync();
+        await ProjectAsync(OldId, vessel: Vessels.Sim);
+        var before = await SnapshotAsync();
+
+        var result = await Command().RunAsync(MergeOptions(), _none);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(before, await SnapshotAsync());
+        Assert.Empty(_audit.Entries);
+        Assert.Contains("--merge: the old person document would be deleted", Output, StringComparison.Ordinal);
+        Assert.Contains("Authorship moved", Output, StringComparison.Ordinal);
+        Assert.Contains("Dry run: nothing was written", Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("REFUSED", Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MergeWithRetireFromIsRejectedBeforeAnythingIsRead()
+    {
+        await SeedAsync();
+        var before = await SnapshotAsync();
+
+        var result = await Command().RunAsync(MergeOptions(apply: true, retire: true), _none);
+
+        Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
+        Assert.Contains("--merge", result.Error?.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await SnapshotAsync());
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task ARerunOfAMergeIsANoOpThatSucceedsAndRepeatsTheReminder()
+    {
+        await SeedAsync();
+        await Command().RunAsync(MergeOptions(apply: true), _none);
+        var snapshot = await SnapshotAsync();
+        var audited = _audit.Entries.Count;
+
+        var again = await Command().RunAsync(MergeOptions(apply: true, from: OldId, to: NewId), _none);
+
+        Assert.True(again.IsSuccess);
+        Assert.Equal(snapshot, await SnapshotAsync());
+        Assert.Equal(audited, _audit.Entries.Count);
+        Assert.Contains("Merge: the old person document is already gone", Output, StringComparison.Ordinal);
+        Assert.Contains("Applied: 0 document(s)", Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AMergeStopsBeforeWritingWhenAVesselCannotBeRead()
+    {
+        await SeedAsync();
+        var before = await SnapshotAsync();
+        var unreadable = new HookDocuments(Documents) { FailQueryFor = Vessels.Sim };
+
+        var result = await MergeCommand(unreadable).RunAsync(MergeOptions(apply: true), _none);
+
+        Assert.Equal(ErrorKind.Conflict, result.Error?.Kind);
+        Assert.Contains(Vessels.Sim, result.Error?.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await SnapshotAsync());
+        Assert.Empty(_audit.Entries);
+        Assert.NotNull(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+    }
+
+    [Fact]
+    public async Task AMergeKeepsTheOldRecordWhenAReferenceAppearsAfterThePlanWasMade()
+    {
+        await SeedAsync();
+        var late = new HookDocuments(Documents);
+        late.AfterFirstReplace = async () => await ProjectAsync(OldId, vessel: Vessels.Sim);
+
+        var result = await MergeCommand(late).RunAsync(MergeOptions(apply: true), _none);
+
+        Assert.Equal(ErrorKind.Conflict, result.Error?.Kind);
+        Assert.Contains("3 reference(s)", result.Error?.Message, StringComparison.Ordinal);
+        Assert.NotNull(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+        Assert.DoesNotContain(_audit.Entries, entry => entry.Action == AuditActions.PersonMerge);
+    }
+
+    private sealed class HookDocuments(ILogbookDocuments inner) : ILogbookDocuments
+    {
+        private bool _fired;
+
+        public string? FailQueryFor { get; set; }
+
+        public Func<Task>? AfterFirstReplace { get; set; }
+
+        public Task<StoredDocument?> ReadAsync(string vesselId, string id, CancellationToken cancellationToken) => inner.ReadAsync(vesselId, id, cancellationToken);
+
+        public Task<DocumentWrite> CreateAsync(string vesselId, JsonObject document, CancellationToken cancellationToken) => inner.CreateAsync(vesselId, document, cancellationToken);
+
+        public async Task<DocumentWrite> ReplaceAsync(string vesselId, JsonObject document, string ifMatch, CancellationToken cancellationToken)
+        {
+            var written = await inner.ReplaceAsync(vesselId, document, ifMatch, cancellationToken);
+            if (!_fired && AfterFirstReplace is not null)
+            {
+                _fired = true;
+                await AfterFirstReplace();
+            }
+
+            return written;
+        }
+
+        public Task<DocumentWrite> DeleteAsync(string vesselId, string id, string? ifMatch, CancellationToken cancellationToken) => inner.DeleteAsync(vesselId, id, ifMatch, cancellationToken);
+
+        public Task<DocumentWrite> DeleteBatchAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken) => inner.DeleteBatchAsync(vesselId, ids, cancellationToken);
+
+        public Task<IReadOnlyList<StoredDocument>> QueryAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken) =>
+            vesselId == FailQueryFor ? throw new InvalidOperationException("unreadable") : inner.QueryAsync(vesselId, query, cancellationToken);
+
+        public Task<int> CountAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken) => inner.CountAsync(vesselId, query, cancellationToken);
+    }
 }
 
 public sealed class ReassignPersonFakeFacts : ReassignPersonContract
