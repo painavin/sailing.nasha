@@ -16,6 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,9 +32,18 @@ internal sealed class CosmosFixStore : IFixStore
 
     public const int MaxParallelPartitions = 8;
 
+    // The service allows 100 operations and 2 MB per transactional batch; 1.5 MB leaves headroom for the envelope.
+    public const int MaxBatchOperations = 100;
+
+    public const int MaxBatchBytes = 1_500_000;
+
     public static readonly TimeSpan DefaultRetryAfter = TimeSpan.FromSeconds(1);
 
     public static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(30);
+
+    // Thrown past the retry limit; WriteAsync turns it into the message that says how many were written, deletes let it surface.
+    private sealed class ThrottledException() : InvalidOperationException(
+        $"The telemetry container stayed throttled (429) after {MaxThrottleRetries} retries; run the command again to carry on.");
 
     private readonly IFixContainer _container;
 
@@ -63,26 +73,85 @@ internal sealed class CosmosFixStore : IFixStore
             .ToList();
         var written = 0;
         var duplicates = 0;
-        await Parallel.ForEachAsync(
-            partitions,
-            new ParallelOptions { MaxDegreeOfParallelism = MaxParallelPartitions, CancellationToken = cancellationToken },
-            async (partition, token) =>
-            {
-                foreach (var document in partition)
+        try
+        {
+            await Parallel.ForEachAsync(
+                partitions,
+                new ParallelOptions { MaxDegreeOfParallelism = MaxParallelPartitions, CancellationToken = cancellationToken },
+                async (partition, token) =>
                 {
-                    var status = await WithRetryAsync(() => _container.CreateAsync(document, token), token);
-                    if (status == FixItemStatus.Conflict)
+                    // Batches in one partition run one after another: they share its throughput and a late 409 stays easy to reason about.
+                    var assumeDuplicates = false;
+                    foreach (var batch in PlanBatches(partition.ToList(), MaxBatchOperations, MaxBatchBytes))
                     {
-                        Interlocked.Increment(ref duplicates);
+                        var (batchWritten, batchDuplicates) = await WriteBatchAsync(partition.Key.VesselId, partition.Key.Day, batch, assumeDuplicates, token);
+                        Interlocked.Add(ref written, batchWritten);
+                        Interlocked.Add(ref duplicates, batchDuplicates);
+                        assumeDuplicates = batchDuplicates == batch.Count;
                     }
-                    else
-                    {
-                        Interlocked.Increment(ref written);
-                    }
-                }
-            });
+                });
+        }
+        catch (ThrottledException)
+        {
+            throw new InvalidOperationException(
+                $"The telemetry container stayed throttled (429) after {MaxThrottleRetries} retries; {written} fix(es) were written first. Run the command again to carry on: a rerun skips what is stored.");
+        }
 
         return new FixWriteCounts(written, duplicates);
+    }
+
+    // A batch is all or nothing and names only its first 409, so a failed one is redone per document (a 409 is a duplicate);
+    // after a wholly duplicate batch the next ones skip the doomed batch request (a rerun).
+    private async Task<(int Written, int Duplicates)> WriteBatchAsync(
+        string vesselId, string day, IReadOnlyList<FixDocument> batch, bool assumeDuplicates, CancellationToken cancellationToken)
+    {
+        if (batch.Count > 1 && !assumeDuplicates)
+        {
+            var status = await WithRetryAsync(() => _container.CreateBatchAsync(vesselId, day, batch, cancellationToken), cancellationToken);
+            if (status == FixItemStatus.Ok)
+            {
+                return (batch.Count, 0);
+            }
+        }
+
+        var duplicates = 0;
+        foreach (var document in batch)
+        {
+            if (await WithRetryAsync(() => _container.CreateAsync(document, cancellationToken), cancellationToken) == FixItemStatus.Conflict)
+            {
+                duplicates++;
+            }
+        }
+
+        return (batch.Count - duplicates, duplicates);
+    }
+
+    // Splits by operation count and by serialised size (UTF-8 bytes), keeping the order; a lone oversize document still goes alone.
+    internal static List<IReadOnlyList<FixDocument>> PlanBatches(IReadOnlyList<FixDocument> documents, int maxOperations, int maxBytes)
+    {
+        var batches = new List<IReadOnlyList<FixDocument>>();
+        var current = new List<FixDocument>();
+        var currentBytes = 0;
+        foreach (var document in documents)
+        {
+            var size = Encoding.UTF8.GetByteCount(document.ToJson());
+            if (current.Count > 0 && (current.Count >= maxOperations || currentBytes + size > maxBytes))
+            {
+                batches.Add(current);
+                current = [];
+                currentBytes = 0;
+            }
+
+            current.Add(document);
+            currentBytes += size;
+        }
+
+        if (current.Count > 0)
+        {
+            batches.Add(current);
+        }
+
+        return batches;
     }
 
     public async Task<Result<IReadOnlyList<PositionFix>>> ReadAsync(FixRangeQuery query, CancellationToken cancellationToken)
@@ -145,8 +214,7 @@ internal sealed class CosmosFixStore : IFixStore
 
             if (attemptIdx >= MaxThrottleRetries)
             {
-                throw new InvalidOperationException(
-                    $"The telemetry container stayed throttled (429) after {MaxThrottleRetries} retries; run the command again to carry on.");
+                throw new ThrottledException();
             }
 
             var wait = result.RetryAfter is { } retryAfter && retryAfter > TimeSpan.Zero ? retryAfter : DefaultRetryAfter;

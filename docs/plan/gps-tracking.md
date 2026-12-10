@@ -70,7 +70,7 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [ ] `latest` document per source and per vessel (so "where is the boat now" never scans)
 - [ ] Source events (tracking on or off, SOS flag, texts) stored apart from fixes, permanent and private
 - [ ] Daily archive job: gzipped day files, safe to re-run for late data; alert if it lags behind the TTL
-- [ ] Late data and gateway catch-up after an outage (bulk writes, back-off on throttling)
+- [ ] Late data and gateway catch-up after an outage. Done so far: the Cosmos store writes in transactional batches of up to 100 per partition with back-off on throttling (2026-12-10, tested only against a fake container; a live run into the `sim` vessel is still to do). Still to do: out-of-order and late fixes into an already archived day, once the archive exists
 - [ ] Retention rules for raw payloads
 - [ ] Deleting a whole simulated vessel in one go
 

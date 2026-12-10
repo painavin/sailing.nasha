@@ -97,14 +97,29 @@ A missing or empty speed, course or elevation is `null`. A present one that is n
 
 They are registered in `NashaStorageServices` and follow `Nasha:Storage:Provider` like the logbook stores.
 
-`CosmosFixStore` groups a batch by partition (vessel and the fix's UTC day) and writes partitions in parallel. A 409 is a duplicate and is counted. A 429 is waited out for the service's `x-ms-retry-after-ms` and retried. Limits (constants on `CosmosFixStore`, `PositionFix` and `ImportGarminCommand`):
+### How `CosmosFixStore` writes
+
+Writing one document per request was bound by round-trip latency (measured 2026-12-10: 6,120 fixes in about 10 minutes, about 10 a second, with no 429s and 35% of the 1000 RU/s at peak). So a store call is grouped by partition (vessel and the fix's UTC day), and each partition is sent as **Cosmos transactional batches** (`CreateTransactionalBatch` on the partition key, `CreateItemStream` per fix, through the `IFixContainer.CreateBatchAsync` seam).
+
+- **Batch size:** up to 100 operations and 1.5 MB of serialised JSON per batch (the service allows 100 and 2 MB; a fix is about 0.3 KB, so the count is the usual limit). A day of 718 fixes is 8 requests instead of 718. A lone fix goes as a plain create.
+- **Parallelism:** up to 8 partitions at once; the batches of one partition run one after another.
+- **A batch is atomic.** If any fix in it is a duplicate, Cosmos fails the whole batch (409 on that operation, 424 on the rest) and writes nothing. The store then **redoes that batch one document at a time**, counting each 409 as a duplicate. This is safe because nothing from the failed batch was written, and correct because every fix is either created or answered with a 409. The cost is paid only when duplicates exist.
+- **A rerun.** After a batch turns out to be wholly duplicates, the next batches of that partition skip the batch request and go straight to per-document creates, so a rerun costs one failed batch per partition plus one request per fix (the same as before batching), not a failed batch per 100. The import command avoids even that: it already reads what is stored and sends only the fixes not found, so a second `--apply` makes no write requests.
+- **Throttling:** a 429 on a batch is waited out for the service's `x-ms-retry-after-ms` and the same batch is sent again. Past the retry limit the call throws and says how many fixes were written first; a rerun carries on from there.
+- **Not exercised against Cosmos.** There is no Cosmos emulator here: the batch rules are tested against a fake container that models atomicity (409 on the first duplicate, all-or-nothing, 100-operation limit). The SDK call in `CosmosFixContainer.CreateBatchAsync` is checked only after deployment.
+
+The Sqlite store writes a whole call inside one transaction (and `INSERT OR IGNORE`, so a duplicate is counted and skipped); the in-memory store is unchanged.
+
+Limits (constants on `CosmosFixStore`, `PositionFix` and `ImportGarminCommand`):
 
 | Limit | Value |
 |---|---|
-| Throttle retries per item (then it throws and a rerun carries on) | 6 |
+| Operations per transactional batch | 100 |
+| Serialised size per batch | 1.5 MB |
+| Throttle retries per request (then it throws and a rerun carries on) | 6 |
 | Wait when the service gives none, and the longest wait | 1 s, 30 s |
 | Partitions written in parallel | 8 |
-| Fixes per store call in the import | 500 |
+| Fixes per store call in the import | 2000 |
 | A fix this far ahead of the clock is "in the future" | 1 day |
 | Longest source or fix id | 100 characters |
 
@@ -116,11 +131,11 @@ NashaApp tracking import-garmin --file <path> [--source inreach-1] [--vessel nas
 
 - **Dry run by default.** It prints counts only: placemarks read, skipped by reason, valid fixes, before `--since`, in the future, fixes in range, the first and last fix **time**, events by kind (counted, not stored), already in the store, and what would be written. It never prints a position, a distance, the device id or message text.
 - `--apply` writes with source kind `Import` and appends one audit entry (X4) with counts only: action `telemetry.import`, target `fixes` / the source name, `written:<n>`.
-- **Idempotent.** A second `--apply` writes nothing, because the ids already exist.
+- **Idempotent.** A second `--apply` writes nothing, because the ids already exist (they are not even sent). The summary ends with the write time and fixes sent per second (counts and timings only).
 - **Production.** `--env prod` uses the same guard as the other verbs: your own Azure sign-in, the typed `prod` confirmation, and (for `--apply`) the owner object id check. Because the prod `telemetry` container is not deployed yet, a missing container stops the run with an error and **creates nothing**.
 - `--since` must be a UTC time (`...Z`). A file that is not well-formed KML is a validation error that never quotes the file.
 - **Run locally** against a copy of the database: `Nasha__Storage__Provider=Sqlite Nasha__Storage__SqlitePath=<copy under .local>` then `dotnet Build/bin/NashaApp/Debug/net11.0/NashaApp.dll tracking import-garmin --file <kml> --since 2025-01-01T00:00:00Z` (dry run), then add `--apply`. The KML holds exact positions and a device id: keep it outside the repo.
 
 ## 8. Tests
 
-`Tests/NashaLib.Tests/`: `GarminKmlParserFacts` (conversions, skips, events, no device id or text in the result), `PositionFixFacts` (id, UTC day and midnight edges, epoch milliseconds, checks), `FixStoreContract` (run on InMemory and Sqlite), `CosmosFixStoreFacts` (partition key, id, 409, 429 retry, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**), `ImportGarminFacts` (dry run, apply, rerun, `--since`, the production guard, output without positions). All inputs are synthetic KML built in `GarminKmlFixtures`.
+`Tests/NashaLib.Tests/`: `GarminKmlParserFacts` (conversions, skips, events, no device id or text in the result), `PositionFixFacts` (id, UTC day and midnight edges, epoch milliseconds, checks), `FixStoreContract` (run on InMemory and Sqlite), `CosmosFixStoreFacts` (partition key, id, batch sizes and request counts, duplicates at the start, middle and end of a batch, the rerun path, 429 retry and the written count in its error, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**), `ImportGarminFacts` (dry run, apply, rerun, `--since`, the production guard, output without positions). All inputs are synthetic KML built in `GarminKmlFixtures`.
