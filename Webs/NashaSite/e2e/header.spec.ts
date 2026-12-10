@@ -92,11 +92,11 @@ test.describe('signed in as crew', () => {
     await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
   });
 
-  test('sees where the live position will load (S6)', async ({ page }) => {
+  test('sees the crew track box (S6)', async ({ page }) => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    await expect(page.getByText('The exact, live position')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Our track' })).toBeVisible();
   });
 
   test('the menu names the role and links Account and Sign out', async ({ page }) => {
