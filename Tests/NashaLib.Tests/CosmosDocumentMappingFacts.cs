@@ -67,9 +67,9 @@ public class CosmosDocumentMappingFacts
         Assert.Equal(Vessels.Nasha, (string?)document["vesselId"]);
         Assert.Equal("Blocked", (string?)document["status"]);
         Assert.Equal("High", (string?)document["priority"]);
-        Assert.Equal("2026-12-08T14:30:00.0000000Z", (string?)document["startDate"]);
+        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long?)document["startDate"]);
         Assert.Equal(1234.56m, (decimal?)document["money"]!["budget"]);
-        Assert.Equal("2026-12-08T14:35:00.0000000Z", (string?)document["stamp"]!["updatedAt"]);
+        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 35, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long?)document["stamp"]!["updatedAt"]);
         Assert.False(document.ContainsKey("deleting"));
     }
 
@@ -86,7 +86,7 @@ public class CosmosDocumentMappingFacts
         Assert.Equal("note:p1:n1", (string?)note["id"]);
         Assert.Equal("n1", (string?)note["noteId"]);
         Assert.Equal("Editor", (string?)note["authorRole"]);
-        Assert.Equal("2026-12-08T14:30:00.0000000Z", (string?)note["recordedAt"]);
+        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long?)note["recordedAt"]);
         Assert.Equal("Document", (string?)note["attachments"]![0]!["kind"]);
     }
 
@@ -109,23 +109,24 @@ public class CosmosDocumentMappingFacts
         Assert.Throws<InvalidDataException>(() => CosmosDocumentMapping.ToNote(task));
     }
 
+    // Decision #81: a stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
     [Fact]
-    public void DatesAreFixedWidthUtcSoTheyOrderAsStrings()
+    public void DatesAreEpochMillisecondsSoTheyOrderAsNumbers()
     {
         var instants = new[]
         {
             new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.Zero),
-            new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.Zero).AddTicks(1),
+            new DateTimeOffset(2026, 12, 8, 14, 0, 0, 1, TimeSpan.Zero),
             new DateTimeOffset(2026, 12, 8, 9, 0, 0, 500, TimeSpan.FromHours(-5)),
             new DateTimeOffset(2026, 12, 9, 1, 0, 0, TimeSpan.FromHours(10)),
         };
 
-        var written = instants.Select(instant => (string)CosmosDocumentMapping.ToDocument(_note with { RecordedAt = instant })["recordedAt"]!).ToList();
+        var written = instants.Select(instant => (long)CosmosDocumentMapping.ToDocument(_note with { RecordedAt = instant })["recordedAt"]!).ToList();
 
-        Assert.All(written, text => Assert.Equal(UtcDateTimeOffsetConverter.Format.Replace("'", "", StringComparison.Ordinal).Length, text.Length));
+        Assert.Equal(instants.Select(instant => instant.ToUnixTimeMilliseconds()), written);
         Assert.Equal(
             instants.Select((instant, idx) => (instant, idx)).OrderBy(pair => pair.instant).Select(pair => pair.idx),
-            written.Select((text, idx) => (text, idx)).OrderBy(pair => pair.text, StringComparer.Ordinal).Select(pair => pair.idx));
+            written.Select((milliseconds, idx) => (milliseconds, idx)).OrderBy(pair => pair.milliseconds).Select(pair => pair.idx));
     }
 
     // Decision #49: documents written before projects had an owner have no assignedTo, and read as no one.

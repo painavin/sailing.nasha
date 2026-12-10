@@ -99,6 +99,9 @@ public static class AuditActions
 
     // Media blobs with no note or no attachment, deleted by logbook clean-orphans (decision #72); one entry per run, counts only.
     public const string MediaOrphansRemove = "media.orphans.remove";
+
+    // Stored ISO dates rewritten as epoch milliseconds by logbook migrate-dates (decision #81); one entry per vessel per run, counts only.
+    public const string LogbookDatesMigrate = "logbook.dates.migrate";
 }
 
 public interface IAuditLog

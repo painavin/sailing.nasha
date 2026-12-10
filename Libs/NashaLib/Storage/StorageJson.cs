@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The System.Text.Json settings for what the stores write (Cosmos documents, audit lines): camelCase, the
- *      contract's string enums, and every date as fixed-width UTC (Q3).
+ *      contract's string enums, and every date as UTC epoch milliseconds (Q3, decision #81).
  *
  * Author
  *
@@ -14,7 +14,6 @@
  *
  */
 using System;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -31,17 +30,18 @@ internal static class StorageJson
     };
 }
 
-// Fixed width and always UTC, as Cosmos recommends, so ORDER BY on the string is chronological order.
+// Q3, decision #81: every stored date is UTC epoch milliseconds (int64); ticks below a millisecond are dropped. Reads also accept
+// the earlier fixed-width ISO text, which old documents and the write-once audit blobs still hold.
 internal sealed class UtcDateTimeOffsetConverter : JsonConverter<DateTimeOffset>
 {
-    public const string Format = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
-
     public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.GetDateTimeOffset().ToUniversalTime();
+        reader.TokenType == JsonTokenType.Number
+            ? StoredInstant.FromEpochMilliseconds(reader.GetInt64())
+            : reader.GetDateTimeOffset().ToUniversalTime();
 
     public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToUniversalTime().ToString(Format, CultureInfo.InvariantCulture));
+        writer.WriteNumberValue(StoredInstant.ToEpochMilliseconds(value));
     }
 }

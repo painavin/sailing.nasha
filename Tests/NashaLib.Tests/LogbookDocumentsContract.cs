@@ -299,6 +299,39 @@ public abstract class LogbookDocumentsContract : IDisposable
         Assert.Equal(["p1"], due.Select(row => (string)row.Body["projectId"]!));
     }
 
+    // Decision #81: a half-migrated store holds both forms, and both are compared as instants.
+    [Fact]
+    public async Task DueDatesInEitherStoredFormAreComparedAsInstants()
+    {
+        var numeric = Task("p1", "numericEarly");
+        numeric["dueDate"] = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var numericLate = Task("p2", "numericLate");
+        numericLate["dueDate"] = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        await AddAsync(Vessel, numeric, numericLate, Task("p3", "textEarly", dueDate: "2026-12-02T00:00:00.0000000Z"), Task("p4", "textLate", dueDate: "2026-12-12T00:00:00.0000000Z"));
+
+        var due = await Documents.QueryAsync(
+            Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero) }, _none);
+
+        Assert.Equal(["p1", "p3"], due.Select(row => (string)row.Body["projectId"]!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task NotesInEitherStoredFormListNewestFirstByInstant()
+    {
+        JsonObject Note(string id, JsonNode recordedAt) => new() { ["id"] = $"note:p1:{id}", ["type"] = "note", ["projectId"] = "p1", ["noteId"] = id, ["recordedAt"] = recordedAt };
+        await AddAsync(
+            Vessel,
+            Note("a", JsonValue.Create(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds())),
+            Note("b", "2026-12-03T00:00:00.0000000Z"),
+            Note("c", JsonValue.Create(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds())),
+            Note("d", "2026-12-02T00:00:00.0000000Z"));
+
+        Assert.Equal(["note:p1:c", "note:p1:b", "note:p1:d", "note:p1:a"], await IdsInOrderAsync(new LogbookQuery(LogbookQueryKind.Notes, "p1")));
+    }
+
+    private async Task<List<string>> IdsInOrderAsync(LogbookQuery query) =>
+        [.. (await Documents.QueryAsync(Vessel, query, _none)).Select(document => (string)document.Body["id"]!)];
+
     [Fact]
     public async Task PeopleAreListedByIdAndNothingElse()
     {

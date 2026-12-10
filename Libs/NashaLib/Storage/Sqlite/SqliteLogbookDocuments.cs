@@ -156,7 +156,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         IEnumerable<StoredDocument> ordered = query.Kind switch
         {
             LogbookQueryKind.Notes => matches
-                .OrderByDescending(stored => (string?)stored.Body["recordedAt"], StringComparer.Ordinal)
+                .OrderByDescending(stored => RecordedAtOf(stored.Body))
                 .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
             LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
             LogbookQueryKind.ProjectRows => matches.Select(stored => new StoredDocument(
@@ -255,12 +255,16 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows => !body.ContainsKey(CosmosDocumentMapping.DeletingProperty) && MatchesFilter(body, query.Filter),
         LogbookQueryKind.ProjectsByIds => !body.ContainsKey(CosmosDocumentMapping.DeletingProperty) && InIds(body, query.ProjectIds),
         LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(body, query.ProjectIds),
-        // Not Done, with a due date (a string) before the cutoff; the fixed-width UTC text orders as the times do.
+        // Not Done, with a due date (either stored form) before the cutoff, compared as instants.
         LogbookQueryKind.TasksDueBefore => (string?)body["status"] != ProjectTaskStatus.Done.ToString()
-            && body["dueDate"] is JsonValue due && due.TryGetValue<string>(out var dueText)
-            && string.CompareOrdinal(dueText, query.Before!.Value.ToUniversalTime().ToString(UtcDateTimeOffsetConverter.Format, CultureInfo.InvariantCulture)) < 0,
+            && StoredInstant.TryRead(body["dueDate"], out var due)
+            && StoredInstant.ToEpochMilliseconds(due) < StoredInstant.ToEpochMilliseconds(query.Before!.Value),
         _ => true,
     };
+
+    // Either stored form, so a half-migrated database still sorts by instant; a missing date sorts last.
+    private static long RecordedAtOf(JsonObject body) =>
+        StoredInstant.TryRead(body["recordedAt"], out var recorded) ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue;
 
     private static bool InIds(JsonObject body, IReadOnlyList<string>? ids) =>
         ids is not null && ids.Contains((string?)body["projectId"] ?? string.Empty);
@@ -276,7 +280,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             ?? throw new InvalidDataException("A stored logbook document isn't a JSON object.");
         var etag = reader.GetString(1);
         body["_etag"] = etag;
-        body["_ts"] = DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).ToUnixTimeSeconds();
+        body["_ts"] = StoredInstant.ParseColumn(reader.GetString(2)).ToUnixTimeSeconds();
         return new StoredDocument(body, etag);
     }
 
@@ -290,7 +294,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         command.Parameters.AddWithValue("@type", (string?)document[CosmosDocumentMapping.TypeProperty] ?? string.Empty);
         command.Parameters.AddWithValue("@project", (object?)(string?)document["projectId"] ?? DBNull.Value);
         command.Parameters.AddWithValue("@etag", etag);
-        command.Parameters.AddWithValue("@at", _time.GetUtcNow().ToString(UtcDateTimeOffsetConverter.Format, CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@at", StoredInstant.ToEpochMilliseconds(_time.GetUtcNow()).ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@body", JsonSerializer.Serialize(stored, StorageJson.Options));
     }
 

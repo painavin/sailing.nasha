@@ -220,7 +220,7 @@ public class PeopleStoreFacts
         Assert.Equal("Sam", (string?)raw["displayName"]);
         Assert.Equal("sam@example.invalid", (string?)raw["email"]);
         Assert.Equal("crew", (string?)raw["roles"]![0]);
-        Assert.Equal("2026-12-08T12:00:00.0000000Z", (string?)raw["lastSeen"]);
+        Assert.Equal(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long?)raw["lastSeen"]);
     }
 
     [Fact]

@@ -115,8 +115,8 @@ internal static class CosmosDocumentMapping
             Text(row, "projectId"),
             Enum.Parse<ProjectStatus>(Text(row, "status")),
             Enum.Parse<ProjectPriority>(Text(row, "priority")),
-            Instant(Text(row, "updatedAt")),
-            row["completedDate"] is JsonValue completed && completed.TryGetValue<string>(out var text) ? Instant(text) : null);
+            Instant(row, "updatedAt") ?? throw new InvalidDataException("A logbook row has no 'updatedAt'."),
+            Instant(row, "completedDate"));
     }
 
     public static string ProjectIdOf(JsonObject row) => Text(row, "projectId");
@@ -145,8 +145,11 @@ internal static class CosmosDocumentMapping
             ? text
             : throw new InvalidDataException($"A logbook row has no '{name}'.");
 
-    private static DateTimeOffset Instant(string text) =>
-        DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal).ToUniversalTime();
+    // Epoch milliseconds or the earlier ISO text (decision #81); absent or null is null.
+    private static DateTimeOffset? Instant(JsonObject row, string name) =>
+        row[name] is null ? null
+        : StoredInstant.TryRead(row[name], out var instant) ? instant
+        : throw new InvalidDataException($"A logbook row's '{name}' is not a date.");
 
     public static bool IsDeleting(JsonObject document)
     {

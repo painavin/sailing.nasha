@@ -192,7 +192,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             IEnumerable<StoredDocument> ordered = query.Kind switch
             {
                 LogbookQueryKind.Notes => matches
-                    .OrderByDescending(stored => (string?)stored.Body["recordedAt"], StringComparer.Ordinal)
+                    .OrderByDescending(stored => StoredInstant.TryRead(stored.Body["recordedAt"], out var recorded) ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue)
                     .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
                 LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
                 LogbookQueryKind.ProjectRows => matches.Select(stored => new StoredDocument(
@@ -246,8 +246,8 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                 LogbookQueryKind.ProjectsByIds => !stored.Body.ContainsKey("deleting") && InIds(stored.Body, query.ProjectIds),
                 LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(stored.Body, query.ProjectIds),
                 LogbookQueryKind.TasksDueBefore => (string?)stored.Body["status"] != "Done"
-                    && stored.Body["dueDate"] is JsonValue due && due.TryGetValue<string>(out var dueText)
-                    && string.CompareOrdinal(dueText, query.Before!.Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture)) < 0,
+                    && StoredInstant.TryRead(stored.Body["dueDate"], out var due)
+                    && StoredInstant.ToEpochMilliseconds(due) < StoredInstant.ToEpochMilliseconds(query.Before!.Value),
                 _ => (string?)stored.Body["projectId"] == query.ProjectId,
             });
     }

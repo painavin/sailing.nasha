@@ -95,8 +95,8 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     public async Task EveryFieldReadsBackAsWritten()
     {
         var store = Store;
-        // Not UTC on purpose: the instant must survive, whatever offset it was written with.
-        var at = new DateTimeOffset(2026, 12, 8, 9, 30, 15, 123, TimeSpan.FromHours(-5)).AddTicks(4567);
+        // Not UTC on purpose: the instant must survive, whatever offset it was written with. Whole milliseconds: decision #81 drops finer ticks.
+        var at = new DateTimeOffset(2026, 12, 8, 9, 30, 15, 123, TimeSpan.FromHours(-5));
         var stamp = new AuditStamp("creator", at, "updater", at.AddHours(2));
         var project = new Project(LogbookIds.NewId(), Real, "Rig check", "Mast, boom and standing rigging", "Rigging",
             ProjectPriority.High, ProjectStatus.Blocked, "Waiting on the rigger", at, at.AddDays(3), at.AddDays(7),
