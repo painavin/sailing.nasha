@@ -93,6 +93,9 @@ public static class AuditActions
 
     // A person document deleted by logbook reassign-person --retire-from (decision #62).
     public const string PersonRetire = "person.retire";
+
+    // Media blobs with no note or no attachment, deleted by logbook clean-orphans (decision #72); one entry per run, counts only.
+    public const string MediaOrphansRemove = "media.orphans.remove";
 }
 
 public interface IAuditLog

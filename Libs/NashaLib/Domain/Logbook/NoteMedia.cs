@@ -66,6 +66,20 @@ public static class NoteMedia
             && IsId(attachment);
     }
 
+    // The ids of a name BlobName made, or false for any other shape.
+    public static bool TryParseBlobName(string? name, out string noteId, out string attachmentId)
+    {
+        noteId = attachmentId = string.Empty;
+        if (!IsValidBlobName(name))
+        {
+            return false;
+        }
+
+        var parts = name!.Split('/');
+        (noteId, attachmentId) = (parts[1], parts[2]);
+        return true;
+    }
+
     // RFC 6266: inline, with the name percent-encoded so no header can be injected through it.
     public static string ContentDisposition(string fileName) => $"inline; filename*=UTF-8''{Uri.EscapeDataString(fileName)}";
 

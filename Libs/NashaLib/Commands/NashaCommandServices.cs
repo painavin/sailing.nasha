@@ -40,6 +40,8 @@ public static class NashaCommandServices
         services.AddTransient<ImportProjectsCommand>();
         services.AddTransient<CarryOverCostsCommand>();
         services.AddTransient<CleanPendingCommand>();
+        services.AddTransient<OrphanScanner>();
+        services.AddTransient<CleanOrphansCommand>();
         services.AddTransient<MigrateStatusesCommand>();
         services.AddTransient<ReassignPersonCommand>();
         services.AddTransient<VerifyCommand>();

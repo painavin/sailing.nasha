@@ -233,6 +233,25 @@ public abstract class MediaStoreContract
         await store.DeletePrefixAsync(NoteMedia.NotePrefix(Vessels.Nasha, noteA), CancellationToken.None);
     }
 
+    [Fact]
+    public async Task ListingGivesNamesAndSizesUnderThePrefixOnly()
+    {
+        var store = Create();
+        var (_, mine) = await UploadedAsync(store, 1, 2, 3);
+        var other = NoteMedia.BlobName(Vessels.Sim, _noteId, LogbookIds.NewId());
+        var grant = await store.GrantUploadAsync(other, CancellationToken.None);
+        await store.PutAsync(other, QueryOf(grant.Url), Body(9), CancellationToken.None);
+
+        var listed = new System.Collections.Generic.List<MediaBlobEntry>();
+        await foreach (var entry in store.ListAsync(Vessels.Nasha + "/", CancellationToken.None))
+        {
+            listed.Add(entry);
+        }
+
+        var found = Assert.Single(listed);
+        Assert.Equal((mine, 3L), (found.Name, found.SizeBytes));
+    }
+
     [Theory]
     [InlineData("nasha/../../etc/passwd")]
     [InlineData("../x")]

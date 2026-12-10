@@ -14,9 +14,14 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+
+using NashaLib.Domain.Logbook;
 
 namespace NashaLib.Storage.Local;
 
@@ -42,6 +47,28 @@ public sealed class LocalMediaStore : LocalMediaStoreBase
         }
 
         return Task.CompletedTask;
+    }
+
+    // A name that isn't a media blob name (a leftover .tmp, a stray file) is skipped, never reported or deleted.
+    public override async IAsyncEnumerable<MediaBlobEntry> ListAsync(string prefix, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (!System.IO.Directory.Exists(_root))
+        {
+            yield break;
+        }
+
+        foreach (var path in System.IO.Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/');
+            if (name.StartsWith(prefix, StringComparison.Ordinal) && NoteMedia.IsValidBlobName(name))
+            {
+                var info = new FileInfo(path);
+                yield return new MediaBlobEntry(name, new DateTimeOffset(info.CreationTimeUtc, TimeSpan.Zero), info.Length);
+            }
+        }
+
+        await Task.CompletedTask;
     }
 
     protected override async Task StoreAsync(string blobName, byte[] bytes, CancellationToken cancellationToken)
