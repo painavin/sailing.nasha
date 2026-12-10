@@ -10,6 +10,7 @@ import type {
   TaskRequest,
 } from './logbook-api';
 import { toNumber } from './logbook-api';
+import { withReference } from '../../lib/trace-reference';
 import { assigneesOf } from './model';
 import { fromDateInput, toDateInput } from './time';
 
@@ -87,6 +88,17 @@ export interface DescribeOptions {
 }
 
 export function describeFailure(failure: ApiFailure, options: DescribeOptions): FailureView {
+  const view = describeFailureBase(failure, options);
+  return {
+    ...view,
+    message:
+      failure.kind === 'unauthorized'
+        ? view.message
+        : withReference(view.message, failure.reference),
+  };
+}
+
+function describeFailureBase(failure: ApiFailure, options: DescribeOptions): FailureView {
   const { operation, fields = [] } = options;
   const detail = failure.problem?.detail ?? null;
   const write = operation === 'write';

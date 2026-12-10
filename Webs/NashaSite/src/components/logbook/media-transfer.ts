@@ -20,19 +20,25 @@ function put(
       if (request.status >= 200 && request.status < 300) {
         resolve();
       } else {
+        // Readable only if the container's CORS rule exposes it; otherwise null and the status alone is reported.
         reject(
           new TransferError(
             `The storage service refused the file (${String(request.status)}).`,
             request.status,
+            {
+              errorCode: request.getResponseHeader('x-ms-error-code') ?? undefined,
+              errorName: 'HttpError',
+            },
           ),
         );
       }
     };
     request.onerror = () => {
-      reject(new TransferError('The connection was lost.', null));
+      // A fetch blocked by CORS or the page's CSP, a dropped connection and an offline browser all end here.
+      reject(new TransferError('The connection was lost.', null, { errorName: 'NetworkError' }));
     };
     request.onabort = () => {
-      reject(new TransferError('The upload was cancelled.', null));
+      reject(new TransferError('The upload was cancelled.', null, { errorName: 'AbortError' }));
     };
     signal?.addEventListener('abort', () => {
       request.abort();
@@ -54,6 +60,12 @@ async function blocks(grant: UploadGrant): Promise<BlockTarget> {
     throw new TransferError(
       error instanceof Error ? error.message : 'The upload failed.',
       error instanceof RestError && error.statusCode !== undefined ? error.statusCode : null,
+      {
+        errorName: error instanceof Error ? error.name : 'Error',
+        ...(error instanceof RestError && error.code !== undefined
+          ? { errorCode: error.code }
+          : {}),
+      },
     );
   };
   return {

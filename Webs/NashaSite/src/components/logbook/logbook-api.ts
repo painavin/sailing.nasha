@@ -4,6 +4,7 @@ import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import type { Schemas } from '../../api/client';
 import { isTimeoutError } from '../../api/resilient-fetch';
+import { referenceOf } from '../../lib/trace-reference';
 
 export type Settings = Schemas['LogbookSettingsResponse'];
 export type Project = Schemas['ProjectResponse'];
@@ -39,6 +40,8 @@ export interface ApiFailure {
   timedOut?: true;
   // The page cancelled it (left, or asked again); not a failure to show or to clean up after.
   aborted?: true;
+  // The server's short trace reference (decision #73), when it answered.
+  reference?: string;
 }
 
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
@@ -171,11 +174,13 @@ async function settle<T>(call: () => Promise<FetchOutcome<T>>): Promise<ApiResul
   if (response.ok) {
     return { ok: true, data: outcome.data as T };
   }
+  const reference = referenceOf(response, outcome.error);
   return {
     ok: false,
     kind: failureKind(response.status),
     status: response.status,
     problem: parseProblem(outcome.error),
+    ...(reference === null ? {} : { reference }),
   };
 }
 

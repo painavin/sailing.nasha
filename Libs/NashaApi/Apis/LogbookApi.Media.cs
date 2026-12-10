@@ -94,6 +94,8 @@ public sealed partial class LogbookApi
 
         var stored = added.Value;
         var grant = await media.GrantUploadAsync(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, attachment.Id), cancellationToken);
+        LogUploadRequested(logger, attachment.Id, stored.Value.Id, attachment.Kind, attachment.ContentType, attachment.SizeBytes, BlockCountOf(attachment.SizeBytes), attachment.IsMoney, stored.Value.Attachments.Count);
+        LogGrantIssued(logger, "write", attachment.Id, grant.ExpiresAt - now);
         await AppendAuditAsync(new AuditEntry(
             now, Actor(principal), target.VesselId, AuditActions.NoteAttachmentAdd, NoteTarget, stored.Value.Id,
             Present(["attachments", caption is null ? null : "caption", capture is null ? null : "capture"])));
@@ -125,6 +127,8 @@ public sealed partial class LogbookApi
             now, Actor(principal), target.VesselId, AuditActions.NoteAttachmentRenew, NoteTarget, target.NoteId, ["attachments"]));
         var file = stored.Value.Attachments.First(candidate => candidate.Id == target.AttachmentId);
         var grant = await media.GrantUploadAsync(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id), cancellationToken);
+        LogUploadRenewed(logger, file.Id, stored.Value.Id);
+        LogGrantIssued(logger, "write", file.Id, grant.ExpiresAt - now);
         return new UploadAttachmentResponse(ToResponse(file, access.Value), ToResponse(grant, file), stored.ETag);
     }
 
@@ -151,6 +155,7 @@ public sealed partial class LogbookApi
         var (stored, file) = found.Value;
         if (file.Status == NoteAttachmentStatus.Ready)
         {
+            LogUploadAlreadyReady(logger, file.Id, stored.Value.Id);
             return ToResponse(stored, roles, await PeopleAsync(cancellationToken));
         }
 
@@ -158,6 +163,7 @@ public sealed partial class LogbookApi
         var info = await media.GetInfoAsync(blobName, cancellationToken);
         if (info is null)
         {
+            LogBlobMissing(logger, file.Id, stored.Value.Id, file.Kind, file.SizeBytes);
             return Error.Validation("attachments", "The file hasn't been uploaded yet.");
         }
 
@@ -165,6 +171,7 @@ public sealed partial class LogbookApi
         var now = timeProvider.GetUtcNow();
         if (problem is not null)
         {
+            LogVerifyFailed(logger, file.Id, stored.Value.Id, file.Kind, file.ContentType, file.SizeBytes, info.SizeBytes, problem.Reason);
             await media.DeleteAsync(blobName, cancellationToken);
             var removed = await RemoveFileAsync(principal, target.Note, file, cancellationToken);
             if (removed.IsFailure && removed.Error.Kind != ErrorKind.NotFound)
@@ -174,7 +181,7 @@ public sealed partial class LogbookApi
 
             await AppendAuditAsync(new AuditEntry(
                 now, Actor(principal), target.VesselId, AuditActions.NoteAttachmentRemove, NoteTarget, target.NoteId, ["attachments"]));
-            return Error.Validation("attachments", problem);
+            return Error.Validation("attachments", problem.Message);
         }
 
         var ready = await MutateNoteAsync(target.Note, note => ReplaceFile(note, file.Id, roles, current => current with { Status = NoteAttachmentStatus.Ready }), cancellationToken);
@@ -183,6 +190,7 @@ public sealed partial class LogbookApi
             return ready.Error;
         }
 
+        LogUploadVerified(logger, file.Id, stored.Value.Id, file.Kind, file.ContentType, info.SizeBytes);
         await AppendAuditAsync(new AuditEntry(
             now, Actor(principal), target.VesselId, AuditActions.NoteAttachmentReady, NoteTarget, target.NoteId, ["attachments"]));
         return ToResponse(ready.Value, roles, await PeopleAsync(cancellationToken));
@@ -214,6 +222,7 @@ public sealed partial class LogbookApi
 
         var grant = await media.GrantReadAsync(
             new MediaReadRequest(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id), file.ContentType, file.FileName), cancellationToken);
+        LogGrantIssued(logger, "read", file.Id, grant.ExpiresAt - timeProvider.GetUtcNow());
         return new AttachmentReadResponse(grant.Url, grant.ExpiresAt);
     }
 
@@ -243,24 +252,30 @@ public sealed partial class LogbookApi
         }
 
         await media.DeleteAsync(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id), cancellationToken);
+        LogAttachmentRemoved(logger, file.Id, stored.Value.Id, file.Kind, file.Status);
         await AppendAuditAsync(new AuditEntry(
             timeProvider.GetUtcNow(), Actor(principal), target.VesselId, AuditActions.NoteAttachmentRemove, NoteTarget, target.NoteId, ["attachments"]));
         return ToResponse(removed.Value, roles, await PeopleAsync(cancellationToken));
     }
 
     // Null when the stored file is what was announced.
-    private async Task<string?> CheckUploadedAsync(string blobName, NoteAttachment file, MediaBlobInfo info, CancellationToken cancellationToken)
+    private async Task<UploadProblem?> CheckUploadedAsync(string blobName, NoteAttachment file, MediaBlobInfo info, CancellationToken cancellationToken)
     {
         if (info.SizeBytes != file.SizeBytes)
         {
-            return "The uploaded file isn't the size it was announced as.";
+            return new UploadProblem("size", "The uploaded file isn't the size it was announced as.");
         }
 
         var head = await media.ReadHeadAsync(blobName, NoteMedia.HeadBytes, cancellationToken);
         return NoteMedia.SignatureMatches(file.ContentType, head)
             ? null
-            : file.Kind == NoteAttachmentKind.Photo ? "The file isn't a genuine JPEG or WebP photo." : "The file isn't a genuine PDF.";
+            : new UploadProblem("signature", file.Kind == NoteAttachmentKind.Photo ? "The file isn't a genuine JPEG or WebP photo." : "The file isn't a genuine PDF.");
     }
+
+    private sealed record UploadProblem(string Reason, string Message);
+
+    private int BlockCountOf(long sizeBytes) =>
+        (int)Math.Max(1, (sizeBytes + mediaOptions.Value.BlockSizeBytes - 1) / mediaOptions.Value.BlockSizeBytes);
 
     // One of the note's files, among those this caller may see (a receipt is Money-area); links have no file to find.
     private async Task<Result<(Versioned<ProjectNote> Note, NoteAttachment File)>> FindFileAsync(
@@ -388,6 +403,34 @@ public sealed partial class LogbookApi
     }
 
     private static Error AttachmentNotFound() => Error.NotFound("The attachment was not found.");
+
+    // Step lines for the attachment flow (decision #73): ids, kinds, counts and sizes only, never a file name, caption, link or SAS.
+    [LoggerMessage(Level = LogLevel.Information, Message = "UploadRequested attachment {AttachmentId} on note {NoteId}: kind {Kind}, {ContentType}, {SizeBytes} bytes, {BlockCount} block(s), money {IsMoney}, {NoteAttachmentCount} attachment(s) on the note")]
+    private static partial void LogUploadRequested(ILogger logger, string attachmentId, string noteId, NoteAttachmentKind kind, string contentType, long sizeBytes, int blockCount, bool isMoney, int noteAttachmentCount);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "UploadRenewed attachment {AttachmentId} on note {NoteId}")]
+    private static partial void LogUploadRenewed(ILogger logger, string attachmentId, string noteId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "SasIssued {Permission} for attachment {AttachmentId}, valid {LifetimeSeconds:F0} s")]
+    private static partial void LogGrantIssued(ILogger logger, string permission, string attachmentId, double lifetimeSeconds);
+
+    private static void LogGrantIssued(ILogger logger, string permission, string attachmentId, TimeSpan lifetime) =>
+        LogGrantIssued(logger, permission, attachmentId, lifetime.TotalSeconds);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "UploadAlreadyReady attachment {AttachmentId} on note {NoteId}: complete repeated, nothing to do")]
+    private static partial void LogUploadAlreadyReady(ILogger logger, string attachmentId, string noteId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "UploadBlobMissing attachment {AttachmentId} on note {NoteId}: complete was called but no blob exists (kind {Kind}, expected {ExpectedBytes} bytes)")]
+    private static partial void LogBlobMissing(ILogger logger, string attachmentId, string noteId, NoteAttachmentKind kind, long expectedBytes);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "UploadVerifyFailed attachment {AttachmentId} on note {NoteId}: {Reason} check failed (kind {Kind}, declared {ContentType}, expected {ExpectedBytes} bytes, actual {ActualBytes} bytes); blob and attachment removed")]
+    private static partial void LogVerifyFailed(ILogger logger, string attachmentId, string noteId, NoteAttachmentKind kind, string contentType, long expectedBytes, long actualBytes, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "UploadVerified attachment {AttachmentId} on note {NoteId}: kind {Kind}, {ContentType}, {ActualBytes} bytes")]
+    private static partial void LogUploadVerified(ILogger logger, string attachmentId, string noteId, NoteAttachmentKind kind, string contentType, long actualBytes);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "AttachmentRemoved {AttachmentId} on note {NoteId}: kind {Kind}, was {Status}")]
+    private static partial void LogAttachmentRemoved(ILogger logger, string attachmentId, string noteId, NoteAttachmentKind kind, NoteAttachmentStatus status);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Logbook: the files of note {NoteId} on {VesselId} were not deleted with it")]
     private static partial void LogFilesNotDeleted(ILogger logger, Exception exception, string vesselId, string noteId);

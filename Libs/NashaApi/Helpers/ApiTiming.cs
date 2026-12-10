@@ -52,5 +52,30 @@ public sealed class ApiTiming(TimeProvider clock, ProcessInfo process, ILogger<A
                 "ApiColdStart {FunctionName} first request of the process took {TotalMs} ms, {ColdStartMs} ms after process start (status {StatusCode}, phases {Phases})",
                 timer.FunctionName, totalMs, (long)coldStart.TotalMilliseconds, statusCode, phases);
         }
+
+        LogOutcome(timer, statusCode, totalMs);
+    }
+
+    // Decision #73: one line for every refused or failed call, so the error a person saw can be matched to a reason.
+    // 401 and 403 are warnings (someone is somewhere they shouldn't be); the other 4xx are information.
+    private void LogOutcome(RequestTimer timer, int statusCode, long totalMs)
+    {
+        if (statusCode < 400)
+        {
+            return;
+        }
+
+        var level = statusCode is 401 or 403 or >= 500 ? LogLevel.Warning : LogLevel.Information;
+        var refusal = timer.Refusal;
+        logger.Log(
+            level,
+            "ApiOutcome {FunctionName} {Outcome} status {StatusCode} kind {ErrorKind} fields {Fields} reason {Reason} took {TotalMs} ms",
+            timer.FunctionName,
+            refusal is null ? "failed" : "refused",
+            statusCode,
+            refusal?.Kind.ToString() ?? "None",
+            refusal?.Fields ?? string.Empty,
+            refusal?.Reason ?? string.Empty,
+            totalMs);
     }
 }

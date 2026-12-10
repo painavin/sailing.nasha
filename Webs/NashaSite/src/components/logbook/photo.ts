@@ -1,7 +1,22 @@
 // The photo pipeline (decision #58): read where and when it was taken, then decode, shrink and re-encode it, so the file
 // that is uploaded has no EXIF or GPS. Pure apart from the codec it is given (photo-codec.ts is the browser's).
 import { gps, parse } from 'exifr';
+import { errorNameOf, reportClientEvent } from '../../lib/client-log';
 import { TOO_LARGE_PHOTO, UNREADABLE_PHOTO } from './photo-messages';
+
+// Decision #73: which step lost the photo and how large it was; never its name, pixels or metadata.
+function reportPhoto(
+  step: 'exif' | 'decode' | 'encode' | 'too-large',
+  error: unknown,
+  bytes?: number,
+): void {
+  reportClientEvent({
+    event: 'photo.failed',
+    step,
+    errorName: errorNameOf(error),
+    ...(bytes === undefined ? {} : { bytes }),
+  });
+}
 
 // Sizes are the client's own; the byte ceiling is the server's `LogbookLimits.MaxPhotoBytes` (architecture §8).
 export const PHOTO = {
@@ -97,7 +112,8 @@ export async function readCapture(bytes: ArrayBuffer): Promise<PhotoCapture | nu
     });
     times =
       typeof found === 'object' && found !== null ? (found as Record<string, unknown>) : undefined;
-  } catch {
+  } catch (error) {
+    reportPhoto('exif', error, bytes.byteLength);
     return null;
   }
   const latitude = position.latitude;
@@ -130,7 +146,8 @@ export async function preparePhoto(file: File, codec: PhotoCodec): Promise<Prepa
   let photo: DecodedPhoto;
   try {
     photo = await codec.decode(file);
-  } catch {
+  } catch (error) {
+    reportPhoto('decode', error, file.size);
     throw new PhotoError('unreadable');
   }
   try {
@@ -155,6 +172,7 @@ export async function preparePhoto(file: File, codec: PhotoCodec): Promise<Prepa
         }
       }
     }
+    reportPhoto('too-large', new PhotoError('tooLarge'), file.size);
     throw new PhotoError('tooLarge');
   } finally {
     codec.release?.(photo);
@@ -170,7 +188,8 @@ async function encodeOrRefuse(
 ): Promise<Blob> {
   try {
     return await codec.encode(photo, width, height, quality);
-  } catch {
+  } catch (error) {
+    reportPhoto('encode', error);
     throw new PhotoError('unreadable');
   }
 }

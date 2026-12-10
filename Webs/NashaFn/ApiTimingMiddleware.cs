@@ -42,6 +42,7 @@ public sealed class ApiTimingMiddleware(ApiTiming timing, DependencyTimingListen
 
         var timer = timing.Begin(context.FunctionDefinition.Name);
         using var current = timer.MakeCurrent();
+        TraceReference.Expose(http);
 
         // Written as the response starts, so it carries the time to the first byte.
         http.Response.OnStarting(() =>

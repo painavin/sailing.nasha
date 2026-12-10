@@ -2,7 +2,7 @@
 
 > Status: **DRAFT** (2026-12-09). Why it is built this way: [decision #71](../decisions/README.md). Code: `Libs/NashaApi/Helpers/` (`RequestTimer`, `ApiTiming`, `ProcessInfo`, `DependencyTimingListener`, `HostStartLogger`) and `Webs/NashaFn/ApiTimingMiddleware.cs`. The data lands in Application Insights `svnasha-appi`, which writes to the Log Analytics workspace `svnasha-log` ([architecture](../architecture/architecture.md)). Not deployed yet: the queries below are written from the SDKs' documented schemas, so run each once after the first deploy and fix a column name if it differs (§6).
 
-Use this when a page felt slow or hung and the server log showed nothing. Every API call is timed in four places:
+Use this when a page felt slow or hung and the server log showed nothing. For an error rather than slowness, start at [diagnosing failures](diagnosing-failures.md). Every API call is timed in four places:
 
 | Where | What it tells you | Table |
 |---|---|---|

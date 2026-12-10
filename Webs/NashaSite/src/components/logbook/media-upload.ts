@@ -3,6 +3,8 @@
 // The browser pieces (XMLHttpRequest, the Azure SDK) are passed in, so this module is plain and tested without a network.
 import type { ApiFailure, ApiResult, Attachment, Note } from './logbook-api';
 import { toNumber } from './logbook-api';
+import { errorNameOf, reportClientEvent, type ClientEvent } from '../../lib/client-log';
+import { withReference } from '../../lib/trace-reference';
 
 export interface UploadGrant {
   url: string;
@@ -60,12 +62,58 @@ export interface UploadApi {
 // A write to blob storage that was refused or lost; 403 means the link has run out.
 export class TransferError extends Error {
   readonly status: number | null;
-  constructor(message: string, status: number | null) {
+  // What the storage service or the browser called the failure; reported, never shown (decision #73).
+  readonly errorCode: string | undefined;
+  readonly errorName: string | undefined;
+  constructor(
+    message: string,
+    status: number | null,
+    detail: { errorCode?: string | undefined; errorName?: string | undefined } = {},
+  ) {
     super(message);
     this.name = 'TransferError';
     this.status = status;
+    this.errorCode = detail.errorCode;
+    this.errorName = detail.errorName;
   }
 }
+
+const PHOTO_OR_PDF = new Set(['image/jpeg', 'image/webp', 'application/pdf']);
+
+// Tells the server why a step failed (decision #73): coarse facts only, never the file name, link or caption.
+function reportUpload(
+  step: NonNullable<ClientEvent['step']>,
+  error: unknown,
+  extra: Partial<ClientEvent>,
+): void {
+  const transfer = error instanceof TransferError ? error : null;
+  reportClientEvent({
+    event: 'upload.failed',
+    step,
+    errorName: transfer?.errorName ?? errorNameOf(error),
+    ...(transfer?.status === null || transfer === null ? {} : { status: transfer.status }),
+    ...(transfer?.errorCode === undefined ? {} : { errorCode: transfer.errorCode }),
+    ...extra,
+  });
+}
+
+function reportApiRefusal(
+  event: 'upload.failed' | 'upload.link-renew-failed',
+  step: NonNullable<ClientEvent['step']>,
+  failure: ApiFailure,
+  extra: Partial<ClientEvent> = {},
+): void {
+  reportClientEvent({
+    event,
+    step,
+    status: failure.status,
+    ...(failure.reference === undefined ? {} : { reference: failure.reference }),
+    ...extra,
+  });
+}
+
+const knownType = (contentType: string): Pick<ClientEvent, 'contentType'> =>
+  PHOTO_OR_PDF.has(contentType) ? { contentType: contentType as 'image/jpeg' } : {};
 
 // Kept on the item across tries, so "Try again" carries on from the blocks already there.
 export interface UploadResume {
@@ -112,12 +160,31 @@ export async function uploadBlocks(
     const end = Math.min(data.size, start + blockSize);
     ids.push(blockId(blockIdx));
     if (!resume.stagedBlocks.has(blockIdx)) {
-      await stageWithRetries(target, ids[blockIdx] ?? '', data.slice(start, end), transfer);
+      await stageWithRetries(target, ids[blockIdx] ?? '', data.slice(start, end), transfer, {
+        blockIdx,
+        blockCount: total,
+        contentType,
+      });
       resume.stagedBlocks.add(blockIdx);
     }
     onProgress(end);
   }
-  await target.commit(ids, contentType);
+  try {
+    await target.commit(ids, contentType);
+  } catch (error) {
+    reportUpload('commit', error, {
+      blockCount: total,
+      bytes: data.size,
+      ...knownType(contentType),
+    });
+    throw error;
+  }
+}
+
+interface StageContext {
+  blockIdx: number;
+  blockCount: number;
+  contentType: string;
 }
 
 async function stageWithRetries(
@@ -125,12 +192,20 @@ async function stageWithRetries(
   id: string,
   part: Blob,
   transfer: Pick<Transfer, 'sleep'>,
+  context: StageContext,
 ): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       await target.stage(id, part);
       return;
     } catch (error) {
+      reportUpload('block', error, {
+        blockIndex: context.blockIdx,
+        blockCount: context.blockCount,
+        bytes: part.size,
+        attempt,
+        ...knownType(context.contentType),
+      });
       // A link that ran out won't work on the next try either: let the caller renew it.
       const expired = error instanceof TransferError && error.status === 403;
       if (expired || attempt >= BLOCK_TRIES) {
@@ -142,6 +217,13 @@ async function stageWithRetries(
 }
 
 export function failureText(failure: ApiFailure): string {
+  // A sign-in that has ended needs no reference: nothing failed on our side.
+  return failure.kind === 'unauthorized'
+    ? failureBase(failure)
+    : withReference(failureBase(failure), failure.reference);
+}
+
+function failureBase(failure: ApiFailure): string {
   switch (failure.kind) {
     case 'validation':
       return failure.problem?.detail ?? 'The file wasn’t accepted.';
@@ -188,6 +270,10 @@ export async function uploadFile(
   if (resume.slot === null) {
     const requested = await api.requestUpload(file.request);
     if (!requested.ok) {
+      reportApiRefusal('upload.failed', 'request', requested, {
+        bytes: file.request.sizeBytes,
+        ...knownType(file.request.contentType),
+      });
       return { ok: false, message: failureText(requested) };
     }
     resume.slot = requested.data;
@@ -197,6 +283,7 @@ export async function uploadFile(
   const renew = async (): Promise<string | null> => {
     const renewed = await api.renewUpload(attachmentId);
     if (!renewed.ok) {
+      reportApiRefusal('upload.link-renew-failed', 'renew', renewed);
       return failureText(renewed);
     }
     resume.slot = renewed.data;
@@ -236,6 +323,10 @@ export async function uploadFile(
 
   const done = await api.completeUpload(attachmentId);
   if (!done.ok) {
+    reportApiRefusal('upload.failed', 'complete', done, {
+      bytes: file.request.sizeBytes,
+      ...knownType(file.request.contentType),
+    });
     // The server refused the file (and removed it, or never had it): a new request starts clean.
     if (done.kind === 'validation' || done.kind === 'notFound') {
       await api.discardUpload(attachmentId);
@@ -258,7 +349,12 @@ async function send(
   const blockSize = toNumber(grant.blockSizeBytes);
   // Photos are small and one write; so is any file the storage can't take in blocks.
   if (!grant.blockUpload || file.data.size <= blockSize || file.request.kind === 'Photo') {
-    await transfer.put(grant, file.data, onProgress);
+    try {
+      await transfer.put(grant, file.data, onProgress);
+    } catch (error) {
+      reportUpload('put', error, { bytes: file.data.size, ...knownType(file.request.contentType) });
+      throw error;
+    }
     return;
   }
   const target = await transfer.blocks(grant);

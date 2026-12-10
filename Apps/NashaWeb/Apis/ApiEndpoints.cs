@@ -17,6 +17,8 @@ using System.Threading;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using NashaApi.Apis;
@@ -38,6 +40,7 @@ public static class ApiEndpoints
             if (context.Request.Path.StartsWithSegments(Prefix, StringComparison.OrdinalIgnoreCase))
             {
                 PerUserResponse.MarkNoStore(context.Response);
+                TraceReference.Expose(context);
             }
 
             await next(context);
@@ -68,6 +71,29 @@ public static class ApiEndpoints
             PerUserResponse.MarkNoStore(context.Response);
             return TypedResults.Ok(meApi.Get(reader.Read(context.Request)));
         }).WithName("GetMe");
+
+        // Decision #73: the browser's failure reports; 204 and nothing else.
+        api.MapPost(ClientLogApi.Route, (ClientLogRequest request, HttpContext context, PrincipalReader reader, ClientLogApi clientLogApi) =>
+        {
+            PerUserResponse.MarkNoStore(context.Response);
+            var principal = reader.Read(context.Request);
+            var recorded = clientLogApi.Record(principal, request);
+            if (recorded.IsFailure)
+            {
+                return (Results<NoContent, StatusCodeHttpResult, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(recorded.Error, principal.IsAuthenticated));
+            }
+
+            return recorded.Value == ClientLogOutcome.RateLimited
+                ? TypedResults.StatusCode(StatusCodes.Status429TooManyRequests)
+                : TypedResults.NoContent();
+        })
+        .WithName("PostClientLog")
+        .WithTags("Diagnostics")
+        .WithMetadata(new RequestSizeLimitAttribute(ClientLogApi.MaxRequestBytes))
+        .ProducesValidationProblem()
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status429TooManyRequests);
 
         api.MapLogbookApis();
 
