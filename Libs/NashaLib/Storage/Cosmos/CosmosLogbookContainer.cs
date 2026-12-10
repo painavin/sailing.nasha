@@ -170,11 +170,10 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 "SELECT c.projectId, c.attachments, c.cost FROM c WHERE c.type = @type AND c.projectId", string.Empty, query)
                 .WithParameter("@type", CosmosDocumentMapping.NoteType),
             LogbookQueryKind.TasksDueBefore => new QueryDefinition(
-                "SELECT c.projectId FROM c WHERE c.type = @type AND c.status != @done AND ((IS_NUMBER(c.dueDate) AND c.dueDate < @beforeMs) OR (IS_STRING(c.dueDate) AND c.dueDate < @beforeIso))")
+                "SELECT c.projectId FROM c WHERE c.type = @type AND c.status != @done AND IS_NUMBER(c.dueDate) AND c.dueDate < @beforeMs")
                 .WithParameter("@type", CosmosDocumentMapping.TaskType)
                 .WithParameter("@done", ProjectTaskStatus.Done.ToString())
-                .WithParameter("@beforeMs", StoredInstant.ToEpochMilliseconds(query.Before ?? throw new ArgumentException("A TasksDueBefore query needs a cutoff.", nameof(query))))
-                .WithParameter("@beforeIso", StoredInstant.ToIso(query.Before.Value)),
+                .WithParameter("@beforeMs", StoredInstant.ToEpochMilliseconds(query.Before ?? throw new ArgumentException("A TasksDueBefore query needs a cutoff.", nameof(query)))),
             LogbookQueryKind.Tasks => new QueryDefinition(
                 "SELECT * FROM c WHERE c.type = @type AND c.projectId = @projectId ORDER BY c.id")
                 .WithParameter("@type", CosmosDocumentMapping.TaskType)

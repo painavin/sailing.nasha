@@ -82,7 +82,7 @@ internal sealed class MigrateDatesCommand(
 
         var output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Date migration summary" : "Dry run summary");
-        await output.WriteLineAsync("Warning: while --apply runs, lists ordered by a date can briefly sort wrongly (Cosmos sorts numbers before text). Run it at a quiet time, with the code that reads both forms already deployed.");
+        await output.WriteLineAsync("Warning: until --apply finishes, the app refuses to read a document that still holds ISO text, and Cosmos sorts numbers before text. Run it at a quiet time.");
         var conflicts = 0;
         foreach (var vesselId in options.VesselId is null ? Vessels.All : [options.VesselId])
         {
@@ -215,7 +215,7 @@ internal static class DateMigrationRules
 
                     if (value is JsonValue text && text.TryGetValue<string>(out var iso) && StoredInstant.IsStoredIso(iso))
                     {
-                        properties[name] = StoredInstant.ToEpochMilliseconds(StoredInstant.ParseColumn(iso));
+                        properties[name] = StoredInstant.ToEpochMilliseconds(StoredInstant.ParseIso(iso));
                         fields[childPath] = fields.GetValueOrDefault(childPath) + 1;
                         changed++;
                     }
@@ -232,7 +232,7 @@ internal static class DateMigrationRules
                     var itemPath = path + "[]";
                     if (items[itemIdx] is JsonValue text && text.TryGetValue<string>(out var iso) && StoredInstant.IsStoredIso(iso))
                     {
-                        items[itemIdx] = StoredInstant.ToEpochMilliseconds(StoredInstant.ParseColumn(iso));
+                        items[itemIdx] = StoredInstant.ToEpochMilliseconds(StoredInstant.ParseIso(iso));
                         fields[itemPath] = fields.GetValueOrDefault(itemPath) + 1;
                         changed++;
                     }

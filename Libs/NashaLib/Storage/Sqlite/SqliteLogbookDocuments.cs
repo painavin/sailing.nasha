@@ -255,16 +255,16 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows => !body.ContainsKey(CosmosDocumentMapping.DeletingProperty) && MatchesFilter(body, query.Filter),
         LogbookQueryKind.ProjectsByIds => !body.ContainsKey(CosmosDocumentMapping.DeletingProperty) && InIds(body, query.ProjectIds),
         LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(body, query.ProjectIds),
-        // Not Done, with a due date (either stored form) before the cutoff, compared as instants.
+        // Not Done, with a due date before the cutoff; text in the field throws, naming the document (decision #83).
         LogbookQueryKind.TasksDueBefore => (string?)body["status"] != ProjectTaskStatus.Done.ToString()
-            && StoredInstant.TryRead(body["dueDate"], out var due)
+            && StoredInstant.ReadField(body["dueDate"], IdOf(body), "dueDate") is { } due
             && StoredInstant.ToEpochMilliseconds(due) < StoredInstant.ToEpochMilliseconds(query.Before!.Value),
         _ => true,
     };
 
-    // Either stored form, so a half-migrated database still sorts by instant; a missing date sorts last.
+    // A missing date sorts last; text throws, naming the document (decision #83).
     private static long RecordedAtOf(JsonObject body) =>
-        StoredInstant.TryRead(body["recordedAt"], out var recorded) ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue;
+        StoredInstant.ReadField(body["recordedAt"], IdOf(body), "recordedAt") is { } recorded ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue;
 
     private static bool InIds(JsonObject body, IReadOnlyList<string>? ids) =>
         ids is not null && ids.Contains((string?)body["projectId"] ?? string.Empty);
@@ -280,7 +280,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             ?? throw new InvalidDataException("A stored logbook document isn't a JSON object.");
         var etag = reader.GetString(1);
         body["_etag"] = etag;
-        body["_ts"] = StoredInstant.ParseColumn(reader.GetString(2)).ToUnixTimeSeconds();
+        body["_ts"] = StoredInstant.ParseColumn(reader.GetString(2), $"documents.updated_at of {IdOf(body)}").ToUnixTimeSeconds();
         return new StoredDocument(body, etag);
     }
 

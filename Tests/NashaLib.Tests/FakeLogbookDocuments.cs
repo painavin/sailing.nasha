@@ -192,7 +192,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             IEnumerable<StoredDocument> ordered = query.Kind switch
             {
                 LogbookQueryKind.Notes => matches
-                    .OrderByDescending(stored => StoredInstant.TryRead(stored.Body["recordedAt"], out var recorded) ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue)
+                    .OrderByDescending(stored => StoredInstant.ReadField(stored.Body["recordedAt"], IdOf(stored.Body), "recordedAt") is { } recorded ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue)
                     .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
                 LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
                 LogbookQueryKind.ProjectRows => matches.Select(stored => new StoredDocument(
@@ -246,7 +246,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                 LogbookQueryKind.ProjectsByIds => !stored.Body.ContainsKey("deleting") && InIds(stored.Body, query.ProjectIds),
                 LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(stored.Body, query.ProjectIds),
                 LogbookQueryKind.TasksDueBefore => (string?)stored.Body["status"] != "Done"
-                    && StoredInstant.TryRead(stored.Body["dueDate"], out var due)
+                    && StoredInstant.ReadField(stored.Body["dueDate"], IdOf(stored.Body), "dueDate") is { } due
                     && StoredInstant.ToEpochMilliseconds(due) < StoredInstant.ToEpochMilliseconds(query.Before!.Value),
                 _ => (string?)stored.Body["projectId"] == query.ProjectId,
             });

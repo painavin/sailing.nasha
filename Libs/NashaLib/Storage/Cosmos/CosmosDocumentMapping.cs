@@ -127,7 +127,7 @@ internal static class CosmosDocumentMapping
         ArgumentNullException.ThrowIfNull(row);
 
         return row["attachments"] is JsonArray attachments
-            ? [.. attachments.Select(attachment => attachment.Deserialize<NoteAttachment>(StorageJson.Options)
+            ? [.. attachments.Select(attachment => Deserialize<NoteAttachment>(attachment, $"a note of projectId {Text(row, "projectId")}")
                 ?? throw new InvalidDataException("A note's attachment is empty."))]
             : [];
     }
@@ -145,11 +145,9 @@ internal static class CosmosDocumentMapping
             ? text
             : throw new InvalidDataException($"A logbook row has no '{name}'.");
 
-    // Epoch milliseconds or the earlier ISO text (decision #81); absent or null is null.
+    // Epoch milliseconds only (decision #83); absent or null is null, text throws naming the project and field.
     private static DateTimeOffset? Instant(JsonObject row, string name) =>
-        row[name] is null ? null
-        : StoredInstant.TryRead(row[name], out var instant) ? instant
-        : throw new InvalidDataException($"A logbook row's '{name}' is not a date.");
+        StoredInstant.ReadField(row[name], $"projectId {Text(row, "projectId")}", name);
 
     public static bool IsDeleting(JsonObject document)
     {
@@ -205,6 +203,19 @@ internal static class CosmosDocumentMapping
         return document;
     }
 
+    // A date the converter refused is reported with the document it is in; never swallowed (decision #83).
+    private static T? Deserialize<T>(JsonNode? node, string where)
+    {
+        try
+        {
+            return node.Deserialize<T>(StorageJson.Options);
+        }
+        catch (JsonException refused)
+        {
+            throw new InvalidDataException($"In {where} at {refused.Path}: {refused.Message}", refused);
+        }
+    }
+
     private static T FromDocument<T>(JsonObject document, string expectedType, string recordIdName)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -226,7 +237,7 @@ internal static class CosmosDocumentMapping
             body[name == recordIdName ? IdProperty : name] = value?.DeepClone();
         }
 
-        return body.Deserialize<T>(StorageJson.Options)
+        return Deserialize<T>(body, $"document {document[IdProperty]}")
             ?? throw new InvalidDataException($"Logbook document {document[IdProperty]} is empty.");
     }
 

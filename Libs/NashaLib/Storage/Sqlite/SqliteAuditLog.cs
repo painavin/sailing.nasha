@@ -69,7 +69,7 @@ internal sealed class SqliteAuditLog : IAuditLog
             entries.Add((
                 reader.GetString(0),
                 new AuditEntry(
-                    StoredInstant.ParseColumn(reader.GetString(1)),
+                    StoredInstant.ParseColumn(reader.GetString(1), $"audit_log.at of entry {reader.GetString(0)}"),
                     reader.GetString(2),
                     reader.GetString(3),
                     reader.GetString(4),

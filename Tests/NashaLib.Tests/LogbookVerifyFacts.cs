@@ -35,7 +35,7 @@ public class VerifyRulesFacts
 
     internal const string SecretEmail = "private.person@example.invalid";
 
-    private const string Stamp = "2026-11-01T09:00:00.0000000Z";
+    private static readonly long _stamp = new DateTimeOffset(2026, 11, 1, 9, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
 
     private const string HashedId = "0123456789abcdef0123456789abcdef";
 
@@ -47,7 +47,7 @@ public class VerifyRulesFacts
         ["objectId"] = oid,
         ["displayName"] = "Someone",
         ["email"] = SecretEmail,
-        ["lastSeen"] = Stamp,
+        ["lastSeen"] = _stamp,
     };
 
     internal static JsonObject Project(string projectId = "p1", string status = "Active", string? owner = Oid) => new()
@@ -60,7 +60,7 @@ public class VerifyRulesFacts
         ["status"] = status,
         ["assignedTo"] = owner,
         ["money"] = new JsonObject { ["budget"] = 5000m, ["currency"] = "USD" },
-        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = Stamp, ["updatedBy"] = Oid, ["updatedAt"] = Stamp },
+        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = _stamp, ["updatedBy"] = Oid, ["updatedAt"] = _stamp },
     };
 
     internal static JsonObject Task(string projectId = "p1", string taskId = "t1", string? assignee = Oid) => new()
@@ -72,7 +72,7 @@ public class VerifyRulesFacts
         ["vesselId"] = Vessels.Nasha,
         ["status"] = "ToDo",
         ["assignedTo"] = assignee,
-        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = Stamp, ["updatedBy"] = Oid, ["updatedAt"] = Stamp },
+        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = _stamp, ["updatedBy"] = Oid, ["updatedAt"] = _stamp },
     };
 
     internal static JsonObject Note(string projectId = "p1", string noteId = "n1", decimal? cost = 12.5m) => new()
@@ -82,9 +82,9 @@ public class VerifyRulesFacts
         ["noteId"] = noteId,
         ["projectId"] = projectId,
         ["vesselId"] = Vessels.Nasha,
-        ["recordedAt"] = Stamp,
+        ["recordedAt"] = _stamp,
         ["cost"] = cost,
-        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = Stamp, ["updatedBy"] = Oid, ["updatedAt"] = Stamp },
+        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = _stamp, ["updatedBy"] = Oid, ["updatedAt"] = _stamp },
     };
 
     internal static JsonObject[] Clean() => [Person(), Project(), Task(), Note()];
@@ -230,7 +230,7 @@ public class VerifyRulesFacts
     public void Check7FlagsCreatedAfterUpdatedButNotEqual()
     {
         var late = Project("p1");
-        late["stamp"]!["createdAt"] = "2026-11-02T09:00:00.0000000Z";
+        late["stamp"]!["createdAt"] = _stamp + 86_400_000;
 
         Assert.Equal(["project:p1"], Run(7, late, Project("p2")).Examples);
     }
@@ -240,7 +240,7 @@ public class VerifyRulesFacts
     {
         var done = Project("p1", "Complete");
         var dated = Project("p2", "Complete");
-        dated["completedDate"] = Stamp;
+        dated["completedDate"] = _stamp;
         var open = Project("p3", "Active");
 
         var check = Run(7, done, dated, open);
@@ -253,7 +253,7 @@ public class VerifyRulesFacts
     public void Check7HasNoNoteWhenEveryCompleteProjectHasADate()
     {
         var dated = Project("p1", "Complete");
-        dated["completedDate"] = Stamp;
+        dated["completedDate"] = _stamp;
 
         var check = Run(7, dated, Project("p2", "Active"));
 
@@ -264,7 +264,7 @@ public class VerifyRulesFacts
     public void Check7StillFlagsAnUndatedCompleteProjectWithABadTimestamp()
     {
         var done = Project("p1", "Complete");
-        done["stamp"]!["createdAt"] = "2026-11-02T09:00:00.0000000Z";
+        done["stamp"]!["createdAt"] = _stamp + 86_400_000;
 
         var check = Run(7, done);
 
@@ -352,6 +352,26 @@ public abstract class LogbookVerifyContract
         Assert.Contains("task:gone:t9", text, StringComparison.Ordinal);
         Assert.DoesNotContain(VerifyRulesFacts.SecretEmail, text, StringComparison.Ordinal);
         Assert.DoesNotContain("Someone", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LeftoverIsoDatesAreAProblemWithTheDocumentIdAndTheFixNotACrash()
+    {
+        var old = VerifyRulesFacts.Note("p1", "old");
+        old["recordedAt"] = "2026-11-01T09:00:00.0000000Z";
+        var nested = VerifyRulesFacts.Note("p1", "nested");
+        nested["attachments"] = new JsonArray(new JsonObject { ["id"] = "a1", ["capture"] = new JsonObject { ["capturedAt"] = "2026-11-01T09:00:00.0000000Z" } });
+        await SeedAsync(VerifyRulesFacts.Clean());
+        await SeedAsync(old, nested);
+
+        var result = await RunAsync();
+
+        Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
+        var text = _console.OutWriter.ToString();
+        Assert.Contains("[PROBLEM] 7.", text, StringComparison.Ordinal);
+        Assert.Contains("note:p1:old", text, StringComparison.Ordinal);
+        Assert.Contains("note:p1:nested", text, StringComparison.Ordinal);
+        Assert.Contains("NashaApp logbook migrate-dates --apply", text, StringComparison.Ordinal);
     }
 
     [Fact]
