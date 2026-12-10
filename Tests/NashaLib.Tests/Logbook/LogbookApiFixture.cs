@@ -25,11 +25,10 @@ using Microsoft.Extensions.Logging.Testing;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
-using NashaLib.Directory;
-using NashaLib.Domain;
-using NashaLib.Domain.Logbook;
-using NashaLib.Storage;
-using NashaLib.Storage.InMemory;
+using NashaLib.Common;
+using NashaLib.Logbook;
+using NashaLib.People;
+
 
 namespace NashaLib.Tests;
 

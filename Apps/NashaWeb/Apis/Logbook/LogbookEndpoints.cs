@@ -1,0 +1,236 @@
+/*
+ * Module Name
+ *
+ *      LogbookEndpoints.cs
+ *
+ * Abstract
+ *
+ *      The logbook routes in NashaWeb (decision #37). Thin: read the principal, call LogbookApi, turn the
+ *      Result into a typed HTTP result, so the OpenAPI document shows the real request and response shapes.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Template;
+using Microsoft.Extensions.DependencyInjection;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+using NashaLib.Common;
+
+
+namespace NashaWeb.Apis;
+
+public static class LogbookEndpoints
+{
+    public static RouteGroupBuilder MapLogbookApis(this RouteGroupBuilder api)
+    {
+        var logbook = api.MapGroup(string.Empty)
+            .WithTags("Logbook")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithMetadata(new RequestSizeLimitAttribute(LogbookApi.MaxRequestBytes));
+
+        logbook.MapGet(LogbookRoutes.Settings, async (string vesselId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.GetSettingsAsync(principal, vesselId, cancellationToken), principal);
+        }).WithName("GetLogbookSettings");
+
+        logbook.MapGet(LogbookRoutes.Dashboard, async (string vesselId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.GetDashboardAsync(principal, vesselId, cancellationToken), principal);
+        }).WithName("GetLogbookDashboard");
+
+        logbook.MapGet(LogbookRoutes.Projects, async (string vesselId, [FromQuery] string? section, [FromQuery] string? view, [FromQuery] string? cursor, [FromQuery] string? limit, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var query = new ListProjectsQuery(vesselId) { Section = section, View = view, Cursor = cursor, Limit = limit };
+            return ToHttp(await logbookApi.ListProjectsAsync(principal, query, cancellationToken), principal);
+        }).WithName("ListProjects");
+
+        logbook.MapPost(LogbookRoutes.Projects, async (string vesselId, ProjectRequest request, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.CreateProjectAsync(principal, new CreateProjectCommand(vesselId, request), cancellationToken), principal);
+        }).WithName("CreateProject");
+
+        logbook.MapGet(LogbookRoutes.Project, async (string vesselId, string projectId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.GetProjectAsync(principal, new ProjectRef(vesselId, projectId), cancellationToken), principal);
+        }).WithName("GetProject");
+
+        logbook.MapPut(LogbookRoutes.Project, async (string vesselId, string projectId, ProjectRequest request, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new UpdateProjectCommand(new ProjectRef(vesselId, projectId), request, ifMatch);
+            return ToHttp(await logbookApi.UpdateProjectAsync(principal, command, cancellationToken), principal);
+        }).WithName("UpdateProject").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        logbook.MapDelete(LogbookRoutes.Project, async (string vesselId, string projectId, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new DeleteProjectCommand(new ProjectRef(vesselId, projectId), ifMatch);
+            return ToHttp(await logbookApi.DeleteProjectAsync(principal, command, cancellationToken), principal);
+        }).WithName("DeleteProject").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        logbook.MapPost(LogbookRoutes.Tasks, async (string vesselId, string projectId, ProjectTaskRequest request, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new CreateTaskCommand(new ProjectRef(vesselId, projectId), request);
+            return ToHttp(await logbookApi.CreateTaskAsync(principal, command, cancellationToken), principal);
+        }).WithName("CreateTask");
+
+        logbook.MapPut(LogbookRoutes.Task, async (string vesselId, string projectId, string taskId, ProjectTaskRequest request, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new UpdateTaskCommand(new TaskRef(vesselId, projectId, taskId), request, ifMatch);
+            return ToHttp(await logbookApi.UpdateTaskAsync(principal, command, cancellationToken), principal);
+        }).WithName("UpdateTask").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        logbook.MapDelete(LogbookRoutes.Task, async (string vesselId, string projectId, string taskId, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new DeleteTaskCommand(new TaskRef(vesselId, projectId, taskId), ifMatch);
+            return ToHttp(await logbookApi.DeleteTaskAsync(principal, command, cancellationToken), principal);
+        }).WithName("DeleteTask").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        logbook.MapGet(LogbookRoutes.Notes, async (string vesselId, string projectId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.ListNotesAsync(principal, new ProjectRef(vesselId, projectId), cancellationToken), principal);
+        }).WithName("ListProjectNotes");
+
+        logbook.MapPost(LogbookRoutes.Notes, async (string vesselId, string projectId, ProjectNoteRequest request, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new CreateNoteCommand(new ProjectRef(vesselId, projectId), request);
+            return ToHttp(await logbookApi.CreateNoteAsync(principal, command, cancellationToken), principal);
+        }).WithName("CreateProjectNote");
+
+        logbook.MapPut(LogbookRoutes.Note, async (string vesselId, string projectId, string noteId, ProjectNoteUpdateRequest request, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new UpdateNoteCommand(new NoteRef(vesselId, projectId, noteId), request, ifMatch);
+            return ToHttp(await logbookApi.UpdateNoteAsync(principal, command, cancellationToken), principal);
+        }).WithName("UpdateProjectNote").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        logbook.MapDelete(LogbookRoutes.Note, async (string vesselId, string projectId, string noteId, [FromHeader(Name = LogbookRoutes.IfMatchHeader)] string ifMatch, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new DeleteNoteCommand(new NoteRef(vesselId, projectId, noteId), ifMatch);
+            return ToHttp(await logbookApi.DeleteNoteAsync(principal, command, cancellationToken), principal);
+        }).WithName("DeleteProjectNote").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        logbook.MapPost(LogbookRoutes.Attachments, async (string vesselId, string projectId, string noteId, UploadAttachmentRequest request, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var command = new UploadAttachmentCommand(new NoteRef(vesselId, projectId, noteId), request);
+            return ToHttp(await logbookApi.RequestUploadAsync(principal, command, cancellationToken), principal);
+        }).WithName("RequestAttachmentUpload");
+
+        logbook.MapPost(LogbookRoutes.AttachmentUpload, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.RenewUploadAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("RenewAttachmentUpload");
+
+        logbook.MapPost(LogbookRoutes.AttachmentComplete, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.CompleteUploadAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("CompleteAttachmentUpload");
+
+        logbook.MapGet(LogbookRoutes.Attachment, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.GetAttachmentReadAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("GetAttachmentReadLink");
+
+        logbook.MapDelete(LogbookRoutes.Attachment, async (string vesselId, string projectId, string noteId, string attachmentId, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.DeleteAttachmentAsync(principal, new AttachmentRef(vesselId, projectId, noteId, attachmentId), cancellationToken), principal);
+        }).WithName("DeleteAttachment");
+
+        return logbook;
+    }
+
+    // Architecture §8's order: vessel and roles before binding, so a refused caller gets 401/403 and their body is never read.
+    // By route template, not endpoint metadata: routing's 415 for a non-JSON body matches no logbook endpoint.
+    public static WebApplication UseLogbookAccess(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        app.Use(async (context, next) =>
+        {
+            if (MatchLogbookRoute(context.Request.Path) is { } vesselId)
+            {
+                var principal = context.RequestServices.GetRequiredService<PrincipalReader>().Read(context.Request);
+                var edit = !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method);
+                var access = context.RequestServices.GetRequiredService<LogbookApi>().CheckAccess(principal, vesselId, edit);
+                if (access.IsFailure)
+                {
+                    await TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated)).ExecuteAsync(context);
+                    return;
+                }
+            }
+
+            await next(context);
+        });
+
+        return app;
+    }
+
+    // The vesselId when the path is one of the logbook routes, else null.
+    private static string? MatchLogbookRoute(PathString path)
+    {
+        foreach (var matcher in _routeMatchers)
+        {
+            var values = new RouteValueDictionary();
+            if (matcher.TryMatch(path, values))
+            {
+                return values["vesselId"] as string ?? string.Empty;
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly TemplateMatcher[] _routeMatchers =
+    [
+        .. new[]
+        {
+            LogbookRoutes.Settings, LogbookRoutes.Dashboard, LogbookRoutes.Projects, LogbookRoutes.Project,
+            LogbookRoutes.Tasks, LogbookRoutes.Task, LogbookRoutes.Notes, LogbookRoutes.Note,
+            LogbookRoutes.Attachments, LogbookRoutes.Attachment, LogbookRoutes.AttachmentComplete, LogbookRoutes.AttachmentUpload,
+        }.Select(route => new TemplateMatcher(TemplateParser.Parse($"{ApiEndpoints.Prefix.TrimStart('/')}/{route}"), new RouteValueDictionary())),
+    ];
+
+    private static Results<Ok<T>, ProblemHttpResult> ToHttp<T>(Result<T> result, NashaPrincipal principal) =>
+        result.IsSuccess
+            ? TypedResults.Ok(result.Value)
+            : TypedResults.Problem(ApiProblems.ToProblemDetails(result.Error, principal.IsAuthenticated));
+
+    private static Results<NoContent, ProblemHttpResult> ToHttp(Result result, NashaPrincipal principal) =>
+        result.IsSuccess
+            ? TypedResults.NoContent()
+            : TypedResults.Problem(ApiProblems.ToProblemDetails(result.Error, principal.IsAuthenticated));
+}

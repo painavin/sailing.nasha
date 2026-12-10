@@ -15,9 +15,7 @@
  */
 using System;
 using System.Linq;
-
-using NashaLib.Domain.Logbook;
-
+using NashaLib.Logbook;
 using Xunit;
 
 namespace NashaLib.Tests;

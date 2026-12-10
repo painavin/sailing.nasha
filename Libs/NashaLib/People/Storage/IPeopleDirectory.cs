@@ -1,0 +1,47 @@
+/*
+ * Module Name
+ *
+ *      IPeopleDirectory.cs
+ *
+ * Abstract
+ *
+ *      The people who have signed in and their app roles as of their last sign-in, and the side that records
+ *      them (decision #43). Entra's Graph directory needs a premium add-on, so the list is built from sign-ins.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace NashaLib.People;
+
+// Email is personal data: the API returns it to the Owner only, never in a public response. Logs may carry it (decision #47).
+// LeftAt marks a former person (decision #63): kept so their name still reads on their history, but not offered for new assignments.
+public sealed record PortalPerson(string ObjectId, string DisplayName, IReadOnlyList<string> Roles, string? Email = null, DateTimeOffset? LeftAt = null);
+
+// What one sign-in tells us about someone. Roles are the app role values the token carried.
+public sealed record PersonSignIn(string ObjectId, string DisplayName, string? Email, IReadOnlyList<string> Roles);
+
+// Throws on an infrastructure failure: callers answer 5xx and never show a made-up list.
+public interface IPeopleDirectory
+{
+    Task<IReadOnlyList<PortalPerson>> ListAsync(CancellationToken cancellationToken);
+}
+
+public enum SignInRecording
+{
+    Unchanged,
+    Created,
+    Updated,
+}
+
+public interface IPeopleRecorder
+{
+    // Writes only when the name, email or roles changed, or the last write is a day old (saves Cosmos RUs).
+    Task<SignInRecording> RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken);
+}

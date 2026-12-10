@@ -16,11 +16,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-
-using NashaLib.Directory;
-using NashaLib.Domain;
-using NashaLib.Domain.Logbook;
-
+using NashaLib.Common;
+using NashaLib.Logbook;
+using NashaLib.People;
 using Xunit;
 
 namespace NashaLib.Tests;

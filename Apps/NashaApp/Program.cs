@@ -21,10 +21,9 @@ using Azure.Core;
 using Azure.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using NashaLib;
-using NashaLib.Commands;
-using NashaLib.Entra;
-using NashaLib.Storage;
+
+using NashaLib.Common;
+using NashaLib.People;
 
 namespace NashaApp;
 

@@ -16,13 +16,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-
-using NashaLib.Domain.Logbook;
-
+using NashaLib.Common;
+using NashaLib.Logbook;
 using Xunit;
 
 namespace NashaLib.Tests;

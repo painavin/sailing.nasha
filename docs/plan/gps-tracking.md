@@ -38,6 +38,11 @@ Imports (KML/GPX)     by source:fixId       raw payloads in blob     marina), pl
 | Retention of raw payloads | **Open** | Garmin's feed is about 2.3 KB of XML per fix, so keep only new placemarks, or a short window of whole responses. |
 | Merging Signal K position, speed and course into one fix | **Open** | They arrive as separate paths with slightly different timestamps. |
 | Which container holds source events and message texts | **Open** | Permanent, private; message text is never public. |
+| Vocabulary: a **Passage** is a whole journey (for example BVI to Fort Lauderdale); it is made of **Segments**; a Segment is a **Leg** (underway) or a **Stay** (anchor, mooring, marina or other) | **Proposed** (2026-12-10) | Raw fixes in, Segments out of the detector, Passages grouped from Segments. |
+| Derived data is **versioned and rebuildable** from the fixes; everything a person edits (names, grouping, stay kind, people aboard, photos) is kept apart and survives a rebuild | **Proposed** | A new detector version never destroys an edit. |
+| Where derived data lives: Segments and Passages as records in the `logbook` container (`type` segment, passage); simplified tracks as blobs in a new private container | **Proposed** | The blob container name and the public-track location are still to choose. |
+| Libraries: NetTopologySuite (geometry, simplification, spatial index), NetTopologySuite.IO.GPX, GeoTimeZone; our own small stay-point detector; Open-Meteo for wind and waves first | **Proposed** | Details and checks in §3.3a. |
+| First iteration: run the real pipeline with an **empty detector** (D0) and show the track on a map | **Proposed** | The structure comes first, the clever parts are added on top. |
 
 ## 3. Build checklist
 
@@ -49,13 +54,13 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [x] Storage sizing for 10 years at 10-second fixes (2026-12-10; the estimate for Cosmos's per-fix overhead still needs measuring)
 - [x] Epoch-millisecond date rule built, migration command, docs (decision #81; production and local data migrated 2026-12-10; the audit log was reset; dual-read removal is in progress, decision #83)
 - [ ] Decisions in §2 confirmed or changed, then recorded
-- [x] `PositionFix` record and the fix-store interface (`Libs/NashaLib/Domain/Tracking/PositionFix.cs`, `Libs/NashaLib/Storage/Fixes/IFixStore.cs`; InMemory, Sqlite and Cosmos stores; contract in [position-data](../architecture/position-data.md), decision #82) (2026-12-10)
+- [x] `PositionFix` record and the fix-store interface (`Libs/NashaLib/Tracking/Domain/PositionFix.cs`, `Libs/NashaLib/Tracking/Storage/IFixStore.cs`; InMemory, Sqlite and Cosmos stores; contract in [position-data](../architecture/position-data.md), decision #82) (2026-12-10)
 - [ ] `telemetry` container in Bicep: **written** in `Infra/modules/cosmos.bicep` (hierarchical key, index on time and source only, no TTL), **not deployed**; deploying needs Navin's approval, and the production import is blocked until then
 - [ ] Size trial: about 100,000 synthetic fixes in a throwaway vessel; real storage per fix and RU cost (plan trial 4)
 - [ ] Key Vault secret for the MapShare password; the function reads it with its managed identity
 
 ### 3.1 Sources
-- [x] **Garmin KML parser** (`Libs/NashaLib/Tracking/Garmin/GarminKmlParser.cs`): units to SI, `Id`, events counted and not stored, message text and IMEI never kept (2026-12-10). Four events fall under "Other" and still need a look.
+- [x] **Garmin KML parser** (`Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs`): units to SI, `Id`, events counted and not stored, message text and IMEI never kept (2026-12-10). Four events fall under "Other" and still need a look.
 - [x] **Garmin import command** `NashaApp tracking import-garmin` (dry run by default, counts only, idempotent): run locally on 2026-12-10, **6,120 fixes** from 2025-06-15 to 2025-07-06 over 20 days, a repeat writes nothing. Prod import waits for the container. The 2018 to 2020 fixes (1,492) are left out for now (`--since 2025-01-01`). It writes into the hot tier; the plan of going straight to the archive waits for the archive job.
 - [ ] **inReach poller**: a timer function in `svnasha-fn` polling the MapShare feed from the last fix time; per-source state (last fix, last success, errors); loud failure if it stops
 - [ ] **Signal K check-in adapter** (the T2 endpoint): batch ids, late and out-of-order data, merge of position with speed and course
@@ -75,17 +80,54 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [ ] Retention rules for raw payloads
 - [ ] Deleting a whole simulated vessel in one go
 
-### 3.3 Detection (state machines in `NashaLib/Domain`, injected clock, xUnit tests)
-- [ ] Passage detector (departure, arrival, gaps, tracking turned off and on; tested on the 2025 data)
-- [ ] Stay detector: anchor, mooring, marina
-- [ ] Place naming from the nearest known place; address lookup (source to be chosen)
-- [ ] Detector state per vessel with an etag; restart safely; version tag on every derived record
-- [ ] Rebuild command: re-run the detector over the archive when its rules change
-- [ ] Simulator scenarios for passages and stays
+### 3.3 Detection and derived data (state machines in `NashaLib/Domain`, injected clock, xUnit tests)
 
-### 3.4 Derived data (`logbook`)
-- [ ] Passage and stay records (P5, S8)
-- [ ] Simplified tracks per passage, season and lifetime, in blob storage
+**The idea.** Raw fixes go through a fixed pipeline, and every later feature is a new stage or a new detector version added on top, never a rewrite.
+
+```
+raw fixes -> clean -> motion (moving or stopped) -> segments (Leg, Stay) -> classify stays -> passages -> enrich -> derived store -> API -> map
+             (outliers)  (hysteresis)               (stay points)          (places)          (grouping)   (weather, people, photos)
+```
+
+**Metrics we keep** (a Segment first, rolled up into a Passage, then lifetime stats):
+- Now: start and end time and place, duration, moving time and stopped time, distance along the track (geodesic, nautical miles), straight-line distance, average and maximum speed over ground, average course, number of fixes, gaps and tracking-off intervals.
+- Passage roll-ups: totals, days and nights by kind (anchor, mooring, marina), countries, number of Segments.
+- Later: wind (speed minimum, average and maximum, direction, true wind angle), waves (height, period, direction), engine hours, solar, battery; people aboard; photos.
+
+**Derived records** are small: a Segment record (kind, optional stay kind, times, places, the metrics above, the detector version, a reference to its simplified track), a Passage record (its Segments in order, the roll-ups, name, people, notes) and a conditions record per Segment (source and version, so a measured value and a reanalysis value can sit side by side).
+
+**The ladder** (each rung is a separate piece of work, started small):
+- [ ] **D0 Structure with an empty detector (first iteration).** `Segment` record and metrics (Domain); `ISegmentDetector` with a v0 that only splits the fixes into Legs wherever there is a gap over a named number of hours (no stays yet); distance, duration and speed calculation; `ISegmentStore` (Cosmos in `logbook`, Sqlite, InMemory); a track processor that reads fixes through `IFixStore`, runs the detector and writes Segments and a simplified track blob, safe to run twice; `NashaApp tracking process` (dry run by default, `--rebuild`); API to list Segments and fetch a track as GeoJSON (private roles only); the site shows the track on a map. Tests: the same fixes give the same Segments, a rerun changes nothing, a new detector version replaces the old output cleanly.
+- [ ] **D1 Motion and stays.** Moving versus stopped from speed and displacement with hysteresis; an outlier gate for GPS jumps; gap handling when tracking is off; the stay-point algorithm to produce Legs and Stays; tested on synthetic fixes shaped like the 2025 trip (about 13 legs and 13 stays) and checked by hand on the real history; simulator scenarios for passages and stays.
+- [ ] **D2 Classify stays and name places.** A small `places` registry (marinas, anchorages, mooring fields, the home berth; the same registry feeds the privacy zones of S4); a Stay becomes Anchor, Mooring, Marina or Other from the place it is in and how the boat sat; nights counted by local midnight with the boat's time zone (Q3); nearest place name and country; later the boat's own `navigation.state` (anchored, moored) overrides.
+- [ ] **D3 Passages.** Group Segments into Passages (rules proposed to Navin, and an editor can merge, split, rename and regroup); roll-ups: days and nights by stay kind, distance, duration, Segment count; the edits are stored apart so a rebuild keeps them.
+- [ ] **D4 Conditions.** `IConditionsSource`: wind and waves sampled along each Segment's track, stored with their source and version; Open-Meteo first (reanalysis for the past, forecast ahead), the boat's own sensors (Signal K environment.wind) when they exist and preferred over reanalysis.
+- [ ] **D5 People and photos.** People aboard per Passage (set by an editor first; later from float plans N9 and the crew records); photos matched to Segments by their capture time and position (the logbook already stores a photo's capture time and position as separate data, decision #58), shown on the map as an optional layer for private roles; photos on public maps follow S7 and S2.
+- [ ] **D6 Roll-ups and exports.** Lifetime stats and the season track (L9, S8); GPX export (X1); the trip summary on arrival (P5).
+- [ ] **D7 Public projection.** See §3.7: a separately computed, delayed, region-only output; never a filter over the private data.
+- [ ] **D8 Incremental processing.** Detector state per vessel (with an etag) so only the open tail is reprocessed when fixes arrive; run after ingest or on a timer; a rebuild command that re-runs everything from the fixes when the rules change.
+
+### 3.3a Libraries investigated (2026-12-10)
+
+| Need | Option found | Verdict |
+|---|---|---|
+| Geometry, simplification, bounding boxes, spatial index for nearest-place lookups | **NetTopologySuite** 2.6.0 (278 million downloads, verified, NTS team): `DouglasPeuckerSimplifier`, `TopologyPreservingSimplifier`, `STRtree`, `Envelope` | Use. Its lengths are planar, so not for nautical miles. |
+| GPX read and write (X1) | **NetTopologySuite.IO.GPX** 1.1.1 (259 thousand, verified) | Use. |
+| GeoJSON for the map | **NetTopologySuite.IO.GeoJSON** 4.0.0 (23 million, verified), or plain `System.Text.Json` for a LineString | Decide at D0; the plain form is enough for tracks. |
+| Distance and bearing on the earth | **Geodesy** 4.1.0 (562 thousand, one maintainer, licence still to check), or a short haversine/Vincenty function in `Domain` checked against published values. The NuGet `GeographicLib` 2.5.0 is the C++ build, not a .NET API (1.5 thousand downloads), so it is not suitable. | Decide at D0; either is small. State the accuracy we accept. |
+| Time zone from a position (nights by the boat's local midnight, Q3) | **GeoTimeZone** 7.0.0 (16 million, MIT, netstandard2.0 and net8 to net10, offline data) | Use. |
+| Stay-point detection and clustering | No maintained .NET library found; the known tools are Python (MovingPandas, scikit-mobility). The algorithm is classic (Li et al., 2008) | Write it ourselves in `Domain` with tests (about 100 lines). |
+| Smoothing and outliers | A speed gate first; **Math.NET Numerics** 6.0.0-beta2 (85 million, verified) if a filter is ever needed | Start with the gate. |
+| Places and country data | Datasets, not libraries: NGA World Port Index (public domain), OpenStreetMap marinas and anchorages (ODbL), Natural Earth countries (public domain), Marine Regions exclusive economic zones (CC-BY) | Seed a small `places` set; no live geocoder (Nominatim forbids bulk use). |
+| Wind and waves | **Open-Meteo** Marine and Archive (ERA5) JSON APIs, free for non-commercial use with attribution; NOAA WaveWatch III and GFS (GRIB2, no good .NET reader); Copernicus ERA5 (account, queued downloads) | Open-Meteo first behind `IConditionsSource`. **Not tested**: the sandbox blocks `open-meteo.com` (403 from its proxy). Navin can allow `marine-api.open-meteo.com`, `archive-api.open-meteo.com` and `api.open-meteo.com` if he wants a prototype checked. |
+| Maps | **MapLibre GL JS** (BSD) with **PMTiles** on our own blob storage; alternatives MapTiler and Azure Maps; overlays OpenSeaMap (ODbL) and NOAA charts (public domain) | Q-9 is still open; this is the leaning. |
+| Photo position and time | `exifr` already in the site; the capture time and position are stored apart (decision #58, `AttachmentCapture`) | Use what exists; the server does not read EXIF. |
+
+Not yet checked: the licence of Geodesy, and the target frameworks of NetTopologySuite and its IO packages against net11 (they are netstandard-based); both are for D0 to confirm in a build.
+
+### 3.4 Derived data details
+- [ ] Segment and Passage records and the processor are D0 and D3 above; this section keeps the parts that are not tied to a rung:
+- [ ] Simplified tracks per Segment, Passage, season and lifetime, in private blob storage (the public ones are separate, §3.7)
 - [ ] Lifetime stats: miles, nights at anchor, on moorings, in marinas, countries (L9, S8)
 - [ ] GPX export of tracks (X1)
 - [ ] Trip summary on arrival (P5)
@@ -131,4 +173,5 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 | Date | What |
 |---|---|
 | 2026-12-10 | Telemetry store, Garmin parser and import built and tried locally (6,120 fixes). Dates as epoch milliseconds live, data migrated. |
+| 2026-12-10 | Detection and derived data discussed: vocabulary (Passage, Segment, Leg, Stay), the D0 to D8 ladder, metrics, libraries investigated (§3.3a). |
 | 2026-12-10 | Document created. Feed reached, history saved, formats and sizing worked out, storage rule for dates decided, anchor watch decided in outline. |

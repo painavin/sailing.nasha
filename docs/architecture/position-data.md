@@ -5,7 +5,7 @@
 
 ## 1. The fix
 
-`NashaLib.Domain.Tracking.PositionFix` ([`Libs/NashaLib/Domain/Tracking/PositionFix.cs`](../../Libs/NashaLib/Domain/Tracking/PositionFix.cs)) is an immutable record, pure, with no I/O.
+`NashaLib.Tracking.PositionFix` ([`Libs/NashaLib/Tracking/Domain/PositionFix.cs`](../../Libs/NashaLib/Tracking/Domain/PositionFix.cs)) is an immutable record, pure, with no I/O.
 
 | Field | Meaning |
 |---|---|
@@ -26,7 +26,7 @@ There is deliberately **no receipt time, no device id (IMEI) and no message text
 
 ## 2. The stored document
 
-One Cosmos item per fix ([`Libs/NashaLib/Storage/Fixes/FixDocument.cs`](../../Libs/NashaLib/Storage/Fixes/FixDocument.cs)); the Sqlite store keeps the same JSON as a row body. System.Text.Json, camelCase, enums as names. `time` is written as a `long` by `FixDocument` itself, **not** through `StorageJson`'s date converter, so it stays a JSON integer.
+One Cosmos item per fix ([`Libs/NashaLib/Tracking/Storage/FixDocument.cs`](../../Libs/NashaLib/Tracking/Storage/FixDocument.cs)); the Sqlite store keeps the same JSON as a row body. System.Text.Json, camelCase, enums as names. `time` is written as a `long` by `FixDocument` itself, **not** through `StorageJson`'s date converter, so it stays a JSON integer.
 
 Synthetic example (invented position in the open South Indian Ocean):
 
@@ -67,7 +67,7 @@ Synthetic example (invented position in the open South Indian Ocean):
 
 ## 5. Garmin KML mapping
 
-[`Libs/NashaLib/Tracking/Garmin/GarminKmlParser.cs`](../../Libs/NashaLib/Tracking/Garmin/GarminKmlParser.cs) streams the MapShare KML with `XmlReader` (DTDs prohibited) and turns each `Placemark` into a fix or a counted skip. Values in the file are text with units attached.
+[`Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs`](../../Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs) streams the MapShare KML with `XmlReader` (DTDs prohibited) and turns each `Placemark` into a fix or a counted skip. Values in the file are text with units attached.
 
 | KML | Fix field | Rule |
 |---|---|---|
@@ -87,7 +87,7 @@ A missing or empty speed, course or elevation is `null`. A present one that is n
 
 ## 6. The stores
 
-`IFixStore` ([`Libs/NashaLib/Storage/Fixes/IFixStore.cs`](../../Libs/NashaLib/Storage/Fixes/IFixStore.cs)): write a batch (returns written and duplicate counts), read a vessel's fixes in a time range (oldest first, optional source), count by source and day, delete a vessel's fixes (the simulator's reset), and check that the store is ready. A bad fix refuses its whole batch with a validation error.
+`IFixStore` ([`Libs/NashaLib/Tracking/Storage/IFixStore.cs`](../../Libs/NashaLib/Tracking/Storage/IFixStore.cs)): write a batch (returns written and duplicate counts), read a vessel's fixes in a time range (oldest first, optional source), count by source and day, delete a vessel's fixes (the simulator's reset), and check that the store is ready. A bad fix refuses its whole batch with a validation error.
 
 | Store | Where | Notes |
 |---|---|---|

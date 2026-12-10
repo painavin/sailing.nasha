@@ -20,15 +20,11 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
-
-using NashaLib.Domain;
-using NashaLib.Domain.Logbook;
-
+using NashaLib.Common;
+using NashaLib.Logbook;
 using Xunit;
-
 using F = NashaLib.Tests.LogbookApiFixture;
 
 namespace NashaLib.Tests;

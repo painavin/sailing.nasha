@@ -21,14 +21,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Azure.Cosmos;
-
-using NashaLib.Domain;
-using NashaLib.Domain.Tracking;
-using NashaLib.Storage;
-using NashaLib.Storage.Cosmos;
-
+using NashaLib.Common;
+using NashaLib.Tracking;
 using Xunit;
 
 namespace NashaLib.Tests;

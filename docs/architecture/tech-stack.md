@@ -23,24 +23,16 @@ Same structure as `~/projects/paisa` (decision #20). **All logic lives in librar
 ```
 Apps/
   NashaApp/            Console CLI (System.CommandLine, decision #27): Program.cs only supplies the DI
-                       factory for the parsed --env and invokes NashaCli; every verb lives in NashaLib/Commands
+                       factory for the parsed --env and invokes NashaCli; every verb lives in NashaLib/<Feature>/Commands (shared plumbing in Common/Cli)
   NashaWeb/            Local ASP.NET Core host: serves the built site and /api in one process (port 7180;
                        7080 is held by Claude Code). Apis/ maps NashaApi routes; Helpers/ serves dist/
 Libs/
-  NashaLib/            All logic: models, visibility, location privacy, passages and stays,
-                       alarm rules, Signal K parsing, storage (Cosmos DB, Blob), notifications,
-                       device certificates. Shared basics at the root: Result<T>, NashaEnvironment,
-                       NashaOptions (validated at startup), ServiceIdentity, AddNashaLib
-    Domain/            Pure rules, no I/O: Visibility (defaults to Private), EnvironmentGuard
-    Storage/           Shared contracts and registration; one folder per implementation:
-                       Cosmos/, Sqlite/, InMemory/, Blob/
-    Notify/  Boat/
-    Commands/          One class per CLI verb (with a static Build() that declares its Command), plus
-                       NashaCli (root command, global --env), GuardedVerbAction, ProductionGuard and
-                       the console abstraction
-  NashaApi/            API operations, independent of the host: no Functions SDK
-    Apis/              Content, Projects, Logs, Media, Boat (check-in, commands), Alarms, Admin
-    Helpers/           Auth principal, request timing, boat token validation (BoatTokenValidator, BoatAuthOptions)
+  NashaLib/            All logic, ONE FOLDER PER FEATURE (Logbook/, Tracking/, People/, Boat/) plus
+                       Common/ for what several features share. Inside a feature: Domain/, Storage/,
+                       Sources/<System>/, Commands/ and only the other folders it needs. The rule, the
+                       vocabulary and a "where does this go?" table: guides/code-layout.md
+  NashaApi/            API operations, independent of the host: no Functions SDK. Same feature
+                       folders (Logbook/, People/, Boat/, Diagnostics/) plus Common/ (Auth, Diagnostics, Http)
 Webs/
   NashaFn/             Azure Functions (.NET 11 isolated, Flex): HTTP triggers that dispatch into
                        NashaApi, plus Timer and Durable orchestrations (Azure only)
@@ -75,7 +67,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 - `net11.0` everywhere. `global.json` pins `"msbuild-sdks": { "Azure.Functions.Sdk": "1.1.0" }`.
 - `Common.targets` sends output to `Build/bin/<Project>/<Config>` and `Build/obj/…`.
 - `Directory.Packages.props` manages package versions centrally, with transitive pinning.
-- **Build versions come from the build time, as in paisa:** `Common.targets` stamps every assembly with `Version` `0.yy.MMdd.HHmm` and a `BuildDate` assembly metadata attribute (`yyyy-MM-dd HH:mm:ss UTC`), both from one UTC clock read. Paisa leads with `2` and mixes local and UTC time; Nasha leads with `0` and uses UTC throughout. The SDK's `+commit` suffix is turned off (`IncludeSourceRevisionInInformationalVersion`), as paisa effectively shows none. `Libs/NashaLib/ServiceIdentity.cs` reads both values. `NashaApp version` prints them, and `/api/health` reports only the version, never the build date.
+- **Build versions come from the build time, as in paisa:** `Common.targets` stamps every assembly with `Version` `0.yy.MMdd.HHmm` and a `BuildDate` assembly metadata attribute (`yyyy-MM-dd HH:mm:ss UTC`), both from one UTC clock read. Paisa leads with `2` and mixes local and UTC time; Nasha leads with `0` and uses UTC throughout. The SDK's `+commit` suffix is turned off (`IncludeSourceRevisionInInformationalVersion`), as paisa effectively shows none. `Libs/NashaLib/Common/ServiceIdentity.cs` reads both values. `NashaApp version` prints them, and `/api/health` reports only the version, never the build date.
 - The standard file header (Module Name / Abstract / Author), kept short.
 - Comments are one or two lines and explain *why*. Loop variables get real names, never `i` or `j`.
 - Test classes are named `*Facts.cs`. `.vscode/` has build tasks and launch configurations for NashaFn, NashaWeb and NashaApp.
@@ -84,9 +76,9 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 **Design rules specific to SV Nasha** (decision #21):
 1. **Safety logic is plain, testable state machines in `NashaLib/Domain`.** This covers alarm escalation, float-plan deadlines, command expiry, the watchdog, anchor watch, passage and stay detection, and public-location publishing. Each takes *(state, event, time)* and returns the next actions. NashaFn's Durable orchestrations and timers only drive them. The xUnit tests, `NashaApp job run` and `NashaApp simulate` run the same code with a test clock.
 2. **Safeguards on each environment:**
-   - NashaWeb **refuses to start unless `Nasha:Environment` is explicitly `Local` or `Test`**, whatever else is configured (`Libs/NashaLib/Domain/EnvironmentGuard.cs`). A missing or unknown value also refuses: `NashaEnvironment` has no zero value and is parsed by name only.
-   - NashaApp commands that touch production need `--env prod`, Navin's own Azure sign-in with Azure permissions (no keys), and an interactive confirmation. The confirmation is `Libs/NashaLib/Commands/ProductionGuard.cs`, and redirected input is refused. A verb registered with `writes: true` (today `import projects`, only with `--apply`) also checks, on Prod, after the typed prompt, that the Azure sign-in's `oid` equals `NASHA_OWNER_OBJECT_ID` (a local sanity check, never printed; Azure RBAC is the real authorization; see [import-projects](../guides/import-projects.md)). Roles are Entra app roles held in Entra; `NashaApp users` is only a front end to Entra for them (decision #55), never a store of its own (decision #35). Its verbs name no `--env`: they act on the real svnasha tenant with the Owner's own Azure CLI sign-in in a separate profile folder.
-   - **How every verb gets the guard:** a verb's `Command` gets its action only through `NashaCli.SetVerbAction<TVerb>`, which wraps it in `GuardedVerbAction` (`Libs/NashaLib/Commands/`). That action builds the services from the parsed `--env` (the host's factory is the only source of `Nasha:Environment`; no environment variable or config file is read), checks the built `NashaOptions.Environment` matches, runs the guard, then resolves the verb from DI. `NashaCli.InvokeAsync` throws if a command's action is anything else, and `Tests/NashaLib.Tests/Commands/NashaCliFacts.cs` walks the real command tree to prove every command, option and directive is guarded or only prints.
+   - NashaWeb **refuses to start unless `Nasha:Environment` is explicitly `Local` or `Test`**, whatever else is configured (`Libs/NashaLib/Common/Domain/EnvironmentGuard.cs`). A missing or unknown value also refuses: `NashaEnvironment` has no zero value and is parsed by name only.
+   - NashaApp commands that touch production need `--env prod`, Navin's own Azure sign-in with Azure permissions (no keys), and an interactive confirmation. The confirmation is `Libs/NashaLib/Common/Cli/ProductionGuard.cs`, and redirected input is refused. A verb registered with `writes: true` (today `import projects`, only with `--apply`) also checks, on Prod, after the typed prompt, that the Azure sign-in's `oid` equals `NASHA_OWNER_OBJECT_ID` (a local sanity check, never printed; Azure RBAC is the real authorization; see [import-projects](../guides/import-projects.md)). Roles are Entra app roles held in Entra; `NashaApp users` is only a front end to Entra for them (decision #55), never a store of its own (decision #35). Its verbs name no `--env`: they act on the real svnasha tenant with the Owner's own Azure CLI sign-in in a separate profile folder.
+   - **How every verb gets the guard:** a verb's `Command` gets its action only through `NashaCli.SetVerbAction<TVerb>`, which wraps it in `GuardedVerbAction` (`Libs/NashaLib/Common/Cli/`). That action builds the services from the parsed `--env` (the host's factory is the only source of `Nasha:Environment`; no environment variable or config file is read), checks the built `NashaOptions.Environment` matches, runs the guard, then resolves the verb from DI. `NashaCli.InvokeAsync` throws if a command's action is anything else, and `Tests/NashaLib.Tests/Common/Cli/NashaCliFacts.cs` walks the real command tree to prove every command, option and directive is guarded or only prints.
    - **`--env` parsing:** a recursive option, so it goes before or after the verb. Values are `local`, `test` or `prod`, case-insensitive, by name only (`3` is refused). A missing, empty, unknown or repeated `--env` is a usage error, even when the repeats agree. The option name itself is case-sensitive (`--ENV` is an unknown token). Response files (`@file.rsp`) are on, as decision #27 lists; `--env prod` inside one still needs the typed confirmation.
    - **Exit codes** (`ExitCodes` in `NashaCli.cs`): 0 success (including `-h`/`--help`), 1 the verb failed or production was refused, 2 a usage error (any parse error, an unknown verb, or no verb, which also prints help). Ctrl+C and SIGTERM cancel the verb's `CancellationToken` through System.CommandLine's process-termination handling.
 3. **Event-driven processing lives in NashaLib.** Examples are thumbnails, HEIC conversion and removing photo location data. **In Azure, NashaFn uses a blob trigger.** On Flex Consumption that must be the **Event Grid source** (`Source = BlobTriggerSource.EventGrid`): the storage account's "blob created" events go through an **Event Grid system topic and subscription** (created in Bicep) to the function app's blob endpoint. That starts within seconds and stays within Event Grid's free allowance. Polling blob triggers, as on paisa's Y1 plan, aren't supported on Flex. **Locally**, NashaWeb calls the same NashaLib code straight after an upload, because an Event Grid trigger can't receive events from Azurite without a tunnel. The real trigger is tested in Azure (production for now, decision #26). **Project-note photos no longer use a blob trigger (decision #58):** the browser shrinks and re-encodes them and the API checks the upload on `complete`; this pattern is for other event-driven work.

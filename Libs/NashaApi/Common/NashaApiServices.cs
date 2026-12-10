@@ -1,0 +1,87 @@
+/*
+ * Module Name
+ *
+ *      NashaApiServices.cs
+ *
+ * Abstract
+ *
+ *      DI registration for the API operations, shared by every host.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Diagnostics;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+using NashaLib.Common;
+
+namespace NashaApi;
+
+public static class NashaApiServices
+{
+    public static IServiceCollection AddNashaApi(
+        this IServiceCollection services, IConfiguration configuration, ServiceIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+
+        services.AddNashaLib(configuration);
+        // The API hosts only: the CLI has no stores yet, so it needs no storage endpoints to start.
+        services.AddNashaStorage(configuration);
+        services.AddSingleton(identity);
+        services.AddHostedService<StorageWarmUpService>();
+        services.AddLogging();
+        services.AddSingleton<HealthApi>();
+        services.AddSingleton<PrincipalReader>();
+        services.AddSingleton<RoleGuard>();
+        services.AddSingleton<RolesApi>();
+        services.AddSingleton<MeApi>();
+
+        services.AddSingleton<LogbookApi>();
+        services.AddSingleton<ClientLogApi>();
+
+        // Request timing and the host-start line (decision #71).
+        services.AddSingleton(provider => new ProcessInfo(
+            Process.GetCurrentProcess().StartTime.ToUniversalTime(),
+            configuration["WEBSITE_INSTANCE_ID"] ?? Environment.MachineName,
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ApiTiming>();
+        services.AddSingleton<DependencyTimingListener>();
+        services.AddHostedService<HostStartLogger>();
+
+        // Decision #32: boats sign in to Entra; a malformed tenant or client ID stops startup.
+        services.AddOptions<BoatAuthOptions>()
+            .Bind(configuration.GetSection(BoatAuthOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BoatAuthOptions>, BoatAuthOptionsValidator>());
+        services.TryAddSingleton<BaseConfigurationManager>(provider =>
+            CreateEntraMetadata(provider.GetRequiredService<IOptions<BoatAuthOptions>>().Value));
+        services.AddSingleton<BoatTokenValidator>();
+        services.AddSingleton<BoatTrialApi>();
+
+        return services;
+    }
+
+    // Caches Entra's signing keys and refreshes them on an unknown key ID, so key rollover needs no deploy.
+    private static BaseConfigurationManager CreateEntraMetadata(BoatAuthOptions options) =>
+        options.IsConfigured
+            ? new ConfigurationManager<OpenIdConnectConfiguration>(
+                options.MetadataAddress,
+                new OpenIdConnectConfigurationRetriever(),
+                new HttpDocumentRetriever { RequireHttps = true })
+            // Never read: BoatTokenValidator refuses before fetching keys when no tenant is configured.
+            : new StaticConfigurationManager<OpenIdConnectConfiguration>(new OpenIdConnectConfiguration());
+}

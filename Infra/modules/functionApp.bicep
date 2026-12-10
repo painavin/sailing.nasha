@@ -11,7 +11,7 @@ param appInsightsConnectionString string
 param nashaEnvironment string
 param runtimeVersion string = '11.0'
 
-// Storage endpoints for StorageOptions (Libs/NashaLib/Storage/StorageOptions.cs). Names, not secrets: access is by managed identity.
+// Storage endpoints for StorageOptions (Libs/NashaLib/Common/Storage/StorageOptions.cs). Names, not secrets: access is by managed identity.
 param cosmosEndpoint string
 param blobEndpoint string
 

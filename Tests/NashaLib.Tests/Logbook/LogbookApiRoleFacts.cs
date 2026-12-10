@@ -18,14 +18,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
-
-using NashaLib.Domain;
-
+using NashaLib.Common;
 using Xunit;
 
 namespace NashaLib.Tests;

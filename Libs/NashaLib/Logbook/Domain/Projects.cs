@@ -1,0 +1,225 @@
+/*
+ * Module Name
+ *
+ *      Projects.cs
+ *
+ * Abstract
+ *
+ *      Projects, tasks and project notes (P1, P2, decision #40): the records the logbook API, the stores and
+ *      the site share.
+ *      Limits are named here; their values are documented in architecture §8 only.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+using NashaLib.Common;
+
+namespace NashaLib.Logbook;
+
+// P1's statuses, in the order a project moves through them. Names, not numbers, on the wire; the gap at 3 is the retired
+// Testing (decision #54); the stored names InProgress and Testing are no longer read.
+[JsonConverter(typeof(JsonStringEnumConverter<ProjectStatus>))]
+public enum ProjectStatus
+{
+    Planned = 0,
+    Active = 1,
+    // Waiting on something (parts, a rigger, weather); BlockedReason says what (P1).
+    Blocked = 2,
+    Complete = 4,
+    Cancelled = 5,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ProjectPriority>))]
+public enum ProjectPriority
+{
+    Low = 0,
+    Normal = 1,
+    High = 2,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ProjectTaskStatus>))]
+public enum ProjectTaskStatus
+{
+    ToDo = 0,
+    InProgress = 1,
+    Blocked = 2,
+    Done = 3,
+}
+
+// Actors are External ID object ids, never names or emails (architecture §4).
+public sealed record AuditStamp(string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
+
+// Money area (decision #36): only Editor and Owner ever see these values. What was spent is not stored: the response's
+// `money.spent` is the sum of the notes' costs (decision #52), and a leftover `actualCost` property in a stored document is ignored.
+public sealed record ProjectMoney(decimal? Budget, string Currency = ProjectMoney.DefaultCurrency)
+{
+    public const string DefaultCurrency = "USD";
+}
+
+public sealed record Project(
+    string Id,
+    string VesselId,
+    string Title,
+    string? Description,
+    string Category,
+    ProjectPriority Priority,
+    ProjectStatus Status,
+    string? BlockedReason,
+    DateTimeOffset? StartDate,
+    DateTimeOffset? CompletedDate,
+    DateTimeOffset? DueDate,
+    ProjectMoney? Money,
+    AuditStamp Stamp)
+{
+    // The project's owner as an object id, like a task's (decision #49); null in older documents and for no one.
+    public string? AssignedTo { get; init; }
+}
+
+// AssignedTo is an assignee key from LogbookOptions (decision #37), never a person's name or email.
+public sealed record ProjectTask(
+    string Id,
+    string VesselId,
+    string ProjectId,
+    string Name,
+    ProjectTaskStatus Status,
+    DateTimeOffset? DueDate,
+    string? AssignedTo,
+    string? Notes,
+    AuditStamp Stamp);
+
+[JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentKind>))]
+public enum NoteAttachmentKind
+{
+    Photo = 0,
+    // A PDF: a receipt, an invoice, a manual.
+    Document = 1,
+
+    // A link or a YouTube link: no blob, size or content type; Url is the content (decision #57). The server picks the kind.
+    Link = 2,
+    YouTube = 3,
+}
+
+// Pending from the upload request until the server has checked the stored file (decision #58); only Ready files are served.
+[JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentStatus>))]
+public enum NoteAttachmentStatus
+{
+    Pending = 0,
+    Ready = 1,
+}
+
+// IsMoney puts a receipt or invoice in the Money area (decision #40); every other attachment is Logbook.
+public sealed record NoteAttachment(
+    string Id,
+    NoteAttachmentKind Kind,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    bool IsMoney,
+    NoteAttachmentStatus Status)
+{
+    // Links only (decision #57): https, never fetched. Files have FileName, ContentType and SizeBytes instead, a link has "", "" and 0.
+    public string? Url { get; init; }
+
+    public string? Title { get; init; }
+
+    // YouTube only: the 11-character video id.
+    public string? VideoId { get; init; }
+
+    // Files only (decision #58). Capture is Owner and Editor eyes only: LogbookApi leaves it out of every other response.
+    public string? Caption { get; init; }
+
+    public AttachmentCapture? Capture { get; init; }
+
+    // Files only: when the upload slot was issued, so a Pending file nobody completed can be cleaned (`logbook clean-pending`).
+    public DateTimeOffset? RequestedAt { get; init; }
+}
+
+// Where and when a photo was taken, as the browser read it before stripping the photo's metadata (S7, decision #58).
+public sealed record AttachmentCapture(DateTimeOffset? CapturedAt, double? Latitude, double? Longitude);
+
+// One dated entry in a project's log (P1, decision #40). RecordedAt is set by the server at creation and never
+// changes; Stamp.CreatedBy is the author's object id, and AuthorRole (Editor or Owner) names them when no assignee matches.
+public sealed record ProjectNote(
+    string Id,
+    string VesselId,
+    string ProjectId,
+    string Text,
+    DateTimeOffset RecordedAt,
+    IReadOnlyList<NoteAttachment> Attachments,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<Role>))] Role AuthorRole,
+    AuditStamp Stamp)
+{
+    // The cost of what the entry records, in the project's currency; null for none, and absent in older notes (decision #52).
+    public decimal? Cost { get; init; }
+}
+
+public static class LogbookLimits
+{
+    public const int MaxTitleLength = 200;
+
+    public const int MaxDescriptionLength = 4000;
+
+    public const int MaxTaskNotesLength = 4000;
+
+    public const int MaxBlockedReasonLength = 500;
+
+    public const int MaxTaskNameLength = 200;
+
+    public const int MaxTasksPerProject = 100;
+
+    public const int MaxNoteTextLength = 4000;
+
+    // GET notes isn't paged, so this also bounds that response.
+    public const int MaxNotesPerProject = 500;
+
+    // The project detail response carries this many of the newest notes, plus the total.
+    public const int NotesOnProjectDetail = 5;
+
+    // Each project list item carries this many task summaries, plus the total; every task today.
+    public const int TasksOnProjectList = MaxTasksPerProject;
+
+    // Files and links together (decision #58); the values and their reasons are in architecture §8.
+    public const int MaxAttachmentsPerNote = 1000;
+
+    public const int MaxCaptionLength = 300;
+
+    public const int MaxFileNameLength = 255;
+
+    // The browser shrinks photos under this before uploading (decision #58); there is no server image processing.
+    public const long MaxPhotoBytes = 1_000_000;
+
+    // Estimated stored size of one attachment apart from its text, and the budget for a note's attachments, so a note stays under Cosmos's 2 MB item limit.
+    public const int AttachmentOverheadBytes = 512;
+
+    public const int MaxAttachmentsDocumentBytes = 1_800_000;
+
+    public const int MaxLinkUrlLength = 2048;
+
+    public const int MaxLinkTitleLength = 120;
+
+    // PDFs; photos have MaxPhotoBytes.
+    public const long MaxAttachmentBytes = 50L * 1024 * 1024;
+
+    // Each dashboard panel shows at most this many projects.
+    public const int DashboardPanelSize = 10;
+}
+
+public static class LogbookIds
+{
+    // Version 7: time-ordered, so new records sort last without a separate sequence.
+    public static string NewId() => Guid.CreateVersion7().ToString("N");
+}
+
+// The sheet importer is not a person: its records carry this fixed actor instead of an object id, and display as "Import".
+public static class ImportActor
+{
+    public const string Id = "import";
+
+    public const string Name = "Import";
+}

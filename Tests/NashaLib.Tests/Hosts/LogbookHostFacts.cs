@@ -20,20 +20,16 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-
 using NashaApi.Apis;
-
-using NashaLib.Directory;
-using NashaLib.Domain.Logbook;
-using NashaLib.Storage;
-
+using NashaLib.Common;
+using NashaLib.Logbook;
+using NashaLib.People;
 using Xunit;
 
 namespace NashaLib.Tests;

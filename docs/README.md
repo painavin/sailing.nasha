@@ -5,6 +5,8 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-10. Update this section at the end of each working session.*
 
+**Feature-first code layout (decision #85, 2026-12-10, built in a worktree, not merged):** `Libs/NashaLib` is one folder per feature (`Logbook/`, `Tracking/`, `People/`, `Boat/`) plus `Common/`, with the same names in NashaApi, NashaFn, NashaWeb and the tests; namespaces follow the folders; `DomainPurityFacts` guards `Domain/` folders. Moves only, no behaviour change. Rule and table: [code-layout](guides/code-layout.md).
+
 **Header placeholder chip (decision #79, 2026-12-10, built in a worktree, not deployed):** the remembered `nasha.roles` entry now also holds the display name and initial (never email or id), and the boot script draws a same-size chip at first paint, so the header no longer pops in and the theme toggle no longer jumps after a tab click ([site design §7.3](architecture/site-design.md)). **Confirm after deploy:** click Home, Logbook and Account while signed in and watch the top right.
 
 **Fewer concurrent /api calls per page load (decision #78, 2026-12-10, built in a worktree, not deployed):** a /logbook/ load fired five calls at once at a 4-wide instance, so two queued 15-19 s in the platform. Now at most 3 in flight: the footer health check waits 3 s and for the page's calls to settle, and the logbook's dashboard follows the first of settings or list ([site design, API calls](architecture/site-design.md)). **Confirm after deploy:** `AppRequests` start times of a /logbook/ load, and no 15 s gaps before our code.
@@ -127,6 +129,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Site design](architecture/site-design.md) | DRAFT | The site's look: colour tokens and their contrast in light and dark, type, the theme switch, interim wordmark and emblem, photos, the header with its tabs and account menu, and the tab pages |
 | [Position data](architecture/position-data.md) | DRAFT | The position fix, the Cosmos `telemetry` document (id, hierarchical partition by the fix's UTC day, index policy, no TTL yet), the Garmin KML mapping, the ingest core and raw payloads (decision #84) and `NashaApp tracking import-garmin` (decision #82) |
 | [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
+| [Code layout](guides/code-layout.md) | DRAFT | One folder per feature, the fixed sub-folder vocabulary, a "where does this go?" table, the namespaces rule and the Domain purity guard (decision #85) |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
 | [Importing the old projects sheet](guides/import-projects.md) | DRAFT | `NashaApp import projects` and the `logbook` verbs (carry-over, migrate-statuses, reassign-person, verify): usage, dry run and `--apply`, idempotence, and the mapping from the sheet to projects and notes (one-off) |
 | [Deploying and publishing](runbooks/deploy.md) | DRAFT | Operating the Azure infrastructure: routine Bicep deploys with what-if, rebuilding from nothing (two-pass deploy, email verification, the bare domain), CI's OIDC identity, DNS ownership, rollback, Key Vault and Cosmos recovery, troubleshooting |
