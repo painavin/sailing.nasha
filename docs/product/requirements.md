@@ -1,7 +1,7 @@
 # SV Nasha — Requirements
 
 > Status: **DRAFT for review**, collected 2026-12-06 (A8 and A8a updated 2026-12-09, decision #61; P1 updated 2026-12-09, decisions #40 and #57; S7 and F7 updated 2026-12-09, decision #58; S7 exception for note photos 2026-12-10, decision #75; X6 audit note 2026-12-08).
-> Sources: Shannon's concept PDF ([`design/concepts/50 Nasha Exterior Graphics.pdf`](../../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)), and discussion with Navin.
+> Sources: Shannon's concept PDF ([`docs/design/concepts/50 Nasha Exterior Graphics.pdf`](../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)), and discussion with Navin.
 > Scope right now: **the server**, plus what it requires of the website. The devices on the boat are out of scope (see §14). Each requirement marked *(server contract)* states what the boat must do. The boat will be built to meet that.
 
 ---

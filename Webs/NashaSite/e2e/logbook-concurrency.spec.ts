@@ -1,7 +1,11 @@
 // A /logbook/ load keeps the Functions app's concurrent calls at three or fewer, whatever else is on the page
 // (site-design, API calls): the header's /api/me, the logbook's calls and the footer's health check.
 import { expect, test } from '@playwright/test';
-import { sampleDashboard, sampleList, sampleSettings } from '../src/components/logbook/fixtures';
+import {
+  sampleDashboard,
+  sampleList,
+  sampleSettings,
+} from '../src/components/logbook/data/fixtures';
 import { stubSignIn, waitForAccount } from './support';
 
 const API = '/api/vessels/nasha';

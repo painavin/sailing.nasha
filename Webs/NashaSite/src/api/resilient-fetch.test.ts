@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import { createLogbookApi } from '../components/logbook/logbook-api';
+import { createLogbookApi } from '../components/logbook/data/logbook-api';
 import {
   createRequestScope,
   createResilientFetch,

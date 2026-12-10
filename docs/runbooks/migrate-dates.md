@@ -1,6 +1,6 @@
 # Runbook: storing dates as epoch milliseconds (`logbook migrate-dates`)
 
-> Status: **DRAFT** (2026-12-10). Why: [decision #81](../decisions/README.md), and [decision #83](../decisions/README.md) (readers accept epoch milliseconds only; this verb is the repair tool). Code: `Libs/NashaLib/Commands/MigrateDatesCommand.cs` (the verb and `DateMigrationRules`), `Libs/NashaLib/Storage/StoredInstant.cs` and `StorageJson.cs` (how a date is written and read). Tried on a copy of the local SQLite file; **not run on production**.
+> Status: **DRAFT** (2026-12-10). Why: [decision #81](../decisions/README.md), and [decision #83](../decisions/README.md) (readers accept epoch milliseconds only; this verb is the repair tool). Code: `Libs/NashaLib/Commands/Logbook/MigrateDatesCommand.cs` (the verb and `DateMigrationRules`), `Libs/NashaLib/Storage/StoredInstant.cs` and `StorageJson.cs` (how a date is written and read). Tried on a copy of the local SQLite file; **not run on production**.
 
 ## 1. What it does
 

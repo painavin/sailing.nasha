@@ -69,7 +69,7 @@ This is the table of contents for every project document. **Add new documents he
 - Requirements collected: [product/requirements.md](product/requirements.md) (DRAFT, about 140 requirements with IDs).
 - Technology proposal: [architecture/tech-stack.md](architecture/tech-stack.md) (DRAFT).
 - Decision log started: [decisions/README.md](decisions/README.md) (decisions #1–29).
-- Docs reorganised. Shannon's PDF copied to `design/concepts/`.
+- Docs reorganised. Shannon's PDF copied to `docs/design/concepts/`.
 - Project rules for Claude Code written: [`.claude/CLAUDE.md`](../.claude/CLAUDE.md), adapted from paisa.
 - MCP connectors **working** (checked 2026-12-07): `microsoft-learn` and `playwright` in `.mcp.json`, and `azure` in local scope, read-only. VS Code launches Claude through `~/.local/bin/claude-vscode-wrapper`, which supports the latest extension.
 - Mac cleaned up: one Claude Code installation (Homebrew), the Xcode leftovers removed, and stale lines removed from `~/.zshrc`.
@@ -107,6 +107,7 @@ This is the table of contents for every project document. **Add new documents he
 | [`plan/`](plan/) | **When**: the execution plan, phases and milestones, and trial results |
 | [`guides/`](guides/) | **How to work on it**: developer setup, conventions, testing |
 | [`runbooks/`](runbooks/) | **How to operate it**: deploying, rotating certificates, what to do when alarms fail |
+| [`design/`](design/) | **How it looks**: Shannon's concept PDF, the interim brand marks and the source photos (assets, not documents) |
 
 **Conventions**
 - Every document starts with a **Status** line: `DRAFT`, `IN REVIEW`, `APPROVED` or `SUPERSEDED`, plus the date it was last updated.
@@ -140,5 +141,5 @@ This is the table of contents for every project document. **Add new documents he
 | [GPS tracking, working plan](plan/gps-tracking.md) | DRAFT | The working checklist for position tracking: sources, ingest and storage, detection, derived data, anchor watch, private and public display. Tick items as they are built; decisions proposed, decided and open are listed in §2 |
 
 ## Source material
-- [Shannon's design concepts](../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf): **page 4 is the chosen design**. Pages 6 and 7 must never be used.
-- `design/`: design assets. **Still needed:** Shannon's original vector files (requirement D4) and full-resolution photos (L5). They go in `design/brand/` and `design/photos/`.
+- [Shannon's design concepts](design/concepts/50%20Nasha%20Exterior%20Graphics.pdf): **page 4 is the chosen design**. Pages 6 and 7 must never be used.
+- [`design/`](design/): design assets. **Still needed:** Shannon's original vector files (requirement D4) and full-resolution photos (L5). They go in `docs/design/brand/` and `docs/design/photos/`.

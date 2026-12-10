@@ -17,17 +17,14 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Azure.Core;
 using Azure.Identity;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-
 using NashaLib;
 using NashaLib.Commands;
+using NashaLib.Entra;
 using NashaLib.Storage;
-using NashaLib.Users;
 
 namespace NashaApp;
 

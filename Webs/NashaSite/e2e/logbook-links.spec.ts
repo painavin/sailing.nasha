@@ -6,7 +6,7 @@ import {
   sampleDetails,
   sampleListItems,
   sampleSettings,
-} from '../src/components/logbook/fixtures';
+} from '../src/components/logbook/data/fixtures';
 import { expectNoBlockingAxeViolations, stubSignIn } from './support';
 
 const API = '/api/vessels/nasha';

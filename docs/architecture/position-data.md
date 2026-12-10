@@ -26,7 +26,7 @@ There is deliberately **no receipt time, no device id (IMEI) and no message text
 
 ## 2. The stored document
 
-One Cosmos item per fix ([`Libs/NashaLib/Storage/FixDocument.cs`](../../Libs/NashaLib/Storage/FixDocument.cs)); the Sqlite store keeps the same JSON as a row body. System.Text.Json, camelCase, enums as names. `time` is written as a `long` by `FixDocument` itself, **not** through `StorageJson`'s date converter, so it stays a JSON integer.
+One Cosmos item per fix ([`Libs/NashaLib/Storage/Fixes/FixDocument.cs`](../../Libs/NashaLib/Storage/Fixes/FixDocument.cs)); the Sqlite store keeps the same JSON as a row body. System.Text.Json, camelCase, enums as names. `time` is written as a `long` by `FixDocument` itself, **not** through `StorageJson`'s date converter, so it stays a JSON integer.
 
 Synthetic example (invented position in the open South Indian Ocean):
 
@@ -87,7 +87,7 @@ A missing or empty speed, course or elevation is `null`. A present one that is n
 
 ## 6. The stores
 
-`IFixStore` ([`Libs/NashaLib/Storage/IFixStore.cs`](../../Libs/NashaLib/Storage/IFixStore.cs)): write a batch (returns written and duplicate counts), read a vessel's fixes in a time range (oldest first, optional source), count by source and day, delete a vessel's fixes (the simulator's reset), and check that the store is ready. A bad fix refuses its whole batch with a validation error.
+`IFixStore` ([`Libs/NashaLib/Storage/Fixes/IFixStore.cs`](../../Libs/NashaLib/Storage/Fixes/IFixStore.cs)): write a batch (returns written and duplicate counts), read a vessel's fixes in a time range (oldest first, optional source), count by source and day, delete a vessel's fixes (the simulator's reset), and check that the store is ready. A bad fix refuses its whole batch with a validation error.
 
 | Store | Where | Notes |
 |---|---|---|
@@ -138,4 +138,4 @@ NashaApp tracking import-garmin --file <path> [--source inreach-1] [--vessel nas
 
 ## 8. Tests
 
-`Tests/NashaLib.Tests/`: `GarminKmlParserFacts` (conversions, skips, events, no device id or text in the result), `PositionFixFacts` (id, UTC day and midnight edges, epoch milliseconds, checks), `FixStoreContract` (run on InMemory and Sqlite), `CosmosFixStoreFacts` (partition key, id, batch sizes and request counts, duplicates at the start, middle and end of a batch, the rerun path, 429 retry and the written count in its error, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**), `ImportGarminFacts` (dry run, apply, rerun, `--since`, the production guard, output without positions). All inputs are synthetic KML built in `GarminKmlFixtures`.
+`Tests/NashaLib.Tests/Tracking/`: `GarminKmlParserFacts` (conversions, skips, events, no device id or text in the result), `PositionFixFacts` (id, UTC day and midnight edges, epoch milliseconds, checks), `FixStoreContract` (run on InMemory and Sqlite), `CosmosFixStoreFacts` (partition key, id, batch sizes and request counts, duplicates at the start, middle and end of a batch, the rerun path, 429 retry and the written count in its error, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**), `ImportGarminFacts` (dry run, apply, rerun, `--since`, the production guard, output without positions). All inputs are synthetic KML built in `GarminKmlFixtures`.

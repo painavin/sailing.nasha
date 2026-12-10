@@ -49,7 +49,7 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [x] Storage sizing for 10 years at 10-second fixes (2026-12-10; the estimate for Cosmos's per-fix overhead still needs measuring)
 - [x] Epoch-millisecond date rule built, migration command, docs (decision #81; production and local data migrated 2026-12-10; the audit log was reset; dual-read removal is in progress, decision #83)
 - [ ] Decisions in §2 confirmed or changed, then recorded
-- [x] `PositionFix` record and the fix-store interface (`Libs/NashaLib/Domain/Tracking/PositionFix.cs`, `Libs/NashaLib/Storage/IFixStore.cs`; InMemory, Sqlite and Cosmos stores; contract in [position-data](../architecture/position-data.md), decision #82) (2026-12-10)
+- [x] `PositionFix` record and the fix-store interface (`Libs/NashaLib/Domain/Tracking/PositionFix.cs`, `Libs/NashaLib/Storage/Fixes/IFixStore.cs`; InMemory, Sqlite and Cosmos stores; contract in [position-data](../architecture/position-data.md), decision #82) (2026-12-10)
 - [ ] `telemetry` container in Bicep: **written** in `Infra/modules/cosmos.bicep` (hierarchical key, index on time and source only, no TTL), **not deployed**; deploying needs Navin's approval, and the production import is blocked until then
 - [ ] Size trial: about 100,000 synthetic fixes in a throwaway vessel; real storage per fix and RU cost (plan trial 4)
 - [ ] Key Vault secret for the MapShare password; the function reads it with its managed identity

@@ -1,6 +1,6 @@
 # Runbook: removing orphan media files (`logbook clean-orphans`)
 
-> Status: **DRAFT** (2026-12-10). Why: [decision #72](../decisions/README.md). Code: `Libs/NashaLib/Commands/CleanOrphansCommand.cs` (the verb), `OrphanScanner.cs` (the shared read-only scan), `IMediaStore.ListAsync` with its Blob, Local and InMemory implementations. Not run on production yet.
+> Status: **DRAFT** (2026-12-10). Why: [decision #72](../decisions/README.md). Code: `Libs/NashaLib/Commands/Logbook/CleanOrphansCommand.cs` (the verb), `OrphanScanner.cs` (the shared read-only scan), `IMediaStore.ListAsync` with its Blob, Local and InMemory implementations. Not run on production yet.
 
 ## 1. What an orphan is
 

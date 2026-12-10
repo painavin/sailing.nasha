@@ -1,0 +1,185 @@
+/*
+ * Module Name
+ *
+ *      LogbookApiFacts.Audit.cs
+ *
+ * Abstract
+ *
+ *      LogbookApi audit facts: an entry on every write and a failed append as a 500 (X4; part of LogbookApiFacts).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.Extensions.Logging;
+
+using NashaApi.Apis;
+
+using NashaLib.Domain;
+using NashaLib.Domain.Logbook;
+using NashaLib.Storage;
+
+using Xunit;
+
+using F = NashaLib.Tests.LogbookApiFixture;
+
+namespace NashaLib.Tests;
+
+public partial class LogbookApiFacts
+{
+    // ---- Audit (X4, decision #38) ----
+
+    [Fact]
+    public async Task EveryWriteIsAuditedWithItsActionActorAndTarget()
+    {
+        var fixture = new F();
+        var api = fixture.Api;
+        var editor = F.Editor;
+
+        var project = (await api.CreateProjectAsync(editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest()), None)).Value;
+        var projectRef = new ProjectRef(Vessels.Nasha, project.Id);
+        var updatedProject = (await api.UpdateProjectAsync(
+            editor, new UpdateProjectCommand(projectRef, F.ProjectRequest() with { Status = ProjectStatus.Blocked, BlockedReason = "Parts" }, project.Etag), None)).Value;
+        var task = (await api.CreateTaskAsync(editor, new CreateTaskCommand(projectRef, F.TaskRequest()), None)).Value;
+        var taskRef = new TaskRef(Vessels.Nasha, project.Id, task.Id);
+        var updatedTask = (await api.UpdateTaskAsync(editor, new UpdateTaskCommand(taskRef, F.TaskRequest(F.KeyOf(F.EditorId)), task.Etag), None)).Value;
+        await api.DeleteTaskAsync(editor, new DeleteTaskCommand(taskRef, updatedTask.Etag), None);
+        var note = (await api.CreateNoteAsync(editor, new CreateNoteCommand(projectRef, F.NoteRequest()), None)).Value;
+        var noteRef = new NoteRef(Vessels.Nasha, project.Id, note.Id);
+        var updatedNote = (await api.UpdateNoteAsync(editor, new UpdateNoteCommand(noteRef, new ProjectNoteUpdateRequest("Changed."), note.Etag), None)).Value;
+        await api.DeleteNoteAsync(editor, new DeleteNoteCommand(noteRef, updatedNote.Etag), None);
+        await api.DeleteProjectAsync(editor, new DeleteProjectCommand(projectRef, updatedProject.Etag), None);
+
+        var entries = fixture.Audit.Entries;
+        Assert.Equal(
+            [
+                AuditActions.ProjectCreate, AuditActions.ProjectUpdate, AuditActions.TaskCreate, AuditActions.TaskUpdate, AuditActions.TaskDelete,
+                AuditActions.NoteCreate, AuditActions.NoteUpdate, AuditActions.NoteDelete, AuditActions.ProjectDelete,
+            ],
+            entries.Select(entry => entry.Action));
+        Assert.Equal(
+            [project.Id, project.Id, task.Id, task.Id, task.Id, note.Id, note.Id, note.Id, project.Id],
+            entries.Select(entry => entry.TargetId));
+        Assert.Equal(
+            ["project", "project", "task", "task", "task", "note", "note", "note", "project"],
+            entries.Select(entry => entry.TargetType));
+        Assert.All(entries, entry =>
+        {
+            Assert.Equal(F.EditorId.ToString("D"), entry.Actor);
+            Assert.Equal(Vessels.Nasha, entry.VesselId);
+            Assert.Equal(F.Now, entry.At);
+        });
+        Assert.Equal(["status", "blockedReason"], entries[1].ChangedFields);
+        Assert.Equal(["assignedTo"], entries[3].ChangedFields);
+        Assert.Equal(["text"], entries[6].ChangedFields);
+        Assert.Empty(entries[8].ChangedFields);
+    }
+
+    [Fact]
+    public async Task ACreateListsTheFieldsItSet()
+    {
+        var fixture = new F();
+
+        await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(new ProjectMoney(1m))), None);
+
+        Assert.Equal(
+            ["title", "description", "category", "priority", "status", "startDate", "dueDate", "money"],
+            Assert.Single(fixture.Audit.Entries).ChangedFields);
+    }
+
+    // X4: names of what changed, never the values: no titles, note text, money or object ids of others.
+    [Fact]
+    public async Task AuditEntriesCarryFieldNamesNeverValues()
+    {
+        var fixture = new F();
+        var request = F.ProjectRequest(new ProjectMoney(98765.43m)) with { Title = "Secret refit", Description = "Private words" };
+
+        var project = (await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
+        await fixture.Api.CreateNoteAsync(
+            F.Owner, new CreateNoteCommand(new ProjectRef(Vessels.Nasha, project.Id), F.NoteRequest("Diary entry text")), None);
+
+        var json = JsonSerializer.Serialize(fixture.Audit.Entries, _web);
+        foreach (var value in new[] { "Secret refit", "Private words", "98765", "12.34", "Diary entry text", "Plumbing", "navin" })
+        {
+            Assert.DoesNotContain(value, json, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task ANoOpUpdateIsStillAuditedWithNothingChanged()
+    {
+        var fixture = new F();
+        var seed = await fixture.SeedAsync();
+
+        await fixture.Api.UpdateNoteAsync(F.Editor, new UpdateNoteCommand(seed.NoteRef, new ProjectNoteUpdateRequest(seed.Note.Value.Text), seed.Note.ETag), None);
+
+        Assert.Empty(Assert.Single(fixture.Audit.Entries).ChangedFields);
+    }
+
+    public static TheoryData<string> EveryWrite() =>
+        ["CreateProject", "UpdateProject", "DeleteProject", "CreateTask", "UpdateTask", "DeleteTask", "CreateNote", "UpdateNote", "DeleteNote"];
+
+    // Each write as an Editor on the seed, given the request token.
+    private static Func<CancellationToken, Task<Result>> Write(F fixture, LogbookSeed seed, string write)
+    {
+        var api = fixture.Api;
+        var editor = F.Editor;
+        return write switch
+        {
+            "CreateProject" => async token => await api.CreateProjectAsync(editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest()), token),
+            "UpdateProject" => async token => await api.UpdateProjectAsync(editor, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(), seed.Project.ETag), token),
+            "DeleteProject" => async token => await api.DeleteProjectAsync(editor, new DeleteProjectCommand(seed.ProjectRef, seed.Project.ETag), token),
+            "CreateTask" => async token => await api.CreateTaskAsync(editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest()), token),
+            "UpdateTask" => async token => await api.UpdateTaskAsync(editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(), seed.Task.ETag), token),
+            "DeleteTask" => async token => await api.DeleteTaskAsync(editor, new DeleteTaskCommand(seed.TaskRef, seed.Task.ETag), token),
+            "CreateNote" => async token => await api.CreateNoteAsync(editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest("Secret note")), token),
+            "UpdateNote" => async token => await api.UpdateNoteAsync(
+                editor, new UpdateNoteCommand(seed.NoteRef, new ProjectNoteUpdateRequest("Secret note"), seed.Note.ETag), token),
+            "DeleteNote" => async token => await api.DeleteNoteAsync(editor, new DeleteNoteCommand(seed.NoteRef, seed.Note.ETag), token),
+            _ => throw new ArgumentOutOfRangeException(nameof(write)),
+        };
+    }
+
+    // Fail loudly: the exception reaches the host, which answers 500; it is logged at Error, without values.
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task AFailedAuditAppendThrowsAndIsLoggedAtError(string write)
+    {
+        var fixture = new F(new ThrowingAuditLog());
+        var seed = await fixture.SeedAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Write(fixture, seed, write)(None));
+
+        // The step line (decision #73) is Information; the failed append is the one error.
+        var record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Level >= LogLevel.Warning);
+        Assert.Equal(LogLevel.Error, record.Level);
+        Assert.NotNull(record.Exception);
+        Assert.DoesNotContain("Secret", record.Message, StringComparison.Ordinal);
+    }
+
+    // X4: a caller who disconnects after the store write (their token cancelled) still leaves the write audited.
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task ACancelledRequestAfterTheWriteIsStillAudited(string write)
+    {
+        var audit = new CancellationRespectingAuditLog();
+        var fixture = new F(audit);
+        var seed = await fixture.SeedAsync();
+        using var disconnected = new CancellationTokenSource();
+        await disconnected.CancelAsync();
+
+        var result = await Write(fixture, seed, write)(disconnected.Token);
+
+        Assert.True(result.IsSuccess, result.ToString());
+        Assert.Single(audit.Inner.Entries);
+    }
+}
