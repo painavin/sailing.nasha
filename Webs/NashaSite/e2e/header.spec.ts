@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   accountButton,
   expectNoBlockingAxeViolations,
+  personId,
   personName,
   siteTabs,
   stubSignIn,
@@ -323,14 +324,23 @@ test.describe('remembered tabs', () => {
     expect(JSON.parse(stored ?? '{}')).toMatchObject({ roles: ['crew'] });
   });
 
-  test('stores role names and a time, nothing about the person', async ({ page }) => {
+  test('stores role names, a time and the display name, never an email or id (decision #79)', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'owner');
     await page.goto('/');
     await waitForAccount(page, 'owner');
 
     const stored = await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY);
-    expect(Object.keys(JSON.parse(stored ?? '{}') as object).sort()).toEqual(['at', 'roles']);
-    expect(stored).not.toContain(personName('owner'));
+    expect(Object.keys(JSON.parse(stored ?? '{}') as object).sort()).toEqual([
+      'at',
+      'roles',
+      'who',
+    ]);
+    expect(JSON.parse(stored ?? '{}')).toMatchObject({
+      who: { name: personName('owner'), initial: 'D' },
+    });
+    expect(stored).not.toContain(personId('owner'));
   });
 
   test('signing out clears it before leaving, and the tabs go', async ({ page }) => {

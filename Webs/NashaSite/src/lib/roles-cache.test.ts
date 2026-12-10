@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_HINT_ATTRIBUTE,
+  ACCOUNT_WHO_ATTRIBUTE,
   clearRolesCache,
   parseRolesCache,
+  readRememberedWho,
   readRolesCache,
   ROLES_CACHE_KEY,
   ROLES_CACHE_TTL_MS,
@@ -16,8 +18,8 @@ import { ROLES_ATTRIBUTE } from './site-tabs';
 
 const NOW = 1_800_000_000_000;
 
-function entry(roles: unknown, at: unknown): string {
-  return JSON.stringify({ roles, at });
+function entry(roles: unknown, at: unknown, who?: unknown): string {
+  return JSON.stringify(who === undefined ? { roles, at } : { roles, at, who });
 }
 
 function memoryStorage(initial?: string): RolesCacheStorage & { value: string | null } {
@@ -163,6 +165,21 @@ function runBootScript(options: {
   const logbook = fakeElement('crew editor owner');
   const admin = fakeElement('owner');
   const listeners: (() => void)[] = [];
+  const chipText = { initial: '', name: '' };
+  const chip = {
+    querySelector: (selector: string) =>
+      selector === '[data-who-initial]'
+        ? {
+            set textContent(value: string) {
+              chipText.initial = value;
+            },
+          }
+        : {
+            set textContent(value: string) {
+              chipText.name = value;
+            },
+          },
+  };
   const rootAttributes = new Set<string>(options.checked === true ? [ROLES_CHECKED_ATTRIBUTE] : []);
   const document = {
     documentElement: {
@@ -171,6 +188,7 @@ function runBootScript(options: {
         rootAttributes.add(name);
       },
     },
+    querySelector: () => chip,
     querySelectorAll: () => [logbook, admin],
     addEventListener: (_type: string, listener: () => void) => {
       listeners.push(listener);
@@ -190,7 +208,14 @@ function runBootScript(options: {
     ...args: unknown[]
   ) => void;
   boot(document, sessionStorage, clock);
-  return { logbook, admin, listeners, hinted: rootAttributes.has(ACCOUNT_HINT_ATTRIBUTE) };
+  return {
+    logbook,
+    admin,
+    listeners,
+    hinted: rootAttributes.has(ACCOUNT_HINT_ATTRIBUTE),
+    whoDrawn: rootAttributes.has(ACCOUNT_WHO_ATTRIBUTE),
+    chipText,
+  };
 }
 
 describe('rolesBootScript', () => {
@@ -215,6 +240,29 @@ describe('rolesBootScript', () => {
     );
     expect(runBootScript({ stored: entry(['pirate'], NOW) }).hinted).toBe(false);
     expect(runBootScript({ stored: null }).hinted).toBe(false);
+  });
+
+  it('fills the placeholder chip from the remembered name, before first paint (decision #79)', () => {
+    const drawn = runBootScript({
+      stored: entry(['owner'], NOW, { name: 'Navin Pai', initial: 'N' }),
+    });
+
+    expect(drawn.whoDrawn).toBe(true);
+    expect(drawn.chipText).toEqual({ initial: 'N', name: 'Navin Pai' });
+  });
+
+  it.each([
+    ['no name stored', undefined],
+    ['a name that is not text', { name: 7, initial: 'N' }],
+    ['an empty name', { name: '', initial: 'N' }],
+    ['a name over the limit', { name: 'x'.repeat(101), initial: 'N' }],
+    ['an initial over the limit', { name: 'Navin', initial: 'NNNNNNNNN' }],
+  ])('leaves the chip empty and still hints for %s', (_label, who) => {
+    const drawn = runBootScript({ stored: entry(['owner'], NOW, who) });
+
+    expect(drawn.hinted).toBe(true);
+    expect(drawn.whoDrawn).toBe(false);
+    expect(drawn.chipText).toEqual({ initial: '', name: '' });
   });
 
   it('shows neither for a lookout', () => {
@@ -279,5 +327,33 @@ describe('rolesBootScript', () => {
 
   it('is one statement with no newlines, so its hash is stable', () => {
     expect(rolesBootScript).not.toContain('\n');
+  });
+});
+
+describe('the remembered name (decision #79)', () => {
+  it('is stored with the roles and read back while fresh', () => {
+    const storage = memoryStorage();
+    writeRolesCache(storage, ['owner'], NOW, { name: 'Navin Pai', initial: 'N' });
+
+    expect(readRememberedWho(storage, NOW + 1000)).toEqual({ name: 'Navin Pai', initial: 'N' });
+    expect(readRolesCache(storage, NOW + 1000)).toEqual(['owner']);
+  });
+
+  it('is gone once the entry expires, is cleared, or was never stored', () => {
+    const storage = memoryStorage();
+    writeRolesCache(storage, ['owner'], NOW, { name: 'Navin Pai', initial: 'N' });
+    expect(readRememberedWho(storage, NOW + ROLES_CACHE_TTL_MS + 1)).toBeNull();
+    clearRolesCache(storage);
+    expect(readRememberedWho(storage, NOW)).toBeNull();
+    writeRolesCache(storage, ['owner'], NOW);
+    expect(readRememberedWho(storage, NOW)).toBeNull();
+  });
+
+  it('refuses an oversized name instead of storing it', () => {
+    const storage = memoryStorage();
+    writeRolesCache(storage, ['owner'], NOW, { name: 'x'.repeat(101), initial: 'N' });
+
+    expect(readRememberedWho(storage, NOW)).toBeNull();
+    expect(readRolesCache(storage, NOW)).toEqual(['owner']);
   });
 });

@@ -10,7 +10,12 @@ import {
 } from '../../lib/account-control';
 import { cameFromSignInUrl, markSignIn, takeSignInMarker } from '../../lib/guest-landing';
 import { isGuest } from '../../pages/account/_account';
-import { browserStorage, clearRolesCache, ROLES_CHECKED_ATTRIBUTE } from '../../lib/roles-cache';
+import {
+  browserStorage,
+  clearRolesCache,
+  PLACEHOLDER_ATTRIBUTE,
+  ROLES_CHECKED_ATTRIBUTE,
+} from '../../lib/roles-cache';
 import {
   ACCOUNT_PATH,
   applyRoleVisibility,
@@ -90,20 +95,50 @@ export function AccountView({ account, signInHref: href }: ViewProps) {
   if (account.kind !== 'signedIn') {
     // While checking too: it works without JavaScript, and most visitors are signed out.
     return (
-      <a
-        href={href}
-        // global.css hides this one, same size, while the roles cache says someone is signed in.
-        {...(account.kind === 'checking' ? { 'data-account-checking': '' } : {})}
-        onClick={() => {
-          markSignIn(browserStorage(), Date.now());
-        }}
-        className="inline-flex min-h-10 items-center rounded-full border-2 border-ink bg-ink px-4 font-semibold whitespace-nowrap text-page transition-colors hover:border-nasha-ocean hover:bg-nasha-ocean hover:text-nasha-sailcloth max-[479px]:px-3.5"
-      >
-        Sign in
-      </a>
+      <>
+        <a
+          href={href}
+          // global.css hides this one, same size, while the roles cache says someone is signed in.
+          {...(account.kind === 'checking' ? { 'data-account-checking': '' } : {})}
+          onClick={() => {
+            markSignIn(browserStorage(), Date.now());
+          }}
+          className="inline-flex min-h-10 items-center rounded-full border-2 border-ink bg-ink px-4 font-semibold whitespace-nowrap text-page transition-colors hover:border-nasha-ocean hover:bg-nasha-ocean hover:text-nasha-sailcloth max-[479px]:px-3.5"
+        >
+          Sign in
+        </a>
+        {account.kind === 'checking' ? <PlaceholderChip /> : null}
+      </>
     );
   }
   return <AccountMenu account={account} />;
+}
+
+// The empty innerHTML makes React leave the script-filled text alone; with plain empty spans, hydration wipes it.
+function PlaceholderChip() {
+  return (
+    <div
+      {...{ [PLACEHOLDER_ATTRIBUTE]: '' }}
+      aria-hidden="true"
+      className="hidden min-h-10 items-center gap-2 rounded-full border border-line bg-surface py-0 pr-2.5 pl-1 font-semibold max-[479px]:gap-1 max-[479px]:pr-2"
+    >
+      <span
+        data-who-initial=""
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: '' }}
+        className="grid size-8 place-items-center rounded-full bg-ink font-display text-base font-bold text-page"
+      />
+      <span
+        data-who-name=""
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: '' }}
+        className="max-[479px]:sr-only"
+      />
+      <svg {...iconProps} strokeWidth={2.4} className="size-3.5">
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </div>
+  );
 }
 
 function AccountMenu({ account }: { account: SignedInAccount }) {
