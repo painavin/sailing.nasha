@@ -202,6 +202,7 @@ The contract for project tracking slice 1, with project notes as a dated log (de
 |---|---|---|---|
 | GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, and `boatTimeZone` |
 | GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | P3 as prototype D draws it: a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
+| GET | `tracking/tracks?from=&until=&maxGapHours=` (optional `vessel`) | Crew, Editor, Owner | Legs of the vessel's fixes as a GeoJSON FeatureCollection of LineStrings, simplified and capped; exact positions (S6). Limits and rules: [map component](../guides/map-component.md#tracks-api-crew-editor-owner) |
 | GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor` (decision #46); `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below, decision #44), or one with `?section=` |
 | POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
 | GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project, its tasks, its newest notes (`latestNotes`) and `notesTotal` |

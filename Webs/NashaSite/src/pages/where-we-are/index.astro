@@ -2,11 +2,12 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import RegionMap from '../../components/where/RegionMap.astro';
+import TracksPanel from '../../components/map/TracksPanel';
 import { generalPlans, site } from '../../content/site';
 import { LOGBOOK_ROLES, ROLES_ATTRIBUTE } from '../../lib/site-tabs';
 
-// S1–S6: the region name only, never a place or a position. Crew's exact position (S6) is never built
-// into this page; the box below only says where it will load from the API.
+// S1–S6: the region name only, never a place or a position. Crew's exact track (S6) is never built into
+// this page: the island below fetches it from the API after sign-in, and only wakes when the box is shown.
 const crewOnly = { [ROLES_ATTRIBUTE]: LOGBOOK_ROLES.join(' '), hidden: true };
 ---
 
@@ -51,10 +52,12 @@ const crewOnly = { [ROLES_ATTRIBUTE]: LOGBOOK_ROLES.join(' '), hidden: true };
         <RegionMap />
         <div class="rounded-2xl border-2 border-dashed border-accent bg-surface p-5" {...crewOnly}>
           <p class="eyebrow text-accent">Signed in</p>
-          <p class="mt-1.5">
-            <strong>The exact, live position</strong> will load here for crew from the API after
-            sign-in. It is never built into this page.
+          <h2 class="mt-1.5 text-xl font-semibold tracking-tight">Our track</h2>
+          <p class="mt-1 text-sm text-ink-muted">
+            Crew only. Add <code>?from=2026-01-01T00:00:00Z&amp;until=2026-02-01T00:00:00Z</code> to
+            the address to pick the dates.
           </p>
+          <TracksPanel client:visible />
         </div>
       </div>
     </div>

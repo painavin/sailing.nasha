@@ -29,6 +29,8 @@ export default defineConfig({
         // Uploads go straight to our own private media container (decision #58): preview blobs, then SAS reads and writes.
         "img-src 'self' data: blob: https://svnashastorage.blob.core.windows.net",
         "font-src 'self'",
+        // MapLibre runs its tile worker from a blob: URL (decision #86).
+        "worker-src 'self' blob:",
         "connect-src 'self' https://svnashastorage.blob.core.windows.net",
         // Only the click-to-play YouTube player on a note's link (decision #57).
         'frame-src https://www.youtube-nocookie.com',
