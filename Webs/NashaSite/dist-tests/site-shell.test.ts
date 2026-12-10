@@ -72,14 +72,15 @@ describe.each(pages.map((page) => [servedPath(page.name), page.html]))('%s', (pa
     }
   });
 
-  it('runs the tab-roles boot script once, after the tabs and inside the CSP (decision #50)', () => {
+  it('runs the tab-roles boot script after the tabs and inside the CSP (decision #50)', () => {
     const hash = `'sha256-${createHash('sha256').update(rolesBootScript).digest('base64')}'`;
     const policy = /<meta http-equiv="content-security-policy" content="([^"]*)"/i.exec(html)?.[1];
 
-    expect(html.split(rolesBootScript)).toHaveLength(2);
+    // /where-we-are/ runs it once more after its gated cards, so they are settled before first paint.
+    expect(html.split(rolesBootScript)).toHaveLength(html.includes('data-crew-cards') ? 3 : 2);
     expect(
       html.match(new RegExp(`sessionStorage\\.getItem\\("${ROLES_CACHE_KEY}"\\)`, 'g')),
-    ).toHaveLength(1);
+    ).toHaveLength(html.includes('data-crew-cards') ? 2 : 1);
     // Right after the nav, so it runs before the browser paints the tab bar.
     expect(html.indexOf(rolesBootScript)).toBeGreaterThan(html.indexOf('</nav>'));
     expect(html.indexOf(rolesBootScript)).toBeLessThan(html.indexOf('</header>'));

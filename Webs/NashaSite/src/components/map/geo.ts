@@ -24,6 +24,50 @@ export function extentOfFeature(feature: TrackFeature): Bounds | null {
 }
 
 const METRES_PER_NAUTICAL_MILE = 1852;
+const EARTH_RADIUS_M = 6_371_000;
+const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
+
+type LonLat = readonly [lon: number, lat: number];
+
+export function haversineM(from: LonLat, to: LonLat): number {
+  const fromLat = toRadians(from[1]);
+  const toLat = toRadians(to[1]);
+  const half =
+    Math.sin(toRadians(to[1] - from[1]) / 2) ** 2 +
+    Math.cos(fromLat) * Math.cos(toLat) * Math.sin(toRadians(to[0] - from[0]) / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(half)));
+}
+
+// Initial bearing from one position to the next, degrees true in [0, 360).
+export function bearingDeg(from: LonLat, to: LonLat): number {
+  const fromLat = toRadians(from[1]);
+  const toLat = toRadians(to[1]);
+  const deltaLon = toRadians(to[0] - from[0]);
+  const y = Math.sin(deltaLon) * Math.cos(toLat);
+  const x =
+    Math.cos(fromLat) * Math.sin(toLat) - Math.sin(fromLat) * Math.cos(toLat) * Math.cos(deltaLon);
+  return ((((Math.atan2(y, x) * 180) / Math.PI) % 360) + 360) % 360;
+}
+
+// Speed over the ground in knots for each step between two points, from the distance and the time between them.
+// Zero for a step with no time between its ends (a duplicate time) rather than a division by nothing.
+export function segmentSpeedsKn(feature: TrackFeature): number[] {
+  const { coordinates } = feature.geometry;
+  const { times } = feature.properties;
+  const speeds: number[] = [];
+  for (let pointIdx = 1; pointIdx < coordinates.length; pointIdx++) {
+    const from = coordinates[pointIdx - 1];
+    const to = coordinates[pointIdx];
+    const seconds =
+      (Date.parse(times[pointIdx] ?? '') - Date.parse(times[pointIdx - 1] ?? '')) / 1000;
+    speeds.push(
+      from !== undefined && to !== undefined && seconds > 0
+        ? haversineM(from, to) / seconds / (METRES_PER_NAUTICAL_MILE / 3600)
+        : 0,
+    );
+  }
+  return speeds;
+}
 
 export function formatDistance(metres: number | undefined): string | null {
   if (metres === undefined || !Number.isFinite(metres) || metres < 0) {

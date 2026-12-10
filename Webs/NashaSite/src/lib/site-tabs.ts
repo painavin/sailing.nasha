@@ -60,6 +60,12 @@ export function activeTabFor(pathname: string): TabId | undefined {
 // Elements shown only to some roles carry this attribute: a space-separated role list.
 export const ROLES_ATTRIBUTE = 'data-show-for';
 
+// The opposite: elements shown to everyone except these roles (the public stand-in for a crew-only card, same size).
+export const HIDE_FOR_ATTRIBUTE = 'data-hide-for';
+
+// Every element either attribute gates.
+export const ROLE_GATED_SELECTOR = `[${ROLES_ATTRIBUTE}],[${HIDE_FOR_ATTRIBUTE}]`;
+
 export function rolesFromAttribute(value: string | null): string[] {
   return (value ?? '').split(/\s+/).filter((role) => role !== '');
 }
@@ -73,8 +79,12 @@ export interface RoleGated {
 // Reveals or hides each role-gated element for the signed-in person's roles (signed out: none).
 export function applyRoleVisibility(elements: Iterable<RoleGated>, roles: readonly string[]): void {
   for (const element of elements) {
-    const allowed = rolesFromAttribute(element.getAttribute(ROLES_ATTRIBUTE));
-    element.hidden = !allowed.some((role) => roles.includes(role));
+    const showFor = element.getAttribute(ROLES_ATTRIBUTE);
+    const hideFor = element.getAttribute(HIDE_FOR_ATTRIBUTE);
+    const listed = rolesFromAttribute(showFor ?? hideFor);
+    const matches = listed.some((role) => roles.includes(role));
+    // Neither attribute: nothing says who may see it, so it stays hidden.
+    element.hidden = showFor === null && hideFor !== null ? matches : !matches;
   }
 }
 

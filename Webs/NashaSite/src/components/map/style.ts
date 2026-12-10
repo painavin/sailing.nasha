@@ -2,15 +2,31 @@
 // with the track layers on top. Pure data; no map library is loaded here, so it is testable without a browser.
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { StyleSpecification } from 'maplibre-gl';
-import type { MapTheme } from './types';
+import { segmentSpeedsKn } from './geo';
+import type { ColorBy, MapTheme, TrackFeature } from './types';
 
 export const BASEMAP_SOURCE = 'basemap';
 export const TRACKS_SOURCE = 'tracks';
+export const SPEED_SOURCE = 'tracks-speed';
 export const TRACK_LAYERS = {
   casing: 'tracks-casing',
   line: 'tracks-line',
   selected: 'tracks-selected',
+  speed: 'tracks-speed',
 } as const;
+
+// Speed colouring: brand teal and navy ramps only (page 4), slow to fast, as knots at each stop. A cruising
+// catamaran spends most of its time between the first and last stop.
+export const SPEED_STOPS_KN = [2.5, 5.5, 8] as const;
+export const SPEED_RAMP = {
+  light: ['#73cdd9', '#0066a1', '#153066'],
+  dark: ['#283d91', '#00b4c5', '#e8f2f5'],
+} as const satisfies Record<MapTheme, readonly [string, string, string]>;
+
+// A leg that isn't the picked one is dimmed so the picked one reads at a glance; nothing picked, all full.
+export function lineOpacity(selectedId: string | null): number {
+  return selectedId === null ? 1 : 0.5;
+}
 
 // Required wherever Protomaps or OpenStreetMap data is shown.
 export const ATTRIBUTION =
@@ -32,6 +48,42 @@ export interface TrackGeoJson {
   }[];
 }
 
+// The picked leg (or every leg when none is picked) as one short segment per step, each with its speed in knots.
+export interface SpeedGeoJson {
+  type: 'FeatureCollection';
+  features: {
+    type: 'Feature';
+    geometry: { type: 'LineString'; coordinates: number[][] };
+    properties: { sog: number };
+  }[];
+}
+
+export function toSpeedGeoJson(
+  features: readonly TrackFeature[],
+  selectedId: string | null,
+): SpeedGeoJson {
+  const shown = selectedId === null ? features : features.filter((leg) => leg.id === selectedId);
+  return {
+    type: 'FeatureCollection',
+    features: shown.flatMap((leg) => {
+      const speeds = segmentSpeedsKn(leg);
+      return speeds.flatMap((sog, stepIdx) => {
+        const from = leg.geometry.coordinates[stepIdx];
+        const to = leg.geometry.coordinates[stepIdx + 1];
+        return from === undefined || to === undefined
+          ? []
+          : [
+              {
+                type: 'Feature' as const,
+                geometry: { type: 'LineString' as const, coordinates: [[...from], [...to]] },
+                properties: { sog },
+              },
+            ];
+      });
+    }),
+  };
+}
+
 // "/basemap" or "https://host/basemap" → absolute with no trailing slash (PMTiles needs an absolute URL).
 // A plain base only: MapLibre adds ".json" and ".png" to the sprite URL, so a query token can't ride on it.
 export function resolveBasemapUrl(basemapUrl: string, origin: string): string {
@@ -41,13 +93,22 @@ export function resolveBasemapUrl(basemapUrl: string, origin: string): string {
   return absolute.toString().replace(/\/+$/, '');
 }
 
+export interface StyleOptions {
+  tracks: TrackGeoJson;
+  speed: SpeedGeoJson;
+  selectedId: string | null;
+  colorBy: ColorBy;
+}
+
 export function buildStyle(
   theme: MapTheme,
   base: string,
-  tracks: TrackGeoJson,
-  selectedId: string | null,
+  options: StyleOptions,
 ): StyleSpecification {
+  const { tracks, speed, selectedId, colorBy } = options;
   const colours = TRACK_COLOURS[theme];
+  const ramp = SPEED_RAMP[theme];
+  const speeding = colorBy === 'speed';
   return {
     version: 8,
     glyphs: `${base}/fonts/{fontstack}/{range}.pbf`,
@@ -59,6 +120,7 @@ export function buildStyle(
         attribution: ATTRIBUTION,
       },
       [TRACKS_SOURCE]: { type: 'geojson', data: tracks },
+      [SPEED_SOURCE]: { type: 'geojson', data: speed },
     },
     layers: [
       ...layers(BASEMAP_SOURCE, namedFlavor(theme), { lang: 'en' }),
@@ -74,15 +136,43 @@ export function buildStyle(
         type: 'line',
         source: TRACKS_SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': colours.line, 'line-width': 3 },
+        paint: {
+          'line-color': colours.line,
+          'line-width': 3,
+          'line-opacity': lineOpacity(selectedId),
+        },
       },
       {
         id: TRACK_LAYERS.selected,
         type: 'line',
         source: TRACKS_SOURCE,
         filter: selectionFilter(selectedId),
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          visibility: speeding ? 'none' : 'visible',
+        },
         paint: { 'line-color': colours.selected, 'line-width': 6 },
+      },
+      {
+        id: TRACK_LAYERS.speed,
+        type: 'line',
+        source: SPEED_SOURCE,
+        layout: { 'line-cap': 'butt', visibility: speeding ? 'visible' : 'none' },
+        paint: {
+          'line-width': 6,
+          'line-color': [
+            'interpolate',
+            ['linear'],
+            ['get', 'sog'],
+            SPEED_STOPS_KN[0],
+            ramp[0],
+            SPEED_STOPS_KN[1],
+            ramp[1],
+            SPEED_STOPS_KN[2],
+            ramp[2],
+          ],
+        },
       },
     ],
   };

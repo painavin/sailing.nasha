@@ -84,6 +84,54 @@ public class TrackingHostFacts
         }
     }
 
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("crew", HttpStatusCode.NotFound)]
+    public async Task TheLatestFixIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, devUser);
+
+        using var response = await client.GetAsync("/api/tracking/latest");
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore, "Cache-Control: no-store");
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Theory]
+    [InlineData(LogbookCaller.Anonymous, 401)]
+    [InlineData(LogbookCaller.Lookout, 403)]
+    [InlineData(LogbookCaller.Crew, 200)]
+    public async Task TheLatestFixTriggerReadsThePrincipal(LogbookCaller caller, int expected)
+    {
+        var store = new InMemoryFixStore();
+        await store.WriteAsync(
+            [new PositionFix(Vessels.Nasha, "sample", FixSourceKind.Import, "a", new DateTimeOffset(2026, 1, 1, 6, 0, 0, TimeSpan.Zero), 1.0, -30.0, true)],
+            CancellationToken.None);
+        var api = new TrackingApi(
+            store, new RoleGuard(), new FixedTimeProvider(new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero)), new FakeLogger<TrackingApi>());
+        var context = new DefaultHttpContext();
+        var principal = LogbookApiFixture.As(caller);
+        if (principal.User is { } user)
+        {
+            context.Request.Headers[ClientPrincipalHeader.Name] =
+                ClientPrincipalHeader.Encode(SignInProviders.Entra, user.Value, user.Value, principal.Roles);
+        }
+
+        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+
+        var result = await new NashaFn.Apis.Http.GetLatestFix(reader, api).Run(context.Request, CancellationToken.None);
+
+        Assert.Equal(expected, Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode ?? 200);
+        Assert.Equal(PerUserResponse.CacheControl, context.Response.Headers.CacheControl.ToString());
+        if (expected == 200)
+        {
+            Assert.IsType<LatestFixResponse>(Assert.IsType<OkObjectResult>(result).Value);
+        }
+    }
+
     [Fact]
     public async Task ABadQueryIsA400AndTheQueryNamesReachTheApi()
     {

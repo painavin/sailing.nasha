@@ -3,6 +3,7 @@ import {
   ACCOUNT_PATH,
   activeTabFor,
   applyRoleVisibility,
+  HIDE_FOR_ATTRIBUTE,
   canSeeTab,
   rolesFromAttribute,
   SIGN_OUT_PATH,
@@ -169,5 +170,29 @@ describe('applyRoleVisibility', () => {
 
   it('reads role lists split by any whitespace', () => {
     expect(rolesFromAttribute(' crew\teditor  owner ')).toEqual(['crew', 'editor', 'owner']);
+  });
+});
+
+describe('applyRoleVisibility for the public stand-in', () => {
+  function standIn(roles: string): RoleGated {
+    return {
+      getAttribute: (name) => (name === HIDE_FOR_ATTRIBUTE ? roles : null),
+      hidden: false,
+    };
+  }
+
+  it.each([
+    [[], false],
+    [['guest'], false],
+    [['lookout'], false],
+    [['crew'], true],
+    [['editor'], true],
+    [['owner'], true],
+  ])('for roles %j hidden is %s', (roles, hidden) => {
+    const element = standIn('crew editor owner');
+
+    applyRoleVisibility([element], roles);
+
+    expect(element.hidden).toBe(hidden);
   });
 });

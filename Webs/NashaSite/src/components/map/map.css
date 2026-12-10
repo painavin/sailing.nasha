@@ -52,3 +52,32 @@
     animation: none !important;
   }
 }
+
+/* A page that frames the map in its own card: fill it, no border or radius of its own. */
+.nasha-map--fill,
+.nasha-map--fill .nasha-map__canvas {
+  height: 100%;
+}
+
+.nasha-map--fill .nasha-map__canvas {
+  border: 0;
+  border-radius: 0;
+}
+
+/* Markers: theme-aware through the semantic tokens, so they need no per-theme rule. */
+.nasha-marker svg {
+  display: block;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
+}
+
+.nasha-marker--boat svg {
+  fill: var(--color-nasha-teal);
+  stroke: var(--nasha-ink);
+  stroke-width: 1.8;
+}
+
+.nasha-marker--playhead svg circle {
+  fill: var(--nasha-surface);
+  stroke: var(--nasha-ink);
+  stroke-width: 4;
+}

@@ -103,6 +103,64 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
         return response;
     }
 
+    // How many of the newest days with fixes are tried when the newest ones hold only invalid fixes.
+    public const int LatestDaysToTry = 7;
+
+    public async Task<Result<LatestFixResponse>> GetLatestAsync(NashaPrincipal principal, string? vessel, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+
+        var vesselId = string.IsNullOrWhiteSpace(vessel) ? Vessels.Nasha : vessel;
+        if (!Vessels.IsKnown(vesselId))
+        {
+            return Error.NotFound("There is no such vessel.");
+        }
+
+        // Same guards as the tracks: exact position is Crew and up (S6).
+        var guard = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
+        if (guard.IsFailure)
+        {
+            return guard.Error;
+        }
+
+        var access = roleGuard.RequireRole(principal, AreaRules.ReadRole(Area.Logbook));
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        // The store has no "newest" read: find the newest days from the counts, then read those days.
+        var counts = await fixStore.CountAsync(vesselId, null, cancellationToken);
+        if (counts.IsFailure)
+        {
+            return counts.Error;
+        }
+
+        var days = counts.Value.Select(count => count.Day).Distinct(StringComparer.Ordinal).OrderByDescending(day => day, StringComparer.Ordinal).Take(LatestDaysToTry);
+        foreach (var day in days)
+        {
+            if (!DateTimeOffset.TryParse(day, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dayStart))
+            {
+                continue;
+            }
+
+            var read = await fixStore.ReadAsync(new FixRangeQuery(vesselId, dayStart, dayStart.AddDays(1)), cancellationToken);
+            if (read.IsFailure)
+            {
+                return read.Error;
+            }
+
+            var newest = read.Value.LastOrDefault(fix => fix.Valid);
+            if (newest is not null)
+            {
+                logger.LogInformation("Latest fix read");
+                return new LatestFixResponse(newest.Time.ToUniversalTime(), newest.Latitude, newest.Longitude);
+            }
+        }
+
+        return Error.NotFound("There is no position yet.");
+    }
+
     // Exposed for tests: no store, no roles.
     public static TrackCollectionResponse Build(IReadOnlyList<PositionFix> fixes, TimeSpan maxGap)
     {

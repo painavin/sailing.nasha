@@ -4,6 +4,7 @@ import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
 import { toTrackCollection } from './geo';
+import type { ApiFailure } from '../logbook/data/logbook-api';
 import type { TrackCollection } from './types';
 
 // The range the page was asked for (?from=&until=&maxGapHours=); the server checks it and says what is wrong.
@@ -36,3 +37,20 @@ export async function fetchTracks(
   );
   return result.ok ? { ok: true, data: toTrackCollection(result.data) } : result;
 }
+
+export function failureMessage(failure: ApiFailure): string {
+  switch (failure.kind) {
+    case 'unauthorized':
+      return 'Sign in to see the track.';
+    case 'forbidden':
+      return 'The track is for crew only.';
+    case 'validation':
+      return failure.problem?.detail ?? 'That date range was not understood.';
+    default:
+      return failure.timedOut === true
+        ? 'The track took too long to load. Try again in a moment.'
+        : 'The track could not be loaded. Try again in a moment.';
+  }
+}
+
+export const MAP_SETUP_FAILED = 'The map could not be set up. Try again in a moment.';

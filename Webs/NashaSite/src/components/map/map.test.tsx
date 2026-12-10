@@ -2,11 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '../../api/client';
 import {
+  bearingDeg,
   extentOf,
   extentOfFeature,
   formatDistance,
   formatLegTime,
+  haversineM,
   legSummary,
+  segmentSpeedsKn,
   toTrackCollection,
 } from './geo';
 import {
@@ -15,13 +18,14 @@ import {
   resolveBasemapUrl,
   selectionFilter,
   toGeoJson,
+  toSpeedGeoJson,
   TRACK_LAYERS,
 } from './style';
+import { fitFeature, styleHasLayer, type FitTarget } from './fit';
 import { currentTheme } from './theme-watch';
 import { providerFromConfig } from './TrackMap';
 import { TrackLegList } from './TrackLegList';
-import { rangeFromSearch } from './tracks-api';
-import { failureMessage } from './TracksPanel';
+import { failureMessage, rangeFromSearch } from './tracks-api';
 import type { TrackCollection, TrackFeature } from './types';
 
 // Made-up positions in open ocean, labelled as sample data; never a real place.
@@ -54,6 +58,19 @@ const sampleTracks: TrackCollection = {
   type: 'FeatureCollection',
   features: [sampleLeg('leg-0', 0, 74_080), sampleLeg('leg-1', 1)],
 };
+
+function styleFor(
+  theme: 'light' | 'dark',
+  selectedId: string | null,
+  colorBy: 'none' | 'speed' = 'none',
+) {
+  return buildStyle(theme, 'http://localhost:7180/basemap', {
+    tracks: toGeoJson(sampleTracks),
+    speed: toSpeedGeoJson(sampleTracks.features, selectedId),
+    selectedId,
+    colorBy,
+  });
+}
 
 describe('geo helpers', () => {
   it('finds the extent of every coordinate, and none for an empty collection', () => {
@@ -150,8 +167,8 @@ describe('basemap style', () => {
   });
 
   it('points tiles, glyphs and sprites at the one contract, with the theme in the sprite name', () => {
-    const light = buildStyle('light', base, toGeoJson(sampleTracks), null);
-    const dark = buildStyle('dark', base, toGeoJson(sampleTracks), null);
+    const light = styleFor('light', null);
+    const dark = styleFor('dark', null);
 
     expect(light.sources.basemap).toMatchObject({
       type: 'vector',
@@ -163,7 +180,7 @@ describe('basemap style', () => {
   });
 
   it('names OpenStreetMap contributors and Protomaps on the basemap source', () => {
-    const style = buildStyle('light', base, toGeoJson(sampleTracks), null);
+    const style = styleFor('light', null);
 
     expect(ATTRIBUTION).toContain('OpenStreetMap contributors');
     expect(ATTRIBUTION).toContain('Protomaps');
@@ -171,11 +188,16 @@ describe('basemap style', () => {
   });
 
   it('puts the track layers above every basemap layer, with the selection filter on the last', () => {
-    const style = buildStyle('dark', base, toGeoJson(sampleTracks), 'leg-1');
+    const style = styleFor('dark', 'leg-1');
     const ids = style.layers.map((layer) => layer.id);
 
-    expect(ids.slice(-3)).toEqual([TRACK_LAYERS.casing, TRACK_LAYERS.line, TRACK_LAYERS.selected]);
-    const selected = style.layers.at(-1);
+    expect(ids.slice(-4)).toEqual([
+      TRACK_LAYERS.casing,
+      TRACK_LAYERS.line,
+      TRACK_LAYERS.selected,
+      TRACK_LAYERS.speed,
+    ]);
+    const selected = style.layers.at(-2);
     expect(selected && 'filter' in selected ? selected.filter : null).toEqual(
       selectionFilter('leg-1'),
     );
@@ -254,5 +276,145 @@ describe('TrackLegList', () => {
     expect(html).toContain('From 1 Jan 2026');
     expect(html).toContain('aria-pressed="true"');
     expect(html.match(/aria-pressed="false"/g)).toHaveLength(1);
+  });
+});
+
+describe('speed and bearing helpers', () => {
+  it('measures a degree of latitude as about 60 nautical miles', () => {
+    expect(haversineM([0, 0], [0, 1]) / 1852).toBeCloseTo(60, 0);
+  });
+
+  it('gives compass bearings for the four directions', () => {
+    expect(bearingDeg([0, 0], [0, 1])).toBeCloseTo(0, 5);
+    expect(bearingDeg([0, 0], [1, 0])).toBeCloseTo(90, 5);
+    expect(bearingDeg([0, 1], [0, 0])).toBeCloseTo(180, 5);
+    expect(bearingDeg([1, 0], [0, 0])).toBeCloseTo(270, 5);
+  });
+
+  it('derives knots per step from distance and time, and zero for a step with no time', () => {
+    const leg: TrackFeature = {
+      ...sampleLeg('leg-x', 0),
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [0, 1],
+          [0, 1],
+        ],
+      },
+      properties: {
+        ...sampleLeg('leg-x', 0).properties,
+        times: ['2026-01-01T00:00:00Z', '2026-01-01T12:00:00Z', '2026-01-01T12:00:00Z'],
+      },
+    };
+
+    const speeds = segmentSpeedsKn(leg);
+
+    expect(speeds[0]).toBeCloseTo(5, 0);
+    expect(speeds[1]).toBe(0);
+  });
+
+  it('builds speed segments for the picked leg only, or every leg when none is picked', () => {
+    expect(toSpeedGeoJson(sampleTracks.features, 'leg-1').features).toHaveLength(2);
+    expect(toSpeedGeoJson(sampleTracks.features, null).features).toHaveLength(4);
+    expect(toSpeedGeoJson(sampleTracks.features, 'nope').features).toHaveLength(0);
+  });
+
+  it('shows the speed layer, and hides the plain highlight, only when colouring by speed', () => {
+    const plain = styleFor('light', 'leg-0');
+    const speeding = styleFor('light', 'leg-0', 'speed');
+    const visibility = (style: ReturnType<typeof styleFor>, id: string) =>
+      style.layers.find((layer) => layer.id === id)?.layout?.visibility;
+
+    expect(visibility(plain, TRACK_LAYERS.speed)).toBe('none');
+    expect(visibility(plain, TRACK_LAYERS.selected)).toBe('visible');
+    expect(visibility(speeding, TRACK_LAYERS.speed)).toBe('visible');
+    expect(visibility(speeding, TRACK_LAYERS.selected)).toBe('none');
+  });
+});
+
+describe('fitting to a picked leg', () => {
+  function fakeMap() {
+    const calls: Parameters<FitTarget['fitBounds']>[] = [];
+    return { calls, fitBounds: (...args: Parameters<FitTarget['fitBounds']>) => calls.push(args) };
+  }
+  const overlay = { top: 190, right: 50, bottom: 50, left: 50 };
+
+  it('fits the leg bounds with the overlay padding', () => {
+    const map = fakeMap();
+
+    expect(fitFeature(map, sampleLeg('leg-0', 0), overlay, true)).toBe(true);
+
+    expect(map.calls).toEqual([
+      [
+        [
+          [-30, 1],
+          [-29.8, 1.3],
+        ],
+        { padding: overlay, maxZoom: 12, animate: true },
+      ],
+    ]);
+  });
+
+  it('fits again for the same leg, and for another', () => {
+    const map = fakeMap();
+
+    fitFeature(map, sampleLeg('leg-0', 0), undefined, true);
+    fitFeature(map, sampleLeg('leg-0', 0), undefined, true);
+    fitFeature(map, sampleLeg('leg-1', 1), undefined, true);
+
+    expect(map.calls).toHaveLength(3);
+    expect(map.calls[0]?.[1].padding).toEqual({ top: 48, right: 48, bottom: 48, left: 48 });
+  });
+
+  it('still moves the map, without animation, for reduced motion', () => {
+    const map = fakeMap();
+
+    fitFeature(map, sampleLeg('leg-0', 0), overlay, false);
+
+    expect(map.calls[0]?.[1].animate).toBe(false);
+  });
+
+  it('gives a one-place leg a zero-size box rather than skipping it', () => {
+    const map = fakeMap();
+    const still: TrackFeature = {
+      ...sampleLeg('leg-0', 0),
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-30, 1],
+          [-30, 1],
+        ],
+      },
+    };
+
+    expect(fitFeature(map, still, overlay, true)).toBe(true);
+
+    expect(map.calls[0]?.[0]).toEqual([
+      [-30, 1],
+      [-30, 1],
+    ]);
+  });
+
+  it('does nothing for a leg with no points', () => {
+    const map = fakeMap();
+    const empty: TrackFeature = {
+      ...sampleLeg('leg-0', 0),
+      geometry: { type: 'LineString', coordinates: [] },
+    };
+
+    expect(fitFeature(map, empty, overlay, true)).toBe(false);
+    expect(map.calls).toHaveLength(0);
+  });
+
+  it('counts the style as ready when our layer is there, even if tiles are still loading', () => {
+    const loading = {
+      isStyleLoaded: () => false,
+      getLayer: (id: string) => (id === TRACK_LAYERS.line ? {} : undefined),
+    };
+    const restyling = { getLayer: () => undefined };
+
+    expect(styleHasLayer(loading, TRACK_LAYERS.line)).toBe(true);
+    expect(styleHasLayer(restyling, TRACK_LAYERS.line)).toBe(false);
   });
 });

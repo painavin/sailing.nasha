@@ -1,0 +1,128 @@
+// The Live card, laid over the map's top-left corner. There is no live feed yet, so it says "Last known fix" with the
+// time and age, and the speed, course and heading worked out from the last two points. Always an opaque navy panel, so
+// its text does not depend on the basemap behind it. Collapses to a one-line strip.
+import {
+  boatTime,
+  formatAge,
+  formatDegrees,
+  formatKnots,
+  formatPosition,
+  type Motion,
+} from './playback';
+import type { LatestFix } from './latest-api';
+
+interface Props {
+  fix: LatestFix | null;
+  // From the last two points of the newest leg, when that leg ends at the fix; otherwise null.
+  motion: Motion | null;
+  nowMs: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onFollow: () => void;
+  narrow: boolean;
+  timeZone: string;
+  // Why there is no fix to show: still loading, or the boat has sent none.
+  emptyText: string;
+}
+
+function Readout({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
+  return (
+    <div className={wide ? 'col-span-3' : undefined}>
+      <div className="text-xs font-semibold tracking-wide text-nasha-fog uppercase">{label}</div>
+      <div className={`font-semibold text-white tabular-nums ${wide ? 'text-base' : 'text-xl'}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+export function LiveCard({
+  fix,
+  motion,
+  nowMs,
+  open,
+  onOpenChange,
+  onFollow,
+  narrow,
+  timeZone,
+  emptyText,
+}: Props) {
+  const base =
+    'absolute top-3 left-3 z-10 rounded-2xl border border-white/25 bg-nasha-navy text-nasha-mist shadow-xl';
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => {
+        onOpenChange(!open);
+      }}
+      aria-expanded={open}
+      aria-label={open ? 'Collapse the last known fix panel' : 'Expand the last known fix panel'}
+      className="grid size-8 shrink-0 place-items-center rounded-full border border-nasha-fog text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className={`size-4 transition-transform motion-reduce:transition-none ${open ? '' : 'rotate-180'}`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <path d="m6 15 6-6 6 6" />
+      </svg>
+    </button>
+  );
+  const age = fix === null ? null : formatAge(nowMs - Date.parse(fix.time));
+  if (!open) {
+    return (
+      <section
+        aria-label="Last known fix"
+        className={`${base} flex items-center gap-3 py-1.5 pr-2 pl-4 text-sm ${narrow ? 'right-3' : ''}`}
+      >
+        <span className="min-w-0 flex-1 truncate font-semibold text-white">
+          {fix === null
+            ? emptyText
+            : `Last fix ${age ?? ''} · ${formatKnots(motion?.speedKn ?? null)} · ${formatDegrees(motion?.courseDeg ?? null)}`}
+        </span>
+        {toggle}
+      </section>
+    );
+  }
+  return (
+    <section
+      aria-label="Last known fix"
+      className={`${base} p-3.5 ${narrow ? 'right-3' : 'w-[21rem]'}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="eyebrow text-nasha-teal-light">Crew · last fix</p>
+          <p className="mt-0.5 text-sm text-white">
+            {fix === null
+              ? emptyText
+              : `${boatTime(Date.parse(fix.time), timeZone)} · ${age ?? ''}`}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {fix !== null && (
+            <button
+              type="button"
+              onClick={onFollow}
+              className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-nasha-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              Follow
+            </button>
+          )}
+          {toggle}
+        </div>
+      </div>
+      {fix !== null && (
+        <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2.5">
+          <Readout label="Position" value={formatPosition(fix.lat, fix.lon)} wide />
+          <Readout label="Speed" value={formatKnots(motion?.speedKn ?? null)} />
+          <Readout label="Course" value={formatDegrees(motion?.courseDeg ?? null)} />
+          <Readout label="Heading" value={formatDegrees(motion?.courseDeg ?? null)} />
+        </div>
+      )}
+    </section>
+  );
+}

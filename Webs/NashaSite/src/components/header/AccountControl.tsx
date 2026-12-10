@@ -19,7 +19,7 @@ import {
 import {
   ACCOUNT_PATH,
   applyRoleVisibility,
-  ROLES_ATTRIBUTE,
+  ROLE_GATED_SELECTOR,
   SIGN_OUT_PATH,
   signInHref,
   TABS_CHANGED_EVENT,
@@ -68,7 +68,7 @@ export default function AccountControl({ returnPath }: Props) {
         },
       },
       showTabs: (roles) => {
-        applyRoleVisibility(document.querySelectorAll<HTMLElement>(`[${ROLES_ATTRIBUTE}]`), roles);
+        applyRoleVisibility(document.querySelectorAll<HTMLElement>(ROLE_GATED_SELECTOR), roles);
         // Tells the inline first-paint script (roles-cache.ts) that a real check has drawn the tabs.
         document.documentElement.setAttribute(ROLES_CHECKED_ATTRIBUTE, '');
         document.dispatchEvent(new Event(TABS_CHANGED_EVENT));

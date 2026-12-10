@@ -1,14 +1,25 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
-import RegionMap from '../../components/where/RegionMap.astro';
-import TracksPanel from '../../components/map/TracksPanel';
-import { generalPlans, site } from '../../content/site';
-import { LOGBOOK_ROLES, ROLES_ATTRIBUTE } from '../../lib/site-tabs';
+import PrivacyCard from '../../components/where/PrivacyCard.astro';
+import PublicCards from '../../components/where/PublicCards.astro';
+import SeasonCard from '../../components/where/SeasonCard.astro';
+import WhereCrew from '../../components/where/WhereCrew';
+import { CREW_CARDS_ATTRIBUTE, GRID, SLOT } from '../../components/where/layout';
+import { site } from '../../content/site';
+import { rolesBootScript } from '../../lib/roles-cache';
+import { HIDE_FOR_ATTRIBUTE, LOGBOOK_ROLES, ROLES_ATTRIBUTE } from '../../lib/site-tabs';
 
-// S1–S6: the region name only, never a place or a position. Crew's exact track (S6) is never built into
-// this page: the island below fetches it from the API after sign-in, and only wakes when the box is shown.
-const crewOnly = { [ROLES_ATTRIBUTE]: LOGBOOK_ROLES.join(' '), hidden: true };
+// S1 to S6: the public sees a region only. Crew's exact track is never built into this page: the crew cards are an
+// island that fetches it from the API after sign-in, and only wakes when it is shown. Both audiences fill the same
+// grid slots (components/where/layout.ts), so nothing moves when the audience is decided; the boot script settles it
+// before first paint from the roles the header remembers (decision #79).
+const crewOnly = {
+  [ROLES_ATTRIBUTE]: LOGBOOK_ROLES.join(' '),
+  [CREW_CARDS_ATTRIBUTE]: '',
+  hidden: true,
+};
+const publicOnly = { [HIDE_FOR_ATTRIBUTE]: LOGBOOK_ROLES.join(' ') };
 ---
 
 <BaseLayout
@@ -17,67 +28,20 @@ const crewOnly = { [ROLES_ATTRIBUTE]: LOGBOOK_ROLES.join(' '), hidden: true };
 >
   <div class="mx-auto max-w-6xl px-5 pt-12 pb-22">
     <PageHeader eyebrow="Where we are" title={`Somewhere in ${site.cruisingRegion}`} />
-    <div class="mt-9 grid gap-5 lg:grid-cols-[1fr_1.6fr] lg:items-start">
-      <div class="space-y-5">
-        <div class="rounded-[20px] border border-line bg-surface p-6">
-          <p class="eyebrow text-ink-muted">This season</p>
-          <p class="display mt-1.5 text-[clamp(2.6rem,7vw,4rem)]">{site.cruisingRegion}</p>
-          <p class="mt-2 text-ink-muted">
-            Our cruising region. We share the area we’re in, never the spot.
-          </p>
-          <div class="mt-5 border-t border-line pt-4">
-            <p class="eyebrow text-ink-muted">General plans</p>
-            <p class="mt-1.5">{generalPlans}</p>
-          </div>
-        </div>
-        <section
-          aria-labelledby="position-rules"
-          class="rounded-[20px] border border-line bg-surface p-6"
-        >
-          <h2 id="position-rules" class="text-xl font-semibold tracking-tight">
-            How we share our position
-          </h2>
-          <ul class="rules">
-            <li>
-              The public map only ever shows a <strong>region</strong>: a named cruising area, or a
-              large fixed grid square offshore. Never a point.
-            </li>
-            <li>We don’t blur a position with random offsets; we show the whole region instead.</li>
-            <li>An anchorage appears on the map only after we’ve left it, and after a delay.</li>
-            <li>Some places, like a home marina, never appear at all.</li>
-          </ul>
-        </section>
+    <div class={GRID}>
+      <div class={SLOT.season}>
+        <SeasonCard />
       </div>
-      <div class="space-y-5">
-        <RegionMap />
-        <div class="rounded-2xl border-2 border-dashed border-accent bg-surface p-5" {...crewOnly}>
-          <p class="eyebrow text-accent">Signed in</p>
-          <h2 class="mt-1.5 text-xl font-semibold tracking-tight">Our track</h2>
-          <p class="mt-1 text-sm text-ink-muted">
-            Crew only. Add <code>?from=2026-01-01T00:00:00Z&amp;until=2026-02-01T00:00:00Z</code> to
-            the address to pick the dates.
-          </p>
-          <TracksPanel client:visible />
-        </div>
+      <div class="contents" {...publicOnly}>
+        <PublicCards />
+      </div>
+      <div class="contents" {...crewOnly}>
+        <WhereCrew client:visible />
+      </div>
+      <div class={SLOT.privacy}>
+        <PrivacyCard />
       </div>
     </div>
+    <script is:inline set:html={rolesBootScript}></script>
   </div>
 </BaseLayout>
-
-<style>
-  .rules li {
-    position: relative;
-    margin-top: 12px;
-    padding-left: 22px;
-  }
-  .rules li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.55em;
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-    background: var(--color-nasha-teal);
-  }
-</style>
