@@ -15,7 +15,6 @@
  */
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -154,16 +153,11 @@ public static class VerifyRules
         foreach (var document in documents)
         {
             var stamp = document["stamp"] as JsonObject;
-            var timestamps = new[]
-            {
-                Text(document, "recordedAt"), Text(document, "startDate"), Text(document, "completedDate"), Text(document, "dueDate"),
-                Text(document, "lastSeen"), Text(stamp, "createdAt"), Text(stamp, "updatedAt"),
-            };
-            var unparsable = timestamps.Any(text => text is not null && !IsUtc(text));
-            var outOfOrder = TryParse(Text(stamp, "createdAt"), out var created) && TryParse(Text(stamp, "updatedAt"), out var updated) && created > updated;
+            var unparsable = _dateFields.Any(name => !IsUtcDate(name is "createdAt" or "updatedAt" ? stamp?[name] : document[name]));
+            var outOfOrder = StoredInstant.TryRead(stamp?["createdAt"], out var created) && StoredInstant.TryRead(stamp?["updatedAt"], out var updated) && created > updated;
             if (Text(document, "type") == CosmosDocumentMapping.ProjectType
                 && Text(document, "status") == nameof(ProjectStatus.Complete)
-                && string.IsNullOrEmpty(Text(document, "completedDate")))
+                && (document["completedDate"] is null || Text(document, "completedDate") == string.Empty))
             {
                 undated++;
             }
@@ -217,15 +211,15 @@ public static class VerifyRules
         return recordId.Length == 32 && recordId.All(char.IsAsciiHexDigitLower);
     }
 
-    // The store writes yyyy-MM-ddTHH:mm:ss.fffffffZ; accept any ISO text that says it is UTC.
-    private static bool IsUtc(string text) =>
-        (text.EndsWith('Z') || text.EndsWith("+00:00", StringComparison.Ordinal)) && TryParse(text, out _);
+    private static readonly string[] _dateFields = ["recordedAt", "startDate", "completedDate", "dueDate", "lastSeen", "createdAt", "updatedAt"];
 
-    private static bool TryParse(string? text, out DateTimeOffset value)
+    // A stored date is epoch milliseconds (decision #81) or the earlier ISO text, which must say it is UTC; absent is fine.
+    private static bool IsUtcDate(JsonNode? node) => node switch
     {
-        value = default;
-        return text is not null && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
-    }
+        null => true,
+        JsonValue value when value.TryGetValue<string>(out var text) => (text.EndsWith('Z') || text.EndsWith("+00:00", StringComparison.Ordinal)) && StoredInstant.TryRead(node, out _),
+        _ => StoredInstant.TryRead(node, out _),
+    };
 
     private static IEnumerable<JsonObject> Of(IReadOnlyList<JsonObject> documents, string type) =>
         documents.Where(document => Text(document, "type") == type);

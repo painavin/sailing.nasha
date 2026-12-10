@@ -131,6 +131,9 @@ public abstract class ReassignPersonContract
 
     private static string Stamp(JsonObject body, string field) => (string)body["stamp"]![field]!;
 
+    // Dates are stored as epoch milliseconds (decision #81).
+    private static DateTimeOffset StampInstant(JsonObject body, string field) => DateTimeOffset.FromUnixTimeMilliseconds((long)body["stamp"]![field]!);
+
     private string Output => _console.OutWriter.ToString();
 
     [Fact]
@@ -163,7 +166,7 @@ public abstract class ReassignPersonContract
         Assert.Equal(NewId, (string?)p1["assignedTo"]);
         Assert.Equal(OldId, Stamp(p1, "createdBy"));
         Assert.Equal(OldId, Stamp(p1, "updatedBy"));
-        Assert.Equal(_then.AddDays(1).ToUniversalTime(), DateTimeOffset.Parse(Stamp(p1, "updatedAt"), null, System.Globalization.DateTimeStyles.AssumeUniversal));
+        Assert.Equal(_then.AddDays(1).ToUniversalTime(), StampInstant(p1, "updatedAt"));
         Assert.Equal(OtherId, (string?)(await RawAsync(CosmosDocumentMapping.ProjectDocumentId(seed.P2)))["assignedTo"]);
         Assert.Equal(NewId, (string?)(await RawAsync(CosmosDocumentMapping.TaskDocumentId(seed.P1, seed.TaskOld)))["assignedTo"]);
         Assert.Equal(OtherId, (string?)(await RawAsync(CosmosDocumentMapping.TaskDocumentId(seed.P2, seed.TaskOther)))["assignedTo"]);
@@ -210,7 +213,7 @@ public abstract class ReassignPersonContract
         Assert.Equal("Editor", (string?)note["authorRole"]);
         var p1 = await RawAsync(CosmosDocumentMapping.ProjectDocumentId(seed.P1));
         Assert.Equal((NewId, NewId), (Stamp(p1, "createdBy"), Stamp(p1, "updatedBy")));
-        Assert.Equal(_then.AddDays(1), DateTimeOffset.Parse(Stamp(p1, "updatedAt"), null, System.Globalization.DateTimeStyles.AssumeUniversal));
+        Assert.Equal(_then.AddDays(1), StampInstant(p1, "updatedAt"));
         Assert.Equal(OtherId, Stamp(await RawAsync(CosmosDocumentMapping.NoteDocumentId(seed.P2, seed.NoteOther)), "createdBy"));
         Assert.Contains(_audit.Entries, entry => entry.Action == AuditActions.NoteUpdate && entry.ChangedFields.SequenceEqual(["createdBy", "updatedBy"]));
         Assert.Contains("authorRole is kept as stored", Output, StringComparison.Ordinal);

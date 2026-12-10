@@ -46,7 +46,7 @@ internal sealed class SqliteAuditLog : IAuditLog
             VALUES (@entryId, @at, @actor, @vessel, @action, @targetType, @targetId, @fields)
             """;
         command.Parameters.AddWithValue("@entryId", LogbookIds.NewId());
-        command.Parameters.AddWithValue("@at", entry.At.ToUniversalTime().ToString(UtcDateTimeOffsetConverter.Format, CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@at", StoredInstant.ToEpochMilliseconds(entry.At).ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@actor", entry.Actor);
         command.Parameters.AddWithValue("@vessel", entry.VesselId);
         command.Parameters.AddWithValue("@action", entry.Action);
@@ -69,7 +69,7 @@ internal sealed class SqliteAuditLog : IAuditLog
             entries.Add((
                 reader.GetString(0),
                 new AuditEntry(
-                    DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+                    StoredInstant.ParseColumn(reader.GetString(1)),
                     reader.GetString(2),
                     reader.GetString(3),
                     reader.GetString(4),

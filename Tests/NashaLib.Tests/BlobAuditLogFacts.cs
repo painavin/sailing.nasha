@@ -61,7 +61,7 @@ public class BlobAuditLogFacts
         Assert.Equal(BlobAuditLog.ContentType, blob.ContentType);
         var line = Assert.Single(blob.Lines);
         using var json = JsonDocument.Parse(line);
-        Assert.Equal("2026-12-08T14:30:00.0000000Z", json.RootElement.GetProperty("at").GetString());
+        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), json.RootElement.GetProperty("at").GetInt64());
         Assert.Equal("project.update", json.RootElement.GetProperty("action").GetString());
         Assert.Equal(["status", "blockedReason"], json.RootElement.GetProperty("changedFields").EnumerateArray().Select(field => field.GetString()));
     }
