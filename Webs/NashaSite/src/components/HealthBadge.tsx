@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { startHealthKeepAlive } from '../lib/health-keepalive';
 import { apiStatusLabel, fetchApiStatus, type ApiStatus } from '../lib/health-status';
 
 const dotColour: Record<ApiStatus, string> = {
@@ -7,22 +8,25 @@ const dotColour: Record<ApiStatus, string> = {
   offline: 'bg-red-600',
 };
 
+function wantsLessData(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
+}
+
 export default function HealthBadge() {
   const [status, setStatus] = useState<ApiStatus>('checking');
 
-  useEffect(() => {
-    const unmounted = new AbortController();
-    void fetchApiStatus((input, init) => fetch(input, init), { signal: unmounted.signal }).then(
-      (next) => {
-        if (!unmounted.signal.aborted) {
-          setStatus(next);
-        }
-      },
-    );
-    return () => {
-      unmounted.abort();
-    };
-  }, []);
+  useEffect(
+    () =>
+      startHealthKeepAlive({
+        check: (signal) => fetchApiStatus((input, init) => fetch(input, init), { signal }),
+        onStatus: setStatus,
+        doc: document,
+        win: window,
+        saveData: wantsLessData,
+      }),
+    [],
+  );
 
   return (
     <p
