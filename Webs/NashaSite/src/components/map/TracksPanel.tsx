@@ -5,17 +5,16 @@ import { createApiClient, NASHA_VESSEL } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
 import { createLogbookApi, type ApiFailure } from '../logbook/data/logbook-api';
 import { boatTimeZoneOf } from '../logbook/data/model';
+import { fetchBasemapAccess, renewDelayMs, type BasemapAccess } from './basemap-access';
 import { fetchTracks, rangeFromSearch } from './tracks-api';
 import TrackMap from './TrackMap';
 import { currentTheme, watchTheme } from './theme-watch';
 import type { MapTheme, TrackCollection } from './types';
 
-const BASEMAP_URL: string = import.meta.env.PUBLIC_BASEMAP_URL ?? '/basemap';
-
 type State =
   | { phase: 'loading' }
   | { phase: 'failed'; message: string }
-  | { phase: 'ready'; tracks: TrackCollection; timeZone: string };
+  | { phase: 'ready'; tracks: TrackCollection; timeZone: string; basemap: BasemapAccess };
 
 export function failureMessage(failure: ApiFailure): string {
   switch (failure.kind) {
@@ -30,6 +29,40 @@ export function failureMessage(failure: ApiFailure): string {
         ? 'The track took too long to load. Try again in a moment.'
         : 'The track could not be loaded. Try again in a moment.';
   }
+}
+
+export const MAP_SETUP_FAILED = 'The map could not be set up. Try again in a moment.';
+
+// Fetches the basemap token again shortly before the one in use expires, so the map never needs a reload.
+function useRenewedBasemap(first: BasemapAccess | null): BasemapAccess | null {
+  const [renewed, setRenewed] = useState<BasemapAccess | null>(null);
+  // Bumped when a renewal fails, so the next try is scheduled a minute later while the old token still works.
+  const [failedTries, setFailedTries] = useState(0);
+  const current = renewed ?? first;
+  const expiresAt = current?.expiresAt;
+  useEffect(() => {
+    if (expiresAt === undefined) {
+      return undefined;
+    }
+    const scope = createRequestScope();
+    const timer = window.setTimeout(
+      () => {
+        void fetchBasemapAccess(createApiClient(scope)).then((result) => {
+          if (result.ok) {
+            setRenewed(result.data);
+          } else if (result.aborted !== true) {
+            setFailedTries((tries) => tries + 1);
+          }
+        });
+      },
+      renewDelayMs(expiresAt, Date.now()),
+    );
+    return () => {
+      window.clearTimeout(timer);
+      scope.abortAll();
+    };
+  }, [expiresAt, failedTries]);
+  return current;
 }
 
 export default function TracksPanel() {
@@ -54,13 +87,20 @@ export default function TracksPanel() {
     const scope = createRequestScope();
     const client = createApiClient(scope);
     void (async () => {
-      const [tracks, settings] = await Promise.all([
+      const [tracks, settings, basemap] = await Promise.all([
         fetchTracks(client, range),
         createLogbookApi(client, NASHA_VESSEL).settings(),
+        fetchBasemapAccess(client),
       ]);
       if (!tracks.ok) {
         if (tracks.aborted !== true) {
           setState({ phase: 'failed', message: failureMessage(tracks) });
+        }
+        return;
+      }
+      if (!basemap.ok) {
+        if (basemap.aborted !== true) {
+          setState({ phase: 'failed', message: MAP_SETUP_FAILED });
         }
         return;
       }
@@ -69,12 +109,15 @@ export default function TracksPanel() {
         phase: 'ready',
         tracks: tracks.data,
         timeZone: settings.ok ? boatTimeZoneOf(settings.data) : 'UTC',
+        basemap: basemap.data,
       });
     })();
     return () => {
       scope.abortAll();
     };
   }, [range]);
+
+  const basemap = useRenewedBasemap(state.phase === 'ready' ? state.basemap : null);
 
   if (state.phase === 'loading') {
     return (
@@ -104,7 +147,8 @@ export default function TracksPanel() {
         selectedId={selectedId}
         onSelect={setSelectedId}
         theme={theme}
-        basemapUrl={BASEMAP_URL}
+        basemapUrl={(basemap ?? state.basemap).baseUrl}
+        basemapToken={(basemap ?? state.basemap).token}
         timeZone={state.timeZone}
         label="Map of the boat's track, for crew"
       />

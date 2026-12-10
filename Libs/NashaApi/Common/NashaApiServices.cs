@@ -15,6 +15,8 @@
 using System;
 using System.Diagnostics;
 
+using Azure.Storage.Blobs;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -52,6 +54,13 @@ public static class NashaApiServices
 
         services.AddSingleton<LogbookApi>();
         services.AddSingleton<TrackingApi>();
+
+        services.AddOptions<BasemapTokenOptions>()
+            .Bind(configuration.GetSection(BasemapTokenOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BasemapTokenOptions>, BasemapTokenOptionsValidator>());
+        services.AddSingleton(provider => new Lazy<BlobServiceClient>(provider.GetRequiredService<BlobServiceClient>));
+        services.AddSingleton<BasemapApi>();
         services.AddSingleton<ClientLogApi>();
 
         // Request timing and the host-start line (decision #71).

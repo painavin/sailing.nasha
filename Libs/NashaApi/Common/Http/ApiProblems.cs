@@ -40,6 +40,7 @@ public static class ApiProblems
             ErrorKind.Forbidden => signedIn ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized,
             ErrorKind.Conflict => StatusCodes.Status412PreconditionFailed,
             ErrorKind.BoatOffline => StatusCodes.Status503ServiceUnavailable,
+            ErrorKind.RateLimited => StatusCodes.Status429TooManyRequests,
             _ => throw new ArgumentOutOfRangeException(nameof(error), error.Kind, "Unknown error kind."),
         };
     }

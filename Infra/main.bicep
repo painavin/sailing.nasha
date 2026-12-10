@@ -96,6 +96,9 @@ param ownerPrincipalId string = ''
 @description('Also let a browser on http://localhost:7180 reach the blob account (CORS). Only for a test account; never in production.')
 param allowLocalhostMediaCors bool = false
 
+@description('Blob egress (GB per day, whole storage account) that raises the egress alert; guides/basemap.md owns the reason.')
+param egressAlertGb int = 20
+
 module storage 'modules/storage.bicep' = {
   name: 'storage'
   scope: rg
@@ -107,6 +110,9 @@ module storage 'modules/storage.bicep' = {
     ownerPrincipalId: ownerPrincipalId
     mediaCorsOrigins: ['https://www.${dnsZoneName}', 'https://${dnsZoneName}']
     allowLocalhostCors: allowLocalhostMediaCors
+    actionGroupId: alerts.?outputs.id ?? ''
+    egressAlertName: 'svnasha-egress-alert${suffix}'
+    egressAlertGb: egressAlertGb
   }
 }
 

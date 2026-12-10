@@ -40,6 +40,11 @@ describe('no track or position data in built pages', () => {
     it('does not inline the basemap or a track file', () => {
       expect(html).not.toMatch(/\.pmtiles|\.geojson/i);
     });
+
+    // The basemap token is fetched after load (docs/guides/basemap.md), so no page may carry a blob address or a SAS.
+    it('carries no basemap token or blob storage address', () => {
+      expect(html).not.toMatch(/blob\.core\.windows\.net\/basemap|[?&]sig=|[?&]sv=20\d\d-/i);
+    });
   });
 
   it('puts the signed-in map behind the roles attribute on /where-we-are, empty at build time', () => {

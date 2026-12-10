@@ -18,19 +18,19 @@ The site draws tracks through one narrow interface, `TrackMap`. GeoJSON and our 
 
 ## The interface
 
-`TrackMapProps` (full comments in `types.ts`): `tracks` (a FeatureCollection of LineStrings whose properties are `startedAt`, `endedAt`, `times` (ISO, one per coordinate), `legIdx`, optional `distanceM`), optional `stays`, `bounds`, `selectedId` and `onSelect`, `theme` (`light` or `dark`), `basemapUrl`, `timeZone` (the boat's, Q3), optional `provider` and `label`. The map is controlled: the page owns the selection.
+`TrackMapProps` (full comments in `types.ts`): `tracks` (a FeatureCollection of LineStrings whose properties are `startedAt`, `endedAt`, `times` (ISO, one per coordinate), `legIdx`, optional `distanceM`), optional `stays`, `bounds`, `selectedId` and `onSelect`, `theme` (`light` or `dark`), `basemapUrl`, optional `basemapToken`, `timeZone` (the boat's, Q3), optional `provider` and `label`. The map is controlled: the page owns the selection.
 
 Later iterations add, without changing these props: a live boat marker, playback along `properties.times`, and `stays` as anchorage and marina points.
 
 ## Basemap contract
 
-`basemapUrl` is a plain base (no query string; MapLibre appends `.json` and `.png` to the sprite URL). The same-origin NashaWeb routes are:
+`basemapUrl` is a plain base (no query string; MapLibre appends `.json` and `.png` to the sprite URL) and `basemapToken` is the SAS query string from `GET /api/basemap/token`, empty locally. The same-origin NashaWeb routes (Local) are:
 
 - `GET {base}/tiles.pmtiles` with Range requests (file `~/.nasha-data/basemap/bvi-fll.pmtiles`, zoom 15)
 - `GET {base}/fonts/{fontstack}/{range}.pbf`
 - `GET {base}/sprites/{light|dark}.json`, `.png` and the `@2x` pair
 
-The site default is `/basemap`; `PUBLIC_BASEMAP_URL` overrides it at build time. A tokenised Azure URL is later work and needs a decision about how the token rides on the sprite URL. The CSP allows `worker-src 'self' blob:` (`astro.config.mjs` and `public/staticwebapp.config.json`) because MapLibre runs its tile worker from a blob. MapLibre 6 looks for its worker beside the bundle, so `MapLibreTrackMap.tsx` imports it with `?url` and calls `setWorkerUrl`.
+There is no build-time basemap setting: `TracksPanel` calls `/api/basemap/token` before it creates the map (`fetchBasemapAccess` in `basemap-access.ts`) and again 10 minutes before `expiresAt`, and passes `baseUrl` and `token` down. `MapLibreTrackMap` adds the token with `transformRequest` to glyph and sprite requests whose URL starts with the base, and to PMTiles range requests through `TokenisedSource` (the `pmtiles://` protocol does not go through `transformRequest`). A changed `basemapToken` prop takes effect on the next request with no new map. The token is never in a built page: `dist-tests/no-track-data.test.ts` rejects a `blob.core.windows.net/basemap` address or a `sig=` in any page. Production flow and what the token protects: [basemap guide](basemap.md#in-azure-production). The CSP allows `worker-src 'self' blob:` (`astro.config.mjs` and `public/staticwebapp.config.json`) because MapLibre runs its tile worker from a blob. MapLibre 6 looks for its worker beside the bundle, so `MapLibreTrackMap.tsx` imports it with `?url` and calls `setWorkerUrl`.
 
 Attribution is on the basemap source and shown in full (not collapsed): OpenStreetMap contributors and Protomaps. Do not remove it.
 

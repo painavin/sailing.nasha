@@ -13,8 +13,9 @@ import {
 } from 'maplibre-gl';
 // MapLibre 6 looks for its worker beside the bundle, where Vite doesn't put it, so the URL is given explicitly.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { Protocol } from 'pmtiles';
+import { PMTiles, Protocol } from 'pmtiles';
 import { useEffect, useRef, useState } from 'react';
+import { TokenisedSource, withBasemapToken } from './basemap-access';
 import { extentOf, extentOfFeature, formatDistance, formatLegTime, legTitle } from './geo';
 import {
   buildStyle,
@@ -35,13 +36,23 @@ const MAX_ZOOM = 16;
 const CLICK_SLOP = 8;
 
 let protocolRegistered = false;
+const protocol = new Protocol();
+const archives = new Set<string>();
+// The newest token for each basemap base, read on every request, so a renewal needs no new map.
+const currentTokens = new Map<string, string>();
 
 // MapLibre's protocol table is global, so this runs once per page however many maps there are.
-function registerPmtiles(): void {
+function registerPmtiles(base: string, token: string): void {
   if (!protocolRegistered) {
     setWorkerUrl(workerUrl);
-    addProtocol('pmtiles', new Protocol().tile);
+    addProtocol('pmtiles', protocol.tile);
     protocolRegistered = true;
+  }
+  currentTokens.set(base, token);
+  const archive = `${base}/tiles.pmtiles`;
+  if (!archives.has(archive)) {
+    archives.add(archive);
+    protocol.add(new PMTiles(new TokenisedSource(archive, () => currentTokens.get(base) ?? '')));
   }
 }
 
@@ -76,7 +87,16 @@ function middleOf(feature: TrackFeature): [number, number] {
 }
 
 export default function MapLibreTrackMap(props: TrackMapProps) {
-  const { tracks, bounds, selectedId = null, theme, basemapUrl, timeZone = 'UTC', label } = props;
+  const {
+    tracks,
+    bounds,
+    selectedId = null,
+    theme,
+    basemapUrl,
+    basemapToken,
+    timeZone = 'UTC',
+    label,
+  } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
@@ -93,13 +113,17 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     if (container === null) {
       return undefined;
     }
-    registerPmtiles();
     const base = resolveBasemapUrl(latest.current.basemapUrl, window.location.href);
+    registerPmtiles(base, latest.current.basemapToken ?? '');
     const initial = latest.current;
     const map = new MapLibreMap({
       container,
       style: buildStyle(initial.theme, base, toGeoJson(initial.tracks), initial.selectedId ?? null),
       maxZoom: MAX_ZOOM,
+      // Glyphs and sprites; the tiles get the same token inside TokenisedSource.
+      transformRequest: (url) => ({
+        url: withBasemapToken(url, base, currentTokens.get(base) ?? ''),
+      }),
       attributionControl: false,
       // A track map has no use for rotation, and a rotated map is hard to use from the keyboard.
       dragRotate: false,
@@ -162,6 +186,10 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       mapRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    currentTokens.set(resolveBasemapUrl(basemapUrl, window.location.href), basemapToken ?? '');
+  }, [basemapUrl, basemapToken]);
 
   // The basemap and its sprites change with the theme; the style carries the tracks and the selection with it.
   useEffect(() => {
