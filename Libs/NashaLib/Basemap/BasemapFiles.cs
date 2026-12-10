@@ -1,0 +1,84 @@
+/*
+ * Module Name
+ *
+ *      BasemapFiles.cs
+ *
+ * Abstract
+ *
+ *      Maps a /basemap request onto a file under the configured folder. Only names matching an allow pattern resolve, so a
+ *      traversal or a directory listing is impossible by construction. Public map data only: no Nasha positions live here.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+
+using Microsoft.Extensions.Options;
+
+using NashaLib.Common;
+
+namespace NashaLib.Basemap;
+
+public sealed record BasemapFile(string PhysicalPath, string ContentType);
+
+public sealed partial class BasemapFiles(IOptions<BasemapOptions> options)
+{
+    public const string Prefix = "/basemap";
+
+    public const string DocPath = "docs/guides/basemap.md";
+
+    // A font stack is font names joined by commas: letters, digits, space, hyphen; never a separator or a dot.
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9 ,_\-]{0,119}$")]
+    private static partial Regex FontStackPattern();
+
+    [GeneratedRegex(@"^[0-9]{1,5}-[0-9]{1,5}\.pbf$")]
+    private static partial Regex GlyphRangePattern();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9_\-]{0,39}(@2x)?\.(?<ext>json|png)$")]
+    private static partial Regex SpritePattern();
+
+    public Result<BasemapFile> Tiles()
+    {
+        var value = options.Value;
+        return Existing(Path.Combine(value.ResolvedDirectory, value.File), "application/octet-stream");
+    }
+
+    public Result<BasemapFile> Glyphs(string? fontStack, string? file)
+    {
+        if (fontStack is null || file is null || !FontStackPattern().IsMatch(fontStack) || !GlyphRangePattern().IsMatch(file))
+        {
+            return Error.NotFound("Not a basemap glyph file.");
+        }
+
+        return Existing(Path.Combine(options.Value.ResolvedDirectory, "fonts", fontStack, file), "application/x-protobuf");
+    }
+
+    public Result<BasemapFile> Sprite(string? name)
+    {
+        var match = SpritePattern().Match(name ?? "");
+        if (!match.Success)
+        {
+            return Error.NotFound("Not a basemap sprite file.");
+        }
+
+        var contentType = match.Groups["ext"].Value == "json" ? "application/json" : "image/png";
+        return Existing(Path.Combine(options.Value.ResolvedDirectory, "sprites", name!), contentType);
+    }
+
+    private Result<BasemapFile> Existing(string path, string contentType)
+    {
+        var root = options.Value.ResolvedDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal))
+        {
+            return Error.NotFound("Not a basemap file.");
+        }
+
+        return System.IO.File.Exists(path)
+            ? new BasemapFile(path, contentType)
+            : Error.NotFound($"Basemap file not found. Looked in {path}. See {DocPath} for how to create it.");
+    }
+}

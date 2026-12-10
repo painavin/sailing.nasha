@@ -92,6 +92,8 @@ NashaWeb **refuses to start** unless `Nasha__Environment` is `Local` or `Test`, 
 
 VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
 
+**Basemap (map tiles, fonts, sprites):** NashaWeb serves them from `~/.nasha-data/basemap` at `/basemap/...`; get them with `scripts/basemap-extract.ps1` and `scripts/basemap-fetch-assets.ps1` ([basemap guide](basemap.md)).
+
 ### Local data in SQLite (decision #48)
 
 By default Local is **in memory and starts empty**. To test with data that survives restarts and is shared by NashaWeb and NashaApp, set `Nasha__Storage__Provider=Sqlite` (Local only: Test and Prod refuse it at startup). The provider values and defaults are in [architecture §3.1](../architecture/architecture.md#31-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier).
