@@ -508,12 +508,20 @@ export function createLogbookApi(
       view: ProjectView,
       options: OverviewOptions = {},
     ): Promise<ApiResult<Overview>> => {
-      const [settings, pane, dashboard] = await Promise.all([
+      // At most two of these are in flight with the header's /api/me, three in all: the dashboard starts when
+      // the settings or the list answers, whichever is first (site-design, API calls).
+      const settingsAsked =
         options.settings === undefined
           ? api.settings()
-          : Promise.resolve<ApiResult<Settings>>({ ok: true, data: options.settings }),
-        api.loadPane(options.limit === undefined ? { view } : { view, limit: options.limit }),
-        api.dashboard(),
+          : Promise.resolve<ApiResult<Settings>>({ ok: true, data: options.settings });
+      const paneAsked = api.loadPane(
+        options.limit === undefined ? { view } : { view, limit: options.limit },
+      );
+      const dashboardAsked = Promise.race([settingsAsked, paneAsked]).then(() => api.dashboard());
+      const [settings, pane, dashboard] = await Promise.all([
+        settingsAsked,
+        paneAsked,
+        dashboardAsked,
       ]);
       if (!settings.ok) {
         return settings;

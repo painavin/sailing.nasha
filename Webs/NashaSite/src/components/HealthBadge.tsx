@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { startHealthKeepAlive } from '../lib/health-keepalive';
+import { apiInFlight } from '../api/in-flight';
+import {
+  FIRST_CHECK_DELAY_MS,
+  IDLE_WAIT_MAX_MS,
+  startHealthKeepAlive,
+} from '../lib/health-keepalive';
 import { apiStatusLabel, fetchApiStatus, type ApiStatus } from '../lib/health-status';
 
 const dotColour: Record<ApiStatus, string> = {
@@ -24,6 +29,8 @@ export default function HealthBadge() {
         doc: document,
         win: window,
         saveData: wantsLessData,
+        firstCheckDelayMs: FIRST_CHECK_DELAY_MS,
+        waitForIdle: (signal) => apiInFlight.whenIdle({ signal, maxWaitMs: IDLE_WAIT_MAX_MS }),
       }),
     [],
   );

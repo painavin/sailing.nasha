@@ -3,6 +3,8 @@
 export const READ_TIMEOUT_MS = 20_000;
 export const SLOW_NOTICE_MS = 4_000;
 
+import { countedFetch } from './in-flight';
+
 const RETRYABLE_STATUS: ReadonlySet<number> = new Set([502, 503, 504]);
 
 // What the page's "Still waiting" notice reads: how many reads have been slower than SLOW_NOTICE_MS so far.
@@ -86,7 +88,7 @@ export function createResilientFetch(
     slowAfterMs = SLOW_NOTICE_MS,
     scope,
     tracker = slowReads,
-    baseFetch = (request: Request) => fetch(request),
+    baseFetch = countedFetch((request: Request) => fetch(request)),
   } = options;
 
   return async (request) => {
