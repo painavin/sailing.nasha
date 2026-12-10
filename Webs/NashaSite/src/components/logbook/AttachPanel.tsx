@@ -21,7 +21,7 @@ import {
 } from './attach';
 import { Icon, type IconName } from './Icons';
 import { formatSize } from './Parts';
-import { UNREADABLE_PHOTO } from './photo-messages';
+import { PHOTO_LOCATION_KEPT, PHOTO_LOCATION_REMOVED, UNREADABLE_PHOTO } from './photo-messages';
 
 export function useAttachItems(initial: () => AttachItem[]) {
   const [items, dispatch] = useReducer(attachReducer, undefined, initial);
@@ -49,21 +49,23 @@ let preparing: Promise<void> = Promise.resolve();
 function preparePhotoItem(item: AttachItem, file: File, dispatch: Dispatch<AttachAction>) {
   const work = async () => {
     try {
-      const [{ preparePhoto }, { browserCodec }] = await Promise.all([
+      const [{ preparePhoto, NOTE_PHOTO_METADATA }, { browserCodec }] = await Promise.all([
         import('./photo'),
         import('./photo-codec'),
       ]);
-      const prepared = await preparePhoto(file, browserCodec);
+      const prepared = await preparePhoto(file, browserCodec, { metadata: NOTE_PHOTO_METADATA });
       dispatch({
         type: 'patch',
         key: item.key,
         patch: {
           phase: 'ready',
+          message: prepared.note,
           fileName: prepared.fileName,
           data: prepared.blob,
           sizeBytes: prepared.blob.size,
           previewUrl: URL.createObjectURL(prepared.blob),
           capture: prepared.capture,
+          metadataKept: prepared.metadataKept,
         },
       });
     } catch (error) {
@@ -495,7 +497,7 @@ function FileStatus({ item, sent }: { item: AttachItem; sent: number }) {
       return (
         <span className="lb-att-meta">
           {item.kind === 'photo'
-            ? `Resized to ${photoSizeText(item.sizeBytes)}. Location data removed.`
+            ? `Resized to ${photoSizeText(item.sizeBytes)}. ${item.metadataKept ? PHOTO_LOCATION_KEPT : PHOTO_LOCATION_REMOVED}`
             : `PDF, ${formatSize(item.sizeBytes)}`}
         </span>
       );

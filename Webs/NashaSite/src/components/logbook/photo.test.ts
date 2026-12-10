@@ -109,7 +109,7 @@ describe('captureTime', () => {
 });
 
 describe('preparePhoto', () => {
-  it('reads the position and time first, then hands back a JPEG with none of it', async () => {
+  it('reads the position and time first, then (by default) hands back a JPEG with none of it', async () => {
     const file = await jpegWithExif(300, 200);
     const original = new Uint8Array(await file.arrayBuffer());
     expect(hasExifSegment(original)).toBe(true);

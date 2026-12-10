@@ -30,6 +30,8 @@ export interface AttachItem {
   caption: string;
   isMoney: boolean;
   capture: PhotoCapture | null;
+  // Decision #75: the prepared photo still carries its EXIF, GPS included.
+  metadataKept: boolean;
   url: string;
   title: string;
   // The title field stays behind "Add a title" until it is wanted or filled.
@@ -58,6 +60,7 @@ const blank = (kind: AttachKind): AttachItem => ({
   caption: '',
   isMoney: false,
   capture: null,
+  metadataKept: false,
   url: '',
   title: '',
   titleShown: false,
