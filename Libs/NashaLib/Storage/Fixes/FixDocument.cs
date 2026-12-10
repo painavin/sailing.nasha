@@ -58,7 +58,7 @@ internal sealed record FixDocument(
 
         return new FixDocument(
             fix.Id, fix.VesselId, fix.Day, FixType, fix.Source, fix.SourceKind, fix.SourceFixId,
-            fix.Time.ToUnixTimeMilliseconds(), fix.Latitude, fix.Longitude, fix.AltitudeM, fix.SogMps, fix.CogDegTrue, fix.Valid, RawRef: null);
+            fix.Time.ToUnixTimeMilliseconds(), fix.Latitude, fix.Longitude, fix.AltitudeM, fix.SogMps, fix.CogDegTrue, fix.Valid, fix.RawRef);
     }
 
     public PositionFix ToFix() => new(
@@ -67,6 +67,7 @@ internal sealed record FixDocument(
         AltitudeM = AltM,
         SogMps = SogMps,
         CogDegTrue = CogDegTrue,
+        RawRef = RawRef,
     };
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

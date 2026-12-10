@@ -65,8 +65,9 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [ ] Source registry: each source's id, kind (push, pull, import), vessel and preference order when two sources report the same moment
 
 ### 3.2 Ingest and storage
+- [x] **One ingest core for every door** (`IFixIngest`, `Libs/NashaLib/Tracking/Ingest/`, decision #84): validate, skip what is stored, write in chunks, keep the raw payload, audit once per writing request; the Garmin import command now only parses and prints, and a test-only push source proves a second door works through the same code (2026-12-10). Plugs in: check-in endpoint, poller, simulator; `latest`, events and the source registry are separate items below
 - [x] Normalise, validate and write fixes with the deterministic id `{source}:{sourceFixId}`; a repeat is ignored, a bad fix is counted with its reason (local stores tested; the Cosmos store ran only against fakes, no emulator)
-- [ ] Raw payloads written to immutable blob storage with a `rawRef` on each fix
+- [ ] Raw payloads written to immutable blob storage with a `rawRef` on each fix. Built 2026-12-10: content-addressed (sha256), written once, gzipped, `rawRef` set on newly written fixes, in-memory, local and blob stores. Still to do: deploy the private `raw` container (declared in `Infra/modules/storage.bicep`, not deployed), decide the platform immutability policy and retention
 - [ ] `latest` document per source and per vessel (so "where is the boat now" never scans)
 - [ ] Source events (tracking on or off, SOS flag, texts) stored apart from fixes, permanent and private
 - [ ] Daily archive job: gzipped day files, safe to re-run for late data; alert if it lags behind the TTL

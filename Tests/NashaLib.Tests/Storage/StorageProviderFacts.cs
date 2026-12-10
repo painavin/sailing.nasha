@@ -32,6 +32,7 @@ using NashaLib.Storage.Blob;
 using NashaLib.Storage.Cosmos;
 using NashaLib.Storage.InMemory;
 using NashaLib.Storage.Sqlite;
+using NashaLib.Tracking;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -87,6 +88,8 @@ public sealed class StorageProviderFacts : IDisposable
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.IsType<InMemoryLogbookStore>(services.GetRequiredService<ILogbookStore>());
         Assert.IsType<InMemoryAuditLog>(services.GetRequiredService<IAuditLog>());
+        Assert.IsType<InMemoryRawPayloadStore>(services.GetRequiredService<IRawPayloadStore>());
+        Assert.IsType<FixIngest>(services.GetRequiredService<IFixIngest>());
         Assert.IsType<InMemoryPeopleStore>(services.GetRequiredService<IPeopleDirectory>());
         Assert.Same(services.GetRequiredService<IPeopleDirectory>(), services.GetRequiredService<IPeopleRecorder>());
         Assert.False(File.Exists(_file.DatabasePath));
@@ -103,6 +106,7 @@ public sealed class StorageProviderFacts : IDisposable
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.IsType<CosmosLogbookStore>(services.GetRequiredService<ILogbookStore>());
         Assert.IsType<SqliteAuditLog>(services.GetRequiredService<IAuditLog>());
+        Assert.IsType<LocalRawPayloadStore>(services.GetRequiredService<IRawPayloadStore>());
         Assert.IsType<CosmosPeopleStore>(services.GetRequiredService<IPeopleDirectory>());
         Assert.Same(services.GetRequiredService<IPeopleDirectory>(), services.GetRequiredService<IPeopleRecorder>());
     }
@@ -155,6 +159,8 @@ public sealed class StorageProviderFacts : IDisposable
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.IsType<CosmosLogbookStore>(services.GetRequiredService<ILogbookStore>());
         Assert.IsType<BlobAuditLog>(services.GetRequiredService<IAuditLog>());
+        Assert.IsType<BlobRawPayloadStore>(services.GetRequiredService<IRawPayloadStore>());
+        Assert.IsType<FixIngest>(services.GetRequiredService<IFixIngest>());
     }
 
     [Fact]

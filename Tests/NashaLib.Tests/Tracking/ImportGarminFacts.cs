@@ -33,6 +33,7 @@ using NashaLib.Domain;
 using NashaLib.Domain.Tracking;
 using NashaLib.Storage;
 using NashaLib.Storage.InMemory;
+using NashaLib.Tracking;
 
 using Xunit;
 
@@ -61,8 +62,10 @@ public sealed class ImportGarminFacts : IDisposable
 
     public void Dispose() => System.IO.Directory.Delete(_folder, recursive: true);
 
+    private readonly InMemoryRawPayloadStore _raw = new();
+
     private ImportGarminCommand Command(IFixStore? store = null) =>
-        new(store ?? _store, _audit, _console, new FakeTimeProvider(_now));
+        new(new FixIngest(store ?? _store, _raw, _audit, new FakeTimeProvider(_now)), _console);
 
     private string WriteKml(params M[] marks) =>
         WriteText(GarminKmlFixtures.Kml(marks.Select(GarminKmlFixtures.Placemark).Append(GarminKmlFixtures.TrackLine)));
@@ -142,6 +145,31 @@ public sealed class ImportGarminFacts : IDisposable
     }
 
     [Fact]
+    public async Task ApplyKeepsTheKmlOnceAsAHashNamedRawFileAndPrintsItsNameAndSizeButNoContent()
+    {
+        var path = ThreeFixes();
+
+        await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
+        await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
+
+        Assert.Equal(1, _raw.Count);
+        Assert.Matches(@"Raw file kept: raw/inreach-1/2024/12/[0-9a-f]{16}\.kml\.gz \(\d+ bytes\)\.", Output);
+        Assert.Contains(", already stored)", Output, StringComparison.Ordinal);
+        var stored = (await _store.ReadAsync(new FixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, _now), None)).Value;
+        Assert.All(stored, fix => Assert.StartsWith("raw/inreach-1/2024/12/", fix.RawRef, StringComparison.Ordinal));
+        Assert.DoesNotContain(GarminKmlFixtures.FakeImei, Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADryRunKeepsNoRawFileAndOnlySaysHowBigItWouldBe()
+    {
+        await Command().RunAsync(new ImportGarminOptions(ThreeFixes()), None);
+
+        Assert.Equal(0, _raw.Count);
+        Assert.Matches(@"Raw file: \d+ bytes would be kept\.", Output);
+    }
+
+    [Fact]
     public async Task SinceKeepsOnlyFixesAtOrAfterItAndReportsTheRest()
     {
         var since = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -203,6 +231,7 @@ public sealed class ImportGarminFacts : IDisposable
         Assert.Equal(ErrorKind.NotFound, (await Command().RunAsync(new ImportGarminOptions(path) { VesselId = "pirate" }, None)).Error!.Kind);
         Assert.Equal(ErrorKind.Validation, (await Command().RunAsync(new ImportGarminOptions(path) { Apply = true, Source = "Bad Source" }, None)).Error!.Kind);
         Assert.Equal(0, await StoredAsync());
+        Assert.Equal(0, _raw.Count);
     }
 
     private sealed class MissingContainerStore : IFixStore
@@ -276,6 +305,8 @@ public sealed class ImportGarminFacts : IDisposable
 
         public InMemoryAuditLog Audit { get; } = new();
 
+        public InMemoryRawPayloadStore Raw { get; } = new();
+
         public Task<int> RunAsync(params string[] args) =>
             Cli.InvokeAsync(args, new InvocationConfiguration { Output = new StringWriter(), Error = new StringWriter(), ProcessTerminationTimeout = null }, None);
 
@@ -297,6 +328,7 @@ public sealed class ImportGarminFacts : IDisposable
                 .AddSingleton<TokenCredential>(new FakeTokenCredential("11111111-1111-1111-1111-111111111111"))
                 .AddSingleton<IFixStore>(Store)
                 .AddSingleton<IAuditLog>(Audit)
+                .AddSingleton<IRawPayloadStore>(Raw)
                 .AddNashaStorage(configuration)
                 .AddNashaCommands()
                 .Configure<ProductionGuardOptions>(options => options.OwnerObjectId = configuration[ProductionGuardOptions.OwnerObjectIdKey])
