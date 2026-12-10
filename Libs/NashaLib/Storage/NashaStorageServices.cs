@@ -63,7 +63,12 @@ public static class NashaStorageServices
         services.TryAddSingleton(provider => new CosmosClient(
             Options(provider).CosmosEndpoint!.AbsoluteUri,
             provider.GetRequiredService<TokenCredential>(),
-            new CosmosClientOptions { ApplicationName = "svnasha" }));
+            new CosmosClientOptions
+            {
+                ApplicationName = "svnasha",
+                // Decision #71: emit the SDK's operation activities (Application Insights dependencies, request charge).
+                CosmosClientTelemetryOptions = new CosmosClientTelemetryOptions { DisableDistributedTracing = false },
+            }));
         services.TryAddSingleton(provider => new BlobServiceClient(
             Options(provider).BlobEndpoint, provider.GetRequiredService<TokenCredential>()));
 

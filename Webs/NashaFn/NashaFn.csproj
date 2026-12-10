@@ -9,6 +9,9 @@
     <ProjectReference Include="..\..\Libs\NashaLib\NashaLib.csproj" />
     <ProjectReference Include="..\..\Libs\NashaApi\NashaApi.csproj" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker" />
+    <!-- Worker-side dependency telemetry (Cosmos, Blob): the host alone sends none (decision #71) -->
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.ApplicationInsights" />
+    <PackageReference Include="Microsoft.ApplicationInsights.WorkerService" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
