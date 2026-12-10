@@ -95,7 +95,7 @@ public class MediaStorageServicesFacts
         var options = new MediaOptions();
 
         Assert.Equal(TimeSpan.FromMinutes(30), options.UploadUrlLifetime);
-        Assert.Equal(TimeSpan.FromMinutes(5), options.ReadUrlLifetime);
+        Assert.Equal(TimeSpan.FromMinutes(3), options.ReadUrlLifetime);
         Assert.Equal(4 * 1024 * 1024, options.BlockSizeBytes);
         Assert.Equal(TimeSpan.FromHours(24), options.StalePendingAge);
         Assert.True(new MediaOptionsValidator().Validate(null, options).Succeeded);

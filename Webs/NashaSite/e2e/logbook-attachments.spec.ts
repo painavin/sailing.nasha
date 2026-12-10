@@ -3,6 +3,7 @@
 // Run: Nasha__Environment=Local ASPNETCORE_URLS=http://localhost:7181 dotnet run --project Apps/NashaWeb
 //      E2E_BASE_URL=http://localhost:7181 pnpm exec playwright test e2e/logbook-attachments.spec.ts
 import { expect, test, type Page } from '@playwright/test';
+import { gps } from 'exifr';
 import sharp from 'sharp';
 import { expectNoBlockingAxeViolations } from './support';
 
@@ -90,7 +91,9 @@ test.describe('note attachments', () => {
     await writeNote(page, projectId, 'Seal kit fitted. Manual: https://example.com/manual.');
 
     await attach(page, /Photo or camera/, await photoFile());
-    await expect(page.getByText(/Resized to \d+ KB\. Location data removed\./)).toBeVisible();
+    await expect(
+      page.getByText(/Resized to \d+ KB\. Location data kept in the photo\./),
+    ).toBeVisible();
     await page.getByLabel(/^Caption, optional/).fill('Saildrive seal');
     await page.getByLabel(/Receipt or invoice/).check();
     await attach(page, /PDF or document/, pdfFile());
@@ -118,12 +121,15 @@ test.describe('note attachments', () => {
     await expect(entry.getByRole('link', { name: /Open PDF/ })).toHaveAttribute('rel', 'noopener');
     await expect(entry.getByRole('button', { name: /^Play video/ })).toBeVisible();
 
-    // The stored file is a fresh JPEG: no EXIF segment, so no GPS.
+    // Decision #75: the stored file is a fresh JPEG that keeps the original EXIF, GPS included.
     const src = (await tile.locator('img').getAttribute('src')) ?? '';
     const stored = await page.request.get(src);
     const bytes = await stored.body();
     expect(bytes[0]).toBe(0xff);
-    expect(bytes.includes(Buffer.from('Exif\0\0'))).toBe(false);
+    expect(bytes.includes(Buffer.from('Exif\0\0'))).toBe(true);
+    const where = await gps(bytes);
+    expect(where.latitude).toBeCloseTo(24.55, 3);
+    expect(where.longitude).toBeCloseTo(-81.8, 3);
 
     await tile.click();
     const viewer = page.getByRole('dialog');

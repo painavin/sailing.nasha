@@ -29,7 +29,7 @@ public sealed class MediaOptions
     public int UploadUrlMinutes { get; set; } = 30;
 
     // How long a read-only link works once handed out.
-    public int ReadUrlMinutes { get; set; } = 5;
+    public int ReadUrlMinutes { get; set; } = 3;
 
     // Block size the browser should stage a large file in (Put Block).
     public int BlockSizeBytes { get; set; } = 4 * 1024 * 1024;

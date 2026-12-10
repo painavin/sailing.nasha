@@ -1,8 +1,10 @@
-// The photo pipeline (decision #58): read where and when it was taken, then decode, shrink and re-encode it, so the file
-// that is uploaded has no EXIF or GPS. Pure apart from the codec it is given (photo-codec.ts is the browser's).
+// The photo pipeline (decision #58): read where and when it was taken, then decode, shrink and re-encode it. The file is
+// stripped of EXIF and GPS unless the caller asks to keep it (decision #75, note photos only). Pure apart from the codec
+// it is given (photo-codec.ts is the browser's).
 import { gps, parse } from 'exifr';
 import { errorNameOf, reportClientEvent } from '../../lib/client-log';
-import { TOO_LARGE_PHOTO, UNREADABLE_PHOTO } from './photo-messages';
+import { buildExifSegment, spliceExif } from './photo-exif';
+import { EXIF_KEPT_FAILED, TOO_LARGE_PHOTO, UNREADABLE_PHOTO } from './photo-messages';
 
 // Decision #73: which step lost the photo and how large it was; never its name, pixels or metadata.
 function reportPhoto(
@@ -24,6 +26,18 @@ export const PHOTO = {
   longEdges: [2048, 1792, 1536, 1280, 1024],
   qualities: [0.85, 0.75, 0.65, 0.55, 0.5],
 } as const;
+
+export type PhotoMetadata = 'strip' | 'keep';
+
+// Decision #75, the one switch: what a photo attached to a logbook note keeps of its EXIF. Navin chose 'keep' (2026-12-10)
+// for now; set 'strip' to go back. Named for note photos on purpose: any other photo path must leave `metadata` unset, which
+// strips, so a Public or Crew photo (S7) can't pick this up by accident.
+export const NOTE_PHOTO_METADATA: PhotoMetadata = 'keep';
+
+export interface PreparePhotoOptions {
+  // Default 'strip': the uploaded JPEG carries no EXIF or GPS.
+  metadata?: PhotoMetadata;
+}
 
 export interface PhotoCapture {
   // UTC.
@@ -51,6 +65,10 @@ export interface PreparedPhoto {
   width: number;
   height: number;
   capture: PhotoCapture | null;
+  // Whether the original EXIF was written into the blob.
+  metadataKept: boolean;
+  // A calm line for the row when the EXIF was wanted but couldn't be kept; the photo is still sent.
+  note: string | null;
 }
 
 export class PhotoError extends Error {
@@ -141,8 +159,13 @@ export function jpegName(fileName: string): string {
 }
 
 // Always re-encodes, never falls back to the original bytes: a photo that can't be decoded is refused.
-export async function preparePhoto(file: File, codec: PhotoCodec): Promise<PreparedPhoto> {
-  const capture = await readCapture(await file.arrayBuffer());
+export async function preparePhoto(
+  file: File,
+  codec: PhotoCodec,
+  options: PreparePhotoOptions = {},
+): Promise<PreparedPhoto> {
+  const original = await file.arrayBuffer();
+  const capture = await readCapture(original);
   let photo: DecodedPhoto;
   try {
     photo = await codec.decode(file);
@@ -150,6 +173,8 @@ export async function preparePhoto(file: File, codec: PhotoCodec): Promise<Prepa
     reportPhoto('decode', error, file.size);
     throw new PhotoError('unreadable');
   }
+  const keep = options.metadata === 'keep';
+  let keepFailed = false;
   try {
     const longest = Math.max(photo.width, photo.height);
     if (!(longest > 0)) {
@@ -165,11 +190,39 @@ export async function preparePhoto(file: File, codec: PhotoCodec): Promise<Prepa
         continue;
       }
       lastSize = `${String(width)}x${String(height)}`;
-      for (const quality of PHOTO.qualities) {
-        const blob = await encodeOrRefuse(codec, photo, width, height, quality);
-        if (blob.size < PHOTO.maxBytes) {
-          return { blob, fileName: jpegName(file.name), width, height, capture };
+      // Only a JPEG original has an EXIF block to copy; anything else uploads stripped, as before.
+      let exif: Uint8Array | null = null;
+      if (keep && !keepFailed) {
+        try {
+          exif = buildExifSegment(new Uint8Array(original), { width, height });
+        } catch (error) {
+          keepFailed = true;
+          reportPhoto('exif', error, original.byteLength);
         }
+      }
+      for (const quality of PHOTO.qualities) {
+        const encoded = await encodeOrRefuse(codec, photo, width, height, quality);
+        if (encoded.size + (exif?.length ?? 0) >= PHOTO.maxBytes) {
+          continue;
+        }
+        let blob = encoded;
+        if (exif !== null) {
+          try {
+            blob = spliceExif(new Uint8Array(await encoded.arrayBuffer()), exif);
+          } catch (error) {
+            keepFailed = true;
+            reportPhoto('exif', error, encoded.size);
+          }
+        }
+        return {
+          blob,
+          fileName: jpegName(file.name),
+          width,
+          height,
+          capture,
+          metadataKept: blob !== encoded,
+          note: keepFailed ? EXIF_KEPT_FAILED : null,
+        };
       }
     }
     reportPhoto('too-large', new PhotoError('tooLarge'), file.size);

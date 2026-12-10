@@ -7,7 +7,7 @@ interface BitmapPhoto extends DecodedPhoto {
 
 export const browserCodec: PhotoCodec = {
   decode: async (file) => {
-    // from-image: the rotation the camera recorded is applied here, because the EXIF is not kept.
+    // from-image: the rotation is applied here, and the EXIF copied back has Orientation reset to 1.
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const photo: BitmapPhoto = { bitmap, width: bitmap.width, height: bitmap.height };
     return photo;
