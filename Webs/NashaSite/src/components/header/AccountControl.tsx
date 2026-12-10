@@ -1,3 +1,4 @@
+import { countedFetch } from '../../api/in-flight';
 import { useEffect, useId, useReducer, useRef, useState, type FocusEvent } from 'react';
 import {
   checkAccount,
@@ -49,7 +50,8 @@ export default function AccountControl({ returnPath }: Props) {
     const fromSignIn =
       takeSignInMarker(storage, Date.now()) || cameFromSignInUrl(window.location.search);
     void checkAccount({
-      fetchFn: (input, init) => fetch(input, init),
+      // Counted so the footer's health check waits for it; /.auth/me is SWA's, but counting it is harmless.
+      fetchFn: countedFetch((input, init) => fetch(input, init)),
       storage,
       now: () => Date.now(),
       arrival: {

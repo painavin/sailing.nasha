@@ -3,6 +3,9 @@ import type { ApiStatus } from './health-status';
 // Keeps the Functions HTTP instance loaded while someone browses (decision #69); see site-design footer.
 export const KEEPALIVE_INTERVAL_MS = 45_000;
 export const KEEPALIVE_IDLE_STOP_MS = 15 * 60_000;
+// The load check starts this long after the page, then waits for the page's own calls (site-design, API calls).
+export const FIRST_CHECK_DELAY_MS = 3_000;
+export const IDLE_WAIT_MAX_MS = 20_000;
 
 export const INTERACTION_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'];
 
@@ -18,6 +21,9 @@ export interface KeepAliveOptions {
   win: EventSource;
   // Data-saver or reduced-data visitors get the load check only.
   saveData?: () => boolean;
+  // Held back until the page's own /api calls have settled (never longer than IDLE_WAIT_MAX_MS).
+  waitForIdle?: (signal: AbortSignal) => Promise<void>;
+  firstCheckDelayMs?: number;
   now?: () => number;
   intervalMs?: number;
   idleStopMs?: number;
@@ -32,6 +38,8 @@ export function startHealthKeepAlive(options: KeepAliveOptions): () => void {
     doc,
     win,
     saveData = () => false,
+    waitForIdle,
+    firstCheckDelayMs = 0,
     now = Date.now,
     intervalMs = KEEPALIVE_INTERVAL_MS,
     idleStopMs = KEEPALIVE_IDLE_STOP_MS,
@@ -39,6 +47,8 @@ export function startHealthKeepAlive(options: KeepAliveOptions): () => void {
   const stopped = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight = false;
+  let started = false;
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
   let lastCheckAt = now();
   let lastInteractionAt = now();
   let last: ApiStatus | undefined;
@@ -54,7 +64,7 @@ export function startHealthKeepAlive(options: KeepAliveOptions): () => void {
   const schedule = (): void => {
     clearTimeout(timer);
     timer = undefined;
-    if (!periodic() || inFlight) {
+    if (!started || !periodic() || inFlight) {
       return;
     }
     timer = setTimeout(tick, Math.max(0, intervalMs - (now() - lastCheckAt)));
@@ -64,9 +74,14 @@ export function startHealthKeepAlive(options: KeepAliveOptions): () => void {
     if (inFlight || stopped.signal.aborted) {
       return;
     }
+    started = true;
     inFlight = true;
-    lastCheckAt = now();
     try {
+      await waitForIdle?.(stopped.signal);
+      if (isStopped()) {
+        return;
+      }
+      lastCheckAt = now();
       const next = await check(stopped.signal);
       // Only a change reaches the badge, so the live region stays quiet between ticks.
       if (!isStopped() && next !== last) {
@@ -107,11 +122,19 @@ export function startHealthKeepAlive(options: KeepAliveOptions): () => void {
   for (const eventName of INTERACTION_EVENTS) {
     win.addEventListener(eventName, onInteraction, { passive: true });
   }
-  void run();
+  if (firstCheckDelayMs > 0) {
+    startTimer = setTimeout(() => {
+      startTimer = undefined;
+      void run();
+    }, firstCheckDelayMs);
+  } else {
+    void run();
+  }
 
   return () => {
     stopped.abort();
     clearTimeout(timer);
+    clearTimeout(startTimer);
     doc.removeEventListener('visibilitychange', onVisibility);
     for (const eventName of INTERACTION_EVENTS) {
       win.removeEventListener(eventName, onInteraction);
