@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCOUNT_HINT_ATTRIBUTE,
   clearRolesCache,
   parseRolesCache,
   readRolesCache,
@@ -164,7 +165,12 @@ function runBootScript(options: {
   const listeners: (() => void)[] = [];
   const rootAttributes = new Set<string>(options.checked === true ? [ROLES_CHECKED_ATTRIBUTE] : []);
   const document = {
-    documentElement: { hasAttribute: (name: string) => rootAttributes.has(name) },
+    documentElement: {
+      hasAttribute: (name: string) => rootAttributes.has(name),
+      setAttribute: (name: string) => {
+        rootAttributes.add(name);
+      },
+    },
     querySelectorAll: () => [logbook, admin],
     addEventListener: (_type: string, listener: () => void) => {
       listeners.push(listener);
@@ -184,7 +190,7 @@ function runBootScript(options: {
     ...args: unknown[]
   ) => void;
   boot(document, sessionStorage, clock);
-  return { logbook, admin, listeners };
+  return { logbook, admin, listeners, hinted: rootAttributes.has(ACCOUNT_HINT_ATTRIBUTE) };
 }
 
 describe('rolesBootScript', () => {
@@ -200,6 +206,15 @@ describe('rolesBootScript', () => {
 
     expect(logbook.hidden).toBe(false);
     expect(admin.hidden).toBe(true);
+  });
+
+  it('marks the page as having a returning signed-in visitor only for a fresh, valid cache', () => {
+    expect(runBootScript({ stored: entry(['guest'], NOW) }).hinted).toBe(true);
+    expect(runBootScript({ stored: entry(['crew'], NOW - ROLES_CACHE_TTL_MS - 1) }).hinted).toBe(
+      false,
+    );
+    expect(runBootScript({ stored: entry(['pirate'], NOW) }).hinted).toBe(false);
+    expect(runBootScript({ stored: null }).hinted).toBe(false);
   });
 
   it('shows neither for a lookout', () => {
