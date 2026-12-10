@@ -21,6 +21,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NashaApi;
 using NashaApi.Helpers;
+using NashaLib.Basemap;
 using NashaLib.Common;
 using NashaWeb.Apis;
 using NashaWeb.Helpers;
@@ -78,6 +79,7 @@ internal static class Program
 
         builder.Services.AddNashaApi(builder.Configuration, ServiceIdentity.FromAssembly(typeof(Program).Assembly));
         builder.Services.AddNashaOpenApi();
+        builder.Services.AddNashaBasemap(builder.Configuration);
         configure?.Invoke(builder);
 
         var app = builder.Build();
@@ -100,6 +102,7 @@ internal static class Program
         app.UseLogbookAccess();
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
         app.MapNashaApis(isLocal);
+        app.MapBasemap();
 
         // /openapi/v1.json, Local only: the committed snapshot in Webs/NashaSite/src/api is what the site builds from.
         if (isLocal)
