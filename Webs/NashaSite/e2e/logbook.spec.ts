@@ -973,15 +973,21 @@ test.describe('project page', () => {
     await expect(page.getByRole('menuitem')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Attach' })).toBeFocused();
     await page.getByRole('button', { name: 'Save note' }).click();
-    await expect(page.getByText('Write the note before saving.')).toBeVisible();
+    await expect(
+      page.getByText('Write the note or add a photo, PDF or link before saving.'),
+    ).toBeVisible();
 
-    await page.getByLabel('New note').fill('Tee fitted.');
+    // Decision #68: with a link attached the text may stay empty, and the button was never disabled.
+    await page.getByRole('button', { name: 'Attach' }).click();
+    await page.getByRole('menuitem', { name: /Link/ }).click();
+    await page.getByLabel('Link address (https only)').fill('https://example.com/manual');
+    await expect(page.getByRole('button', { name: 'Save note' })).toBeEnabled();
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(page.locator('#note-n-new')).toBeFocused();
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
-      text: 'Tee fitted.',
+      text: '',
       attachments: null,
-      links: [],
+      links: [{ url: 'https://example.com/manual', title: null }],
     });
   });
 

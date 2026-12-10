@@ -19,27 +19,32 @@ interface FinishOptions {
   items: readonly AttachItem[];
   dispatch: Dispatch<AttachAction>;
   transfer?: Transfer;
+  // Decision #68: a text-less note must never be down to no attachments mid-way, so new files go up before old ones come off.
+  removeLast?: boolean;
 }
 
 // How many files could not be removed or sent.
 export async function finishAttachments(options: FinishOptions): Promise<number> {
   const { api, projectId, noteId, items, dispatch } = options;
   const transfer = options.transfer ?? browserTransfer;
-  let failed = 0;
 
-  for (const item of filesToRemove(items)) {
-    const removed = await api.deleteAttachment(projectId, noteId, item.existing?.id ?? '');
-    if (removed.ok || removed.kind === 'notFound') {
-      dispatch({ type: 'drop', key: item.key });
-    } else {
-      failed += 1;
-      dispatch({
-        type: 'patch',
-        key: item.key,
-        patch: { removed: false, message: failureText(removed) },
-      });
+  const removeFiles = async (): Promise<number> => {
+    let failed = 0;
+    for (const item of filesToRemove(items)) {
+      const removed = await api.deleteAttachment(projectId, noteId, item.existing?.id ?? '');
+      if (removed.ok || removed.kind === 'notFound') {
+        dispatch({ type: 'drop', key: item.key });
+      } else {
+        failed += 1;
+        dispatch({
+          type: 'patch',
+          key: item.key,
+          patch: { removed: false, message: failureText(removed) },
+        });
+      }
     }
-  }
+    return failed;
+  };
 
   const uploadApi: UploadApi = {
     requestUpload: (body) => api.requestUpload(projectId, noteId, body),
@@ -47,23 +52,30 @@ export async function finishAttachments(options: FinishOptions): Promise<number>
     completeUpload: (attachmentId) => api.completeUpload(projectId, noteId, attachmentId),
     discardUpload: (attachmentId) => api.deleteAttachment(projectId, noteId, attachmentId),
   };
-  failed += await runUploads(
-    items,
-    (item, onProgress) =>
-      item.data === null
-        ? Promise.resolve({
-            ok: false,
-            message: 'The file is no longer there. Remove it and add it again.',
-          })
-        : uploadFile(
-            { data: item.data, request: uploadRequestOf(item), resume: item.resume },
-            uploadApi,
-            transfer,
-            onProgress,
-          ),
-    (key, patch) => {
-      dispatch({ type: 'patch', key, patch });
-    },
-  );
-  return failed;
+  const sendFiles = () =>
+    runUploads(
+      items,
+      (item, onProgress) =>
+        item.data === null
+          ? Promise.resolve({
+              ok: false,
+              message: 'The file is no longer there. Remove it and add it again.',
+            })
+          : uploadFile(
+              { data: item.data, request: uploadRequestOf(item), resume: item.resume },
+              uploadApi,
+              transfer,
+              onProgress,
+            ),
+      (key, patch) => {
+        dispatch({ type: 'patch', key, patch });
+      },
+    );
+
+  if (options.removeLast === true) {
+    const sent = await sendFiles();
+    return sent + (await removeFiles());
+  }
+  const removed = await removeFiles();
+  return removed + (await sendFiles());
 }

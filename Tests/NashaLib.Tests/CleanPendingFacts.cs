@@ -97,6 +97,24 @@ public class CleanPendingFacts
         Assert.Equal(["attachments"], entry.ChangedFields);
     }
 
+    [Fact]
+    public async Task ATextlessNoteWhoseOnlyFileIsStaleIsDeletedNotLeftEmpty()
+    {
+        var fixture = new F();
+        var seed = await fixture.SeedAsync();
+        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        var stale = new NoteAttachment(LogbookIds.NewId(), NoteAttachmentKind.Photo, "old.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Pending)
+        {
+            RequestedAt = F.Now - TimeSpan.FromHours(30),
+        };
+        await fixture.Store.ReplaceNoteAsync(stored.Value with { Text = "", Attachments = [stale] }, stored.ETag, None);
+
+        var result = await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ErrorKind.NotFound, (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Error?.Kind);
+    }
+
     [Theory]
     [InlineData(23, false)]
     [InlineData(24, false)]

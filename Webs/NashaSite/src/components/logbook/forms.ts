@@ -400,10 +400,15 @@ export const NOTE_FIELDS: readonly FieldSpec[] = [
 ];
 
 // `cost` is the Cost field's text, checked only for those who can see money (decision #52), like the budget.
-export function validateNote(text: string, cost = ''): FieldErrors<'text' | 'cost'> {
+// Decision #68: the text may be empty when the note has an attachment (`attachments` counts photos, PDFs and links).
+export function validateNote(
+  text: string,
+  cost = '',
+  attachments = 0,
+): FieldErrors<'text' | 'cost'> {
   const errors: FieldErrors<'text' | 'cost'> = {};
-  if (text.trim() === '') {
-    errors.text = 'Write the note before saving.';
+  if (text.trim() === '' && attachments === 0) {
+    errors.text = 'Write the note or add a photo, PDF or link before saving.';
   } else if (tooLong(text, LIMITS.noteText)) {
     errors.text = `Keep the note to ${String(LIMITS.noteText)} characters.`;
   }

@@ -278,6 +278,9 @@ public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmen
     public decimal? Cost { get; init; }
 
     public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
+
+    // Decision #68: true when photos or PDFs are uploaded right after this call; lets the text be blank when there are no links.
+    public bool FilesFollow { get; init; }
 }
 
 // The text, the cost and the links can change (null cost clears it, decision #52; null Links leaves the links alone, an empty list removes them);

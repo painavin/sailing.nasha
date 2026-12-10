@@ -158,7 +158,11 @@ internal sealed class CleanPendingCommand(
             var stale = StaleFiles(stored.Value.Value, cutoff);
             var staleIds = stale.Select(file => file.Id).ToHashSet(StringComparer.Ordinal);
             var remaining = stored.Value.Value.Attachments.Where(file => !staleIds.Contains(file.Id)).ToList();
-            var replaced = await store.ReplaceNoteAsync(stored.Value.Value with { Attachments = remaining }, stored.Value.ETag, cancellationToken);
+            // Decision #68: a text-less note whose only files never arrived goes with them, not left empty.
+            var left = stored.Value.Value with { Attachments = remaining };
+            var replaced = LogbookRules.IsEmpty(left)
+                ? await store.DeleteNoteAsync(vesselId, entry.ProjectId, entry.Note.Id, stored.Value.ETag, cancellationToken)
+                : (Result)await store.ReplaceNoteAsync(left, stored.Value.ETag, cancellationToken);
             if (replaced.IsFailure)
             {
                 if (replaced.Error.Kind == ErrorKind.Conflict && attempt < Attempts)

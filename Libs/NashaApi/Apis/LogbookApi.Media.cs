@@ -166,7 +166,7 @@ public sealed partial class LogbookApi
         if (problem is not null)
         {
             await media.DeleteAsync(blobName, cancellationToken);
-            var removed = await MutateNoteAsync(target.Note, note => WithoutFile(note, file.Id), cancellationToken);
+            var removed = await RemoveFileAsync(principal, target.Note, file, cancellationToken);
             if (removed.IsFailure && removed.Error.Kind != ErrorKind.NotFound)
             {
                 return removed.Error;
@@ -236,7 +236,7 @@ public sealed partial class LogbookApi
         }
 
         var (stored, file) = found.Value;
-        var removed = await MutateNoteAsync(target.Note, note => WithoutFile(note, file.Id), cancellationToken);
+        var removed = await RemoveFileAsync(principal, target.Note, file, cancellationToken);
         if (removed.IsFailure)
         {
             return removed.Error;
@@ -301,6 +301,38 @@ public sealed partial class LogbookApi
                 return replaced;
             }
         }
+    }
+
+    // Decision #68: a Ready file can't be the last thing on a text-less note (400), but a Pending one that never arrived takes the empty note with it.
+    private async Task<Result<Versioned<ProjectNote>>> RemoveFileAsync(NashaPrincipal principal, NoteRef target, NoteAttachment file, CancellationToken cancellationToken)
+    {
+        var removed = await MutateNoteAsync(target, note => WithoutFile(note, file.Id), cancellationToken);
+        if (removed.IsSuccess || file.Status != NoteAttachmentStatus.Pending || removed.Error.Kind != ErrorKind.Validation)
+        {
+            return removed;
+        }
+
+        var stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
+        if (stored.IsFailure)
+        {
+            return stored.Error;
+        }
+
+        var left = stored.Value.Value with { Attachments = [.. (stored.Value.Value.Attachments ?? []).Where(attachment => attachment.Id != file.Id)] };
+        if (!LogbookRules.IsEmpty(left))
+        {
+            return removed;
+        }
+
+        var deleted = await store.DeleteNoteAsync(target.VesselId, target.ProjectId, target.NoteId, stored.Value.ETag, cancellationToken);
+        if (deleted.IsFailure)
+        {
+            return deleted.Error;
+        }
+
+        await AppendAuditAsync(new AuditEntry(
+            timeProvider.GetUtcNow(), Actor(principal), target.VesselId, AuditActions.NoteDelete, NoteTarget, target.NoteId, _noFields));
+        return new Versioned<ProjectNote>(left, stored.Value.ETag);
     }
 
     // The note's stamp is left alone: adding a photo isn't editing the text, so the note doesn't read "edited".

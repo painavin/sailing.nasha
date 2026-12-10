@@ -1098,16 +1098,14 @@ public class LogbookApiFacts
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task ABlankNoteIsA400(string text)
+    public async Task ABlankNoteWithNoAttachmentIsA400(string text)
     {
         var fixture = new F();
         var seed = await fixture.SeedAsync();
 
         var created = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text)), None);
-        var updated = await fixture.Api.UpdateNoteAsync(F.Editor, new UpdateNoteCommand(seed.NoteRef, new ProjectNoteUpdateRequest(text), seed.Note.ETag), None);
 
         Assert.Equal(ErrorKind.Validation, created.Error?.Kind);
-        Assert.Equal(ErrorKind.Validation, updated.Error?.Kind);
         Assert.Empty(fixture.Audit.Entries);
     }
 

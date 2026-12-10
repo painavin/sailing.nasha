@@ -153,16 +153,19 @@ public static class LogbookRules
     }
 
     // Decision #40; the text, author and attachment rules are listed in architecture §8.
-    public static Result ValidateNote(ProjectNote note)
+    public static Result ValidateNote(ProjectNote note) => ValidateNote(note, filesFollow: false);
+
+    // Decision #68: text may be blank when the note has an attachment; filesFollow covers a create whose files upload right after.
+    public static Result ValidateNote(ProjectNote note, bool filesFollow)
     {
         ArgumentNullException.ThrowIfNull(note);
 
         var errors = new FieldErrors();
-        if (string.IsNullOrWhiteSpace(note.Text))
+        if (IsEmpty(note) && !filesFollow)
         {
-            errors.Add("text", "A note needs some text.");
+            errors.Add("text", "A note needs some text or an attachment.");
         }
-        else if (note.Text.Length > LogbookLimits.MaxNoteTextLength)
+        else if (note.Text?.Length > LogbookLimits.MaxNoteTextLength)
         {
             errors.Add("text", $"A note can be at most {LogbookLimits.MaxNoteTextLength} characters.");
         }
@@ -203,6 +206,13 @@ public static class LogbookRules
         }
 
         return errors.ToResult();
+    }
+
+    // No text (blank counts) and no attachment of any kind: such a note is never stored.
+    public static bool IsEmpty(ProjectNote note)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        return string.IsNullOrWhiteSpace(note.Text) && (note.Attachments ?? []).Count == 0;
     }
 
     // Decision #43: the author's directory name by object id; once they're gone from it, "Owner" or "Editor" from AuthorRole.

@@ -236,6 +236,24 @@ public class LogbookRulesFacts
     public void ANoteNeedsText(string? text) => AssertInvalid(LogbookRules.ValidateNote(ValidNote() with { Text = text! }));
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \t\n ")]
+    public void ANoteWithAnAttachmentNeedsNoText(string? text) =>
+        Assert.True(LogbookRules.ValidateNote(ValidNote(Photo()) with { Text = text! }).IsSuccess);
+
+    [Fact]
+    public void ANoteWithoutTextOrAttachmentsIsRefusedUnlessFilesFollow()
+    {
+        var empty = ValidNote() with { Text = "  " };
+
+        AssertInvalid(LogbookRules.ValidateNote(empty));
+        Assert.True(LogbookRules.ValidateNote(empty, filesFollow: true).IsSuccess);
+        Assert.True(LogbookRules.IsEmpty(empty));
+        Assert.False(LogbookRules.IsEmpty(empty with { Attachments = [Photo()] }));
+    }
+
+    [Theory]
     [InlineData(1, true)]
     [InlineData(LogbookLimits.MaxNoteTextLength, true)]
     [InlineData(LogbookLimits.MaxNoteTextLength + 1, false)]
@@ -551,7 +569,7 @@ public class LogbookRulesFacts
     {
         var note = ValidNote(Photo(), Photo(size: 0), Pdf() with { ContentType = "image/png" }) with { Text = "" };
 
-        Assert.Equal(["text", "attachments[1]", "attachments[2]"], FieldsOf(LogbookRules.ValidateNote(note)).Keys);
+        Assert.Equal(["attachments[1]", "attachments[2]"], FieldsOf(LogbookRules.ValidateNote(note)).Keys);
     }
 
     [Fact]
