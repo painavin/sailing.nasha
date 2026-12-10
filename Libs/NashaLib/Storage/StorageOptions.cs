@@ -48,6 +48,11 @@ public sealed class StorageOptions
     // The private container for photos and PDFs (decision #58).
     public const string MediaContainer = "media";
 
+    // Raw payloads of position data, private and content-addressed (decision #84).
+    public const string RawContainer = "raw";
+
+    public const string DefaultRawPath = ".local/raw";
+
     public const string DefaultMediaPath = ".local/media";
 
     // Defaults and the Sqlite rule: architecture §3.1.
@@ -61,6 +66,9 @@ public sealed class StorageOptions
 
     // Local with Sqlite: where the media files go; relative paths are under the repo root like SqlitePath.
     public string MediaPath { get; set; } = DefaultMediaPath;
+
+    // Local with Sqlite: where raw payloads go; relative paths are under the repo root.
+    public string RawPath { get; set; } = DefaultRawPath;
 
     // For example https://svnasha-cosmos.documents.azure.com:443/
     public Uri? CosmosEndpoint { get; set; }
@@ -138,6 +146,11 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
             if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.MediaPath))
             {
                 failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.MediaPath)} must name the media folder.");
+            }
+
+            if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.RawPath))
+            {
+                failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.RawPath)} must name the raw payload folder.");
             }
 
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

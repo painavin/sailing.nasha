@@ -126,6 +126,16 @@ resource mediaContainer 'Microsoft.Storage/storageAccounts/blobServices/containe
   }
 }
 
+// Raw position payloads (decision #84): KML exports, check-in bodies and poll responses, gzip, named by content hash and never overwritten.
+// No immutability policy yet: retention is an open decision in docs/plan/gps-tracking.md, and a locked policy can't be undone.
+resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
+  parent: blobService
+  name: 'raw'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // The import only appends audit entries, so the Owner gets the audit container, not the account.
 resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: auditContainer
@@ -139,6 +149,7 @@ resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = i
 
 output auditPolicyState string = auditPolicyLocked ? lockedAuditImmutability!.properties.state : auditImmutability!.properties.state
 output mediaContainerName string = mediaContainer.name
+output rawContainerName string = rawContainer.name
 output name string = account.name
 output blobEndpoint string = account.properties.primaryEndpoints.blob
 output deploymentContainerUrl string = '${account.properties.primaryEndpoints.blob}${deploymentContainer.name}'

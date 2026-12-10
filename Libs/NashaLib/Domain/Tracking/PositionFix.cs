@@ -57,6 +57,9 @@ public sealed record PositionFix(
     // Degrees true, 0 up to and including 360.
     public double? CogDegTrue { get; init; }
 
+    // `{raw payload name}#{SourceFixId}`, set by the ingest core on fixes it writes (decision #84); null when no payload was kept.
+    public string? RawRef { get; init; }
+
     // The stored document's id and the dedupe key: the same source and fix id is the same fix.
     public string Id => $"{Source}:{SourceFixId}";
 

@@ -105,6 +105,9 @@ public static class AuditActions
 
     // Position fixes written by tracking import-garmin (decision #82); one entry per run, counts only.
     public const string TelemetryImport = "telemetry.import";
+
+    // Position fixes written by a push or a poll through the ingest core (decision #84); one entry per request that wrote, counts only.
+    public const string TelemetryIngest = "telemetry.ingest";
 }
 
 public interface IAuditLog

@@ -1,6 +1,6 @@
 # Position data: fixes, the telemetry store and the Garmin import
 
-> Status: **DRAFT** (2026-12-10). Owns the position fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the `tracking import-garmin` command. Decision: #82. Requirements: T4, T5, X7 (S2-S6 and S11 govern what is later *shown*, not what is stored). The wider GPS feature is planned in [../plan/gps-tracking.md](../plan/gps-tracking.md).
+> Status: **DRAFT** (2026-12-10). Owns the position fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command. Decisions: #82, #84. Requirements: T4, T5, X7 (S2-S6 and S11 govern what is later *shown*, not what is stored). The wider GPS feature is planned in [../plan/gps-tracking.md](../plan/gps-tracking.md).
 > The container is declared in [`Infra/modules/cosmos.bicep`](../../Infra/modules/cosmos.bicep) and is **not deployed yet**; nothing here has run against Azure.
 
 ## 1. The fix
@@ -50,7 +50,7 @@ Synthetic example (invented position in the open South Indian Ocean):
 }
 ```
 
-`rawRef` is always `null` for now; it will point at the raw-payload blob when that store exists.
+`rawRef` is `{raw payload name}#{sourceFixId}` on fixes written with a raw payload (§9), else `null`. It is set only on fixes newly written; existing fixes are never rewritten.
 
 ## 3. Id, partition and the day
 
@@ -110,7 +110,7 @@ Writing one document per request was bound by round-trip latency (measured 2026-
 
 The Sqlite store writes a whole call inside one transaction (and `INSERT OR IGNORE`, so a duplicate is counted and skipped); the in-memory store is unchanged.
 
-Limits (constants on `CosmosFixStore`, `PositionFix` and `ImportGarminCommand`):
+Limits (constants on `CosmosFixStore`, `PositionFix` and `FixIngest`):
 
 | Limit | Value |
 |---|---|
@@ -119,7 +119,7 @@ Limits (constants on `CosmosFixStore`, `PositionFix` and `ImportGarminCommand`):
 | Throttle retries per request (then it throws and a rerun carries on) | 6 |
 | Wait when the service gives none, and the longest wait | 1 s, 30 s |
 | Partitions written in parallel | 8 |
-| Fixes per store call in the import | 2000 |
+| Fixes per store call (`FixIngest.ChunkSize`, §9) | 2000 |
 | A fix this far ahead of the clock is "in the future" | 1 day |
 | Longest source or fix id | 100 characters |
 
@@ -130,7 +130,7 @@ NashaApp tracking import-garmin --file <path> [--source inreach-1] [--vessel nas
 ```
 
 - **Dry run by default.** It prints counts only: placemarks read, skipped by reason, valid fixes, before `--since`, in the future, fixes in range, the first and last fix **time**, events by kind (counted, not stored), already in the store, and what would be written. It never prints a position, a distance, the device id or message text.
-- `--apply` writes with source kind `Import` and appends one audit entry (X4) with counts only: action `telemetry.import`, target `fixes` / the source name, `written:<n>`.
+- `--apply` writes with source kind `Import`. The command only parses the KML, calls the ingest core once and prints; reading what is stored, skipping it, chunking, the raw file and the audit entry (action `telemetry.import`) are the core's (§9). It prints one extra line, `Raw file kept: <name> (<n> bytes)`, never the contents; a dry run says how many bytes would be kept.
 - **Idempotent.** A second `--apply` writes nothing, because the ids already exist (they are not even sent). The summary ends with the write time and fixes sent per second (counts and timings only).
 - **Production.** `--env prod` uses the same guard as the other verbs: your own Azure sign-in, the typed `prod` confirmation, and (for `--apply`) the owner object id check. Because the prod `telemetry` container is not deployed yet, a missing container stops the run with an error and **creates nothing**.
 - `--since` must be a UTC time (`...Z`). A file that is not well-formed KML is a validation error that never quotes the file.
@@ -138,4 +138,65 @@ NashaApp tracking import-garmin --file <path> [--source inreach-1] [--vessel nas
 
 ## 8. Tests
 
-`Tests/NashaLib.Tests/Tracking/`: `GarminKmlParserFacts` (conversions, skips, events, no device id or text in the result), `PositionFixFacts` (id, UTC day and midnight edges, epoch milliseconds, checks), `FixStoreContract` (run on InMemory and Sqlite), `CosmosFixStoreFacts` (partition key, id, batch sizes and request counts, duplicates at the start, middle and end of a batch, the rerun path, 429 retry and the written count in its error, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**), `ImportGarminFacts` (dry run, apply, rerun, `--since`, the production guard, output without positions). All inputs are synthetic KML built in `GarminKmlFixtures`.
+`Tests/NashaLib.Tests/Tracking/` (the raw-store contract is in `Storage/`): `GarminKmlParserFacts` (conversions, skips, events, no device id or text in the result), `PositionFixFacts` (id, UTC day and midnight edges, epoch milliseconds, checks), `FixStoreContract` (run on InMemory and Sqlite), `CosmosFixStoreFacts` (partition key, id, batch sizes and request counts, duplicates at the start, middle and end of a batch, the rerun path, 429 retry and the written count in its error, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**), `ImportGarminFacts` (dry run, apply, rerun, `--since`, the production guard, output without positions). All inputs are synthetic KML built in `GarminKmlFixtures`. Ingest: `FixIngestFacts` (each step, the audit rules, dry run, repeats, races, raw payloads), `PushSourceIngestFacts` (a test-only push door on the same core), `RawPayloadStoreContract` (InMemory, Local and Blob over a fake container; **no Azure Storage emulator, so the real SDK upload is checked only after deployment**).
+
+## 9. The ingest core
+
+Decision #84. One class, `NashaLib.Tracking.FixIngest` (`IFixIngest`, [`Libs/NashaLib/Tracking/Ingest/`](../../Libs/NashaLib/Tracking/Ingest/FixIngest.cs)), is the only code that validates, dedupes, writes and audits position fixes. Every door builds fixes and calls it; doors never touch `IFixStore` or `IAuditLog` for fixes.
+
+**Request.** `FixIngestRequest(SourceDescriptor source, IReadOnlyList<PositionFix> fixes, string requestedBy)` with optional `RawPayload` (bytes, content type, short file name), `DryRun` (default false) and `NotBefore`. `SourceDescriptor` is the vessel id, source name and `FixSourceKind` (`Push`, `Pull`, `Import`). `requestedBy` is a short lower-case label for the audit entry (`cli`, `checkin`, `poller:inreach-1`), never a person.
+
+**Pipeline** (each step is its own method, tested alone):
+
+1. **Validate.** Every fix must pass `PositionFix.Check()` and match the descriptor's vessel, source and kind. One bad fix refuses the whole request before anything is read or written; the error names the rule and how many fixes broke it, never a value. Also checked: the vessel exists, `requestedBy` is a label, a raw payload is 1 byte to 64 MiB (`FixIngest.MaxRawPayloadBytes`). Then the store must be ready (`CheckReadyAsync`; a missing container stops even a dry run and creates nothing).
+2. **Classify and read.** Fixes before `NotBefore`, more than `PositionFix.MaxFutureSkew` ahead of the clock, or repeating an id already in the request are **counted, not errors** (`FixRejectReason`). The rest are ordered oldest first, and **one** range read covers exactly their own time span, for that vessel and source (a push of 1 to 5 fixes reads a few rows, never a day). Ids found are "already stored".
+3. **Write.** Only new fixes, oldest first, in chunks of `FixIngest.ChunkSize` (2000) per `IFixStore.WriteAsync`; the store groups by partition and batches itself (§6). A fix the read missed because another writer got there first comes back from the store as a duplicate and is counted in `WriteDuplicates`, not as an error: the deterministic id (§3) makes two documents impossible.
+4. **Keep the raw payload** (§9.1) when one was given and the run is not a dry run. It runs **before** step 3 so a written fix never points at a missing blob; the name is the content hash, so a retry after a failed write reuses it. A request with nothing new still keeps its payload, once.
+5. **Audit.** One entry per request that wrote at least one fix, counts only (`written:<n>`): `telemetry.import` for `Import`, `telemetry.ingest` for `Push` and `Pull`, target `fixes` / the source name, actor = `requestedBy`. Not for a dry run or a no-op. A failed append throws (X4).
+6. **Result** (`FixIngestResult`): received, rejected by reason, already stored, to write, written, write duplicates, first and last accepted fix time, raw payload name and bytes kept, elapsed and write time. Counts only.
+
+A **dry run** does steps 1 and 2 and writes nothing, not even the raw payload.
+
+**Out of order, late and repeated delivery (T5)** is harmless: a fix is keyed by source and source fix id and its time is its own, so a fix older than everything stored is accepted with its original time, the same request twice writes nothing the second time, and two sources with the same source fix id do not collide (the id starts with the source).
+
+**What each door passes.**
+
+| Door | Kind | `requestedBy` | Raw payload |
+|---|---|---|---|
+| `tracking import-garmin` (built) | `Import` | `import` | the whole KML file; `--since` becomes `NotBefore` |
+| Signal K check-in endpoint (planned) | `Push` | `checkin` | the request body |
+| inReach poller (planned) | `Pull` | `poller:<source>` | the feed response |
+| Simulator (planned) | `Push` on vessel `sim` | `simulator` | none |
+
+### 9.1 Raw payloads
+
+`IRawPayloadStore` (`PutAsync`, `ExistsAsync`, `OpenReadAsync`, all async, returning `Result<T>`) keeps what a door received, **gzip-compressed and never changed**. The name is `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`:
+
+- the hash is of the **uncompressed** content, so the same file is stored once however often it is imported (`PutAsync` finds it and writes nothing);
+- the year and month are the **UTC date of the earliest fix handed to the request** (counted before `NotBefore` leaves any out, so `--since` does not rename the file), or of **receipt** when the request has no fixes;
+- `{ext}` is the file name's extension when it is 1 to 8 lower-case letters or digits, else from the content type (`json`, `xml`, `txt`, `csv`), else `bin`.
+
+`rawRef` on each newly written fix is `{name}#{sourceFixId}`.
+
+| Store | Where |
+|---|---|
+| `InMemoryRawPayloadStore` | Local with `Provider=Memory`, tests |
+| `LocalRawPayloadStore` | Local with `Provider=Sqlite`: files under `.local/raw` (`Nasha:Storage:RawPath`), written through a temporary file, moved in without overwriting, marked read-only |
+| `BlobRawPayloadStore` | Test and Prod: the private `raw` container of `svnashastorage` ([architecture §3.2](architecture.md)), created with `If-None-Match: *` so nothing is overwritten |
+
+**Immutability and retention are not settled.** The `raw` container is declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep) (private, **not deployed yet**) with **no immutability policy**: a locked policy cannot be undone, and how long raw payloads are kept is an open decision in [../plan/gps-tracking.md](../plan/gps-tracking.md). Until then "never changed" is enforced by the code (write-once, hash name), not by the platform.
+
+### 9.2 Limits
+
+| Limit | Value |
+|---|---|
+| Fixes per `IFixStore.WriteAsync` call (`FixIngest.ChunkSize`) | 2000 |
+| Largest raw payload (`FixIngest.MaxRawPayloadBytes`) | 64 MiB |
+| Hash characters in a raw payload name (`RawPayloadName.HashLength`) | 16 |
+
+### 9.3 Where later work plugs in
+
+- **Check-in endpoint, inReach poller, simulator:** each builds `PositionFix`es and a `SourceDescriptor` and calls `IFixIngest`; nothing else in the pipeline changes.
+- **`latest` record:** updated by the door from `FixIngestResult.LastFix` when `Written > 0`, or by a new step after step 3; the core does not own it yet.
+- **Source events and the source registry:** a registry lookup would sit before step 1 (is this source allowed for this vessel); events are a separate store beside the fixes, written by the door from the parsed payload.
+- **Archive job:** reads fixes by day or by `RawRef`; the raw container is its input for re-parsing.

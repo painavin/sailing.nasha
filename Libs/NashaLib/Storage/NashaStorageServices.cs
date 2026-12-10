@@ -29,6 +29,7 @@ using NashaLib.Storage.Cosmos;
 using NashaLib.Storage.InMemory;
 using NashaLib.Storage.Local;
 using NashaLib.Storage.Sqlite;
+using NashaLib.Tracking;
 
 namespace NashaLib.Storage;
 
@@ -92,6 +93,15 @@ public static class NashaStorageServices
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IOptions<MediaOptions>>().Value));
 
+        // Decision #84: raw position payloads in the private `raw` container.
+        services.TryAddSingleton<IRawPayloadStore>(provider => new BlobRawPayloadStore(
+            provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.RawContainer)));
+        services.TryAddSingleton<IFixIngest>(provider => new FixIngest(
+            provider.GetRequiredService<IFixStore>(),
+            provider.GetRequiredService<IRawPayloadStore>(),
+            provider.GetRequiredService<IAuditLog>(),
+            provider.GetRequiredService<TimeProvider>()));
+
         return services;
     }
 
@@ -147,6 +157,16 @@ public static class NashaStorageServices
             : new InMemoryMediaStore(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IOptions<MediaOptions>>().Value));
         services.TryAddSingleton<IMediaStore>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
         services.TryAddSingleton<ILocalMediaEndpoint>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
+
+        // Decision #84: files under `.local/raw` with Sqlite, else in memory.
+        services.TryAddSingleton<IRawPayloadStore>(provider => IsSqlite(provider)
+            ? new LocalRawPayloadStore(SqliteDatabase.ResolvePath(Options(provider).RawPath, Environment.CurrentDirectory, AppContext.BaseDirectory))
+            : new InMemoryRawPayloadStore());
+        services.TryAddSingleton<IFixIngest>(provider => new FixIngest(
+            provider.GetRequiredService<IFixStore>(),
+            provider.GetRequiredService<IRawPayloadStore>(),
+            provider.GetRequiredService<IAuditLog>(),
+            provider.GetRequiredService<TimeProvider>()));
         return services;
     }
 
