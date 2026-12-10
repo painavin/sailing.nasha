@@ -7,6 +7,7 @@ import { TABS_CHANGED_EVENT } from '../../lib/site-tabs';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from './forms';
 import { Icon } from './Icons';
+import { SlowNotice } from './SlowNotice';
 import type {
   LogbookApi,
   Overview,
@@ -140,6 +141,14 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   // already on its way never overwrites them.
   const paneEdits = useRef(0);
 
+  // Leaving the page (or the island unmounting) cancels the reads still on their way.
+  useEffect(
+    () => () => {
+      api.abortReads();
+    },
+    [api],
+  );
+
   // What the handlers read: the pane and state as last drawn.
   useEffect(() => {
     pane.current = phase.kind === 'ready' ? phase.overview.pane : null;
@@ -198,6 +207,10 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
             ? await withConfirmedSettings(api, cached, asked.data)
             : asked;
         if (!first.ok) {
+          // Cancelled because the page went: nothing to show, nothing to forget.
+          if (first.aborted === true) {
+            return;
+          }
           // A refused or failed refresh never leaves the remembered copy to be drawn again.
           invalidateSnapshot(storage);
           clearSettingsCache(storage);
@@ -491,6 +504,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   if (phase.kind !== 'ready') {
     return (
       <div className="lb-root lb-wrap">
+        <SlowNotice />
         <ListHeading
           settings={null}
           state={state}
@@ -516,6 +530,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const timeZone = boatTimeZoneOf(settings);
   return (
     <div className="lb-root lb-wrap">
+      <SlowNotice />
       <ProjectsView
         overview={phase.overview}
         state={state}

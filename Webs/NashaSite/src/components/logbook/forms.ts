@@ -35,6 +35,8 @@ export type FailureAction = 'signIn' | 'reload' | 'none';
 export interface FailureView {
   message: string;
   action: FailureAction;
+  // The button's words when the action is 'reload'; a read that failed says "Try again".
+  actionLabel?: string;
   fieldErrors: FieldErrors;
 }
 
@@ -130,10 +132,13 @@ export function describeFailure(failure: ApiFailure, options: DescribeOptions): 
       const outcome = write ? 'Nothing was saved; try' : 'Try';
       return {
         message:
-          failure.status === 0
-            ? `The logbook couldn’t be reached${detail === null ? '' : ` (${detail})`}. ${outcome} again when you’re back online.`
-            : `The logbook answered with an error (HTTP ${String(failure.status)}). ${outcome} again in a moment.`,
+          failure.timedOut === true
+            ? 'The server didn’t answer in time. Try again in a moment.'
+            : failure.status === 0
+              ? `The logbook couldn’t be reached${detail === null ? '' : ` (${detail})`}. ${outcome} again when you’re back online.`
+              : `The logbook answered with an error (HTTP ${String(failure.status)}). ${outcome} again in a moment.`,
         action: write ? 'none' : 'reload',
+        ...(write ? {} : { actionLabel: 'Try again' }),
         fieldErrors: {},
       };
     }

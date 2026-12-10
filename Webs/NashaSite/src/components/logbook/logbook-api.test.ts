@@ -408,8 +408,10 @@ describe('remembering changes', () => {
       fetch: () =>
         Promise.resolve(new Response(null, { status: calls.length % 2 === 0 ? 204 : 412 })),
     });
-    const api = createLogbookApi(client, 'nasha', () => {
-      written += 1;
+    const api = createLogbookApi(client, 'nasha', {
+      onWrite: () => {
+        written += 1;
+      },
     });
 
     for (const write of [
@@ -432,8 +434,10 @@ describe('remembering changes', () => {
       fetch: () =>
         Promise.resolve(Response.json({ sections: [], pane: sampleViewPage('crew', 'Open') })),
     });
-    const api = createLogbookApi(client, 'nasha', () => {
-      written += 1;
+    const api = createLogbookApi(client, 'nasha', {
+      onWrite: () => {
+        written += 1;
+      },
     });
 
     await api.loadPane({ view: 'Open' });

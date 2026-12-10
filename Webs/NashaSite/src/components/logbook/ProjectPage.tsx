@@ -14,6 +14,7 @@ import { browserStorage } from '../../lib/roles-cache';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from './forms';
 import { Icon } from './Icons';
+import { SlowNotice } from './SlowNotice';
 import type {
   ApiFailure,
   LogbookApi,
@@ -134,6 +135,13 @@ function focusTarget(target: FocusTarget, heading: HTMLElement | null): void {
 
 export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
   const [api] = useState<LogbookApi>(() => injected ?? logbookApi());
+  // Leaving the page cancels the reads still on their way.
+  useEffect(
+    () => () => {
+      api.abortReads();
+    },
+    [api],
+  );
   // One sequence for every load of this page, so an older answer arriving late is dropped.
   const [requests] = useState(createRequestSequence);
   // Read after hydration: the built page knows neither the id nor where the list was.
@@ -343,6 +351,7 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
       : phase;
     return (
       <div className="lb-root lb-wrap">
+        <SlowNotice />
         <a className="lb-back" href={backHref} onClick={goBack}>
           <Icon name="back" /> All projects
         </a>
@@ -379,6 +388,7 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
   const project = detail.project;
   return (
     <div className="lb-root lb-wrap">
+      <SlowNotice />
       <a className="lb-back" href={backHref} onClick={goBack}>
         <Icon name="back" /> All projects
       </a>

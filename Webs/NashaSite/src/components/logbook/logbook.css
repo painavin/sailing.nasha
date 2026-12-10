@@ -121,6 +121,13 @@
 .lb-muted {
   color: var(--nasha-ink-muted);
 }
+.lb-slow {
+  margin: 0 0 0.75rem;
+  color: var(--nasha-ink-muted);
+}
+.lb-slow:empty {
+  margin: 0;
+}
 .lb-num {
   font-variant-numeric: tabular-nums;
 }
