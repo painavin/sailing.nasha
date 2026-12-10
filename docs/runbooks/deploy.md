@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Status: **DRAFT** (2026-12-09; §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Status: **DRAFT** (2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering. Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here. Names come from [decision #29](../decisions/README.md) and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
 
 ## 1. Ground rules
@@ -35,7 +35,7 @@ The bicepparam file reads these from the shell. None of them is committed.
 |---|---|---|
 | `NASHA_DNS_SUBSCRIPTION_ID` | `dnsSubscriptionId` (the `sub-paid` ID, for the DNS modules) | The deployment fails. Required. |
 | `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data) | `svnasha-alerts` and `svnasha-budget` are skipped, and so is the health alert `svnasha-webtest-alert` if the deferred health check is ever switched on (§4). They aren't deleted (incremental), so an existing action group and budget stay as they are. |
-| `NASHA_OWNER_OBJECT_ID` | `ownerPrincipalId` (the Owner's Entra object id; the same variable the CLI's production guard reads) | No Owner data roles are created. Nothing is deleted (incremental), so assignments that already exist stay. With it set, Bicep grants Cosmos DB Built-in Data Contributor on the `nasha` database (`/dbs/nasha`, not the account) and Storage Blob Data Contributor on the `audit` container (not the account), `principalType` User, so `NashaApp import projects --env prod` works. This closes the gap where both were made by hand. The id differs per tenant. |
+| `NASHA_OWNER_OBJECT_ID` | `ownerPrincipalId` (the Owner's Entra object id; the same variable the CLI's production guard reads) | No Owner data roles are created (this includes Storage Blob Data Contributor on the `basemap` container, §4.2). Nothing is deleted (incremental), so assignments that already exist stay. With it set, Bicep grants Cosmos DB Built-in Data Contributor on the `nasha` database (`/dbs/nasha`, not the account) and Storage Blob Data Contributor on the `audit` container (not the account), `principalType` User, so `NashaApp import projects --env prod` works. This closes the gap where both were made by hand. The id differs per tenant. |
 | `NASHA_DMARC_RUA` | `dmarcReportAddress` | The DMARC record is written without `rua`. **If one was set before, omitting it removes `rua`**, because the `_dmarc` record is rewritten on every deploy. |
 
 ```bash
@@ -132,6 +132,17 @@ The media backend adds one container and one CORS rule to `svnashastorage`, and 
 5. **Not yet proven until the site has an upload page:** a real SAS upload from a browser (CORS, block upload, resume). Until then the only proof is the offline tests and the Local flow ([dev-setup, photos and PDFs locally](../guides/dev-setup.md#photos-and-pdfs-locally-decision-58)). The first browser upload in production is the real test; if it fails with a CORS error, compare `az storage cors list` with the rule above.
 6. **Housekeeping, as needed:** `NashaApp logbook clean-pending --env prod` lists uploads that were asked for but never finished and are older than the stale age ([architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)); add `--apply` to remove them. Nothing runs it on a timer. Files left with no note (a failed or interrupted delete) are removed by `logbook clean-orphans`: [runbook](clean-orphans.md).
 7. **Left as it is:** the Event Grid topic `svnasha-evgt` on the storage account is no longer used for photos (decision #58 drops the blob trigger); it costs nothing and is not removed here. Removing it, or the `media` container's contents, is a separate deliberate step.
+
+### 4.2 The basemap: container, role, alert and upload
+
+The map's tiles, fonts and sprites live in a private `basemap` container ([basemap guide](../guides/basemap.md#in-azure-production)). **Order matters: deploy the infrastructure, then push so CI ships the function, then upload.** Navin approves each step.
+
+1. **Preview** (§4 step 1). Expected changes: **Create** the container `basemap` (`publicAccess: None`) and the `raw` container if it is not there yet (`publicAccess: None`, no immutability policy); **Create** the role assignments `Storage Blob Delegator` for `svnasha-fn` on `svnashastorage` and `Storage Blob Data Contributor` for the Owner on the `basemap` container (needs `NASHA_OWNER_OBJECT_ID`, §3); **Create** the metric alert `svnasha-egress-alert` on `svnashastorage` (needs `NASHA_ALERT_EMAIL`, which makes the action group; without it the alert is skipped). No change to the CORS rule: it already allows GET, HEAD and range reads from the site's origins. Anything else, especially public access or a localhost origin, is not this change: stop. Parameter `egressAlertGb` (default 20) sets the alert threshold; the guide owns its reason.
+2. **Deploy the infrastructure** (§4 step 2).
+3. **Publish the function** by pushing to `main` (CI's `publish-fn`), so `GET /api/basemap/token` exists. Until the files are uploaded the map shows its "could not load all of its pieces" note.
+4. **Upload the files** with your own sign-in: `./scripts/basemap-upload.ps1` (dry run; check the counts), then `./scripts/basemap-upload.ps1 -Apply`. About 530 MB of tiles plus about 1,000 small font and sprite files; a re-run skips what already matches by size.
+5. **Check it** (read-only): `az storage container show -n basemap --account-name svnashastorage --auth-mode login --query "{name:name,access:properties.publicAccess}"` (null or none); `az storage blob list -c basemap --account-name svnashastorage --auth-mode login --query "length(@)"`; then open `/where-we-are` signed in as Crew and watch the network tab: requests go to `svnashastorage.blob.core.windows.net/basemap/...?sv=...` and return 200 or 206; the same URL without the query returns 403.
+6. **If the map is blank:** `GET /api/basemap/token` returning 500 usually means `svnasha-fn` lacks the delegation role (check the assignment) or the container is missing; a browser CORS error means the blob CORS rule differs from [§4.1](#41-photos-and-pdfs-on-notes-decision-58-what-to-approve-and-deploy-in-order); 403 on tiles means an expired token (reload) or the files are not uploaded.
 
 ## 5. Rebuilding from nothing
 

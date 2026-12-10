@@ -29,6 +29,9 @@ public enum ErrorKind
 
     // The record changed since the caller read it (an ETag mismatch); they must reload and retry.
     Conflict,
+
+    // Too many requests from one caller; try again later.
+    RateLimited,
 }
 
 public sealed record Error(ErrorKind Kind, string Message)
@@ -58,6 +61,8 @@ public sealed record Error(ErrorKind Kind, string Message)
     public static Error BoatOffline(string message) => new(ErrorKind.BoatOffline, message);
 
     public static Error Conflict(string message) => new(ErrorKind.Conflict, message);
+
+    public static Error RateLimited(string message) => new(ErrorKind.RateLimited, message);
 }
 
 // A class rather than a struct, so default(Result) can't masquerade as a success.

@@ -11,12 +11,22 @@ param mediaCorsOrigins array
 @description('Also allow http://localhost:7180 (NashaWeb) to reach the account from a browser; off in every real deployment.')
 param allowLocalhostCors bool = false
 
-// A browser PUT and GET of the SAS links the API hands out (LogbookApi media routes). The headers are the ones the Azure blob SDK sends
-// (x-ms-*, content-type, range, conditional headers); nothing here grants access, which the link's signature and Entra still decide.
+// A browser PUT and GET of the SAS links the API hands out (LogbookApi media routes), and the map's ranged GET/HEAD of the basemap PMTiles
+// (docs/guides/basemap.md). The one account-wide rule already allows range, if-match and if-none-match and exposes content-range,
+// accept-ranges, content-length and etag; nothing here grants access, which the link's signature and Entra still decide.
 var localhostOrigins = allowLocalhostCors ? ['http://localhost:7180'] : []
 
 @description('Entra object id of the Owner (the CLI import, via az login); empty skips the grant.')
 param ownerPrincipalId string = ''
+
+@description('Name of the egress metric alert (decision #29: svnasha-egress-alert).')
+param egressAlertName string = 'svnasha-egress-alert'
+
+@description('Action group id for the egress alert (svnasha-alerts); empty skips the alert.')
+param actionGroupId string = ''
+
+@description('Blob egress in GB over one day that raises the alert. docs/guides/basemap.md owns the value and the reason.')
+param egressAlertGb int = 20
 
 // Storage Blob Data Contributor.
 var blobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
@@ -136,6 +146,57 @@ resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers
   }
 }
 
+// The basemap (docs/guides/basemap.md): one PMTiles file plus fonts and sprites, public map data. Private: the site reads it with a
+// short-lived read-only user-delegation SAS from GET /api/basemap/token, and the Owner uploads with scripts/basemap-upload.ps1.
+resource basemapContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
+  parent: blobService
+  name: 'basemap'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+// The upload writes only this container, so the Owner gets it and not the account.
+resource ownerBasemapRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
+  scope: basemapContainer
+  name: guid(basemapContainer.id, ownerPrincipalId, blobDataContributorRoleId)
+  properties: {
+    principalId: ownerPrincipalId
+    principalType: 'User'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// A leaked or abused basemap link shows up as egress (the real backstop beside the budget). The whole account counts: media too.
+resource egressAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(actionGroupId)) {
+  name: egressAlertName
+  location: 'global'
+  tags: tags
+  properties: {
+    description: 'svnashastorage sent more than ${egressAlertGb} GB in a day (basemap hotlinking or abuse?). See docs/guides/basemap.md.'
+    severity: 2
+    enabled: true
+    scopes: [account.id]
+    evaluationFrequency: 'PT1H'
+    windowSize: 'P1D'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'egress'
+          criterionType: 'StaticThresholdCriterion'
+          metricNamespace: 'Microsoft.Storage/storageAccounts'
+          metricName: 'Egress'
+          timeAggregation: 'Total'
+          operator: 'GreaterThan'
+          threshold: egressAlertGb * 1073741824
+        }
+      ]
+    }
+    actions: [{ actionGroupId: actionGroupId }]
+  }
+}
+
 // The import only appends audit entries, so the Owner gets the audit container, not the account.
 resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: auditContainer
@@ -150,6 +211,7 @@ resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = i
 output auditPolicyState string = auditPolicyLocked ? lockedAuditImmutability!.properties.state : auditImmutability!.properties.state
 output mediaContainerName string = mediaContainer.name
 output rawContainerName string = rawContainer.name
+output basemapContainerName string = basemapContainer.name
 output name string = account.name
 output blobEndpoint string = account.properties.primaryEndpoints.blob
 output deploymentContainerUrl string = '${account.properties.primaryEndpoints.blob}${deploymentContainer.name}'

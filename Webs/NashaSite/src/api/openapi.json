@@ -101,6 +101,36 @@
         }
       }
     },
+    "/api/basemap/token": {
+      "get": {
+        "tags": [
+          "Basemap"
+        ],
+        "operationId": "GetBasemapToken",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasemapTokenResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vessels/{vesselId}/logbook/settings": {
       "get": {
         "tags": [
@@ -1970,6 +2000,26 @@
           }
         }
       },
+      "BasemapTokenResponse": {
+        "required": [
+          "baseUrl",
+          "token",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ClientLogRequest": {
         "type": "object",
         "properties": {
@@ -3582,6 +3632,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Basemap"
+    },
     {
       "name": "Diagnostics"
     },

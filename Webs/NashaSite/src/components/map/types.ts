@@ -53,8 +53,10 @@ export interface TrackMapProps {
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   theme: MapTheme;
-  // Base URL of the basemap files: `/basemap` locally, a tokenised URL in Azure later. See docs/guides/map-component.md.
+  // Base URL of the basemap files: `/basemap` locally, the blob container in Azure; no query. See docs/guides/map-component.md.
   basemapUrl: string;
+  // The read token from GET /api/basemap/token, added to every basemap request; empty or absent locally. Change it to renew.
+  basemapToken?: string;
   // IANA zone for the times shown; the boat's zone (Q3). Defaults to UTC.
   timeZone?: string;
   // Which implementation draws it; defaults to the site's configured provider.
