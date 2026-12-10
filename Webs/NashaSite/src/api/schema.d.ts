@@ -314,6 +314,7 @@ export interface components {
             token: string;
             /** Format: date-time */
             expiresAt: string;
+            tilesFile: string;
         };
         ClientLogRequest: {
             event?: null | string;

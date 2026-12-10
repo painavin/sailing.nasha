@@ -85,6 +85,8 @@ export interface TrackMapProps {
   basemapUrl: string;
   // The read token from GET /api/basemap/token, added to every basemap request; empty or absent locally. Change it to renew.
   basemapToken?: string;
+  // The archive under basemapUrl (the token response's tilesFile); defaults to "tiles.pmtiles". A new name restyles the map.
+  basemapTilesFile?: string;
   // IANA zone for the times shown; the boat's zone (Q3). Defaults to UTC.
   timeZone?: string;
   // Which implementation draws it; defaults to the site's configured provider.

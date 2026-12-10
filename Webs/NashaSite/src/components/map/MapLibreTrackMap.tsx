@@ -14,9 +14,8 @@ import {
 } from 'maplibre-gl';
 // MapLibre 6 looks for its worker beside the bundle, where Vite doesn't put it, so the URL is given explicitly.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { PMTiles, Protocol } from 'pmtiles';
 import { useEffect, useRef, useState } from 'react';
-import { TokenisedSource, withBasemapToken } from './basemap-access';
+import { withBasemapToken } from './basemap-access';
 import { fitFeature, styleHasLayer } from './fit';
 import { extentOf, extentOfFeature, formatDistance, formatLegTime, legTitle } from './geo';
 import {
@@ -32,6 +31,13 @@ import {
   type StyleOptions,
   type TrackGeoJson,
 } from './style';
+import {
+  basemapTokenFor,
+  DEFAULT_TILES_FILE,
+  protocol,
+  registerArchive,
+  setBasemapToken,
+} from './pmtiles-registry';
 import type { Bounds, MapMarker, MapPadding, TrackFeature, TrackMapProps } from './types';
 
 const DEFAULT_PADDING: MapPadding = { top: 48, right: 48, bottom: 48, left: 48 };
@@ -45,24 +51,16 @@ const MAX_ZOOM = 16;
 const CLICK_SLOP = 8;
 
 let protocolRegistered = false;
-const protocol = new Protocol();
-const archives = new Set<string>();
-// The newest token for each basemap base, read on every request, so a renewal needs no new map.
-const currentTokens = new Map<string, string>();
 
-// MapLibre's protocol table is global, so this runs once per page however many maps there are.
-function registerPmtiles(base: string, token: string): void {
+// MapLibre's protocol table is global, so this runs once per page however many maps there are. The archive itself
+// may already exist: the early warm-up (basemap-warm.ts) registers it and reads its header first.
+function registerPmtiles(base: string, tilesFile: string, token: string): void {
   if (!protocolRegistered) {
     setWorkerUrl(workerUrl);
     addProtocol('pmtiles', protocol.tile);
     protocolRegistered = true;
   }
-  currentTokens.set(base, token);
-  const archive = `${base}/tiles.pmtiles`;
-  if (!archives.has(archive)) {
-    archives.add(archive);
-    protocol.add(new PMTiles(new TokenisedSource(archive, () => currentTokens.get(base) ?? '')));
-  }
+  registerArchive(base, tilesFile, token);
 }
 
 function prefersReducedMotion(): boolean {
@@ -145,6 +143,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     theme,
     basemapUrl,
     basemapToken,
+    basemapTilesFile = DEFAULT_TILES_FILE,
     label,
     colorBy = 'none',
     markers,
@@ -161,6 +160,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
   // The map's own handlers read the newest props through this, so they never go stale.
   const latest = useRef(props);
   const shownTheme = useRef(theme);
+  const shownTiles = useRef(basemapTilesFile);
   const handledFollow = useRef(follow?.requestId ?? 0);
   const paddingKey = padding === undefined ? '' : Object.values(padding).join(',');
   useEffect(() => {
@@ -173,15 +173,15 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       return undefined;
     }
     const base = resolveBasemapUrl(latest.current.basemapUrl, window.location.href);
-    registerPmtiles(base, latest.current.basemapToken ?? '');
+    registerPmtiles(base, shownTiles.current, latest.current.basemapToken ?? '');
     const initial = latest.current;
     const map = new MapLibreMap({
       container,
-      style: buildStyle(initial.theme, base, styleOptionsOf(initial)),
+      style: buildStyle(initial.theme, base, shownTiles.current, styleOptionsOf(initial)),
       maxZoom: MAX_ZOOM,
       // Glyphs and sprites; the tiles get the same token inside TokenisedSource.
       transformRequest: (url) => ({
-        url: withBasemapToken(url, base, currentTokens.get(base) ?? ''),
+        url: withBasemapToken(url, base, basemapTokenFor(base)),
       }),
       attributionControl: false,
       // A track map has no use for rotation, and a rotated map is hard to use from the keyboard.
@@ -258,20 +258,23 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
   }, []);
 
   useEffect(() => {
-    currentTokens.set(resolveBasemapUrl(basemapUrl, window.location.href), basemapToken ?? '');
+    setBasemapToken(resolveBasemapUrl(basemapUrl, window.location.href), basemapToken ?? '');
   }, [basemapUrl, basemapToken]);
 
-  // The basemap and its sprites change with the theme; the style carries the tracks and the selection with it.
+  // The basemap and its sprites change with the theme, and the archive with a switch to another dated file; the style
+  // carries the tracks and the selection with it.
   useEffect(() => {
     const map = mapRef.current;
-    if (map === null || shownTheme.current === theme) {
+    if (map === null || (shownTheme.current === theme && shownTiles.current === basemapTilesFile)) {
       return;
     }
     shownTheme.current = theme;
+    shownTiles.current = basemapTilesFile;
     const base = resolveBasemapUrl(basemapUrl, window.location.href);
-    map.setStyle(buildStyle(theme, base, styleOptionsOf(latest.current)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a theme change restyles; the others update in place
-  }, [theme]);
+    registerPmtiles(base, basemapTilesFile, basemapToken ?? '');
+    map.setStyle(buildStyle(theme, base, basemapTilesFile, styleOptionsOf(latest.current)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a theme or archive change restyles; the others update in place
+  }, [theme, basemapTilesFile]);
 
   // The tracks, the picked leg and the colouring, in place: data, the highlight filter, which layers show.
   useEffect(() => {

@@ -121,6 +121,7 @@ describe('fetchBasemapAccess', () => {
       baseUrl: BASE,
       token: TOKEN,
       expiresAt: '2026-12-10T13:00:00Z',
+      tilesFile: 'tiles-20261209.pmtiles',
     };
     const client = {
       GET: vi.fn(() => Promise.resolve({ data: access, response: new Response('{}') })),

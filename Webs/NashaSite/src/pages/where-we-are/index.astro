@@ -45,3 +45,11 @@ const publicOnly = { [HIDE_FOR_ATTRIBUTE]: LOGBOOK_ROLES.join(' ') };
     <script is:inline set:html={rolesBootScript}></script>
   </div>
 </BaseLayout>
+
+<script>
+  import { startEarlyBasemap } from '../../components/map/basemap-warm';
+
+  // Crew only: starts the token, the connection and the PMTiles header read once the crew cards are shown, without
+  // waiting for the map island (docs/guides/basemap.md).
+  startEarlyBasemap(document, window.location.href);
+</script>

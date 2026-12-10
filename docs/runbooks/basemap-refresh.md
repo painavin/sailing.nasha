@@ -1,10 +1,10 @@
 # Runbook: refreshing the basemap from the Azure portal
 
-> Status: **DRAFT** (2026-12-10). The start of the copy and its progress are checked in production; the finished copy and the map reading it are not yet. How to put a new Protomaps basemap into the private `basemap` container without downloading it to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
+> Status: **DRAFT** (2026-12-10; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; `current.json` and the map reading it are not). How to put a new Protomaps basemap into the private `basemap` container without downloading it to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
 
 ## 1. What this does and why
 
-The map reads one PMTiles file, `tiles.pmtiles`, from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`). Protomaps publishes a whole-world build every day at `https://build.protomaps.com/<yyyymmdd>.pmtiles`. **Azure Storage can copy that file into our container by itself**, on Azure's side, so nothing goes through a dev box or the Cloud Shell disk, and the copy carries on if you close the session.
+The map reads one PMTiles file from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`; the file name is the response's `tilesFile`, set by `current.json`, default `tiles.pmtiles`: see [Dated tile files](../guides/basemap.md#dated-tile-files)). Protomaps publishes a whole-world build every day at `https://build.protomaps.com/<yyyymmdd>.pmtiles`. **Azure Storage can copy that file into our container by itself**, on Azure's side, so nothing goes through a dev box or the Cloud Shell disk, and the copy carries on if you close the session.
 
 Use **Azure Cloud Shell** (portal toolbar, or <https://shell.azure.com>, **Bash**). You are already signed in as yourself; you hold Storage Blob Data Contributor on the account, which is all it needs. Nothing here changes Bicep or any Azure resource: it only writes one blob.
 
@@ -24,7 +24,7 @@ Last checked sizes (2026-12-10): the world build is **130.7 GiB** (140,306,028,8
    az account set --subscription sub-free
    az rest --method put --url "https://svnashastorage.blob.core.windows.net/basemap/tiles.pmtiles" --resource "https://storage.azure.com/" --headers "x-ms-version=2023-11-03" "x-ms-copy-source=https://build.protomaps.com/$day.pmtiles" "Content-Length=0"
    ```
-   It returns at once with no output. **Not verified:** whether the old `tiles.pmtiles` keeps serving while a copy over it is still `pending`. Until that is checked, treat the map as unreliable during a refresh, or copy to a new name (for example `tiles-20261209.pmtiles`) and switch the name the token endpoint returns once it is `success`.
+   It returns at once with no output. **Copy to a dated name** (the example above, with `tiles-$day.pmtiles` as the blob name instead of `tiles.pmtiles`) so the live file is never touched; step 6 switches to it. **Not verified:** whether a copy over the live `tiles.pmtiles` leaves it serving while it is `pending`; the dated name avoids the question.
 4. Watch it (any time, from any Cloud Shell):
    ```
    az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n tiles.pmtiles --query "properties.copy.{status:status,progress:progress}" -o json
@@ -32,9 +32,47 @@ Last checked sizes (2026-12-10): the world build is **130.7 GiB** (140,306,028,8
    `progress` is bytes copied over total bytes; `status` goes `pending` to `success`. `failed` or `aborted`: read `properties.copy.statusDescription` and start again. To get a rate, read `progress` twice a minute apart.
 5. Check the map: open `/where-we-are/` signed in as crew; the basemap should draw with labels.
 
-## 3. Fonts and sprites
+## 2b. Keep dated copies and switch with `current.json`
 
-They rarely change and are small. Upload them with [`scripts/basemap-upload.ps1`](../../scripts/basemap-upload.ps1) after `scripts/basemap-fetch-assets.ps1` (both run in Cloud Shell's `pwsh` too). A world copy does not need `scripts/basemap-extract.ps1`.
+The map reads whichever file `current.json` names ([contract](../guides/basemap.md#dated-tile-files)). **Not verified in Azure yet:** this whole section has been exercised only against a fake blob client in tests; do the first switch while watching the map.
+
+1. **First time only, if the live file is still plain `tiles.pmtiles`:** keep it as a dated copy with a same-account copy, then delete the plain name only after `current.json` points at the dated one (step 4), so the map is never without a file:
+   ```
+   az storage blob copy start --auth-mode login --account-name svnashastorage --destination-container basemap --destination-blob tiles-20261209.pmtiles --source-container basemap --source-blob tiles.pmtiles
+   ```
+   Check `properties.copy.status` is `success` as in step 4 above (use the new name). **Verified 2026-12-10:** the same-account copy of the 130.7 GiB blob returned `success` at once with the full byte count, so it takes seconds, not hours. With no `current.json` the map still reads `tiles.pmtiles`, so nothing changes yet.
+2. **Copy the new build to its dated name** with the `az rest` command in step 3 (`.../basemap/tiles-$day.pmtiles`), and wait for `success`.
+3. **Write `current.json`** (a local file with exactly the contract's JSON, then upload it over the old one):
+   ```
+   echo '{"tiles":"tiles-'$day'.pmtiles"}' > current.json
+   az storage blob upload --auth-mode login --account-name svnashastorage -c basemap -n current.json -f current.json --overwrite --content-type application/json
+   ```
+4. **Check the map.** The token endpoint caches the choice for 5 minutes, so a fresh page load shows it within 5 minutes; open maps switch at their next token renewal (about an hour at most). Check `/where-we-are/` signed in as crew, and the browser's network tab for the new file name.
+5. **Keep the previous dated file** for rollback, and delete older ones later (`az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n tiles-<old>.pmtiles`); each file is large. Only delete a file `current.json` no longer names.
+6. **Rollback** is rewriting `current.json` with the previous dated name (step 3); it takes effect on the same 5 minute plus renewal timing. A `current.json` that is present but wrong makes the token call fail loudly (500) rather than fall back; fix or delete the blob (delete means `tiles.pmtiles` again).
+
+`scripts/basemap-upload.ps1` still uploads `tiles.pmtiles`; if a `current.json` exists, that upload will not go live until `current.json` is removed or points at it.
+
+## 3. Fonts and sprites (Cloud Shell, nothing from a dev box)
+
+They rarely change and are small (about 20 MB, 1,032 files: 4 fonts × 256 glyph ranges, and 8 sprite files). Download them straight from Protomaps in Cloud Shell and write them to the container with the Azure CLI. **Do not run `scripts/basemap-upload.ps1` for this:** it also uploads a local `bvi-fll.pmtiles` as `tiles.pmtiles` and would overwrite the world file.
+
+```
+az account set --subscription sub-free
+base=https://protomaps.github.io/basemaps-assets
+work=$(mktemp -d)
+for font in "Noto Sans Regular" "Noto Sans Medium" "Noto Sans Italic" "Noto Sans Devanagari Regular v1"; do
+  mkdir -p "$work/fonts/$font"
+  for n in $(seq 0 255); do echo "$((n*256))-$((n*256+255))"; done | xargs -P 8 -I{} curl -sfL "$base/fonts/${font// /%20}/{}.pbf" -o "$work/fonts/$font/{}.pbf"
+done
+mkdir -p "$work/sprites"
+for f in light dark light@2x dark@2x; do for e in json png; do curl -sfL "$base/sprites/v4/$f.$e" -o "$work/sprites/$f.$e"; done; done
+find "$work" -type f | wc -l          # expect 1032
+az storage blob upload-batch --account-name svnashastorage --auth-mode login -d basemap -s "$work/fonts" --destination-path fonts --overwrite --content-cache-control "public, max-age=86400"
+az storage blob upload-batch --account-name svnashastorage --auth-mode login -d basemap -s "$work/sprites" --destination-path sprites --overwrite --content-cache-control "public, max-age=86400"
+```
+
+Check the result: `az storage blob list --account-name svnashastorage --auth-mode login -c basemap --prefix fonts/ --query "length(@)" -o tsv` should print 1024, and the same with `--prefix sprites/` should print 8. If a `curl` fails the file is missing and the count is short: re-run the loop (it overwrites). The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x uses; if Protomaps changes them, `scripts/basemap-fetch-assets.ps1` is the place to update, and this block must follow it.
 
 ## 4. A smaller regional file instead
 
@@ -47,6 +85,7 @@ To serve one region instead of the world: in Cloud Shell, `pmtiles extract "http
 | `az rest` says 403 | Your account lacks Storage Blob Data Contributor on the account or container; check it with `az role assignment list`. |
 | 400 about `x-ms-version` | Try an older version such as `2021-08-06`. |
 | `status` stays `pending` with no progress | Re-run step 4 after a few minutes; if it is still 0, cancel with `az storage blob copy cancel` and restart. |
+| Map fails with a 500 from the token call after writing `current.json` | The JSON is invalid or the name has a slash, `..` or no `.pmtiles` ending; the API log has the error. Rewrite it ([contract](../guides/basemap.md#dated-tile-files)). |
 | Map is blank after a successful copy | Check the container CORS and the token endpoint ([Basemap](../guides/basemap.md#in-azure-production)). |
 
 ## 6. Later
