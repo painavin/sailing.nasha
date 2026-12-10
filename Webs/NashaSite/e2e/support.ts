@@ -26,6 +26,10 @@ export function personName(state: Exclude<SignInState, 'signedOut'>): string {
   return PEOPLE[state].name;
 }
 
+export function personId(state: Exclude<SignInState, 'signedOut'>): string {
+  return PEOPLE[state].id;
+}
+
 export interface StubDelays {
   // How long each answer is held back, to show what the header draws while it waits.
   authMeMs?: number;

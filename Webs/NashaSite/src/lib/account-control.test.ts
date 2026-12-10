@@ -236,7 +236,11 @@ describe('checkAccount', () => {
       'tabs:crew',
       'account:signedIn:Crew',
     ]);
-    expect(JSON.parse(run.stored() ?? '')).toEqual({ roles: ['crew'], at: NOW });
+    expect(JSON.parse(run.stored() ?? '')).toEqual({
+      roles: ['crew'],
+      at: NOW,
+      who: { name: 'Dev Owner', initial: 'D' },
+    });
   });
 
   it('does not redraw the tabs when /api/me agrees', async () => {
@@ -257,7 +261,11 @@ describe('checkAccount', () => {
     await run.done;
 
     expect(run.events).toEqual(['tabs:crew', 'account:signedIn:Crew']);
-    expect(JSON.parse(run.stored() ?? '{}')).toEqual({ roles: ['crew'], at: NOW });
+    expect(JSON.parse(run.stored() ?? '{}')).toEqual({
+      roles: ['crew'],
+      at: NOW,
+      who: { name: 'Alex Sample', initial: 'A' },
+    });
   });
 
   it('on a signed-out answer clears the cache, hides the tabs and never calls /api/me', async () => {
@@ -322,7 +330,11 @@ describe('checkAccount', () => {
       await run.done;
 
       expect(run.events).toEqual(['tabs:crew', 'account:signedIn:Crew']);
-      expect(JSON.parse(run.stored() ?? '{}')).toEqual({ roles: ['crew'], at: NOW });
+      expect(JSON.parse(run.stored() ?? '{}')).toEqual({
+        roles: ['crew'],
+        at: NOW,
+        who: { name: 'Alex Sample', initial: 'A' },
+      });
     });
 
     it('treats a hung /.auth/me as signed out, not as checking forever', async () => {

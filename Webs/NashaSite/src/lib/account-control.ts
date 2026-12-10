@@ -100,6 +100,11 @@ async function timedFetchJson(fetchFn: FetchLike, path: string): Promise<unknown
 // The menu's polite note for a Guest (decision #65); text only.
 export const GUEST_MENU_NOTE = 'Guest: private areas need a role from Navin.';
 
+// What the header chip draws, kept so the next page can draw it before the checks answer (decision #79).
+function whoOf(state: AccountState): { name: string; initial: string } | undefined {
+  return state.kind === 'signedIn' ? { name: state.name, initial: state.initial } : undefined;
+}
+
 export function rolesOf(state: AccountState): readonly string[] {
   return state.kind === 'signedIn' ? state.roles : [];
 }
@@ -142,7 +147,7 @@ export async function checkAccount(check: AccountCheck): Promise<void> {
   }
   const provisional = rolesOf(fromAuth);
   check.showTabs(provisional);
-  writeRolesCache(check.storage, provisional, check.now());
+  writeRolesCache(check.storage, provisional, check.now(), whoOf(fromAuth));
   // Signed in is known now, so say so; /api/me (possibly a cold start) only refines the roles.
   check.showAccount(fromAuth);
 
@@ -155,7 +160,7 @@ export async function checkAccount(check: AccountCheck): Promise<void> {
   if (rolesDiffer(provisional, final)) {
     check.showTabs(final);
   }
-  writeRolesCache(check.storage, final, check.now());
+  writeRolesCache(check.storage, final, check.now(), whoOf(account));
   const landing =
     check.arrival === undefined
       ? null

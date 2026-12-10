@@ -123,3 +123,11 @@
 html[data-account-hint] [data-account-checking] {
   visibility: hidden;
 }
+/* With the remembered name the boot script also fills the placeholder chip (decision #79): show it in
+   place of the hidden link, so the right size and the name are there at first paint. */
+html[data-account-who] [data-account-checking] {
+  display: none;
+}
+html[data-account-who] [data-account-placeholder] {
+  display: inline-flex;
+}
