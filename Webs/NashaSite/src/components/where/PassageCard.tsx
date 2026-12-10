@@ -1,0 +1,108 @@
+// The Passage card: one tall card, one scrolling list of passages (a passage is a leg until stored passages exist).
+// Each row is a button; the picked one carries aria-current and shows its stats. Nights at anchor and stays are not
+// shown: that data does not exist yet.
+import { formatLegTime, legTitle } from '../map/geo';
+import type { TrackFeature } from '../map/types';
+import { FRAME } from './layout';
+import { boatDay, formatDuration, formatKnots, formatNm, legStats } from './playback';
+
+interface Props {
+  legs: readonly TrackFeature[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  timeZone: string;
+  // Shown instead of the list when there are no legs: "Loading…", a failure, or "no track for this period".
+  message?: string | null;
+  messageRole?: 'status' | 'alert';
+}
+
+function StatGrid({ feature, timeZone }: { feature: TrackFeature; timeZone: string }) {
+  const stats = legStats(feature);
+  const items: [string, string][] = [
+    ['Distance', formatNm(stats.distanceNm)],
+    ['Duration', formatDuration(stats.hours)],
+    ['Average', formatKnots(stats.averageKn)],
+  ];
+  return (
+    <>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+        {items.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+              {label}
+            </dt>
+            <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 border-t border-line pt-2 text-sm text-ink-muted">
+        From {formatLegTime(feature.properties.startedAt, timeZone)}
+        <br />
+        To {formatLegTime(feature.properties.endedAt, timeZone)}
+      </p>
+    </>
+  );
+}
+
+export function PassageCard({
+  legs,
+  selectedId,
+  onSelect,
+  timeZone,
+  message = null,
+  messageRole = 'status',
+}: Props) {
+  return (
+    <section aria-labelledby="passages-heading" className={FRAME.passage}>
+      <div className="flex items-baseline justify-between gap-2 px-4 pt-4 pb-3">
+        <h2 id="passages-heading" className="eyebrow text-ink-muted">
+          Passages
+        </h2>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        {message !== null && (
+          <p
+            role={messageRole}
+            className="rounded-xl border border-line p-3 text-sm text-ink-muted"
+          >
+            {message}
+          </p>
+        )}
+        <ul className="space-y-2">
+          {legs
+            .slice()
+            .reverse()
+            .map((feature) => {
+              const selected = feature.id === selectedId;
+              const stats = legStats(feature);
+              return (
+                <li key={feature.id}>
+                  <button
+                    type="button"
+                    aria-current={selected ? 'true' : undefined}
+                    onClick={() => {
+                      onSelect(feature.id);
+                    }}
+                    className={`w-full rounded-2xl border p-3 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? 'border-ink bg-page' : 'border-line hover:border-ink-muted'}`}
+                  >
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold">{legTitle(feature)}</span>
+                      <span className="text-sm text-ink-muted tabular-nums">
+                        {boatDay(feature.properties.startedAt, timeZone)}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-sm text-ink-muted">
+                      {boatDay(feature.properties.startedAt, timeZone)} →{' '}
+                      {boatDay(feature.properties.endedAt, timeZone)} · {formatNm(stats.distanceNm)}{' '}
+                      · {formatDuration(stats.hours)}
+                    </span>
+                    {selected && <StatGrid feature={feature} timeZone={timeZone} />}
+                  </button>
+                </li>
+              );
+            })}
+        </ul>
+      </div>
+    </section>
+  );
+}

@@ -14,7 +14,7 @@ import {
   writeRolesCache,
   type RolesCacheStorage,
 } from './roles-cache';
-import { ROLES_ATTRIBUTE } from './site-tabs';
+import { HIDE_FOR_ATTRIBUTE, ROLES_ATTRIBUTE } from './site-tabs';
 
 const NOW = 1_800_000_000_000;
 
@@ -146,9 +146,9 @@ interface FakeElement {
   getAttribute(name: string): string | null;
 }
 
-function fakeElement(showFor: string): FakeElement {
+function fakeElement(showFor: string, attribute: string = ROLES_ATTRIBUTE): FakeElement {
   const element: FakeElement = {
-    attributes: { [ROLES_ATTRIBUTE]: showFor },
+    attributes: { [attribute]: showFor },
     hidden: true,
     getAttribute: (name) => element.attributes[name] ?? null,
   };
@@ -164,6 +164,8 @@ function runBootScript(options: {
 }) {
   const logbook = fakeElement('crew editor owner');
   const admin = fakeElement('owner');
+  const standIn = fakeElement('crew editor owner', HIDE_FOR_ATTRIBUTE);
+  standIn.hidden = false;
   const listeners: (() => void)[] = [];
   const chipText = { initial: '', name: '' };
   const chip = {
@@ -189,7 +191,7 @@ function runBootScript(options: {
       },
     },
     querySelector: () => chip,
-    querySelectorAll: () => [logbook, admin],
+    querySelectorAll: () => [logbook, admin, standIn],
     addEventListener: (_type: string, listener: () => void) => {
       listeners.push(listener);
     },
@@ -211,6 +213,7 @@ function runBootScript(options: {
   return {
     logbook,
     admin,
+    standIn,
     listeners,
     hinted: rootAttributes.has(ACCOUNT_HINT_ATTRIBUTE),
     whoDrawn: rootAttributes.has(ACCOUNT_WHO_ATTRIBUTE),
@@ -231,6 +234,14 @@ describe('rolesBootScript', () => {
 
     expect(logbook.hidden).toBe(false);
     expect(admin.hidden).toBe(true);
+  });
+
+  it('hides the public stand-in for crew, editors and owners but leaves it for everyone else', () => {
+    expect(runBootScript({ stored: entry(['crew'], NOW - 5000) }).standIn.hidden).toBe(true);
+    expect(runBootScript({ stored: entry(['owner'], NOW - 5000) }).standIn.hidden).toBe(true);
+    expect(runBootScript({ stored: entry(['guest'], NOW - 5000) }).standIn.hidden).toBe(false);
+    expect(runBootScript({ stored: entry(['lookout'], NOW - 5000) }).standIn.hidden).toBe(false);
+    expect(runBootScript({ stored: null }).standIn.hidden).toBe(false);
   });
 
   it('marks the page as having a returning signed-in visitor only for a fresh, valid cache', () => {

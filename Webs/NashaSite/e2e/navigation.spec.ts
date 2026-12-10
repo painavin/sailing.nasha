@@ -69,7 +69,9 @@ test.describe('tab navigation', () => {
     await expect(map.locator('circle, marker, use, image')).toHaveCount(0);
     await expect(page.getByText('Never a point.')).toBeVisible();
     await expect(page.getByText('after we’ve left it, and after a delay')).toBeVisible();
-    await expect(page.getByText('The exact, live position')).toBeHidden();
+    await expect(page.getByText('Crew: exact positions')).toBeHidden();
+    await expect(page.getByText('Past passages appear here once they are public')).toHaveCount(2);
+    await expect(page.getByRole('region', { name: 'Last known fix' })).toHaveCount(0);
   });
 });
 

@@ -92,11 +92,14 @@ test.describe('signed in as crew', () => {
     await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
   });
 
-  test('sees the crew track box (S6)', async ({ page }) => {
+  test('sees the crew Map, Passage and Play cards on Where we are (S6)', async ({ page }) => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    await expect(page.getByRole('heading', { name: 'Our track' })).toBeVisible();
+    await expect(page.getByText('Crew: exact positions')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Passages' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Play the voyage' })).toBeVisible();
+    await expect(page.getByText('Past passages appear here once they are public')).toBeHidden();
   });
 
   test('the menu names the role and links Account and Sign out', async ({ page }) => {

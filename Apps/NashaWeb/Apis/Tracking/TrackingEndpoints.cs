@@ -55,6 +55,18 @@ public static class TrackingEndpoints
             return ToHttp(result, principal);
         }).WithName("GetTracks");
 
+        tracking.MapGet(TrackingRoutes.Latest, async (
+            [FromQuery] string? vessel,
+            HttpContext http,
+            PrincipalReader reader,
+            TrackingApi trackingApi,
+            CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var result = await trackingApi.GetLatestAsync(principal, vessel, cancellationToken);
+            return ToHttp(result, principal);
+        }).WithName("GetLatestFix");
+
         return api;
     }
 

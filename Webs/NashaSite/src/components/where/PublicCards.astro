@@ -1,0 +1,31 @@
+---
+// The public stand-ins for the crew Map, Passage and Play cards: the same slots and the same frames (layout.ts), so
+// nothing moves when the audience is decided. No track, point or exact position is built into or sent to this view
+// (S2, S6); the public projection (regions, delay, trimming, privacy zones) is separate work.
+import RegionMap from './RegionMap.astro';
+import { EMPTY_PASSAGES, FRAME, SLOT } from './layout';
+---
+
+<div class={SLOT.map}>
+  <div class={FRAME.map}>
+    <RegionMap />
+  </div>
+</div>
+<div class={SLOT.passage}>
+  <section aria-labelledby="passages-public" class={FRAME.passage}>
+    <h2 id="passages-public" class="eyebrow px-4 pt-4 pb-3 text-ink-muted">
+      Past passages
+    </h2>
+    <p class="mx-3 mb-3 rounded-xl border border-line p-3 text-sm text-ink-muted">
+      {EMPTY_PASSAGES}
+    </p>
+  </section>
+</div>
+<div class={SLOT.play}>
+  <section aria-labelledby="play-public" class={FRAME.play}>
+    <h2 id="play-public" class="eyebrow text-ink-muted">
+      Play the voyage
+    </h2>
+    <p class="mt-3 text-sm text-ink-muted">{EMPTY_PASSAGES}</p>
+  </section>
+</div>

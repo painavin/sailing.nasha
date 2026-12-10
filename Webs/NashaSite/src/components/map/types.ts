@@ -1,9 +1,9 @@
 // The map's contract: GeoJSON and our own types in, nothing from any map library out (decision #86).
 // Any provider (MapLibre now; Azure Maps or Google later) implements TrackMapProps and nothing else.
 //
-// Later iterations add, without changing what is here: a live boat marker (a `boat` prop, crew only), playback
-// (a `playhead` time that moves a marker along `properties.times`), and `stays` as anchorage and marina points.
-// Everything on this map is exact position data: Crew and up only, fetched after sign-in, never built into a page (S6).
+// Markers (the last known fix, the playhead), speed colouring, follow and an overlay-aware fit are props here; `stays`
+// (anchorage and marina points) arrive with the detector. Everything on this map is exact position data:
+// Crew and up only, fetched after sign-in, never built into a page (S6).
 
 export type MapTheme = 'light' | 'dark';
 
@@ -45,6 +45,34 @@ export interface StayPoint {
   endedAt: string;
 }
 
+// 'speed' colours the selected leg (every leg when none is selected) by speed over the ground, from the leg's own
+// distances and times.
+export type ColorBy = 'none' | 'speed';
+
+// A boat arrow (the last known fix) or a playhead dot. HeadingDeg is degrees true; absent or null draws it unrotated.
+// A marker is decoration for the pointer; the page's text says the same thing.
+export interface MapMarker {
+  id: string;
+  kind: 'boat' | 'playhead';
+  lon: number;
+  lat: number;
+  headingDeg?: number | null;
+}
+
+// Pixels kept clear on each side when the view is fitted, so an overlay never sits on the track.
+export interface MapPadding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+// Eases the view to a marker each time requestId changes; 0 means no request yet.
+export interface FollowRequest {
+  markerId: string;
+  requestId: number;
+}
+
 export interface TrackMapProps {
   tracks: TrackCollection;
   stays?: readonly StayPoint[];
@@ -63,4 +91,15 @@ export interface TrackMapProps {
   provider?: MapProviderName;
   // A short description of what the map shows, for assistive technology.
   label?: string;
+  markers?: readonly MapMarker[];
+  colorBy?: ColorBy;
+  follow?: FollowRequest;
+  // Applied to every fit (the first, a new range, a picked leg); the view is fitted again when it changes.
+  padding?: MapPadding;
+  // The popup over a picked leg; default true. A page that lists the legs itself turns it off.
+  popups?: boolean;
+  // Fill the parent's height instead of the fixed 28 rem, with no border of its own (the page's card is the frame).
+  fill?: boolean;
+  // Draw only the map: the caller supplies the leg list and the keyboard hint (TrackMap only).
+  bare?: boolean;
 }

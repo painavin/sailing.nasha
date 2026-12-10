@@ -1,6 +1,6 @@
 # Map component
 
-> Status: **DRAFT** (2026-12-10). Iteration 1: crew-only and local. Decision #86 (map library and basemap) is being added by the main session.
+> Status: **DRAFT** (2026-12-10). Crew-only; markers, speed colouring, follow and an overlay-aware fit added for the [Where we are page](where-we-are.md). Decision #86 (map library and basemap) is being added by the main session.
 
 The site draws tracks through one narrow interface, `TrackMap`. GeoJSON and our own types go in; nothing from any map library comes out. MapLibre GL JS is the only implementation today.
 
@@ -13,14 +13,25 @@ The site draws tracks through one narrow interface, `TrackMap`. GeoJSON and our 
 | `MapLibreTrackMap.tsx` | The MapLibre implementation: pmtiles protocol (registered once), track layers, selection, popup, fit to bounds, theme swap, reduced motion. |
 | `style.ts` | Pure: builds the MapLibre style (Protomaps layers for light or dark, glyphs, sprites, track layers). Tested without a browser. |
 | `TrackLegList.tsx` | The text alternative: one button per leg with start, end and distance; it also drives selection. |
-| `TracksPanel.tsx`, `tracks-api.ts` | The `/where-we-are` signed-in box: fetch, loading, failure and empty states, the `?from=&until=` pass-through. |
-| `geo.ts`, `theme-watch.ts`, `map.css` | Extents, distance and time formatting, the API-to-map mapping; the theme observer; focus rings and contrast. |
+| `tracks-api.ts`, `use-renewed-basemap.ts` | The tracks call, the `?from=&until=` pass-through, failure messages; the hook that renews the basemap token. The page that uses them is [Where we are](where-we-are.md). |
+| `geo.ts`, `theme-watch.ts`, `map.css` | Extents, distance, bearing and per-step speed, time formatting, the API-to-map mapping; the theme observer; focus rings and contrast. |
 
 ## The interface
 
 `TrackMapProps` (full comments in `types.ts`): `tracks` (a FeatureCollection of LineStrings whose properties are `startedAt`, `endedAt`, `times` (ISO, one per coordinate), `legIdx`, optional `distanceM`), optional `stays`, `bounds`, `selectedId` and `onSelect`, `theme` (`light` or `dark`), `basemapUrl`, optional `basemapToken`, `timeZone` (the boat's, Q3), optional `provider` and `label`. The map is controlled: the page owns the selection.
 
-Later iterations add, without changing these props: a live boat marker, playback along `properties.times`, and `stays` as anchorage and marina points.
+Added for the Where we are page (all optional, none of them a library type):
+
+| Prop | Meaning |
+| --- | --- |
+| `markers` | `MapMarker[]`: `id`, `kind` (`boat` arrow for the last known fix, `playhead` dot), `lon`, `lat`, `headingDeg`. DOM markers, hidden from assistive technology (the page's text carries the same facts); coloured by the theme tokens in `map.css`. |
+| `colorBy` | `none` or `speed`. `speed` colours the picked leg (every leg when none is picked) from the speed of each step, worked out from the leg's own distances and times (`segmentSpeedsKn`). The ramp is the brand teal and navy (`SPEED_RAMP`, `SPEED_STOPS_KN` in `style.ts`). The track is simplified, so speeds are approximate. |
+| `follow` | `{ markerId, requestId }`: each time `requestId` changes the view eases to that marker (zoom 11, no animation under reduced motion). |
+| `padding` | Pixels kept clear on each side for every fit (first fit, new range, picked leg); the view is fitted again when it changes. The page uses it to keep the track out from under the Live card. |
+| `popups` | Default true. The page turns the leg popup off because its Passage card names the leg. |
+| `fill`, `bare` | `fill` takes the parent's height with no border of its own; `bare` (on `TrackMap`) leaves out the leg list and keyboard hint because the page supplies them. |
+
+`stays` (anchorage and marina points) still arrive with the detector. Unpicked legs are drawn at half opacity once one is picked.
 
 ## Basemap contract
 
@@ -30,7 +41,7 @@ Later iterations add, without changing these props: a live boat marker, playback
 - `GET {base}/fonts/{fontstack}/{range}.pbf`
 - `GET {base}/sprites/{light|dark}.json`, `.png` and the `@2x` pair
 
-There is no build-time basemap setting: `TracksPanel` calls `/api/basemap/token` before it creates the map (`fetchBasemapAccess` in `basemap-access.ts`) and again 10 minutes before `expiresAt`, and passes `baseUrl` and `token` down. `MapLibreTrackMap` adds the token with `transformRequest` to glyph and sprite requests whose URL starts with the base, and to PMTiles range requests through `TokenisedSource` (the `pmtiles://` protocol does not go through `transformRequest`). A changed `basemapToken` prop takes effect on the next request with no new map. The token is never in a built page: `dist-tests/no-track-data.test.ts` rejects a `blob.core.windows.net/basemap` address or a `sig=` in any page. Production flow and what the token protects: [basemap guide](basemap.md#in-azure-production). The CSP allows `worker-src 'self' blob:` (`astro.config.mjs` and `public/staticwebapp.config.json`) because MapLibre runs its tile worker from a blob. MapLibre 6 looks for its worker beside the bundle, so `MapLibreTrackMap.tsx` imports it with `?url` and calls `setWorkerUrl`.
+There is no build-time basemap setting: the page's crew island calls `/api/basemap/token` before it creates the map (`fetchBasemapAccess` in `basemap-access.ts`) and again 10 minutes before `expiresAt`, and passes `baseUrl` and `token` down. `MapLibreTrackMap` adds the token with `transformRequest` to glyph and sprite requests whose URL starts with the base, and to PMTiles range requests through `TokenisedSource` (the `pmtiles://` protocol does not go through `transformRequest`). A changed `basemapToken` prop takes effect on the next request with no new map. The token is never in a built page: `dist-tests/no-track-data.test.ts` rejects a `blob.core.windows.net/basemap` address or a `sig=` in any page. Production flow and what the token protects: [basemap guide](basemap.md#in-azure-production). The CSP allows `worker-src 'self' blob:` (`astro.config.mjs` and `public/staticwebapp.config.json`) because MapLibre runs its tile worker from a blob. MapLibre 6 looks for its worker beside the bundle, so `MapLibreTrackMap.tsx` imports it with `?url` and calls `setWorkerUrl`.
 
 Attribution is on the basemap source and shown in full (not collapsed): OpenStreetMap contributors and Protomaps. Do not remove it.
 
@@ -43,6 +54,10 @@ Attribution is on the basemap source and shown in full (not collapsed): OpenStre
 - Legs: `GapLegDetector.Split` cuts where two fixes are further apart than `maxGapHours`. It is a placeholder for the D0 detector; the real one replaces it behind the same call. A leg of one fix is not a track and is left out.
 - Simplifying: our own Douglas-Peucker (`TrackSimplifier`, pure, in `Tracking/Domain`). NetTopologySuite (gps-tracking §3.3a) simplifies bare geometry and would drop each vertex's time, which playback needs, so it was not used; the function is about 40 lines with tests. Distance is haversine, within about 0.5%.
 - Logging: counts only, never a position.
+
+### Latest fix (Crew, Editor, Owner)
+
+`GET /api/tracking/latest` (optional `vessel`): the newest valid fix as `{ time, latitude, longitude }`, 404 when there is none. Same role checks as the tracks, `no-store`, nothing logged but the fact. `TrackingApi.GetLatestAsync` finds the newest day with `IFixStore.CountAsync`, then reads that day (it tries the newest 7 days with fixes, in case the newest hold only invalid ones); there is no new store method. The page uses it for the Live card and to choose its default window. Hosts: `TrackingEndpoints.cs`, `GetLatestFix.cs`.
 
 ## Accessibility (WCAG 2.2 AA)
 

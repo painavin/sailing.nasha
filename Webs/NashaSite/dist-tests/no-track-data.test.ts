@@ -47,16 +47,32 @@ describe('no track or position data in built pages', () => {
     });
   });
 
-  it('puts the signed-in map behind the roles attribute on /where-we-are, empty at build time', () => {
+  it('puts the crew cards behind the roles attribute on /where-we-are, empty at build time', () => {
     const page = pages.find((candidate) => candidate.name === 'where-we-are/index.html');
 
     expect(page, 'where-we-are/index.html was built').toBeDefined();
     const html = page?.html ?? '';
-    expect(html).toMatch(
-      /data-show-for="crew editor owner"[^>]*hidden|hidden[^>]*data-show-for="crew editor owner"/,
-    );
-    // The island is there, with no props that could hold a track.
+    expect(html).toMatch(/<div[^>]*data-show-for="crew editor owner"[^>]*>/);
+    const wrapper = /<div[^>]*data-crew-cards[^>]*>/.exec(html)?.[0] ?? '';
+    expect(wrapper, 'the crew wrapper').toContain('data-show-for="crew editor owner"');
+    expect(wrapper).toMatch(/\bhidden\b/);
+    // The island is there, with no props that could hold a track, a fix or a position.
     expect(html).toContain('astro-island');
-    expect(html).toContain('Our track');
+    const island = /<astro-island[^>]*>/.exec(html)?.[0] ?? '';
+    expect(island).not.toMatch(/latitude|longitude|lat&quot;|lon&quot;|latest/i);
+  });
+
+  it('gives the public the same cards in the same slots, with an empty state and no position', () => {
+    const html =
+      pages.find((candidate) => candidate.name === 'where-we-are/index.html')?.html ?? '';
+
+    expect(html).toMatch(/<div[^>]*data-hide-for="crew editor owner"/);
+    expect(html).toContain(
+      'Past passages appear here once they are public, after a 24-hour delay.',
+    );
+    expect(html).toContain('How we share our position');
+    // The crew cards' text, never the public ones, says exact positions.
+    const publicBlock = html.slice(html.indexOf('data-hide-for'), html.indexOf('data-crew-cards'));
+    expect(publicBlock).not.toMatch(/exact position|Last known fix|Follow/i);
   });
 });

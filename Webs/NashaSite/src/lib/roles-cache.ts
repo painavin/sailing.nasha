@@ -1,7 +1,7 @@
 // The last roles the header saw, kept in sessionStorage so the next page draws the right tabs at first
 // paint (decision #50). It only decides which tabs are DRAWN: the route rules and NashaApi enforce
 // access on every request (A5, decision #36), and a forged entry reveals nothing the server serves.
-import { ROLES_ATTRIBUTE } from './site-tabs';
+import { HIDE_FOR_ATTRIBUTE, ROLE_GATED_SELECTOR, ROLES_ATTRIBUTE } from './site-tabs';
 
 export const ROLES_CACHE_KEY = 'nasha.roles';
 // The logbook's remembered answers (components/logbook/logbook-cache.ts). They leave with the roles, so
@@ -170,10 +170,12 @@ var chip=document.querySelector('[${PLACEHOLDER_ATTRIBUTE}]');
 if(chip){chip.querySelector('[data-who-initial]').textContent=who.initial;chip.querySelector('[data-who-name]').textContent=who.name;root.setAttribute(${JSON.stringify(ACCOUNT_WHO_ATTRIBUTE)},'')}}
 var apply=function(){
 if(root.hasAttribute(${JSON.stringify(ROLES_CHECKED_ATTRIBUTE)}))return;
-var gated=document.querySelectorAll('[${ROLES_ATTRIBUTE}]');
+var gated=document.querySelectorAll(${JSON.stringify(ROLE_GATED_SELECTOR)});
 for(var gatedIdx=0;gatedIdx<gated.length;gatedIdx++){
-var allowed=(gated[gatedIdx].getAttribute(${JSON.stringify(ROLES_ATTRIBUTE)})||'').split(/\\s+/);
-gated[gatedIdx].hidden=!allowed.some(function(role){return c.roles.indexOf(role)>=0});
+var showFor=gated[gatedIdx].getAttribute(${JSON.stringify(ROLES_ATTRIBUTE)});
+var listed=(showFor!==null?showFor:(gated[gatedIdx].getAttribute(${JSON.stringify(HIDE_FOR_ATTRIBUTE)})||'')).split(/\\s+/);
+var matches=listed.some(function(role){return c.roles.indexOf(role)>=0});
+gated[gatedIdx].hidden=showFor!==null?!matches:matches;
 }};
 apply();document.addEventListener('DOMContentLoaded',apply);
 }catch(e){}})();`.replace(/\n/g, '');

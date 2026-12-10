@@ -1,0 +1,18 @@
+---
+// S1: the region name and the general plans, the same for every audience.
+import { generalPlans, site } from '../../content/site';
+---
+
+<section aria-labelledby="season-heading" class="rounded-[20px] border border-line bg-surface p-6">
+  <h2 id="season-heading" class="eyebrow text-ink-muted">
+    This season
+  </h2>
+  <p class="display mt-1.5 text-[clamp(2.4rem,6vw,3.4rem)]">{site.cruisingRegion}</p>
+  <p class="mt-2 text-ink-muted">
+    Our cruising region. We share the area we’re in, never the spot.
+  </p>
+  <div class="mt-5 border-t border-line pt-4">
+    <p class="eyebrow text-ink-muted">General plans</p>
+    <p class="mt-1.5">{generalPlans}</p>
+  </div>
+</section>

@@ -6,6 +6,7 @@ import {
   AttributionControl,
   addProtocol,
   Map as MapLibreMap,
+  Marker,
   NavigationControl,
   Popup,
   ScaleControl,
@@ -16,20 +17,28 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, Protocol } from 'pmtiles';
 import { useEffect, useRef, useState } from 'react';
 import { TokenisedSource, withBasemapToken } from './basemap-access';
+import { fitFeature, styleHasLayer } from './fit';
 import { extentOf, extentOfFeature, formatDistance, formatLegTime, legTitle } from './geo';
 import {
   buildStyle,
+  lineOpacity,
   resolveBasemapUrl,
   selectionFilter,
+  SPEED_SOURCE,
   toGeoJson,
+  toSpeedGeoJson,
   TRACK_LAYERS,
   TRACKS_SOURCE,
+  type StyleOptions,
   type TrackGeoJson,
 } from './style';
-import type { Bounds, TrackFeature, TrackMapProps } from './types';
+import type { Bounds, MapMarker, MapPadding, TrackFeature, TrackMapProps } from './types';
 
-const FIT_PADDING = 48;
+const DEFAULT_PADDING: MapPadding = { top: 48, right: 48, bottom: 48, left: 48 };
 const FIT_MAX_ZOOM = 12;
+// Follow comes in close enough to see the boat's surroundings; the basemap is built to zoom 15.
+const FOLLOW_ZOOM = 11;
+const FOLLOW_MS = 800;
 // The basemap is built to zoom 15; a little over-zoom is fine, more is a blur.
 const MAX_ZOOM = 16;
 // Fat-finger room around a tap, in pixels.
@@ -86,6 +95,48 @@ function middleOf(feature: TrackFeature): [number, number] {
   return [middle[0], middle[1]];
 }
 
+function styleOptionsOf(props: TrackMapProps): StyleOptions {
+  const selectedId = props.selectedId ?? null;
+  return {
+    tracks: toGeoJson(props.tracks),
+    speed: toSpeedGeoJson(props.tracks.features, selectedId),
+    selectedId,
+    colorBy: props.colorBy ?? 'none',
+  };
+}
+
+const BOAT_ARROW =
+  '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2 20 21 12 17 4 21Z" /></svg>';
+const PLAYHEAD_DOT =
+  '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>';
+
+// The marker is for the pointer; the page's own text carries the same facts, so it is hidden from assistive tech.
+function markerElement(kind: MapMarker['kind']): HTMLDivElement {
+  const element = document.createElement('div');
+  element.className = `nasha-marker nasha-marker--${kind}`;
+  element.setAttribute('aria-hidden', 'true');
+  element.innerHTML = kind === 'boat' ? BOAT_ARROW : PLAYHEAD_DOT;
+  return element;
+}
+
+interface DrawnMarker {
+  marker: Marker;
+  kind: MapMarker['kind'];
+}
+
+interface Source {
+  setData: (data: TrackGeoJson | ReturnType<typeof toSpeedGeoJson>) => void;
+}
+
+function styleHasTracks(map: MapLibreMap): boolean {
+  return styleHasLayer(map, TRACK_LAYERS.line);
+}
+
+function sourceOf(map: MapLibreMap, id: string): Source | null {
+  const source = map.getSource(id);
+  return source !== undefined && 'setData' in source ? (source as unknown as Source) : null;
+}
+
 export default function MapLibreTrackMap(props: TrackMapProps) {
   const {
     tracks,
@@ -94,16 +145,24 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     theme,
     basemapUrl,
     basemapToken,
-    timeZone = 'UTC',
     label,
+    colorBy = 'none',
+    markers,
+    follow,
+    padding,
+    popups = true,
+    fill = false,
   } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
+  const drawnMarkers = useRef(new Map<string, DrawnMarker>());
   const [failure, setFailure] = useState<string | null>(null);
   // The map's own handlers read the newest props through this, so they never go stale.
   const latest = useRef(props);
   const shownTheme = useRef(theme);
+  const handledFollow = useRef(follow?.requestId ?? 0);
+  const paddingKey = padding === undefined ? '' : Object.values(padding).join(',');
   useEffect(() => {
     latest.current = props;
   });
@@ -118,7 +177,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     const initial = latest.current;
     const map = new MapLibreMap({
       container,
-      style: buildStyle(initial.theme, base, toGeoJson(initial.tracks), initial.selectedId ?? null),
+      style: buildStyle(initial.theme, base, styleOptionsOf(initial)),
       maxZoom: MAX_ZOOM,
       // Glyphs and sprites; the tiles get the same token inside TokenisedSource.
       transformRequest: (url) => ({
@@ -141,7 +200,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     const initialBounds = initial.bounds ?? extentOf(initial.tracks);
     if (initialBounds !== null) {
       map.fitBounds(toLngLatBounds(initialBounds), {
-        padding: FIT_PADDING,
+        padding: initial.padding ?? DEFAULT_PADDING,
         maxZoom: FIT_MAX_ZOOM,
         animate: false,
       });
@@ -172,16 +231,27 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     });
     // A missing file or a refused token is shown, not swallowed; one note is enough.
     map.on('error', () => {
-      setFailure('The map could not load all of its pieces. The list of legs below still works.');
+      setFailure('The map could not load all of its pieces. The list of legs still works.');
     });
     const canvas = map.getCanvas();
     canvas.setAttribute('role', 'application');
     canvas.setAttribute('aria-label', latest.current.label ?? 'Map of the track');
+    // A card that grows or shrinks (a collapsing overlay never does, but the grid does) needs the canvas told.
+    const resize = new ResizeObserver(() => {
+      map.resize();
+    });
+    resize.observe(container);
 
     mapRef.current = map;
+    const markersDrawn = drawnMarkers.current;
     return () => {
+      resize.disconnect();
       popupRef.current?.remove();
       popupRef.current = null;
+      for (const drawn of markersDrawn.values()) {
+        drawn.marker.remove();
+      }
+      markersDrawn.clear();
       map.remove();
       mapRef.current = null;
     };
@@ -199,65 +269,86 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     }
     shownTheme.current = theme;
     const base = resolveBasemapUrl(basemapUrl, window.location.href);
-    map.setStyle(buildStyle(theme, base, toGeoJson(tracks), selectedId));
+    map.setStyle(buildStyle(theme, base, styleOptionsOf(latest.current)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a theme change restyles; the others update in place
   }, [theme]);
 
+  // The tracks, the picked leg and the colouring, in place: data, the highlight filter, which layers show.
   useEffect(() => {
     const map = mapRef.current;
     if (map === null) {
       return undefined;
     }
-    const update = () => {
-      const source = map.getSource(TRACKS_SOURCE);
-      if (source !== undefined && 'setData' in source) {
-        (source as { setData: (data: TrackGeoJson) => void }).setData(toGeoJson(tracks));
+    const sync = () => {
+      const options = styleOptionsOf(latest.current);
+      sourceOf(map, TRACKS_SOURCE)?.setData(options.tracks);
+      sourceOf(map, SPEED_SOURCE)?.setData(options.speed);
+      const speeding = options.colorBy === 'speed';
+      if (map.getLayer(TRACK_LAYERS.selected) !== undefined) {
+        map.setFilter(TRACK_LAYERS.selected, selectionFilter(options.selectedId));
+        map.setLayoutProperty(TRACK_LAYERS.selected, 'visibility', speeding ? 'none' : 'visible');
+        map.setLayoutProperty(TRACK_LAYERS.speed, 'visibility', speeding ? 'visible' : 'none');
+        map.setPaintProperty(TRACK_LAYERS.line, 'line-opacity', lineOpacity(options.selectedId));
       }
-      const target = bounds ?? extentOf(tracks);
+    };
+    if (styleHasTracks(map)) {
+      sync();
+      return undefined;
+    }
+    map.once('style.load', sync);
+    return () => {
+      map.off('style.load', sync);
+    };
+  }, [tracks, selectedId, colorBy]);
+
+  // A new range of tracks: fit all of it, with room for whatever the page lays over the map.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map === null) {
+      return undefined;
+    }
+    const fitAll = () => {
+      const target = latest.current.bounds ?? extentOf(latest.current.tracks);
       if (target !== null) {
         map.fitBounds(toLngLatBounds(target), {
-          padding: FIT_PADDING,
+          padding: latest.current.padding ?? DEFAULT_PADDING,
           maxZoom: FIT_MAX_ZOOM,
           animate: !prefersReducedMotion(),
         });
       }
     };
-    if (map.isStyleLoaded()) {
-      update();
+    if (styleHasTracks(map)) {
+      fitAll();
       return undefined;
     }
-    map.once('style.load', update);
+    map.once('style.load', fitAll);
     return () => {
-      map.off('style.load', update);
+      map.off('style.load', fitAll);
     };
   }, [tracks, bounds]);
 
+  // The picked leg: fit it, and name it in a popup unless the page lists the legs itself.
   useEffect(() => {
     const map = mapRef.current;
     if (map === null) {
       return undefined;
     }
     const show = () => {
-      if (map.getLayer(TRACK_LAYERS.selected) !== undefined) {
-        map.setFilter(TRACK_LAYERS.selected, selectionFilter(selectedId));
-      }
       popupRef.current?.remove();
       popupRef.current = null;
-      const feature = tracks.features.find((candidate) => candidate.id === selectedId);
+      const feature = latest.current.tracks.features.find(
+        (candidate) => candidate.id === selectedId,
+      );
       if (feature === undefined) {
         return;
       }
-      const extent = extentOfFeature(feature);
-      if (extent !== null) {
-        map.fitBounds(toLngLatBounds(extent), {
-          padding: FIT_PADDING,
-          maxZoom: FIT_MAX_ZOOM,
-          animate: !prefersReducedMotion(),
-        });
+      fitFeature(map, feature, latest.current.padding, !prefersReducedMotion());
+      if (latest.current.popups === false) {
+        return;
       }
       const popup = new Popup({ closeButton: true, closeOnClick: false, maxWidth: '280px' })
         .setLngLat(middleOf(feature))
-        .setDOMContent(popupContent(feature, timeZone));
+        .setDOMContent(popupContent(feature, latest.current.timeZone ?? 'UTC'));
       popup.on('close', () => {
         if (popupRef.current === popup) {
           popupRef.current = null;
@@ -267,7 +358,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       popup.addTo(map);
       popupRef.current = popup;
     };
-    if (map.isStyleLoaded()) {
+    if (styleHasTracks(map)) {
       show();
       return undefined;
     }
@@ -275,11 +366,81 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     return () => {
       map.off('style.load', show);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- tracks and zone are read when a leg is picked
-  }, [selectedId]);
+  }, [selectedId, popups]);
+
+  // The overlay opened or closed: fit again so the track stays clear of it. The first run is the mount.
+  const firstPadding = useRef(true);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map === null || firstPadding.current) {
+      firstPadding.current = false;
+      return;
+    }
+    const current = latest.current;
+    const feature = current.tracks.features.find(
+      (candidate) => candidate.id === current.selectedId,
+    );
+    const target =
+      (feature === undefined ? null : extentOfFeature(feature)) ??
+      current.bounds ??
+      extentOf(current.tracks);
+    if (target !== null) {
+      map.fitBounds(toLngLatBounds(target), {
+        padding: current.padding ?? DEFAULT_PADDING,
+        maxZoom: FIT_MAX_ZOOM,
+        animate: !prefersReducedMotion(),
+      });
+    }
+  }, [paddingKey]);
+
+  // Markers are DOM elements over the map, so a theme change keeps them; CSS colours them for the theme.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map === null) {
+      return;
+    }
+    const wanted = new Map((markers ?? []).map((marker) => [marker.id, marker]));
+    for (const [id, drawn] of drawnMarkers.current) {
+      if (wanted.get(id)?.kind !== drawn.kind) {
+        drawn.marker.remove();
+        drawnMarkers.current.delete(id);
+      }
+    }
+    for (const marker of wanted.values()) {
+      let drawn = drawnMarkers.current.get(marker.id);
+      if (drawn === undefined) {
+        drawn = {
+          kind: marker.kind,
+          marker: new Marker({ element: markerElement(marker.kind), rotationAlignment: 'map' })
+            .setLngLat([marker.lon, marker.lat])
+            .addTo(map),
+        };
+        drawnMarkers.current.set(marker.id, drawn);
+      }
+      drawn.marker.setLngLat([marker.lon, marker.lat]).setRotation(marker.headingDeg ?? 0);
+    }
+  }, [markers]);
+
+  // Follow: ease to the marker each time the page asks.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map === null || follow === undefined || follow.requestId === handledFollow.current) {
+      return;
+    }
+    handledFollow.current = follow.requestId;
+    const target = (latest.current.markers ?? []).find((marker) => marker.id === follow.markerId);
+    if (target !== undefined) {
+      map.easeTo({
+        center: [target.lon, target.lat],
+        zoom: FOLLOW_ZOOM,
+        padding: latest.current.padding ?? DEFAULT_PADDING,
+        duration: prefersReducedMotion() ? 0 : FOLLOW_MS,
+      });
+    }
+  }, [follow]);
 
   return (
-    <div className="nasha-map">
+    <div className={fill ? 'nasha-map nasha-map--fill' : 'nasha-map'}>
       <div
         ref={containerRef}
         className="nasha-map__canvas"

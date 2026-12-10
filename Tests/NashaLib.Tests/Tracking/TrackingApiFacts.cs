@@ -82,6 +82,54 @@ public class TrackingApiFacts
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
     }
 
+    [Theory]
+    [MemberData(nameof(Callers))]
+    public async Task OnlyCrewAndUpSeeTheLatestFix(LogbookCaller caller, string vessel, bool allowed)
+    {
+        await SeedAsync(vessel, At(10), At(9));
+
+        var result = await Api.GetLatestAsync(LogbookApiFixture.As(caller), vessel, CancellationToken.None);
+
+        Assert.Equal(allowed, result.IsSuccess);
+        if (!allowed)
+        {
+            Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
+        }
+    }
+
+    [Fact]
+    public async Task TheLatestFixIsTheNewestValidOneAndIsNotLogged()
+    {
+        await SeedAsync(Vessels.Nasha, At(50, 1.0, -30.0), At(30, 1.5, -29.5), At(9, 2.5, -28.5) with { Valid = false });
+
+        var result = await Api.GetLatestAsync(LogbookApiFixture.Crew, null, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(_now.AddHours(-30), result.Value.Time);
+        Assert.Equal(1.5, result.Value.Latitude);
+        Assert.DoesNotContain(_logger.Collector.GetSnapshot(), record => record.Message.Contains("1.5", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task NoFixesIsNotFoundAndAnUnknownVesselIsNotFound()
+    {
+        var empty = await Api.GetLatestAsync(LogbookApiFixture.Crew, null, CancellationToken.None);
+        var unknown = await Api.GetLatestAsync(LogbookApiFixture.Crew, "atlantis", CancellationToken.None);
+
+        Assert.Equal(ErrorKind.NotFound, empty.Error!.Kind);
+        Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);
+    }
+
+    [Fact]
+    public async Task ARefusedCallerNeverReachesTheStoreForTheLatestFix()
+    {
+        var api = new TrackingApi(new ThrowingFixStore(), new RoleGuard(), new FixedTimeProvider(_now), _logger);
+
+        var result = await api.GetLatestAsync(LogbookApiFixture.As(LogbookCaller.Lookout), null, CancellationToken.None);
+
+        Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
+    }
+
     [Fact]
     public async Task ARefusedCallerNeverReachesTheStore()
     {

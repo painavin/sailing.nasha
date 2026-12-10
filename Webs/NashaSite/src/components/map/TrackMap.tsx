@@ -17,26 +17,38 @@ export function providerFromConfig(configured: string | undefined): MapProviderN
 }
 
 export default function TrackMap(props: TrackMapProps) {
-  const { provider, tracks, selectedId = null, onSelect, timeZone = 'UTC' } = props;
+  const {
+    provider,
+    tracks,
+    selectedId = null,
+    onSelect,
+    timeZone = 'UTC',
+    bare = false,
+    fill = false,
+  } = props;
   const Implementation =
     PROVIDERS[provider ?? providerFromConfig(import.meta.env.PUBLIC_MAP_PROVIDER)];
   return (
-    <div>
+    <div className={fill ? 'h-full' : undefined}>
       <Suspense fallback={<p role="status">Loading the map…</p>}>
         <Implementation {...props} />
       </Suspense>
-      <p className="mt-2 text-sm text-ink-muted">
-        Click the map, then use the arrow keys to move it and plus and minus to zoom. The list below
-        does everything the map does.
-      </p>
-      <TrackLegList
-        tracks={tracks}
-        selectedId={selectedId}
-        onSelect={(id) => {
-          onSelect?.(id);
-        }}
-        timeZone={timeZone}
-      />
+      {!bare && (
+        <>
+          <p className="mt-2 text-sm text-ink-muted">
+            Click the map, then use the arrow keys to move it and plus and minus to zoom. The list
+            below does everything the map does.
+          </p>
+          <TrackLegList
+            tracks={tracks}
+            selectedId={selectedId}
+            onSelect={(id) => {
+              onSelect?.(id);
+            }}
+            timeZone={timeZone}
+          />
+        </>
+      )}
     </div>
   );
 }

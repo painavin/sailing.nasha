@@ -1,0 +1,36 @@
+---
+// S2 to S4: the rules the public map follows, said in plain words. The same for every audience.
+---
+
+<section aria-labelledby="position-rules" class="rounded-[20px] border border-line bg-surface p-6">
+  <h2 id="position-rules" class="text-xl font-semibold tracking-tight">
+    How we share our position
+  </h2>
+  <ul class="rules md:grid md:grid-cols-2 md:gap-x-10">
+    <li>
+      The public map only ever shows a <strong>region</strong>: a named cruising area, or a large
+      fixed grid square offshore. Never a point.
+    </li>
+    <li>We don’t blur a position with random offsets; we show the whole region instead.</li>
+    <li>An anchorage appears on the map only after we’ve left it, and after a delay.</li>
+    <li>Some places, like a home marina, never appear at all.</li>
+  </ul>
+</section>
+
+<style>
+  .rules li {
+    position: relative;
+    margin-top: 12px;
+    padding-left: 22px;
+  }
+  .rules li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.55em;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--color-nasha-teal);
+  }
+</style>

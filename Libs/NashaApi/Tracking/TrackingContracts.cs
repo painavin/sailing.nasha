@@ -20,6 +20,8 @@ namespace NashaApi.Apis;
 public static class TrackingRoutes
 {
     public const string Tracks = "tracking/tracks";
+
+    public const string Latest = "tracking/latest";
 }
 
 // The raw query strings, parsed by TrackingApi so both hosts answer a bad one the same way. Vessel defaults to "nasha".
@@ -50,3 +52,6 @@ public sealed record TrackPropertiesResponse(
     IReadOnlyList<DateTimeOffset> Times,
     double DistanceM,
     int FixCount);
+
+// The newest valid fix, for the Live card and the default window (S6, Crew and up). Time is UTC.
+public sealed record LatestFixResponse(DateTimeOffset Time, double Latitude, double Longitude);
