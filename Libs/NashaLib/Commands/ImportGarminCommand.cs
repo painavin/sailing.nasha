@@ -52,7 +52,7 @@ internal sealed class ImportGarminCommand(IFixStore store, IAuditLog auditLog, I
     public const string VerbName = "import-garmin";
 
     // A batch is one store call; the Cosmos store groups it by partition itself.
-    public const int BatchSize = 500;
+    public const int BatchSize = 2000;
 
     public static Command BuildVerb(NashaCli cli)
     {
@@ -156,6 +156,7 @@ internal sealed class ImportGarminCommand(IFixStore store, IAuditLog auditLog, I
         }
 
         var alreadyStored = 0;
+        HashSet<string> stored = [];
         if (toImport.Count > 0)
         {
             var existing = await store.ReadAsync(
@@ -166,7 +167,7 @@ internal sealed class ImportGarminCommand(IFixStore store, IAuditLog auditLog, I
                 return existing.Error;
             }
 
-            var stored = existing.Value.Select(fix => fix.Id).ToHashSet(StringComparer.Ordinal);
+            stored = existing.Value.Select(fix => fix.Id).ToHashSet(StringComparer.Ordinal);
             alreadyStored = toImport.Count(fix => stored.Contains(fix.Id));
         }
 
@@ -177,10 +178,13 @@ internal sealed class ImportGarminCommand(IFixStore store, IAuditLog auditLog, I
             return Result.Success();
         }
 
-        var total = new FixWriteCounts(0, 0);
-        for (var batchStart = 0; batchStart < toImport.Count; batchStart += BatchSize)
+        // Fixes the read above found are not sent again (a rerun makes no write requests); the store still dedupes the rest.
+        var toWrite = toImport.Where(fix => !stored.Contains(fix.Id)).ToList();
+        var startedAt = timeProvider.GetTimestamp();
+        var total = new FixWriteCounts(0, alreadyStored);
+        for (var batchStart = 0; batchStart < toWrite.Count; batchStart += BatchSize)
         {
-            var written = await store.WriteAsync(toImport.Skip(batchStart).Take(BatchSize).ToList(), cancellationToken);
+            var written = await store.WriteAsync(toWrite.Skip(batchStart).Take(BatchSize).ToList(), cancellationToken);
             if (written.IsFailure)
             {
                 return written.Error;
@@ -205,6 +209,10 @@ internal sealed class ImportGarminCommand(IFixStore store, IAuditLog auditLog, I
         }
 
         await console.Out.WriteLineAsync($"Applied: {total.Written} fix(es) written, {total.Duplicates} already stored and left as they were.");
+        var elapsed = timeProvider.GetElapsedTime(startedAt);
+        var perSecond = elapsed > TimeSpan.Zero ? toWrite.Count / elapsed.TotalSeconds : 0;
+        await console.Out.WriteLineAsync(
+            string.Create(CultureInfo.InvariantCulture, $"Write time: {elapsed.TotalSeconds:0.0} s for {toWrite.Count} fix(es) sent, {perSecond:0.0} per second."));
         return Result.Success();
     }
 

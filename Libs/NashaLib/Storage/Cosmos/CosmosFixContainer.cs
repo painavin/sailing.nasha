@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -50,6 +51,9 @@ internal interface IFixContainer
     Task<bool> ExistsAsync(CancellationToken cancellationToken);
 
     Task<FixItemResult> CreateAsync(FixDocument document, CancellationToken cancellationToken);
+
+    // One atomic request creating every document in one partition: Ok (all written), or Conflict (a 409; nothing written), or Throttled.
+    Task<FixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<FixDocument> documents, CancellationToken cancellationToken);
 
     Task<FixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken);
 
@@ -97,6 +101,47 @@ internal sealed class CosmosFixContainer : IFixContainer
             new ItemRequestOptions { EnableContentResponseOnWrite = false },
             cancellationToken);
         return ToResult(response);
+    }
+
+    public async Task<FixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<FixDocument> documents, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+
+        var batch = _container.CreateTransactionalBatch(PartitionKeyOf(vesselId, day));
+        foreach (var document in documents)
+        {
+            batch.CreateItemStream(
+                new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(document, FixDocument.JsonOptions), writable: false),
+                new TransactionalBatchItemRequestOptions { EnableContentResponseOnWrite = false });
+        }
+
+        using var response = await batch.ExecuteAsync(cancellationToken);
+        var operationStatuses = response.Select(operation => operation.StatusCode);
+        return ClassifyBatch(response.StatusCode, operationStatuses, response.RetryAfter);
+    }
+
+    // A failed batch reports the failing operation's status (409 or 429) and 424 for the rest; anything else is a fault.
+    public static FixItemResult ClassifyBatch(HttpStatusCode batchStatus, IEnumerable<HttpStatusCode> operationStatuses, TimeSpan? retryAfter)
+    {
+        ArgumentNullException.ThrowIfNull(operationStatuses);
+
+        var statuses = operationStatuses.Append(batchStatus).ToList();
+        if ((int)batchStatus is >= 200 and < 300)
+        {
+            return new FixItemResult(FixItemStatus.Ok);
+        }
+
+        if (statuses.Contains(HttpStatusCode.TooManyRequests))
+        {
+            return new FixItemResult(FixItemStatus.Throttled, retryAfter);
+        }
+
+        if (statuses.Contains(HttpStatusCode.Conflict))
+        {
+            return new FixItemResult(FixItemStatus.Conflict);
+        }
+
+        throw new InvalidOperationException($"A telemetry batch failed with status {(int)batchStatus} ({batchStatus}).");
     }
 
     public async Task<FixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken)

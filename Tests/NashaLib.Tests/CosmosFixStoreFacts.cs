@@ -64,6 +64,7 @@ public class CosmosFixStoreFacts
             lock (this)
             {
                 Attempts++;
+                SingleCreates++;
                 if (Responses.TryDequeue(out var scripted))
                 {
                     return Task.FromResult(scripted);
@@ -75,6 +76,40 @@ public class CosmosFixStoreFacts
                 }
 
                 Created.Add(document);
+                return Task.FromResult(new FixItemResult(FixItemStatus.Ok));
+            }
+        }
+
+        public List<(string Vessel, string Day, int Count)> Batches { get; } = [];
+
+        public int SingleCreates { get; private set; }
+
+        // Models the service: at most 100 operations, all or nothing, 409 on the first duplicate (the rest would be 424).
+        public Task<FixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<FixDocument> documents, CancellationToken cancellationToken)
+        {
+            lock (this)
+            {
+                Assert.InRange(documents.Count, 1, CosmosFixStore.MaxBatchOperations);
+                Assert.All(documents, document => Assert.Equal((vesselId, day), (document.VesselId, document.Day)));
+                Attempts++;
+                Batches.Add((vesselId, day, documents.Count));
+                if (Responses.TryDequeue(out var scripted))
+                {
+                    return Task.FromResult(scripted);
+                }
+
+                var keys = documents.Select(document => $"{vesselId}|{day}|{document.Id}").ToList();
+                if (keys.Any(Existing.Contains) || keys.Distinct().Count() != keys.Count)
+                {
+                    return Task.FromResult(new FixItemResult(FixItemStatus.Conflict));
+                }
+
+                foreach (var (key, document) in keys.Zip(documents))
+                {
+                    Existing.Add(key);
+                    Created.Add(document);
+                }
+
                 return Task.FromResult(new FixItemResult(FixItemStatus.Ok));
             }
         }
@@ -213,6 +248,211 @@ public class CosmosFixStoreFacts
 
         Assert.Contains("429", exception.Message, StringComparison.Ordinal);
         Assert.Equal(CosmosFixStore.MaxThrottleRetries + 1, container.Attempts);
+    }
+
+    private static List<PositionFix> Day(int count, string prefix = "f", int dayOffset = 0, string vessel = Vessels.Nasha) =>
+        Enumerable.Range(0, count).Select(fixIdx => Fix($"{prefix}{fixIdx}", _noon.AddDays(dayOffset).AddSeconds(fixIdx), vessel)).ToList();
+
+    [Theory]
+    [InlineData(1, 0, 1)]
+    [InlineData(2, 1, 0)]
+    [InlineData(100, 1, 0)]
+    [InlineData(101, 1, 1)]
+    [InlineData(718, 8, 0)]
+    public async Task OneDayIsWrittenInBatchesOfAtMostAHundred(int count, int expectedBatches, int expectedSingles)
+    {
+        var (store, container, _) = Create();
+
+        var counts = (await store.WriteAsync(Day(count), None)).Value;
+
+        Assert.Equal(new FixWriteCounts(count, 0), counts);
+        Assert.Equal(expectedBatches, container.Batches.Count);
+        Assert.Equal(expectedSingles, container.SingleCreates);
+        Assert.Equal(count, container.Created.Count);
+    }
+
+    [Fact]
+    public async Task TheRequestCountIsFarSmallerThanOnePerFix()
+    {
+        var (store, container, _) = Create();
+
+        await store.WriteAsync(Day(718), None);
+
+        Assert.Equal(8, container.Attempts);
+        Assert.True(container.Attempts * 50 < 718);
+    }
+
+    [Fact]
+    public async Task TwoDaysAndTwoVesselsInOneCallAreSeparatePartitions()
+    {
+        var (store, container, _) = Create();
+
+        var fixes = Day(150, "a").Concat(Day(30, "b", dayOffset: 1)).Concat(Day(5, "c", vessel: Vessels.Sim)).ToList();
+        var counts = (await store.WriteAsync(fixes, None)).Value;
+
+        Assert.Equal(new FixWriteCounts(185, 0), counts);
+        Assert.Equal(
+            [("nasha", "2025-06-15", 100), ("nasha", "2025-06-15", 50), ("nasha", "2025-06-16", 30), ("sim", "2025-06-15", 5)],
+            container.Batches.OrderBy(batch => batch.Vessel, StringComparer.Ordinal).ThenBy(batch => batch.Day, StringComparer.Ordinal).ThenByDescending(batch => batch.Count));
+    }
+
+    [Fact]
+    public void ABatchIsSplitByCountAndBySize()
+    {
+        var documents = Day(10).Select(FixDocument.From).ToList();
+        var oneSize = System.Text.Encoding.UTF8.GetByteCount(documents[0].ToJson());
+
+        Assert.Equal([3, 3, 3, 1], CosmosFixStore.PlanBatches(documents, 3, int.MaxValue).Select(batch => batch.Count));
+        Assert.Equal([2, 2, 2, 2, 2], CosmosFixStore.PlanBatches(documents, 100, (oneSize * 2) + 5).Select(batch => batch.Count));
+        Assert.Equal(10, CosmosFixStore.PlanBatches(documents, 100, 1).Count);
+        Assert.Empty(CosmosFixStore.PlanBatches([], 100, 100));
+        Assert.True(CosmosFixStore.MaxBatchBytes < 2 * 1024 * 1024);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public async Task ADuplicateAtTheStartMiddleOrEndWritesExactlyTheNewOnesAndCountsItOnce(int duplicateIdx)
+    {
+        var (store, container, _) = Create();
+        var fixes = Day(10);
+        await store.WriteAsync([fixes[duplicateIdx]], None);
+
+        var counts = (await store.WriteAsync(fixes, None)).Value;
+
+        Assert.Equal(new FixWriteCounts(9, 1), counts);
+        Assert.Equal(10, container.Created.Count);
+        Assert.Equal(10, container.Created.Select(document => document.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task ARepeatedIdInOneCallIsWrittenOnceAndCountedOnce()
+    {
+        var (store, container, _) = Create();
+
+        var counts = (await store.WriteAsync([Fix("1", _noon), Fix("2", _noon.AddSeconds(1)), Fix("1", _noon)], None)).Value;
+
+        Assert.Equal(new FixWriteCounts(2, 1), counts);
+        Assert.Equal(2, container.Created.Count);
+    }
+
+    [Fact]
+    public async Task ARerunWritesNothingAndSkipsTheDoomedBatchRequestsAfterTheFirst()
+    {
+        var (store, container, _) = Create();
+        var fixes = Day(718);
+        await store.WriteAsync(fixes, None);
+        var before = container.Attempts;
+        var batchesBefore = container.Batches.Count;
+
+        var counts = (await store.WriteAsync(fixes, None)).Value;
+
+        Assert.Equal(new FixWriteCounts(0, 718), counts);
+        Assert.Equal(718, container.Created.Count);
+        Assert.Equal(batchesBefore + 1, container.Batches.Count);
+        Assert.Equal(before + 1 + 718, container.Attempts);
+    }
+
+    [Fact]
+    public async Task ANewBatchAfterAWhollyDuplicateOneIsStillWritten()
+    {
+        var (store, container, _) = Create();
+        var fixes = Day(250);
+        await store.WriteAsync(fixes.Take(100).ToList(), None);
+        container.Batches.Clear();
+
+        var counts = (await store.WriteAsync(fixes, None)).Value;
+
+        // Batch 1 fails whole and is redone per document; batch 2 is then written per document too (assumed duplicate), which finds it new, so batch 3 is a batch again.
+        Assert.Equal(new FixWriteCounts(150, 100), counts);
+        Assert.Equal(250, container.Created.Count);
+        Assert.Equal([100, 50], container.Batches.Select(batch => batch.Count));
+    }
+
+    [Fact]
+    public async Task APartlyDuplicateDayInSeveralBatchesCountsEveryDuplicate()
+    {
+        var (store, container, _) = Create();
+        var fixes = Day(300);
+        await store.WriteAsync([fixes[10], fixes[150], fixes[299]], None);
+
+        var counts = (await store.WriteAsync(fixes, None)).Value;
+
+        Assert.Equal(new FixWriteCounts(297, 3), counts);
+        Assert.Equal(300, container.Created.Count);
+    }
+
+    [Fact]
+    public async Task AThrottledBatchWaitsForTheServicesRetryAfterThenTheSameBatchIsRetried()
+    {
+        var (store, container, time) = Create();
+        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(250)));
+
+        var counts = (await store.WriteAsync(Day(40), None)).Value;
+
+        Assert.Equal(new FixWriteCounts(40, 0), counts);
+        Assert.Equal([(Vessels.Nasha, "2025-06-15", 40), (Vessels.Nasha, "2025-06-15", 40)], container.Batches);
+        Assert.Equal([TimeSpan.FromMilliseconds(250)], time.Waits);
+    }
+
+    [Fact]
+    public async Task ABatchThrottledPastTheLimitThrowsNamingHowManyWereWritten()
+    {
+        var (store, container, _) = Create();
+        for (var attemptIdx = 0; attemptIdx <= CosmosFixStore.MaxThrottleRetries; attemptIdx++)
+        {
+            container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
+        }
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync(Day(100), None));
+
+        Assert.Contains("429", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("0 fix(es) were written", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("run the command again", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(CosmosFixStore.MaxThrottleRetries + 1, container.Attempts);
+    }
+
+    [Fact]
+    public async Task TheWrittenCountInAThrottleErrorIncludesBatchesAlreadyDone()
+    {
+        var (store, container, _) = Create();
+        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Ok));
+        for (var attemptIdx = 0; attemptIdx <= CosmosFixStore.MaxThrottleRetries; attemptIdx++)
+        {
+            container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
+        }
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync(Day(150), None));
+
+        Assert.Contains("100 fix(es) were written", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ACancelledWriteStopsWithoutSendingAnything()
+    {
+        var (store, container, _) = Create();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.WriteAsync(Day(300), cancellation.Token));
+
+        Assert.Equal(0, container.Attempts);
+    }
+
+    [Fact]
+    public void ABatchResponseIsClassifiedByItsFailingOperation()
+    {
+        var failedDependency = (System.Net.HttpStatusCode)424;
+
+        Assert.Equal(FixItemStatus.Ok, CosmosFixContainer.ClassifyBatch(System.Net.HttpStatusCode.OK, [System.Net.HttpStatusCode.Created], null).Status);
+        Assert.Equal(
+            FixItemStatus.Conflict,
+            CosmosFixContainer.ClassifyBatch(System.Net.HttpStatusCode.Conflict, [failedDependency, System.Net.HttpStatusCode.Conflict], null).Status);
+        var throttled = CosmosFixContainer.ClassifyBatch(
+            System.Net.HttpStatusCode.TooManyRequests, [System.Net.HttpStatusCode.TooManyRequests, failedDependency], TimeSpan.FromSeconds(2));
+        Assert.Equal(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromSeconds(2)), throttled);
+        Assert.Throws<InvalidOperationException>(() => CosmosFixContainer.ClassifyBatch(System.Net.HttpStatusCode.BadRequest, [], null));
     }
 
     [Fact]

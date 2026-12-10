@@ -118,6 +118,8 @@ public sealed class ImportGarminFacts : IDisposable
         Assert.Equal(["inreach-1:1", "inreach-1:2", "inreach-1:3"], stored.Select(fix => fix.Id));
         Assert.All(stored, fix => Assert.Equal(FixSourceKind.Import, fix.SourceKind));
         Assert.Contains("Applied: 3 fix(es) written, 0 already stored", Output, StringComparison.Ordinal);
+        Assert.Contains("Write time: ", Output, StringComparison.Ordinal);
+        Assert.Contains("for 3 fix(es) sent", Output, StringComparison.Ordinal);
         var entry = Assert.Single(_audit.Entries);
         Assert.Equal((AuditActions.TelemetryImport, "inreach-1", "written:3"), (entry.Action, entry.TargetId, entry.ChangedFields.Single()));
     }
@@ -133,6 +135,7 @@ public sealed class ImportGarminFacts : IDisposable
         Assert.True(again.IsSuccess);
         Assert.Equal(3, await StoredAsync());
         Assert.Contains("Applied: 0 fix(es) written, 3 already stored", Output, StringComparison.Ordinal);
+        Assert.Contains("for 0 fix(es) sent", Output, StringComparison.Ordinal);
         Assert.Contains("Already in the store: 3", Output, StringComparison.Ordinal);
         Assert.Contains("To write: 0", Output, StringComparison.Ordinal);
         Assert.Single(_audit.Entries);
