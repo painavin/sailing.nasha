@@ -1,0 +1,167 @@
+/*
+ * Module Name
+ *
+ *      StatsApiFacts.cs
+ *
+ * Abstract
+ *
+ *      GET /api/stats/lifetime (L9, S3): the public shape, zeros before the first run, anonymous access, the cache
+ *      header on both hosts, and no per-fix data anywhere in the answer. Sample numbers only.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Options;
+using NashaApi.Apis;
+using NashaApi.Helpers;
+using NashaLib.Common;
+using NashaLib.Tracking;
+using NashaWeb.Helpers;
+using Xunit;
+
+namespace NashaLib.Tests;
+
+public class StatsApiFacts
+{
+    private const string Route = "/api/stats/lifetime";
+
+    private static readonly JsonSerializerOptions _web = new(JsonSerializerDefaults.Web);
+
+    private static readonly DateTimeOffset _since = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static readonly string[] _publicFields =
+        ["milesSailed", "passages", "nightsAtAnchor", "nightsOnMooring", "nightsInMarina", "countriesVisited", "since", "computedThrough", "sources"];
+
+    private static CancellationToken None => CancellationToken.None;
+
+    private static StatsApi Api(ILifetimeStatsStore store) => new(store, Options.Create(new LifetimeStatsOptions()));
+
+    private static async Task<InMemoryLifetimeStatsStore> StoreWithAsync(LifetimeStats stats)
+    {
+        var store = new InMemoryLifetimeStatsStore();
+        await store.UpsertAsync(Vessels.Nasha, stats, None);
+        return store;
+    }
+
+    private static LifetimeStats Sample() =>
+        LifetimeStatsStoreContract.Stats(321.5) with { Passages = 4, NightsAtAnchor = 5, NightsOnMooring = 6, NightsInMarina = 7, CountriesVisited = 3 };
+
+    [Fact]
+    public async Task TheStoredRecordIsReturnedAsTheCountersTheStartAndTheCutoff()
+    {
+        var response = (await Api(await StoreWithAsync(Sample())).GetLifetimeAsync(None)).Value;
+
+        Assert.Equal((321.5, 4, 5, 6, 7, 3), (response.MilesSailed, response.Passages, response.NightsAtAnchor, response.NightsOnMooring, response.NightsInMarina, response.CountriesVisited));
+        Assert.Equal((_since, (DateTimeOffset?)_since.AddDays(100)), (response.Since, response.ComputedThrough));
+        Assert.Equal("gap-legs-0", response.Sources["milesSailed"]);
+        Assert.Equal("pending", response.Sources["countriesVisited"]);
+    }
+
+    [Fact]
+    public async Task WithNoRecordItIsAllZerosAllPendingAndNoCutoffNeverAnError()
+    {
+        var result = await Api(new InMemoryLifetimeStatsStore()).GetLifetimeAsync(None);
+
+        Assert.True(result.IsSuccess);
+        var response = result.Value;
+        Assert.Equal(0, response.MilesSailed + response.Passages + response.NightsAtAnchor + response.NightsOnMooring + response.NightsInMarina + response.CountriesVisited);
+        Assert.Null(response.ComputedThrough);
+        Assert.Equal(_since, response.Since);
+        Assert.Equal(6, response.Sources.Count);
+        Assert.All(response.Sources.Values, source => Assert.Equal("pending", source));
+    }
+
+    [Fact]
+    public async Task TheJsonHasExactlyThePublicFieldsAndNoPerFixData()
+    {
+        var response = (await Api(await StoreWithAsync(Sample())).GetLifetimeAsync(None)).Value;
+
+        var json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
+
+        Assert.Equal(_publicFields.Order(), json.Select(property => property.Key).Order());
+        var text = json.ToJsonString();
+        Assert.DoesNotContain("latitude", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("longitude", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("computedAt", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(typeof(LifetimeStatsResponse).GetProperties().Length, _publicFields.Length);
+    }
+
+    [Fact]
+    public void ItCannotReadTheFixesBecauseItIsNeverGivenTheFixStore()
+    {
+        Assert.DoesNotContain(
+            typeof(StatsApi).GetConstructors().Single().GetParameters(),
+            parameter => parameter.ParameterType.IsAssignableTo(typeof(IFixStore)));
+    }
+
+    [Fact]
+    public async Task ARunningHostAnswersAnonymousCallersWithZerosAndAPublicCacheHeader()
+    {
+        var built = NashaWeb.Program.TryBuild(
+            ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
+            builder => builder.WebHost.UseTestServer());
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        await using var app = built.Value;
+        await app.StartAsync();
+        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+
+        using var response = await client.GetAsync(Route);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("public, max-age=3600", response.Headers.CacheControl?.ToString());
+        var body = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(_publicFields.Order(), body.Select(property => property.Key).Order());
+        Assert.Null(body["computedThrough"]);
+        Assert.Equal(0, (double)body["milesSailed"]!);
+    }
+
+    [Fact]
+    public async Task TheFunctionsTriggerIsAnonymousOnTheSameRouteAndMarksTheAnswerPublic()
+    {
+        var run = typeof(NashaFn.Apis.Http.GetLifetimeStats).GetMethod(nameof(NashaFn.Apis.Http.GetLifetimeStats.Run))!;
+        var trigger = run.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
+        var context = new DefaultHttpContext();
+
+        var result = await new NashaFn.Apis.Http.GetLifetimeStats(Api(await StoreWithAsync(Sample()))).Run(context.Request, None);
+
+        Assert.Equal(StatsRoutes.Lifetime, trigger.Route);
+        Assert.Equal(AuthorizationLevel.Anonymous, trigger.AuthLevel);
+        Assert.Equal(["get"], trigger.Methods!);
+        Assert.Equal(nameof(NashaFn.Apis.Http.GetLifetimeStats), run.GetCustomAttribute<FunctionAttribute>()!.Name);
+        Assert.IsType<LifetimeStatsResponse>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(StatsApi.CacheControl, context.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
+    public void TheRouteIsPublicInTheStaticWebAppConfigAndTheOtherApiRoutesStayNoStore()
+    {
+        var config = JsonNode.Parse(File.ReadAllText(SiteFiles.ResolveSiteRoot("../../Webs/NashaSite/public/staticwebapp.config.json")))!;
+        var routes = config["routes"]!.AsArray().Select(route => (Route: (string)route!["route"]!, Cache: (string?)route["headers"]?["Cache-Control"])).ToList();
+
+        var statsIdx = routes.FindIndex(route => route.Route == "/api/stats/lifetime");
+        var apiIdx = routes.FindIndex(route => route.Route == "/api/*");
+
+        Assert.True(statsIdx >= 0 && statsIdx < apiIdx, "the specific route must come before /api/*");
+        Assert.Equal(StatsApi.CacheControl, routes[statsIdx].Cache);
+        Assert.Equal("no-store", routes[apiIdx].Cache);
+    }
+}

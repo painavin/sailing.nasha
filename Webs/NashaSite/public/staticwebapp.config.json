@@ -68,6 +68,12 @@
       }
     },
     {
+      "route": "/api/stats/lifetime",
+      "headers": {
+        "Cache-Control": "public, max-age=3600"
+      }
+    },
+    {
       "route": "/api/*",
       "headers": {
         "Cache-Control": "no-store"

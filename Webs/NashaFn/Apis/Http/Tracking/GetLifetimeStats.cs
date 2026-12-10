@@ -1,0 +1,46 @@
+/*
+ * Module Name
+ *
+ *      GetLifetimeStats.cs
+ *
+ * Abstract
+ *
+ *      GET /api/stats/lifetime for Azure: anonymous, the public lifetime counters (L9). Cache header on success only.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+namespace NashaFn.Apis.Http;
+
+public sealed class GetLifetimeStats(StatsApi statsApi)
+{
+    [Function(nameof(GetLifetimeStats))]
+    public async Task<IActionResult> Run(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = StatsRoutes.Lifetime)] HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await statsApi.GetLifetimeAsync(cancellationToken);
+        if (result.IsSuccess)
+        {
+            StatsApi.MarkPublicCache(request.HttpContext.Response);
+        }
+        else
+        {
+            PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        }
+
+        return LogbookHttp.ToHttp(result, NashaPrincipal.Anonymous);
+    }
+}

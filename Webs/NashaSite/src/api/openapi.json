@@ -101,6 +101,26 @@
         }
       }
     },
+    "/api/stats/lifetime": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "operationId": "GetLifetimeStats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifetimeStatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/basemap/token": {
       "get": {
         "tags": [
@@ -2446,6 +2466,87 @@
           }
         }
       },
+      "LifetimeStatsResponse": {
+        "required": [
+          "milesSailed",
+          "passages",
+          "nightsAtAnchor",
+          "nightsOnMooring",
+          "nightsInMarina",
+          "countriesVisited",
+          "since",
+          "computedThrough",
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "milesSailed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "passages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nightsAtAnchor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nightsOnMooring": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nightsInMarina": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "countriesVisited": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "computedThrough": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sources": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "LogbookAssigneeResponse": {
         "required": [
           "key",
@@ -3743,6 +3844,9 @@
     },
     {
       "name": "Logbook"
+    },
+    {
+      "name": "Stats"
     },
     {
       "name": "Tracking"

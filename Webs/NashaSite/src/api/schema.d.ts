@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stats/lifetime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLifetimeStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/basemap/token": {
         parameters: {
             query?: never;
@@ -391,6 +407,27 @@ export interface components {
             latitude: number | string;
             /** Format: double */
             longitude: number | string;
+        };
+        LifetimeStatsResponse: {
+            /** Format: double */
+            milesSailed: number | string;
+            /** Format: int32 */
+            passages: number | string;
+            /** Format: int32 */
+            nightsAtAnchor: number | string;
+            /** Format: int32 */
+            nightsOnMooring: number | string;
+            /** Format: int32 */
+            nightsInMarina: number | string;
+            /** Format: int32 */
+            countriesVisited: number | string;
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            computedThrough: null | string;
+            sources: {
+                [key: string]: string;
+            };
         };
         LogbookAssigneeResponse: {
             key: string;
@@ -774,6 +811,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetLifetimeStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifetimeStatsResponse"];
+                };
             };
         };
     };

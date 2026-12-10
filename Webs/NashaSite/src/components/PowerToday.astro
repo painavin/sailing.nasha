@@ -4,7 +4,7 @@ import { boatData, sampleDataLabel } from '../lib/boat-data';
 import { powerItems } from '../lib/stat-items';
 
 const items = powerItems(await boatData.getPowerToday());
-const sampleLabel = sampleDataLabel(boatData);
+const sampleLabel = sampleDataLabel(boatData, 'powerToday');
 ---
 
 <section aria-labelledby="power-heading">

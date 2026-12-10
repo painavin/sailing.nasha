@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LifetimeStats } from './boat-data';
+import type { LifetimeStats } from './lifetime-stats';
 import { powerItems, statItems } from './stat-items';
 
 const stats: LifetimeStats = {
@@ -9,6 +9,7 @@ const stats: LifetimeStats = {
   nightsOnMooring: 1,
   nightsInMarina: 0,
   countriesVisited: 6,
+  pending: [],
 };
 
 describe('statItems', () => {
@@ -34,6 +35,23 @@ describe('statItems', () => {
     const units = statItems(stats).map((item) => item.unit?.short);
 
     expect(units.slice(2, 5)).toEqual(['nights', 'night', 'nights']);
+  });
+});
+
+describe('statItems with no numbers yet', () => {
+  it('is a dash for every counter, so a built page can never hold a count', () => {
+    const items = statItems();
+
+    expect(items.map((item) => item.value)).toEqual(['—', '—', '—', '—', '—', '—']);
+    expect(items.map((item) => item.label)).toEqual(statItems(stats).map((item) => item.label));
+    expect(items.map((item) => item.unit?.short)).toEqual([
+      'nm',
+      undefined,
+      'nights',
+      'nights',
+      'nights',
+      undefined,
+    ]);
   });
 });
 

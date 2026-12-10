@@ -107,6 +107,9 @@ public static class AuditActions
 
     // Position fixes written by a push or a poll through the ingest core (decision #84); one entry per request that wrote, counts only.
     public const string TelemetryIngest = "telemetry.ingest";
+
+    // The derived lifetime-stats record rewritten by tracking stats (L9); counts only, never a position.
+    public const string StatsLifetimeCompute = "stats.lifetime.compute";
 }
 
 public interface IAuditLog

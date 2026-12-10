@@ -21,20 +21,27 @@ const REAL_PLACES: Record<string, GeoPoint> = {
 const MIN_DISTANCE_KM = 1000;
 
 describe('boatData', () => {
-  it('is the placeholder source until Phase 4a, flagged as sample', () => {
+  it('is the placeholder source until Phase 4a, flagged as sample per feature', () => {
     expect(boatData).toBeInstanceOf(PlaceholderBoatData);
-    expect(boatData.isSample).toBe(true);
+    expect(boatData.sample).toEqual({ seasonTrack: true, powerToday: true, regionMap: true });
+  });
+
+  it('has no lifetime stats: those are real and come from the API', () => {
+    expect('getLifetimeStats' in boatData).toBe(false);
   });
 });
 
 describe('sampleDataLabel', () => {
   it('labels sample sources "Sample data"', () => {
     expect(SAMPLE_DATA_LABEL).toBe('Sample data');
-    expect(sampleDataLabel({ isSample: true })).toBe('Sample data');
+    expect(sampleDataLabel(boatData, 'seasonTrack')).toBe('Sample data');
   });
 
-  it('gives no label for real data', () => {
-    expect(sampleDataLabel({ isSample: false })).toBeUndefined();
+  it('labels each feature on its own, so a real one carries no label', () => {
+    const source = { sample: { seasonTrack: true, powerToday: false, regionMap: true } };
+
+    expect(sampleDataLabel(source, 'seasonTrack')).toBe('Sample data');
+    expect(sampleDataLabel(source, 'powerToday')).toBeUndefined();
   });
 });
 
@@ -51,16 +58,6 @@ describe('PlaceholderBoatData power today', () => {
 });
 
 describe('PlaceholderBoatData', () => {
-  it('returns plausible, whole, non-negative lifetime stats', async () => {
-    const stats = await new PlaceholderBoatData().getLifetimeStats();
-
-    for (const value of Object.values(stats)) {
-      expect(Number.isInteger(value)).toBe(true);
-      expect(value).toBeGreaterThanOrEqual(0);
-    }
-    expect(stats.milesSailedNm).toBeGreaterThan(stats.passages);
-  });
-
   it('returns a closed loop with valid coordinates', async () => {
     const { points } = await new PlaceholderBoatData().getSeasonTrack();
 

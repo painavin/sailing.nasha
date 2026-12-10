@@ -5,10 +5,10 @@ import { boatData, sampleDataLabel } from '../lib/boat-data';
 import { trackToSvgPath } from '../lib/track-svg';
 
 const track = await boatData.getSeasonTrack();
-const sampleLabel = sampleDataLabel(boatData);
+const sampleLabel = sampleDataLabel(boatData, 'seasonTrack');
 const box = { width: 320, height: 200, padding: 16 };
 const path = trackToSvgPath(track.points, box);
-const description = boatData.isSample
+const description = boatData.sample.seasonTrack
   ? 'A made-up sample loop in open ocean, not a real passage and not where Nasha is.'
   : `Nasha's track for ${track.season}.`;
 ---

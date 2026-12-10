@@ -1,4 +1,5 @@
-import type { LifetimeStats, PowerToday } from './boat-data';
+import type { PowerToday } from './boat-data';
+import type { LifetimeStats } from './lifetime-stats';
 
 /** Short unit shown after the value, with its spoken form for screen readers. */
 export interface StatUnit {
@@ -14,36 +15,42 @@ export interface StatItem {
 
 const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
-function nights(count: number): StatUnit {
+/** Shown until the numbers arrive, and kept if they never do. */
+export const NO_VALUE = '—';
+
+function nights(count: number | undefined): StatUnit {
   const word = count === 1 ? 'night' : 'nights';
   return { short: word, spoken: word };
 }
 
 // L9 order: distance first, then passages, the three kinds of night (S8), then countries.
-export function statItems(stats: LifetimeStats): readonly StatItem[] {
+// With no stats yet (loading, or the load failed) every value is the dash, so the built page never holds a number.
+export function statItems(stats?: LifetimeStats): readonly StatItem[] {
+  const value = (count: number | undefined): string =>
+    count === undefined ? NO_VALUE : numberFormat.format(count);
   return [
     {
       label: 'Miles sailed',
-      value: numberFormat.format(stats.milesSailedNm),
+      value: value(stats?.milesSailedNm),
       unit: { short: 'nm', spoken: 'nautical miles' },
     },
-    { label: 'Passages', value: numberFormat.format(stats.passages) },
+    { label: 'Passages', value: value(stats?.passages) },
     {
       label: 'At anchor',
-      value: numberFormat.format(stats.nightsAtAnchor),
-      unit: nights(stats.nightsAtAnchor),
+      value: value(stats?.nightsAtAnchor),
+      unit: nights(stats?.nightsAtAnchor),
     },
     {
       label: 'On moorings',
-      value: numberFormat.format(stats.nightsOnMooring),
-      unit: nights(stats.nightsOnMooring),
+      value: value(stats?.nightsOnMooring),
+      unit: nights(stats?.nightsOnMooring),
     },
     {
       label: 'In marinas',
-      value: numberFormat.format(stats.nightsInMarina),
-      unit: nights(stats.nightsInMarina),
+      value: value(stats?.nightsInMarina),
+      unit: nights(stats?.nightsInMarina),
     },
-    { label: 'Countries visited', value: numberFormat.format(stats.countriesVisited) },
+    { label: 'Countries visited', value: value(stats?.countriesVisited) },
   ];
 }
 

@@ -33,8 +33,13 @@ Imports (KML/GPX)     by source:fixId       raw payloads in blob     marina), pl
 | Dates stored as UTC epoch milliseconds, API unchanged | **Decided** (Navin, 2026-12-10), **in progress** | Decision #81 comes with the change. Telemetry follows the same rule. |
 | Anchor watch on the boat, server shows state and runs an independent check that also alerts phones | **Decided**, details open | Decision #80 (written, not yet committed). Open: what the boat sends, the check's rules, whether it alerts at all. |
 | Order change: parts of Phase 4 before Phase 4a/4b proper | **To record** | Needs a decision entry (supersedes part of decision #23). |
-| Map provider (Q-9) | **Open** | Leaning MapLibre with PMTiles on our own blob storage. |
-| Public region size and the delay after departure (Q-2) | **Open** | Defaults: 24 h; named cruising areas, grid squares elsewhere. |
+| Map provider (Q-9): **MapLibre GL JS** with the basemap as **PMTiles** (OpenStreetMap data, Protomaps build) in a **private** blob container, read with short-lived read-only tokens from NashaApi (user-delegation SAS, rate-limited) | **Decided** (Navin, 2026-12-10); decision #86 | First region: Florida and the Bahamas. Public read was rejected: anyone could hotlink the file and we would pay the egress. |
+| Maps sit behind one narrow `TrackMap` interface (GeoJSON and our own types in, no MapLibre types out); MapLibre is the only implementation for now, Azure Maps or Google can be added later | **Decided** (2026-12-10) | Only one provider is live in production; privacy trimming stays on the server. |
+| Where we are page layout: **Prototype C** (2026-12-10): the real site header and tabs, the **Season card** and **Privacy card** kept from today's page, the **Live card** and **Passage cards** from prototype B, the **Map card** and **Play the voyage card** from prototype A. Crew view: Live card on top, then the Map and Play cards beside the Passage cards, the Season and Privacy cards with less emphasis. Public view: Season card first, then the Privacy card and the Map card (region and delayed passages only), with the Passage and Play cards. Phones are one column. | **Decided** (Navin, recommended options) | Settled: the public view keeps the Passage and Play cards over delayed, trimmed passages; the Season card stays in the crew view; "Follow on map" stays on the Live card and the demo button does not; the page heading stays the same for crew and public. Prototype code is throwaway and is deleted once the real build merges. |
+| A small public basemap for the public view, with the full file for crew only | **Rejected** (Navin, 2026-12-10) | One basemap file for everyone. Egress is covered by the alert and the monthly budget (§3.9 notes the hosting). Revisit only if abuse shows up. |
+| **Lifetime stats on Home and Stats (L9, S8):** computed on the server and stored (one derived record), served by a public endpoint, fetched by the browser (not built into the page), counting only data older than the public delay; "lifetime" starts 1 Jan 2025 (the first real Nasha data, no backfill); all six counters show at once, and those without a detector yet show 0 until it is built | **Decided** (Navin, 2026-12-10) | Definitions: **a night is a local midnight** (boat time zone) spent in a stay; **a passage is a journey between two places with no night in between**, so a lunch stop at anchor is a stay but does not split a passage. Manual correction of stays and kinds belongs to the later editing work. Countries: not decided (see §3.4). |
+| Public delay after departure (Q-2, S3) | **Decided**: 24 h, **configurable** | Named cruising areas, grid squares elsewhere, still open. The value is a setting, not a constant (§3.9). |
+| Public passages: every past passage is public by default (after the delay, privacy zones trimmed); the Owner can set each passage's visibility from the admin page, which comes later | **Decided** (Navin, 2026-12-10) | A track in progress is cut at the last point older than the delay and outside any current stay, so its end never shows where we are (S2, S3). |
 | Retention of raw payloads | **Open** | Garmin's feed is about 2.3 KB of XML per fix, so keep only new placemarks, or a short window of whole responses. |
 | Merging Signal K position, speed and course into one fix | **Open** | They arrive as separate paths with slightly different timestamps. |
 | Which container holds source events and message texts | **Open** | Permanent, private; message text is never public. |
@@ -141,7 +146,11 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 - [ ] Simulator scenario: anchor drag
 
 ### 3.6 Private display
-- [ ] Map provider chosen (Q-9) and the base map hosted
+- [x] Map provider chosen (Q-9): MapLibre with PMTiles, private container with tokens, Florida and the Bahamas first
+- [ ] `TrackMap` interface and the MapLibre implementation (first iteration: the BVI to Fort Lauderdale passage on a basic map, local data only; a Crew-only view)
+- [ ] Basemap data: extract Florida and the Bahamas with the `pmtiles` CLI (`brew install pmtiles`) into `.local/basemap/`, glyphs and sprites beside it, served by NashaWeb with range requests
+- [ ] Basemap hosting: private `basemap` container (Bicep, Navin approves the deploy), token endpoint in NashaApi, upload from the dev box
+- [ ] Where we are page built to Prototype C (card names: Season, Privacy, Live, Passage, Map, Play); first with legs from the track API, then stored passages
 - [ ] Live position page for Crew, the Lookout during passages (A8), Editors and the Owner
 - [ ] Passage list and passage detail with the track
 - [ ] Stays and the lifetime map (S8)
@@ -163,6 +172,12 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 - [ ] Monitoring: poller health, archive lag, ingest errors, "boat gone silent" (N7)
 - [ ] Runbook: how to import, rebuild, and what to do when a source stops
 
+### 3.9 Admin page settings (later)
+- [ ] Settings screen for values that are tunable at run time, starting with the public delay after departure (default 24 h, S3)
+- [ ] Per-passage public visibility, set by the Owner (every past passage is public until changed)
+- [ ] Basemap refresh from the admin page (the server downloads and extracts a region and replaces the file), in addition to the Cloud Shell copy in [basemap-refresh.md](../runbooks/basemap-refresh.md) (and uploading a file from the dev box)
+- [ ] Privacy zones (S4) and the public location override (S5) live here too
+
 ## 4. Data we hold
 
 - The Garmin history: `~/.nasha-data/inreach/inreach-navinpai-all.kml` (outside the repo, owner-read only, exact positions, never published). Years covered: 2018, 2019, 2020 and 2025; the 2025 part is 6,120 fixes in about three weeks, which the detector should split into about 13 legs and 13 stays.
@@ -174,4 +189,7 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 |---|---|
 | 2026-12-10 | Telemetry store, Garmin parser and import built and tried locally (6,120 fixes). Dates as epoch milliseconds live, data migrated. |
 | 2026-12-10 | Detection and derived data discussed: vocabulary (Passage, Segment, Leg, Stay), the D0 to D8 ladder, metrics, libraries investigated (§3.3a). |
+| 2026-12-10 | Lifetime stats design agreed: stored derived record, public endpoint, browser fetch, public delay, from 2025, definitions of night and passage. |
+| 2026-12-10 | Prototypes A, B and C built (throwaway); Prototype C layout chosen. Live feed deferred: the Live card shows the last known fix until a feed exists. |
+| 2026-12-10 | Map decisions made: MapLibre with PMTiles in a private container with tokens, Florida and the Bahamas first, 24 h delay (configurable), every past passage public by default, admin page for settings, visibility and basemap refresh to come (§3.9). First iteration: a basic map of the BVI to Fort Lauderdale passage. |
 | 2026-12-10 | Document created. Feed reached, history saved, formats and sizing worked out, storage rule for dates decided, anchor watch decided in outline. |
