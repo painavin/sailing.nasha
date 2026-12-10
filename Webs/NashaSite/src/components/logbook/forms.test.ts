@@ -213,6 +213,14 @@ describe('notes', () => {
     expect(validateNote('Tee fitted.')).toEqual({});
   });
 
+  it('lets the text be empty when the note has an attachment (decision #68)', () => {
+    expect(validateNote('', '', 1)).toEqual({});
+    expect(validateNote('  \n ', '', 2)).toEqual({});
+    expect(validateNote('', '', 0).text).toMatch(/photo, PDF or link/);
+    expect(validateNote('x'.repeat(LIMITS.noteText + 1), '', 1)).toHaveProperty('text');
+    expect(validateNote('', 'lots', 1)).toHaveProperty('cost');
+  });
+
   it('checks a note’s cost like the budget: an amount, never negative, or empty', () => {
     expect(validateNote('Tee fitted.', '')).toEqual({});
     expect(validateNote('Tee fitted.', '$1,200.50')).toEqual({});

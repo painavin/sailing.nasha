@@ -81,6 +81,12 @@ describe('logbook API calls', () => {
     });
   });
 
+  it('tells the server when a text-less note’s files follow (decision #68)', async () => {
+    const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
+    await api.createNote('watermaker', '', null, [], true);
+    expect(calls[0]?.body).toEqual({ text: '', attachments: null, links: [], filesFollow: true });
+  });
+
   it('sends links on an edit only when given, and an empty list clears them', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
     await api.updateNote('p', 'n', '"e"', 'text', undefined, []);

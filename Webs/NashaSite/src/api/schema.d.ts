@@ -389,6 +389,7 @@ export interface components {
             /** Format: double */
             cost?: null | number | string;
             links?: null | components["schemas"]["NoteLinkRequest"][];
+            filesFollow?: boolean;
         };
         ProjectNoteResponse: {
             id: string;

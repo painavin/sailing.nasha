@@ -784,13 +784,13 @@ public sealed partial class LogbookApi(
         var now = timeProvider.GetUtcNow();
         var actor = Actor(principal);
         var note = new ProjectNote(
-            LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, command.Request.Text, now, links.Value,
+            LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, command.Request.Text ?? string.Empty, now, links.Value,
             RoleRules.Satisfies(roles, Role.Owner) ? Role.Owner : Role.Editor,
             new AuditStamp(actor, now, actor, now))
         {
             Cost = command.Request.Cost,
         };
-        var valid = LogbookRules.ValidateNote(note);
+        var valid = LogbookRules.ValidateNote(note, command.Request.FilesFollow);
         if (valid.IsFailure)
         {
             return valid.Error;
@@ -872,7 +872,7 @@ public sealed partial class LogbookApi(
             attachments = [.. files, .. links.Value];
         }
 
-        var note = before with { Text = command.Request.Text, Cost = command.Request.Cost, Attachments = attachments, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
+        var note = before with { Text = command.Request.Text ?? string.Empty, Cost = command.Request.Cost, Attachments = attachments, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
         var valid = LogbookRules.ValidateNote(note);
         if (valid.IsFailure)
         {

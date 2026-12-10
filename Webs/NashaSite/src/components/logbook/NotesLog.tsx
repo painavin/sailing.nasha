@@ -390,6 +390,15 @@ function attachSummary(failed: number): FailureView {
   };
 }
 
+// A note with no text and no stored file is removed by the server (decision #68), so it may not be there to try again.
+function textlessSummary(failed: number): FailureView {
+  return {
+    message: `${plural(failed, 'file')} couldn’t be added, and the note has no text, so it may not have been kept. Close, check the list, and add it again if it is missing.`,
+    action: 'none',
+    fieldErrors: {},
+  };
+}
+
 function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }) {
   const draftKey = composeDraftKey(props.projectId);
   const money = props.settings.canSeeMoney;
@@ -423,6 +432,8 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
     setBusy(false);
     if (failed === 0) {
       props.onDone(noteId);
+    } else if (text.trim() === '' && !latest.current.some((item) => item.phase === 'uploaded')) {
+      setFailure(textlessSummary(failed));
     } else {
       setFailure(attachSummary(failed));
     }
@@ -435,7 +446,7 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
       await finish(savedId);
       return;
     }
-    const found = validateNote(text, money ? cost : '');
+    const found = validateNote(text, money ? cost : '', countOf(items));
     const foundLinks = validateLinkItems(items);
     setErrors(found);
     setLinkErrors(foundLinks);
@@ -459,6 +470,7 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
       text.trim(),
       money ? noteCostFrom(cost) : null,
       linksBody(items),
+      text.trim() === '' && filesToUpload(latest.current).length > 0,
     );
     if (!result.ok) {
       setBusy(false);
@@ -497,7 +509,8 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
           }}
         />
         <p className="lb-help" id="lb-note-help">
-          The date, time and your name are added when you save.
+          The date, time and your name are added when you save. The text can stay empty when you
+          attach a photo, PDF or link.
           {draft.restored && ' Restored the note you were writing before signing in.'}
         </p>
         {error !== undefined && (
@@ -595,6 +608,7 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
       noteId: note.id,
       items: latest.current,
       dispatch,
+      removeLast: text.trim() === '',
     });
     setBusy(false);
     if (failed === 0) {
@@ -611,7 +625,7 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
       await finish();
       return;
     }
-    const found = validateNote(text, money ? cost : '');
+    const found = validateNote(text, money ? cost : '', countOf(items));
     const foundLinks = validateLinkItems(items);
     setErrors(found);
     setLinkErrors(foundLinks);

@@ -2498,6 +2498,9 @@
             "items": {
               "$ref": "#/components/schemas/NoteLinkRequest"
             }
+          },
+          "filesFollow": {
+            "type": "boolean"
           }
         }
       },

@@ -369,12 +369,19 @@ export function createLogbookApi(client: LogbookClient, vesselId: string, onWrit
       text: string,
       cost: number | null = null,
       links: NoteLinkBody[] = [],
+      filesFollow = false,
     ) =>
       written(() =>
         settle(() =>
           client.POST('/api/vessels/{vesselId}/projects/{projectId}/notes', {
             params: { path: project(projectId) },
-            body: { text, attachments: null, links, ...(cost === null ? {} : { cost }) },
+            body: {
+              text,
+              attachments: null,
+              links,
+              ...(cost === null ? {} : { cost }),
+              ...(filesFollow ? { filesFollow } : {}),
+            },
           }),
         ),
       ),
