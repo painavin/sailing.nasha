@@ -21,7 +21,9 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-using NashaLib.Storage;
+using NashaLib.Common;
+using NashaLib.Logbook;
+
 
 namespace NashaLib.Tests;
 
@@ -255,11 +257,11 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     private static bool InIds(JsonObject body, IReadOnlyList<string>? ids) =>
         ids is not null && ids.Contains((string?)body["projectId"] ?? string.Empty);
 
-    private static bool MatchesFilter(JsonObject body, NashaLib.Domain.Logbook.ProjectFilter? filter) =>
+    private static bool MatchesFilter(JsonObject body, NashaLib.Logbook.ProjectFilter? filter) =>
         filter is null
         || filter.Matches(
-            Enum.Parse<NashaLib.Domain.Logbook.ProjectStatus>((string)body["status"]!),
-            Enum.Parse<NashaLib.Domain.Logbook.ProjectPriority>((string)body["priority"]!));
+            Enum.Parse<NashaLib.Logbook.ProjectStatus>((string)body["status"]!),
+            Enum.Parse<NashaLib.Logbook.ProjectPriority>((string)body["priority"]!));
 
     private static JsonNode? Clone(JsonNode? node) => node?.DeepClone();
 

@@ -1,0 +1,186 @@
+/*
+ * Module Name
+ *
+ *      NashaStorageServices.cs
+ *
+ * Abstract
+ *
+ *      Which stores each environment gets: Local is in memory, or a SQLite file when Nasha:Storage:Provider is Sqlite
+ *      (decision #48), and never creates an Azure client (design rule 2: never production data); Test and Prod use the Cosmos `logbook` container and the write-once `audit`
+ *      blob container, signed in with the app's managed identity (decisions #37, #38); position fixes use the `telemetry` container (decision #82).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using Azure.Core;
+using Azure.Identity;
+using Azure.Storage.Blobs;
+using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+using NashaLib.Logbook;
+using NashaLib.People;
+using NashaLib.Tracking;
+
+namespace NashaLib.Common;
+
+public static class NashaStorageServices
+{
+    // TryAdd, so a host or a test registration added first wins over these.
+    public static IServiceCollection AddNashaStorage(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        // The same lenient parse as EnvironmentGuard, so "local" can't mean Local to NashaWeb but Azure to storage.
+        var parsed = NashaEnvironments.TryParse(configuration[NashaOptions.EnvironmentKey], out var environment);
+        if (parsed && environment == NashaEnvironment.Local)
+        {
+            return AddLocalStorage(services, configuration);
+        }
+
+        AddMediaOptions(services, configuration);
+
+        // Never a fallback to memory: missing endpoints stop startup (ValidateOnStart).
+        services.AddOptions<StorageOptions>()
+            .Bind(configuration.GetSection(StorageOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<StorageOptions>>(
+            new StorageOptionsValidator(parsed ? environment : null)));
+
+        // In Azure, AZURE_TOKEN_CREDENTIALS narrows this to the managed identity (functionApp.bicep); elsewhere, your sign-in.
+        services.TryAddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
+
+        // One client per account for the app's lifetime, as both SDKs recommend.
+        services.TryAddSingleton(provider => new CosmosClient(
+            Options(provider).CosmosEndpoint!.AbsoluteUri,
+            provider.GetRequiredService<TokenCredential>(),
+            CosmosClientSettings.CreateOptions()));
+        services.TryAddSingleton(provider => new BlobServiceClient(
+            Options(provider).BlobEndpoint, provider.GetRequiredService<TokenCredential>()));
+
+        services.TryAddSingleton<ILogbookDocuments>(provider => new CosmosLogbookContainer(
+            provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.LogbookContainer)));
+        services.TryAddSingleton<ILogbookStore>(provider => new CosmosLogbookStore(
+            provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<IStorageWarmUp>(provider => new CosmosWarmUp(
+            provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.LogbookContainer)));
+        // Decision #43: the people list is built from sign-ins, in the same container.
+        services.TryAddSingleton<CosmosPeopleStore>(provider => new CosmosPeopleStore(
+            provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<IPeopleDirectory>(provider => provider.GetRequiredService<CosmosPeopleStore>());
+        services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<CosmosPeopleStore>());
+        // Decision #82: position fixes in their own container, which this never creates.
+        services.TryAddSingleton<IFixStore>(provider => new CosmosFixStore(
+            new CosmosFixContainer(provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.TelemetryContainer)),
+            provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
+            provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.AuditContainer)));
+
+        // Decision #58: photos and PDFs in the private `media` container; there is no local-media route outside Local.
+        services.TryAddSingleton<IMediaStore>(provider => new BlobMediaStore(
+            provider.GetRequiredService<BlobServiceClient>(),
+            provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.MediaContainer),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IOptions<MediaOptions>>().Value));
+
+        // Decision #84: raw position payloads in the private `raw` container.
+        services.TryAddSingleton<IRawPayloadStore>(provider => new BlobRawPayloadStore(
+            provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.RawContainer)));
+        services.TryAddSingleton<IFixIngest>(provider => new FixIngest(
+            provider.GetRequiredService<IFixStore>(),
+            provider.GetRequiredService<IRawPayloadStore>(),
+            provider.GetRequiredService<IAuditLog>(),
+            provider.GetRequiredService<TimeProvider>()));
+
+        return services;
+    }
+
+    private static void AddMediaOptions(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<MediaOptions>()
+            .Bind(configuration.GetSection(MediaOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>());
+    }
+
+    // Memory or Sqlite, chosen by Nasha:Storage:Provider on first use, so a bad value fails loudly (validation) and never falls back.
+    // SqliteDatabase is registered only here: Test and Prod have no way to reach it (decision #48).
+    private static IServiceCollection AddLocalStorage(IServiceCollection services, IConfiguration configuration)
+    {
+        AddMediaOptions(services, configuration);
+        services.AddOptions<StorageOptions>()
+            .Bind(configuration.GetSection(StorageOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<StorageOptions>>(
+            new StorageOptionsValidator(NashaEnvironment.Local)));
+
+        services.TryAddSingleton(provider => new SqliteDatabase(SqliteDatabase.ResolvePath(
+            Options(provider).SqlitePath, Environment.CurrentDirectory, AppContext.BaseDirectory)));
+        services.TryAddSingleton<SqliteLogbookDocuments>(provider => new SqliteLogbookDocuments(
+            provider.GetRequiredService<SqliteDatabase>(), provider.GetRequiredService<TimeProvider>()));
+
+        services.TryAddSingleton<IStorageWarmUp, NoStorageWarmUp>();
+        // The raw seam the one-off logbook commands read; null (and the commands refuse) when the store is in memory.
+        services.TryAddSingleton<ILogbookDocuments>(provider => IsSqlite(provider) ? provider.GetRequiredService<SqliteLogbookDocuments>() : null!);
+        services.TryAddSingleton<ILogbookStore>(provider => IsSqlite(provider)
+            ? new CosmosLogbookStore(provider.GetRequiredService<SqliteLogbookDocuments>(), provider.GetRequiredService<TimeProvider>())
+            : new InMemoryLogbookStore());
+        // One people store behind both interfaces, so a recorded sign-in is what the directory lists.
+        services.TryAddSingleton(provider => IsSqlite(provider)
+            ? new LocalPeople(new CosmosPeopleStore(provider.GetRequiredService<SqliteLogbookDocuments>(), provider.GetRequiredService<TimeProvider>()))
+            : new LocalPeople(new InMemoryPeopleStore(provider.GetRequiredService<TimeProvider>())));
+        services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Directory);
+        services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Recorder);
+        services.TryAddSingleton<IFixStore>(provider => IsSqlite(provider)
+            ? new SqliteFixStore(provider.GetRequiredService<SqliteDatabase>())
+            : new InMemoryFixStore());
+        services.TryAddSingleton<IAuditLog>(provider => IsSqlite(provider)
+            ? new SqliteAuditLog(provider.GetRequiredService<SqliteDatabase>())
+            : new InMemoryAuditLog());
+
+        // Decision #58: files under `.local/media` with Sqlite, else in memory; NashaWeb's Local-only route is the other half.
+        services.TryAddSingleton<LocalMediaStoreBase>(provider => IsSqlite(provider)
+            ? new LocalMediaStore(
+                SqliteDatabase.ResolvePath(Options(provider).MediaPath, Environment.CurrentDirectory, AppContext.BaseDirectory),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<IOptions<MediaOptions>>().Value)
+            : new InMemoryMediaStore(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IOptions<MediaOptions>>().Value));
+        services.TryAddSingleton<IMediaStore>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
+        services.TryAddSingleton<ILocalMediaEndpoint>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
+
+        // Decision #84: files under `.local/raw` with Sqlite, else in memory.
+        services.TryAddSingleton<IRawPayloadStore>(provider => IsSqlite(provider)
+            ? new LocalRawPayloadStore(SqliteDatabase.ResolvePath(Options(provider).RawPath, Environment.CurrentDirectory, AppContext.BaseDirectory))
+            : new InMemoryRawPayloadStore());
+        services.TryAddSingleton<IFixIngest>(provider => new FixIngest(
+            provider.GetRequiredService<IFixStore>(),
+            provider.GetRequiredService<IRawPayloadStore>(),
+            provider.GetRequiredService<IAuditLog>(),
+            provider.GetRequiredService<TimeProvider>()));
+        return services;
+    }
+
+    private sealed record LocalPeople(IPeopleDirectory Directory, IPeopleRecorder Recorder)
+    {
+        public LocalPeople(InMemoryPeopleStore store) : this(store, store)
+        {
+        }
+
+        public LocalPeople(CosmosPeopleStore store) : this(store, store)
+        {
+        }
+    }
+
+    private static bool IsSqlite(IServiceProvider provider) =>
+        StorageProviders.Resolve(Options(provider).Provider, NashaEnvironment.Local) == StorageProvider.Sqlite;
+
+    private static StorageOptions Options(IServiceProvider provider) =>
+        provider.GetRequiredService<IOptions<StorageOptions>>().Value;
+}

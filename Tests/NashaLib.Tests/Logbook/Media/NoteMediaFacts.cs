@@ -1,0 +1,253 @@
+/*
+ * Module Name
+ *
+ *      NoteMediaFacts.cs
+ *
+ * Abstract
+ *
+ *      The pure rules for photos and PDFs on a note (decision #58): types, sizes, names, captions, capture ranges, the
+ *      magic numbers, the server-chosen blob name, and a note with 1000 attachments staying under Cosmos's 2 MB item limit.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using NashaLib.Common;
+using NashaLib.Logbook;
+using Xunit;
+using F = NashaLib.Tests.LogbookApiFixture;
+
+namespace NashaLib.Tests;
+
+public class NoteMediaFacts
+{
+    private static NoteUploadInput Photo(string? name = "a.jpg", string? type = "image/jpeg", long size = 1000) =>
+        new(NoteAttachmentKind.Photo, name, type, size);
+
+    private static string[] FieldsOf(Result result) => [.. result.Error!.FieldErrors!.Keys.Order(StringComparer.Ordinal)];
+
+    [Theory]
+    [InlineData("image/jpeg", true)]
+    [InlineData("IMAGE/JPEG", true)]
+    [InlineData("image/webp", true)]
+    [InlineData("image/png", false)]
+    [InlineData("image/heic", false)]
+    [InlineData("image/gif", false)]
+    [InlineData("application/pdf", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void APhotoIsJpegOrWebpOnly(string? type, bool valid) =>
+        Assert.Equal(valid, NoteMedia.ValidateUpload(Photo(type: type)).IsSuccess);
+
+    [Theory]
+    [InlineData("application/pdf", true)]
+    [InlineData("Application/PDF", true)]
+    [InlineData("image/jpeg", false)]
+    [InlineData("application/pdfx", false)]
+    public void ADocumentIsAPdfOnly(string type, bool valid) =>
+        Assert.Equal(valid, NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", type, 100)).IsSuccess);
+
+    [Theory]
+    [InlineData(NoteAttachmentKind.Link)]
+    [InlineData(NoteAttachmentKind.YouTube)]
+    [InlineData((NoteAttachmentKind)9)]
+    public void OnlyPhotosAndDocumentsCanBeUploaded(NoteAttachmentKind kind) =>
+        Assert.Contains("kind", FieldsOf(NoteMedia.ValidateUpload(new NoteUploadInput(kind, "a.jpg", "image/jpeg", 100))));
+
+    [Theory]
+    [InlineData(0L, false)]
+    [InlineData(-1L, false)]
+    [InlineData(1L, true)]
+    [InlineData(LogbookLimits.MaxPhotoBytes, true)]
+    [InlineData(LogbookLimits.MaxPhotoBytes + 1, false)]
+    public void APhotoIsUnderOneMegabyteExactly(long size, bool valid) =>
+        Assert.Equal(valid, NoteMedia.ValidateUpload(Photo(size: size)).IsSuccess);
+
+    [Theory]
+    [InlineData(0L, false)]
+    [InlineData(1L, true)]
+    [InlineData(LogbookLimits.MaxAttachmentBytes, true)]
+    [InlineData(LogbookLimits.MaxAttachmentBytes + 1, false)]
+    public void APdfIsUpToTheDocumentLimitExactly(long size, bool valid) =>
+        Assert.Equal(valid, NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", "application/pdf", size)).IsSuccess);
+
+    [Fact]
+    public void TheFileNameAndCaptionLimitsAreExact()
+    {
+        Assert.True(NoteMedia.ValidateUpload(Photo(name: new string('n', LogbookLimits.MaxFileNameLength))).IsSuccess);
+        Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: new string('n', LogbookLimits.MaxFileNameLength + 1)))));
+        Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: " "))));
+        Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: "a\nb.jpg"))));
+
+        var maxCaption = new string('c', LogbookLimits.MaxCaptionLength);
+        Assert.True(NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = maxCaption }).IsSuccess);
+        Assert.Contains("caption", FieldsOf(NoteMedia.ValidateUpload(
+            new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = maxCaption + "c" })));
+        Assert.Contains("caption", FieldsOf(NoteMedia.ValidateUpload(
+            new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = "two\nlines" })));
+    }
+
+    [Theory]
+    [InlineData(-90.0, -180.0, true)]
+    [InlineData(90.0, 180.0, true)]
+    [InlineData(0.0, 0.0, true)]
+    [InlineData(90.0001, 0.0, false)]
+    [InlineData(-90.0001, 0.0, false)]
+    [InlineData(0.0, 180.0001, false)]
+    [InlineData(0.0, -180.0001, false)]
+    [InlineData(double.NaN, 0.0, false)]
+    [InlineData(0.0, double.PositiveInfinity, false)]
+    public void CaptureCoordinatesAreRangeChecked(double latitude, double longitude, bool valid)
+    {
+        var result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
+        {
+            Capture = new AttachmentCapture(F.Now, latitude, longitude),
+        });
+
+        Assert.Equal(valid, result.IsSuccess);
+    }
+
+    [Fact]
+    public void CaptureNeedsBothCoordinatesAndAUtcTime()
+    {
+        NoteUploadInput WithCapture(AttachmentCapture capture) =>
+            new(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Capture = capture };
+
+        Assert.Contains("capture", FieldsOf(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(null, 10, null)))));
+        Assert.Contains("capture", FieldsOf(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(null, null, 10)))));
+        Assert.Contains("capture.capturedAt", FieldsOf(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(F.Now.ToOffset(TimeSpan.FromHours(-5)), null, null)))));
+        Assert.True(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(F.Now, null, null))).IsSuccess);
+        Assert.Null(NoteMedia.Normalise(new AttachmentCapture(null, null, null)));
+    }
+
+    [Fact]
+    public void ValidationErrorsNeverRepeatTheCoordinates()
+    {
+        var result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
+        {
+            Capture = new AttachmentCapture(F.Now, 123.456789, 26.7777),
+        });
+
+        var text = string.Join(' ', result.Error!.FieldErrors!.Values.SelectMany(messages => messages)) + result.Error.Message;
+        Assert.DoesNotContain("123.456789", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("26.7777", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00 }, true)]
+    [InlineData("image/jpeg", new byte[] { 0xFF, 0xD8, 0x00 }, false)]
+    [InlineData("image/jpeg", new byte[] { 0x89, 0x50, 0x4E, 0x47 }, false)]
+    [InlineData("image/jpeg", new byte[0], false)]
+    [InlineData("application/pdf", new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D, 0x31 }, true)]
+    [InlineData("application/pdf", new byte[] { 0x25, 0x50, 0x44, 0x46, 0x31 }, false)]
+    [InlineData("application/pdf", new byte[] { 0xFF, 0xD8, 0xFF }, false)]
+    [InlineData("image/png", new byte[] { 0x89, 0x50, 0x4E, 0x47 }, false)]
+    public void MagicNumbersMustMatchTheDeclaredType(string type, byte[] head, bool matches) =>
+        Assert.Equal(matches, NoteMedia.SignatureMatches(type, head));
+
+    [Fact]
+    public void WebpNeedsRiffAndWebpWithTheSizeBetween()
+    {
+        Assert.True(NoteMedia.SignatureMatches("image/webp", [.. "RIFF"u8, 1, 2, 3, 4, .. "WEBP"u8, 0]));
+        Assert.False(NoteMedia.SignatureMatches("image/webp", [.. "RIFF"u8, 1, 2, 3, 4, .. "WAVE"u8]));
+        Assert.False(NoteMedia.SignatureMatches("image/webp", [.. "RIFX"u8, 1, 2, 3, 4, .. "WEBP"u8]));
+        Assert.False(NoteMedia.SignatureMatches("image/webp", [.. "RIFF"u8, 1, 2, 3, 4, .. "WEB"u8]));
+        Assert.False(NoteMedia.SignatureMatches("image/webp", [0xFF, 0xD8, 0xFF]));
+    }
+
+    [Fact]
+    public void TheServerNamesTheBlobAndOnlyThatShapeIsAccepted()
+    {
+        var noteId = LogbookIds.NewId();
+        var attachmentId = LogbookIds.NewId();
+
+        var name = NoteMedia.BlobName(Vessels.Nasha, noteId, attachmentId);
+
+        Assert.Equal($"nasha/{noteId}/{attachmentId}", name);
+        Assert.True(NoteMedia.IsValidBlobName(name));
+        Assert.StartsWith(NoteMedia.NotePrefix(Vessels.Nasha, noteId), name, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nasha/../../etc/passwd")]
+    [InlineData("nasha/aaaaaaaa000040008000000000000001")]
+    [InlineData("atlantis/aaaaaaaa000040008000000000000001/aaaaaaaa000040008000000000000002")]
+    [InlineData("nasha/AAAAAAAA000040008000000000000001/aaaaaaaa000040008000000000000002")]
+    [InlineData("nasha/aaaaaaaa000040008000000000000001/aaaaaaaa000040008000000000000002/extra")]
+    [InlineData("nasha//aaaaaaaa000040008000000000000002")]
+    public void AnythingElseIsNotABlobName(string name) => Assert.False(NoteMedia.IsValidBlobName(name));
+
+    [Fact]
+    public void OnlyOwnerAndEditorsMaySeeCapture()
+    {
+        foreach (var caller in Enum.GetValues<LogbookCaller>())
+        {
+            var expected = caller is LogbookCaller.Editor or LogbookCaller.Owner;
+            Assert.Equal(expected, NoteMedia.CanSeeCapture(F.As(caller).Roles));
+        }
+    }
+
+    [Fact]
+    public void TheDispositionCannotInjectAHeader()
+    {
+        var header = NoteMedia.ContentDisposition("a\"; x=y\r\nSet-Cookie: z.jpg");
+
+        Assert.DoesNotContain('\r', header);
+        Assert.DoesNotContain('\n', header);
+        Assert.DoesNotContain('"', header);
+        Assert.StartsWith("inline; filename*=UTF-8''", header, StringComparison.Ordinal);
+    }
+
+    private static ProjectNote NoteOf(IReadOnlyList<NoteAttachment> attachments, char fill) =>
+        new(LogbookIds.NewId(), Vessels.Nasha, LogbookIds.NewId(), new string(fill, LogbookLimits.MaxNoteTextLength), F.Now, attachments, Role.Editor,
+            new AuditStamp(F.OwnerId.ToString("D"), F.Now, F.OwnerId.ToString("D"), F.Now))
+        {
+            Cost = 12345678.99m,
+        };
+
+    private static int StoredBytes(ProjectNote note) =>
+        Encoding.UTF8.GetByteCount(CosmosDocumentMapping.ToDocument(note).ToJsonString(StorageJson.Options));
+
+    // 2 MB is Cosmos's item limit.
+    private const int CosmosItemLimit = 2 * 1024 * 1024;
+
+    [Fact]
+    public void ANoteWithTheMostAttachmentsAtTheirLongestStaysSafelyUnderCosmossItemLimit()
+    {
+        var attachments = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote).Select(fileIdx => MaxFile(fileIdx, 'x')).ToList();
+        var note = NoteOf(attachments, 't');
+
+        Assert.True(LogbookRules.ValidateNote(note).IsSuccess);
+        Assert.Equal(LogbookLimits.MaxAttachmentsPerNote, note.Attachments.Count);
+        Assert.True(StoredBytes(note) < CosmosItemLimit * 0.75, $"{StoredBytes(note)} bytes is not safely under 2 MB");
+    }
+
+    [Fact]
+    public void WideCharactersAreBudgetedByTheirBytesSoNoNoteCanReachTheLimit()
+    {
+        // Three UTF-8 bytes a character in every name, caption and the note text: the worst these fields can cost.
+        var all = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote).Select(fileIdx => MaxFile(fileIdx, '中')).ToList();
+
+        var tooMany = LogbookRules.ValidateNote(NoteOf(all, '中'));
+        var fits = NoteOf([.. all.Take(700)], '中');
+
+        Assert.Contains("attachments", tooMany.Error!.FieldErrors!.Keys);
+        Assert.True(LogbookRules.ValidateNote(fits).IsSuccess);
+        Assert.True(StoredBytes(fits) < CosmosItemLimit);
+        Assert.True(fits.Attachments.Sum(NoteMedia.EstimatedBytes) >= StoredBytes(fits) - 4 * LogbookLimits.MaxNoteTextLength - 1000, "the estimate must not undercount");
+    }
+
+    private static NoteAttachment MaxFile(int fileIdx, char fill) =>
+        new(LogbookIds.NewId(), NoteAttachmentKind.Photo, new string(fill, LogbookLimits.MaxFileNameLength), "image/jpeg", LogbookLimits.MaxPhotoBytes, true, NoteAttachmentStatus.Ready)
+        {
+            Caption = new string(fill, LogbookLimits.MaxCaptionLength),
+            Capture = new AttachmentCapture(F.Now.AddSeconds(fileIdx), -12.345678901234567, -123.45678901234567),
+            RequestedAt = F.Now,
+        };
+}

@@ -23,6 +23,7 @@ using Microsoft.Azure.Functions.Worker;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
+
 namespace NashaFn.Apis.Http;
 
 public sealed class ClientLog(PrincipalReader reader, ClientLogApi clientLogApi)

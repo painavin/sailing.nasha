@@ -1,0 +1,78 @@
+/*
+ * Module Name
+ *
+ *      UsersCliFacts.cs
+ *
+ * Abstract
+ *
+ *      The users verbs in the command tree: --apply is what makes a run count as writing for the production guard, and the
+ *      verbs refuse --env because they only ever act on the real tenant (decision #55).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.CommandLine;
+using System.Linq;
+using NashaLib.Common;
+using NashaLib.People;
+using Xunit;
+
+namespace NashaLib.Tests;
+
+public class UsersCliFacts
+{
+    private static NashaCli NewCli() => new(_ => throw new InvalidOperationException("not built in this test"));
+
+    private static ParseResult Parse(NashaCli cli, string commandLine) =>
+        cli.RootCommand.Parse(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    [Theory]
+    [InlineData("users invite --email a@b.co --role crew --apply", true)]
+    [InlineData("users invite --email a@b.co --role crew", false)]
+    [InlineData("users open-window --apply", true)]
+    [InlineData("users close-window", false)]
+    [InlineData("users assign --email a@b.co --role crew --apply", true)]
+    [InlineData("users unassign --email a@b.co --role crew", false)]
+    [InlineData("users set-role --email a@b.co --role crew --apply", true)]
+    [InlineData("users remove --email a@b.co --apply", true)]
+    [InlineData("users remove --email a@b.co", false)]
+    [InlineData("users create --email a@b.co --display-name X --role crew --experimental --apply", true)]
+    [InlineData("users status", false)]
+    [InlineData("users list", false)]
+    [InlineData("users roles", false)]
+    public void ApplyIsWhatCountsAsWriting(string commandLine, bool writes)
+    {
+        var cli = NewCli();
+
+        var parsed = Parse(cli, commandLine);
+
+        Assert.Empty(parsed.Errors);
+        var action = Assert.IsType<GuardedVerbAction>(parsed.CommandResult.Command.Action);
+        Assert.Equal(writes, action.WritesFor(parsed));
+    }
+
+    [Fact]
+    public void EveryUsersVerbIsRegisteredBehindTheGuard()
+    {
+        var cli = NewCli();
+
+        var users = cli.RootCommand.Subcommands.Single(command => command.Name == "users");
+
+        Assert.Equal(
+            ["assign", "close-window", "create", "finish", "invite", "list", "open-window", "remove", "roles", "set-role", "status", "unassign"],
+            users.Subcommands.Select(command => command.Name).Order(StringComparer.Ordinal));
+        Assert.All(users.Subcommands, command => Assert.IsType<GuardedVerbAction>(command.Action));
+    }
+
+    [Fact]
+    public void NamingAnEnvironmentIsRefused()
+    {
+        var cli = NewCli();
+
+        Assert.NotNull(UsersSession.RefuseEnv(cli, Parse(cli, "users status --env prod")));
+        Assert.Null(UsersSession.RefuseEnv(cli, Parse(cli, "users status")));
+    }
+}

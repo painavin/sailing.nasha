@@ -26,9 +26,6 @@ using Microsoft.Extensions.Logging;
 
 using NashaApi.Apis;
 
-using NashaLib.Domain;
-using NashaLib.Domain.Logbook;
-using NashaLib.Storage;
 
 using Xunit;
 

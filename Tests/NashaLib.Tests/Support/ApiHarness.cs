@@ -24,10 +24,9 @@ using Microsoft.Extensions.DependencyInjection;
 using NashaApi;
 using NashaApi.Helpers;
 
-using NashaLib.Directory;
-using NashaLib.Domain;
-using NashaLib.Storage;
-using NashaLib.Storage.InMemory;
+using NashaLib.Common;
+using NashaLib.People;
+
 
 namespace NashaLib.Tests;
 

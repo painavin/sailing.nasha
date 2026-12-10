@@ -21,18 +21,15 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-
-using NashaLib.Commands;
-using NashaLib.Directory;
-using NashaLib.Storage;
-
+using NashaLib.Common;
+using NashaLib.Logbook;
+using NashaLib.People;
 using Xunit;
 
 namespace NashaLib.Tests;

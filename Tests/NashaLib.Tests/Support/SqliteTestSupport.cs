@@ -15,8 +15,8 @@
 using System;
 using System.IO;
 
-using NashaLib.Storage;
-using NashaLib.Storage.Sqlite;
+using NashaLib.Common;
+
 
 namespace NashaLib.Tests;
 

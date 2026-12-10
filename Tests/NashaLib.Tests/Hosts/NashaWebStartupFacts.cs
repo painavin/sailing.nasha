@@ -12,7 +12,7 @@
  *      Navin Pai
  *
  */
-using NashaLib;
+using NashaLib.Common;
 using Xunit;
 
 namespace NashaLib.Tests;

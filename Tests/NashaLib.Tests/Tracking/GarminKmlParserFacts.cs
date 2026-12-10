@@ -20,13 +20,10 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-
-using NashaLib.Domain;
-using NashaLib.Domain.Tracking;
-using NashaLib.Tracking.Garmin;
-
+using NashaLib.Common;
+using NashaLib.Tracking;
+using NashaLib.Tracking.Sources.Garmin;
 using Xunit;
-
 using M = NashaLib.Tests.GarminKmlFixtures.Mark;
 
 namespace NashaLib.Tests;

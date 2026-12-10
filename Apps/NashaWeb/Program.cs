@@ -14,17 +14,14 @@
  */
 using System;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using NashaApi;
 using NashaApi.Helpers;
-using NashaLib;
-using NashaLib.Domain;
+using NashaLib.Common;
 using NashaWeb.Apis;
 using NashaWeb.Helpers;
 

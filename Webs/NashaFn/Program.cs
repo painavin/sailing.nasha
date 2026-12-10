@@ -22,7 +22,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using NashaApi;
-using NashaLib;
+
+using NashaLib.Common;
 
 namespace NashaFn;
 
