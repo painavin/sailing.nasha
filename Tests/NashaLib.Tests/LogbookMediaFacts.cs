@@ -558,5 +558,7 @@ public class LogbookMediaFacts
         public Task<bool> DeleteAsync(string blobName, CancellationToken cancellationToken) => throw new IOException("down");
 
         public Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken) => throw new IOException("down");
+
+        public IAsyncEnumerable<MediaBlobEntry> ListAsync(string prefix, CancellationToken cancellationToken) => throw new IOException("down");
     }
 }

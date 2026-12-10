@@ -28,6 +28,7 @@ internal static class LogbookCommands
         return new Command(Name, "Logbook maintenance.")
         {
             CarryOverCostsCommand.BuildVerb(cli),
+            CleanOrphansCommand.BuildVerb(cli),
             CleanPendingCommand.BuildVerb(cli),
             LogbookPeopleCommand.BuildVerb(cli),
             MigrateStatusesCommand.BuildVerb(cli),

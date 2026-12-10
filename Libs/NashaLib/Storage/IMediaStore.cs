@@ -15,6 +15,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +26,9 @@ namespace NashaLib.Storage;
 public sealed record MediaGrant(string Url, DateTimeOffset ExpiresAt);
 
 public sealed record MediaBlobInfo(long SizeBytes);
+
+// One stored blob as a listing shows it: name, when it was created and its size, nothing of its content.
+public sealed record MediaBlobEntry(string Name, DateTimeOffset CreatedAt, long SizeBytes);
 
 // What the server tells the browser to send back when it reads: the stored type and a name for "save as".
 public sealed record MediaReadRequest(string BlobName, string ContentType, string FileName);
@@ -51,6 +55,9 @@ public interface IMediaStore
 
     // Every blob whose name starts with the prefix (a note's files go with the note).
     Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken);
+
+    // Every blob whose name starts with the prefix, paged by the store, in no promised order (`logbook clean-orphans`).
+    IAsyncEnumerable<MediaBlobEntry> ListAsync(string prefix, CancellationToken cancellationToken);
 }
 
 // Local only: NashaWeb's stand-in for Azure Blob's SAS endpoints, so the upload flow runs without Azure (never registered in Test or Prod).

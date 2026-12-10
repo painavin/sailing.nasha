@@ -15,6 +15,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
@@ -115,6 +116,8 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, MediaOption
     }
 
     public abstract Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken);
+
+    public abstract IAsyncEnumerable<MediaBlobEntry> ListAsync(string prefix, CancellationToken cancellationToken);
 
     protected abstract Task StoreAsync(string blobName, byte[] bytes, CancellationToken cancellationToken);
 

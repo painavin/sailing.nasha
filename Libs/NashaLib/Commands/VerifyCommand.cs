@@ -30,7 +30,7 @@ public sealed class VerifyOptions
     public string VesselId { get; set; } = Vessels.Nasha;
 }
 
-internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? documents = null)
+internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? documents = null, OrphanScanner? orphanScanner = null)
 {
     public const string VerbName = "verify";
 
@@ -84,7 +84,25 @@ internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? do
             }
         }
 
+        await WriteOrphansAsync(options.VesselId, cancellationToken);
         await output.WriteLineAsync(report.Problems == 0 ? "All checks passed" : $"{report.Problems} problems found");
         return report.Problems == 0 ? Result.Success() : Error.Validation("The logbook has inconsistencies; see the report above.");
+    }
+
+    // Read-only count for the report; not a "problem", since clean-orphans is the fix and only a stop would need a person.
+    private async Task WriteOrphansAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        if (orphanScanner is null)
+        {
+            return;
+        }
+
+        var scan = await orphanScanner.ScanAsync(vesselId, TimeSpan.FromHours(CleanOrphansCommand.DefaultMinAgeHours), cancellationToken);
+        await console.Out.WriteLineAsync(scan.IsFailure
+            ? $"  [SKIPPED] Orphan media files: {scan.Error.Message}"
+            : scan.Value.Orphans.Count == 0
+                ? $"  [OK]      Orphan media files: none among {scan.Value.Scanned} file(s)"
+                : $"  [INFO]    Orphan media files: {scan.Value.Orphans.Count} ({scan.Value.Count(OrphanReason.MissingNote)} note gone, "
+                    + $"{scan.Value.Count(OrphanReason.MissingAttachment)} no such attachment), {scan.Value.OrphanBytes} bytes; run logbook clean-orphans");
     }
 }

@@ -16,7 +16,9 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -96,6 +98,14 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
         await foreach (var blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken))
         {
             await container.GetBlobClient(blob.Name).DeleteIfExistsAsync(cancellationToken: cancellationToken);
+        }
+    }
+
+    public async IAsyncEnumerable<MediaBlobEntry> ListAsync(string prefix, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken))
+        {
+            yield return new MediaBlobEntry(blob.Name, blob.Properties.CreatedOn ?? DateTimeOffset.MaxValue, blob.Properties.ContentLength ?? 0);
         }
     }
 
