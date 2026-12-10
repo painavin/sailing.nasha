@@ -103,11 +103,12 @@ test.describe('Where we are: crew and public share one layout', () => {
     );
   });
 
-  // Needs real fixes behind the API (the local database with imported legs); skipped when there are none.
+  // Needs real fixes behind the API (NashaWeb on the local database with imported legs); CI has no API, so it skips there.
   test('picking a passage row moves the map to that leg, every time', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
-    await page.goto('/.auth/login/dev?user=crew');
+    await stubSignIn(page, 'crew');
     await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
     const rows = page.getByRole('region', { name: 'Passages' }).getByRole('button');
     // CI has no API behind the page, so the card may show its failure instead; the test then skips below.
     await expect(
