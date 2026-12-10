@@ -15,6 +15,7 @@
 using System;
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -73,14 +74,24 @@ public sealed class GuardedVerbAction : AsynchronousCommandLineAction
                 return ExitCodes.Failed;
             }
 
-            var result = await _run(services, parseResult, cancellationToken);
-            if (result.IsFailure)
+            // The clock starts after the prompt, so typing "prod" is not counted; stderr keeps the line out of piped data.
+            var clock = services.GetRequiredService<TimeProvider>();
+            var startedAt = clock.GetTimestamp();
+            try
             {
-                await WriteErrorAsync(console, result.Error);
-                return ExitCodes.Failed;
-            }
+                var result = await _run(services, parseResult, cancellationToken);
+                if (result.IsFailure)
+                {
+                    await WriteErrorAsync(console, result.Error);
+                    return ExitCodes.Failed;
+                }
 
-            return ExitCodes.Success;
+                return ExitCodes.Success;
+            }
+            finally
+            {
+                await console.Error.WriteLineAsync(CommandDuration.Format(clock.GetElapsedTime(startedAt)));
+            }
         }
         finally
         {
@@ -97,4 +108,31 @@ public sealed class GuardedVerbAction : AsynchronousCommandLineAction
 
     private static Task WriteErrorAsync(INashaConsole console, Error error) =>
         console.Error.WriteLineAsync($"error ({error.Kind}): {error.Message}");
+}
+
+// The final "Took ..." line every verb prints once its action has started.
+public static class CommandDuration
+{
+    public static string Format(TimeSpan elapsed)
+    {
+        var ms = (long)Math.Round(Math.Max(elapsed.TotalMilliseconds, 0), MidpointRounding.AwayFromZero);
+        if (ms < 1000)
+        {
+            return $"Took {ms} ms.";
+        }
+
+        // 59.95 s and up would print as 60.0 s, so it moves to the minutes form.
+        if (ms < 59_950)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"Took {ms / 1000.0:0.0} s.");
+        }
+
+        var totalSeconds = (ms + 500) / 1000;
+        var hours = totalSeconds / 3600;
+        var minutes = totalSeconds % 3600 / 60;
+        var seconds = totalSeconds % 60;
+        return hours > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"Took {hours} h {minutes:00} min {seconds:00} s.")
+            : string.Create(CultureInfo.InvariantCulture, $"Took {minutes} min {seconds:00} s.");
+    }
 }

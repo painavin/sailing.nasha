@@ -202,6 +202,8 @@ dotnet run --project Apps/NashaApp -- --help               # or -h; `version -h`
 dotnet run --project Apps/NashaApp -- @args.rsp version    # response file holding options such as --env test
 ```
 
+Every verb that runs ends with a line such as `Took 12.3 s.` (`240 ms`, `12.3 s`, `2 min 05 s`), on success and on failure. It goes to **stderr**, so a pipe reading the output never sees it, and it times only the work, not the `prod` confirmation. `--help` and usage errors print no time.
+
 Roles aren't managed with NashaApp: they're Entra app roles on `svnasha-web`, assigned in the Entra admin center (decision #35, [architecture §4](../architecture/architecture.md#4-security-model)).
 
 Commands that touch production need `--env prod`, Navin's own Azure sign-in and a confirmation that you type (`prod`); piped or redirected input is refused ([CLAUDE.md](../../.claude/CLAUDE.md), "Privacy and Security"). The parsing rules and exit codes are in [tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2.

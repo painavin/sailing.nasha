@@ -103,6 +103,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - Agents never commit. The main session reads the worktree's diff, applies it to `main`, runs the full checks, and commits with Navin's approval. **Once a worktree is merged into `main`, delete it and its branch** (`git worktree remove`, `git branch -D`).
   - Each agent gets its own ports for servers and e2e (for example 7181, 7182) and its own `.local` database, so nothing is shared. Never use `git stash`, `checkout` or `reset` to move work between trees.
   - To continue a finished agent's work, start a new agent in a new worktree from the merged code, with a short brief, instead of resuming one that worked in the main tree.
+- **Small follow-up tasks go to the agent that already has the context** (Navin's rule, 2026-12-10): resume it with SendMessage instead of launching a new one, as long as it is still working in its own worktree (or has finished and its worktree is still there). Launch a new agent only for a different stream, when the earlier agent's worktree has been merged and removed, or when the work must start from a different base.
 - Agents never create Azure resources, commit, push, or change the sandbox, allowlists or permissions.
 
 ## Quality Assurance
