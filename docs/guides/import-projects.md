@@ -212,7 +212,7 @@ It reads every document in the vessel's partition (`LogbookQueryKind.All`) and p
 - Another vessel's owners are resolved against the people in the Nasha partition (decision #43).
 - Locally it needs `Nasha__Storage__Provider=Sqlite` (the memory store lives in one process, so there is nothing to read); `--env prod` asks you to type `prod` and signs in with the Azure CLI, like the other verbs; being read-only it skips the owner-identity check that `--apply` runs need.
 - Limit: Cosmos documents with no `vesselId` at all sit in a different partition and can't be listed by this query; check 2 catches a wrong `vesselId` and a wrong type, not a missing partition key.
-- A project that was imported as Complete has no `completedDate` (the importer doesn't set one), so check 7 reports it; that is a real gap in the data, not a bug in the check.
+- A project that was imported as Complete has no `completedDate` (the importer doesn't set one), so check 7 counts it in an informational line (never a problem): the app reads the completion time as the last update (decision #74).
 
 ```bash
 export Nasha__Storage__Provider=Sqlite
