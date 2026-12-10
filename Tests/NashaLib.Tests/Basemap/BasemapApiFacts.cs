@@ -34,6 +34,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NashaApi.Apis;
 using NashaApi.Helpers;
@@ -54,7 +55,14 @@ public sealed class BasemapApiFacts
         {
         }
 
+        // null means current.json is absent (404).
+        public string? CurrentJson { get; set; }
+
+        public int CurrentReads { get; set; }
+
         public List<(DateTimeOffset? Starts, DateTimeOffset Expires)> KeyRequests { get; } = [];
+
+        public override BlobContainerClient GetBlobContainerClient(string blobContainerName) => new FakeContainer(this, blobContainerName);
 
         public override Task<Response<UserDelegationKey>> GetUserDelegationKeyAsync(
             DateTimeOffset? startsOn, DateTimeOffset expiresOn, CancellationToken cancellationToken = default)
@@ -72,8 +80,42 @@ public sealed class BasemapApiFacts
         }
     }
 
+    private sealed class FakeContainer(FakeService owner, string name)
+        : BlobContainerClient(new Uri($"https://svnashatest.blob.core.windows.net/{name}"))
+    {
+        public override BlobClient GetBlobClient(string blobName) => new FakeBlob(owner, Uri, blobName);
+    }
+
+    private sealed class FakeBlob(FakeService owner, Uri container, string name)
+        : BlobClient(new Uri($"{container.AbsoluteUri.TrimEnd('/')}/{name}"))
+    {
+        public override Task<Response<BlobDownloadResult>> DownloadContentAsync(CancellationToken cancellationToken)
+        {
+            owner.CurrentReads++;
+            if (owner.CurrentJson is not { } json)
+            {
+                throw new RequestFailedException(404, "missing", "BlobNotFound", null);
+            }
+
+            var result = BlobsModelFactory.BlobDownloadResult(BinaryData.FromString(json));
+            return Task.FromResult(Response.FromValue(result, null!));
+        }
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, exception));
+    }
+
     private static (BasemapApi Api, FakeService Service, FixedTimeProvider Clock) Make(
-        NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null)
+        NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null, CapturingLogger<BasemapApi>? logger = null)
     {
         var service = new FakeService();
         var clock = new FixedTimeProvider(_start);
@@ -81,8 +123,145 @@ public sealed class BasemapApiFacts
             new Lazy<BlobServiceClient>(service),
             Options.Create(tokenOptions ?? new BasemapTokenOptions()),
             Options.Create(new NashaOptions { Environment = environment }),
-            clock);
+            clock,
+            logger ?? new CapturingLogger<BasemapApi>());
         return (api, service, clock);
+    }
+
+    [Fact]
+    public async Task WarmUpSignsTheFirstTokenAndReadsCurrentSoTheFirstCallIsACacheHit()
+    {
+        var (api, service, _) = Make();
+        service.CurrentJson = "{\"tiles\":\"tiles-20261209.pmtiles\"}";
+
+        await api.WarmUpAsync(CancellationToken.None);
+        var first = await api.GetTokenAsync("203.0.113.9", CancellationToken.None);
+
+        Assert.Equal("tiles-20261209.pmtiles", first.Value.TilesFile);
+        Assert.Single(service.KeyRequests);
+        Assert.Equal(1, service.CurrentReads);
+    }
+
+    [Fact]
+    public async Task WarmUpInLocalDoesNothing()
+    {
+        var (api, service, _) = Make(NashaEnvironment.Local);
+
+        await api.WarmUpAsync(CancellationToken.None);
+
+        Assert.Empty(service.KeyRequests);
+        Assert.Equal(0, service.CurrentReads);
+    }
+
+    [Fact]
+    public async Task TheWarmUpServiceRunsOnceAndLogsAFailureAsAnErrorWithoutThrowing()
+    {
+        var logger = new CapturingLogger<BasemapWarmUpService>();
+        var (api, service, _) = Make();
+        service.CurrentJson = "not json";
+        using var failing = new BasemapWarmUpService(api, logger);
+
+        await failing.StartAsync(CancellationToken.None);
+        await failing.ExecuteTask!;
+
+        Assert.Equal(LogLevel.Error, Assert.Single(logger.Entries).Level);
+
+        var (okApi, okService, _) = Make();
+        using var ok = new BasemapWarmUpService(okApi, new CapturingLogger<BasemapWarmUpService>());
+        await ok.StartAsync(CancellationToken.None);
+        await ok.ExecuteTask!;
+        Assert.Single(okService.KeyRequests);
+    }
+
+    [Fact]
+    public async Task TilesFileIsTheDefaultWhenCurrentIsAbsent()
+    {
+        var (api, _, _) = Make();
+
+        Assert.Equal("tiles.pmtiles", (await api.GetTokenAsync("a", CancellationToken.None)).Value.TilesFile);
+    }
+
+    [Fact]
+    public async Task TilesFileFollowsCurrentAndIsCachedForFiveMinutesWhileTheTokenIsNotResigned()
+    {
+        var (api, service, clock) = Make();
+        service.CurrentJson = "{\"tiles\":\"tiles-20261209.pmtiles\"}";
+        var first = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+
+        service.CurrentJson = "{\"tiles\":\"tiles-20261001.pmtiles\"}";
+        clock.Now = _start.AddMinutes(4).AddSeconds(59);
+        var cached = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        clock.Now = _start.AddMinutes(5);
+        var rolledBack = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+
+        Assert.Equal("tiles-20261209.pmtiles", first.TilesFile);
+        Assert.Equal("tiles-20261209.pmtiles", cached.TilesFile);
+        Assert.Equal("tiles-20261001.pmtiles", rolledBack.TilesFile);
+        Assert.Equal(first.Token, rolledBack.Token);
+        Assert.Single(service.KeyRequests);
+        Assert.Equal(2, service.CurrentReads);
+    }
+
+    [Fact]
+    public async Task AClockJumpBackwardsRereadsCurrent()
+    {
+        var (api, service, clock) = Make();
+        await api.GetTokenAsync("a", CancellationToken.None);
+
+        clock.Now = _start.AddHours(-1);
+        await api.GetTokenAsync("a", CancellationToken.None);
+
+        Assert.Equal(2, service.CurrentReads);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("{\"tiles\":3}")]
+    [InlineData("{\"tiles\":\"\"}")]
+    [InlineData("{\"tiles\":\"tiles.pmtiles.bak\"}")]
+    [InlineData("{\"tiles\":\"../tiles.pmtiles\"}")]
+    [InlineData("{\"tiles\":\"a/b.pmtiles\"}")]
+    [InlineData("{\"tiles\":\"a\\\\b.pmtiles\"}")]
+    [InlineData("{\"tiles\":\"a..b.pmtiles\"}")]
+    [InlineData("{\"tiles\":\"x y.pmtiles\"}")]
+    [InlineData("{\"tiles\":\".pmtiles\"}")]
+    public async Task APresentButInvalidCurrentIsLoggedAndRefusedNeverFallenBackFrom(string json)
+    {
+        var logger = new CapturingLogger<BasemapApi>();
+        var (api, service, _) = Make(logger: logger);
+        service.CurrentJson = json;
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => api.GetTokenAsync("a", CancellationToken.None));
+
+        Assert.Contains("current.json", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(LogLevel.Error, Assert.Single(logger.Entries).Level);
+        Assert.Empty(service.KeyRequests);
+    }
+
+    [Theory]
+    [InlineData("tiles.pmtiles")]
+    [InlineData("tiles-20261209.pmtiles")]
+    [InlineData("Tiles_v2.1.pmtiles")]
+    public async Task PlainDatedNamesAreAccepted(string name)
+    {
+        var (api, service, _) = Make();
+        service.CurrentJson = $"{{\"tiles\":\"{name}\"}}";
+
+        Assert.Equal(name, (await api.GetTokenAsync("a", CancellationToken.None)).Value.TilesFile);
+    }
+
+    [Fact]
+    public async Task LocalTouchesNoBlobAndAnswersTheDefaultTilesFile()
+    {
+        var (api, service, _) = Make(NashaEnvironment.Local);
+        service.CurrentJson = "{\"tiles\":\"tiles-20261209.pmtiles\"}";
+
+        var result = await api.GetTokenAsync(null, CancellationToken.None);
+
+        Assert.Equal("tiles.pmtiles", result.Value.TilesFile);
+        Assert.Equal(0, service.CurrentReads);
     }
 
     private static System.Collections.Specialized.NameValueCollection Query(string token) => HttpUtility.ParseQueryString(token);
@@ -184,7 +363,7 @@ public sealed class BasemapApiFacts
 
         var result = await api.GetTokenAsync(null, CancellationToken.None);
 
-        Assert.Equal(new BasemapTokenResponse("/basemap", string.Empty, _start.AddHours(1)), result.Value);
+        Assert.Equal(new BasemapTokenResponse("/basemap", string.Empty, _start.AddHours(1), "tiles.pmtiles"), result.Value);
         Assert.Empty(service.KeyRequests);
     }
 
@@ -307,7 +486,7 @@ public sealed class BasemapApiFacts
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal(["baseUrl", "expiresAt", "token"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["baseUrl", "expiresAt", "tilesFile", "token"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal("/basemap", body.GetProperty("baseUrl").GetString());
         Assert.Equal(string.Empty, body.GetProperty("token").GetString());
     }

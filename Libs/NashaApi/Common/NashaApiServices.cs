@@ -61,6 +61,7 @@ public static class NashaApiServices
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BasemapTokenOptions>, BasemapTokenOptionsValidator>());
         services.AddSingleton(provider => new Lazy<BlobServiceClient>(provider.GetRequiredService<BlobServiceClient>));
         services.AddSingleton<BasemapApi>();
+        services.AddHostedService<BasemapWarmUpService>();
         services.AddSingleton<ClientLogApi>();
 
         // Request timing and the host-start line (decision #71).

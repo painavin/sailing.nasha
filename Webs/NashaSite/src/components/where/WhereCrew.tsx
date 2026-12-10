@@ -6,7 +6,8 @@ import { createApiClient, NASHA_VESSEL } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
 import { createLogbookApi } from '../logbook/data/logbook-api';
 import { boatTimeZoneOf } from '../logbook/data/model';
-import { fetchBasemapAccess, type BasemapAccess } from '../map/basemap-access';
+import type { BasemapAccess } from '../map/basemap-access';
+import { sharedBasemapAccess } from '../map/basemap-warm';
 import { currentTheme, watchTheme } from '../map/theme-watch';
 import TrackMap from '../map/TrackMap';
 import { failureMessage, fetchTracks, MAP_SETUP_FAILED, rangeFromSearch } from '../map/tracks-api';
@@ -117,7 +118,7 @@ function useWhereData(shown: boolean): State {
       const [latest, settings, basemap] = await Promise.all([
         fetchLatest(client),
         createLogbookApi(client, NASHA_VESSEL).settings(),
-        fetchBasemapAccess(client),
+        sharedBasemapAccess(client),
       ]);
       if (!latest.ok && latest.aborted === true) {
         return;
@@ -258,6 +259,7 @@ export default function WhereCrew() {
               theme={theme}
               basemapUrl={basemap.baseUrl}
               basemapToken={basemap.token}
+              basemapTilesFile={basemap.tilesFile}
               timeZone={timeZone}
               markers={markers}
               colorBy={colourBySpeed ? 'speed' : 'none'}

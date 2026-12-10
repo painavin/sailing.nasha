@@ -12,6 +12,8 @@ export interface BasemapAccess {
   token: string;
   // ISO time the token stops working.
   expiresAt: string;
+  // The archive to read under baseUrl: "tiles.pmtiles", or a dated copy such as "tiles-20261209.pmtiles".
+  tilesFile: string;
 }
 
 // Ask again this long before expiry. The server hands out a fresh token once less than its renewal margin (15 minutes)

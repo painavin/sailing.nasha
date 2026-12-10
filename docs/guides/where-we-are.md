@@ -27,7 +27,7 @@ The page builds both blocks. The public block carries `data-hide-for="crew edito
 
 ## Data (crew only, fetched after sign-in, never built into a page)
 
-1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel.
+1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel. The token request (and a preconnect to the blob host and the PMTiles header read) actually starts earlier, from a script on the page as soon as the crew cards are shown, and the island reuses it: [warming](basemap.md#warming-the-first-map-load).
 2. Window: the address's `?from=&until=` if given, else the latest fix back 30 days (`windowFor`, `DEFAULT_WINDOW_DAYS` in `latest-api.ts`). With no fix at all, the server's default.
 3. `GET /api/tracking/tracks` for that window ([map component](map-component.md)).
 

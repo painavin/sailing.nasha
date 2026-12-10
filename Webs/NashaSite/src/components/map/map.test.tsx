@@ -63,8 +63,9 @@ function styleFor(
   theme: 'light' | 'dark',
   selectedId: string | null,
   colorBy: 'none' | 'speed' = 'none',
+  tilesFile = 'tiles.pmtiles',
 ) {
-  return buildStyle(theme, 'http://localhost:7180/basemap', {
+  return buildStyle(theme, 'http://localhost:7180/basemap', tilesFile, {
     tracks: toGeoJson(sampleTracks),
     speed: toSpeedGeoJson(sampleTracks.features, selectedId),
     selectedId,
@@ -177,6 +178,14 @@ describe('basemap style', () => {
     expect(light.glyphs).toBe('http://localhost:7180/basemap/fonts/{fontstack}/{range}.pbf');
     expect(light.sprite).toBe('http://localhost:7180/basemap/sprites/light');
     expect(dark.sprite).toBe('http://localhost:7180/basemap/sprites/dark');
+  });
+
+  it('reads the dated archive the token response names', () => {
+    const dated = styleFor('light', null, 'none', 'tiles-20261209.pmtiles');
+
+    expect(dated.sources.basemap).toMatchObject({
+      url: 'pmtiles://http://localhost:7180/basemap/tiles-20261209.pmtiles',
+    });
   });
 
   it('names OpenStreetMap contributors and Protomaps on the basemap source', () => {

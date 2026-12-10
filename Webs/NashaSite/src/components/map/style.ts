@@ -103,6 +103,7 @@ export interface StyleOptions {
 export function buildStyle(
   theme: MapTheme,
   base: string,
+  tilesFile: string,
   options: StyleOptions,
 ): StyleSpecification {
   const { tracks, speed, selectedId, colorBy } = options;
@@ -116,7 +117,7 @@ export function buildStyle(
     sources: {
       [BASEMAP_SOURCE]: {
         type: 'vector',
-        url: `pmtiles://${base}/tiles.pmtiles`,
+        url: `pmtiles://${base}/${tilesFile}`,
         attribution: ATTRIBUTION,
       },
       [TRACKS_SOURCE]: { type: 'geojson', data: tracks },

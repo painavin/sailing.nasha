@@ -1,6 +1,6 @@
 # Basemap: the map's tiles, fonts and sprites
 
-> Status: **DRAFT** (2026-12-10; production section: private container, token, upload). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build); to be logged as decision #86 by the main session.
+> Status: **DRAFT** (2026-12-10; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build); to be logged as decision #86 by the main session.
 
 The site's map draws a public OpenStreetMap basemap. It is **public map data only**: it holds no Nasha positions, and nothing Nasha records is ever written into its folder.
 
@@ -49,11 +49,11 @@ The same files, in the same relative paths, live in a **private blob container `
 
 ### The token flow
 
-1. The Map card (public) and the crew track panel call **`GET /api/basemap/token`**, anonymous, before creating the map ([`BasemapApi`](../../Libs/NashaApi/Basemap/BasemapApi.cs); hosts: [`BasemapTokenEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapTokenEndpoints.cs), [`GetBasemapToken`](../../Webs/NashaFn/Apis/Http/Basemap/GetBasemapToken.cs)). The answer is `{ baseUrl, token, expiresAt }`, `no-store`.
+1. The Map card (public) and the crew track panel call **`GET /api/basemap/token`**, anonymous, before creating the map ([`BasemapApi`](../../Libs/NashaApi/Basemap/BasemapApi.cs); hosts: [`BasemapTokenEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapTokenEndpoints.cs), [`GetBasemapToken`](../../Webs/NashaFn/Apis/Http/Basemap/GetBasemapToken.cs)). The answer is `{ baseUrl, token, expiresAt, tilesFile }`, `no-store`; `tilesFile` is the archive to read under `baseUrl` (see [Dated tile files](#dated-tile-files)).
 2. In Azure, `svnasha-fn` signs a **container-scoped, read-only (`sp=r`), https-only user-delegation SAS** with its managed identity (`DefaultAzureCredential`, no account key; shared keys are off). It has no list, write, create or delete permission, and no IP, blob or response-header overrides. The start time is 5 minutes in the past for clock skew. `baseUrl` is the container URL (`https://svnashastorage.blob.core.windows.net/basemap`).
 3. The user-delegation key and the token are cached in the instance and reused until less than the renewal margin remains, so most calls sign nothing. The site asks again 10 minutes before `expiresAt`, and the map picks the new token up without a reload.
-4. In the browser, [`MapLibreTrackMap`](../../Webs/NashaSite/src/components/map/MapLibreTrackMap.tsx) adds the token with MapLibre's `transformRequest` to glyph and sprite requests under `baseUrl` (MapLibre appends `.json` and `.png` to the sprite URL, so the token can't ride on the base URL), and [`TokenisedSource`](../../Webs/NashaSite/src/components/map/basemap-access.ts) adds it to the PMTiles range requests. The `pmtiles://` protocol bypasses `transformRequest`, which is why tiles use their own source; its key is the plain URL, so the library's header cache survives a renewal.
-5. **Local** (`Nasha:Environment=Local`) answers `{ baseUrl: "/basemap", token: "", expiresAt: <now + lifetime> }` and touches no Azure client, so development is unchanged.
+4. In the browser, [`MapLibreTrackMap`](../../Webs/NashaSite/src/components/map/MapLibreTrackMap.tsx) adds the token with MapLibre's `transformRequest` to glyph and sprite requests under `baseUrl` (MapLibre appends `.json` and `.png` to the sprite URL, so the token can't ride on the base URL), and [`TokenisedSource`](../../Webs/NashaSite/src/components/map/basemap-access.ts) adds it to the PMTiles range requests. The `pmtiles://` protocol bypasses `transformRequest`, which is why tiles use their own source; its key is the plain URL (`baseUrl/tilesFile`), so the library's header cache survives a renewal. The archives live in [`pmtiles-registry.ts`](../../Webs/NashaSite/src/components/map/pmtiles-registry.ts), shared by the early warm-up and the map.
+5. **Local** (`Nasha:Environment=Local`) answers `{ baseUrl: "/basemap", token: "", expiresAt: <now + lifetime>, tilesFile: "tiles.pmtiles" }` and touches no Azure client or blob, so development is unchanged.
 
 Options (`Nasha:Basemap:`, [`BasemapTokenOptions`](../../Libs/NashaApi/Basemap/BasemapTokenOptions.cs), validated at startup; this section owns the values):
 
@@ -69,6 +69,31 @@ The blob endpoint is `Nasha:Storage:BlobEndpoint` (already set for the media con
 **Permissions.** `svnasha-fn` holds `Storage Blob Delegator` (named explicitly in [`functionAppRoles.bicep`](../../Infra/modules/functionAppRoles.bicep); Storage Blob Data Owner on the account already implies the delegation key). The Owner holds `Storage Blob Data Contributor` on the `basemap` container only, to upload.
 
 **CORS.** The account's one blob CORS rule (shared with the media uploads) already allows GET and HEAD from `https://www.sailingnasha.com` and `https://sailingnasha.com`, allows the `range`, `if-match` and `if-none-match` request headers and exposes `Content-Range`, `Accept-Ranges`, `Content-Length` and `ETag`, which is what PMTiles range reads need. The CSP already allows `connect-src` and `img-src` for `https://svnashastorage.blob.core.windows.net`.
+
+### Dated tile files
+
+The map reads `tilesFile` from the token response, not a fixed name, so a newer build can go live (and an older one come back) without a deploy. Dated copies such as `tiles-20261209.pmtiles` sit in the `basemap` container next to `tiles.pmtiles`; a tiny blob **`current.json`** in the same container says which one is live:
+
+```json
+{"tiles":"tiles-20261209.pmtiles"}
+```
+
+- `tiles` must be a plain file name matching `^[A-Za-z0-9._-]+\.pmtiles$` with no `..` (no slash, no folder, no query). It is read with the managed identity through the same blob client as the signing ([`BasemapApi`](../../Libs/NashaApi/Basemap/BasemapApi.cs)).
+- **Absent `current.json`** (a 404) means `tiles.pmtiles`. That is the only fallback. A `current.json` that is present but invalid (not JSON, no `tiles`, a bad name) is **not** guessed around: the server logs an error and the token call fails with a 500, so the map fails loudly and the fault is fixed at the source.
+- The server caches the answer for 5 minutes (`BasemapApi.TilesFileCacheLifetime`, on the injected clock; a clock jump backwards counts as stale). The token itself is cached separately and not re-signed when only the file name changes.
+- **How long a switch takes:** the 5 minute server cache, plus the browser's side. A new page load asks for the token at once and so sees it within 5 minutes. An open map asks again 10 minutes before its token expires, so it picks up a switch or rollback at its next renewal, at most about an hour plus the 5 minutes; when the answer names another file the map restyles onto it (a brief redraw) and the old file's cache is simply no longer used.
+- Each dated name is a different URL, so the day of `Cache-Control` on the blobs never serves a stale archive after a switch.
+- Local ignores all of this: it answers `tiles.pmtiles` and reads no blob.
+- Procedure: [basemap refresh runbook](../runbooks/basemap-refresh.md). **Not verified against Azure:** the `current.json` read, the 404 fallback and the identity's permission to read it (the Functions identity holds `Storage Blob Data Owner` on the account, which covers it) are tested with a fake blob client only; check them on the first real switch.
+
+### Warming the first map load
+
+Both halves exist so the first map does not pay for connection setup and first-call costs.
+
+- **Server, at host start** (Azure only; Local does nothing): [`BasemapWarmUpService`](../../Libs/NashaApi/Basemap/BasemapWarmUpService.cs) calls `BasemapApi.WarmUpAsync`, which signs the first container SAS (fetching the user-delegation key) and reads `current.json`, so the first `GET /api/basemap/token` is a cache hit. It follows [`StorageWarmUpService`](../../Libs/NashaApi/Common/StorageWarmUpService.cs): it yields first, a failure (including a bad `current.json`) is logged as an error and never stops the host, and the first real call meets the same fault and fails loudly itself.
+- **Browser, crew only:** a signed-out visitor makes **no** request to Azure Storage, so there is no static `<link rel="preconnect">` in any page (a dist test checks). [`startEarlyBasemap`](../../Webs/NashaSite/src/components/map/basemap-warm.ts) runs from a small script on `/where-we-are` and waits until the crew cards are shown (the roles cache shows them before first paint; a real roles check shows them a moment later). Then, without waiting for the map island to hydrate: it adds `<link rel="preconnect" href="https://svnashastorage.blob.core.windows.net" crossorigin>`, starts the one token request, and when the token arrives reads the PMTiles header and root directory. The island's own call goes to the same in-flight promise, so there is one token request, and its map reuses the same `PMTiles` instance, so the header is not fetched twice.
+- **Why the preconnect uses a constant host:** the host is already in the CSP (`BASEMAP_PRECONNECT_ORIGIN`, which `swa-config.test.ts` keeps equal to the CSP), so the connection can start while the token request is still in flight; waiting for `baseUrl` would only start it when the header read starts. If the token ever names a different host, that host is preconnected too. Nothing is preconnected from a local host or the same origin.
+- **What was measured (Local only):** with NashaWeb in Local mode (same-origin files, no TLS or DNS to Azure) and a crew sign-in, over 4 loads each, the token request started 25 to 71 ms after navigation either way; the PMTiles header read moved from about 365 to 405 ms to about 28 to 57 ms, and the first tile reads from about 393 to 440 ms to about 378 to 420 ms (map code load and the tracks call still gate them). **Not measured:** any Azure latency (TLS and DNS to the blob host, cold token signing, the delegation key); no improvement there is claimed.
 
 ### Uploading
 

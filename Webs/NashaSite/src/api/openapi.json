@@ -2073,7 +2073,8 @@
         "required": [
           "baseUrl",
           "token",
-          "expiresAt"
+          "expiresAt",
+          "tilesFile"
         ],
         "type": "object",
         "properties": {
@@ -2086,6 +2087,9 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "tilesFile": {
+            "type": "string"
           }
         }
       },

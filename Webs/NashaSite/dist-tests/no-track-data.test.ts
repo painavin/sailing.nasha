@@ -45,6 +45,14 @@ describe('no track or position data in built pages', () => {
     it('carries no basemap token or blob storage address', () => {
       expect(html).not.toMatch(/blob\.core\.windows\.net\/basemap|[?&]sig=|[?&]sv=20\d\d-/i);
     });
+
+    // The preconnect is added by script for crew only, so no page may carry the blob host or a tiles file name.
+    it('carries no static preconnect to storage and no dated tiles file name', () => {
+      expect(html).not.toMatch(
+        /rel="preconnect"[^>]*blob\.core\.windows\.net|blob\.core\.windows\.net[^>]*rel="preconnect"/i,
+      );
+      expect(html).not.toMatch(/tiles[-\w.]*\.pmtiles|current\.json/i);
+    });
   });
 
   it('puts the crew cards behind the roles attribute on /where-we-are, empty at build time', () => {

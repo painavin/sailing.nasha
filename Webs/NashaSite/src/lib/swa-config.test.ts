@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BASEMAP_PRECONNECT_ORIGIN } from '../components/map/basemap-warm';
 import { ADMIN_ROLES, LOGBOOK_ROLES } from './site-tabs';
 
 interface Route {
@@ -119,5 +120,11 @@ describe('staticwebapp.config.json', () => {
     const blobHost = 'https://svnashastorage.blob.core.windows.net';
     expect(csp).toContain(`connect-src 'self' ${blobHost};`);
     expect(csp).toContain(`img-src 'self' data: blob: ${blobHost};`);
+  });
+
+  // The early basemap warm-up preconnects to this origin before the token says where the map is (basemap-warm.ts).
+  it('allows the origin the basemap warm-up preconnects to', () => {
+    const csp = config.globalHeaders?.['Content-Security-Policy'] ?? '';
+    expect(csp).toContain(`connect-src 'self' ${BASEMAP_PRECONNECT_ORIGIN};`);
   });
 });
