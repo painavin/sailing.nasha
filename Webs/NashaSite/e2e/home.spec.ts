@@ -37,6 +37,29 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('the stats on Home are real: no "Sample data" label, the numbers load from the API', async ({
   page,
 }) => {
+  // CI has no API behind the site, so the call is answered here with made-up figures.
+  await page.route('**/api/stats/lifetime', (route) =>
+    route.fulfill({
+      json: {
+        milesSailed: 123.4,
+        passages: 0,
+        nightsAtAnchor: 0,
+        nightsOnMooring: 0,
+        nightsInMarina: 0,
+        countriesVisited: 0,
+        since: '2025-01-01T00:00:00Z',
+        computedThrough: '2026-01-01T00:00:00Z',
+        sources: {
+          milesSailed: 'gap-legs-0',
+          passages: 'pending',
+          nightsAtAnchor: 'pending',
+          nightsOnMooring: 'pending',
+          nightsInMarina: 'pending',
+          countriesVisited: 'pending',
+        },
+      },
+    }),
+  );
   await page.goto('/');
 
   const stats = page.getByRole('region', { name: 'Nasha by the numbers' });
