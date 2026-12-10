@@ -146,10 +146,11 @@ public static class VerifyRules
         return Check(6, "Unique ids, imported ids deterministic", duplicates.Concat(mismatched).Concat(badImports).Distinct(StringComparer.Ordinal), []);
     }
 
-    // 7: UTC timestamps that parse, created not after updated, and a Complete project says when.
+    // 7: UTC timestamps that parse, created not after updated, and a count of Complete projects with no date (informational, decision #74).
     private static VerifyCheck Dates(IReadOnlyList<JsonObject> documents)
     {
         var bad = new List<string>();
+        var undated = 0;
         foreach (var document in documents)
         {
             var stamp = document["stamp"] as JsonObject;
@@ -160,16 +161,21 @@ public static class VerifyRules
             };
             var unparsable = timestamps.Any(text => text is not null && !IsUtc(text));
             var outOfOrder = TryParse(Text(stamp, "createdAt"), out var created) && TryParse(Text(stamp, "updatedAt"), out var updated) && created > updated;
-            var noCompletion = Text(document, "type") == CosmosDocumentMapping.ProjectType
+            if (Text(document, "type") == CosmosDocumentMapping.ProjectType
                 && Text(document, "status") == nameof(ProjectStatus.Complete)
-                && string.IsNullOrEmpty(Text(document, "completedDate"));
-            if (unparsable || outOfOrder || noCompletion)
+                && string.IsNullOrEmpty(Text(document, "completedDate")))
+            {
+                undated++;
+            }
+
+            if (unparsable || outOfOrder)
             {
                 bad.Add(IdOf(document));
             }
         }
 
-        return Check(7, "Timestamps are UTC, created not after updated, Complete has a date", bad, []);
+        // The app reads a missing completion date as the last update (CompletedAt), so this is only a count.
+        return Check(7, "Timestamps are UTC, created not after updated", bad, undated > 0 ? [$"[INFO] Complete projects with no completed date: {undated} (the app uses the last update)"] : []);
     }
 
     // 8: the email is only tested for presence and never reported.

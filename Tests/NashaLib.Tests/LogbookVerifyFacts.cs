@@ -236,13 +236,40 @@ public class VerifyRulesFacts
     }
 
     [Fact]
-    public void Check7FlagsACompleteProjectWithNoCompletedDate()
+    public void Check7ReportsACompleteProjectWithNoCompletedDateAsInfoOnly()
     {
         var done = Project("p1", "Complete");
         var dated = Project("p2", "Complete");
         dated["completedDate"] = Stamp;
+        var open = Project("p3", "Active");
 
-        Assert.Equal(["project:p1"], Run(7, done, dated).Examples);
+        var check = Run(7, done, dated, open);
+
+        Assert.Equal(0, check.Problems);
+        Assert.Equal(["[INFO] Complete projects with no completed date: 1 (the app uses the last update)"], check.Notes);
+    }
+
+    [Fact]
+    public void Check7HasNoNoteWhenEveryCompleteProjectHasADate()
+    {
+        var dated = Project("p1", "Complete");
+        dated["completedDate"] = Stamp;
+
+        var check = Run(7, dated, Project("p2", "Active"));
+
+        Assert.Empty(check.Notes);
+    }
+
+    [Fact]
+    public void Check7StillFlagsAnUndatedCompleteProjectWithABadTimestamp()
+    {
+        var done = Project("p1", "Complete");
+        done["stamp"]!["createdAt"] = "2026-11-02T09:00:00.0000000Z";
+
+        var check = Run(7, done);
+
+        Assert.Equal(["project:p1"], check.Examples);
+        Assert.Single(check.Notes);
     }
 
     [Fact]
