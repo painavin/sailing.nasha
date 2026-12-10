@@ -34,7 +34,7 @@ var boatSettings = empty(boatTenantId) ? [] : concat(
 // Decision #30: one instance per function group.
 param maximumInstanceCount int = 1
 @allowed([512, 2048, 4096])
-param instanceMemoryMB int = 512
+param instanceMemoryMB int = 2048
 
 resource plan 'Microsoft.Web/serverfarms@2025-03-01' = {
   name: planName
