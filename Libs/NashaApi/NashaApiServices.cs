@@ -13,6 +13,7 @@
  *
  */
 using System;
+using System.Diagnostics;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +51,15 @@ public static class NashaApiServices
         services.AddSingleton<MeApi>();
 
         services.AddSingleton<LogbookApi>();
+
+        // Request timing and the host-start line (decision #71).
+        services.AddSingleton(provider => new ProcessInfo(
+            Process.GetCurrentProcess().StartTime.ToUniversalTime(),
+            configuration["WEBSITE_INSTANCE_ID"] ?? Environment.MachineName,
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ApiTiming>();
+        services.AddSingleton<DependencyTimingListener>();
+        services.AddHostedService<HostStartLogger>();
 
         // Decision #32: boats sign in to Entra; a malformed tenant or client ID stops startup.
         services.AddOptions<BoatAuthOptions>()

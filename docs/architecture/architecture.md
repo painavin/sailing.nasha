@@ -24,6 +24,8 @@
                         svnasha-appi / svnasha-log (telemetry, alerts) ─► svnasha-alerts
 ```
 
+API timing and dependency telemetry (decision #71): [reading API timing](../runbooks/api-timing.md).
+
 | Component | Code | Runs |
 |---|---|---|
 | Static site | `Webs/NashaSite` (Astro static + React islands) | `svnasha-swa`; locally NashaWeb serves `dist/` |
