@@ -117,3 +117,9 @@
   /* Bodoni's large optical sizes have hairlines that vanish on screens; page 4's letters are sturdier. */
   font-variation-settings: 'opsz' 10;
 }
+
+/* A returning signed-in visitor: keep the checking-state Sign in link's space but not its look, so it
+   never flashes (site-design §7.3). visibility also takes it out of the tab order and the a11y tree. */
+html[data-account-hint] [data-account-checking] {
+  visibility: hidden;
+}

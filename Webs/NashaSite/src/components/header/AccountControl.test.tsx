@@ -22,6 +22,19 @@ describe('AccountControl as built into the page', () => {
 });
 
 describe('AccountView', () => {
+  it('marks the checking-state link so a returning signed-in visitor never sees it flash', () => {
+    const checking = renderToStaticMarkup(
+      <AccountView account={{ kind: 'checking' }} signInHref="/.auth/login/entra?x" />,
+    );
+    const signedOut = renderToStaticMarkup(
+      <AccountView account={{ kind: 'signedOut' }} signInHref="/.auth/login/entra?x" />,
+    );
+
+    expect(checking).toContain('data-account-checking');
+    expect(checking).toContain('>Sign in</a>');
+    expect(signedOut).not.toContain('data-account-checking');
+  });
+
   it('shows Sign in when signed out', () => {
     const html = renderToStaticMarkup(
       <AccountView account={{ kind: 'signedOut' }} signInHref="/.auth/login/entra?x" />,

@@ -76,6 +76,27 @@ export function accountFrom(authMe: unknown, apiMe: unknown): AccountState {
   };
 }
 
+// The one place this limit is stated (site-design §7.3): a hung call reads as failed, so the header
+// falls back to the /.auth/me roles (or signed out) instead of waiting forever.
+export const ACCOUNT_FETCH_TIMEOUT_MS = 10_000;
+
+// Races the call against a timer as well as aborting it, so a fetch that ignores its signal still ends.
+async function timedFetchJson(fetchFn: FetchLike, path: string): Promise<unknown> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, ACCOUNT_FETCH_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([fetchJson(fetchFn, path, controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // The menu's polite note for a Guest (decision #65); text only.
 export const GUEST_MENU_NOTE = 'Guest: private areas need a role from Navin.';
 
@@ -89,7 +110,7 @@ export interface AccountCheck {
   readonly now: () => number;
   // Draws the role-gated tabs for these roles (cosmetic only; the server enforces access, A5).
   readonly showTabs: (roles: readonly string[]) => void;
-  // The menu: called once, when /api/me has answered (or failed).
+  // The menu: called as soon as /.auth/me answers, and again when /api/me answers with different roles.
   readonly showAccount: (account: AccountState) => void;
   readonly cancelled: () => boolean;
   // Set when this page load is the return from sign-in (decision #65); a Guest is then sent home.
@@ -107,8 +128,8 @@ export async function checkAccount(check: AccountCheck): Promise<void> {
   const apiEarly =
     readRolesCache(check.storage, check.now()) === null
       ? null
-      : fetchJson(check.fetchFn, API_ME_PATH);
-  const authMe = await fetchJson(check.fetchFn, AUTH_ME_PATH);
+      : timedFetchJson(check.fetchFn, API_ME_PATH);
+  const authMe = await timedFetchJson(check.fetchFn, AUTH_ME_PATH);
   if (check.cancelled()) {
     return;
   }
@@ -122,8 +143,10 @@ export async function checkAccount(check: AccountCheck): Promise<void> {
   const provisional = rolesOf(fromAuth);
   check.showTabs(provisional);
   writeRolesCache(check.storage, provisional, check.now());
+  // Signed in is known now, so say so; /api/me (possibly a cold start) only refines the roles.
+  check.showAccount(fromAuth);
 
-  const apiMe = await (apiEarly ?? fetchJson(check.fetchFn, API_ME_PATH));
+  const apiMe = await (apiEarly ?? timedFetchJson(check.fetchFn, API_ME_PATH));
   if (check.cancelled()) {
     return;
   }
@@ -146,7 +169,9 @@ export async function checkAccount(check: AccountCheck): Promise<void> {
     check.arrival?.redirect(landing);
     return;
   }
-  check.showAccount(account);
+  if (rolesDiffer(provisional, final)) {
+    check.showAccount(account);
+  }
 }
 
 // Disclosure menu (not an ARIA menu: its items are ordinary links).

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ACCOUNT_FETCH_TIMEOUT_MS,
   accountFrom,
   checkAccount,
   MENU_CLOSED,
@@ -182,7 +183,12 @@ describe('checkAccount', () => {
       },
       now: () => NOW,
       showTabs: (roles) => events.push(`tabs:${roles.join(',')}`),
-      showAccount: (account) => events.push(`account:${account.kind}`),
+      showAccount: (account) =>
+        events.push(
+          account.kind === 'signedIn'
+            ? `account:signedIn:${account.roleLabel}`
+            : `account:${account.kind}`,
+        ),
       cancelled: () => cancelled,
       ...(options.arrival && {
         arrival: {
@@ -201,6 +207,8 @@ describe('checkAccount', () => {
     };
     return {
       answer,
+      // Answers without real timers, for tests that drive fake ones.
+      release: (path: string, body: unknown) => pending.get(path)?.(body),
       done,
       events,
       requested,
@@ -215,13 +223,19 @@ describe('checkAccount', () => {
     const run = setup();
 
     await run.answer('/.auth/me', ownerAuthMe);
-    expect(run.events).toEqual(['tabs:owner']);
+    // The account button is shown from /.auth/me at once, before /api/me has answered.
+    expect(run.events).toEqual(['tabs:owner', 'account:signedIn:Owner']);
     expect(run.requested).toEqual(['/.auth/me', '/api/me']);
 
     await run.answer('/api/me', apiCrew);
     await run.done;
 
-    expect(run.events).toEqual(['tabs:owner', 'tabs:crew', 'account:signedIn']);
+    expect(run.events).toEqual([
+      'tabs:owner',
+      'account:signedIn:Owner',
+      'tabs:crew',
+      'account:signedIn:Crew',
+    ]);
     expect(JSON.parse(run.stored() ?? '')).toEqual({ roles: ['crew'], at: NOW });
   });
 
@@ -232,7 +246,7 @@ describe('checkAccount', () => {
     await run.answer('/api/me', apiOwner);
     await run.done;
 
-    expect(run.events).toEqual(['tabs:owner', 'account:signedIn']);
+    expect(run.events).toEqual(['tabs:owner', 'account:signedIn:Owner']);
   });
 
   it('keeps the /.auth/me roles when /api/me fails', async () => {
@@ -242,7 +256,7 @@ describe('checkAccount', () => {
     await run.answer('/api/me', 'fail');
     await run.done;
 
-    expect(run.events).toEqual(['tabs:crew', 'account:signedIn']);
+    expect(run.events).toEqual(['tabs:crew', 'account:signedIn:Crew']);
     expect(JSON.parse(run.stored() ?? '{}')).toEqual({ roles: ['crew'], at: NOW });
   });
 
@@ -283,6 +297,66 @@ describe('checkAccount', () => {
     await stale.done;
   });
 
+  describe('slow and hung /api/me', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('shows the account from /.auth/me while /api/me is still pending, then updates the roles', async () => {
+      const run = setup();
+
+      await run.answer('/.auth/me', ownerAuthMe);
+      expect(run.events).toContain('account:signedIn:Owner');
+      await run.answer('/api/me', apiCrew);
+      await run.done;
+      expect(run.events.at(-1)).toBe('account:signedIn:Crew');
+    });
+
+    it('falls back to the /.auth/me roles when /api/me hangs past the limit', async () => {
+      vi.useFakeTimers();
+      const run = setup();
+
+      run.release('/.auth/me', crewAuthMe);
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(ACCOUNT_FETCH_TIMEOUT_MS);
+      await run.done;
+
+      expect(run.events).toEqual(['tabs:crew', 'account:signedIn:Crew']);
+      expect(JSON.parse(run.stored() ?? '{}')).toEqual({ roles: ['crew'], at: NOW });
+    });
+
+    it('treats a hung /.auth/me as signed out, not as checking forever', async () => {
+      vi.useFakeTimers();
+      const run = setup();
+
+      await vi.advanceTimersByTimeAsync(ACCOUNT_FETCH_TIMEOUT_MS);
+      await run.done;
+
+      expect(run.events).toEqual(['tabs:', 'account:signedOut']);
+      expect(run.requested).toEqual(['/.auth/me']);
+    });
+
+    it('does not redirect a Guest from the provisional roles while /api/me is pending', async () => {
+      const run = setup({ arrival: { fromSignIn: true, pathname: '/account/' } });
+
+      await run.answer('/.auth/me', authMe([], [{ typ: 'name', val: 'Gus Guest' }]));
+
+      expect(run.events).toEqual(['tabs:', 'account:signedIn:Guest']);
+    });
+
+    it('does not redirect a Guest when /api/me hangs, since the roles are unconfirmed', async () => {
+      vi.useFakeTimers();
+      const run = setup({ arrival: { fromSignIn: true, pathname: '/account/' } });
+
+      run.release('/.auth/me', authMe([], [{ typ: 'name', val: 'Gus Guest' }]));
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(ACCOUNT_FETCH_TIMEOUT_MS);
+      await run.done;
+
+      expect(run.events).not.toContain('redirect:/');
+    });
+  });
+
   it('changes nothing once the page has gone away', async () => {
     const run = setup();
 
@@ -309,6 +383,7 @@ describe('checkAccount', () => {
     it('sends a Guest who just signed in to the home page', async () => {
       expect(await arrive(true, '/account/', guestAuthMe, apiGuest)).toEqual([
         'tabs:',
+        'account:signedIn:Guest',
         'tabs:guest',
         'redirect:/',
       ]);
@@ -322,8 +397,9 @@ describe('checkAccount', () => {
     it('leaves a Guest who opened the account page from the menu alone', async () => {
       expect(await arrive(false, '/account/', guestAuthMe, apiGuest)).toEqual([
         'tabs:',
+        'account:signedIn:Guest',
         'tabs:guest',
-        'account:signedIn',
+        'account:signedIn:Guest',
       ]);
     });
 
@@ -333,13 +409,13 @@ describe('checkAccount', () => {
 
     it('leaves an Owner who just signed in where they are', async () => {
       const events = await arrive(true, '/account/', ownerAuthMe, apiOwner);
-      expect(events).toEqual(['tabs:owner', 'account:signedIn']);
+      expect(events).toEqual(['tabs:owner', 'account:signedIn:Owner']);
     });
 
     it('does not move anyone when /api/me fails, since the roles are then unconfirmed', async () => {
       expect(await arrive(true, '/account/', guestAuthMe, 'fail')).toEqual([
         'tabs:',
-        'account:signedIn',
+        'account:signedIn:Guest',
       ]);
     });
 

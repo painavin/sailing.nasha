@@ -163,12 +163,17 @@ export function describeRoles(roles: readonly string[]): string {
   return roles.length === 0 ? 'none' : roles.map((role) => ROLE_LABELS[role] ?? role).join(', ');
 }
 
-// Never throws: a failure reads as null, and the page says it couldn't check.
-export async function fetchJson(fetchFn: FetchLike, path: string): Promise<unknown> {
+// Never throws: a failure (or an abort) reads as null, and the page says it couldn't check.
+export async function fetchJson(
+  fetchFn: FetchLike,
+  path: string,
+  signal?: AbortSignal,
+): Promise<unknown> {
   try {
     const response = await fetchFn(path, {
       headers: { Accept: 'application/json' },
       credentials: 'same-origin',
+      ...(signal === undefined ? {} : { signal }),
     });
     return response.ok ? ((await response.json()) as unknown) : null;
   } catch {

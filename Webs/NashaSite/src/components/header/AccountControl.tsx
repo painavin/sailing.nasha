@@ -90,6 +90,8 @@ export function AccountView({ account, signInHref: href }: ViewProps) {
     return (
       <a
         href={href}
+        // global.css hides this one, same size, while the roles cache says someone is signed in.
+        {...(account.kind === 'checking' ? { 'data-account-checking': '' } : {})}
         onClick={() => {
           markSignIn(browserStorage(), Date.now());
         }}

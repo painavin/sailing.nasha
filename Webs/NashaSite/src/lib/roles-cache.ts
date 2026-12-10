@@ -19,6 +19,9 @@ export const KNOWN_ROLES: readonly string[] = ['crew', 'lookout', 'editor', 'own
 
 // Set on <html> once a real check has drawn the tabs, so the boot script's later pass leaves them alone.
 export const ROLES_CHECKED_ATTRIBUTE = 'data-roles-checked';
+// Set on <html> by the boot script when the cache is fresh, so the header's checking-state link stays
+// invisible (same size) instead of flashing "Sign in" at someone who was signed in a moment ago.
+export const ACCOUNT_HINT_ATTRIBUTE = 'data-account-hint';
 
 export interface RolesCacheStorage {
   getItem(key: string): string | null;
@@ -112,6 +115,7 @@ var age=Date.now()-c.at;
 if(age>${String(ROLES_CACHE_TTL_MS)}||age<-${String(CLOCK_SKEW_MS)})return;
 for(var roleIdx=0;roleIdx<c.roles.length;roleIdx++){if(typeof c.roles[roleIdx]!=='string'||known.indexOf(c.roles[roleIdx])<0)return}
 var root=document.documentElement;
+root.setAttribute(${JSON.stringify(ACCOUNT_HINT_ATTRIBUTE)},'');
 var apply=function(){
 if(root.hasAttribute(${JSON.stringify(ROLES_CHECKED_ATTRIBUTE)}))return;
 var gated=document.querySelectorAll('[${ROLES_ATTRIBUTE}]');

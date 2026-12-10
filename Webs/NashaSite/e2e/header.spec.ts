@@ -404,3 +404,39 @@ test.describe('remembered tabs', () => {
     });
   }
 });
+
+// A slow /api/me (a cold start, a hang) must not leave a signed-in person looking signed out.
+test.describe('a slow /api/me', () => {
+  test('shows the account button from /.auth/me before /api/me answers, then keeps it', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'crew', { apiMeMs: 3000 });
+    await page.goto('/');
+
+    // Well inside the 3 s hold, so /api/me has not answered yet.
+    await expect(accountButton(page)).toBeVisible({ timeout: 2000 });
+    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
+    await expect(accountButton(page)).toContainText(personName('crew'));
+  });
+
+  test('a returning signed-in visitor never sees Sign in while checking', async ({ page }) => {
+    await page.addInitScript((key) => {
+      sessionStorage.setItem(key, JSON.stringify({ roles: ['crew'], at: Date.now() }));
+    }, TAB_KEY);
+    await stubSignIn(page, 'crew', { authMeMs: 1500, apiMeMs: 1500 });
+    await page.goto('/');
+
+    await expect(page.locator('[data-account-checking]')).toBeHidden();
+    await expect(accountButton(page)).toBeVisible();
+  });
+
+  test('a remembered sign-in that turns out to be signed out shows Sign in', async ({ page }) => {
+    await page.addInitScript((key) => {
+      sessionStorage.setItem(key, JSON.stringify({ roles: ['crew'], at: Date.now() }));
+    }, TAB_KEY);
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/');
+
+    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+  });
+});
