@@ -47,16 +47,16 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [x] Garmin MapShare feed reachable, full history downloaded and kept **outside the repo** (`~/.nasha-data/inreach/`, 7,612 timed fixes, 2018 to 2025, a README beside it; the MapShare password is not stored) (2026-12-10)
 - [x] Formats surveyed; the Garmin KML fields understood (2026-12-10)
 - [x] Storage sizing for 10 years at 10-second fixes (2026-12-10; the estimate for Cosmos's per-fix overhead still needs measuring)
-- [ ] Epoch-millisecond date rule built, migration command, docs (agent running; decision #81)
+- [x] Epoch-millisecond date rule built, migration command, docs (decision #81; production and local data migrated 2026-12-10; the audit log was reset; dual-read removal is in progress, decision #83)
 - [ ] Decisions in §2 confirmed or changed, then recorded
-- [ ] `PositionFix` record and the fix-store interface (shared contract, written first by the main session)
-- [ ] `telemetry` container in Bicep: partition key, indexing policy, TTL (Navin approves the Azure change)
+- [x] `PositionFix` record and the fix-store interface (`Libs/NashaLib/Domain/Tracking/PositionFix.cs`, `Libs/NashaLib/Storage/IFixStore.cs`; InMemory, Sqlite and Cosmos stores; contract in [position-data](../architecture/position-data.md), decision #82) (2026-12-10)
+- [ ] `telemetry` container in Bicep: **written** in `Infra/modules/cosmos.bicep` (hierarchical key, index on time and source only, no TTL), **not deployed**; deploying needs Navin's approval, and the production import is blocked until then
 - [ ] Size trial: about 100,000 synthetic fixes in a throwaway vessel; real storage per fix and RU cost (plan trial 4)
 - [ ] Key Vault secret for the MapShare password; the function reads it with its managed identity
 
 ### 3.1 Sources
-- [ ] **Garmin KML parser** (text with units to SI, local and UTC times, `Id`, events, message text kept apart)
-- [ ] **Garmin import command** (`NashaApp` verb, dry run by default): 2018 to 2025 history; goes straight to the archive and the detector, not the hot tier
+- [x] **Garmin KML parser** (`Libs/NashaLib/Tracking/Garmin/GarminKmlParser.cs`): units to SI, `Id`, events counted and not stored, message text and IMEI never kept (2026-12-10). Four events fall under "Other" and still need a look.
+- [x] **Garmin import command** `NashaApp tracking import-garmin` (dry run by default, counts only, idempotent): run locally on 2026-12-10, **6,120 fixes** from 2025-06-15 to 2025-07-06 over 20 days, a repeat writes nothing. Prod import waits for the container. The 2018 to 2020 fixes (1,492) are left out for now (`--since 2025-01-01`). It writes into the hot tier; the plan of going straight to the archive waits for the archive job.
 - [ ] **inReach poller**: a timer function in `svnasha-fn` polling the MapShare feed from the last fix time; per-source state (last fix, last success, errors); loud failure if it stops
 - [ ] **Signal K check-in adapter** (the T2 endpoint): batch ids, late and out-of-order data, merge of position with speed and course
 - [ ] GPX import
@@ -65,7 +65,7 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [ ] Source registry: each source's id, kind (push, pull, import), vessel and preference order when two sources report the same moment
 
 ### 3.2 Ingest and storage
-- [ ] Normalise, validate and write fixes with the deterministic id; a repeat is ignored, a bad fix is rejected and logged
+- [x] Normalise, validate and write fixes with the deterministic id `{source}:{sourceFixId}`; a repeat is ignored, a bad fix is counted with its reason (local stores tested; the Cosmos store ran only against fakes, no emulator)
 - [ ] Raw payloads written to immutable blob storage with a `rawRef` on each fix
 - [ ] `latest` document per source and per vessel (so "where is the boat now" never scans)
 - [ ] Source events (tracking on or off, SOS flag, texts) stored apart from fixes, permanent and private
@@ -129,4 +129,5 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 
 | Date | What |
 |---|---|
+| 2026-12-10 | Telemetry store, Garmin parser and import built and tried locally (6,120 fixes). Dates as epoch milliseconds live, data migrated. |
 | 2026-12-10 | Document created. Feed reached, history saved, formats and sizing worked out, storage rule for dates decided, anchor watch decided in outline. |

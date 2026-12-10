@@ -40,6 +40,9 @@ public sealed class StorageOptions
     // Container names are fixed by Infra/modules/cosmos.bicep and storage.bicep, so they aren't settings.
     public const string LogbookContainer = "logbook";
 
+    // Position fixes (decision #82).
+    public const string TelemetryContainer = "telemetry";
+
     public const string AuditContainer = "audit";
 
     // The private container for photos and PDFs (decision #58).

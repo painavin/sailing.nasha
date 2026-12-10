@@ -54,6 +54,16 @@ internal sealed class SqliteDatabase
             target_id      TEXT NOT NULL,
             changed_fields TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS fixes (
+            vessel_id TEXT NOT NULL,
+            day       TEXT NOT NULL,
+            id        TEXT NOT NULL,
+            source    TEXT NOT NULL,
+            time_ms   INTEGER NOT NULL,
+            body      TEXT NOT NULL,
+            PRIMARY KEY (vessel_id, day, id)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS fixes_by_time ON fixes (vessel_id, time_ms);
         """;
 
     private readonly string _connectionString;

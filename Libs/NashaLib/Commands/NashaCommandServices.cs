@@ -48,6 +48,7 @@ public static class NashaCommandServices
         services.AddTransient<VerifyCommand>();
         services.AddTransient<LogbookPeopleCommand>();
         services.AddTransient<RetirePersonCommand>();
+        services.AddTransient<ImportGarminCommand>();
 
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();
