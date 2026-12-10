@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The System.Text.Json settings for what the stores write (Cosmos documents, audit lines): camelCase, the
- *      contract's string enums, and every date as UTC epoch milliseconds (Q3, decision #81).
+ *      contract's string enums, and every date as UTC epoch milliseconds (Q3, decisions #81 and #83).
  *
  * Author
  *
@@ -30,14 +30,14 @@ internal static class StorageJson
     };
 }
 
-// Q3, decision #81: every stored date is UTC epoch milliseconds (int64); ticks below a millisecond are dropped. Reads also accept
-// the earlier fixed-width ISO text, which old documents and the write-once audit blobs still hold.
+// Q3, decision #83: every stored date is UTC epoch milliseconds (int64); ticks below a millisecond are dropped. Text is refused
+// (the JsonException carries the path; the document mapping adds the document id).
 internal sealed class UtcDateTimeOffsetConverter : JsonConverter<DateTimeOffset>
 {
     public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.TokenType == JsonTokenType.Number
-            ? StoredInstant.FromEpochMilliseconds(reader.GetInt64())
-            : reader.GetDateTimeOffset().ToUniversalTime();
+        reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var milliseconds) && StoredInstant.TryFromMilliseconds(milliseconds, out var instant)
+            ? instant
+            : throw new JsonException(StoredInstant.NotEpoch("a date field", reader.TokenType == JsonTokenType.String ? reader.GetString()! : reader.TokenType.ToString()).Message);
 
     public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options)
     {

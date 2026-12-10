@@ -84,25 +84,38 @@ internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? do
             }
         }
 
-        await WriteOrphansAsync(options.VesselId, cancellationToken);
-        await output.WriteLineAsync(report.Problems == 0 ? "All checks passed" : $"{report.Problems} problems found");
-        return report.Problems == 0 ? Result.Success() : Error.Validation("The logbook has inconsistencies; see the report above.");
+        var unreadable = await WriteOrphansAsync(options.VesselId, cancellationToken);
+        var clean = report.Problems == 0 && !unreadable;
+        await output.WriteLineAsync(clean ? "All checks passed" : $"{report.Problems} problems found");
+        return clean ? Result.Success() : Error.Validation("The logbook has inconsistencies; see the report above.");
     }
 
     // Read-only count for the report; not a "problem", since clean-orphans is the fix and only a stop would need a person.
-    private async Task WriteOrphansAsync(string vesselId, CancellationToken cancellationToken)
+    private async Task<bool> WriteOrphansAsync(string vesselId, CancellationToken cancellationToken)
     {
         if (orphanScanner is null)
         {
-            return;
+            return false;
         }
 
-        var scan = await orphanScanner.ScanAsync(vesselId, TimeSpan.FromHours(CleanOrphansCommand.DefaultMinAgeHours), cancellationToken);
+        Result<OrphanReport> scan;
+        try
+        {
+            scan = await orphanScanner.ScanAsync(vesselId, TimeSpan.FromHours(CleanOrphansCommand.DefaultMinAgeHours), cancellationToken);
+        }
+        catch (System.IO.InvalidDataException unreadable)
+        {
+            // Reported and counted as a failure, not hidden: the app cannot read this document (decision #83).
+            await console.Out.WriteLineAsync($"  [PROBLEM] Orphan media files: a document could not be read: {unreadable.Message}");
+            return true;
+        }
+
         await console.Out.WriteLineAsync(scan.IsFailure
             ? $"  [SKIPPED] Orphan media files: {scan.Error.Message}"
             : scan.Value.Orphans.Count == 0
                 ? $"  [OK]      Orphan media files: none among {scan.Value.Scanned} file(s)"
                 : $"  [INFO]    Orphan media files: {scan.Value.Orphans.Count} ({scan.Value.Count(OrphanReason.MissingNote)} note gone, "
                     + $"{scan.Value.Count(OrphanReason.MissingAttachment)} no such attachment), {scan.Value.OrphanBytes} bytes; run logbook clean-orphans");
+        return false;
     }
 }

@@ -16,6 +16,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -46,6 +47,11 @@ public abstract class LogbookDocumentsContract : IDisposable
     {
     }
 
+    private static readonly long _updatedMs = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+
+    // Fixtures name their dates as the old ISO text for readability; the store holds epoch milliseconds.
+    private static long? Ms(string? iso) => iso is null ? null : StoredInstant.ParseIso(iso).ToUnixTimeMilliseconds();
+
     private static JsonObject Project(string projectId, string status = "Planned", string priority = "Normal", bool deleting = false)
     {
         var document = new JsonObject
@@ -57,7 +63,7 @@ public abstract class LogbookDocumentsContract : IDisposable
             ["status"] = status,
             ["priority"] = priority,
             ["title"] = "Fix the étoile hatch ⚓",
-            ["stamp"] = new JsonObject { ["updatedAt"] = "2026-12-08T10:00:00.0000000Z" },
+            ["stamp"] = new JsonObject { ["updatedAt"] = _updatedMs },
         };
         if (deleting)
         {
@@ -74,7 +80,7 @@ public abstract class LogbookDocumentsContract : IDisposable
         ["projectId"] = projectId,
         ["taskId"] = taskId,
         ["status"] = status,
-        ["dueDate"] = dueDate,
+        ["dueDate"] = Ms(dueDate),
     };
 
     private static JsonObject Note(string projectId, string noteId, string recordedAt) => new()
@@ -83,7 +89,7 @@ public abstract class LogbookDocumentsContract : IDisposable
         ["type"] = "note",
         ["projectId"] = projectId,
         ["noteId"] = noteId,
-        ["recordedAt"] = recordedAt,
+        ["recordedAt"] = Ms(recordedAt),
         ["attachments"] = new JsonArray(new JsonObject { ["name"] = "a.pdf" }),
     };
 
@@ -114,7 +120,7 @@ public abstract class LogbookDocumentsContract : IDisposable
         Assert.Equal(created.ETag, stored!.ETag);
         Assert.Equal(created.ETag, (string?)stored.Body["_etag"]);
         Assert.Equal("Fix the étoile hatch ⚓", (string?)stored.Body["title"]);
-        Assert.Equal("2026-12-08T10:00:00.0000000Z", (string?)stored.Body["stamp"]!["updatedAt"]);
+        Assert.Equal(_updatedMs, (long?)stored.Body["stamp"]!["updatedAt"]);
     }
 
     [Fact]
@@ -238,7 +244,7 @@ public abstract class LogbookDocumentsContract : IDisposable
 
         Assert.Equal(string.Empty, row.ETag);
         Assert.Equal(["priority", "projectId", "status", "updatedAt"], row.Body.Where(property => property.Value is not null).Select(property => property.Key).Order(StringComparer.Ordinal));
-        Assert.Equal("2026-12-08T10:00:00.0000000Z", (string?)row.Body["updatedAt"]);
+        Assert.Equal(_updatedMs, (long?)row.Body["updatedAt"]);
     }
 
     [Fact]
@@ -299,34 +305,55 @@ public abstract class LogbookDocumentsContract : IDisposable
         Assert.Equal(["p1"], due.Select(row => (string)row.Body["projectId"]!));
     }
 
-    // Decision #81: a half-migrated store holds both forms, and both are compared as instants.
     [Fact]
-    public async Task DueDatesInEitherStoredFormAreComparedAsInstants()
+    public async Task DueDatesAreComparedAsInstants()
     {
-        var numeric = Task("p1", "numericEarly");
-        numeric["dueDate"] = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
-        var numericLate = Task("p2", "numericLate");
-        numericLate["dueDate"] = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
-        await AddAsync(Vessel, numeric, numericLate, Task("p3", "textEarly", dueDate: "2026-12-02T00:00:00.0000000Z"), Task("p4", "textLate", dueDate: "2026-12-12T00:00:00.0000000Z"));
+        var early = Task("p1", "early");
+        early["dueDate"] = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var late = Task("p2", "late");
+        late["dueDate"] = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        await AddAsync(Vessel, early, late);
 
         var due = await Documents.QueryAsync(
             Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero) }, _none);
 
-        Assert.Equal(["p1", "p3"], due.Select(row => (string)row.Body["projectId"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(["p1"], due.Select(row => (string)row.Body["projectId"]!));
+    }
+
+    // Decision #83: old ISO text is refused, naming the document and field, never skipped.
+    [Fact]
+    public async Task ADueDateOfIsoTextIsRefusedNamingTheDocument()
+    {
+        var text = Task("p3", "textDue");
+        text["dueDate"] = "2026-12-02T00:00:00.0000000Z";
+        await AddAsync(Vessel, text);
+
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => Documents.QueryAsync(
+            Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero) }, _none));
+
+        Assert.Contains("dueDate", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("migrate-dates --apply", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task NotesInEitherStoredFormListNewestFirstByInstant()
+    public async Task NotesListNewestFirstByInstant()
     {
-        JsonObject Note(string id, JsonNode recordedAt) => new() { ["id"] = $"note:p1:{id}", ["type"] = "note", ["projectId"] = "p1", ["noteId"] = id, ["recordedAt"] = recordedAt };
-        await AddAsync(
-            Vessel,
-            Note("a", JsonValue.Create(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds())),
-            Note("b", "2026-12-03T00:00:00.0000000Z"),
-            Note("c", JsonValue.Create(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds())),
-            Note("d", "2026-12-02T00:00:00.0000000Z"));
+        JsonObject Note(string id, long recordedAt) => new() { ["id"] = $"note:p1:{id}", ["type"] = "note", ["projectId"] = "p1", ["noteId"] = id, ["recordedAt"] = recordedAt };
+        long Ms(int day) => new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        await AddAsync(Vessel, Note("a", Ms(1)), Note("b", Ms(3)), Note("c", Ms(5)), Note("d", Ms(2)));
 
         Assert.Equal(["note:p1:c", "note:p1:b", "note:p1:d", "note:p1:a"], await IdsInOrderAsync(new LogbookQuery(LogbookQueryKind.Notes, "p1")));
+    }
+
+    [Fact]
+    public async Task ANoteRecordedAtOfIsoTextIsRefusedNamingTheDocument()
+    {
+        await AddAsync(Vessel, new JsonObject { ["id"] = "note:p1:t", ["type"] = "note", ["projectId"] = "p1", ["noteId"] = "t", ["recordedAt"] = "2026-12-03T00:00:00.0000000Z" });
+
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.Notes, "p1"), _none));
+
+        Assert.Contains("note:p1:t", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("recordedAt", refused.Message, StringComparison.Ordinal);
     }
 
     private async Task<List<string>> IdsInOrderAsync(LogbookQuery query) =>

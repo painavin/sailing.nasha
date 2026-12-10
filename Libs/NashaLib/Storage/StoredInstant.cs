@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      How a stored date is written and read (decision #81): UTC epoch milliseconds, with the earlier fixed-width ISO text
- *      still accepted on every read. Sub-millisecond ticks are dropped on write.
+ *      How a stored date is written and read (decision #83, which replaced #81's dual read): UTC epoch milliseconds only.
+ *      Sub-millisecond ticks are dropped on write. The old fixed-width ISO text is recognised only to be refused with a
+ *      message naming the document, and by `logbook migrate-dates`, which converts it.
  *
  * Author
  *
@@ -15,6 +16,7 @@
  */
 using System;
 using System.Globalization;
+using System.IO;
 using System.Text.Json.Nodes;
 
 namespace NashaLib.Storage;
@@ -33,7 +35,7 @@ internal static class StoredInstant
     public static bool IsStoredIso(string? text) =>
         text is not null && DateTimeOffset.TryParseExact(text, IsoFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _);
 
-    // A JSON number is epoch milliseconds; a string is any ISO text (read as UTC when it names no offset).
+    // A JSON number is epoch milliseconds; anything else (text included) is not a stored date.
     public static bool TryRead(JsonNode? node, out DateTimeOffset value)
     {
         value = default;
@@ -47,44 +49,42 @@ internal static class StoredInstant
             return TryFromMilliseconds(milliseconds, out value);
         }
 
-        if (json.TryGetValue<int>(out var small))
-        {
-            return TryFromMilliseconds(small, out value);
-        }
-
-        return json.TryGetValue<string>(out var text) && TryParseIso(text, out value);
+        return json.TryGetValue<int>(out var small) && TryFromMilliseconds(small, out value);
     }
 
-    // For SQLite columns, which hold either form as text.
+    // For SQLite columns, which hold the epoch number as text.
     public static bool TryParseColumn(string? text, out DateTimeOffset value)
     {
         value = default;
-        if (text is null)
-        {
-            return false;
-        }
-
         return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var milliseconds)
-            ? TryFromMilliseconds(milliseconds, out value)
-            : TryParseIso(text, out value);
+            && TryFromMilliseconds(milliseconds, out value);
     }
 
-    public static DateTimeOffset ParseColumn(string text) =>
-        TryParseColumn(text, out var value) ? value : throw new FormatException("A stored date is neither epoch milliseconds nor ISO text.");
+    public static DateTimeOffset ParseColumn(string text, string what) =>
+        TryParseColumn(text, out var value) ? value : throw NotEpoch(what, text, column: true);
 
-    private static bool TryParseIso(string? text, out DateTimeOffset value)
+    // A date field of a document: absent or null is null; epoch milliseconds read; anything else throws, naming the document and field.
+    public static DateTimeOffset? ReadField(JsonNode? node, string documentId, string field)
     {
-        value = default;
-        if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+        if (node is null)
         {
-            return false;
+            return null;
         }
 
-        value = parsed.ToUniversalTime();
-        return true;
+        return TryRead(node, out var value) ? value : throw NotEpoch($"document {documentId}, field {field}", node.ToJsonString());
     }
 
-    private static bool TryFromMilliseconds(long milliseconds, out DateTimeOffset value)
+    // Only for migrate-dates, which reads the old text.
+    public static DateTimeOffset ParseIso(string text) =>
+        DateTimeOffset.ParseExact(text, IsoFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).ToUniversalTime();
+
+    // A column is not part of a document body, so migrate-dates cannot convert it.
+    public static InvalidDataException NotEpoch(string what, string value, bool column = false) =>
+        new(!IsStoredIso(value.Trim('"')) ? $"A stored date in {what} is not epoch milliseconds ({value})."
+            : column ? $"A stored date in {what} is old ISO text ({value}), not epoch milliseconds; migrate-dates does not convert database columns, so rewrite it as epoch milliseconds (decision #83)."
+            : $"A stored date in {what} is old ISO text ({value}), not epoch milliseconds. Run `NashaApp logbook migrate-dates --apply` to convert it (decision #83).");
+
+    public static bool TryFromMilliseconds(long milliseconds, out DateTimeOffset value)
     {
         value = default;
         if (milliseconds < DateTimeOffset.MinValue.ToUnixTimeMilliseconds() || milliseconds > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())

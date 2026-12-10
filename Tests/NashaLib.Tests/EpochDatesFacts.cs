@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Decision #81: stored dates are UTC epoch milliseconds and both forms are read. The converter, the readers of stored
+ *      Decisions #81 and #83: stored dates are UTC epoch milliseconds and only that form is read; ISO text is refused naming the document. The converter, the readers of stored
  *      text, the SQLite columns, verify, and "logbook migrate-dates" on every document store.
  *
  * Author
@@ -68,12 +68,13 @@ public sealed class StoredDateConverterFacts
     }
 
     [Fact]
-    public void TheEarlierIsoTextIsStillRead()
+    public void TheEarlierIsoTextIsRefusedAndSaysHowToConvertIt()
     {
-        var sample = Read("{\"at\":\"2026-12-08T14:30:15.1230000Z\",\"optional\":\"2026-12-08T14:30:15.1230000+00:00\"}");
+        var refused = Assert.Throws<JsonException>(() => Read("{\"at\":\"2026-12-08T14:30:15.1230000Z\",\"optional\":null}"));
 
-        Assert.Equal(_at, sample.At);
-        Assert.Equal(_at, sample.Optional);
+        Assert.Contains("migrate-dates --apply", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("$.at", refused.Path, StringComparison.Ordinal);
+        Assert.Throws<JsonException>(() => Read("{\"at\":1796740215123,\"optional\":\"2026-12-08T14:30:15.1230000+00:00\"}"));
     }
 
     [Fact]
@@ -110,41 +111,54 @@ public sealed class StoredDateConverterFacts
     }
 
     [Fact]
-    public void AColumnOrNodeHoldsEitherFormAndRefusesGarbage()
+    public void AColumnOrNodeHoldsEpochMillisecondsOnlyAndRefusesTextAndGarbage()
     {
         Assert.True(StoredInstant.TryParseColumn("1796740215123", out var fromNumber));
-        Assert.True(StoredInstant.TryParseColumn("2026-12-08T14:30:15.1230000Z", out var fromText));
         Assert.True(StoredInstant.TryRead(JsonValue.Create(1_796_740_215_123L), out var fromNode));
-        Assert.True(StoredInstant.TryRead(JsonValue.Create("2026-12-08T14:30:15.1230000Z"), out var fromNodeText));
 
-        Assert.Equal([_at, _at, _at, _at], [fromNumber, fromText, fromNode, fromNodeText]);
+        Assert.Equal([_at, _at], [fromNumber, fromNode]);
+        Assert.False(StoredInstant.TryParseColumn("2026-12-08T14:30:15.1230000Z", out _));
+        Assert.False(StoredInstant.TryRead(JsonValue.Create("2026-12-08T14:30:15.1230000Z"), out _));
         Assert.False(StoredInstant.TryParseColumn("garbage", out _));
         Assert.False(StoredInstant.TryRead(JsonValue.Create("garbage"), out _));
         Assert.False(StoredInstant.TryRead(JsonValue.Create(long.MaxValue), out _));
         Assert.False(StoredInstant.TryRead(null, out _));
         Assert.False(StoredInstant.IsStoredIso("2026-12-08T14:30:15Z"));
         Assert.True(StoredInstant.IsStoredIso("2026-12-08T14:30:15.1230000Z"));
+        Assert.Equal(_at, StoredInstant.ParseIso("2026-12-08T14:30:15.1230000Z"));
     }
 
     [Fact]
-    public void AnAuditEntryIsWrittenAsMillisecondsAndAnOldBlobLineStillReads()
+    public void ReadFieldNamesTheDocumentAndFieldOfTextAndSaysToMigrate()
+    {
+        var refused = Assert.Throws<System.IO.InvalidDataException>(() => StoredInstant.ReadField(JsonValue.Create("2026-12-08T14:30:15.1230000Z"), "note:p1:n1", "recordedAt"));
+
+        Assert.Contains("note:p1:n1", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("recordedAt", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("migrate-dates --apply", refused.Message, StringComparison.Ordinal);
+        Assert.Null(StoredInstant.ReadField(null, "x", "y"));
+        Assert.Equal(_at, StoredInstant.ReadField(JsonValue.Create(1_796_740_215_123L), "x", "y"));
+        Assert.DoesNotContain("migrate-dates --apply", Assert.Throws<System.IO.InvalidDataException>(() => StoredInstant.ReadField(JsonValue.Create("garbage"), "x", "y")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAuditEntryIsStillWrittenAsMillisecondsAndALineOfTextIsRefused()
     {
         var entry = new AuditEntry(_at, "actor", Vessels.Nasha, AuditActions.ProjectUpdate, "project", "p1", ["status"]);
 
         var line = System.Text.Encoding.UTF8.GetString(Storage.Blob.BlobAuditLog.LineFor(entry, "e1"));
-        var old = JsonSerializer.Deserialize<AuditEntry>(
-            "{\"at\":\"2026-12-08T14:30:15.1230000Z\",\"actor\":\"actor\",\"vesselId\":\"nasha\",\"action\":\"project.update\",\"targetType\":\"project\",\"targetId\":\"p1\",\"changedFields\":[\"status\"]}",
-            StorageJson.Options);
 
         Assert.Contains("\"at\":1796740215123,", line, StringComparison.Ordinal);
-        Assert.Equal(_at, old!.At);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AuditEntry>(
+            "{\"at\":\"2026-12-08T14:30:15.1230000Z\",\"actor\":\"actor\",\"vesselId\":\"nasha\",\"action\":\"project.update\",\"targetType\":\"project\",\"targetId\":\"p1\",\"changedFields\":[\"status\"]}",
+            StorageJson.Options));
     }
 }
 
 public sealed class StoredDateMappingFacts
 {
     [Fact]
-    public void AProjectRowReadsEitherFormAndAnAbsentCompletedDate()
+    public void AProjectRowReadsNumbersAndAnAbsentCompletedDateAndRefusesText()
     {
         var updated = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
         JsonObject Row(JsonNode updatedAt, JsonNode? completed) => new()
@@ -157,35 +171,49 @@ public sealed class StoredDateMappingFacts
         };
 
         var numbers = CosmosDocumentMapping.ToProjectRow(Row(updated.ToUnixTimeMilliseconds(), updated.AddDays(1).ToUnixTimeMilliseconds()));
-        var texts = CosmosDocumentMapping.ToProjectRow(Row("2026-12-08T10:00:00.0000000Z", "2026-12-09T10:00:00.0000000Z"));
         var open = CosmosDocumentMapping.ToProjectRow(Row(updated.ToUnixTimeMilliseconds(), null));
 
         Assert.Equal((updated, updated.AddDays(1)), (numbers.UpdatedAt, numbers.CompletedDate));
-        Assert.Equal(numbers, texts);
         Assert.Null(open.CompletedDate);
         Assert.Equal(updated, open.CompletedAt);
         Assert.Throws<System.IO.InvalidDataException>(() => CosmosDocumentMapping.ToProjectRow(Row("garbage", null)));
+        var refused = Assert.Throws<System.IO.InvalidDataException>(() => CosmosDocumentMapping.ToProjectRow(Row("2026-12-08T10:00:00.0000000Z", null)));
+        Assert.Contains("projectId p1", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("updatedAt", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("migrate-dates --apply", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ADocumentOfEitherFormReadsBackAsTheSameRecord()
+    public void ADocumentOfNumbersReadsBackAsTheSameRecordAndOneOfTextIsRefusedNamingIt()
     {
         var stamp = new AuditStamp("a", new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero), "a", new DateTimeOffset(2026, 12, 8, 9, 5, 0, TimeSpan.Zero));
         var note = new ProjectNote("n1", Vessels.Nasha, "p1", "text", new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero), [], Role.Editor, stamp);
         var document = CosmosDocumentMapping.ToDocument(note);
         var legacy = (JsonObject)document.DeepClone();
         legacy["recordedAt"] = StoredInstant.ToIso(note.RecordedAt);
-        legacy["stamp"]!["createdAt"] = StoredInstant.ToIso(stamp.CreatedAt);
-        legacy["stamp"]!["updatedAt"] = StoredInstant.ToIso(stamp.UpdatedAt);
 
-        var fromNumbers = CosmosDocumentMapping.ToNote(document);
-        var fromText = CosmosDocumentMapping.ToNote(legacy);
-        Assert.Equal(fromNumbers with { Attachments = [] }, fromText with { Attachments = [] });
-        Assert.Equal(note with { Attachments = [] }, fromText with { Attachments = [] });
+        Assert.Equal(note with { Attachments = [] }, CosmosDocumentMapping.ToNote(document) with { Attachments = [] });
+        var refused = Assert.Throws<System.IO.InvalidDataException>(() => CosmosDocumentMapping.ToNote(legacy));
+        Assert.Contains(legacy["id"]!.GetValue<string>(), refused.Message, StringComparison.Ordinal);
+        Assert.Contains("recordedAt", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("migrate-dates --apply", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheDueDateQueryComparesNumbersAndLegacyTextEachWithItsOwnParameter()
+    public void AnIsoDateInsideTheStampIsRefusedNamingTheDocument()
+    {
+        var stamp = new AuditStamp("a", new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero), "a", new DateTimeOffset(2026, 12, 8, 9, 5, 0, TimeSpan.Zero));
+        var document = CosmosDocumentMapping.ToDocument(new ProjectNote("n1", Vessels.Nasha, "p1", "text", new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero), [], Role.Editor, stamp));
+        document["stamp"]!["createdAt"] = "2026-12-08T09:00:00.0000000Z";
+
+        var refused = Assert.Throws<System.IO.InvalidDataException>(() => CosmosDocumentMapping.ToNote(document));
+
+        Assert.Contains(document["id"]!.GetValue<string>(), refused.Message, StringComparison.Ordinal);
+        Assert.Contains("createdAt", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDueDateQueryComparesOnlyNumbers()
     {
         var cutoff = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
 
@@ -193,9 +221,9 @@ public sealed class StoredDateMappingFacts
         var parameters = definition.GetQueryParameters().ToDictionary(parameter => parameter.Name, parameter => parameter.Value);
 
         Assert.Contains("IS_NUMBER(c.dueDate) AND c.dueDate < @beforeMs", definition.QueryText, StringComparison.Ordinal);
-        Assert.Contains("IS_STRING(c.dueDate) AND c.dueDate < @beforeIso", definition.QueryText, StringComparison.Ordinal);
+        Assert.DoesNotContain("IS_STRING", definition.QueryText, StringComparison.Ordinal);
         Assert.Equal(cutoff.ToUnixTimeMilliseconds(), parameters["@beforeMs"]);
-        Assert.Equal("2026-12-10T00:00:00.0000000Z", parameters["@beforeIso"]);
+        Assert.DoesNotContain("@beforeIso", parameters.Keys);
     }
 }
 
@@ -208,7 +236,7 @@ public sealed class SqliteStoredDateFacts : IDisposable
     public void Dispose() => _file.Dispose();
 
     [Fact]
-    public async Task TheUpdatedColumnIsWrittenAsMillisecondsAndEitherFormGivesTheSystemTimestamp()
+    public async Task TheUpdatedColumnIsWrittenAsMillisecondsAndATextColumnIsRefusedNamingTheDocument()
     {
         var now = new DateTimeOffset(2026, 12, 9, 12, 0, 0, 250, TimeSpan.Zero);
         var documents = new SqliteLogbookDocuments(_file.NewDatabase(), new FixedTimeProvider(now));
@@ -218,11 +246,13 @@ public sealed class SqliteStoredDateFacts : IDisposable
         Assert.Equal(now.ToUnixTimeSeconds(), (long?)(await documents.ReadAsync(Vessels.Nasha, "project:p1", _none))!.Body["_ts"]);
 
         await SetColumnAsync("project:p1", "2026-12-08T10:00:00.0000000Z");
-        Assert.Equal(new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds(), (long?)(await documents.ReadAsync(Vessels.Nasha, "project:p1", _none))!.Body["_ts"]);
+        var refused = await Assert.ThrowsAsync<System.IO.InvalidDataException>(() => documents.ReadAsync(Vessels.Nasha, "project:p1", _none));
+        Assert.Contains("project:p1", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("updated_at", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task TheAuditLogColumnIsWrittenAsMillisecondsAndAnOldRowStillReads()
+    public async Task TheAuditLogColumnIsWrittenAsMillisecondsAndAnOldRowIsRefusedNamingTheEntry()
     {
         var log = new SqliteAuditLog(_file.NewDatabase());
         var at = new DateTimeOffset(2026, 12, 8, 14, 30, 0, 5, TimeSpan.Zero);
@@ -234,9 +264,14 @@ public sealed class SqliteStoredDateFacts : IDisposable
             await insert.ExecuteNonQueryAsync(_none);
         }
 
-        var entries = await log.ReadAllAsync(_none);
+        var refused = await Assert.ThrowsAsync<System.IO.InvalidDataException>(() => log.ReadAllAsync(_none));
 
-        Assert.Equal([at, new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero)], entries.Select(entry => entry.Entry.At));
+        Assert.Contains("entry old", refused.Message, StringComparison.Ordinal);
+        await using var connection2 = await _file.NewDatabase().OpenAsync(_none);
+        await using var remove = connection2.CreateCommand();
+        remove.CommandText = "DELETE FROM audit_log WHERE entry_id = 'old'";
+        await remove.ExecuteNonQueryAsync(_none);
+        Assert.Equal([at], (await log.ReadAllAsync(_none)).Select(entry => entry.Entry.At));
     }
 
     private async Task<string?> ColumnAsync(string id)
@@ -276,29 +311,43 @@ public sealed class VerifyMixedDateFacts
     private static long Ms(int day) => new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
 
     [Fact]
-    public void NumbersTextAndAMixOfBothPassAndAMissingDateIsFine()
+    public void NumbersPassAndAMissingDateIsFine()
     {
-        var mixed = Note("2026-12-01T00:00:00.0000000Z", Ms(1), "2026-12-02T00:00:00.0000000Z");
         var numbers = Note(Ms(1), Ms(1), Ms(2));
         var person = VerifyRulesFacts.Person();
         person["lastSeen"] = Ms(3);
 
-        Assert.Equal(0, Dates(mixed, numbers, person, VerifyRulesFacts.Project("p1")).Problems);
+        var check = Dates(numbers, person, VerifyRulesFacts.Project("p1"));
+
+        Assert.Equal(0, check.Problems);
+        Assert.Empty(check.Notes);
     }
 
     [Fact]
-    public void CreatedAfterUpdatedIsFlaggedInEveryCombinationOfForms()
+    public void CreatedAfterUpdatedIsFlagged()
     {
-        var text = "2026-12-05T00:00:00.0000000Z";
-
         Assert.Equal(1, Dates(Note(Ms(1), Ms(5), Ms(2))).Problems);
-        Assert.Equal(1, Dates(Note(Ms(1), text, Ms(2))).Problems);
-        Assert.Equal(1, Dates(Note(Ms(1), Ms(6), "2026-12-02T00:00:00.0000000Z")).Problems);
         Assert.Equal(0, Dates(Note(Ms(1), Ms(2), Ms(2))).Problems);
     }
 
     [Fact]
-    public void ATextDateWithAnOffsetAGarbageStringAndAnOutOfRangeNumberAreFlagged()
+    public void LeftoverIsoTextIsReportedAsAProblemWithAnExampleAndAHintNotACrash()
+    {
+        var leftover = Note("2026-12-01T00:00:00.0000000Z", Ms(1), Ms(2));
+        leftover["id"] = "note:p1:old";
+        var fine = Note(Ms(1), Ms(1), Ms(2));
+        var stampText = Note(Ms(1), "2026-12-01T00:00:00.0000000Z", Ms(2));
+        stampText["id"] = "note:p1:old2";
+
+        var check = Dates(leftover, fine, stampText);
+
+        Assert.Equal(2, check.Problems);
+        Assert.Contains("note:p1:old", check.Examples);
+        Assert.Contains(check.Notes, note => note.Contains("2 document(s) still hold old ISO date text", StringComparison.Ordinal) && note.Contains("migrate-dates --apply", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnOffsetTextAGarbageStringAndAnOutOfRangeNumberAreFlagged()
     {
         Assert.Equal(1, Dates(Note("2026-12-01T00:00:00.0000000-05:00", Ms(1), Ms(2))).Problems);
         Assert.Equal(1, Dates(Note("garbage", Ms(1), Ms(2))).Problems);
@@ -306,15 +355,13 @@ public sealed class VerifyMixedDateFacts
     }
 
     [Fact]
-    public void ACompleteProjectIsUndatedOnlyWhenItsCompletedDateIsAbsentInEitherForm()
+    public void ACompleteProjectIsUndatedOnlyWhenItsCompletedDateIsAbsent()
     {
         var dated = VerifyRulesFacts.Project("p1", "Complete");
         dated["completedDate"] = Ms(2);
-        var datedText = VerifyRulesFacts.Project("p2", "Complete");
-        datedText["completedDate"] = "2026-12-02T00:00:00.0000000Z";
         var undated = VerifyRulesFacts.Project("p3", "Complete");
 
-        var check = Dates(dated, datedText, undated);
+        var check = Dates(dated, undated);
 
         Assert.Equal(["[INFO] Complete projects with no completed date: 1 (the app uses the last update)"], check.Notes);
     }
@@ -580,17 +627,20 @@ public abstract class MigrateDatesContract
         Assert.Equal(ErrorKind.Validation, without.Error?.Kind);
     }
 
-    // Lists ordered by a date are right once both forms are read, mid-migration and after.
+    // Decision #83: a leftover ISO document is unreadable until the command converts it, then reads fine.
     [Fact]
-    public async Task NotesSortNewestFirstBeforeDuringAndAfterTheMigration()
+    public async Task ALeftoverIsoDocumentIsRefusedUntilMigratedThenReadsAsTheSameInstants()
     {
         await SeedLegacyAsync();
-        List<string> NoteOrder(IEnumerable<StoredDocument> notes) => [.. notes.Select(note => (string)note.Body["id"]!)];
         var query = new LogbookQuery(LogbookQueryKind.Notes, "p0");
-        var legacy = await Documents.QueryAsync(Vessels.Nasha, query, _none);
+        Assert.Throws<System.IO.InvalidDataException>(() => CosmosDocumentMapping.ToNote(Documents.ReadAsync(Vessels.Nasha, "note:p0:n1", _none).GetAwaiter().GetResult()!.Body));
+        await Assert.ThrowsAsync<System.IO.InvalidDataException>(() => Documents.QueryAsync(Vessels.Nasha, query, _none));
+
         await Command().RunAsync(new MigrateDatesOptions { Apply = true }, _none);
 
-        Assert.Equal(NoteOrder(legacy), NoteOrder(await Documents.QueryAsync(Vessels.Nasha, query, _none)));
+        var notes = await Documents.QueryAsync(Vessels.Nasha, query, _none);
+        Assert.Equal(["note:p0:n1"], notes.Select(note => (string)note.Body["id"]!));
+        Assert.Equal(_then, CosmosDocumentMapping.ToNote(notes.Single().Body).RecordedAt);
     }
 
     private sealed class FailingReplaces(ILogbookDocuments inner, int failOnReplace) : ILogbookDocuments

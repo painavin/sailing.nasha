@@ -145,14 +145,22 @@ public static class VerifyRules
         return Check(6, "Unique ids, imported ids deterministic", duplicates.Concat(mismatched).Concat(badImports).Distinct(StringComparer.Ordinal), []);
     }
 
-    // 7: UTC timestamps that parse, created not after updated, and a count of Complete projects with no date (informational, decision #74).
+    // 7: every date is epoch milliseconds (old ISO text is a problem, fixed by migrate-dates, decision #83), created not after updated, and a count of Complete projects with no date (informational, decision #74).
     private static VerifyCheck Dates(IReadOnlyList<JsonObject> documents)
     {
         var bad = new List<string>();
         var undated = 0;
+        var leftoverIso = 0;
         foreach (var document in documents)
         {
             var stamp = document["stamp"] as JsonObject;
+            // The command's own rules on a copy, so a date anywhere in the document (an attachment's capture) counts.
+            var hasIso = NashaLib.Commands.DateMigrationRules.Convert(document.DeepClone(), []) > 0;
+            if (hasIso)
+            {
+                leftoverIso++;
+            }
+
             var unparsable = _dateFields.Any(name => !IsUtcDate(name is "createdAt" or "updatedAt" ? stamp?[name] : document[name]));
             var outOfOrder = StoredInstant.TryRead(stamp?["createdAt"], out var created) && StoredInstant.TryRead(stamp?["updatedAt"], out var updated) && created > updated;
             if (Text(document, "type") == CosmosDocumentMapping.ProjectType
@@ -162,14 +170,25 @@ public static class VerifyRules
                 undated++;
             }
 
-            if (unparsable || outOfOrder)
+            if (hasIso || unparsable || outOfOrder)
             {
                 bad.Add(IdOf(document));
             }
         }
 
         // The app reads a missing completion date as the last update (CompletedAt), so this is only a count.
-        return Check(7, "Timestamps are UTC, created not after updated", bad, undated > 0 ? [$"[INFO] Complete projects with no completed date: {undated} (the app uses the last update)"] : []);
+        var notes = new List<string>();
+        if (leftoverIso > 0)
+        {
+            notes.Add($"{leftoverIso} document(s) still hold old ISO date text, which the app refuses to read: run `NashaApp logbook migrate-dates --apply`");
+        }
+
+        if (undated > 0)
+        {
+            notes.Add($"[INFO] Complete projects with no completed date: {undated} (the app uses the last update)");
+        }
+
+        return Check(7, "Timestamps are UTC, created not after updated", bad, notes);
     }
 
     // 8: the email is only tested for presence and never reported.
@@ -213,13 +232,8 @@ public static class VerifyRules
 
     private static readonly string[] _dateFields = ["recordedAt", "startDate", "completedDate", "dueDate", "lastSeen", "createdAt", "updatedAt"];
 
-    // A stored date is epoch milliseconds (decision #81) or the earlier ISO text, which must say it is UTC; absent is fine.
-    private static bool IsUtcDate(JsonNode? node) => node switch
-    {
-        null => true,
-        JsonValue value when value.TryGetValue<string>(out var text) => (text.EndsWith('Z') || text.EndsWith("+00:00", StringComparison.Ordinal)) && StoredInstant.TryRead(node, out _),
-        _ => StoredInstant.TryRead(node, out _),
-    };
+    // A stored date is epoch milliseconds (decision #83); absent is fine, any text (old ISO included) is not.
+    private static bool IsUtcDate(JsonNode? node) => node is null || StoredInstant.TryRead(node, out _);
 
     private static IEnumerable<JsonObject> Of(IReadOnlyList<JsonObject> documents, string type) =>
         documents.Where(document => Text(document, "type") == type);
