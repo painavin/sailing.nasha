@@ -153,7 +153,7 @@ interface FetchOutcome<T> {
 }
 
 // A network failure is reported as `failed` with status 0, never swallowed.
-async function settle<T>(call: () => Promise<FetchOutcome<T>>): Promise<ApiResult<T>> {
+export async function settle<T>(call: () => Promise<FetchOutcome<T>>): Promise<ApiResult<T>> {
   let outcome: FetchOutcome<T>;
   try {
     outcome = await call();

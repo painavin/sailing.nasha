@@ -1,0 +1,57 @@
+// S6: exact positions and tracks are never built into a page. The map's data is fetched from the API after sign-in, so
+// no built page may carry a GeoJSON track, a leg's times or a pair of coordinates. Run after `pnpm build`.
+import { describe, expect, it } from 'vitest';
+import { builtPages } from './dist-pages';
+
+const pages = builtPages();
+
+// Words that only a track or a position carries.
+const TRACK_WORDS = [
+  'FeatureCollection',
+  'LineString',
+  '"coordinates"',
+  'coordinates&quot;',
+  'startedAt',
+  'endedAt',
+  'distanceM',
+  'legIdx',
+  'featureId',
+];
+
+// Two decimal numbers with 3 or more places, next to each other: a latitude and longitude, however it is written.
+const COORDINATE_PAIR = /-?\d{1,3}\.\d{3,}\s*(?:,|&#?\w+;|"\s*,\s*")\s*-?\d{1,3}\.\d{3,}/;
+
+describe('no track or position data in built pages', () => {
+  it('found pages to check', () => {
+    expect(pages.length).toBeGreaterThan(0);
+  });
+
+  describe.each(pages.map((page) => [page.name, page.html]))('%s', (_name, html) => {
+    it('carries no GeoJSON, leg times or track fields', () => {
+      for (const word of TRACK_WORDS) {
+        expect(html, `${_name} contains "${word}"`).not.toContain(word);
+      }
+    });
+
+    it('carries no latitude and longitude pair', () => {
+      expect(COORDINATE_PAIR.exec(html)?.[0] ?? null).toBeNull();
+    });
+
+    it('does not inline the basemap or a track file', () => {
+      expect(html).not.toMatch(/\.pmtiles|\.geojson/i);
+    });
+  });
+
+  it('puts the signed-in map behind the roles attribute on /where-we-are, empty at build time', () => {
+    const page = pages.find((candidate) => candidate.name === 'where-we-are/index.html');
+
+    expect(page, 'where-we-are/index.html was built').toBeDefined();
+    const html = page?.html ?? '';
+    expect(html).toMatch(
+      /data-show-for="crew editor owner"[^>]*hidden|hidden[^>]*data-show-for="crew editor owner"/,
+    );
+    // The island is there, with no props that could hold a track.
+    expect(html).toContain('astro-island');
+    expect(html).toContain('Our track');
+  });
+});

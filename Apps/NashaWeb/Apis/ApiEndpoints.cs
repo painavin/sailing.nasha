@@ -97,6 +97,7 @@ public static class ApiEndpoints
         .Produces(StatusCodes.Status429TooManyRequests);
 
         api.MapLogbookApis();
+        api.MapTrackingApis();
 
         if (isLocal)
         {
