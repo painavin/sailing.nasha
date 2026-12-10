@@ -20,7 +20,12 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 
+using NashaLib;
+
 namespace NashaApi.Helpers;
+
+// Fields are request field names only; Reason is the message the caller was shown.
+public sealed record RequestRefusal(ErrorKind Kind, string Fields, string Reason);
 
 public sealed class RequestTimer
 {
@@ -56,6 +61,19 @@ public sealed class RequestTimer
     public bool IsColdStart => ColdStart is not null;
 
     public TimeSpan Elapsed => _clock.GetElapsedTime(_startedAt);
+
+    // Why the call was refused (first one wins), so ApiTiming can log the reason beside the status.
+    public RequestRefusal? Refusal { get; private set; }
+
+    public void NoteRefusal(Error error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        Refusal ??= new RequestRefusal(
+            error.Kind,
+            string.Join(",", (error.FieldErrors?.Keys ?? []).OrderBy(field => field, StringComparer.Ordinal).Select(UntrustedText.ForLog)),
+            UntrustedText.ForLog(error.Message));
+    }
 
     public IReadOnlyDictionary<string, (TimeSpan Total, int Count)> Phases
     {

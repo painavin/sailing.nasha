@@ -14,7 +14,6 @@
  *
  */
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
@@ -41,7 +40,7 @@ public static class UnhandledFailure
             return;
         }
 
-        var traceId = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier;
+        var traceId = TraceReference.Of(context);
         logger.LogError(exception, "Unhandled failure on {Method} {Path} (trace {TraceId}).", context.Request.Method, context.Request.Path, traceId);
         if (context.Response.HasStarted)
         {

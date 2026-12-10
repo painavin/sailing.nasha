@@ -50,7 +50,8 @@ internal static class LogbookHttp
     }
 
     // Triggers call this only after LogbookApi.CheckAccess, so an unauthorised caller's body is never read (§8's order).
-    public static async Task<BodyRead<T>> ReadBodyAsync<T>(HttpRequest request, NashaPrincipal principal, CancellationToken cancellationToken)
+    public static async Task<BodyRead<T>> ReadBodyAsync<T>(
+        HttpRequest request, NashaPrincipal principal, CancellationToken cancellationToken, int maxBytes = LogbookApi.MaxRequestBytes)
         where T : class
     {
         if (!request.HasJsonContentType())
@@ -58,14 +59,14 @@ internal static class LogbookHttp
             return new BodyRead<T>(null, Problem(Error.Validation("The request needs a JSON body."), principal));
         }
 
-        var bytes = await ReadBoundedAsync(request.Body, cancellationToken);
+        var bytes = await ReadBoundedAsync(request.Body, maxBytes, cancellationToken);
         if (bytes is null)
         {
             return new BodyRead<T>(null, ProblemResult(new ProblemDetails
             {
                 Status = StatusCodes.Status413PayloadTooLarge,
                 Title = ReasonPhrases.GetReasonPhrase(StatusCodes.Status413PayloadTooLarge),
-                Detail = $"The request body can be at most {LogbookApi.MaxRequestBytes} bytes.",
+                Detail = $"The request body can be at most {maxBytes} bytes.",
             }));
         }
 
@@ -92,15 +93,15 @@ internal static class LogbookHttp
     private static ObjectResult ProblemResult(ProblemDetails problem) =>
         new(problem) { StatusCode = problem.Status, ContentTypes = { ProblemContentType } };
 
-    // Null when the body is longer than LogbookApi.MaxRequestBytes; stops reading as soon as it is.
-    private static async Task<byte[]?> ReadBoundedAsync(Stream body, CancellationToken cancellationToken)
+    // Null when the body is longer than maxBytes; stops reading as soon as it is.
+    private static async Task<byte[]?> ReadBoundedAsync(Stream body, int maxBytes, CancellationToken cancellationToken)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[ReadChunkBytes];
         int read;
         while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
         {
-            if (buffer.Length + read > LogbookApi.MaxRequestBytes)
+            if (buffer.Length + read > maxBytes)
             {
                 return null;
             }

@@ -1,7 +1,9 @@
 // Browser-side helpers the islands share: the API client, sign-in after a 401, and drafts kept
 // across a sign-in. Nothing here navigates away from a form (decision #34: sign-in is a full redirect).
 import { createApiClient, NASHA_VESSEL } from '../../api/client';
+import { installApiReporting } from '../../api/report';
 import { createRequestScope } from '../../api/resilient-fetch';
+import { enableClientLog, installGlobalErrorReporting } from '../../lib/client-log';
 import { parseAuthMe, AUTH_ME_PATH, fetchJson } from '../../pages/account/_account';
 import { signInHref } from '../../lib/site-tabs';
 import { describeFailure, type FailureView, type FieldSpec } from './forms';
@@ -27,7 +29,9 @@ import {
 // Its reads time out and retry once (decision #70); abortReads() cancels them when the page goes.
 export function logbookApi(): LogbookApi {
   const scope = createRequestScope();
-  return createLogbookApi(createApiClient(scope), NASHA_VESSEL, {
+  const client = createApiClient(scope);
+  startDiagnostics(client);
+  return createLogbookApi(client, NASHA_VESSEL, {
     onWrite: () => {
       invalidateSnapshot(browserStorage());
     },
@@ -35,6 +39,22 @@ export function logbookApi(): LogbookApi {
       scope.abortAll();
     },
   });
+}
+
+let diagnosticsStarted = false;
+
+// Decision #73: from the first logbook call on, failures the server can't see are reported (client-log.ts).
+function startDiagnostics(client: ReturnType<typeof createApiClient>): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  installApiReporting(client);
+  if (diagnosticsStarted) {
+    return;
+  }
+  diagnosticsStarted = true;
+  enableClientLog();
+  installGlobalErrorReporting(window);
 }
 
 export type SessionState = 'signedIn' | 'signedOut' | 'unknown';

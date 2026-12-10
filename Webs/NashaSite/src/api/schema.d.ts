@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PostClientLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vessels/{vesselId}/logbook/settings": {
         parameters: {
             query?: never;
@@ -244,6 +260,34 @@ export interface components {
             url: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        ClientLogRequest: {
+            event?: null | string;
+            step?: null | string;
+            operation?: null | string;
+            /** Format: int32 */
+            status?: null | number | string;
+            errorCode?: null | string;
+            errorName?: null | string;
+            /** Format: int32 */
+            blockIndex?: null | number | string;
+            /** Format: int32 */
+            blockCount?: null | number | string;
+            /** Format: int64 */
+            bytes?: null | number | string;
+            /** Format: int32 */
+            attempt?: null | number | string;
+            /** Format: int32 */
+            durationMs?: null | number | string;
+            page?: null | string;
+            reference?: null | string;
+            fingerprint?: null | string;
+            contentType?: null | string;
+            browser?: null | string;
+            os?: null | string;
+            serverTiming?: null | boolean;
+            coldStart?: null | boolean;
+            online?: null | boolean;
         };
         DashboardMoneyResponse: {
             currency: string;
@@ -583,6 +627,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
                 };
+            };
+        };
+    };
+    PostClientLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientLogRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

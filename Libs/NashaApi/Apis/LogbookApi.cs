@@ -802,6 +802,7 @@ public sealed partial class LogbookApi(
             return created.Error;
         }
 
+        LogNoteWritten(logger, "create", note.Id, note.Text.Length, links.Value.Count, note.Attachments.Count, note.Cost is not null, command.Request.FilesFollow);
         await AppendAuditAsync(
             new AuditEntry(now, actor, note.VesselId, AuditActions.NoteCreate, NoteTarget, note.Id, Present(
             [
@@ -891,6 +892,7 @@ public sealed partial class LogbookApi(
             IfChanged("cost", before.Cost, note.Cost),
             LinkUrls(kept).SequenceEqual(LinkUrls(attachments), StringComparer.Ordinal) ? null : "links",
         ]);
+        LogNoteWritten(logger, "update", note.Id, note.Text.Length, attachments.Count(attachment => NoteLinks.IsLink(attachment.Kind)), attachments.Count, note.Cost is not null, filesFollow: false);
         await AppendAuditAsync(
             new AuditEntry(now, actor, note.VesselId, AuditActions.NoteUpdate, NoteTarget, note.Id, changed));
         return ToResponse(replaced.Value, access.Value, await PeopleAsync(cancellationToken));
@@ -1180,6 +1182,10 @@ public sealed partial class LogbookApi(
     private static Error ProjectNotFound() => Error.NotFound("The project was not found.");
 
     private static Error Changed() => Error.Conflict("It was changed by someone else since you opened it. Reload and try again.");
+
+    // Decision #73: counts and flags only, never the text or a link.
+    [LoggerMessage(Level = LogLevel.Information, Message = "NoteWritten {Action} note {NoteId}: text {TextLength} chars, {LinkCount} link(s), {AttachmentCount} attachment(s), cost {HasCost}, filesFollow {FilesFollow}")]
+    private static partial void LogNoteWritten(ILogger logger, string action, string noteId, int textLength, int linkCount, int attachmentCount, bool hasCost, bool filesFollow);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Logbook: the audit append failed after a successful {Action} of {TargetType} {TargetId}")]
     private static partial void LogAuditFailed(ILogger logger, Exception exception, string action, string targetType, string targetId);

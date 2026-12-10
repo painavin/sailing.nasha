@@ -51,6 +51,7 @@ public static class NashaApiServices
         services.AddSingleton<MeApi>();
 
         services.AddSingleton<LogbookApi>();
+        services.AddSingleton<ClientLogApi>();
 
         // Request timing and the host-start line (decision #71).
         services.AddSingleton(provider => new ProcessInfo(

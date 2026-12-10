@@ -673,7 +673,8 @@ public class LogbookApiFacts
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Write(fixture, seed, write)(None));
 
-        var record = Assert.Single(fixture.Logger.Collector.GetSnapshot());
+        // The step line (decision #73) is Information; the failed append is the one error.
+        var record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Level >= LogLevel.Warning);
         Assert.Equal(LogLevel.Error, record.Level);
         Assert.NotNull(record.Exception);
         Assert.DoesNotContain("Secret", record.Message, StringComparison.Ordinal);
