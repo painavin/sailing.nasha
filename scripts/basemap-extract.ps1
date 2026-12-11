@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
-  Extracts the Nasha basemap (BVI to Florida by default) from the daily Protomaps build into one PMTiles file.
+  LOCAL DEVELOPMENT ONLY: not used for production. Extracts the Nasha basemap (BVI to Florida by default) from the daily
+  Protomaps build into one PMTiles file for NashaWeb in Local mode. Production's map is the world build copied in Azure
+  (docs/runbooks/basemap-refresh.md).
 
 .DESCRIPTION
   Wraps `pmtiles extract` (brew install pmtiles). Writes to ~/.nasha-data/basemap, first under a temporary name and then

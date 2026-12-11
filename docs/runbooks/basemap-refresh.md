@@ -71,13 +71,10 @@ The map reads the file named by the Owner's setting **`Nasha:Basemap:TilesFile`*
 
 If a `current.json` still exists and the setting is empty, a wrong `current.json` makes the token call fail loudly (500) rather than fall back; fix or delete the blob.
 
-`scripts/basemap-upload.ps1` still uploads `tiles.pmtiles`; that upload does not go live while the setting names another file.
-
 ## 3. Fonts and sprites (Cloud Shell, nothing from a dev box)
 
 They rarely change and are small (about 20 MB, 1,032 files: 4 fonts × 256 glyph ranges, and 8 sprite files).
 Download them straight from Protomaps in Cloud Shell and write them to the container with the Azure CLI.
-**Do not run `scripts/basemap-upload.ps1` for this:** it also uploads a local `bvi-fll.pmtiles` as `tiles.pmtiles` and would overwrite the world file.
 
 ```
 az account set --subscription sub-free
@@ -100,14 +97,14 @@ Check the result:
 - The same with `--prefix sprites/` should print 8.
 
 If a `curl` fails the file is missing and the count is short: re-run the loop (it overwrites).
-The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x uses; if Protomaps changes them, `scripts/basemap-fetch-assets.ps1` is the place to update, and this block must follow it.
+The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x uses; if Protomaps changes them, update `scripts/basemap-fetch-assets.ps1` (local development only) and this block together.
 
 ## 4. A smaller regional file instead
 
 To serve one region instead of the world, in Cloud Shell:
 
 1. Run `pmtiles extract "https://build.protomaps.com/$day.pmtiles" region.pmtiles --bbox="west,south,east,north" --maxzoom=15` (use `--dry-run` first for the size; the BVI to Florida box `-81.5,17.5,-63.5,27.5` is 532 MB at zoom 15).
-2. Then `./basemap-upload.ps1 -Apply` or `az storage blob upload --auth-mode login --overwrite -f region.pmtiles -c basemap -n tiles.pmtiles --account-name svnashastorage`.
+2. Then `az storage blob upload --auth-mode login --overwrite -f region.pmtiles -c basemap -n tiles.pmtiles --account-name svnashastorage`.
 
 Cloud Shell's home holds about 5 GB, so this route is for regional files only.
 

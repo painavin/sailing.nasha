@@ -111,7 +111,7 @@ NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run 
 
 VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
 
-**Basemap (map tiles, fonts, sprites):** NashaWeb serves them from `~/.nasha-data/basemap` at `/basemap/...`; get them with `scripts/basemap-extract.ps1` and `scripts/basemap-fetch-assets.ps1` ([basemap guide](basemap.md)).
+**Basemap (map tiles, fonts, sprites):** NashaWeb serves them from `~/.nasha-data/basemap` at `/basemap/...`; get them with `scripts/basemap-extract.ps1` and `scripts/basemap-fetch-assets.ps1`, which are for local development only ([basemap guide](basemap.md)).
 
 ### Local data in SQLite (decision #48)
 

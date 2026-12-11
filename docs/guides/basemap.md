@@ -9,15 +9,17 @@ It is **public map data only**: it holds no Nasha positions, and nothing Nasha r
 
 | What | File | Made by |
 | --- | --- | --- |
-| Vector tiles, BVI to Florida via the Bahamas (bbox `-81.5,17.5,-63.5,27.5`, zoom 0 to 15, about 530 MB) | `bvi-fll.pmtiles` | [`scripts/basemap-extract.ps1`](../../scripts/basemap-extract.ps1) |
-| Glyphs (fonts): Noto Sans Regular, Medium, Italic and Devanagari Regular v1, 256 ranges each | `fonts/<font>/<start>-<end>.pbf` | [`scripts/basemap-fetch-assets.ps1`](../../scripts/basemap-fetch-assets.ps1) |
-| Sprites for the `light` and `dark` flavors, 1x and `@2x` | `sprites/light.json`, `light.png`, `light@2x.json`, `light@2x.png`, same for `dark` | the same script |
+| Vector tiles, BVI to Florida via the Bahamas (bbox `-81.5,17.5,-63.5,27.5`, zoom 0 to 15, about 530 MB) | `bvi-fll.pmtiles` | [`scripts/basemap-extract.ps1`](../../scripts/basemap-extract.ps1) (local development only) |
+| Glyphs (fonts): Noto Sans Regular, Medium, Italic and Devanagari Regular v1, 256 ranges each | `fonts/<font>/<start>-<end>.pbf` | [`scripts/basemap-fetch-assets.ps1`](../../scripts/basemap-fetch-assets.ps1) (local development only) |
+| Sprites for the `light` and `dark` flavors, 1x and `@2x` | `sprites/light.json`, `light.png`, `light@2x.json`, `light@2x.png`, same for `dark` | the same download |
 
 They live in `~/.nasha-data/basemap` (outside the repo, never committed).
 The folder and file name are the `Nasha:Basemap` options ([`BasemapOptions`](../../Libs/NashaLib/Basemap/BasemapOptions.cs): `Directory`, default `~/.nasha-data/basemap`, `~` expanded; `File`, default `bvi-fll.pmtiles`), validated at startup.
 Override with `Nasha__Basemap__Directory` and `Nasha__Basemap__File`.
 
 ## Refreshing
+
+These two scripts are **for local development only**: the files they write are only what NashaWeb serves in Local mode. Production's map is the world build copied in Azure, and its fonts and sprites were written from Azure Cloud Shell ([refresh runbook](../runbooks/basemap-refresh.md)).
 
 ```powershell
 brew install pmtiles                      # once
@@ -146,9 +148,9 @@ Both halves exist so the first map does not pay for connection setup and first-c
 
 ### Uploading
 
-[`scripts/basemap-upload.ps1`](../../scripts/basemap-upload.ps1) (PowerShell 7, Azure CLI, your own `az login`): dry run by default, `-Apply` uploads `~/.nasha-data/basemap/` as `tiles.pmtiles`, `fonts/`, `sprites/` with the right content types (`.pbf` `application/x-protobuf`, `.json` `application/json`, `.png` `image/png`, PMTiles `application/octet-stream`) and a day of `Cache-Control`.
-A blob whose size already matches is skipped, so a re-run sends only what changed (a refreshed tiles file nearly always differs in size; if one ever does not, delete the blob first).
-Order of work: [deploy runbook §4.2](../runbooks/deploy.md#42-the-basemap-container-role-alert-and-upload).
+The tiles, fonts and sprites are written from Azure Cloud Shell with the Azure CLI, following [refreshing the basemap](../runbooks/basemap-refresh.md); nothing is uploaded from a dev box.
+Files keep the content types `.pbf` `application/x-protobuf`, `.json` `application/json`, `.png` `image/png` and PMTiles `application/octet-stream`, with a day of `Cache-Control`.
+\1 [deploy runbook §4.2](../runbooks/deploy.md#42-the-basemap-container-role-alert-and-upload).
 
 ### What the token does and does not protect
 

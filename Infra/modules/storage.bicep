@@ -164,7 +164,7 @@ resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers
 }
 
 // The basemap (docs/guides/basemap.md): one PMTiles file plus fonts and sprites, public map data. Private: the site reads it with a
-// short-lived read-only user-delegation SAS from GET /api/basemap/token, and the Owner uploads with scripts/basemap-upload.ps1.
+// short-lived read-only user-delegation SAS from GET /api/basemap/token, and the Owner writes the files with docs/runbooks/basemap-refresh.md.
 resource basemapContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'basemap'

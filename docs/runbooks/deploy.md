@@ -201,8 +201,8 @@ Navin approves each step.
 2. **Deploy the infrastructure** (§4 step 2).
 3. **Publish the function** by pushing to `main` (CI's `publish-fn`), so `GET /api/basemap/token` exists.
    Until the files are uploaded the map shows its "could not load all of its pieces" note.
-4. **Upload the files** with your own sign-in: `./scripts/basemap-upload.ps1` (dry run; check the counts), then `./scripts/basemap-upload.ps1 -Apply`.
-   About 530 MB of tiles plus about 1,000 small font and sprite files; a re-run skips what already matches by size.
+4. **Put the files in** with your own sign-in, from Azure Cloud Shell and not from a dev box: the tiles (the world build) and the fonts and sprites follow [refreshing the basemap](basemap-refresh.md) (§2 and §3).
+   About 131 GiB of tiles plus about 1,000 small font and sprite files.
 5. **Check it** (read-only):
    - `az storage container show -n basemap --account-name svnashastorage --auth-mode login --query "{name:name,access:properties.publicAccess}"` (null or none)
    - `az storage blob list -c basemap --account-name svnashastorage --auth-mode login --query "length(@)"`
