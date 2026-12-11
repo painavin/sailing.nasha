@@ -1,6 +1,6 @@
 # Importing the old projects sheet
 
-> Status: **DRAFT** (2026-12-09; the carry-over command for note costs, the status migration and the read-only `logbook verify` added at the end). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Status: **DRAFT** (2026-12-11; one-off `import projects` plus the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section). A one-off: delete this guide and the verb once the import has been run in production and checked.
 > Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
 > Code: `Libs/NashaLib/Logbook/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Logbook/Domain/ProjectSheetImport.cs` (the pure mapping).
 

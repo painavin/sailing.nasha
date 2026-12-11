@@ -1,6 +1,6 @@
 # Map component
 
-> Status: **DRAFT** (2026-12-10). Crew-only; markers, speed colouring, follow and an overlay-aware fit added for the [Where we are page](where-we-are.md). Decision #86 (map library and basemap) is being added by the main session.
+> Status: **DRAFT** (2026-12-11). Crew-only; markers, speed colouring, follow and an overlay-aware fit added for the [Where we are page](where-we-are.md). Decision #86 (map library and basemap) is being added by the main session.
 
 The site draws tracks through one narrow interface, `TrackMap`.
 GeoJSON and our own types go in; nothing from any map library comes out.
@@ -83,7 +83,7 @@ Code: `Libs/NashaApi/Tracking/TrackingApi.cs`, route in `TrackingContracts.cs`, 
 It is not under `vessels/{vesselId}/` as the logbook routes are; `LogbookFnTriggerFacts.TheListCoversEveryLogbookTrigger` treats every `vessels/` route as a logbook one.
 
 - Roles: Crew and up.
-  Lookout (shore contact), Guest and signed-out callers are refused (403 or 401).
+  Lookout, Guest and signed-out callers are refused (403 or 401).
   Checked in `TrackingApi`, not the UI.
 - Limits (this doc owns them; the constants are on `TrackingApi`):
   - default range 30 days; at most 366 days;

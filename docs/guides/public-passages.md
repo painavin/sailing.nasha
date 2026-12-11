@@ -1,6 +1,6 @@
 # Public passages
 
-> Status: **DRAFT** (2026-12-10). The first public projection of the boat's track: a minimal, conservative version (S3, S4, S9). It is not the full projection of [gps-tracking §3.7](../plan/gps-tracking.md); see "Known limits".
+> Status: **DRAFT** (2026-12-11). The first public projection of the boat's track: a minimal, conservative version (S3, S4, S9). It is not the full projection of [gps-tracking §3.7](../plan/gps-tracking.md); see "Known limits".
 
 What the public sees on [Where we are](where-we-are.md): past passages, from the real fixes, with the newest ones held back.
 Built like [lifetime stats](lifetime-stats.md): computed by a command, stored as one document, served from the stored copy.
@@ -14,11 +14,11 @@ Built like [lifetime stats](lifetime-stats.md): computed by a command, stored as
 
    A dry run writes nothing.
    An apply writes one audit entry (X4) of field names only.
-   There is no timer yet.
+   New fixes also queue a run that applies it, with no timer ([passage log §9](passage-log.md#9-processing-new-positions-d8)).
 2. `GET /api/public/passages` ([`PublicPassagesApi`](../../Libs/NashaApi/Tracking/PublicPassagesApi.cs)) reads only that stored document.
    It is given `IPublicPassagesStore` and never `IFixStore` (a test asserts the constructor), so it cannot reach a fix that was held back.
 
-**An apply is refused when `Nasha:Public:PrivacyZones` is empty**, with an error saying why (the home berth would be published), unless `--allow-no-zones` is passed; a future timer calls the same processor and is refused the same way.
+**An apply is refused when `Nasha:Public:PrivacyZones` is empty**, with an error saying why (the home berth would be published), unless `--allow-no-zones` is passed; the queued run skips this step when no zone is saved.
 A dry run still works and prints a count-only warning that no zones are configured.
 
 The command prints counts only:

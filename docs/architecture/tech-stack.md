@@ -1,6 +1,6 @@
 # SV Nasha: technology, tools and dev setup
 
-> Status: **DRAFT for review** (2026-12-08; §6 names: the availability test).
+> Status: **DRAFT for review** (2026-12-11; §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [requirements.md](../product/requirements.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -156,7 +156,7 @@ Examples of NashaApp verbs:
 | Styling | **Tailwind CSS**, using design tokens taken from page 4 (navy, teal, the gradients) | Proposed | Quick to build with, and the tokens keep the brand consistent. |
 | Components | **shadcn/ui** (built on Radix) for the app screens | Proposed | Accessible by default (Q13), and easy to restyle to the brand. |
 | Maps | **MapLibre GL JS** 6.22.0 (BSD-3-Clause), behind the one `TrackMap` interface; **pmtiles** 4.5.0 (BSD-3-Clause) reads the tile file; **@protomaps/basemaps** 5.7.2 (BSD-3-Clause) supplies the light and dark styles. Versions are pinned exactly. | Chosen (2026-12-10, iteration 1 crew-only) | Open source, with no per-map-load licence fees. Azure Maps or Google can be added later behind the same interface: [map component guide](../guides/map-component.md). |
-| Map data | **Protomaps PMTiles** (OpenStreetMap data, ODbL; attribution "© OpenStreetMap contributors" and "Protomaps" is shown on every map), served by NashaWeb locally from `/basemap` and from Blob Storage later, *or* MapTiler or Azure Maps. Nautical overlays: OpenSeaMap seamarks, NOAA charts. | Trial | PMTiles is a single file on Blob, which could make map hosting nearly free. Compare it with the paid map services on cost and looks. |
+| Map data | **Protomaps PMTiles** (OpenStreetMap data, ODbL; attribution "© OpenStreetMap contributors" and "Protomaps" is shown on every map), self-hosted: one file in the private `basemap` container of `svnashastorage`, read with a short-lived read-only token from NashaApi; NashaWeb serves it locally from `/basemap`. Nautical overlays: OpenSeaMap seamarks, NOAA charts. | Chosen (decision #86) | A single file on Blob keeps map hosting nearly free, and the private container stops hot-linking. MapTiler and Azure Maps were not taken; they stay a possible second `TrackMap` implementation. Upload and refresh: [basemap guide](../guides/basemap.md). |
 | Timelapse | **deck.gl `TripsLayer`** on top of MapLibre | Proposed | Built for animating tracks over time (S9). |
 | Charts | **uPlot**, or ECharts, for time-series data (T11) | Proposed | Fast with long sensor histories. |
 | Rich-text editor | **TipTap**, built on ProseMirror | Proposed | Used for the blog, journal and recipes. Saves drafts automatically (B7). |
@@ -199,7 +199,7 @@ Notes on the rows above:
 
 | Item | Choice | Status |
 |---|---|---|
-| Database | **Cosmos DB for NoSQL, free tier**, with one shared-throughput database (1000 RU/s). Partition key is `vesselId` (X7). Telemetry uses a hierarchical key (`vesselId`, day) and is deleted automatically after a set time. | Decided |
+| Database | **Cosmos DB for NoSQL, free tier**, with one shared-throughput database (1000 RU/s). Partition key is `vesselId` (X7). Telemetry uses a hierarchical key (`vesselId`, day) with **no TTL** until the archive tier exists (decision #82, [architecture §3.1](architecture.md)). | Decided |
 | Search | Cosmos DB full-text search if it's available on the free tier; otherwise plain filtered queries | Trial |
 | Files | **Blob Storage**: the private `media` container for project-note photos and PDFs, written and read through short-lived user-delegation SAS links (decision #58; originals are not kept), plus the other containers in [architecture §3.2](architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only) | Decided |
 | Secrets and keys | **Key Vault**: Pushover, YouTube stream key, web push keys | Decided |

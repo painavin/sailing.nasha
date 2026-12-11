@@ -1,6 +1,6 @@
 # SV Nasha: parallel work with agents
 
-> Status: **DRAFT for review** (2026-12-07).
+> Status: **DRAFT for review** (2026-12-11).
 > Goes with the [execution plan](plan.md), which owns the order of phases. This doc owns **how the work inside each phase is split between agents**, and the rules agents work by.
 
 ## 1. The rule
@@ -27,11 +27,13 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 **Stage 3, integrate (details of the table row above):**
 - Run `scripts/check.sh` on the result: everything CI checks.
   - Inside the Claude Code sandbox: `scripts/check.sh --skip-e2e`, then the end-to-end tests with `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test` in `Webs/NashaSite` ([dev-setup §4](../guides/dev-setup.md#the-serverless-harness)).
-- **Once a worktree's changes are merged into `main`, delete that worktree and its branch** (`git worktree remove <path>`, then `git branch -D <branch>`), so stale copies never pile up or get mistaken for current code.
+- **Keep a worktree and its branch after its changes are merged into `main`**, so the agent can be resumed for follow-ups (Navin, 2026-12-10).
+  - Merged branches are never pushed, so they are harmless.
+  - Delete them (`git worktree remove <path>`, then `git branch -D <branch>`) only when Navin says that stream is done.
 
 **One worktree per agent, always**
 - (Navin, 2026-12-09): every agent, including a single agent working alone, runs in its own git worktree (`isolation: "worktree"`), never in the main tree.
-- The main session merges each worktree's diff into `main`, runs the full checks and commits only with Navin's approval, then deletes the worktree and branch.
+- The main session merges each worktree's diff into `main`, runs the full checks and commits only with Navin's approval, and keeps the worktree and branch until Navin says the stream is done.
 - Because a worktree starts from the last pushed commit, push (with approval) before launching an agent that depends on earlier work, or give it the patch.
 - Give each agent its own ports and `.local` database.
 
