@@ -48,19 +48,7 @@ public sealed class SegmentsApi(
         ArgumentNullException.ThrowIfNull(query);
 
         string vesselId = string.IsNullOrWhiteSpace(query.Vessel) ? Vessels.Nasha : query.Vessel;
-        if (!Vessels.IsKnown(vesselId))
-        {
-            return Error.NotFound("There is no such vessel.");
-        }
-
-        // Same guards as the tracks (A8, S6): Crew and Lookout and up; Guest is refused, and sim needs Editor.
-        Result<IReadOnlySet<Role>> vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
-        if (vessel.IsFailure)
-        {
-            return vessel.Error;
-        }
-
-        Result<IReadOnlySet<Role>> access = roleGuard.RequireLocationAccess(principal);
+        Result<IReadOnlySet<Role>> access = Authorise(principal, vesselId);
         if (access.IsFailure)
         {
             return access.Error;
@@ -93,6 +81,34 @@ public sealed class SegmentsApi(
 
         logger.LogInformation("Segments read: {Segments} segments, {Tracks} tracks", segments.Count, tracks.Value.Count);
         return new SegmentListResponse([.. segments.Select(segment => ToResponse(segment, tracks.Value.GetValueOrDefault(segment.Id)))]);
+    }
+
+    // The Legs only (no tracks) of the whole log, under the same guards; the timelapse reads its years from them (S9).
+    public async Task<Result<IReadOnlyList<Segment>>> ListLegsAsync(NashaPrincipal principal, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+
+        Result<IReadOnlySet<Role>> access = Authorise(principal, Vessels.Nasha);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        Result<IReadOnlyList<Segment>> listed = await segmentStore.ListAsync(
+            Vessels.Nasha, new SegmentRange(GpsFix.Earliest, timeProvider.GetUtcNow()), cancellationToken);
+        return listed.IsFailure ? listed.Error : Result.Success<IReadOnlyList<Segment>>([.. listed.Value.Where(segment => segment.Kind == SegmentKind.Leg)]);
+    }
+
+    // Same guards as the tracks (A8, S6): Crew and Lookout and up; Guest is refused, and sim needs Editor.
+    private Result<IReadOnlySet<Role>> Authorise(NashaPrincipal principal, string vesselId)
+    {
+        if (!Vessels.IsKnown(vesselId))
+        {
+            return Error.NotFound("There is no such vessel.");
+        }
+
+        Result<IReadOnlySet<Role>> vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
+        return vessel.IsFailure ? vessel : roleGuard.RequireLocationAccess(principal);
     }
 
     // One read of the GPS fixes spanning the Legs, cleaned as the splitter did, then one simplification tolerance for all the Legs.

@@ -66,6 +66,7 @@ public static class NashaApiServices
         services.AddSingleton<StatsApi>();
         services.AddSingleton<ProcessApi>();
         services.AddSingleton<PublicPassagesApi>();
+        services.AddSingleton<TimelapseApi>();
         services.AddSingleton<SettingsApi>();
 
         // D8: the API hosts ask for processing after new GPS fixes; the command line keeps the manual default.
