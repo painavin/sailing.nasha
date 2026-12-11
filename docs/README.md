@@ -5,75 +5,249 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-11. Update this section at the end of each working session.*
 
-**Time zone settings are a menu (2026-12-11, built in a worktree, not deployed):** "Time zone for nights" and "Boat time zone" are now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text; the page fetches the list once from `GET /api/settings/choices/time-zones`. **Navin:** `pnpm test:e2e` was not run here (the sandbox cannot run Playwright); run the full `scripts/check.sh` before pushing. [Settings §8a](guides/settings.md#8a-time-zone-settings-a-menu-not-typing).
+**Time zone settings are a menu (2026-12-11, built in a worktree, not deployed):**
+- "Time zone for nights" and "Boat time zone" are now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text.
+- The page fetches the list once from `GET /api/settings/choices/time-zones`.
+- **Navin:** `pnpm test:e2e` was not run here (the sandbox cannot run Playwright); run the full `scripts/check.sh` before pushing.
+- [Settings §8a](guides/settings.md#8a-time-zone-settings-a-menu-not-typing).
 
-**Processing after new positions (D8 trigger, 2026-12-10, built in a scratch export, not deployed):** no timer: new fixes set a flag and queue one message (delay setting, default 5 minutes); a queue-triggered function runs the passage log, public passages and lifetime stats in order with a lock, a lease and a time budget. **Navin:** the queue, its poison queue and the poison alert are written in Bicep but not applied: run the what-if from [passage log §9](guides/passage-log.md#9-processing-new-positions-d8) and approve before any deploy; the new queue packages are `Azure.Storage.Queues` and the Functions Storage Queues extension. [Runbook](runbooks/processing-stuck.md).
+**Processing after new positions (D8 trigger, 2026-12-10, built in a scratch export, not deployed):**
+- No timer: new fixes set a flag and queue one message (delay setting, default 5 minutes).
+- A queue-triggered function runs the passage log, public passages and lifetime stats in order with a lock, a lease and a time budget.
+- **Navin:** the queue, its poison queue and the poison alert are written in Bicep but not applied: run the what-if from [passage log §9](guides/passage-log.md#9-processing-new-positions-d8) and approve before any deploy.
+- The new queue packages are `Azure.Storage.Queues` and the Functions Storage Queues extension.
+- [Runbook](runbooks/processing-stuck.md).
 
-**Passage log (D0 and D1, 2026-12-10, built in a worktree, not deployed):** the stored fixes are cut into Legs and Stays by `NashaApp tracking process` (dry run by default; `--apply`, `--rebuild`), served privately by `GET /api/tracking/segments`. The thresholds are all settings (stay diameter 400 m, a stay needs a local midnight, moving above 0.5 kn for 10 min, gap over 1 h, speed gate 20 kn). **Navin:** compare the counts from `tracking process --env local` with what you remember (about 13 legs and 13 stays); nothing reads Segments yet (the public passages and lifetime stats still use the gap splitter). [Passage log](guides/passage-log.md).
+**Passage log (D0 and D1, 2026-12-10, built in a worktree, not deployed):**
+- The stored fixes are cut into Legs and Stays by `NashaApp tracking process` (dry run by default; `--apply`, `--rebuild`), served privately by `GET /api/tracking/segments`.
+- The thresholds are all settings (stay diameter 400 m, a stay needs a local midnight, moving above 0.5 kn for 10 min, gap over 1 h, speed gate 20 kn).
+- **Navin:** compare the counts from `tracking process --env local` with what you remember (about 13 legs and 13 stays).
+- Nothing reads Segments yet (the public passages and lifetime stats still use the gap splitter).
+- [Passage log](guides/passage-log.md).
 
-**Lifetime stats (L9, 2026-12-10, built in a worktree, not deployed):** "Nasha by the numbers" on Home and Stats now loads from `GET /api/stats/lifetime`, a stored derived record written by `NashaApp tracking stats --apply`. Only miles sailed is measured (placeholder gap legs); the other five counters are 0 and marked `pending` until their detectors exist. **Navin:** run `tracking stats --env prod` (dry run) and then `--apply` after deploy; no timer yet. [Lifetime stats](guides/lifetime-stats.md).
+**Lifetime stats (L9, 2026-12-10, built in a worktree, not deployed):**
+- "Nasha by the numbers" on Home and Stats now loads from `GET /api/stats/lifetime`, a stored derived record written by `NashaApp tracking stats --apply`.
+- Only miles sailed is measured (placeholder gap legs); the other five counters are 0 and marked `pending` until their detectors exist.
+- **Navin:** run `tracking stats --env prod` (dry run) and then `--apply` after deploy; no timer yet.
+- [Lifetime stats](guides/lifetime-stats.md).
 
-**Feature-first code layout (decision #85, 2026-12-10, built in a worktree, not merged):** `Libs/NashaLib` is one folder per feature (`Logbook/`, `Tracking/`, `People/`, `Boat/`) plus `Common/`, with the same names in NashaApi, NashaFn, NashaWeb and the tests; namespaces follow the folders; `DomainPurityFacts` guards `Domain/` folders. Moves only, no behaviour change. Rule and table: [code-layout](guides/code-layout.md).
+**Feature-first code layout (decision #85, 2026-12-10, built in a worktree, not merged):**
+- `Libs/NashaLib` is one folder per feature (`Logbook/`, `Tracking/`, `People/`, `Boat/`) plus `Common/`, with the same names in NashaApi, NashaFn, NashaWeb and the tests.
+- Namespaces follow the folders.
+- `DomainPurityFacts` guards `Domain/` folders.
+- Moves only, no behaviour change.
+- Rule and table: [code-layout](guides/code-layout.md).
 
-**Header placeholder chip (decision #79, 2026-12-10, built in a worktree, not deployed):** the remembered `nasha.roles` entry now also holds the display name and initial (never email or id), and the boot script draws a same-size chip at first paint, so the header no longer pops in and the theme toggle no longer jumps after a tab click ([site design §7.3](architecture/site-design.md)). **Confirm after deploy:** click Home, Logbook and Account while signed in and watch the top right.
+**Header placeholder chip (decision #79, 2026-12-10, built in a worktree, not deployed):**
+- The remembered `nasha.roles` entry now also holds the display name and initial (never email or id), and the boot script draws a same-size chip at first paint, so the header no longer pops in and the theme toggle no longer jumps after a tab click ([site design §7.3](architecture/site-design.md)).
+- **Confirm after deploy:** click Home, Logbook and Account while signed in and watch the top right.
 
-**Fewer concurrent /api calls per page load (decision #78, 2026-12-10, built in a worktree, not deployed):** a /logbook/ load fired five calls at once at a 4-wide instance, so two queued 15-19 s in the platform. Now at most 3 in flight: the footer health check waits 3 s and for the page's calls to settle, and the logbook's dashboard follows the first of settings or list ([site design, API calls](architecture/site-design.md)). **Confirm after deploy:** `AppRequests` start times of a /logbook/ load, and no 15 s gaps before our code.
+**Fewer concurrent /api calls per page load (decision #78, 2026-12-10, built in a worktree, not deployed):**
+- A /logbook/ load fired five calls at once at a 4-wide instance, so two queued 15-19 s in the platform.
+- Now at most 3 in flight: the footer health check waits 3 s and for the page's calls to settle, and the logbook's dashboard follows the first of settings or list ([site design, API calls](architecture/site-design.md)).
+- **Confirm after deploy:** `AppRequests` start times of a /logbook/ load, and no 15 s gaps before our code.
 
-**Stored dates are read as epoch milliseconds only (decisions #81 and #83, 2026-12-10, built in a worktree, not deployed):** production, the production audit log and the local SQLite file are migrated, so the readers no longer accept the old ISO text. It is an error naming the document and field and saying to run `NashaApp logbook migrate-dates --apply`; `logbook verify` check 7 reports a leftover as a problem. `migrate-dates` stays as the repair tool (also for restoring an older backup, [runbook](runbooks/migrate-dates.md) §6). Decision 82 is reserved for another change.
+**Stored dates are read as epoch milliseconds only (decisions #81 and #83, 2026-12-10, built in a worktree, not deployed):**
+- Production, the production audit log and the local SQLite file are migrated, so the readers no longer accept the old ISO text.
+- It is an error naming the document and field and saying to run `NashaApp logbook migrate-dates --apply`; `logbook verify` check 7 reports a leftover as a problem.
+- `migrate-dates` stays as the repair tool (also for restoring an older backup, [runbook](runbooks/migrate-dates.md) §6).
+- Decision 82 is reserved for another change.
 
-**Orphan media files (decision #72, 2026-12-10, built in a worktree, not deployed or run):** `NashaApp logbook clean-orphans` (dry run unless `--apply`, `--min-age-hours 24`, typed `prod` and owner sign-in on prod, one audit entry, cap of 500 per run, stops on an unreadable or empty note list) deletes blobs whose note or attachment is gone; `logbook verify` now prints the same count read-only. **Navin's order:** after deploy, run `logbook verify --env prod`, then `clean-orphans --env prod` (dry run) and read the list before `--apply`. [Runbook](runbooks/clean-orphans.md).
+**Orphan media files (decision #72, 2026-12-10, built in a worktree, not deployed or run):**
+- `NashaApp logbook clean-orphans` (dry run unless `--apply`, `--min-age-hours 24`, typed `prod` and owner sign-in on prod, one audit entry, cap of 500 per run, stops on an unreadable or empty note list) deletes blobs whose note or attachment is gone.
+- `logbook verify` now prints the same count read-only.
+- **Navin's order:** after deploy, run `logbook verify --env prod`, then `clean-orphans --env prod` (dry run) and read the list before `--apply`.
+- [Runbook](runbooks/clean-orphans.md).
 
-**Slow logbook calls: investigation and timeouts (decision #70, 2026-12-10, built in a worktree, not deployed).** Evidence (Log Analytics `svnasha-log` and the function app's platform metrics, 2026-12-09 20:00 to 2026-12-10 00:30 UTC): **(1) Restarts are deploys plus idle stops, not crashes.** The activity log shows nine `publishxml` deploys (21:58, 22:14, 22:45, 23:04, 23:14, 23:20, 23:39, 23:59, 00:13); each is followed within about 15 s by a burst of "Job host started" traces from freshly specialised hosts that serve nothing and stop about 50 s later, and by the first real host. Between deploys, a host stops **exactly 150 s after its last request** ("Stopping JobHost"). The `AppRoleInstance` ids are host starts, not machines: the platform `InstanceCount` metric stayed at **1** (2 for one minute at 23:47, 23:51, 23:57, 00:02, 00:09, while one host replaced another), so `maximumInstanceCount: 1` is respected and overlap is brief. **(2) No memory or health evidence.** No out-of-memory, exit-code or termination messages; one `Process reporting unhealthy` (22:18, `AzureWebJobsStorage` client could not be created, host kept running); `StartupCount` is 3 on every start (normal). `MemoryWorkingSet` reads 590-780 MB all day, already 630 MB on a fresh host before any request, which is above the 512 MB setting without any kill, so the metric is not the container's limit as such; CPU percentage reads 0 (not informative). There is no per-request memory telemetry. **(3) The keep-alive works while someone is browsing.** Since 00:13:33 one host served every call for over 12 minutes with a largest gap of 81 s (health calls roughly once a minute), against 150 s idle stops before; it cannot be judged over a longer, quiet stretch yet (it pauses when the tab is hidden and after 15 minutes without input). The six `Health` calls within 0.5 s at 00:18:31 cannot come from one badge (checks never overlap): they are several tabs, a reload, or a script. **(4) Slow first calls are still cold starts**, now short: on a new host the first requests took 1.2-3.4 s after the Cosmos warm-up (was 8-11 s, three calls at once, before it). **(5) The 35.6 s Navin saw is not in our logs** (server durations around then were under 1 s), so it is before our code: platform specialisation or queueing at deploy time, or the Static Web Apps proxy. Two earlier 15-16 s events were the host's "Timed out waiting for the function start call" (2026-12-08). **Built:** client read timeout 20 s with one retry, a "Still waiting for the server…" status after 4 s, Try again on failure, cancel on leaving ([site design §8](architecture/site-design.md)); `functionTimeout` 60 s and explicit Cosmos limits ([architecture §3.1](architecture/architecture.md)). **Infra, not changed (Navin's call):** instance memory 512 MB is not shown to be too small (no kills); an always-ready instance would remove the idle-stop cold start (150 s) for a per-hour baseline charge against the $150 credit, which #28 and #69 ruled out, and would not remove the deploy-time restarts. To settle memory, add a per-request working-set trace or the `MemoryWorkingSet` alert before changing size. **Confirm after deploy:** the longest request in `AppRequests` after a quiet gap, and whether anything reaches the 20 s client timeout.
+**Slow logbook calls: investigation and timeouts (decision #70, 2026-12-10, built in a worktree, not deployed).**
+- Evidence (Log Analytics `svnasha-log` and the function app's platform metrics, 2026-12-09 20:00 to 2026-12-10 00:30 UTC):
+  - **(1) Restarts are deploys plus idle stops, not crashes.**
+    - The activity log shows nine `publishxml` deploys (21:58, 22:14, 22:45, 23:04, 23:14, 23:20, 23:39, 23:59, 00:13).
+    - Each is followed within about 15 s by a burst of "Job host started" traces from freshly specialised hosts that serve nothing and stop about 50 s later, and by the first real host.
+    - Between deploys, a host stops **exactly 150 s after its last request** ("Stopping JobHost").
+    - The `AppRoleInstance` ids are host starts, not machines: the platform `InstanceCount` metric stayed at **1** (2 for one minute at 23:47, 23:51, 23:57, 00:02, 00:09, while one host replaced another), so `maximumInstanceCount: 1` is respected and overlap is brief.
+  - **(2) No memory or health evidence.**
+    - No out-of-memory, exit-code or termination messages.
+    - One `Process reporting unhealthy` (22:18, `AzureWebJobsStorage` client could not be created, host kept running).
+    - `StartupCount` is 3 on every start (normal).
+    - `MemoryWorkingSet` reads 590-780 MB all day, already 630 MB on a fresh host before any request, which is above the 512 MB setting without any kill, so the metric is not the container's limit as such.
+    - CPU percentage reads 0 (not informative).
+    - There is no per-request memory telemetry.
+  - **(3) The keep-alive works while someone is browsing.**
+    - Since 00:13:33 one host served every call for over 12 minutes with a largest gap of 81 s (health calls roughly once a minute), against 150 s idle stops before.
+    - It cannot be judged over a longer, quiet stretch yet (it pauses when the tab is hidden and after 15 minutes without input).
+    - The six `Health` calls within 0.5 s at 00:18:31 cannot come from one badge (checks never overlap): they are several tabs, a reload, or a script.
+  - **(4) Slow first calls are still cold starts**, now short: on a new host the first requests took 1.2-3.4 s after the Cosmos warm-up (was 8-11 s, three calls at once, before it).
+  - **(5) The 35.6 s Navin saw is not in our logs** (server durations around then were under 1 s), so it is before our code: platform specialisation or queueing at deploy time, or the Static Web Apps proxy.
+    - Two earlier 15-16 s events were the host's "Timed out waiting for the function start call" (2026-12-08).
+- **Built:**
+  - Client read timeout 20 s with one retry, a "Still waiting for the server…" status after 4 s, Try again on failure, cancel on leaving ([site design §8](architecture/site-design.md)).
+  - `functionTimeout` 60 s and explicit Cosmos limits ([architecture §3.1](architecture/architecture.md)).
+- **Infra, not changed (Navin's call):**
+  - Instance memory 512 MB is not shown to be too small (no kills).
+  - An always-ready instance would remove the idle-stop cold start (150 s) for a per-hour baseline charge against the $150 credit, which #28 and #69 ruled out, and would not remove the deploy-time restarts.
+  - To settle memory, add a per-request working-set trace or the `MemoryWorkingSet` alert before changing size.
+- **Confirm after deploy:** the longest request in `AppRequests` after a quiet gap, and whether anything reaches the 20 s client timeout.
 
-**Note text optional with an attachment (decision #68, 2026-12-09, built in a worktree, not deployed):** a project note may have empty text when it has a photo, PDF or link; `filesFollow` on note create; empty notes are deleted when their only pending file goes. See architecture §8.
+**Note text optional with an attachment (decision #68, 2026-12-09, built in a worktree, not deployed):**
+- A project note may have empty text when it has a photo, PDF or link; `filesFollow` on note create; empty notes are deleted when their only pending file goes.
+- See architecture §8.
 
-**Slow first logbook load (2026-12-09, fix built in a worktree, not deployed):** production measured 8.3-9.4 s per call on a fresh instance (warm dashboard 2.1 s); Cosmos itself was fast (1-3 ms server side, ~107 RU for a whole load, no 429s), so the cost is the client's first use. Fixed in code by a host-start warm-up and by running the dashboard's and list's independent reads together; the remaining cold start of the instance is an infra choice (always-ready instance), see [architecture §3.2](architecture/architecture.md). **HTTP 500s:** over 30 days the functions logged one real 500 (2026-12-09 17:12, dashboard, a stored project row whose status was the old value `Active`) and five 499s from cold starts (host `Timed out waiting for the function start call`, 15-16 s); none in the 45 minutes before Navin's latest 500, so that one was answered before the worker (host start or the Static Web Apps proxy). An unhandled exception now returns a fixed 500 with a trace id and no internals (`UnhandledFailure`, `UnhandledFailureMiddleware`; the middleware is not exercised locally). **Confirm after deploy** by reloading `/logbook/` after idle and comparing the three request durations in Application Insights.
+**Slow first logbook load (2026-12-09, fix built in a worktree, not deployed):**
+- Production measured 8.3-9.4 s per call on a fresh instance (warm dashboard 2.1 s).
+- Cosmos itself was fast (1-3 ms server side, ~107 RU for a whole load, no 429s), so the cost is the client's first use.
+- Fixed in code by a host-start warm-up and by running the dashboard's and list's independent reads together.
+- The remaining cold start of the instance is an infra choice (always-ready instance), see [architecture §3.2](architecture/architecture.md).
+- **HTTP 500s:** over 30 days the functions logged one real 500 (2026-12-09 17:12, dashboard, a stored project row whose status was the old value `Active`) and five 499s from cold starts (host `Timed out waiting for the function start call`, 15-16 s).
+- None in the 45 minutes before Navin's latest 500, so that one was answered before the worker (host start or the Static Web Apps proxy).
+- An unhandled exception now returns a fixed 500 with a trace id and no internals (`UnhandledFailure`, `UnhandledFailureMiddleware`; the middleware is not exercised locally).
+- **Confirm after deploy** by reloading `/logbook/` after idle and comparing the three request durations in Application Insights.
 
-**Live:** **https://www.sailingnasha.com** (the bare domain redirects to it): the Phase 1 landing page in light and dark, on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (footer shows "API: ok").
+**Live:**
+- **https://www.sailingnasha.com** (the bare domain redirects to it): the Phase 1 landing page in light and dark, on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (footer shows "API: ok").
 
-**Sign-in live (2026-12-08):** Entra External ID tenant `svnasha`, email one-time code only (decision #34), roles as **Entra app roles** on `svnasha-web` (decision #35). Navin is signed in as **Owner**. Trial 2 results, the real claim shape and how to invite someone (a short sign-up window, not the admin center) are in [plan/trials.md, T2 results](plan/trials.md#t2-results). CI proves after every API publish that a forged identity is refused (`scripts/check-live-auth.sh`). **Sign-in loop fixed (2026-12-08):** Static Web Apps sends `globalHeaders` on its own sign-in redirects, and the old `public, max-age=300` let the browser replay a 302 and loop sign-in until a 500; the global `Cache-Control` is now `no-cache`, kept so by `swa-config.test.ts` and checked live by `scripts/check-live-auth.sh` ([site plumbing §3](architecture/site-plumbing.md)).
+**Sign-in live (2026-12-08):**
+- Entra External ID tenant `svnasha`, email one-time code only (decision #34), roles as **Entra app roles** on `svnasha-web` (decision #35).
+- Navin is signed in as **Owner**.
+- Trial 2 results, the real claim shape and how to invite someone (a short sign-up window, not the admin center) are in [plan/trials.md, T2 results](plan/trials.md#t2-results).
+- CI proves after every API publish that a forged identity is refused (`scripts/check-live-auth.sh`).
+- **Sign-in loop fixed (2026-12-08):** Static Web Apps sends `globalHeaders` on its own sign-in redirects, and the old `public, max-age=300` let the browser replay a 302 and loop sign-in until a 500.
+- The global `Cache-Control` is now `no-cache`, kept so by `swa-config.test.ts` and checked live by `scripts/check-live-auth.sh` ([site plumbing §3](architecture/site-plumbing.md)).
 
-**Former crew (decision #63, 2026-12-09):** a person who leaves keeps their name (and privately their email) on their tasks, projects and notes: their `person` record is never deleted. Since decision #66, `users remove --apply` also retires them in the same run (after the Entra delete, behind the typed `prod` guard; `--no-retire` skips it). `NashaApp logbook retire-person` marks them former (`LeftAt`): not offered for new assignments (a 400 if tried; editing other fields of existing work is fine), shown as "Name (former)" in the site; `--erase` blanks name and email for someone who asks, keeping ids and history; `logbook people` lists them; a returning sign-in clears "former". Built and tested locally (Sqlite); **not run on production**: [guide](guides/import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people), [runbook](runbooks/users.md#5-removing-people).
+**Former crew (decision #63, 2026-12-09):**
+- A person who leaves keeps their name (and privately their email) on their tasks, projects and notes: their `person` record is never deleted.
+- Since decision #66, `users remove --apply` also retires them in the same run (after the Entra delete, behind the typed `prod` guard; `--no-retire` skips it).
+- `NashaApp logbook retire-person` marks them former (`LeftAt`): not offered for new assignments (a 400 if tried; editing other fields of existing work is fine), shown as "Name (former)" in the site.
+- `--erase` blanks name and email for someone who asks, keeping ids and history.
+- `logbook people` lists them.
+- A returning sign-in clears "former".
+- Built and tested locally (Sqlite).
+- **not run on production**: [guide](guides/import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people), [runbook](runbooks/users.md#5-removing-people).
 
-**Guest and Lookout (decision #61, 2026-12-09, built and tested in a worktree, not deployed):** a signed-in person with no role is a **Guest** (the public's rights; the roles function answers `guest`, `/account/` says "Thanks for signing up...", `users` shows Guest instead of NO ROLE), and `ShoreContact` is renamed **`Lookout`** (code, site, CLI, docs). **Navin's order:** (1) deploy the code, (2) `pwsh Infra/entra/Set-AssignmentRequired.ps1` (dry run, then `-Apply`) to turn "assignment required" off on `svnasha-web`, (3) `pwsh Infra/entra/Rename-ShoreContactRole.ps1` (dry run, then `-Apply`) to rename the Entra app role; neither script has been run ([users runbook](runbooks/users.md)). `NashaApp users` now shows the operator's own name and address unmasked on the `Tenant:` line.
+**Guest and Lookout (decision #61, 2026-12-09, built and tested in a worktree, not deployed):**
+- A signed-in person with no role is a **Guest** (the public's rights; the roles function answers `guest`, `/account/` says "Thanks for signing up...", `users` shows Guest instead of NO ROLE), and `ShoreContact` is renamed **`Lookout`** (code, site, CLI, docs).
+- **Navin's order:**
+  - (1) Deploy the code.
+  - (2) `pwsh Infra/entra/Set-AssignmentRequired.ps1` (dry run, then `-Apply`) to turn "assignment required" off on `svnasha-web`.
+  - (3) `pwsh Infra/entra/Rename-ShoreContactRole.ps1` (dry run, then `-Apply`) to rename the Entra app role.
+- Neither script has been run ([users runbook](runbooks/users.md)).
+- `NashaApp users` now shows the operator's own name and address unmasked on the `Tenant:` line.
 
-**Guest landing (decision #65, 2026-12-09, built in a worktree, not deployed):** after signing in, a Guest goes to the home page (a client-side `location.replace("/")` on arrival; the sign-up email link is now `.../.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin`; the 403 override is a 302 to `/`; the menu shows "Guest: private areas need a role from Navin."). `users list` shows `guest`, the tenant administrator as `admin (tenant)`, and `login.live.com` as `microsoft`. **Navin's order:** deploy first, then `pwsh Infra/entra/Set-AssignmentRequired.ps1` (dry run, `-Apply`), so a no-role sign-up lands as a Guest instead of Entra's AADSTS50105 page. [Site design §7.3a](architecture/site-design.md#73a-the-account-page-for-a-guest), [users runbook](runbooks/users.md).
+**Guest landing (decision #65, 2026-12-09, built in a worktree, not deployed):**
+- After signing in, a Guest goes to the home page (a client-side `location.replace("/")` on arrival; the sign-up email link is now `.../.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin`; the 403 override is a 302 to `/`; the menu shows "Guest: private areas need a role from Navin.").
+- `users list` shows `guest`, the tenant administrator as `admin (tenant)`, and `login.live.com` as `microsoft`.
+- **Navin's order:** deploy first, then `pwsh Infra/entra/Set-AssignmentRequired.ps1` (dry run, `-Apply`), so a no-role sign-up lands as a Guest instead of Entra's AADSTS50105 page.
+- [Site design §7.3a](architecture/site-design.md#73a-the-account-page-for-a-guest), [users runbook](runbooks/users.md).
 
-**People (2026-12-09, not yet run live):** `NashaApp users <verb>` manages the site's people in the svnasha tenant with your own Azure CLI login (invite with an emailed sign-up link, then `users finish` gives the role and closes sign-up, decision #59; roles, remove): [runbook](runbooks/users.md), decision #55. Needs the one-time email sender role ([runbook §2.3](runbooks/users.md#23-the-email-sender-role-one-time-needs-navins-approval)).
+**People (2026-12-09, not yet run live):**
+- `NashaApp users <verb>` manages the site's people in the svnasha tenant with your own Azure CLI login (invite with an emailed sign-up link, then `users finish` gives the role and closes sign-up, decision #59; roles, remove): [runbook](runbooks/users.md), decision #55.
+- Needs the one-time email sender role ([runbook §2.3](runbooks/users.md#23-the-email-sender-role-one-time-needs-navins-approval)).
 
-**Note attachments in the site (2026-12-09):** one **Attach** control on the note form (photo, PDF, link), browser-side photo shrinking (EXIF/GPS **kept** in the file since decision #75, Navin's choice, one switch `NOTE_PHOTO_METADATA`; S7 still strips every Public photo), one-at-a-time uploads with block upload for large PDFs, the photo grid and viewer, PDF rows, autolinked addresses and the 12-item fold ([site-design §8](architecture/site-design.md), decision #60). Tested end to end against NashaWeb Local; **not yet tried** against real Azure storage (CORS, block upload, SAS expiry), real phone photos or HEIC. Needs the blob CORS rule from decision #58 deployed before it works on the live site.
+**Note attachments in the site (2026-12-09):**
+- What the site has now ([site-design §8](architecture/site-design.md), decision #60):
+  - One **Attach** control on the note form (photo, PDF, link).
+  - Browser-side photo shrinking (EXIF/GPS **kept** in the file since decision #75, Navin's choice, one switch `NOTE_PHOTO_METADATA`; S7 still strips every Public photo).
+  - One-at-a-time uploads with block upload for large PDFs.
+  - The photo grid and viewer, PDF rows, autolinked addresses and the 12-item fold.
+- Tested end to end against NashaWeb Local; **not yet tried** against real Azure storage (CORS, block upload, SAS expiry), real phone photos or HEIC.
+- Needs the blob CORS rule from decision #58 deployed before it works on the live site.
 
-**Before pushing:** `scripts/check.sh` runs everything CI runs, end-to-end tests included ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)); inside the Claude sandbox run `scripts/check.sh --skip-e2e`, then the end-to-end tests through the serverless harness: `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test` in `Webs/NashaSite` ([writing specs](guides/e2e-specs.md)).
+**Before pushing:**
+- `scripts/check.sh` runs everything CI runs, end-to-end tests included ([dev-setup §4](guides/dev-setup.md#4-tests-and-checks)).
+- Inside the Claude sandbox run `scripts/check.sh --skip-e2e`, then the end-to-end tests through the serverless harness: `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test` in `Webs/NashaSite` ([writing specs](guides/e2e-specs.md)).
 
-**Trial 1 prepared, not run:** boat sign-in with Entra client credentials (decision #32). Needs Navin's approval for `svnasha-api` (with the `idtyp` optional claim) and `svnasha-boat-gateway` in the workforce tenant, plus the three `Nasha__Boat__*` settings ([trials §1](plan/trials.md)).
+**Trial 1 prepared, not run:**
+- Boat sign-in with Entra client credentials (decision #32).
+- Needs Navin's approval for `svnasha-api` (with the `idtyp` optional claim) and `svnasha-boat-gateway` in the workforce tenant, plus the three `Nasha__Boat__*` settings ([trials §1](plan/trials.md)).
 
-**Merging two sign-ins of one person (decision #62, 2026-12-09):** `NashaApp logbook reassign-person --from --to [--include-authors] [--retire-from] [--apply]` moves projects' and tasks' `assignedTo` (and, with the flag, authorship) from the old object id to the new, retires the old person document and leaves updated times alone; built and tested locally on Sqlite, **not yet run in production**. Order and commands are in the [import guide](guides/import-projects.md#moving-one-persons-work-to-another-sign-in-logbook-reassign-person): dry run, apply, `logbook verify`, then `users remove` of the old account.
+**Merging two sign-ins of one person (decision #62, 2026-12-09):**
+- `NashaApp logbook reassign-person --from --to [--include-authors] [--retire-from] [--apply]` moves projects' and tasks' `assignedTo` (and, with the flag, authorship) from the old object id to the new, retires the old person document and leaves updated times alone.
+- Built and tested locally on Sqlite, **not yet run in production**.
+- Order and commands are in the [import guide](guides/import-projects.md#moving-one-persons-work-to-another-sign-in-logbook-reassign-person): dry run, apply, `logbook verify`, then `users remove` of the old account.
 
-**Merge instead of retire (decision #76, 2026-12-09):** `logbook reassign-person --merge` moves everything on every vessel and removes the old person record when one human has two sign-ins; refuses if any reference remains or a vessel can't be read; reminds you that an open session of the old account re-creates the record. Built and tested locally, not yet run in production ([guide](guides/import-projects.md#merging-two-sign-ins-of-one-person---merge-decision-76)).
+**Merge instead of retire (decision #76, 2026-12-09):**
+- `logbook reassign-person --merge` moves everything on every vessel and removes the old person record when one human has two sign-ins.
+- Refuses if any reference remains or a vessel can't be read.
+- Reminds you that an open session of the old account re-creates the record.
+- Built and tested locally, not yet run in production ([guide](guides/import-projects.md#merging-two-sign-ins-of-one-person---merge-decision-76)).
 
-**Faster Back to the logbook (decision #51, 2026-12-09):** `/logbook*` is `private, no-cache` (was `no-store`) so the browser can restore it from the back/forward cache, and the landing page remembers its list and settings in the tab (5 and 30 minutes, role-scoped, cleared on sign-out and after any edit) and restores the saved place in one request. Not measured on the live site yet: compare Back in DevTools before and after the next publish ([site-design §8](architecture/site-design.md)).
+**Faster Back to the logbook (decision #51, 2026-12-09):**
+- `/logbook*` is `private, no-cache` (was `no-store`) so the browser can restore it from the back/forward cache, and the landing page remembers its list and settings in the tab (5 and 30 minutes, role-scoped, cleared on sign-out and after any edit) and restores the saved place in one request.
+- Not measured on the live site yet: compare Back in DevTools before and after the next publish ([site-design §8](architecture/site-design.md)).
 
-**Failure diagnostics (decision #73, 2026-12-09, built in a worktree, not deployed):** an error shown on the site now ends "Reference: <12 characters>" (the `X-Trace-Id` of the call); the server logs one `ApiOutcome` line per refused or failed call, the upload steps (`UploadRequested`, `SasIssued`, `UploadVerified`, `UploadVerifyFailed`, `UploadBlobMissing`) and note writes (counts only); the browser reports blob-write failures, link renewals, photo EXIF/decode/encode failures, page errors and network/5xx API failures to `POST /api/client-log` (signed-in roles only, fixed fields, 204 only). KQL by reference, step and reason: [diagnosing failures](runbooks/diagnosing-failures.md). **Confirm after deploy** with its §6; whether Static Web Apps forwards `X-Trace-Id` is the open question.
+**Failure diagnostics (decision #73, 2026-12-09, built in a worktree, not deployed):**
+- An error shown on the site now ends "Reference: <12 characters>" (the `X-Trace-Id` of the call).
+- The server logs one `ApiOutcome` line per refused or failed call, the upload steps (`UploadRequested`, `SasIssued`, `UploadVerified`, `UploadVerifyFailed`, `UploadBlobMissing`) and note writes (counts only).
+- The browser reports blob-write failures, link renewals, photo EXIF/decode/encode failures, page errors and network/5xx API failures to `POST /api/client-log` (signed-in roles only, fixed fields, 204 only).
+- KQL by reference, step and reason: [diagnosing failures](runbooks/diagnosing-failures.md).
+- **Confirm after deploy** with its §6; whether Static Web Apps forwards `X-Trace-Id` is the open question.
 
-**API timing (decision #71, 2026-12-09, built in a worktree, not deployed):** every Functions HTTP call gets a `Server-Timing` header and, when slow or the first of its process, a structured log line; Cosmos and Blob calls become Application Insights dependencies; host start is logged. Queries: [reading API timing](runbooks/api-timing.md). After the first deploy, run the checks in its §6.
+**API timing (decision #71, 2026-12-09, built in a worktree, not deployed):**
+- Every Functions HTTP call gets a `Server-Timing` header and, when slow or the first of its process, a structured log line.
+- Cosmos and Blob calls become Application Insights dependencies.
+- Host start is logged.
+- Queries: [reading API timing](runbooks/api-timing.md).
+- After the first deploy, run the checks in its §6.
 
-**Photos and PDFs on project notes, backend (decision #58, slice 2b, 2026-12-09):** the server side is built and tested, the upload page is not (a UI prototype awaits Navin's approval). The browser will shrink photos under 1 MB and re-encode them (no EXIF, no server image processing, no originals kept, no Event Grid trigger); the API issues short-lived write-only user-delegation SAS links for a server-named blob in the private `media` container, checks the upload on `complete` (size and magic number) and serves reads through short-lived read-only links. Where and when a photo was taken (`capture`) is returned to Owner and Editors only. A note holds up to **1000** attachments (it was 10; links share the count). Local dev and curl work without Azure (NashaWeb's Local-only `/api/local-media`), and `NashaApp logbook clean-pending` removes stale Pending uploads ([architecture §3.2 and §8](architecture/architecture.md), [dev-setup](guides/dev-setup.md#photos-and-pdfs-locally-decision-58), [import guide](guides/import-projects.md#cleaning-unfinished-uploads-logbook-clean-pending)). **Needs Navin before it works in Azure:** approve and deploy the `media` container and blob CORS rule (what-if shows exactly those two changes, no role or setting) before publishing the API: [deploy runbook §4.1](runbooks/deploy.md). Not proven: a real SAS link, the CORS rule and a browser's block upload and resume, which only Azure can show. Run in worktree only: not merged or deployed.
+**Photos and PDFs on project notes, backend (decision #58, slice 2b, 2026-12-09):**
+- The server side is built and tested, the upload page is not (a UI prototype awaits Navin's approval).
+- The browser will shrink photos under 1 MB and re-encode them (no EXIF, no server image processing, no originals kept, no Event Grid trigger).
+- The API issues short-lived write-only user-delegation SAS links for a server-named blob in the private `media` container, checks the upload on `complete` (size and magic number) and serves reads through short-lived read-only links.
+- Where and when a photo was taken (`capture`) is returned to Owner and Editors only.
+- A note holds up to **1000** attachments (it was 10; links share the count).
+- Local dev and curl work without Azure (NashaWeb's Local-only `/api/local-media`), and `NashaApp logbook clean-pending` removes stale Pending uploads ([architecture §3.2 and §8](architecture/architecture.md), [dev-setup](guides/dev-setup.md#photos-and-pdfs-locally-decision-58), [import guide](guides/import-projects.md#cleaning-unfinished-uploads-logbook-clean-pending)).
+- **Needs Navin before it works in Azure:** approve and deploy the `media` container and blob CORS rule (what-if shows exactly those two changes, no role or setting) before publishing the API: [deploy runbook §4.1](runbooks/deploy.md).
+- Not proven: a real SAS link, the CORS rule and a browser's block upload and resume, which only Azure can show.
+- Run in worktree only: not merged or deployed.
 
-**Links on project notes (decision #57, slice 2a, 2026-12-09):** a note can carry links, the first attachment kind: https only, never fetched by the server, and YouTube links play only after a click through `youtube-nocookie.com` (the CSP gains `frame-src https://www.youtube-nocookie.com` in both halves). Photos and PDFs share the same attachment list (decision #58). Run in worktree only: not yet merged, deployed or checked on Static Web Apps (the CSP header half is only exercised live).
+**Links on project notes (decision #57, slice 2a, 2026-12-09):**
+- A note can carry links, the first attachment kind: https only, never fetched by the server, and YouTube links play only after a click through `youtube-nocookie.com` (the CSP gains `frame-src https://www.youtube-nocookie.com` in both halves).
+- Photos and PDFs share the same attachment list (decision #58).
+- Run in worktree only: not yet merged, deployed or checked on Static Web Apps (the CSP header half is only exercised live).
 
-**Testing retired, InProgress is now Active (decision #54, 2026-12-09):** project statuses are Planned, Active, Blocked, Complete, Cancelled; the compatibility window was removed once `NashaApp logbook migrate-statuses --apply` had run on production and found nothing left (decision #56), so a stored `InProgress`, `Testing` or unknown status now fails loudly on read. The `migrate-statuses` and `carry-over-costs` verbs stay for local databases and restores ([import guide](guides/import-projects.md)). `NashaApp logbook verify` is a read-only consistency report (8 checks) to run after each migration.
+**Testing retired, InProgress is now Active (decision #54, 2026-12-09):**
+- Project statuses are Planned, Active, Blocked, Complete, Cancelled.
+- The compatibility window was removed once `NashaApp logbook migrate-statuses --apply` had run on production and found nothing left (decision #56), so a stored `InProgress`, `Testing` or unknown status now fails loudly on read.
+- The `migrate-statuses` and `carry-over-costs` verbs stay for local databases and restores ([import guide](guides/import-projects.md)).
+- `NashaApp logbook verify` is a read-only consistency report (8 checks) to run after each migration.
 
-**Project owner and task checkbox (decision #49, 2026-12-09):** projects have `assignedTo`, new projects and tasks start on the signed-in person (`currentAssignee`), the task mark is a checkbox for Editor and Owner, and `import projects --assign-owners` backfills owners. Not yet run in production: the backfill is Navin's to run (dry run first).
+**Project owner and task checkbox (decision #49, 2026-12-09):**
+- Projects have `assignedTo`, new projects and tasks start on the signed-in person (`currentAssignee`), the task mark is a checkbox for Editor and Owner, and `import projects --assign-owners` backfills owners.
+- Not yet run in production: the backfill is Navin's to run (dry run first).
 
-**Project tracking (decision #37), slice 1:** the **shared contract is written** (2026-12-08): records, area rules, `ILogbookStore`/`IAuditLog` with in-memory versions, routes and request/response records, the NashaWeb mapping, and the OpenAPI snapshot with generated TypeScript types ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)). **Notes became a dated log (decision #40, same day):** `ProjectNote` entries with server-set `recordedAt`, author names from the assignees' object ids (set in app settings, never committed), four note routes, and attachment records whose upload is slice 2 (slice 1 refuses them); receipts and invoices are Money. Found: Cosmos batches hold at most 100 operations, so project delete can't be one batch (stream B, §8). **Next:** streams A (operations and NashaFn), B (Cosmos store, write-once audit log, Bicep with a what-if for Navin) and C (`/logbook` pages) in parallel; Navin is picking one of three UI prototypes (`design/prototypes/projects/`).
+**Project tracking (decision #37), slice 1:**
+- The **shared contract is written** (2026-12-08): records, area rules, `ILogbookStore`/`IAuditLog` with in-memory versions, routes and request/response records, the NashaWeb mapping, and the OpenAPI snapshot with generated TypeScript types ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
+- **Notes became a dated log (decision #40, same day):** `ProjectNote` entries with server-set `recordedAt`, author names from the assignees' object ids (set in app settings, never committed), four note routes, and attachment records whose upload is slice 2 (slice 1 refuses them).
+- Receipts and invoices are Money.
+- Found: Cosmos batches hold at most 100 operations, so project delete can't be one batch (stream B, §8).
+- **Next:** streams A (operations and NashaFn), B (Cosmos store, write-once audit log, Bicep with a what-if for Navin) and C (`/logbook` pages) in parallel.
+- Navin is picking one of three UI prototypes (`design/prototypes/projects/`).
 
-**Streams A, B and C merged (integration worktree, 2026-12-08):** the logbook API, the Cosmos store and audit blob, and the tabbed site with the logbook pages. **The people list is built from sign-ins (decision #43)**, not Entra Graph (it needs a premium add-on): `RolesApi` records each sign-in, and roles are as fresh as the last sign-in ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)). Not yet built: a person editing their display name, and an Owner view of who has signed in.
+**Streams A, B and C merged (integration worktree, 2026-12-08):**
+- The logbook API, the Cosmos store and audit blob, and the tabbed site with the logbook pages.
+- **The people list is built from sign-ins (decision #43)**, not Entra Graph (it needs a premium add-on): `RolesApi` records each sign-in, and roles are as fresh as the last sign-in ([architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
+- Not yet built: a person editing their display name, and an Owner view of who has signed in.
 
-**Projects page is one list again (decision #46, 2026-12-08):** the stacked sections of decision #44 changed the approved prototype D without approval and are withdrawn. The landing page is one list pane: the count tiles (pressable, second click clears) pick its set (the Show select was removed, and a Cancelled tile added, by decision #53), with Tasks for, sorting and the URL state as approved, and it never loads every project. `GET projects?view=` pages each set with an exact `total` that equals its tile's count; `?section=` stays for compatibility. The paging, exact counts, cursors and one-query-per-page store reads of #44 stand. No Bicep change is needed. Details: [architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37), [site-design §8](architecture/site-design.md#8-logbook-pages-p1p3-decisions-3641).
+**Projects page is one list again (decision #46, 2026-12-08):**
+- The stacked sections of decision #44 changed the approved prototype D without approval and are withdrawn.
+- The landing page is one list pane: the count tiles (pressable, second click clears) pick its set (the Show select was removed, and a Cancelled tile added, by decision #53), with Tasks for, sorting and the URL state as approved, and it never loads every project.
+- `GET projects?view=` pages each set with an exact `total` that equals its tile's count; `?section=` stays for compatibility.
+- The paging, exact counts, cursors and one-query-per-page store reads of #44 stand.
+- No Bicep change is needed.
+- Details: [architecture §8](architecture/architecture.md#8-logbook-api-p1p3-decision-37), [site-design §8](architecture/site-design.md#8-logbook-pages-p1p3-decisions-3641).
 
-**Local SQLite store (decision #48, 2026-12-09):** set `Nasha__Storage__Provider=Sqlite` (Local only) and NashaWeb and NashaApp share `.local/nasha.db`, running the Cosmos store logic on SQLite; `import projects --env local --apply` seeds it. Default Local stays in memory. How to run, seed and wipe it, with PowerShell equivalents, and what it can't prove: [dev-setup §3](guides/dev-setup.md#local-data-in-sqlite-decision-48).
+**Local SQLite store (decision #48, 2026-12-09):**
+- Set `Nasha__Storage__Provider=Sqlite` (Local only) and NashaWeb and NashaApp share `.local/nasha.db`, running the Cosmos store logic on SQLite; `import projects --env local --apply` seeds it.
+- Default Local stays in memory.
+- How to run, seed and wipe it, with PowerShell equivalents, and what it can't prove: [dev-setup §3](guides/dev-setup.md#local-data-in-sqlite-decision-48).
 
-**Still open with Navin:** trial 2 tests 3, 5, 8b and 9 (need a second test email); test 6 (session length, started 2026-12-08 13:40 UTC); the secret-rotation reminder for 2027-05-06; which other items from the standard-offerings review to adopt (backups as configuration, Astro blog tooling, geometry libraries, ACS suppression lists, Cosmos full-text search, App Insights page views, an availability-test alarm path); the LICENSE; whether `/api/health` shows only the status.
+**Still open with Navin:**
+- Trial 2 tests 3, 5, 8b and 9 (need a second test email).
+- Test 6 (session length, started 2026-12-08 13:40 UTC).
+- The secret-rotation reminder for 2027-05-06.
+- Which other items from the standard-offerings review to adopt (backups as configuration, Astro blog tooling, geometry libraries, ACS suppression lists, Cosmos full-text search, App Insights page views, an availability-test alarm path).
+- The LICENSE.
+- Whether `/api/health` shows only the status.
 
 **Done**
 - Requirements collected: [product/requirements.md](product/requirements.md) (DRAFT, about 140 requirements with IDs).
@@ -91,7 +265,11 @@ This is the table of contents for every project document. **Add new documents he
 2. ~~Pending proposals~~: decided 2026-12-07. Node 24 and Astro with React islands for the front end, and **C# on .NET 11 (isolated worker)** for the back end (decision log #17–19).
 3. ✅ First commit, on `main` (decision #22). Still to decide: the **LICENSE** (currently MIT), because the repo also holds Shannon's designs and personal photos.
 4. Navin reviews [plan/plan.md](plan/plan.md).
-5. ✅ **Phase 0a: solution skeleton (2026-12-07)**, by three agents in parallel, then System.CommandLine (decision #27) and paisa-style date versions. 105 .NET tests and 10 site tests pass; NashaWeb serves the site and `/api/health` on **port 7180** (7080 is held by Claude Code), checked in light and dark with Playwright; an independent review found no serious problems. **Still open:** `func start` for NashaFn (needs an allowlist entry).
+5. ✅ **Phase 0a: solution skeleton (2026-12-07)**, by three agents in parallel, then System.CommandLine (decision #27) and paisa-style date versions.
+   - 105 .NET tests and 10 site tests pass.
+   - NashaWeb serves the site and `/api/health` on **port 7180** (7080 is held by Claude Code), checked in light and dark with Playwright.
+   - An independent review found no serious problems.
+   - **Still open:** `func start` for NashaFn (needs an allowlist entry).
 6. **Next:** `architecture/architecture.md` (components, data model, security model, the boat check-in contract).
 7. Then the first production Bicep (the Phase 0c resources in [tech-stack §6](architecture/tech-stack.md#6-azure-layout), names per decision #29), with trials 1–2 run on those real resources. **Navin approves the `what-if` preview before anything is created.**
 
