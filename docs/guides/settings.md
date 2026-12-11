@@ -4,7 +4,9 @@
 
 ## 1. What it is
 
-Every setting we have thought of, in one **catalog** (`Libs/NashaLib/Settings/Domain/SettingsCatalog.cs`): about 108 records, wired or "Coming soon". A stored value replaces its default; nothing else changes. The page ([plan](../plan/admin-settings.md)) is built on `GET /api/settings`.
+Every setting we have thought of, in one **catalog** (`Libs/NashaLib/Settings/Domain/SettingsCatalog.cs`): about 108 records, wired or "Coming soon".
+A stored value replaces its default; nothing else changes.
+The page ([plan](../plan/admin-settings.md)) is built on `GET /api/settings`.
 
 ## 2. The catalog is the only source of defaults
 
@@ -44,57 +46,110 @@ Types: `bool`, `int`, `decimal`, `text`, `choice`, `duration` (a whole number of
 | `Nasha:Site:PublicRateLimitPerMinute` | number | 60 (10 to 1000) | `StatsApi` and `PublicPassagesApi` through `IOptionsMonitor<SiteOptions>`: one limit for each anonymous public route, per address and per instance |
 | `Nasha:Alerts:Recipients` and the eight thresholds in `SettingKeys` | list, numbers | empty and provisional values | **not wired: Coming soon.** Nothing reads them yet, so a save would look live and change nothing (a silent weakening in perception). The alarm state machines flip `Wired` when they read them; `SettingsCatalogFacts` lists the consumer of every wired key and fails for a wired key with none. Their confirm and audit path is tested with a catalog that marks them wired |
 
-Everything else is in the catalog with its `*Options` default but is **Coming soon** until its consumer reads through the store. Not wired because the site holds its own copy of the value and would need to read it from an API first: the photo and PDF size limits, the photo long edge, the boat name, hailing port, cruising region, general plans, default theme and units, default map view and the page-load call limit. Everything for alarms, cameras, share links, the public location override, per-passage visibility, analytics, email and recipes has no feature behind it yet.
+Everything else is in the catalog with its `*Options` default but is **Coming soon** until its consumer reads through the store.
+Not wired because the site holds its own copy of the value and would need to read it from an API first: the photo and PDF size limits, the photo long edge, the boat name, hailing port, cruising region, general plans, default theme and units, default map view and the page-load call limit.
+Everything for alarms, cameras, share links, the public location override, per-passage visibility, analytics, email and recipes has no feature behind it yet.
 
 The wired keys are set in one place in the catalog (`_wiredKeys` in `SettingsCatalog.cs`); `SettingsCatalogFacts` lists the consumer of each, and `SettingsWiringFacts` proves for each that its default is today's value and that a saved value changes the consumer.
 
 ## 4. Storage
 
-One document per area in the `logbook` container, partition `/vesselId`: `type: "setting"`, id `settings:<area>` (`general`, `public`, `map`, `projects`, `media`, `people`, `alerts`, `advanced`), body `{ "values": { "<key>": <value> }, "updatedAt": <epoch ms> }`. `settings:changes` holds the last 20 changes. Local uses the same store over SQLite, or memory (`ISettingsStore`: `CosmosSettingsStore`, `InMemorySettingsStore`). An unknown key in a document (written by a newer build) is left alone.
+One document per area in the `logbook` container, partition `/vesselId`: `type: "setting"`, id `settings:<area>` (`general`, `public`, `map`, `projects`, `media`, `people`, `alerts`, `advanced`), body `{ "values": { "<key>": <value> }, "updatedAt": <epoch ms> }`.
+`settings:changes` holds the last 20 changes.
+Local uses the same store over SQLite, or memory (`ISettingsStore`: `CosmosSettingsStore`, `InMemorySettingsStore`).
+
+An unknown key in a document (written by a newer build) is left alone.
 
 ## 5. Saving
 
 `SettingsService` saves **one setting at a time**:
 
 1. Role: the setting's `EditRole` (Owner). 404 for an unknown key, 400 for a `ReadOnly`, `Fact` or "Coming soon" row.
-2. `If-Match`: the setting's own **ETag**, a short hash of its stored value (`"default"` when unset). Saving one setting never stales another's ETag. A stale ETag answers **412** with the current value in the problem body (`current`), so the page can offer "Reload their version" or "Overwrite with mine".
+2. `If-Match`: the setting's own **ETag**, a short hash of its stored value (`"default"` when unset).
+   - Saving one setting never stales another's ETag.
+   - A stale ETag answers **412** with the current value in the problem body (`current`), so the page can offer "Reload their version" or "Overwrite with mine".
 3. Validation against the catalog (type, range, choices, pattern, list shape), then the existing `IValidateOptions<T>` validators of the options section (`ISettingsOptionsCheck`).
 4. Confirmation (`confirm: true`) where the catalog asks for it.
-5. **Audit first.** An `setting.intent` entry is written before anything is stored; if it can't be written the request fails and **nothing is stored**. Then the value is written (read, change, write, retried on a racing write; a race that lost is a 412, and a `setting.aborted` entry says the intent did not happen). Then the **applied** entry, the change list and a reader refresh. If the applied entry fails the request fails loudly, and the intent entry already names the change.
+5. **Audit first.** An `setting.intent` entry is written before anything is stored; if it can't be written the request fails and **nothing is stored**.
+   - Then the value is written (read, change, write, retried on a racing write; a race that lost is a 412, and a `setting.aborted` entry says the intent did not happen).
+   - Then the **applied** entry, the change list and a reader refresh.
+   - If the applied entry fails the request fails loudly, and the intent entry already names the change.
 
-`DELETE` is **reset to default**: it removes the stored value and is audited. Setting a value equal to what is stored changes and audits nothing.
+`DELETE` is **reset to default**: it removes the stored value and is audited.
+Setting a value equal to what is stored changes and audits nothing.
 
-Audit actions: `setting.intent` and `setting.aborted` (before and instead of the write), then `setting.update`, `setting.reset`; for alarms `setting.alarm.update` and `setting.alarm.reset` (with `confirmed`); for privacy zones `setting.zone.update` with fields such as `zone added: <name>`, `zone removed: <name>`, `zone changed: <name>`. Alarm and delay numbers record `before: 30` and `after: 25` (they are not secret, and the change list shows them); recipients record only a count and a short hash (`recipients after: 2, hash 1a2b3c4d`). **No coordinate and no recipient address is ever written to the audit log, the changes list or a log line**: validation messages for sensitive settings name a position ("Zone 2", "Entry 3"), never the value, because they reach the request log.
+Audit actions:
+- `setting.intent` and `setting.aborted` (before and instead of the write), then `setting.update`, `setting.reset`.
+- For alarms `setting.alarm.update` and `setting.alarm.reset` (with `confirmed`).
+- For privacy zones `setting.zone.update` with fields such as `zone added: <name>`, `zone removed: <name>`, `zone changed: <name>`.
+
+Alarm and delay numbers record `before: 30` and `after: 25` (they are not secret, and the change list shows them); recipients record only a count and a short hash (`recipients after: 2, hash 1a2b3c4d`).
+**No coordinate and no recipient address is ever written to the audit log, the changes list or a log line**: validation messages for sensitive settings name a position ("Zone 2", "Entry 3"), never the value, because they reach the request log.
 
 ## 6. Reading settings from other code
 
-- `ISettingsReader.GetAsync` returns a snapshot (`Get<T>(key)`: the stored value, else the catalog default). It is **cached for 30 seconds** (`SettingsReader.CacheLifetime`) and refreshed at once after a save in the same process. A clock that jumped back counts as stale. The settings page, `GET /api/settings` and the CLI reads all use this cache.
-- **`HasLoaded`:** a snapshot says whether the store was ever read. `Current` is the unloaded defaults until then. **`GetAsync` throws if the snapshot never loaded**, and a store failure throws; it never hands back the catalog defaults, which for privacy are the least safe values.
-- **Code that publishes must read through the awaited, fail-on-never-loaded path** (`await reader.GetAsync`, or `RefreshAsync` at the top of a run), never through `Current` or a frozen `IOptions<T>`. A CLI run (`NashaApp tracking public`, `tracking stats`) has no refresh service, so it calls it itself: **`PublicPassagesProcessor` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.** `PublicPassagesSettingsFacts` runs them in a freshly composed process to prove a stored zone, hold-back, delay and start date change the output. A stored list (zones) replaces an appsettings list rather than adding to it.
-- **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay under 24 hours written by a portal edit or an old build) is skipped, so the default applies. A key whose value can't be read (wrong shape) is skipped and **its name, never its value,** is logged; the other settings still load.
-- `SettingsRefreshService` (NashaApi) reloads every 30 seconds. A failed load is logged as an error and retried; while the snapshot has never loaded it also logs the fixed critical line "The owner's settings have never loaded..." to alert on, and `HasLoaded` stays false. Last good values stay in use after a later failure.
-- `services.AddSettingsBackedOptions<T>(section)` lays stored values over the bound options and re-creates them when a value changes, so an **`IOptionsMonitor<T>` consumer sees a saved value with no code change**. Consumers that still take `IOptions<T>` keep the value from host start. Done for `PublicTrackingOptions`, `LifetimeStatsOptions`, `SegmentOptions`, `LogbookOptions`, `MediaOptions`, `SiteOptions` and `BasemapTokenOptions`; their consumers take `IOptionsMonitor<T>`.
-- **Two kinds of consumer.** A request handler (`LogbookApi`, `BasemapApi`, `StatsApi`, the media stores) reads `CurrentValue` on every call, so a saved value reaches it within the 30 second cache (the refresh service reloads every 30 seconds, and a save refreshes the process that saved at once). A command or processor (`CleanPendingCommand`, `OrphanScanner`, `ImportProjectsCommand`, `UsersInviteCommand`) is a short run with a reader that has loaded nothing, so it awaits `RefreshAsync` first and fails loudly if the store cannot be read.
-- **Name lists.** A stored list of names binds as plain strings; a toggle list (assignable roles) binds as the names switched on. A list with nothing left (no categories, every role off) is refused on save rather than meaning "the defaults". A stored category list always keeps "Imported", so projects from the sheet import stay valid.
-- **Ranges.** The options validator and the catalog agree at both ends (`SettingsCatalogFacts.TheCatalogRangesAgreeWithTheOptionsValidators`): section page sizes 1 to 100 and not above the largest page, the largest page and open limit 10 to 1000, latest notes 5 to 100, stale uploads 1 to 168 hours, public rate limit 10 to 1000. A saved value that breaks a cross-check (a renewal margin at or above the token lifetime, a section size above the largest page) is refused with the validator's message.
-- **Basemap file:** `BasemapApi` uses `Nasha:Basemap:TilesFile` when it is set. When it is empty it reads `current.json` in the basemap container as before. **`current.json` stays as a fallback for one release**, then goes. The choices are the dated `tiles-*.pmtiles` files in the container ([`BasemapTilesChoiceSource`](../../Libs/NashaApi/Basemap/BasemapTilesChoiceSource.cs)); Local lists none.
+- `ISettingsReader.GetAsync` returns a snapshot (`Get<T>(key)`: the stored value, else the catalog default).
+  - It is **cached for 30 seconds** (`SettingsReader.CacheLifetime`) and refreshed at once after a save in the same process.
+  - A clock that jumped back counts as stale.
+  - The settings page, `GET /api/settings` and the CLI reads all use this cache.
+- **`HasLoaded`:** a snapshot says whether the store was ever read.
+  - `Current` is the unloaded defaults until then.
+  - **`GetAsync` throws if the snapshot never loaded**, and a store failure throws; it never hands back the catalog defaults, which for privacy are the least safe values.
+- **Code that publishes must read through the awaited, fail-on-never-loaded path** (`await reader.GetAsync`, or `RefreshAsync` at the top of a run), never through `Current` or a frozen `IOptions<T>`.
+  - A CLI run (`NashaApp tracking public`, `tracking stats`) has no refresh service, so it calls it itself:
+    - **`PublicPassagesProcessor` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.**
+    - `PublicPassagesSettingsFacts` runs them in a freshly composed process to prove a stored zone, hold-back, delay and start date change the output.
+  - A stored list (zones) replaces an appsettings list rather than adding to it.
+- **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay under 24 hours written by a portal edit or an old build) is skipped, so the default applies.
+  - A key whose value can't be read (wrong shape) is skipped and **its name, never its value,** is logged; the other settings still load.
+- `SettingsRefreshService` (NashaApi) reloads every 30 seconds.
+  - A failed load is logged as an error and retried; while the snapshot has never loaded it also logs the fixed critical line "The owner's settings have never loaded..." to alert on, and `HasLoaded` stays false.
+  - Last good values stay in use after a later failure.
+- `services.AddSettingsBackedOptions<T>(section)` lays stored values over the bound options and re-creates them when a value changes, so an **`IOptionsMonitor<T>` consumer sees a saved value with no code change**.
+  - Consumers that still take `IOptions<T>` keep the value from host start.
+  - Done for `PublicTrackingOptions`, `LifetimeStatsOptions`, `SegmentOptions`, `LogbookOptions`, `MediaOptions`, `SiteOptions` and `BasemapTokenOptions`; their consumers take `IOptionsMonitor<T>`.
+- **Two kinds of consumer.** A request handler (`LogbookApi`, `BasemapApi`, `StatsApi`, the media stores) reads `CurrentValue` on every call, so a saved value reaches it within the 30 second cache (the refresh service reloads every 30 seconds, and a save refreshes the process that saved at once).
+  - A command or processor (`CleanPendingCommand`, `OrphanScanner`, `ImportProjectsCommand`, `UsersInviteCommand`) is a short run with a reader that has loaded nothing, so it awaits `RefreshAsync` first and fails loudly if the store cannot be read.
+- **Name lists.** A stored list of names binds as plain strings; a toggle list (assignable roles) binds as the names switched on.
+  - A list with nothing left (no categories, every role off) is refused on save rather than meaning "the defaults".
+  - A stored category list always keeps "Imported", so projects from the sheet import stay valid.
+- **Ranges.** The options validator and the catalog agree at both ends (`SettingsCatalogFacts.TheCatalogRangesAgreeWithTheOptionsValidators`): section page sizes 1 to 100 and not above the largest page, the largest page and open limit 10 to 1000, latest notes 5 to 100, stale uploads 1 to 168 hours, public rate limit 10 to 1000.
+  - A saved value that breaks a cross-check (a renewal margin at or above the token lifetime, a section size above the largest page) is refused with the validator's message.
+- **Basemap file:** `BasemapApi` uses `Nasha:Basemap:TilesFile` when it is set.
+  - When it is empty it reads `current.json` in the basemap container as before.
+  - **`current.json` stays as a fallback for one release**, then goes.
+  - The choices are the dated `tiles-*.pmtiles` files in the container ([`BasemapTilesChoiceSource`](../../Libs/NashaApi/Basemap/BasemapTilesChoiceSource.cs)); Local lists none.
 
 ## 7. Privacy zones (S4)
 
-A list setting of `{name, lat, lon, radiusNm}`: radius 0.1 to 500 nm (25 when missing), latitude -90 to 90, longitude -180 to 180, unique non-empty names (at most 60 characters), at most 50 zones, default empty. **Owner only to read and write**; the API never returns zones to another role. Removing a zone, moving it or making its radius smaller needs `confirm`, because it can make positions public. The builder of the public passages reads `Nasha:Public:PrivacyZones`, `Nasha:Public:HoldBackNm` and `Nasha:Public:DelayHours`. Tests use made-up coordinates; the real zone is entered through the page.
+A list setting of `{name, lat, lon, radiusNm}`:
+- Radius 0.1 to 500 nm (25 when missing).
+- Latitude -90 to 90, longitude -180 to 180.
+- Unique non-empty names (at most 60 characters).
+- At most 50 zones, default empty.
+
+**Owner only to read and write**; the API never returns zones to another role.
+Removing a zone, moving it or making its radius smaller needs `confirm`, because it can make positions public.
+
+The builder of the public passages reads `Nasha:Public:PrivacyZones`, `Nasha:Public:HoldBackNm` and `Nasha:Public:DelayHours`.
+Tests use made-up coordinates; the real zone is entered through the page.
 
 ## 8. Roles and sign-up stay in Entra
 
-Why: changing roles or the sign-up window needs tenant-wide Microsoft Graph permissions, and Navin chose to keep them out of the app. The settings page therefore shows, read-only, for the Owner and Editor (A5):
+Why: changing roles or the sign-up window needs tenant-wide Microsoft Graph permissions, and Navin chose to keep them out of the app.
+The settings page therefore shows, read-only, for the Owner and Editor (A5):
 
 - **Who has which role**: names and roles from the sign-in records the app already keeps (decision #43), no emails, former people left out;
 - **Roles** and **Sign-up window**: "Managed in Entra" with a link to the Entra admin center. There is no live value, because reading the window needs a Graph permission; none is requested.
 
-These rows are marked `ReadOnly` with the help text "Change this in the Entra admin center or with NashaApp users (decision #55)". There is no write endpoint for them and no "Coming soon" switch; `SettingsApiFacts.NoPutOrDeleteAcceptsTheRoleAndSignUpRows` proves a PUT or DELETE is refused for every caller.
+These rows are marked `ReadOnly` with the help text "Change this in the Entra admin center or with NashaApp users (decision #55)".
+There is no write endpoint for them and no "Coming soon" switch; `SettingsApiFacts.NoPutOrDeleteAcceptsTheRoleAndSignUpRows` proves a PUT or DELETE is refused for every caller.
 
 ## 9. API
 
-All under `/api`, `no-store`, with `staticwebapp.config.json` allowing the `owner` and `editor` roles on `/api/settings*`; the server checks the role again on every call. Anonymous is 401. Reads need Editor and show only the rows the caller's role may read (every row but the three Entra rows is Owner only); writes need Owner.
+All under `/api`, `no-store`, with `staticwebapp.config.json` allowing the `owner` and `editor` roles on `/api/settings*`; the server checks the role again on every call.
+Anonymous is 401.
+Reads need Editor and show only the rows the caller's role may read (every row but the three Entra rows is Owner only); writes need Owner.
 
 | Call | Does |
 |---|---|
@@ -105,32 +160,76 @@ All under `/api`, `no-store`, with `staticwebapp.config.json` allowing the `owne
 | `GET /api/settings/changes` | The last 20 changes (key, label, time, kind, a plain summary) for the Home page |
 | `GET /api/settings/choices/time-zones` | The fixed list of time zone ids (section 8a); Editor and Owner; `no-store` |
 
-`NashaApp settings list|get|set|reset` does the same from a terminal. `set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict), `--confirm` where the setting needs it, `--env prod` with the production guard. A list value (zones) comes from `--file`, so it never lands in shell history; a bad value is described, never echoed; sensitive lists print as a count. The audit actor is the owner's object id (`NASHA_OWNER_OBJECT_ID`) on Prod and `local:<user>` elsewhere.
+`NashaApp settings list|get|set|reset` does the same from a terminal.
+`set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict), `--confirm` where the setting needs it, `--env prod` with the production guard.
+A list value (zones) comes from `--file`, so it never lands in shell history; a bad value is described, never echoed; sensitive lists print as a count.
 
-**Hosts:** NashaWeb and NashaFn both check the role **before** the body is read, refuse a body over `SettingsApi.MaxRequestBytes` (32 KB, enforced whatever Content-Length says) with 413, and answer 400 for a missing or `*` `If-Match`. `SettingsHostFacts` tests this on both.
+The audit actor is the owner's object id (`NASHA_OWNER_OBJECT_ID`) on Prod and `local:<user>` elsewhere.
+
+**Hosts:** NashaWeb and NashaFn both check the role **before** the body is read, refuse a body over `SettingsApi.MaxRequestBytes` (32 KB, enforced whatever Content-Length says) with 413, and answer 400 for a missing or `*` `If-Match`.
+`SettingsHostFacts` tests this on both.
 
 ## 8a. Time zone settings (a menu, not typing)
 
-`Nasha:Tracking:Segments:BoatTimeZone` ("Time zone for nights", the zone the [passage log](passage-log.md) uses to find local midnights) and `Nasha:Logbook:BoatTimeZone` ("Boat time zone", the zone the site shows times in) are **Choice** settings, built by `SettingsCatalog.TimeZone(...)`. Nobody types an id.
+`Nasha:Tracking:Segments:BoatTimeZone` ("Time zone for nights", the zone the [passage log](passage-log.md) uses to find local midnights) and `Nasha:Logbook:BoatTimeZone` ("Boat time zone", the zone the site shows times in) are **Choice** settings, built by `SettingsCatalog.TimeZone(...)`.
+Nobody types an id.
 
-- **The list** is [`TimeZones`](../../Libs/NashaLib/Settings/Domain/TimeZones.cs): the IANA tz database's `zone.tab` (release 2026f, public domain; one canonical id per country region, so Europe/Amsterdam is there) plus `UTC`, 419 ids, committed. It is fixed so the page and the server agree on every machine; `TimeZonesFacts` checks each id resolves with `TimeZoneInfo.FindSystemTimeZoneById` on the machine running the tests (CI on Linux, macOS here), that none repeats, and that both defaults are in it. To refresh it, regenerate from a newer `zone.tab` and run those tests.
-- **Validation:** a save is accepted only if the id is in the list, compared exactly (the platform's own lookup is case-sensitive on Linux and not on macOS, so the list is the one rule). The refusal says "must be picked from the list of time zones". The `LogbookOptions` and `SegmentOptions` validators are unchanged and still check a configured value is a real IANA id. A value stored earlier that is not in the list (an alias such as `US/Eastern`) is skipped like any invalid stored value and the default applies, with the setting key in the log.
-- **On the wire** the two rows carry `choices: null` and `choiceList: "time-zones"`; the page fetches the list once from `GET /api/settings/choices/time-zones` (about 8 KB, once per page load). Sending the ids in each row would add about 8 KB to every settings list per time zone row; a shared list in the settings response would add it to every list even when no row needs it. The route is the smaller design. It follows the other settings routes: role checked by `SettingsApi`, `no-store`, in NashaWeb and NashaFn.
-- **The menu** (`TimeZoneCtl.tsx`, `time-zones.ts`) is a native labelled `<select>` with one `<optgroup>` per region (Africa, America, Antarctica, Asia, Atlantic, Australia, Europe, Indian, Pacific, then Other for UTC). Each option reads `(UTC-05:00) New York (America/New_York)`, and the value saved is the id. Inside a region options are sorted by offset, then city. The offset is the **current** one, worked out in the browser when the menu is built, so a zone in daylight saving shows its summer offset in summer. A native menu has no search, so a keyboard user types the start of the label (the offset) or scrolls.
+- **The list** is [`TimeZones`](../../Libs/NashaLib/Settings/Domain/TimeZones.cs): the IANA tz database's `zone.tab` (release 2026f, public domain; one canonical id per country region, so Europe/Amsterdam is there) plus `UTC`, 419 ids, committed.
+  - It is fixed so the page and the server agree on every machine; `TimeZonesFacts` checks each id resolves with `TimeZoneInfo.FindSystemTimeZoneById` on the machine running the tests (CI on Linux, macOS here), that none repeats, and that both defaults are in it.
+  - To refresh it, regenerate from a newer `zone.tab` and run those tests.
+- **Validation:** a save is accepted only if the id is in the list, compared exactly (the platform's own lookup is case-sensitive on Linux and not on macOS, so the list is the one rule).
+  - The refusal says "must be picked from the list of time zones".
+  - The `LogbookOptions` and `SegmentOptions` validators are unchanged and still check a configured value is a real IANA id.
+  - A value stored earlier that is not in the list (an alias such as `US/Eastern`) is skipped like any invalid stored value and the default applies, with the setting key in the log.
+- **On the wire** the two rows carry `choices: null` and `choiceList: "time-zones"`; the page fetches the list once from `GET /api/settings/choices/time-zones` (about 8 KB, once per page load).
+  - Sending the ids in each row would add about 8 KB to every settings list per time zone row; a shared list in the settings response would add it to every list even when no row needs it.
+  - The route is the smaller design.
+  - It follows the other settings routes: role checked by `SettingsApi`, `no-store`, in NashaWeb and NashaFn.
+- **The menu** (`TimeZoneCtl.tsx`, `time-zones.ts`) is a native labelled `<select>` with one `<optgroup>` per region (Africa, America, Antarctica, Asia, Atlantic, Australia, Europe, Indian, Pacific, then Other for UTC).
+  - Each option reads `(UTC-05:00) New York (America/New_York)`, and the value saved is the id.
+  - Inside a region options are sorted by offset, then city.
+  - The offset is the **current** one, worked out in the browser when the menu is built, so a zone in daylight saving shows its summer offset in summer.
+  - A native menu has no search, so a keyboard user types the start of the label (the offset) or scrolls.
 - **Later the zone will come from the boat:** the menu is the manual setting until the boat reports its own zone. Nothing else changes: the settings keep the same keys and the same stored value (an IANA id).
 
 ## 10. Not done yet
 
-The settings the site holds its own copy of (see section 3) need a dedicated anonymous endpoint with a fixed list of keys (never `GET /api/settings`) and a front-end change to read it, or, for the photo and PDF limits, the logbook settings response and the upload code; the alarm state machines reading the alert settings and flipping their rows to wired. **Not verified against Azure:** the Cosmos store is tested through the in-memory container fake and SQLite only.
+The settings the site holds its own copy of (see section 3) need:
+- A dedicated anonymous endpoint with a fixed list of keys (never `GET /api/settings`) and a front-end change to read it.
+- Or, for the photo and PDF limits, the logbook settings response and the upload code.
+
+Also not done: the alarm state machines reading the alert settings and flipping their rows to wired.
+
+**Not verified against Azure:** the Cosmos store is tested through the in-memory container fake and SQLite only.
 
 ## 11. The page (`/admin/`)
 
-Built to Prototype C ([plan](../plan/admin-settings.md)); Owner only (the `/admin*` route rule, then the API again). Code: `Webs/NashaSite/src/components/admin/settings/`, the page `src/pages/admin/index.astro`. **`/admin/` is the settings page** (there is no separate intro page); the old address `/admin/settings/` answers 301 to `/admin/` through a role-gated rule in `staticwebapp.config.json` (before `/admin*`, owner only). Nothing about the boat is in the built page: everything loads from `GET /api/settings` after sign-in (the changes list follows once that has answered, so the page load stays within three calls in flight).
+Built to Prototype C ([plan](../plan/admin-settings.md)); Owner only (the `/admin*` route rule, then the API again).
+Code: `Webs/NashaSite/src/components/admin/settings/`, the page `src/pages/admin/index.astro`.
+**`/admin/` is the settings page** (there is no separate intro page); the old address `/admin/settings/` answers 301 to `/admin/` through a role-gated rule in `staticwebapp.config.json` (before `/admin*`, owner only).
 
-- **Layout.** A sidebar (search field, a Home entry, grouped categories with an icon tile each, Up/Down/Home/End move and select, Escape clears the search) and a right pane. On desktop the box is exactly the height under the sticky header (`100dvh - var(--header-h) - 2rem`); only the category list and the pane scroll, each inside itself, and the normal site footer follows below the box: the document scrolls to reveal it, and scrolling inside the sidebar or the pane never moves the document (`overscroll-behavior: contain`). On a phone the sidebar is a grouped list that drills into a category, with a sticky Back, and the page scrolls normally. Switching category returns the pane to the top unless "Remember my place in each category" is on.
-- **Rows.** Label, one-line help and the control. Each row saves **immediately** and shows Saving, "Saved" (or "Saved and published" for public text), an error in plain words with Try again, a confirmation panel (alarm settings, lowering the delay, hold-back 0, removing or moving a zone: the server asks, the page shows its words) or the conflict panel "Reload their version / Overwrite with mine" (a 412 carries the current value; overwrite sends its ETag). "Reset to default" is a link under a changed row. Rows nothing reads show a "Coming soon" badge and a disabled control; facts, links and the Entra rows have no badge. Provisional defaults carry a "Placeholder value" mark.
-- **Privacy zones.** A list editor: add, change and remove a zone (name, latitude, longitude, radius), checked in the browser as well as by the server. The confirmation comes from the server's `confirm` answer and names the zones concerned. Zones are only ever shown to the Owner.
+Nothing about the boat is in the built page: everything loads from `GET /api/settings` after sign-in (the changes list follows once that has answered, so the page load stays within three calls in flight).
+
+- **Layout.** A sidebar (search field, a Home entry, grouped categories with an icon tile each, Up/Down/Home/End move and select, Escape clears the search) and a right pane.
+  - On desktop the box is exactly the height under the sticky header (`100dvh - var(--header-h) - 2rem`); only the category list and the pane scroll, each inside itself, and the normal site footer follows below the box: the document scrolls to reveal it, and scrolling inside the sidebar or the pane never moves the document (`overscroll-behavior: contain`).
+  - On a phone the sidebar is a grouped list that drills into a category, with a sticky Back, and the page scrolls normally.
+  - Switching category returns the pane to the top unless "Remember my place in each category" is on.
+- **Rows.** Label, one-line help and the control.
+  - Each row saves **immediately** and shows one of:
+    - Saving.
+    - "Saved" (or "Saved and published" for public text).
+    - An error in plain words with Try again.
+    - A confirmation panel (alarm settings, lowering the delay, hold-back 0, removing or moving a zone: the server asks, the page shows its words).
+    - The conflict panel "Reload their version / Overwrite with mine" (a 412 carries the current value; overwrite sends its ETag).
+  - "Reset to default" is a link under a changed row.
+  - Rows nothing reads show a "Coming soon" badge and a disabled control; facts, links and the Entra rows have no badge.
+  - Provisional defaults carry a "Placeholder value" mark.
+- **Privacy zones.** A list editor: add, change and remove a zone (name, latitude, longitude, radius), checked in the browser as well as by the server.
+  - The confirmation comes from the server's `confirm` answer and names the zones concerned.
+  - Zones are only ever shown to the Owner.
 - **Home.** A tile per category and the recently changed list (jumps to the row and flashes it), plus the "This browser" display preferences.
 - **Display preferences are per browser**, not boat settings: `localStorage` key `nasha-admin-prefs`, never sent to the server (`prefs.ts`). Today: "Remember my place in each category" (default off).
-- **Words on the page.** Nothing the page can show carries a decision number, a requirement id or a "see the guide" pointer: the API response has no source field (the catalog keeps a developer-only `Source` per entry, dropped by the mapping), and `SettingsTextFacts` and `no-references.test.ts` fail if a reference reaches a label, help text, choice, fact, message or fixture. **This guide keeps its decision references: docs are for developers.**
-- **Tests.** `model.test.ts` and `prefs.test.ts` (unit), `no-references.test.ts`, `e2e/admin-settings.spec.ts` (stubs `/api/settings`, axe in light and dark, desktop and phone) and the built-page rules in `dist-tests`. The e2e specs were written but **not run** in the agent sandbox; the page was exercised in a browser against stubbed responses.
+- **Words on the page.** Nothing the page can show carries a decision number, a requirement id or a "see the guide" pointer: the API response has no source field (the catalog keeps a developer-only `Source` per entry, dropped by the mapping), and `SettingsTextFacts` and `no-references.test.ts` fail if a reference reaches a label, help text, choice, fact, message or fixture.
+  - **This guide keeps its decision references: docs are for developers.**
+- **Tests.** `model.test.ts` and `prefs.test.ts` (unit), `no-references.test.ts`, `e2e/admin-settings.spec.ts` (stubs `/api/settings`, axe in light and dark, desktop and phone) and the built-page rules in `dist-tests`.
+  - The e2e specs were written but **not run** in the agent sandbox; the page was exercised in a browser against stubbed responses.

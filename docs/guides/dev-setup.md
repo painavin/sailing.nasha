@@ -3,7 +3,8 @@
 > Status: **DRAFT** (2026-12-10; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
-This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks. Versions aren't repeated here: the .NET SDK is pinned in [`global.json`](../../global.json), Node in [`.nvmrc`](../../.nvmrc), and pnpm in the `packageManager` field of [`Webs/NashaSite/package.json`](../../Webs/NashaSite/package.json).
+This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
+Versions aren't repeated here: the .NET SDK is pinned in [`global.json`](../../global.json), Node in [`.nvmrc`](../../.nvmrc), and pnpm in the `packageManager` field of [`Webs/NashaSite/package.json`](../../Webs/NashaSite/package.json).
 
 > **Downloads on this Mac often fail on the first try and succeed when retried.** This happens with `brew`, `dotnet restore`, `pnpm install`, `az bicep install` and the corepack download of pnpm. Retry once before investigating.
 
@@ -65,7 +66,11 @@ dotnet restore Nasha.sln
 dotnet build Nasha.sln -m:1
 ```
 
-**Why `-m:1`:** without it, MSBuild starts worker nodes that talk over a local socket. The Claude Code sandbox blocks that socket, so the build hangs and then fails with 0 errors. `-m:1` keeps the build in one process. It's harmless outside the sandbox, so every command in this repo (VS Code tasks, CI, docs) uses it, and the commands stay the same everywhere.
+**Why `-m:1`:**
+- Without it, MSBuild starts worker nodes that talk over a local socket.
+- The Claude Code sandbox blocks that socket, so the build hangs and then fails with 0 errors.
+- `-m:1` keeps the build in one process.
+- It's harmless outside the sandbox, so every command in this repo (VS Code tasks, CI, docs) uses it, and the commands stay the same everywhere.
 
 Output goes to `Build/` (set by `Common.targets`, gitignored): `Build/bin/<Project>/<Configuration>/net11.0/`.
 
@@ -84,11 +89,25 @@ Nasha__Environment=Local dotnet run --project Apps/NashaWeb
 # open http://localhost:7180 and http://localhost:7180/api/health
 ```
 
-NashaWeb **refuses to start** unless `Nasha__Environment` is `Local` or `Test`, so development sign-in can never run against production data ([tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2). `Test` uses Cosmos and blob storage, so it also needs `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` for a test account, and signs in to them as you (`az login`); `Local` keeps everything in memory unless you choose SQLite (next section) ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)). NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run <name>` (when it exists).
+NashaWeb **refuses to start** unless `Nasha__Environment` is `Local` or `Test`, so development sign-in can never run against production data ([tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2).
+`Test` uses Cosmos and blob storage, so it also needs `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` for a test account, and signs in to them as you (`az login`); `Local` keeps everything in memory unless you choose SQLite (next section) ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
+NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run <name>` (when it exists).
 
-**Signing in locally:** click Sign in on the site (`/.auth/login/entra?post_login_redirect_uri=…`, which only exists in `Local`) to open a small chooser page with the sample users owner, editor, crew and lookout and an optional display name; it signs you in and returns you to the page you came from (a same-site path only, else `/`). The direct URL still works: `http://localhost:7180/.auth/login/dev?user=owner` (or `editor`, `crew`, `lookout`, `public`; `public` is signed in with no role, so it is a Guest), then `/account/`. Each sample user carries its role the way an Entra app role arrives (a `roles` claim through the real roles function code), only when `Nasha__Environment=Local`; for `Test` the route doesn't exist. Add `&name=Navin` (`?user=owner&name=Navin`) to sign in as that sample user under your own display name: it reaches the roles function as the `name` claim, so the people list and the "Tasks for" switch show it; the role, object id and email stay the sample user's. The name is 1 to 60 letters (any script), spaces, hyphens, apostrophes or full stops, anything else is a 400, and signing in without `name` restores the sample name. `/.auth/logout` signs out (and honours a same-site `post_logout_redirect_uri`). The real sign-in is [trial 2](../plan/trials.md#trial-2-sign-in-with-entra-external-id-through-static-web-apps-roles-from-entra-app-roles). (`pnpm dev` forwards only `/api`, so sign in on port 7180.)
+**Signing in locally:**
+- Click Sign in on the site (`/.auth/login/entra?post_login_redirect_uri=…`, which only exists in `Local`) to open a small chooser page with the sample users owner, editor, crew and lookout and an optional display name; it signs you in and returns you to the page you came from (a same-site path only, else `/`).
+- The direct URL still works: `http://localhost:7180/.auth/login/dev?user=owner` (or `editor`, `crew`, `lookout`, `public`; `public` is signed in with no role, so it is a Guest), then `/account/`.
+- Each sample user carries its role the way an Entra app role arrives (a `roles` claim through the real roles function code), only when `Nasha__Environment=Local`; for `Test` the route doesn't exist.
+- Add `&name=Navin` (`?user=owner&name=Navin`) to sign in as that sample user under your own display name: it reaches the roles function as the `name` claim, so the people list and the "Tasks for" switch show it; the role, object id and email stay the sample user's.
+- The name is 1 to 60 letters (any script), spaces, hyphens, apostrophes or full stops, anything else is a 400, and signing in without `name` restores the sample name.
+- `/.auth/logout` signs out (and honours a same-site `post_logout_redirect_uri`).
+- The real sign-in is [trial 2](../plan/trials.md#trial-2-sign-in-with-entra-external-id-through-static-web-apps-roles-from-entra-app-roles).
+- (`pnpm dev` forwards only `/api`, so sign in on port 7180.)
 
-**One command (PowerShell 7):** [`scripts/run-local.ps1`](../../scripts/run-local.ps1) sets `Nasha__Environment=Local` and `Nasha__Storage__Provider=Sqlite` for that run only (your shell is restored afterwards), builds the site if `dist/` is stale, prints the sign-in URLs and the database path, and starts NashaWeb. `./scripts/run-local.ps1` starts it; `-Import "~/.nasha-data/logbook/amnesia-logs.csv"` first imports the CSV (dry run, a Y/N question, then `--apply`; `-ImportOnly` stops there); `-AssignOwners` adds the owner backfill after you have signed in once as each dev user; `-Reset` deletes `.local/nasha.db*` (`-WhatIf` previews); `-BuildSite`, `-Port` and `-Force` do what they say. It refuses to run when `Nasha__Environment` is Test or Prod, and unsets the Cosmos and blob endpoints for the run. `Get-Help ./scripts/run-local.ps1 -Full` lists everything.
+**One command (PowerShell 7):**
+- [`scripts/run-local.ps1`](../../scripts/run-local.ps1) sets `Nasha__Environment=Local` and `Nasha__Storage__Provider=Sqlite` for that run only (your shell is restored afterwards), builds the site if `dist/` is stale, prints the sign-in URLs and the database path, and starts NashaWeb.
+- `./scripts/run-local.ps1` starts it; `-Import "~/.nasha-data/logbook/amnesia-logs.csv"` first imports the CSV (dry run, a Y/N question, then `--apply`; `-ImportOnly` stops there); `-AssignOwners` adds the owner backfill after you have signed in once as each dev user; `-Reset` deletes `.local/nasha.db*` (`-WhatIf` previews); `-BuildSite`, `-Port` and `-Force` do what they say.
+- It refuses to run when `Nasha__Environment` is Test or Prod, and unsets the Cosmos and blob endpoints for the run.
+- `Get-Help ./scripts/run-local.ps1 -Full` lists everything.
 
 VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
 
@@ -96,16 +115,23 @@ VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.v
 
 ### Local data in SQLite (decision #48)
 
-By default Local is **in memory and starts empty**. To test with data that survives restarts and is shared by NashaWeb and NashaApp, set `Nasha__Storage__Provider=Sqlite` (Local only: Test and Prod refuse it at startup). The provider values and defaults are in [architecture §3.1](../architecture/architecture.md#31-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier).
+By default Local is **in memory and starts empty**.
+To test with data that survives restarts and is shared by NashaWeb and NashaApp, set `Nasha__Storage__Provider=Sqlite` (Local only: Test and Prod refuse it at startup).
+The provider values and defaults are in [architecture §3.1](../architecture/architecture.md#31-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier).
 
-- **Where:** `.local/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open. Change it with `Nasha__Storage__SqlitePath` (relative paths are under the repo root).
+- **Where:** `.local/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open.
+  - Change it with `Nasha__Storage__SqlitePath` (relative paths are under the repo root).
 - **Run it:** the VS Code launch configuration **NashaWeb (SQLite)**, or the bash and PowerShell commands below.
-- **Seed it:** `NashaApp import projects <file.csv> --env local --apply` with the same setting writes the projects, notes and audit entries into that file, and NashaWeb shows them ([import guide](import-projects.md)). Dev sign-in records each sample user in the people list, as in Azure.
-- **Status migration:** `NashaApp logbook migrate-statuses [--apply] --env local` rewrites projects stored as `InProgress` or `Testing` as `Active` in that file (decisions #54, #56; [import guide](import-projects.md)); a local file that still holds them fails on read until it has been run. Try it on a copy of the file, pointed at with `Nasha__Storage__SqlitePath`.
+- **Seed it:** `NashaApp import projects <file.csv> --env local --apply` with the same setting writes the projects, notes and audit entries into that file, and NashaWeb shows them ([import guide](import-projects.md)).
+  - Dev sign-in records each sample user in the people list, as in Azure.
+- **Status migration:** `NashaApp logbook migrate-statuses [--apply] --env local` rewrites projects stored as `InProgress` or `Testing` as `Active` in that file (decisions #54, #56; [import guide](import-projects.md)); a local file that still holds them fails on read until it has been run.
+  - Try it on a copy of the file, pointed at with `Nasha__Storage__SqlitePath`.
 - **People:** `NashaApp logbook people --env local` lists them and `NashaApp logbook retire-person --person <email> [--apply] --env local` marks one as former (decision #63; [import guide](import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people)); try both on a copy of the file.
 - **Logbook check:** `NashaApp logbook verify --env local` is a read-only consistency report over that file ([import guide](import-projects.md#checking-the-logbook-logbook-verify)).
 - **Wipe it:** stop NashaWeb, then delete the file (below). It's recreated empty on the next start.
-- **What it can't prove:** Cosmos request charges (RU) and throttling (429), the indexing policy and the composite index, the exact ETag format (SQLite's is a random quoted GUID), partition behaviour, and Azure latency. Run the live Cosmos facts (§4) for those. The store logic itself (paging, counts, views, ETags, delete marks, people) is the same code.
+- **What it can't prove:** Cosmos request charges (RU) and throttling (429), the indexing policy and the composite index, the exact ETag format (SQLite's is a random quoted GUID), partition behaviour, and Azure latency.
+  - Run the live Cosmos facts (§4) for those.
+  - The store logic itself (paging, counts, views, ETags, delete marks, people) is the same code.
 
 ```bash
 Nasha__Environment=Local Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaWeb
@@ -131,7 +157,23 @@ Remove-Item Env:Nasha__Storage__Provider   # Prod uses Cosmos; a leftover Sqlite
 
 ### Photos and PDFs locally (decision #58)
 
-The upload flow runs without Azure: NashaWeb (Local only) answers the signed `/api/local-media/...` links the API hands out, the way a SAS link works in Azure. By default the files are in memory and vanish on restart; with `Nasha__Storage__Provider=Sqlite` they are files under `.local/media` (`Nasha__Storage__MediaPath`), next to the database. The links are signed fresh per process, so a link from before a restart no longer works. The numbers (link lifetimes, block size, limits) are in [architecture §3.2 and §8](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only); the site's Attach control ([site-design §8](../architecture/site-design.md#8-logbook-pages-p1p3-decisions-3641)) uploads through them, so to try it build the site (`pnpm build` in `Webs/NashaSite`), start NashaWeb, sign in at `/.auth/login/dev?user=owner`, open a project and use Add note > Attach; curl below shows the same calls by hand. The end-to-end spec `Webs/NashaSite/e2e/logbook-attachments.spec.ts` runs against it: start NashaWeb on your own port and run `E2E_BASE_URL=http://localhost:7181 pnpm exec playwright test e2e/logbook-attachments.spec.ts` (it skips itself without `E2E_BASE_URL`). Local never uses block upload, so a PDF goes up in one write; block upload and CORS are only exercised against Azure. Sign in with the development cookie (`nasha_dev_user=editor`, `crew`, `owner`).
+The upload flow runs without Azure: NashaWeb (Local only) answers the signed `/api/local-media/...` links the API hands out, the way a SAS link works in Azure.
+By default the files are in memory and vanish on restart; with `Nasha__Storage__Provider=Sqlite` they are files under `.local/media` (`Nasha__Storage__MediaPath`), next to the database.
+The links are signed fresh per process, so a link from before a restart no longer works.
+
+The numbers (link lifetimes, block size, limits) are in [architecture §3.2 and §8](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only).
+The site's Attach control ([site-design §8](../architecture/site-design.md#8-logbook-pages-p1p3-decisions-3641)) uploads through them, so to try it:
+
+1. Build the site (`pnpm build` in `Webs/NashaSite`).
+2. Start NashaWeb.
+3. Sign in at `/.auth/login/dev?user=owner`.
+4. Open a project and use Add note > Attach.
+
+Curl below shows the same calls by hand.
+The end-to-end spec `Webs/NashaSite/e2e/logbook-attachments.spec.ts` runs against it: start NashaWeb on your own port and run `E2E_BASE_URL=http://localhost:7181 pnpm exec playwright test e2e/logbook-attachments.spec.ts` (it skips itself without `E2E_BASE_URL`).
+Local never uses block upload, so a PDF goes up in one write; block upload and CORS are only exercised against Azure.
+
+Sign in with the development cookie (`nasha_dev_user=editor`, `crew`, `owner`).
 
 ```bash
 Nasha__Environment=Local Nasha__Storage__Provider=Sqlite ASPNETCORE_URLS=http://localhost:7182 dotnet run --project Apps/NashaWeb
@@ -154,7 +196,9 @@ curl -s -o out.jpg "http://localhost:7182$RL"
 curl -s -H "$E" -X DELETE $B/vessels/nasha/projects/$P/notes/$N/attachments/$A | jq '.attachments'
 ```
 
-What to try: complete before uploading (400, the slot stays), upload a PNG as `image/jpeg` and complete it (400, the blob and the attachment are removed), upload with a read link (403), ask for an upload as Crew (403), a `capture` with latitude 91 (400). `NashaApp logbook clean-pending --env local` lists uploads asked for but never completed and older than the stale age; `--apply` removes them. **What it can't prove:** a real SAS link, the blob CORS rule, block upload and resume from a browser, and the user-delegation key; those are first exercised in Azure ([deploy runbook §4.1](../runbooks/deploy.md)).
+What to try: complete before uploading (400, the slot stays), upload a PNG as `image/jpeg` and complete it (400, the blob and the attachment are removed), upload with a read link (403), ask for an upload as Crew (403), a `capture` with latitude 91 (400).
+`NashaApp logbook clean-pending --env local` lists uploads asked for but never completed and older than the stale age; `--apply` removes them.
+**What it can't prove:** a real SAS link, the blob CORS rule, block upload and resume from a browser, and the user-delegation key; those are first exercised in Azure ([deploy runbook §4.1](../runbooks/deploy.md)).
 
 ### Site: Astro dev server with hot reload
 
@@ -204,19 +248,28 @@ dotnet run --project Apps/NashaApp -- --help               # or -h; `version -h`
 dotnet run --project Apps/NashaApp -- @args.rsp version    # response file holding options such as --env test
 ```
 
-Every verb that runs ends with a line such as `Took 12.3 s.` (`240 ms`, `12.3 s`, `2 min 05 s`), on success and on failure. It goes to **stderr**, so a pipe reading the output never sees it, and it times only the work, not the `prod` confirmation. `--help` and usage errors print no time.
+Every verb that runs ends with a line such as `Took 12.3 s.` (`240 ms`, `12.3 s`, `2 min 05 s`), on success and on failure.
+It goes to **stderr**, so a pipe reading the output never sees it, and it times only the work, not the `prod` confirmation.
+`--help` and usage errors print no time.
 
 Roles aren't managed with NashaApp: they're Entra app roles on `svnasha-web`, assigned in the Entra admin center (decision #35, [architecture §4](../architecture/architecture.md#4-security-model)).
 
-Commands that touch production need `--env prod`, Navin's own Azure sign-in and a confirmation that you type (`prod`); piped or redirected input is refused ([CLAUDE.md](../../.claude/CLAUDE.md), "Privacy and Security"). The parsing rules and exit codes are in [tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2.
+Commands that touch production need `--env prod`, Navin's own Azure sign-in and a confirmation that you type (`prod`); piped or redirected input is refused ([CLAUDE.md](../../.claude/CLAUDE.md), "Privacy and Security").
+The parsing rules and exit codes are in [tech-stack §2](../architecture/tech-stack.md#2-repository-layout), design rule 2.
 
 ## 4. Tests and checks
 
-**After an API change** (decision #37): run `NASHA_UPDATE_OPENAPI=1 dotnet test -m:1` to rewrite the OpenAPI snapshot `Webs/NashaSite/src/api/openapi.json`, then `pnpm api:types` in `Webs/NashaSite` to regenerate `src/api/schema.d.ts`, and commit both. `OpenApiSnapshotFacts` and `pnpm api:types:check` (a `scripts/check.sh` and CI step) fail when either is stale ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
+**After an API change** (decision #37): run `NASHA_UPDATE_OPENAPI=1 dotnet test -m:1` to rewrite the OpenAPI snapshot `Webs/NashaSite/src/api/openapi.json`, then `pnpm api:types` in `Webs/NashaSite` to regenerate `src/api/schema.d.ts`, and commit both.
+`OpenApiSnapshotFacts` and `pnpm api:types:check` (a `scripts/check.sh` and CI step) fail when either is stale ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
 
-**The live Cosmos store facts** (`LiveCosmosLogbookStoreContractFacts`) run the store contract against a real Cosmos container, and are skipped unless `NASHA_COSMOS_TEST_ENDPOINT` is set (CI has no emulator). Point it at a **test** account, never `svnasha-cosmos` (the facts refuse it); `NASHA_COSMOS_TEST_DATABASE` and `NASHA_COSMOS_TEST_CONTAINER` default to `nasha` and `logbook`. The container must exist (as `cosmos.bicep` makes it) and your sign-in (`az login`) needs a Cosmos data role on it. Each run writes to vessel ids of its own and deletes what it made.
+**The live Cosmos store facts** (`LiveCosmosLogbookStoreContractFacts`) run the store contract against a real Cosmos container, and are skipped unless `NASHA_COSMOS_TEST_ENDPOINT` is set (CI has no emulator).
 
-**Before every push, run `scripts/check.sh` at the repo root.** It runs what CI runs ([`ci.yml`](../../.github/workflows/ci.yml), §5), job by job and in the same order, and stops at the first failure. If it passes, CI's check jobs pass too, except for the gaps listed below.
+- Point it at a **test** account, never `svnasha-cosmos` (the facts refuse it); `NASHA_COSMOS_TEST_DATABASE` and `NASHA_COSMOS_TEST_CONTAINER` default to `nasha` and `logbook`.
+- The container must exist (as `cosmos.bicep` makes it) and your sign-in (`az login`) needs a Cosmos data role on it.
+- Each run writes to vessel ids of its own and deletes what it made.
+
+**Before every push, run `scripts/check.sh` at the repo root.** It runs what CI runs ([`ci.yml`](../../.github/workflows/ci.yml), §5), job by job and in the same order, and stops at the first failure.
+If it passes, CI's check jobs pass too, except for the gaps listed below.
 
 ```bash
 scripts/check.sh                  # every CI job: dotnet, site, secrets
@@ -232,7 +285,11 @@ scripts/check.sh --skip-e2e       # without the Playwright tests; the summary li
 | `secrets` | `gitleaks git --config .gitleaks.toml --redact --exit-code 1 .` over the whole history, then `gitleaks git --pre-commit` (and `--staged`) over uncommitted changes, which CI never sees until they're committed. Fails if gitleaks isn't installed (`brew install gitleaks`), and notes it if the version isn't the one CI pins (`GITLEAKS_VERSION` in `ci.yml`). |
 | `live` (only when named) | `scripts/check-live-auth.sh`: a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get 401, and the same header through `www` must not come back as Owner. It calls **production**, so it's never in the default set; run `scripts/check.sh live` after every Infra deploy ([deploy runbook §4](../runbooks/deploy.md#4-routine-infrastructure-deploy)). CI runs it after every API deploy. |
 
-It also does what CI's `CI=true` does: `.only` in a Vitest or Playwright test fails (`--allowOnly=false`, `--forbid-only`). It warns when there are uncommitted or untracked files, because CI only sees what's committed. [`publish.sh`](../.scripts/publish.sh) sources `check.sh`, so `scripts/publish.sh api` runs the `dotnet` job and `scripts/publish.sh site` the `site` job (§5a). In VS Code, the **check (as CI)** task runs it.
+It also does what CI's `CI=true` does: `.only` in a Vitest or Playwright test fails (`--allowOnly=false`, `--forbid-only`).
+It warns when there are uncommitted or untracked files, because CI only sees what's committed.
+[`publish.sh`](../.scripts/publish.sh) sources `check.sh`, so `scripts/publish.sh api` runs the `dotnet` job and `scripts/publish.sh site` the `site` job (§5a).
+
+In VS Code, the **check (as CI)** task runs it.
 
 **Opt-in pre-push hook:** `git config core.hooksPath .githooks` runs `scripts/check.sh` before every `git push` ([`.githooks/pre-push`](../../.githooks/pre-push)). `git push --no-verify` skips it once.
 
@@ -240,12 +297,42 @@ To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `
 
 **The site's three kinds of test:**
 - **Unit** (`pnpm test`, `src/**/*.test.ts`): logic in `src/lib/`, and components rendered with Astro's container API. Runs before the build.
-- **Built pages** (`pnpm test:dist`, [`dist-tests/built-pages.test.ts`](../../Webs/NashaSite/dist-tests/built-pages.test.ts), config `vitest.dist.config.ts`): no browser and no server, so it runs anywhere, including the Claude Code sandbox. It reads every `dist/**/*.html` and checks a `lang`, exactly one non-empty `<title>` in the head, a meta description, exactly one `<h1>` and one `<main>`, a canonical link or `noindex`, every inline script and style's SHA-256 in the page's CSP meta tag, and no `style=` attributes ([site plumbing §3](../architecture/site-plumbing.md#3-static-web-apps-config-and-the-content-security-policy)). [`dist-tests/site-shell.test.ts`](../../Webs/NashaSite/dist-tests/site-shell.test.ts) checks the site shell on every page ([site design §7](../architecture/site-design.md#7-the-header-the-tabs-and-the-pages-decision-41)): the tab pages exist with unique titles and descriptions, the shared header and every public tab link, the right tab (and only it) marked current, Logbook and Admin and every other role-gated element built hidden, a signed-out Sign in link back to the same page, and no email addresses or coordinate-like numbers in any page. It needs `pnpm build` first, so it isn't part of `pnpm test`, which CI runs before the build. A new whole-page rule (something every page must have) goes here.
-- **End-to-end** (`pnpm test:e2e`, `e2e/`, config `playwright.config.ts`): Playwright and axe-core in a real browser. `home.spec.ts` checks that Home loads with a title and exactly one `h1`, shows "Sample data" by every boat figure on Home and Stats ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), keeps the timelapse still under reduced motion, and lets Tab reach the theme switch. `navigation.spec.ts` covers the tabs (each opens its page and is marked current, Back, the keyboard, the phone tab bar's sideways scroll and edge fades, no sideways page scroll), the regions-only Where we are page, and axe in light and dark on every page (Q13, decision #25). `header.spec.ts` covers the header signed out, as a guest (no Logbook or Admin tab; the account page thanks them, in both themes), as crew and as owner, the account menu (focus, Esc, focus leaving, a click outside, axe with it open) and the remembered tabs (decision #50: drawn at parse with both calls delayed, corrected, cleared on sign-out, a tampered or expired entry ignored); it stubs `/.auth/me` and `/api/me` with `page.route`, so it runs on any server (`e2e/support.ts`). They use the installed **Edge** (`channel: 'msedge'`), locally and in CI (GitHub's `ubuntu-latest` image preinstalls it, so CI downloads no browser). `E2E_BROWSER=chromium` runs Playwright's bundled Chromium instead (after `pnpm exec playwright install chromium`). They start `pnpm preview --port 4400` themselves, or reuse one already running. With `E2E_BASE_URL` set they start no server and test that address instead, for example NashaWeb (`E2E_BASE_URL=http://localhost:7180 pnpm test:e2e`) or the live site after a publish (`E2E_BASE_URL=https://www.sailingnasha.com pnpm test:e2e`). `pnpm exec playwright test --list` lists them without a browser or server.
+- **Built pages** (`pnpm test:dist`, [`dist-tests/built-pages.test.ts`](../../Webs/NashaSite/dist-tests/built-pages.test.ts), config `vitest.dist.config.ts`): no browser and no server, so it runs anywhere, including the Claude Code sandbox.
+  - It reads every `dist/**/*.html` and checks:
+    - A `lang`.
+    - Exactly one non-empty `<title>` in the head.
+    - A meta description.
+    - Exactly one `<h1>` and one `<main>`.
+    - A canonical link or `noindex`.
+    - Every inline script and style's SHA-256 in the page's CSP meta tag.
+    - No `style=` attributes ([site plumbing §3](../architecture/site-plumbing.md#3-static-web-apps-config-and-the-content-security-policy)).
+  - [`dist-tests/site-shell.test.ts`](../../Webs/NashaSite/dist-tests/site-shell.test.ts) checks the site shell on every page ([site design §7](../architecture/site-design.md#7-the-header-the-tabs-and-the-pages-decision-41)):
+    - The tab pages exist with unique titles and descriptions.
+    - The shared header and every public tab link.
+    - The right tab (and only it) marked current.
+    - Logbook and Admin and every other role-gated element built hidden.
+    - A signed-out Sign in link back to the same page.
+    - No email addresses or coordinate-like numbers in any page.
+  - It needs `pnpm build` first, so it isn't part of `pnpm test`, which CI runs before the build.
+  - A new whole-page rule (something every page must have) goes here.
+- **End-to-end** (`pnpm test:e2e`, `e2e/`, config `playwright.config.ts`): Playwright and axe-core in a real browser.
+  - `home.spec.ts` checks that Home loads with a title and exactly one `h1`, shows "Sample data" by every boat figure on Home and Stats ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), keeps the timelapse still under reduced motion, and lets Tab reach the theme switch.
+  - `navigation.spec.ts` covers the tabs (each opens its page and is marked current, Back, the keyboard, the phone tab bar's sideways scroll and edge fades, no sideways page scroll), the regions-only Where we are page, and axe in light and dark on every page (Q13, decision #25).
+  - `header.spec.ts` covers:
+    - The header signed out, as a guest (no Logbook or Admin tab; the account page thanks them, in both themes), as crew and as owner.
+    - The account menu (focus, Esc, focus leaving, a click outside, axe with it open).
+    - The remembered tabs (decision #50: drawn at parse with both calls delayed, corrected, cleared on sign-out, a tampered or expired entry ignored).
+    - It stubs `/.auth/me` and `/api/me` with `page.route`, so it runs on any server (`e2e/support.ts`).
+  - They use the installed **Edge** (`channel: 'msedge'`), locally and in CI (GitHub's `ubuntu-latest` image preinstalls it, so CI downloads no browser).
+  - `E2E_BROWSER=chromium` runs Playwright's bundled Chromium instead (after `pnpm exec playwright install chromium`).
+  - They start `pnpm preview --port 4400` themselves, or reuse one already running.
+  - With `E2E_BASE_URL` set they start no server and test that address instead, for example NashaWeb (`E2E_BASE_URL=http://localhost:7180 pnpm test:e2e`) or the live site after a publish (`E2E_BASE_URL=https://www.sailingnasha.com pnpm test:e2e`).
+  - `pnpm exec playwright test --list` lists them without a browser or server.
 
 #### The serverless harness
 
-**Inside the Claude Code sandbox no port can be opened**, so there is no preview server, and Edge aborts at start-up if its profile directory is under the default `TMPDIR` (`SingletonSocket: Operation not permitted`). The end-to-end tests still run there through a harness that needs no server:
+**Inside the Claude Code sandbox no port can be opened**, so there is no preview server, and Edge aborts at start-up if its profile directory is under the default `TMPDIR` (`SingletonSocket: Operation not permitted`).
+The end-to-end tests still run there through a harness that needs no server:
 
 ```bash
 cd Webs/NashaSite && pnpm build                                  # dist/ must exist
@@ -255,21 +342,42 @@ scripts/check.sh e2e                                             # only the end-
 scripts/check.sh site                                            # picks the harness itself when no port can be opened
 ```
 
-**Known limit (2026-12-11, Claude sandbox on Navin's Mac):** the `pnpm exec playwright test` and `pnpm test:e2e` commands above pass when the Claude Bash tool runs them as the command itself (the 198 specs, three runs in a row). The same command wrapped in a script (`scripts/check.sh`, `bash some.sh`) makes Edge abort with `Failed to bind() .../SingletonSocket: Operation not permitted`, whatever `TMPDIR` says, so `scripts/check.sh` picks the harness but cannot launch Edge there. Cause not found; it looks like the sandbox's process wrapper, which is not ours to change. In a normal terminal `scripts/check.sh` uses the preview server and is unaffected. In the sandbox, run `scripts/check.sh site --skip-e2e` for the rest and the e2e command above for the browser tests.
+**Known limit (2026-12-11, Claude sandbox on Navin's Mac):**
+- The `pnpm exec playwright test` and `pnpm test:e2e` commands above pass when the Claude Bash tool runs them as the command itself (the 198 specs, three runs in a row).
+- The same command wrapped in a script (`scripts/check.sh`, `bash some.sh`) makes Edge abort with `Failed to bind() .../SingletonSocket: Operation not permitted`, whatever `TMPDIR` says, so `scripts/check.sh` picks the harness but cannot launch Edge there.
+- Cause not found; it looks like the sandbox's process wrapper, which is not ours to change.
+- In a normal terminal `scripts/check.sh` uses the preview server and is unaffected.
+- In the sandbox, run `scripts/check.sh site --skip-e2e` for the rest and the e2e command above for the browser tests.
 
 How it works ([`e2e/serverless.ts`](../../Webs/NashaSite/e2e/serverless.ts), [`e2e/support.ts`](../../Webs/NashaSite/e2e/support.ts), [`playwright.config.ts`](../../Webs/NashaSite/playwright.config.ts)):
-- With `NASHA_E2E_SERVERLESS=1` the base URL is `http://nasha.test`, which has no DNS, and every browser context answers requests to it from `dist/` the way `astro preview` does: the exact file, then `<path>/index.html`, else `404.html` with status 404, with content types by extension. Any other origin is refused, so a page that calls out (YouTube, blob storage) must be stubbed by the spec, as in CI.
+- With `NASHA_E2E_SERVERLESS=1` the base URL is `http://nasha.test`, which has no DNS, and every browser context answers requests to it from `dist/` the way `astro preview` does: the exact file, then `<path>/index.html`, else `404.html` with status 404, with content types by extension.
+  - Any other origin is refused, so a page that calls out (YouTube, blob storage) must be stubbed by the spec, as in CI.
 - `/api/*` and `/.auth/*` are **never** served: they get a 404 problem answer unless the spec stubs them, as in CI (next section).
 - The config sets `TMPDIR=/tmp/nasha-e2e-tmp` for the browser, because Edge binds a socket in its profile directory and the sandbox allows that under `/tmp` only. The browser is still the installed Edge (`channel: 'msedge'`).
-- `scripts/check.sh` chooses the mode itself: the preview server when a port can be opened (CI, a normal terminal), the harness when not, and `E2E_BASE_URL` against that server. Its log says which ran, and its closing note says when it was the harness. `NASHA_E2E_SERVERLESS=1` forces the harness, `=0` forces the preview server.
+- `scripts/check.sh` chooses the mode itself: the preview server when a port can be opened (CI, a normal terminal), the harness when not, and `E2E_BASE_URL` against that server.
+  - Its log says which ran, and its closing note says when it was the harness.
+  - `NASHA_E2E_SERVERLESS=1` forces the harness, `=0` forces the preview server.
 
-**Differences from the preview server that matter:** none of the harness, the preview server or NashaWeb applies the `staticwebapp.config.json` route rules, headers or the `/admin/settings*` 301 (a Static Web Apps rule), so the specs don't depend on them. The harness has no HTTP layer: no real cache or response headers, no network errors beyond what a spec injects with `route.abort`. A spec that must hit a real server (`logbook-attachments.spec.ts`, which needs NashaWeb in Local mode) skips itself without `E2E_BASE_URL`, so it does not run in the harness. CI keeps the preview server and its retry (`retries: 1`); run the harness before pushing and CI as the proof.
+**Differences from the preview server that matter:**
+- None of the harness, the preview server or NashaWeb applies the `staticwebapp.config.json` route rules, headers or the `/admin/settings*` 301 (a Static Web Apps rule), so the specs don't depend on them.
+- The harness has no HTTP layer: no real cache or response headers, no network errors beyond what a spec injects with `route.abort`.
+- A spec that must hit a real server (`logbook-attachments.spec.ts`, which needs NashaWeb in Local mode) skips itself without `E2E_BASE_URL`, so it does not run in the harness.
+- CI keeps the preview server and its retry (`retries: 1`); run the harness before pushing and CI as the proof.
 
-**Default stubs and the guard.** Every spec imports `test` from `e2e/support.ts`, which registers a first, lowest-priority route for `/api/*` and `/.auth/*`: a 404 `application/problem+json` answer. A route the spec adds later wins. Any call that reached the default, except the ambient ones every page makes (`AMBIENT_API` in `support.ts`), is printed as `[e2e] <test>: no stub for GET /api/...` and added to the test's annotations. `NASHA_E2E_STRICT_API=1` fails the test instead. `ignoreApi(page, pattern)` marks calls a test is deliberately not about.
+**Default stubs and the guard.**
+- Every spec imports `test` from `e2e/support.ts`, which registers a first, lowest-priority route for `/api/*` and `/.auth/*`: a 404 `application/problem+json` answer.
+- A route the spec adds later wins.
+- Any call that reached the default, except the ambient ones every page makes (`AMBIENT_API` in `support.ts`), is printed as `[e2e] <test>: no stub for GET /api/...` and added to the test's annotations.
+- `NASHA_E2E_STRICT_API=1` fails the test instead.
+- `ignoreApi(page, pattern)` marks calls a test is deliberately not about.
 
-**Which specs does a change touch?** `scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) greps `e2e/`, `src/**/*.test.*` and `dist-tests/` for the changed routes, component names, visible text and API paths, so those can be run first. It is a grep: its header says what it misses. Writing specs: [e2e-specs.md](e2e-specs.md).
+**Which specs does a change touch?**
+- `scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) greps `e2e/`, `src/**/*.test.*` and `dist-tests/` for the changed routes, component names, visible text and API paths, so those can be run first.
+- It is a grep: its header says what it misses.
+- Writing specs: [e2e-specs.md](e2e-specs.md).
 
-If a Claude session should run the whole check from the allowlist instead, the exact command can go on the project tool allowlist, which only Navin changes ([CLAUDE.md](../../.claude/CLAUDE.md)). That is no longer needed for the end-to-end tests; `exact_match` means only the bare command `scripts/check.sh` from the repo root:
+If a Claude session should run the whole check from the allowlist instead, the exact command can go on the project tool allowlist, which only Navin changes ([CLAUDE.md](../../.claude/CLAUDE.md)).
+That is no longer needed for the end-to-end tests; `exact_match` means only the bare command `scripts/check.sh` from the repo root:
 
 ```text
 scripts/check.sh,exact_match,Local CI check - runs Edge and the preview server for the e2e tests
@@ -278,13 +386,16 @@ scripts/check.sh,exact_match,Local CI check - runs Edge and the preview server f
 **What `scripts/check.sh` can't reproduce**, so CI can still fail on it:
 - **Linux and case-sensitive paths.** CI runs on Ubuntu; macOS file names aren't case-sensitive, so an import whose case doesn't match the file passes here and fails there.
 - **The Edge version** for the end-to-end tests: CI uses the Edge that GitHub's runner image carries, which can differ from yours.
-- **Static Web Apps headers.** Neither `pnpm preview` nor NashaWeb sends the headers in `staticwebapp.config.json` (the CSP header half, HSTS, caching, the 404 rewrite). `test:dist` checks the meta half of the CSP; the header half is only exercised on the live site, by running the end-to-end tests with `E2E_BASE_URL=https://www.sailingnasha.com` after a publish. CI doesn't do that yet.
+- **Static Web Apps headers.** Neither `pnpm preview` nor NashaWeb sends the headers in `staticwebapp.config.json` (the CSP header half, HSTS, caching, the 404 rewrite).
+  - `test:dist` checks the meta half of the CSP; the header half is only exercised on the live site, by running the end-to-end tests with `E2E_BASE_URL=https://www.sailingnasha.com` after a publish.
+  - CI doesn't do that yet.
 - **A newer gitleaks rule set** if your gitleaks isn't the pinned version (the script warns), and a cold NuGet or pnpm cache, which only matters when a download fails.
 - **The publish jobs** (`publish-site`, `publish-fn`) need Azure, so they aren't checked locally; `scripts/publish.sh` is their local equivalent (§5a).
 
 ## 5. Continuous integration
 
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push to `main` (we commit straight to `main`, [decision #22](../decisions/README.md)), on pull requests to `main` (Dependabot's, for now), and on demand. Four check jobs run in parallel; on a push to `main`, two publish jobs follow once all four pass (§5a):
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push to `main` (we commit straight to `main`, [decision #22](../decisions/README.md)), on pull requests to `main` (Dependabot's, for now), and on demand.
+Four check jobs run in parallel; on a push to `main`, two publish jobs follow once all four pass (§5a):
 
 | Job | What it does |
 |---|---|
@@ -303,15 +414,21 @@ gh run view --log-failed        # show the failing step's log
 
 **Dependabot** ([`.github/dependabot.yml`](../../.github/dependabot.yml)) checks NuGet, the site's npm packages (pnpm lockfile) and the GitHub Actions weekly. Minor and patch updates come as one grouped PR per ecosystem; major updates come one PR each.
 
-**If gitleaks fails:** treat it as a real leak until proven otherwise. Rotate the secret first, then remove it from history; deleting it in a later commit isn't enough. Only a confirmed false positive goes into `.gitleaks.toml`'s allowlist, with a comment saying why.
+**If gitleaks fails:**
+- Treat it as a real leak until proven otherwise.
+- Rotate the secret first, then remove it from history; deleting it in a later commit isn't enough.
+- Only a confirmed false positive goes into `.gitleaks.toml`'s allowlist, with a comment saying why.
 
 ## 5a. Publishing the site and the API
 
 Deploying and rebuilding the infrastructure, rolling back and recovering are in the [deploy runbook](../runbooks/deploy.md).
 
-The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha.com**. The API is the Functions app `svnasha-fn` (Flex Consumption), linked as the static web app's backend, so the site's `/api/*` is proxied to it (for example https://www.sailingnasha.com/api/health). Both are created from [`Infra/main.bicep`](../../Infra/main.bicep).
+The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha.com**.
+The API is the Functions app `svnasha-fn` (Flex Consumption), linked as the static web app's backend, so the site's `/api/*` is proxied to it (for example https://www.sailingnasha.com/api/health).
+Both are created from [`Infra/main.bicep`](../../Infra/main.bicep).
 
-**Automatically**, every push to `main` that passes all four CI check jobs runs two independent jobs at the same time in [`ci.yml`](../../.github/workflows/ci.yml). Both sign in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; the repo has the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`), and each has its own non-cancelling concurrency group, so two deploys of the same thing never overlap.
+**Automatically**, every push to `main` that passes all four CI check jobs runs two independent jobs at the same time in [`ci.yml`](../../.github/workflows/ci.yml).
+Both sign in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; the repo has the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`), and each has its own non-cancelling concurrency group, so two deploys of the same thing never overlap.
 
 | Job | What it does |
 |---|---|
@@ -319,11 +436,19 @@ The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha
 | `publish-fn` | `dotnet publish Webs/NashaFn/NashaFn.csproj -m:1 -c Release`, then deploys the output with [`Azure/functions-action@v1`](https://github.com/Azure/functions-action). |
 | `verify-live` | Runs only once **both** publish jobs have succeeded. Checks the live site answers 200, waits up to 60 s for `https://www.sailingnasha.com/api/health` to return 200 with `"status":"ok"` (through the site's proxy, so it also proves the backend link), then runs [`scripts/check-live-auth.sh`](../../scripts/check-live-auth.sh). It needs no Azure sign-in. |
 
-- **How the API deploy authenticates.** On Flex Consumption the only code deployment is *package deployment* ("one deploy"): the client posts the zip to `/api/publish` on the app's `scm` host, and the platform stores it in the app's deployment blob container ([Deployment technologies](https://learn.microsoft.com/azure/azure-functions/functions-deployment-technologies#flex-consumption-package-deployment), [Package-based deployment](https://learn.microsoft.com/azure/azure-functions/deployment-zip-push?pivots=flex-consumption-plan)). After `azure/login`, the action uses that Entra (OIDC) session, finds the app through Resource Manager, detects Flex itself and posts with a bearer token, so **SCM basic auth stays disabled** and no publish profile exists ([GitHub Actions for Functions](https://learn.microsoft.com/azure/azure-functions/functions-how-to-github-actions)). The `sku: flexconsumption` input is only for publish-profile sign-in, so we don't set it.
+- **How the API deploy authenticates.** On Flex Consumption the only code deployment is *package deployment* ("one deploy"): the client posts the zip to `/api/publish` on the app's `scm` host, and the platform stores it in the app's deployment blob container ([Deployment technologies](https://learn.microsoft.com/azure/azure-functions/functions-deployment-technologies#flex-consumption-package-deployment), [Package-based deployment](https://learn.microsoft.com/azure/azure-functions/deployment-zip-push?pivots=flex-consumption-plan)).
+  - After `azure/login`, the action uses that Entra (OIDC) session, finds the app through Resource Manager, detects Flex itself and posts with a bearer token, so **SCM basic auth stays disabled** and no publish profile exists ([GitHub Actions for Functions](https://learn.microsoft.com/azure/azure-functions/functions-how-to-github-actions)).
+  - The `sku: flexconsumption` input is only for publish-profile sign-in, so we don't set it.
 - **Required role:** `svnasha-id-github` needs **Website Contributor scoped to `svnasha-fn`** (granted by the Bicep), on top of its role on `svnasha-swa`. Running `scripts/publish.sh api` yourself needs the same role or higher on `svnasha-fn`.
-- **The publish jobs are independent on purpose.** They run in parallel, so the site still publishes if the API deploy fails and the other way round. `verify-live` is skipped if either one fails; a failing health check there means the app isn't deployed or isn't linked yet. The landing page's health badge asks `/api/health` from the browser at view time, so it doesn't matter which job finishes first.
-- **The brief mixed-version window.** The two deploys finish at different moments, so for about a minute the new site can be live with the old API, or the reverse. Rule: a new API field must work with the old site, and a new site must tolerate the old API (a missing field or a 404 on a new route). Split a breaking change over two pushes: API first, then the site that needs it.
-- **The publish output must keep the hidden `.azurefunctions/` folder** (the function metadata loader). The action and `scripts/publish.sh` zip the whole folder, so it is kept; if you ever pass the output through `actions/upload-artifact`, set `include-hidden-files: true`. There's no `functions.metadata` file: the worker indexes the functions at startup (`workerIndexing` in `worker.config.json`).
+- **The publish jobs are independent on purpose.** They run in parallel, so the site still publishes if the API deploy fails and the other way round.
+  - `verify-live` is skipped if either one fails; a failing health check there means the app isn't deployed or isn't linked yet.
+  - The landing page's health badge asks `/api/health` from the browser at view time, so it doesn't matter which job finishes first.
+- **The brief mixed-version window.** The two deploys finish at different moments, so for about a minute the new site can be live with the old API, or the reverse.
+  - Rule: a new API field must work with the old site, and a new site must tolerate the old API (a missing field or a 404 on a new route).
+  - Split a breaking change over two pushes: API first, then the site that needs it.
+- **The publish output must keep the hidden `.azurefunctions/` folder** (the function metadata loader).
+  - The action and `scripts/publish.sh` zip the whole folder, so it is kept; if you ever pass the output through `actions/upload-artifact`, set `include-hidden-files: true`.
+  - There's no `functions.metadata` file: the worker indexes the functions at startup (`workerIndexing` in `worker.config.json`).
 
 **On demand**, use `scripts/publish.sh` at the repo root. It needs `az login` with access to `sub-free`.
 
@@ -335,7 +460,12 @@ scripts/publish.sh api --skip-checks    # skips the checks (the site is still bu
 scripts/publish.sh site --skip-e2e      # the site checks without the end-to-end tests (inside the Claude Code sandbox, §4)
 ```
 
-`publish.sh` runs the same checks as CI's `dotnet`, `site` and `e2e` jobs by sourcing `check.sh` (§4), but not the secret scan; run `scripts/check.sh secrets` (or the whole `scripts/check.sh`) first. The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex. For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth. After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself. Neither the token nor the key is printed.
+`publish.sh` runs the same checks as CI's `dotnet`, `site` and `e2e` jobs by sourcing `check.sh` (§4), but not the secret scan; run `scripts/check.sh secrets` (or the whole `scripts/check.sh`) first.
+The API deploy runs `az functionapp deployment source config-zip`, Microsoft's documented CLI path for Flex.
+For a Flex app the CLI always uses your sign-in's Entra token rather than basic auth.
+
+After the deploy it waits about a minute for the triggers to sync, then fetches the host key through Resource Manager and checks the host status itself.
+Neither the token nor the key is printed.
 
 **Inside Claude Code**, the deploys need these domains on the allowlist. Navin decides; a session never changes the allowlist ([CLAUDE.md](../../.claude/CLAUDE.md)).
 
@@ -352,7 +482,9 @@ az deployment sub what-if --subscription sub-free --location eastus2 --name svna
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
 ```
 
-Once the boat registrations exist ([trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api)), also export `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` before every deploy. Without them the deploy clears svnasha-fn's `Nasha__Boat__*` settings and every boat is refused; `what-if` doesn't show app settings, so it won't warn you. The same goes for `NASHA_DIRECTORY_TENANT_ID`, `NASHA_DIRECTORY_CLIENT_ID` and `NASHA_WEB_CLIENT_ID` (the logbook's people list, [deploy runbook §3](../runbooks/deploy.md#3-inputs-that-never-go-in-git)).
+Once the boat registrations exist ([trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api)), also export `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` before every deploy.
+Without them the deploy clears svnasha-fn's `Nasha__Boat__*` settings and every boat is refused; `what-if` doesn't show app settings, so it won't warn you.
+The same goes for `NASHA_DIRECTORY_TENANT_ID`, `NASHA_DIRECTORY_CLIENT_ID` and `NASHA_WEB_CLIENT_ID` (the logbook's people list, [deploy runbook §3](../runbooks/deploy.md#3-inputs-that-never-go-in-git)).
 
 ## 6. Local secret scan
 

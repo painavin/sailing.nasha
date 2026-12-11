@@ -8,21 +8,35 @@ A spec that has never been run is the usual reason CI fails. Run what you write:
 ## The rules
 
 1. **Import `test` and `expect` from `./support`, never from `@playwright/test`** (types only come from there). `support.ts` wraps `test` so that the serverless harness serves `dist/` and every `/api` call has a default answer.
-2. **Stub every `/api` and `/.auth` call the page makes, in the spec.** CI has no API: an unstubbed call gets a 404 problem answer (like the preview server), which shows the page's failure state, not what you meant to test. The wrapper lists each unstubbed call in the test's output as `[e2e] <test>: no stub for GET /api/...`; make that list empty. Set `NASHA_E2E_STRICT_API=1` to turn it into a failure.
+2. **Stub every `/api` and `/.auth` call the page makes, in the spec.** CI has no API: an unstubbed call gets a 404 problem answer (like the preview server), which shows the page's failure state, not what you meant to test.
+   - The wrapper lists each unstubbed call in the test's output as `[e2e] <test>: no stub for GET /api/...`; make that list empty.
+   - Set `NASHA_E2E_STRICT_API=1` to turn it into a failure.
    - Not about a call? `ignoreApi(page, '**/api/vessels/**')` says so on purpose (it answers 404 and isn't listed).
    - Sign-in is `stubSignIn(page, 'crew' | 'owner' | ...)`. A route added later wins over an earlier one, so use narrow patterns: a broad `**/api/**` added after `stubSignIn` would swallow `/api/me`.
    - Calls every page makes whatever it shows (`/api/health`, `/api/me`, `/.auth/me`, `/api/stats/lifetime`, `/api/client-log`) are answered 404 without being listed (`AMBIENT_API` in `support.ts`).
 3. **Never depend on data CI lacks:** no real fixes, no NashaWeb, no `/.auth/login/dev` (only NashaWeb has it). A spec that needs NashaWeb says so at the top and skips unless `E2E_BASE_URL` is set (`logbook-attachments.spec.ts`; the serverless harness skips it).
-4. **Wait for a state, not for time.** Use web-first assertions (`await expect(locator).toBeVisible()`) and `expect.poll` for numbers that settle (scroll positions, map views, sizes). Never `waitForTimeout`, and never read a layout number straight after an input event: poll until two reads agree.
-5. **No exact layout numbers** (pixels, row counts that depend on the viewport). Compare relations: A is above B, the pane scrolled, the toggle did not move between frames. If a count must be exact, make the content that fixes it (a spacer, a list of known length) and remove what varies. Example: the logbook specs remove `IntersectionObserver` so the list doesn't load a page by itself when its end happens to be on screen (`autoLoad` in `logbook.spec.ts`).
-6. **No timing assumptions.** A page drawn from a cache, an animation frame, a font swap or a slow answer can come before or after your check. Wait for the event you depend on (`expect.poll` on the recorded frames, not on the clock). Use `page.clock` to move time on purpose.
-7. **Look for the shared helpers first** in [`e2e/support.ts`](../../Webs/NashaSite/e2e/support.ts) (`stubSignIn`, `waitForAccount`, `accountButton`, `siteTabs`, `ignoreApi`, `expectNoBlockingAxeViolations`, `PUBLIC_PAGES`) and the fixtures the components already use (`src/components/*/data/fixtures.ts`, `src/components/admin/settings/fixtures.ts`). Add a helper to `support.ts` when a second spec needs the same thing.
+4. **Wait for a state, not for time.** Use web-first assertions (`await expect(locator).toBeVisible()`) and `expect.poll` for numbers that settle (scroll positions, map views, sizes).
+   - Never `waitForTimeout`, and never read a layout number straight after an input event: poll until two reads agree.
+5. **No exact layout numbers** (pixels, row counts that depend on the viewport).
+   - Compare relations: A is above B, the pane scrolled, the toggle did not move between frames.
+   - If a count must be exact, make the content that fixes it (a spacer, a list of known length) and remove what varies.
+   - Example: the logbook specs remove `IntersectionObserver` so the list doesn't load a page by itself when its end happens to be on screen (`autoLoad` in `logbook.spec.ts`).
+6. **No timing assumptions.** A page drawn from a cache, an animation frame, a font swap or a slow answer can come before or after your check.
+   - Wait for the event you depend on (`expect.poll` on the recorded frames, not on the clock).
+   - Use `page.clock` to move time on purpose.
+7. **Look for the shared helpers first** in [`e2e/support.ts`](../../Webs/NashaSite/e2e/support.ts) (`stubSignIn`, `waitForAccount`, `accountButton`, `siteTabs`, `ignoreApi`, `expectNoBlockingAxeViolations`, `PUBLIC_PAGES`) and the fixtures the components already use (`src/components/*/data/fixtures.ts`, `src/components/admin/settings/fixtures.ts`).
+   - Add a helper to `support.ts` when a second spec needs the same thing.
 8. **Don't weaken a test to make it pass.** A test that asserts nothing is worse than a failing one. If a check is flaky, find what it races with and wait for that.
 
 ## Which specs does my change touch?
 
-`scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) lists the e2e specs, `src/**/*.test.*` and `dist-tests/` files that mention the changed routes, component names, visible text or API paths. It is a grep, so treat it as "run these first": [its header](../../scripts/spec-impact.sh) lists what it misses.
+`scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) lists the e2e specs, `src/**/*.test.*` and `dist-tests/` files that mention the changed routes, component names, visible text or API paths.
+It is a grep, so treat it as "run these first": [its header](../../scripts/spec-impact.sh) lists what it misses.
 
 ## What the harness is not
 
-The harness answers from `dist/` through Playwright routing. It is the preview server's behaviour without a socket, so it does **not** exercise: response headers, real HTTP caching, real network failures, service workers, or `staticwebapp.config.json` route rules (the preview server doesn't apply them either). Anything else goes to CI or `E2E_BASE_URL`. Details: [dev-setup §4](dev-setup.md#the-serverless-harness).
+The harness answers from `dist/` through Playwright routing.
+It is the preview server's behaviour without a socket, so it does **not** exercise: response headers, real HTTP caching, real network failures, service workers, or `staticwebapp.config.json` route rules (the preview server doesn't apply them either).
+Anything else goes to CI or `E2E_BASE_URL`.
+
+Details: [dev-setup §4](dev-setup.md#the-serverless-harness).

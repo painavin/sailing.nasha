@@ -21,16 +21,33 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 |---|---|---|
 | **1. Contract** | Main session | Write the shared records, interfaces and folder layout the streams build on, and get them building. Each stream's brief lists the files it owns and the contract files it may **not** change. |
 | **2. Streams** | Agents, in parallel | Each agent works in **its own git worktree** (`isolation: "worktree"`), so concurrent builds don't collide in `Build/` and agents don't edit each other's files. |
-| **3. Integrate** | Main session | Merge each worktree into `main` (decision #22), resolve conflicts, then run `scripts/check.sh` on the result (everything CI checks; inside the Claude Code sandbox `scripts/check.sh --skip-e2e`, then the end-to-end tests with `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test` in `Webs/NashaSite`, [dev-setup §4](../guides/dev-setup.md#the-serverless-harness)). **Once a worktree's changes are merged into `main`, delete that worktree and its branch** (`git worktree remove <path>`, then `git branch -D <branch>`), so stale copies never pile up or get mistaken for current code. |
+| **3. Integrate** | Main session | Merge each worktree into `main` (decision #22), resolve conflicts, then run `scripts/check.sh` on the result (details below the table). |
 | **4. Review** | A separate agent | An independent review of the merged change that hasn't seen the authors' reasoning. **Required** for safety-critical code (alarms, the watchdog, commands, certificates) and for anything that decides visibility or location privacy. |
 
-**One worktree per agent, always** (Navin, 2026-12-09): every agent, including a single agent working alone, runs in its own git worktree (`isolation: "worktree"`), never in the main tree. The main session merges each worktree's diff into `main`, runs the full checks and commits only with Navin's approval, then deletes the worktree and branch. Because a worktree starts from the last pushed commit, push (with approval) before launching an agent that depends on earlier work, or give it the patch. Give each agent its own ports and `.local` database.
+**Stage 3, integrate (details of the table row above):**
+- Run `scripts/check.sh` on the result: everything CI checks.
+  - Inside the Claude Code sandbox: `scripts/check.sh --skip-e2e`, then the end-to-end tests with `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test` in `Webs/NashaSite` ([dev-setup §4](../guides/dev-setup.md#the-serverless-harness)).
+- **Once a worktree's changes are merged into `main`, delete that worktree and its branch** (`git worktree remove <path>`, then `git branch -D <branch>`), so stale copies never pile up or get mistaken for current code.
 
-**What every agent's brief contains:** the goal and requirement IDs; the folders and files it owns; the contract files it must not change (if it needs a change, it stops and reports back); what counts as done (the build and test commands from [plan §3](plan.md#3-what-done-means-for-every-feature)); and the doc for its subsystem, which it updates.
+**One worktree per agent, always**
+- (Navin, 2026-12-09): every agent, including a single agent working alone, runs in its own git worktree (`isolation: "worktree"`), never in the main tree.
+- The main session merges each worktree's diff into `main`, runs the full checks and commits only with Navin's approval, then deletes the worktree and branch.
+- Because a worktree starts from the last pushed commit, push (with approval) before launching an agent that depends on earlier work, or give it the patch.
+- Give each agent its own ports and `.local` database.
+
+**What every agent's brief contains:**
+- The goal and requirement IDs.
+- The folders and files it owns.
+- The contract files it must not change (if it needs a change, it stops and reports back).
+- What counts as done (the build and test commands from [plan §3](plan.md#3-what-done-means-for-every-feature)).
+- The doc for its subsystem, which it updates.
 
 **Progress reporting (Navin, 2026-12-08).** Every brief makes the agent plan first and report as it goes:
 - Break the work into 3 to 8 steps, each with a weight in multiples of 10 that adds up to 100%. Weights measure planned effort, not time, and the agent gives no hour estimates.
-- Write the plan to `.claude/progress/<stream>.md` (gitignored; never committed). **Tick a step the moment it finishes, and before starting the next one:** an unticked step counts as not done, and the file is how Navin and the main session see progress. Agents often can't send messages, so the file is the channel that always works. Every brief repeats this rule in one line.
+- Write the plan to `.claude/progress/<stream>.md` (gitignored; never committed).
+  - **Tick a step the moment it finishes, and before starting the next one:** an unticked step counts as not done, and the file is how Navin and the main session see progress.
+  - Agents often can't send messages, so the file is the channel that always works.
+  - Every brief repeats this rule in one line.
 - After each step, send one line to the main chat, for example `A: step 3/6 done, 60% — role matrix tests passing`. Say so when the plan changes.
 - Report a blocked edit or a permission denial at once, with the path, and never work around it.
 - The main session doesn't reply to progress lines unless something is wrong. For a status table it reads the progress files.
@@ -45,7 +62,8 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 - **At most 3–6 agents at once.** More than that costs more to brief and merge than it saves.
 - **Only one stream runs servers on the fixed ports** (NashaWeb on 7180, Astro on 4321). Other streams test through `dotnet test` and Vitest, or are given their own ports in their brief.
 - **Downloads often fail on the first try on this Mac.** Briefs tell agents to retry `pnpm install` and `dotnet restore` once before reporting a failure.
-- **Agent worktrees start from the last pushed commit (`origin/main`), not from local commits.** Found in Phase 0a: the contract commit wasn't pushed, so the agents' worktrees didn't have it. Push the contract commit before launching agents, or tell each agent to bring the files in with `git checkout <commit> -- <files>`.
+- **Agent worktrees start from the last pushed commit (`origin/main`), not from local commits.** Found in Phase 0a: the contract commit wasn't pushed, so the agents' worktrees didn't have it.
+  - Push the contract commit before launching agents, or tell each agent to bring the files in with `git checkout <commit> -- <files>`.
 - **Worktrees in the Claude Code sandbox are untested.** The first fan-out (Phase 0a) checks them. If they don't work, agents share the main tree and own separate folders, and only the main session runs builds.
 
 ## 3. Streams by phase
