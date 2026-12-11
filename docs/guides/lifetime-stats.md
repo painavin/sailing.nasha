@@ -29,7 +29,7 @@ One document in the existing `logbook` Cosmos container (no new container): `typ
 | Field | Meaning |
 |---|---|
 | `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `CountriesVisited` | The counters |
-| `Since`, `ComputedThrough` | The start and the delayed cutoff the numbers cover |
+| `Since`, `ComputedThrough` | The start and the cutoff the numbers cover: **whole UTC days only** (F1, decision #89) |
 | `ComputedAt` | When the processor ran |
 | `DetectorVersion` | The miles detector, now `gap-legs-0` |
 | `Sources` | Per counter: the detector version that produced it, or `pending` |
@@ -48,16 +48,30 @@ Great-circle (haversine) distance along consecutive fixes within each leg from `
 
 ## 6. Running it
 
-`NashaApp tracking stats [--vessel nasha] [--apply] --env local|prod`. A dry run unless `--apply`; prod needs the usual typed confirmation and owner sign-in. It reads fixes in 31-day windows from `Since` to `now - delay`, prints the aggregates, the cutoff and the record id, and ends with `Took ...`. `--apply` upserts the record and writes one audit entry (`stats.lifetime.compute`, counter names only). Running it twice with the same fixes changes only `ComputedAt` (and `ComputedThrough`, which moves with the clock). **No timer yet:** timers live only in NashaFn, and a timer after ingest comes later; until then run the verb by hand.
+`NashaApp tracking stats [--vessel nasha] [--apply] --env local|prod`. A dry run unless `--apply`; prod needs the usual typed confirmation and owner sign-in. It reads fixes in 31-day windows from `Since` to `now - delay`, prints the aggregates, the cutoff and the record id, and ends with `Took ...`. `--apply` upserts the record and writes one audit entry (`stats.lifetime.compute`, counter names only). The cutoff is `now - delay` rounded **down to the UTC day** (`LifetimeStatsCalculator.PublicCutoff`), so the stored record never holds a finer time and the numbers lag by up to a day more than the delay. Running it twice with the same fixes changes only `ComputedAt` (and `ComputedThrough` once a day). `--apply` records the real actor in the audit entry: `owner:<Entra object id>` on prod (the id the owner sign-in check verified; no verified sign-in, nothing is written) and `local:<user name>` locally. **No timer yet:** timers live only in NashaFn, and a timer after ingest comes later; until then run the verb by hand.
 
 ## 7. The endpoint
 
-`GET /api/stats/lifetime`, anonymous, in `NashaApi` (`StatsApi`), mapped in NashaWeb and NashaFn. Returns `milesSailed` (nm), the five counts, `since`, `computedThrough` and `sources`; ISO dates; `Cache-Control: public, max-age=3600` on success only (the Static Web Apps config carries the same rule ahead of its `/api/*` no-store). No record yet gives zeros, all `pending`, and `computedThrough: null`. It reads only the stored record: no fixes, positions, fix times or current stay. A reviewer should check that nothing is added to `LifetimeStatsResponse` that could narrow a position or a recent stay, and that a short delay cannot be set without thought (S3).
+`GET /api/stats/lifetime`, anonymous, in `NashaApi` (`StatsApi`), mapped in NashaWeb and NashaFn. Returns `milesSailed` (nm), the five counts, `since` and `sources`; ISO dates; `Cache-Control: public, max-age=3600` on success only (the Static Web Apps config carries the same rule ahead of its `/api/*` no-store). **No cutoff or computed-at time is served** (nothing on the site reads one; F1). No record yet gives zeros, all `pending`. It reads only the stored record: no fixes, positions, fix times or current stay. A reviewer should check that nothing is added to `LifetimeStatsResponse` that could narrow a position or a recent stay, and that a short delay cannot be set without thought (S3).
+
+Protections (F6, F8):
+
+- **The query string is never read**, so it cannot change the answer or what a cache keys on.
+- **Rate limit:** `StatsApi.RateLimitPerMinute` (60) calls per client address per minute per instance, best effort, using `PerAddressRateLimiter` (the basemap token pattern, `ClientAddress`). Over the limit gives 429, never cached.
+- **Never newer than the delay:** a stored record whose `ComputedThrough` is later than now minus the *current* delay (for example after the delay was raised) is not served. The answer is the zero (pending) form and the API logs one fixed warning with no data. A record exactly at the cutoff is served.
+
+## 7a. Rule for future detectors (stays in progress)
+
+Decision #89 corrects #87: the delay cuts fixes by age, which does not hide a stay in progress. **Any count that includes a stay in progress must cut at the last point outside the current stay**, not at now minus the delay. The stay, night, passage and country detectors must apply this before they replace a `pending` source.
 
 ## 8. Later
 
 - The stay, night, passage and country detectors (gps-tracking D1 and up) fill the pending numbers.
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
 - A timer in NashaFn after ingest, and the admin page for the delay.
+
+## 9. Open items
+
+- **F3, received-at stamp:** fixes carry the boat's own clock, so a boat with a wrong clock can bypass the delay. A server received-at stamp on each fix, and a delay measured from it, is still to be built.
 
 The hold-back distance and the privacy zones live beside the delay in `Nasha:Public`, owned by [public passages](public-passages.md).

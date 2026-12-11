@@ -488,8 +488,6 @@ export interface components {
             countriesVisited: number | string;
             /** Format: date-time */
             since: string;
-            /** Format: date-time */
-            computedThrough: null | string;
             sources: {
                 [key: string]: string;
             };
@@ -976,6 +974,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LifetimeStatsResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

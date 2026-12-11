@@ -21,7 +21,10 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
+using NashaApi.Helpers;
 
 using NashaLib.Common;
 using NashaLib.Tracking;
@@ -35,7 +38,7 @@ public static class StatsRoutes
 }
 
 // Miles are nautical miles. Sources says what produced each counter ("pending" means no detector yet, so 0 is not a measurement).
-// ComputedThrough is the delayed cutoff the numbers cover; null before the first run.
+// No computed-at or cutoff time on purpose: the site never reads one, and a precise cutoff narrows the delay (S3).
 public sealed record LifetimeStatsResponse(
     double MilesSailed,
     int Passages,
@@ -44,44 +47,70 @@ public sealed record LifetimeStatsResponse(
     int NightsInMarina,
     int CountriesVisited,
     DateTimeOffset Since,
-    DateTimeOffset? ComputedThrough,
     IReadOnlyDictionary<string, string> Sources);
 
-public sealed class StatsApi(ILifetimeStatsStore store, IOptionsMonitor<LifetimeStatsOptions> options)
+public sealed class StatsApi(
+    ILifetimeStatsStore store,
+    IOptionsMonitor<LifetimeStatsOptions> options,
+    IOptionsMonitor<PublicTrackingOptions> publicOptions,
+    TimeProvider timeProvider,
+    ILogger<StatsApi> logger)
 {
     // An hour: the figures change only when the processor runs, and the delay already blurs them.
     public const string CacheControl = "public, max-age=3600";
 
-    public async Task<Result<LifetimeStatsResponse>> GetLifetimeAsync(CancellationToken cancellationToken)
+    // Per client address and per instance, best effort; the hour of cache does the real work.
+    public const int RateLimitPerMinute = 60;
+
+    private readonly PerAddressRateLimiter _limiter = new();
+
+    // The query string is never read: it cannot change the answer or the cache key (F6).
+    public async Task<Result<LifetimeStatsResponse>> GetLifetimeAsync(string? callerAddress, CancellationToken cancellationToken)
     {
+        var now = timeProvider.GetUtcNow();
+        if (!_limiter.TryCount(callerAddress, now, RateLimitPerMinute))
+        {
+            return Error.RateLimited("Too many requests; try again in a minute.");
+        }
+
         var stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
         }
 
-        return stored.Value is { } stats
-            ? new LifetimeStatsResponse(
-                stats.MilesSailedNm,
-                stats.Passages,
-                stats.NightsAtAnchor,
-                stats.NightsOnMooring,
-                stats.NightsInMarina,
-                stats.CountriesVisited,
-                stats.Since.ToUniversalTime(),
-                stats.ComputedThrough.ToUniversalTime(),
-                new Dictionary<string, string>(stats.Sources, StringComparer.Ordinal))
-            : new LifetimeStatsResponse(
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                options.CurrentValue.Since.ToUniversalTime(),
-                null,
-                LifetimeCounters.All.ToDictionary(counter => counter, _ => LifetimeSources.Pending, StringComparer.Ordinal));
+        if (stored.Value is not { } stats)
+        {
+            return Pending();
+        }
+
+        // S3: a record newer than now minus the current delay (the delay was raised since) is never served.
+        if (stats.ComputedThrough.ToUniversalTime() > now - publicOptions.CurrentValue.Delay)
+        {
+            logger.LogWarning("The stored lifetime stats are newer than the public delay allows; serving the pending form until they are recomputed.");
+            return Pending();
+        }
+
+        return new LifetimeStatsResponse(
+            stats.MilesSailedNm,
+            stats.Passages,
+            stats.NightsAtAnchor,
+            stats.NightsOnMooring,
+            stats.NightsInMarina,
+            stats.CountriesVisited,
+            stats.Since.ToUniversalTime(),
+            new Dictionary<string, string>(stats.Sources, StringComparer.Ordinal));
     }
+
+    private LifetimeStatsResponse Pending() => new(
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        options.CurrentValue.Since.ToUniversalTime(),
+        LifetimeCounters.All.ToDictionary(counter => counter, _ => LifetimeSources.Pending, StringComparer.Ordinal));
 
     // Only a good answer is cacheable; a failure must be asked again.
     public static void MarkPublicCache(HttpResponse response)

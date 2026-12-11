@@ -33,7 +33,7 @@ public static class StatsEndpoints
     {
         api.MapGet(StatsRoutes.Lifetime, async (HttpContext http, StatsApi statsApi, CancellationToken cancellationToken) =>
         {
-            var result = await statsApi.GetLifetimeAsync(cancellationToken);
+            var result = await statsApi.GetLifetimeAsync(ClientAddress.From(http.Request), cancellationToken);
             if (result.IsFailure)
             {
                 return (Results<Ok<LifetimeStatsResponse>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(result.Error, false));
@@ -42,7 +42,7 @@ public static class StatsEndpoints
             // Overrides the host's /api no-store: the one public, cacheable answer.
             StatsApi.MarkPublicCache(http.Response);
             return TypedResults.Ok(result.Value);
-        }).WithName("GetLifetimeStats").WithTags("Stats");
+        }).WithName("GetLifetimeStats").WithTags("Stats").ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return api;
     }

@@ -55,6 +55,13 @@ public static class LifetimeStatsCalculator
 
     public static LegSplitter PlaceholderSplit { get; } = fixes => GapLegDetector.Split(fixes, PlaceholderMaxGap);
 
+    // F1: the public cutoff is whole UTC days, so the stored and served record never carries a finer time than a day.
+    public static DateTimeOffset PublicCutoff(DateTimeOffset now, TimeSpan delay)
+    {
+        var cutoff = (now - delay).ToUniversalTime();
+        return new DateTimeOffset(cutoff.Year, cutoff.Month, cutoff.Day, 0, 0, 0, TimeSpan.Zero);
+    }
+
     public static LifetimeStats Calculate(LifetimeStatsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
