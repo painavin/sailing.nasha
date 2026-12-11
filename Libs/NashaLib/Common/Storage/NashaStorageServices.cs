@@ -18,6 +18,7 @@ using System;
 using Azure.Core;
 using Azure.Identity;
 using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,6 +66,12 @@ public static class NashaStorageServices
             CosmosClientSettings.CreateOptions()));
         services.TryAddSingleton(provider => new BlobServiceClient(
             Options(provider).BlobEndpoint, provider.GetRequiredService<TokenCredential>()));
+        // The processing queue is declared in Bicep; base64 is what the Functions queue trigger reads.
+        services.TryAddSingleton(provider => new QueueServiceClient(
+            QueueEndpointOf(Options(provider)),
+            provider.GetRequiredService<TokenCredential>(),
+            new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }));
+        services.TryAddSingleton<IProcessQueue>(provider => new AzureProcessQueue(provider.GetRequiredService<QueueServiceClient>()));
 
         services.TryAddSingleton<ILogbookDocuments>(provider => new CosmosLogbookContainer(
             provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.LogbookContainer)));
@@ -83,6 +90,8 @@ public static class NashaStorageServices
         services.TryAddSingleton<IPublicPassagesStore>(provider => new CosmosPublicPassagesStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D0: track segments (legs and stays), private, the same way.
         services.TryAddSingleton<ISegmentStore>(provider => new CosmosSegmentStore(provider.GetRequiredService<ILogbookDocuments>()));
+        // D8: the run record (lock, lease, requested flag) in the same container.
+        services.TryAddSingleton<IProcessRunStore>(provider => new CosmosProcessRunStore(provider.GetRequiredService<ILogbookDocuments>()));
         // Decision #88: owner settings, one document per area in the same container.
         services.TryAddSingleton<ISettingsStore>(provider => new CosmosSettingsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // Decision #82: position fixes in their own container, which this never creates.
@@ -106,7 +115,8 @@ public static class NashaStorageServices
             provider.GetRequiredService<IFixStore>(),
             provider.GetRequiredService<IRawPayloadStore>(),
             provider.GetRequiredService<IAuditLog>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IProcessRequests>()));
 
         return services;
     }
@@ -159,6 +169,12 @@ public static class NashaStorageServices
         services.TryAddSingleton<ISegmentStore>(provider => IsSqlite(provider)
             ? new CosmosSegmentStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemorySegmentStore());
+        services.TryAddSingleton<IProcessRunStore>(provider => IsSqlite(provider)
+            ? new CosmosProcessRunStore(provider.GetRequiredService<SqliteLogbookDocuments>())
+            : new InMemoryProcessRunStore());
+        // Local has no queue trigger: messages wait in memory and NashaWeb's worker runs the same handler.
+        services.TryAddSingleton<InProcessProcessQueue>(provider => new InProcessProcessQueue(provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<IProcessQueue>(provider => provider.GetRequiredService<InProcessProcessQueue>());
         services.TryAddSingleton<ISettingsStore>(provider => IsSqlite(provider)
             ? new CosmosSettingsStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemorySettingsStore());
@@ -184,7 +200,8 @@ public static class NashaStorageServices
             provider.GetRequiredService<IFixStore>(),
             provider.GetRequiredService<IRawPayloadStore>(),
             provider.GetRequiredService<IAuditLog>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IProcessRequests>()));
         return services;
     }
 
@@ -198,6 +215,13 @@ public static class NashaStorageServices
         {
         }
     }
+
+    // The queue host is the blob host with "queue" for "blob" unless set; neither set stops the first use, never a fallback.
+    private static Uri QueueEndpointOf(StorageOptions options) =>
+        options.QueueEndpoint
+        ?? (options.BlobEndpoint is { } blob
+            ? new Uri(blob.AbsoluteUri.Replace(".blob.", ".queue.", StringComparison.Ordinal))
+            : throw new InvalidOperationException($"{StorageOptions.SectionName}:QueueEndpoint (or BlobEndpoint) must name the storage account."));
 
     private static bool IsSqlite(IServiceProvider provider) =>
         StorageProviders.Resolve(Options(provider).Provider, NashaEnvironment.Local) == StorageProvider.Sqlite;

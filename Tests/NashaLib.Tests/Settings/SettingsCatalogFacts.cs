@@ -57,6 +57,9 @@ public sealed class SettingsCatalogFacts
         [SegmentOptions.SectionName + ":MovingSpeedKn"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":MovingMinutes"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] = typeof(PassageLogProcessor),
+        [ProcessOptions.SectionName + ":DelayMinutes"] = typeof(ProcessRequests),
+        [ProcessOptions.SectionName + ":RunLeaseMinutes"] = typeof(ProcessRunner),
+        [ProcessOptions.SectionName + ":RunBudgetSeconds"] = typeof(ProcessRunner),
         [SegmentOptions.SectionName + ":MinLegFixes"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":BoatTimeZone"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":ApiRangeDays"] = typeof(SegmentsApi),
@@ -157,6 +160,7 @@ public sealed class SettingsCatalogFacts
         var stats = new LifetimeStatsOptions();
         var publicOptions = new PublicTrackingOptions();
         var segments = new SegmentOptions();
+        var processing = new ProcessOptions();
         var expected = new Dictionary<string, object>
         {
             [LogbookOptions.SectionName + ":BoatTimeZone"] = logbook.BoatTimeZone,
@@ -183,6 +187,9 @@ public sealed class SettingsCatalogFacts
             [SegmentOptions.SectionName + ":MovingSpeedKn"] = segments.MovingSpeedKn,
             [SegmentOptions.SectionName + ":MovingMinutes"] = segments.MovingMinutes,
             [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] = segments.MaxPlausibleSpeedKn,
+            [ProcessOptions.SectionName + ":DelayMinutes"] = processing.DelayMinutes,
+            [ProcessOptions.SectionName + ":RunLeaseMinutes"] = processing.RunLeaseMinutes,
+            [ProcessOptions.SectionName + ":RunBudgetSeconds"] = processing.RunBudgetSeconds,
             [SegmentOptions.SectionName + ":MinLegFixes"] = segments.MinLegFixes,
             [SegmentOptions.SectionName + ":BoatTimeZone"] = segments.BoatTimeZone,
             [SegmentOptions.SectionName + ":ApiRangeDays"] = segments.ApiRangeDays,

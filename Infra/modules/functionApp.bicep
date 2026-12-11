@@ -14,6 +14,7 @@ param runtimeVersion string = '11.0'
 // Storage endpoints for StorageOptions (Libs/NashaLib/Common/Storage/StorageOptions.cs). Names, not secrets: access is by managed identity.
 param cosmosEndpoint string
 param blobEndpoint string
+param queueEndpoint string
 
 // Boat sign-in (decision #32): IDs, not secrets. An empty tenant adds no settings, so every boat is refused.
 param boatTenantId string = ''
@@ -73,6 +74,9 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
           { name: 'Nasha__Environment', value: nashaEnvironment }
           { name: 'Nasha__Storage__CosmosEndpoint', value: cosmosEndpoint }
           { name: 'Nasha__Storage__BlobEndpoint', value: blobEndpoint }
+          { name: 'Nasha__Storage__QueueEndpoint', value: queueEndpoint }
+          // The queue trigger's identity-based connection (shared-key access is off); the Flex app uses its own identity.
+          { name: 'NashaQueue__queueServiceUri', value: queueEndpoint }
           // DefaultAzureCredential uses only the managed identity here, with its production retries (Azure.Identity 1.16+).
           { name: 'AZURE_TOKEN_CREDENTIALS', value: 'ManagedIdentityCredential' }
         ],

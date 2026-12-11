@@ -1,0 +1,37 @@
+# Processing stuck or poisoned
+
+> Status: **DRAFT** (2026-12-10). How processing works: [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8). Run the commands below with `--env prod` only after the production guard (owner sign-in, typed `prod`).
+
+## 1. What "stuck" can mean
+
+| Sign | Likely cause | What to do |
+|---|---|---|
+| New positions stored, the legs are old, nothing runs | The `requested` flag is set but its message is gone (a lost queue message), or the function app is not running | Section 3 |
+| The Process button or a run says "already running" for more than the lease | A run crashed with the lock held | Wait for the lease (`RunLeaseMinutes`, default 5): the next run takes over and audits `tracking.process.takeover` |
+| An alert "svnasha-process-poison-alert" | A request failed 3 times and sits in `process-requests-poison` | Section 2 |
+| The last summary says "Stopped after step N" | The time budget ran out | Run the rest by hand (section 4) |
+| The last summary says "Skipped: no privacy zone is set" | No zone in the settings, so nothing is published | Add a zone in the settings; this is by design |
+
+## 2. A poisoned request
+
+1. Read the failure: Application Insights, `traces | where message has "ProcessRequestPoisoned"` (vessel and step, counts only), and the last summary in the run record (`tracking-run:nasha` in the `logbook` container, or the Process button's panel).
+2. Fix the cause. The common one is step 1 refusing because segments of another splitter version are stored: run `NashaApp tracking process --apply --rebuild --env prod` (a person, never the queue).
+3. Run the three steps by hand (section 4), or press the Process button, and then delete the poison messages (Azure portal, `svnashastorage`, Queues, `process-requests-poison`; or `az storage message clear --queue-name process-requests-poison --account-name svnashastorage --auth-mode login`).
+
+## 3. The flag is set but nothing is queued
+
+The flag blocks new requests, so a lost message would stop processing. Clear it by running once by hand (section 4): a run clears `requested` when it takes the lock from the queue; a hand run through the CLI does not, so also clear it: the next new fix finds the flag set and does nothing. If that happens, set `requested` to false in the record (`tracking-run:nasha`), or press the Process button once and then write a fix. Check the queue depth first: `az storage queue list --account-name svnashastorage --auth-mode login`.
+
+## 4. Run the steps by hand
+
+```
+NashaApp tracking process --apply --env prod          # step 1, the passage log (add --rebuild after a setting change)
+NashaApp tracking public --apply --env prod           # step 2, needs a privacy zone
+NashaApp tracking stats --apply --env prod            # step 3, the lifetime stats
+```
+
+Each prints counts and a `Took` line, never a position. Do them in this order.
+
+## 5. After a deploy
+
+`what-if` does not show app settings, so check them: `az functionapp config appsettings list -n svnasha-fn -g svnasha-rg --subscription sub-free --query "[?starts_with(name,'NashaQueue') || name=='Nasha__Storage__QueueEndpoint'].name" -o tsv`. Deploy the Bicep before publishing the API, as in the [deploy runbook](deploy.md).

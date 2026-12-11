@@ -1,0 +1,392 @@
+/*
+ * Module Name
+ *
+ *      ProcessRunner.cs
+ *
+ * Abstract
+ *
+ *      Runs the three processing steps for a vessel in order: the passage log, the public passages, the lifetime stats. One
+ *      run at a time per vessel (a lock with a lease in the run record), a time budget checked between steps and through
+ *      the steps' cancellation token, one audit entry written before anything else, and a summary of counts and plain
+ *      words (never a position, a time in the log or a zone). The queue handler and the Process button both call this.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NashaLib.Common;
+using NashaLib.Settings;
+
+
+namespace NashaLib.Tracking;
+
+public sealed class ProcessRunner(
+    IProcessRunStore store,
+    PassageLogProcessor passageLog,
+    PublicPassagesProcessor publicPassages,
+    LifetimeStatsProcessor lifetimeStats,
+    ISettingsReader settings,
+    IAuditLog auditLog,
+    IOptionsMonitor<ProcessOptions> options,
+    IOptionsMonitor<PublicTrackingOptions> publicOptions,
+    TimeProvider timeProvider,
+    ILogger<ProcessRunner>? logger = null)
+{
+    public const string SystemActor = "system";
+
+    public const string PassageLogStep = "Passage log";
+
+    public const string PublicPassagesStep = "Public passages";
+
+    public const string LifetimeStatsStep = "Lifetime stats";
+
+    public const string NoZonesMessage = "Skipped: no privacy zone is set, so nothing is published. Add a zone in the settings and process again.";
+
+    public const string NoPositionsMessage = "There are no stored positions yet, so there is nothing to process.";
+
+    // The attempts to take the lock when the record keeps changing under us (fixes arriving set the flag).
+    private const int LockAttempts = 3;
+
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
+
+    public async Task<Result<ProcessRunSummary>> RunAsync(string vesselId, ProcessRunRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!Vessels.IsKnown(vesselId))
+        {
+            return Error.NotFound("There is no such vessel.");
+        }
+
+        // Only the Process button may rebuild; a queue message never asks for it.
+        if (request.Rebuild && request.Source == ProcessRunSource.Queue)
+        {
+            return Error.Validation("A rebuild can't be requested from the queue.");
+        }
+
+        var settingsOptions = options.CurrentValue;
+        var startedAt = Trim(timeProvider.GetUtcNow());
+        var lease = await AcquireAsync(vesselId, request, settingsOptions, startedAt, cancellationToken);
+        if (lease.IsFailure)
+        {
+            return lease.Error;
+        }
+
+        ProcessRunSummary summary;
+        try
+        {
+            // X4: the audit entry comes first. If it can't be written nothing has been processed, and the lock is released below.
+            await AppendAuditAsync(vesselId, request, startedAt, cancellationToken);
+            summary = await RunStepsAsync(vesselId, request, startedAt, settingsOptions.RunBudget, cancellationToken);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            _logger.LogError(failure, "A processing run failed for {Vessel}", vesselId);
+            await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run stopped on an error; see the log."), CancellationToken.None);
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run was cancelled."), CancellationToken.None);
+            throw;
+        }
+
+        await ReleaseAsync(vesselId, startedAt, summary, cancellationToken);
+        _logger.LogInformation(
+            "Processing run for {Vessel}: {Status} (source {Source}, failed step {FailedStep})",
+            vesselId,
+            summary.Status,
+            request.Source,
+            summary.FailedStep);
+        return summary;
+    }
+
+    private async Task<Result> AcquireAsync(
+        string vesselId, ProcessRunRequest request, ProcessOptions settingsOptions, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        for (var attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
+        {
+            var read = await store.GetAsync(vesselId, cancellationToken);
+            if (read.IsFailure)
+            {
+                return read.Error;
+            }
+
+            var run = read.Value?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle);
+            if (run.State == ProcessRunState.Running && run.LeaseUntil is { } until && until > now)
+            {
+                return Error.Conflict("Processing is already running for this vessel. Try again in a few minutes.");
+            }
+
+            var takeover = run.State == ProcessRunState.Running;
+            var taken = run with
+            {
+                State = ProcessRunState.Running,
+                StartedAt = now,
+                FinishedAt = null,
+                LeaseUntil = now + settingsOptions.RunLease,
+                Actor = request.Actor,
+                Source = request.Source,
+                Requested = !request.ClearRequested && run.Requested,
+                RequestedAt = request.ClearRequested ? null : run.RequestedAt,
+            };
+            var written = await store.TryWriteAsync(vesselId, taken, read.Value?.ETag, cancellationToken);
+            if (written.IsFailure)
+            {
+                return written.Error;
+            }
+
+            if (!written.Value)
+            {
+                continue;
+            }
+
+            if (takeover)
+            {
+                _logger.LogWarning("A processing run for {Vessel} took over an expired lease", vesselId);
+                await auditLog.AppendAsync(
+                    new AuditEntry(now, request.Actor, vesselId, AuditActions.TrackingProcessTakeover, TrackingRun.DocumentType, TrackingRun.IdOf(vesselId), ["lease"]),
+                    cancellationToken);
+            }
+
+            return Result.Success();
+        }
+
+        return Error.Conflict("Processing is busy for this vessel. Try again in a few minutes.");
+    }
+
+    private async Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        List<string> fields = [$"source:{request.Source.ToString().ToLowerInvariant()}", "passageLog", "publicPassages", "lifetimeStats"];
+        if (request.Rebuild)
+        {
+            await auditLog.AppendAsync(
+                new AuditEntry(now, request.Actor, vesselId, AuditActions.TrackingProcessRebuild, TrackingRun.DocumentType, TrackingRun.IdOf(vesselId), ["rebuild", .. fields]),
+                cancellationToken);
+        }
+
+        await auditLog.AppendAsync(
+            new AuditEntry(now, request.Actor, vesselId, AuditActions.TrackingProcessRun, TrackingRun.DocumentType, TrackingRun.IdOf(vesselId), fields),
+            cancellationToken);
+    }
+
+    private async Task<ProcessRunSummary> RunStepsAsync(
+        string vesselId, ProcessRunRequest request, DateTimeOffset startedAt, TimeSpan budget, CancellationToken cancellationToken)
+    {
+        var deadline = startedAt + budget;
+        var steps = new List<ProcessStepSummary>();
+
+        // Step 1
+        var first = await StepAsync(
+            PassageLogStep,
+            deadline,
+            cancellationToken,
+            async stepToken =>
+            {
+                var ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild }, stepToken);
+                if (ran.IsFailure)
+                {
+                    return Failed(PassageLogStep, ran.Error.Message);
+                }
+
+                var split = ran.Value.Split;
+                var counts = Counts(
+                    ("fixesRead", split.FixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
+                    ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed));
+                return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
+            });
+        steps.Add(first.Step);
+        if (first.Stopped)
+        {
+            return Finish(startedAt, steps, stopped: true);
+        }
+
+        if (first.Step.Status == ProcessStepStatus.Failed)
+        {
+            return Finish(startedAt, steps, stopped: false);
+        }
+
+        if (first.Step.Counts.GetValueOrDefault("fixesRead") == 0)
+        {
+            steps.Add(new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.NotRun, NoPositionsMessage, Counts()));
+            steps.Add(new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.NotRun, NoPositionsMessage, Counts()));
+            return new ProcessRunSummary(ProcessRunStatus.Skipped, startedAt, Trim(timeProvider.GetUtcNow()), NoPositionsMessage, steps);
+        }
+
+        // Step 2
+        var second = await StepAsync(
+            PublicPassagesStep,
+            deadline,
+            cancellationToken,
+            async stepToken =>
+            {
+                // The zones come from the stored settings, so reload them first; a store that can't be read stops the run.
+                await settings.RefreshAsync(stepToken);
+                if (publicOptions.CurrentValue.PrivacyZones.Count == 0)
+                {
+                    return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Skipped, NoZonesMessage, Counts());
+                }
+
+                var ran = await publicPassages.RunAsync(vesselId, new PublicPassagesRunOptions { Apply = true, AllowNoZones = false }, stepToken);
+                if (ran.IsFailure)
+                {
+                    return Failed(PublicPassagesStep, ran.Error.Message);
+                }
+
+                var found = ran.Value.Counts;
+                var counts = Counts(
+                    ("fixesRead", ran.Value.FixesRead),
+                    ("published", found.Passages.Count),
+                    ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestFix));
+                return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Done, "Public passages are up to date.", counts);
+            });
+        steps.Add(second.Step);
+        if (second.Stopped || second.Step.Status == ProcessStepStatus.Failed)
+        {
+            return Finish(startedAt, steps, second.Stopped);
+        }
+
+        // Step 3
+        var third = await StepAsync(
+            LifetimeStatsStep,
+            deadline,
+            cancellationToken,
+            async stepToken =>
+            {
+                var ran = await lifetimeStats.RunAsync(vesselId, apply: true, request.Actor, stepToken);
+                if (ran.IsFailure)
+                {
+                    return Failed(LifetimeStatsStep, ran.Error.Message);
+                }
+
+                var counts = Counts(("fixesRead", ran.Value.FixesRead), ("written", 1), ("changed", ran.Value.Changed ? 1 : 0));
+                return new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.Done, "Lifetime stats are up to date.", counts);
+            });
+        steps.Add(third.Step);
+        return Finish(startedAt, steps, third.Stopped);
+    }
+
+    // Runs one step under the budget: no step starts after the deadline, and a running step is cancelled when it passes.
+    private async Task<(ProcessStepSummary Step, bool Stopped)> StepAsync(
+        string name, DateTimeOffset deadline, CancellationToken cancellationToken, Func<CancellationToken, Task<ProcessStepSummary>> step)
+    {
+        var remaining = deadline - timeProvider.GetUtcNow();
+        if (remaining <= TimeSpan.Zero)
+        {
+            return (new ProcessStepSummary(name, ProcessStepStatus.NotRun, "Not started: the time budget was used up.", Counts()), true);
+        }
+
+        using var timer = new CancellationTokenSource(remaining, timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
+        try
+        {
+            return (await step(linked.Token), false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return (new ProcessStepSummary(name, ProcessStepStatus.NotRun, "Stopped part way: the time budget ran out.", Counts()), true);
+        }
+    }
+
+    private ProcessRunSummary Finish(DateTimeOffset startedAt, List<ProcessStepSummary> steps, bool stopped)
+    {
+        var finishedAt = Trim(timeProvider.GetUtcNow());
+        var failed = steps.FindIndex(step => step.Status == ProcessStepStatus.Failed);
+        if (failed >= 0)
+        {
+            return new ProcessRunSummary(
+                ProcessRunStatus.Failed, startedAt, finishedAt, $"Failed at step {failed + 1} ({steps[failed].Name}): {steps[failed].Message}", steps);
+        }
+
+        if (stopped)
+        {
+            var done = steps.Count(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped);
+            return new ProcessRunSummary(
+                ProcessRunStatus.Stopped,
+                startedAt,
+                finishedAt,
+                string.Create(CultureInfo.InvariantCulture, $"Stopped after step {done}; run the rest with NashaApp tracking process, tracking public and tracking stats."),
+                PadSteps(steps));
+        }
+
+        var skipped = steps.Find(step => step.Status == ProcessStepStatus.Skipped);
+        return new ProcessRunSummary(
+            ProcessRunStatus.Done, startedAt, finishedAt, skipped is null ? "All three steps are done." : $"Done. {skipped.Name}: {skipped.Message}", steps);
+    }
+
+    private static List<ProcessStepSummary> PadSteps(List<ProcessStepSummary> steps)
+    {
+        string[] names = [PassageLogStep, PublicPassagesStep, LifetimeStatsStep];
+        var padded = new List<ProcessStepSummary>(steps);
+        for (var stepIdx = padded.Count; stepIdx < names.Length; stepIdx++)
+        {
+            padded.Add(new ProcessStepSummary(names[stepIdx], ProcessStepStatus.NotRun, "Not started.", Counts()));
+        }
+
+        return padded;
+    }
+
+    private ProcessRunSummary FailedSummary(DateTimeOffset startedAt, string message) =>
+        new(ProcessRunStatus.Failed, startedAt, Trim(timeProvider.GetUtcNow()), message, []);
+
+    // Re-reads so a flag set by arriving fixes during the run is kept; if the lease was taken over meanwhile it isn't ours to release.
+    private async Task ReleaseAsync(string vesselId, DateTimeOffset startedAt, ProcessRunSummary summary, CancellationToken cancellationToken)
+    {
+        for (var attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
+        {
+            var read = await store.GetAsync(vesselId, cancellationToken);
+            if (read.IsFailure || read.Value is not { } stored)
+            {
+                _logger.LogError("The run record of {Vessel} couldn't be read to release the lock", vesselId);
+                return;
+            }
+
+            if (stored.Run.State != ProcessRunState.Running || stored.Run.StartedAt != startedAt)
+            {
+                _logger.LogWarning("The lock of {Vessel} is no longer ours; leaving the record alone", vesselId);
+                return;
+            }
+
+            var idle = stored.Run with
+            {
+                State = ProcessRunState.Idle,
+                FinishedAt = Trim(timeProvider.GetUtcNow()),
+                LeaseUntil = null,
+                LastSummary = summary,
+            };
+            var written = await store.TryWriteAsync(vesselId, idle, stored.ETag, cancellationToken);
+            if (written.IsSuccess && written.Value)
+            {
+                return;
+            }
+        }
+
+        _logger.LogError("The lock of {Vessel} couldn't be released; the lease will expire", vesselId);
+    }
+
+    private static ProcessStepSummary Failed(string name, string message) => new(name, ProcessStepStatus.Failed, message, Counts());
+
+    private static IReadOnlyDictionary<string, int> Counts(params (string Name, int Value)[] counts)
+    {
+        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (name, value) in counts)
+        {
+            map[name] = value;
+        }
+
+        return map;
+    }
+
+    private static DateTimeOffset Trim(DateTimeOffset value) => StoredInstant.FromEpochMilliseconds(StoredInstant.ToEpochMilliseconds(value));
+}

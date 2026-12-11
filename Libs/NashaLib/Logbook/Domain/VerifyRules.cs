@@ -44,6 +44,7 @@ public static class VerifyRules
         NashaLib.Tracking.LifetimeStats.DocumentType,
         NashaLib.Tracking.PublicPassagesRecord.DocumentType,
         NashaLib.Tracking.Segment.DocumentType,
+        NashaLib.Tracking.TrackingRun.DocumentType,
     ];
 
     private static readonly HashSet<string> _statuses = new(Enum.GetNames<ProjectStatus>(), StringComparer.Ordinal);

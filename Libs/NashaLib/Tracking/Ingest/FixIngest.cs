@@ -27,7 +27,8 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-public sealed partial class FixIngest(IFixStore store, IRawPayloadStore rawStore, IAuditLog auditLog, TimeProvider timeProvider) : IFixIngest
+public sealed partial class FixIngest(
+    IFixStore store, IRawPayloadStore rawStore, IAuditLog auditLog, TimeProvider timeProvider, IProcessRequests? processRequests = null) : IFixIngest
 {
     // Fixes per store call; the Cosmos store groups them by partition and batches itself. Documented in position-data.md.
     public const int ChunkSize = 2000;
@@ -109,6 +110,12 @@ public sealed partial class FixIngest(IFixStore store, IRawPayloadStore rawStore
 
         // 5
         await AppendAuditAsync(request, written.Value.Written, now, cancellationToken);
+
+        // D8: new fixes mean the legs, public passages and stats are out of date. Duplicates alone change nothing, so ask for nothing.
+        if (written.Value.Written > 0 && processRequests is not null)
+        {
+            await processRequests.RequestAsync(request.Source.VesselId, cancellationToken);
+        }
 
         return result with
         {

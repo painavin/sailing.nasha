@@ -114,6 +114,16 @@ public static class AuditActions
     // The derived public-passages record rewritten by tracking public (S3, S9); field names only, never a position.
     public const string PublicPassagesCompute = "public.passages.compute";
 
+    // One entry per processing run (the queue or the Process button), a stronger one for a rebuild, one for a lease takeover, and one when
+    // a processing request couldn't be queued (D8); field names only, never a position.
+    public const string TrackingProcessRun = "tracking.process.run";
+
+    public const string TrackingProcessRebuild = "tracking.process.rebuild";
+
+    public const string TrackingProcessTakeover = "tracking.process.takeover";
+
+    public const string TrackingProcessRequestFailed = "tracking.process.request.failed";
+
     // The derived segments (legs and stays) rewritten by tracking process (D0); field names only, never a position.
     public const string TrackingSegmentsCompute = "tracking.segments.compute";
 

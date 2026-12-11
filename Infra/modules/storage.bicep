@@ -50,6 +50,23 @@ resource account 'Microsoft.Storage/storageAccounts@2026-09-01' = {
   }
 }
 
+// The processing requests (docs/guides/passage-log.md): one message per vessel after new positions arrive, and the queue that
+// holds a request that failed three times. The Functions identity already has Storage Queue Data Contributor (functionAppRoles.bicep).
+resource queueService 'Microsoft.Storage/storageAccounts/queueServices@2026-09-01' = {
+  parent: account
+  name: 'default'
+}
+
+resource processRequestsQueue 'Microsoft.Storage/storageAccounts/queueServices/queues@2026-09-01' = {
+  parent: queueService
+  name: 'process-requests'
+}
+
+resource processRequestsPoisonQueue 'Microsoft.Storage/storageAccounts/queueServices/queues@2026-09-01' = {
+  parent: queueService
+  name: 'process-requests-poison'
+}
+
 resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2026-09-01' = {
   parent: account
   name: 'default'
@@ -214,4 +231,5 @@ output rawContainerName string = rawContainer.name
 output basemapContainerName string = basemapContainer.name
 output name string = account.name
 output blobEndpoint string = account.properties.primaryEndpoints.blob
+output queueEndpoint string = account.properties.primaryEndpoints.queue
 output deploymentContainerUrl string = '${account.properties.primaryEndpoints.blob}${deploymentContainer.name}'

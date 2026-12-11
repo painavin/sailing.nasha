@@ -169,6 +169,11 @@ internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole conso
                 string.Create(number, $"Raw file kept: {rawName} ({outcome.RawBytesKept} bytes{(outcome.RawPayloadCreated ? string.Empty : ", already stored")})."));
         }
 
+        if (outcome.Written > 0)
+        {
+            await console.Out.WriteLineAsync("Run tracking process (then tracking public and tracking stats) to bring the legs, passages and stats up to date.");
+        }
+
         var sent = outcome.Written + outcome.WriteDuplicates;
         var perSecond = outcome.WriteElapsed > TimeSpan.Zero ? sent / outcome.WriteElapsed.TotalSeconds : 0;
         await console.Out.WriteLineAsync(

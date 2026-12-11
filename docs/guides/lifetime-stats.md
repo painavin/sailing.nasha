@@ -68,7 +68,7 @@ Decision #89 corrects #87: the delay cuts fixes by age, which does not hide a st
 
 - The stay, night, passage and country detectors (gps-tracking D1 and up) fill the pending numbers.
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
-- A timer in NashaFn after ingest, and the admin page for the delay.
+- Running it after ingest is built (a queued run after new fixes, [passage log §9](passage-log.md#9-processing-new-positions-d8)); the admin page for the delay is the settings page.
 
 ## 9. Open items
 

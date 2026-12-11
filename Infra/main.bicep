@@ -127,6 +127,19 @@ module monitoring 'modules/monitoring.bicep' = {
   }
 }
 
+// A processing request that failed three times: the alert needs svnasha-alerts, so it is skipped when no alert address is set.
+module processPoisonAlert 'modules/processPoisonAlert.bicep' = if (!empty(alertEmail)) {
+  name: 'process-poison-alert'
+  scope: rg
+  params: {
+    name: 'svnasha-process-poison-alert${suffix}'
+    location: location
+    tags: tags
+    appInsightsName: monitoring.outputs.appInsightsName
+    actionGroupId: alerts.?outputs.id ?? ''
+  }
+}
+
 module keyVault 'modules/keyVault.bicep' = {
   name: 'key-vault'
   scope: rg
@@ -152,6 +165,7 @@ module functionApp 'modules/functionApp.bicep' = {
     // Empty if deployCosmos is off, and then svnasha-fn refuses to start (StorageOptions): never a silent fallback.
     cosmosEndpoint: cosmos.?outputs.endpoint ?? ''
     blobEndpoint: storage.outputs.blobEndpoint
+    queueEndpoint: storage.outputs.queueEndpoint
     boatTenantId: boatTenantId
     boatApiClientId: boatApiClientId
     boatDeviceClientIds: boatDeviceClientIds
