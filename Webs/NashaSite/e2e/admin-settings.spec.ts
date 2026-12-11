@@ -242,6 +242,19 @@ test.describe('settings page, desktop', () => {
     expect(inside.sidebarTop).toBe(before.sidebarTop);
     await page.mouse.move(700, 400);
     await page.mouse.wheel(0, 5000);
+    // A wheel scroll is applied after the call returns, so wait until the pane moved and then stopped before measuring.
+    await expect
+      .poll(async () => (await box()).paneScrollTop)
+      .toBeGreaterThan(inside.paneScrollTop);
+    let lastTop = -1;
+    await expect
+      .poll(async () => {
+        const top = (await box()).paneScrollTop;
+        const settled = top === lastTop;
+        lastTop = top;
+        return settled;
+      })
+      .toBe(true);
     const afterWheel = await box();
     expect(afterWheel.scrollY).toBe(0);
 
