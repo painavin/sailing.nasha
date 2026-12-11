@@ -2,7 +2,9 @@
 
 > Status: **DRAFT** (2026-12-10). The page `/where-we-are/` (Prototype D, approved by Navin as is).
 
-One page, one grid, two audiences. Crew, Editor and Owner see real data; everyone else sees the public view. Both fill **the same boxes** at every width; only the contents differ, so nothing moves when the audience is decided.
+One page, one grid, two audiences.
+Crew, Editor and Owner see real data; everyone else sees the public view.
+Both fill **the same boxes** at every width; only the contents differ, so nothing moves when the audience is decided.
 
 ## Cards
 
@@ -10,40 +12,80 @@ One page, one grid, two audiences. Crew, Editor and Owner see real data; everyon
 | --- | --- | --- |
 | Season (`SeasonCard.astro`) | Region name and general plans from `src/content/site` | Same, built |
 | Map (`WhereCrew.tsx` / `WherePublic.tsx`, `TrackMap`) | Real map: tracks, last-known-fix arrow, playhead, speed colouring; the Live card sits in its top-left corner | The same real map showing the public passages only (no marker for where the boat is, no Live card); the pill says "Public: past passages, delayed" |
-| Live (`LiveCard.tsx`) | "Last known fix": time, age, position, and speed, course, heading from the last two points. Opaque navy panel, collapse button (a one-line strip on phones and tablets), Follow button. There is no live feed: no live dot, no "silent" state | Not present |
+| Live (`LiveCard.tsx`) | "Last known fix": time, age, position, and speed, course, heading from the last two points (see the notes below the table) | Not present |
 | Passage (`PassageCard.tsx`) | One row per Leg from `GET /api/tracking/segments` (Stays are not rows; they are markers on the map); the picked row has `aria-current` and shows distance, duration, average, from and to | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
 | Play (`PlayCard.tsx`, `use-player.ts`) | Play and pause, speeds 1x, 10x, 100x, 1000x, "Colour by speed", a 1-second-step scrubber in the boat's local time | The same controls over the picked public passage, in UTC; the same plain message when there is none |
 | Privacy (`PrivacyCard.astro`) | "How we share our position", four rules in two columns | Same, built |
+
+Notes on the Live card (crew view):
+
+- Opaque navy panel, collapse button (a one-line strip on phones and tablets), Follow button.
+- There is no live feed: no live dot, no "silent" state.
 
 Card names for conversation: Season, Privacy, Live, Passage, Map, Play.
 
 ## Layout
 
-`components/where/layout.ts` holds the one grid (`GRID`, `SLOT`, `FRAME`) used by the public island (`WherePublic.tsx`) and the crew island (`WhereCrew.tsx`). Desktop (lg and up): 12 columns; left 4 for Season then one tall Passage card down to the bottom of Play (rows scroll inside it); right 8 for the Map then Play; Privacy full width at the bottom. Below lg it is one column in this order: Season, Map, Passage, Play, Privacy; the Passage card is a fixed 26 rem and the Play card a fixed height so the empty public card equals the crew card. Checked at 1360, 1024, 820 and 390 px: every card's box is identical in the two views (`e2e/where-we-are.spec.ts` repeats the check).
+`components/where/layout.ts` holds the one grid (`GRID`, `SLOT`, `FRAME`) used by the public island (`WherePublic.tsx`) and the crew island (`WhereCrew.tsx`).
+
+- Desktop (lg and up): 12 columns.
+  - Left 4 for Season then one tall Passage card down to the bottom of Play (rows scroll inside it).
+  - Right 8 for the Map then Play.
+  - Privacy full width at the bottom.
+- Below lg it is one column in this order: Season, Map, Passage, Play, Privacy; the Passage card is a fixed 26 rem and the Play card a fixed height so the empty public card equals the crew card.
+
+Checked at 1360, 1024, 820 and 390 px: every card's box is identical in the two views (`e2e/where-we-are.spec.ts` repeats the check).
 
 ## Which audience, before first paint
 
-The page builds both blocks. The public block carries `data-hide-for="crew editor owner"` and `data-public-cards`; the crew block (`display: contents`, so its cards are grid items) carries `data-show-for="crew editor owner"`, `data-crew-cards` and `hidden`. The roles boot script ([roles-cache.ts](../../Webs/NashaSite/src/lib/roles-cache.ts), decision #79) settles both from the remembered roles before first paint, and runs a second time right after the grid. The header's real check corrects them later (`applyRoleVisibility`), using the same attributes. The crew island (`client:visible`) fetches nothing until its wrapper is shown, so a signed-out visitor makes no position request. Hiding is cosmetic; the API checks the role on every call (A5).
+The page builds both blocks.
+
+- The public block carries `data-hide-for="crew editor owner"` and `data-public-cards`.
+- The crew block (`display: contents`, so its cards are grid items) carries `data-show-for="crew editor owner"`, `data-crew-cards` and `hidden`.
+
+The roles boot script ([roles-cache.ts](../../Webs/NashaSite/src/lib/roles-cache.ts), decision #79) settles both from the remembered roles before first paint, and runs a second time right after the grid.
+The header's real check corrects them later (`applyRoleVisibility`), using the same attributes.
+The crew island (`client:visible`) fetches nothing until its wrapper is shown, so a signed-out visitor makes no position request.
+Hiding is cosmetic; the API checks the role on every call (A5).
 
 ## Data
 
-**Public** ([`public-api.ts`](../../Webs/NashaSite/src/components/where/public-api.ts), `WherePublic.tsx`): `GET /api/public/passages` ([public passages](public-passages.md): delayed, the latest leg and any leg ending near the newest fix withheld, privacy zones trimmed), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`. **A signed-out visitor now makes a basemap request and connects to Azure Storage for the tiles**; the early preconnect and PMTiles header read in `basemap-warm.ts` stay crew only, so a public visit pays the connection when the map starts. Nothing else is fetched: no tracks, no latest fix, no settings, no crew route (`e2e/where-we-are.spec.ts` asserts it). If the token fails the list and the Play card still work and the map frame says so; if the map cannot start (no WebGL) `MapErrorBoundary` says so and the rest stays up. Times are UTC, because the boat's zone comes from settings that are not public. Nothing is fetched until the roles check has left the public wrapper shown, and crew never see these cards.
+**Public** ([`public-api.ts`](../../Webs/NashaSite/src/components/where/public-api.ts), `WherePublic.tsx`):
+
+- `GET /api/public/passages` ([public passages](public-passages.md): delayed, the latest leg and any leg ending near the newest fix withheld, privacy zones trimmed), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
+- **A signed-out visitor now makes a basemap request and connects to Azure Storage for the tiles**; the early preconnect and PMTiles header read in `basemap-warm.ts` stay crew only, so a public visit pays the connection when the map starts.
+- Nothing else is fetched: no tracks, no latest fix, no settings, no crew route (`e2e/where-we-are.spec.ts` asserts it).
+- If the token fails the list and the Play card still work and the map frame says so; if the map cannot start (no WebGL) `MapErrorBoundary` says so and the rest stays up.
+- Times are UTC, because the boat's zone comes from settings that are not public.
+- Nothing is fetched until the roles check has left the public wrapper shown, and crew never see these cards.
 
 **Crew** (fetched after sign-in, never built into a page):
 
-1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel. The token request (and a preconnect to the blob host and the PMTiles header read) actually starts earlier, from a script on the page as soon as the crew cards are shown, and the island reuses it: [warming](basemap.md#warming-the-first-map-load).
-2. Window: the address's `?from=&until=` if given, else the latest fix back 30 days (`windowFor`, `DEFAULT_WINDOW_DAYS` in `latest-api.ts`). With no fix at all, the server's default.
-3. `GET /api/tracking/segments` for that window ([`segments-api.ts`](../../Webs/NashaSite/src/components/map/segments-api.ts), [passage log](passage-log.md)). **Legs** become the track lines, with each Leg's per-point times, distance and a leg number from their order. **Stays** become markers: every Stay has a centre and a radius, so each is drawn as a marker with a ring of its radius, labelled "Stay" with its dates and duration (no place name exists yet). A Stay found across a tracker gap (`gapCount` above 0) is drawn hollow with a dashed ring and labelled "Stay · tracker off, position approximate". A Stay with no centre is not drawn. Fields relied on: `id`, `kind`, `start`, `end`, `distanceNm`, `gapCount`, `centre`, `radiusM`, `track.geometry.coordinates`, `track.times`; none had to be added.
+1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel.
+   The token request (and a preconnect to the blob host and the PMTiles header read) actually starts earlier, from a script on the page as soon as the crew cards are shown, and the island reuses it: [warming](basemap.md#warming-the-first-map-load).
+2. Window: the address's `?from=&until=` if given, else the latest fix back 30 days (`windowFor`, `DEFAULT_WINDOW_DAYS` in `latest-api.ts`).
+   With no fix at all, the server's default.
+3. `GET /api/tracking/segments` for that window ([`segments-api.ts`](../../Webs/NashaSite/src/components/map/segments-api.ts), [passage log](passage-log.md)).
+   - **Legs** become the track lines, with each Leg's per-point times, distance and a leg number from their order.
+   - **Stays** become markers: every Stay has a centre and a radius, so each is drawn as a marker with a ring of its radius, labelled "Stay" with its dates and duration (no place name exists yet).
+   - A Stay found across a tracker gap (`gapCount` above 0) is drawn hollow with a dashed ring and labelled "Stay · tracker off, position approximate".
+   - A Stay with no centre is not drawn.
+   - Fields relied on: `id`, `kind`, `start`, `end`, `distanceNm`, `gapCount`, `centre`, `radiusM`, `track.geometry.coordinates`, `track.times`; none had to be added.
 
-**Who sees it:** Crew, Lookout, Editor and Owner (`LOCATION_ROLES` in `lib/site-tabs.ts` and the API's `RequireLocationAccess`); a Lookout sees exact positions inside a privacy zone, because zones apply to the public view only. Nothing else of the logbook opens to a Lookout.
+**Who sees it:** Crew, Lookout, Editor and Owner (`LOCATION_ROLES` in `lib/site-tabs.ts` and the API's `RequireLocationAccess`); a Lookout sees exact positions inside a privacy zone, because zones apply to the public view only.
+Nothing else of the logbook opens to a Lookout.
 
 **Empty state:** when there is no Leg, the Passage and Play cards say "No passages yet." in the same boxes; the Owner alone also sees "Process the positions in Settings, under Map and tracking." with a link to the Admin page (read from the roles the header remembers).
 
-A crew "passage" is a leg until stored passages exist. Speed per point is derived on the client from distance and time. Crew times use the boat's zone (Q3).
+A crew "passage" is a leg until stored passages exist.
+Speed per point is derived on the client from distance and time.
+Crew times use the boat's zone (Q3).
 
 ## Deferred, and why
 
-- **The full public projection** (named regions, real privacy zones, S5 per-passage visibility, the stored-passages model): the public view uses the minimal [public passages](public-passages.md) projection until then. No region is shaded. No track or point is built into a page (`dist-tests/no-track-data.test.ts`).
+- **The full public projection** (named regions, real privacy zones, S5 per-passage visibility, the stored-passages model): the public view uses the minimal [public passages](public-passages.md) projection until then.
+  No region is shaded.
+  No track or point is built into a page (`dist-tests/no-track-data.test.ts`).
 - **Nights at anchor, stays and anchorage lists**: the data does not exist (detector D0 to D3); left out, not faked.
 - **Live feed and the live dot**: there is no feed; the card says "Last known fix".
 - **Heading** equals the course from the last two points; a real heading arrives with Signal K.

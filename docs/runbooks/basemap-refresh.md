@@ -4,11 +4,16 @@
 
 ## 1. What this does and why
 
-The map reads one PMTiles file from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`; the file name is the response's `tilesFile`, set by `current.json`, default `tiles.pmtiles`: see [Dated tile files](../guides/basemap.md#dated-tile-files)). Protomaps publishes a whole-world build every day at `https://build.protomaps.com/<yyyymmdd>.pmtiles`. **Azure Storage can copy that file into our container by itself**, on Azure's side, so nothing goes through a dev box or the Cloud Shell disk, and the copy carries on if you close the session.
+The map reads one PMTiles file from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`; the file name is the response's `tilesFile`, set by `current.json`, default `tiles.pmtiles`: see [Dated tile files](../guides/basemap.md#dated-tile-files)).
+Protomaps publishes a whole-world build every day at `https://build.protomaps.com/<yyyymmdd>.pmtiles`.
+**Azure Storage can copy that file into our container by itself**, on Azure's side, so nothing goes through a dev box or the Cloud Shell disk, and the copy carries on if you close the session.
 
-Use **Azure Cloud Shell** (portal toolbar, or <https://shell.azure.com>, **Bash**). You are already signed in as yourself; you hold Storage Blob Data Contributor on the account, which is all it needs. Nothing here changes Bicep or any Azure resource: it only writes one blob.
+Use **Azure Cloud Shell** (portal toolbar, or <https://shell.azure.com>, **Bash**).
+You are already signed in as yourself; you hold Storage Blob Data Contributor on the account, which is all it needs.
+Nothing here changes Bicep or any Azure resource: it only writes one blob.
 
-Last checked sizes (2026-12-10): the world build is **130.7 GiB** (140,306,028,883 bytes), zoom 0 to 15; hot storage costs about $2.60 a month (rate from memory). The egress alert (`svnasha-egress-alert`) watches the reads.
+Last checked sizes (2026-12-10): the world build is **130.7 GiB** (140,306,028,883 bytes), zoom 0 to 15; hot storage costs about $2.60 a month (rate from memory).
+The egress alert (`svnasha-egress-alert`) watches the reads.
 
 ## 2. Refresh the tiles
 
@@ -18,44 +23,58 @@ Last checked sizes (2026-12-10): the world build is **130.7 GiB** (140,306,028,8
    curl -sI "https://build.protomaps.com/$day.pmtiles" | grep -i -E "^HTTP|content-length"
    ```
    If it is a 404, take a date from the Protomaps builds page instead.
-2. Optional, to see what is inside: install the CLI once (`pmtiles` from the `protomaps/go-pmtiles` GitHub releases, Linux x86_64, into `~/bin`) and run `pmtiles show "https://build.protomaps.com/$day.pmtiles"`. The placeholder text `<yyyymmdd>` must be replaced by a real date, or the URL 404s.
-3. Start the copy. **Use `az rest`, not `az storage blob copy start`**: that command rejects a source that is not a blob in a container ("Invalid URL. Provide a blob_url with a valid blob and container name"), although the storage service itself accepts any URL that answers GET.
+2. Optional, to see what is inside: install the CLI once (`pmtiles` from the `protomaps/go-pmtiles` GitHub releases, Linux x86_64, into `~/bin`) and run `pmtiles show "https://build.protomaps.com/$day.pmtiles"`.
+   The placeholder text `<yyyymmdd>` must be replaced by a real date, or the URL 404s.
+3. Start the copy.
+   **Use `az rest`, not `az storage blob copy start`**: that command rejects a source that is not a blob in a container ("Invalid URL. Provide a blob_url with a valid blob and container name"), although the storage service itself accepts any URL that answers GET.
    ```
    az account set --subscription sub-free
    az rest --method put --url "https://svnashastorage.blob.core.windows.net/basemap/tiles.pmtiles" --resource "https://storage.azure.com/" --headers "x-ms-version=2023-11-03" "x-ms-copy-source=https://build.protomaps.com/$day.pmtiles" "Content-Length=0"
    ```
-   It returns at once with no output. **Copy to a dated name** (the example above, with `tiles-$day.pmtiles` as the blob name instead of `tiles.pmtiles`) so the live file is never touched; step 6 switches to it. **Not verified:** whether a copy over the live `tiles.pmtiles` leaves it serving while it is `pending`; the dated name avoids the question.
+   It returns at once with no output.
+   **Copy to a dated name** (the example above, with `tiles-$day.pmtiles` as the blob name instead of `tiles.pmtiles`) so the live file is never touched; step 6 switches to it.
+   **Not verified:** whether a copy over the live `tiles.pmtiles` leaves it serving while it is `pending`; the dated name avoids the question.
 4. Watch it (any time, from any Cloud Shell):
    ```
    az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n tiles.pmtiles --query "properties.copy.{status:status,progress:progress}" -o json
    ```
-   `progress` is bytes copied over total bytes; `status` goes `pending` to `success`. `failed` or `aborted`: read `properties.copy.statusDescription` and start again. To get a rate, read `progress` twice a minute apart.
+   `progress` is bytes copied over total bytes; `status` goes `pending` to `success`.
+   `failed` or `aborted`: read `properties.copy.statusDescription` and start again.
+   To get a rate, read `progress` twice a minute apart.
 5. Check the map: open `/where-we-are/` signed in as crew; the basemap should draw with labels.
 
 ## 2b. Keep dated copies and switch with `current.json`
 
-The map reads whichever file `current.json` names ([contract](../guides/basemap.md#dated-tile-files)). **Not verified in Azure yet:** this whole section has been exercised only against a fake blob client in tests; do the first switch while watching the map.
+The map reads whichever file `current.json` names ([contract](../guides/basemap.md#dated-tile-files)).
+**Not verified in Azure yet:** this whole section has been exercised only against a fake blob client in tests; do the first switch while watching the map.
 
 1. **First time only, if the live file is still plain `tiles.pmtiles`:** keep it as a dated copy with a same-account copy, then delete the plain name only after `current.json` points at the dated one (step 4), so the map is never without a file:
    ```
    az storage blob copy start --auth-mode login --account-name svnashastorage --destination-container basemap --destination-blob tiles-20261209.pmtiles --source-container basemap --source-blob tiles.pmtiles
    ```
-   Check `properties.copy.status` is `success` as in step 4 above (use the new name). **Verified 2026-12-10:** the same-account copy of the 130.7 GiB blob returned `success` at once with the full byte count, so it takes seconds, not hours. With no `current.json` the map still reads `tiles.pmtiles`, so nothing changes yet.
+   Check `properties.copy.status` is `success` as in step 4 above (use the new name).
+   **Verified 2026-12-10:** the same-account copy of the 130.7 GiB blob returned `success` at once with the full byte count, so it takes seconds, not hours.
+   With no `current.json` the map still reads `tiles.pmtiles`, so nothing changes yet.
 2. **Copy the new build to its dated name** with the `az rest` command in step 3 (`.../basemap/tiles-$day.pmtiles`), and wait for `success`.
 3. **Write `current.json`** (a local file with exactly the contract's JSON, then upload it over the old one):
    ```
    echo '{"tiles":"tiles-'$day'.pmtiles"}' > current.json
    az storage blob upload --auth-mode login --account-name svnashastorage -c basemap -n current.json -f current.json --overwrite --content-type application/json
    ```
-4. **Check the map.** The token endpoint caches the choice for 5 minutes, so a fresh page load shows it within 5 minutes; open maps switch at their next token renewal (about an hour at most). Check `/where-we-are/` signed in as crew, and the browser's network tab for the new file name.
-5. **Keep the previous dated file** for rollback, and delete older ones later (`az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n tiles-<old>.pmtiles`); each file is large. Only delete a file `current.json` no longer names.
-6. **Rollback** is rewriting `current.json` with the previous dated name (step 3); it takes effect on the same 5 minute plus renewal timing. A `current.json` that is present but wrong makes the token call fail loudly (500) rather than fall back; fix or delete the blob (delete means `tiles.pmtiles` again).
+4. **Check the map.** The token endpoint caches the choice for 5 minutes, so a fresh page load shows it within 5 minutes; open maps switch at their next token renewal (about an hour at most).
+   Check `/where-we-are/` signed in as crew, and the browser's network tab for the new file name.
+5. **Keep the previous dated file** for rollback, and delete older ones later (`az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n tiles-<old>.pmtiles`); each file is large.
+   Only delete a file `current.json` no longer names.
+6. **Rollback** is rewriting `current.json` with the previous dated name (step 3); it takes effect on the same 5 minute plus renewal timing.
+   A `current.json` that is present but wrong makes the token call fail loudly (500) rather than fall back; fix or delete the blob (delete means `tiles.pmtiles` again).
 
 `scripts/basemap-upload.ps1` still uploads `tiles.pmtiles`; if a `current.json` exists, that upload will not go live until `current.json` is removed or points at it.
 
 ## 3. Fonts and sprites (Cloud Shell, nothing from a dev box)
 
-They rarely change and are small (about 20 MB, 1,032 files: 4 fonts × 256 glyph ranges, and 8 sprite files). Download them straight from Protomaps in Cloud Shell and write them to the container with the Azure CLI. **Do not run `scripts/basemap-upload.ps1` for this:** it also uploads a local `bvi-fll.pmtiles` as `tiles.pmtiles` and would overwrite the world file.
+They rarely change and are small (about 20 MB, 1,032 files: 4 fonts × 256 glyph ranges, and 8 sprite files).
+Download them straight from Protomaps in Cloud Shell and write them to the container with the Azure CLI.
+**Do not run `scripts/basemap-upload.ps1` for this:** it also uploads a local `bvi-fll.pmtiles` as `tiles.pmtiles` and would overwrite the world file.
 
 ```
 az account set --subscription sub-free
@@ -72,11 +91,22 @@ az storage blob upload-batch --account-name svnashastorage --auth-mode login -d 
 az storage blob upload-batch --account-name svnashastorage --auth-mode login -d basemap -s "$work/sprites" --destination-path sprites --overwrite --content-cache-control "public, max-age=86400"
 ```
 
-Check the result: `az storage blob list --account-name svnashastorage --auth-mode login -c basemap --prefix fonts/ --query "length(@)" -o tsv` should print 1024, and the same with `--prefix sprites/` should print 8. If a `curl` fails the file is missing and the count is short: re-run the loop (it overwrites). The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x uses; if Protomaps changes them, `scripts/basemap-fetch-assets.ps1` is the place to update, and this block must follow it.
+Check the result:
+
+- `az storage blob list --account-name svnashastorage --auth-mode login -c basemap --prefix fonts/ --query "length(@)" -o tsv` should print 1024.
+- The same with `--prefix sprites/` should print 8.
+
+If a `curl` fails the file is missing and the count is short: re-run the loop (it overwrites).
+The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x uses; if Protomaps changes them, `scripts/basemap-fetch-assets.ps1` is the place to update, and this block must follow it.
 
 ## 4. A smaller regional file instead
 
-To serve one region instead of the world: in Cloud Shell, `pmtiles extract "https://build.protomaps.com/$day.pmtiles" region.pmtiles --bbox="west,south,east,north" --maxzoom=15` (use `--dry-run` first for the size; the BVI to Florida box `-81.5,17.5,-63.5,27.5` is 532 MB at zoom 15), then `./basemap-upload.ps1 -Apply` or `az storage blob upload --auth-mode login --overwrite -f region.pmtiles -c basemap -n tiles.pmtiles --account-name svnashastorage`. Cloud Shell's home holds about 5 GB, so this route is for regional files only.
+To serve one region instead of the world, in Cloud Shell:
+
+1. Run `pmtiles extract "https://build.protomaps.com/$day.pmtiles" region.pmtiles --bbox="west,south,east,north" --maxzoom=15` (use `--dry-run` first for the size; the BVI to Florida box `-81.5,17.5,-63.5,27.5` is 532 MB at zoom 15).
+2. Then `./basemap-upload.ps1 -Apply` or `az storage blob upload --auth-mode login --overwrite -f region.pmtiles -c basemap -n tiles.pmtiles --account-name svnashastorage`.
+
+Cloud Shell's home holds about 5 GB, so this route is for regional files only.
 
 ## 5. If it does not work
 
@@ -90,4 +120,5 @@ To serve one region instead of the world: in Cloud Shell, `pmtiles extract "http
 
 ## 6. Later
 
-A **Refresh basemap** button on the admin page, running the same copy from NashaApi (managed identity, Owner only, audit entry), is tracked in [gps-tracking.md](../plan/gps-tracking.md) §3.9. Until then this runbook is the procedure.
+A **Refresh basemap** button on the admin page, running the same copy from NashaApi (managed identity, Owner only, audit entry), is tracked in [gps-tracking.md](../plan/gps-tracking.md) §3.9.
+Until then this runbook is the procedure.
