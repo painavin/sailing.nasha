@@ -162,23 +162,29 @@ public sealed record ProjectNote(
 
 public static class LogbookLimits
 {
+    [FixedLimit(FixedLimitArea.Logbook, "Longest project title", "characters")]
     public const int MaxTitleLength = 200;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest project description", "characters")]
     public const int MaxDescriptionLength = 4000;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest task notes", "characters")]
     public const int MaxTaskNotesLength = 4000;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest blocked reason", "characters")]
     public const int MaxBlockedReasonLength = 500;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest task name", "characters")]
     public const int MaxTaskNameLength = 200;
 
-    [FixedLimit(FixedLimitArea.Requests, "Most tasks one project can hold", "tasks")]
+    [FixedLimit(FixedLimitArea.Logbook, "Most tasks one project can hold", "tasks")]
     public const int MaxTasksPerProject = 100;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest note text", "characters")]
     public const int MaxNoteTextLength = 4000;
 
     // GET notes isn't paged, so this also bounds that response.
-    [FixedLimit(FixedLimitArea.Requests, "Most notes one project can hold", "notes")]
+    [FixedLimit(FixedLimitArea.Logbook, "Most notes one project can hold", "notes")]
     public const int MaxNotesPerProject = 500;
 
     // The project detail response carries this many of the newest notes, plus the total.
@@ -188,23 +194,29 @@ public static class LogbookLimits
     public const int TasksOnProjectList = MaxTasksPerProject;
 
     // Files and links together (decision #58); the values and their reasons are in architecture §8.
-    [FixedLimit(FixedLimitArea.Requests, "Most files and links one note can hold", "attachments")]
+    [FixedLimit(FixedLimitArea.Logbook, "Most files and links one note can hold", "attachments")]
     public const int MaxAttachmentsPerNote = 1000;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest attachment caption", "characters")]
     public const int MaxCaptionLength = 300;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest attachment file name", "characters")]
     public const int MaxFileNameLength = 255;
 
     // The browser shrinks photos under this before uploading (decision #58); there is no server image processing.
     public const long MaxPhotoBytes = 1_000_000;
 
     // Estimated stored size of one attachment apart from its text, and the budget for a note's attachments, so a note stays under Cosmos's 2 MB item limit.
+    [FixedLimit(FixedLimitArea.Logbook, "Stored size assumed for one attachment apart from its text", "bytes")]
     public const int AttachmentOverheadBytes = 512;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Estimated stored size allowed for one note's attachments, so a note stays under the database item limit", "bytes")]
     public const int MaxAttachmentsDocumentBytes = 1_800_000;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest web address in a note link", "characters")]
     public const int MaxLinkUrlLength = 2048;
 
+    [FixedLimit(FixedLimitArea.Logbook, "Longest note link title", "characters")]
     public const int MaxLinkTitleLength = 120;
 
     // PDFs; photos have MaxPhotoBytes.

@@ -22,6 +22,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Logbook;
@@ -29,9 +30,11 @@ namespace NashaLib.Logbook;
 internal sealed class CosmosLogbookStore : ILogbookStore
 {
     // Each round deletes every child it found; another is only needed for a child created mid-delete.
+    [FixedLimit(FixedLimitArea.Retries, "Rounds of deleting the children of a deleted project until none are left", "rounds")]
     internal const int MaxSweepRounds = 10;
 
     // Finishing a delete outlives its request, so a caller who gives up doesn't leave the mark behind.
+    [FixedLimit(FixedLimitArea.Retries, "How long finishing a project delete may run after the caller gives up")]
     internal static readonly TimeSpan FinishTimeout = TimeSpan.FromSeconds(60);
 
     private static readonly ChildKind<ProjectTask> _tasks = new(

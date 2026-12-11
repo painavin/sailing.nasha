@@ -25,6 +25,7 @@ using Azure.Identity;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.People.Sources.Entra;
@@ -36,8 +37,10 @@ public sealed class EntraConnector(
 {
     public const string GraphScope = "https://graph.microsoft.com/.default";
 
+    [FixedLimit(FixedLimitArea.Retries, "Longest wait for an Azure sign-in token or a directory call")]
     public static readonly TimeSpan SignInTimeout = TimeSpan.FromSeconds(30);
 
+    [FixedLimit(FixedLimitArea.Retries, "A cached directory token is renewed this long before it expires")]
     private static readonly TimeSpan _refreshBefore = TimeSpan.FromMinutes(5);
 
     public static string LoginHelp(string configDir) =>

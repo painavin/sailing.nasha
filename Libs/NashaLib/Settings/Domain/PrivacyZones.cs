@@ -36,6 +36,7 @@ public sealed record ZoneChanges(IReadOnlyList<string> Added, IReadOnlyList<stri
 
 public static class PrivacyZones
 {
+    [FixedLimit(FixedLimitArea.Privacy, "Most privacy zones the settings list holds; must equal PublicTrackingOptions.MaxPrivacyZones", "zones")]
     public const int MaxZones = 50;
 
     public const decimal DefaultRadiusNm = 25m;

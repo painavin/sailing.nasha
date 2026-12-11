@@ -28,6 +28,7 @@ public static class SettingValidator
 {
     private const string InstantFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
+    [FixedLimit(FixedLimitArea.Retries, "Longest time one setting text pattern may take to match")]
     private static readonly TimeSpan _patternTimeout = TimeSpan.FromMilliseconds(200);
 
     // dynamicChoices: the run-time list for a ChoiceSource setting, null when the definition has none.

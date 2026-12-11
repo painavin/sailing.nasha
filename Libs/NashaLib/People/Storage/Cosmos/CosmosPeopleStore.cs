@@ -19,9 +19,9 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 
 
 namespace NashaLib.People;
@@ -29,6 +29,7 @@ namespace NashaLib.People;
 internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvider time) : IPeopleDirectory, IPeopleRecorder
 {
     // A second writer for the same person is rare (two tabs signing in together); a few tries cover it.
+    [FixedLimit(FixedLimitArea.Retries, "Tries to save a person record when two writers collide", "attempts")]
     internal const int MaxWriteAttempts = 3;
 
     public async Task<IReadOnlyList<PortalPerson>> ListAsync(CancellationToken cancellationToken)

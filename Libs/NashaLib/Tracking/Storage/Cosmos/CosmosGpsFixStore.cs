@@ -23,6 +23,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -30,8 +31,10 @@ namespace NashaLib.Tracking;
 internal sealed class CosmosGpsFixStore : IGpsFixStore
 {
     // Limits and their reasons: docs/architecture/position-data.md.
+    [FixedLimit(FixedLimitArea.Retries, "Retries of a throttled GPS fix write or delete", "retries")]
     public const int MaxThrottleRetries = 6;
 
+    [FixedLimit(FixedLimitArea.Retries, "Partitions of GPS fixes written at the same time", "partitions")]
     public const int MaxParallelPartitions = 8;
 
     // The service allows 100 operations and 2 MB per transactional batch; 1.5 MB leaves headroom for the envelope.
@@ -41,6 +44,7 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
 
     public static readonly TimeSpan DefaultRetryAfter = TimeSpan.FromSeconds(1);
 
+    [FixedLimit(FixedLimitArea.Retries, "Longest wait honoured when the database says to retry later")]
     public static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(30);
 
     // Thrown past the retry limit; WriteAsync turns it into the message that says how many were written, deletes let it surface.

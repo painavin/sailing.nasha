@@ -25,6 +25,8 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
+using NashaLib.Settings;
+
 namespace NashaLib.People.Sources.Entra;
 
 // Who the token says is signed in; the display name is read from /me.
@@ -41,8 +43,10 @@ public sealed class GraphEntraDirectory(
 
     public const string Beta = "https://graph.microsoft.com/beta";
 
+    [FixedLimit(FixedLimitArea.Retries, "Tries for one directory call that is throttled or unavailable", "attempts")]
     public const int MaxTries = 4;
 
+    [FixedLimit(FixedLimitArea.Retries, "Longest wait between tries of a directory call")]
     private static readonly TimeSpan _longestRetryWait = TimeSpan.FromSeconds(60);
 
     public async Task<TenantContext> GetContextAsync(CancellationToken cancellationToken)

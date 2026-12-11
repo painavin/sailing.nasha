@@ -16,10 +16,13 @@ using System;
 using System.Globalization;
 using System.Text;
 
+using NashaLib.Settings;
+
 namespace NashaApi.Helpers;
 
 public static class UntrustedText
 {
+    [FixedLimit(FixedLimitArea.Requests, "Longest untrusted text written to a log line; longer text is cut", "characters")]
     public const int MaxLogLength = 128;
 
     private const char Replacement = '?';

@@ -21,6 +21,7 @@ using System.Text;
 using System.Threading;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaApi.Helpers;
@@ -34,6 +35,7 @@ public sealed class RequestTimer
     public const string TotalName = "total";
 
     // Bounds the header and the log line if a caller ever invents phase names.
+    [FixedLimit(FixedLimitArea.Requests, "Most timing phases one API call records", "phases")]
     private const int MaxPhases = 8;
 
     private static readonly AsyncLocal<RequestTimer?> _current = new();

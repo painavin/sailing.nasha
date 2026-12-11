@@ -29,6 +29,7 @@ using Azure.Storage.Blobs.Models;
 using Azure.Storage.Blobs.Specialized;
 
 using NashaLib.Logbook;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Common;
@@ -38,6 +39,7 @@ internal sealed class BlobAuditLog : IAuditLog
     public const string ContentType = "application/x-ndjson";
 
     // An append blob holds at most 50,000 blocks (one per entry); a full day carries on in 08.1.jsonl, 08.2.jsonl...
+    [FixedLimit(FixedLimitArea.Audit, "Most files one day of the audit log may spill into", "files")]
     internal const int MaxPartsPerDay = 100;
 
     private readonly BlobContainerClient _container;

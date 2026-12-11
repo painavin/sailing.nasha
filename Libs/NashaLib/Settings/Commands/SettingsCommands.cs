@@ -39,6 +39,7 @@ internal static class SettingsCommands
     public static readonly IReadOnlySet<Role> OwnerRoles = new HashSet<Role> { Role.Owner };
 
     // Far above a zone list (50 small objects); a larger file is refused unread.
+    [FixedLimit(FixedLimitArea.CommandLine, "Largest zones file the settings command reads; a larger one is refused unread", "bytes")]
     public const int MaxFileBytes = 64 * 1024;
 
     public static Command Build(NashaCli cli)

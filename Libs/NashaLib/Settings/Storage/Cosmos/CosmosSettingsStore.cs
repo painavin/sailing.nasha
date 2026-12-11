@@ -25,6 +25,7 @@ namespace NashaLib.Settings;
 internal sealed class CosmosSettingsStore(ILogbookDocuments documents) : ISettingsStore
 {
     // Two writers at once are rare (the page and a CLI run); a few tries cover it.
+    [FixedLimit(FixedLimitArea.Retries, "Tries to save a setting when two writers collide", "attempts")]
     internal const int MaxWriteAttempts = 5;
 
     public async Task<Result<JsonObject?>> ReadAsync(string vesselId, string documentId, CancellationToken cancellationToken)
