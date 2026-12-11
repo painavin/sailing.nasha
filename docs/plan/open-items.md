@@ -16,12 +16,6 @@
 
 ## Open
 
-### 2. Before anything deploys
-
-- After the push, rebuild the public record and the stats on production (the Process positions button, or `tracking public --apply` then `tracking stats --apply`). Until then the public page is empty (the rule version changed again) and the stats keep the old figure and source. **Waits on:** Navin, after the deploy.
-- After the next deploy, check that the rate limiter's client address is right: it takes the last `X-Forwarded-For` entry and assumes one proxy entry. See decision #95. **Waits on:** Claude.
-- Confirm CI is green and look at the live site for the commits that are already on `origin/main`. **Waits on:** Claude.
-
 ### 38. Requirements S2 to S6 and S8 disagree with the code (from #3)
 
 Navin decides requirements; the differences (also in [GPS fix processing, section 14](../architecture/gps-fix-processing.md#requirements-that-disagree-with-the-code)). Proposed edits to `docs/product/requirements.md`:
@@ -65,6 +59,10 @@ The settings reference now lists 47 constants. A scan found these borderline one
 - The reference's "Used by" column names one consumer per key, so the merged boat time zone says only `LogbookApi`, not the splitter (`_consumers` holds one per key). Decide: allow a list, or leave.
 - `AboutFactsMatchBicepFacts` compares only the first number in the shown text, so a changed unit ("20 GB" to "20 MB") is not caught. Accepted unless Navin wants it stricter.
 - **Waits on:** Navin.
+
+### 43. Lifetime "Passages" counter reads 0 (tangent from #26)
+
+- The counter is `pending`: it was left unbuilt when its definition ("a journey between two places with no night in between") was written, before Legs and Stays existed. With decision #91 a Stay needs a midnight, so each Leg is such a journey, and the where-we-are page already shows each Leg as a passage (13). The plan's vocabulary defines a Passage as a whole journey made of Segments, which would be coarser. Proposed: count the Legs (open one included, from `Nasha:Stats:Since`), the same as where-we-are, with source `stored-legs-2`. About ten lines plus tests and docs. **Waits on:** Navin (which definition, then go).
 
 ### 4. Azure (each step needs Navin's approval)
 
@@ -153,3 +151,4 @@ The owner's settings page lists every setting; those below still show "Coming so
 | 37 | Explicit types instead of `var` in all C# (about 7,000 uses in 351 files); rule in `.claude/CLAUDE.md`; `.editorconfig` makes a new `var` a build error | 2026-12-11 |
 | 3 | Privacy limits listed as fixed constants in the settings reference (47 listed, the rest are #39); `CLAUDE.md` privacy lines say the rules can be off; the requirements differences are #38 | 2026-12-11 |
 | 14 | Boat time zone settings merged into one; the two guessed defaults confirmed (5 notes, 60 requests a minute); alarm recipients read tested (the sender is #40); applied hand runs take the run lock (leftovers #41); About facts checked against Bicep by a test; gap label and `latest` route rule done earlier | 2026-12-11 |
+| 2 | Before anything deploys: Process positions pressed on production; the live stats show 1,134.9 nm from `stored-legs-2` and the public passages answer has 11 passages (the newest and withheld ones left out); CI green on `6c54262`; the rate limiter keys on the real client address (75 calls with forged `X-Forwarded-For` values drew a 429, so the forged first entries did not give separate limits) | 2026-12-11 |
