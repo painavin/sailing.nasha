@@ -25,7 +25,7 @@ function fake(behaviour: 'ok' | 'denied' | 'throws' | 'never' | 'bad') {
 }
 
 describe('browserPosition', () => {
-  it('gives the position, asking once, with low accuracy, a short timeout and a cached fix', async () => {
+  it('gives the position, asking once, with low accuracy, a short timeout and a cached position', async () => {
     const geo = fake('ok');
     expect(await browserPosition(geo)).toEqual({ lon: 20, lat: 10 });
     expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
