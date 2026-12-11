@@ -16,7 +16,7 @@ import { MapErrorBoundary } from '../where/MapErrorBoundary';
 import { PlayCard } from '../where/PlayCard';
 import { boatTime, formatDuration, formatNm } from '../where/playback';
 import { usePlayer } from '../where/use-player';
-import { buildTimeline, joinsOf, locate } from './timeline';
+import { buildTimeline, joinsOf, locate, visitorTimeZone } from './timeline';
 import { fetchTimelapseYear, fetchTimelapseYears, type TimelapseYear } from './timelapse-api';
 import { useNarrow, useTheme } from './use-environment';
 
@@ -110,6 +110,8 @@ interface VoyageProps {
 function Voyage({ data, basemap: first }: VoyageProps) {
   const theme = useTheme();
   const narrow = useNarrow();
+  // The public sees times in their own zone; the boat's zone is for crew only and never reaches the public answer.
+  const zone = data.source === 'public' ? visitorTimeZone() : data.timeZone;
   const basemap = useRenewedBasemap(first);
   const timeline = useMemo(() => buildTimeline(data.tracks.features), [data.tracks]);
   const joins = useMemo(() => joinsOf(timeline), [timeline]);
@@ -149,7 +151,7 @@ function Voyage({ data, basemap: first }: VoyageProps) {
               basemapUrl={basemap.baseUrl}
               basemapToken={basemap.token}
               basemapTilesFile={basemap.tilesFile}
-              timeZone={data.timeZone}
+              timeZone={zone}
               markers={markers}
               colorBy={colourBySpeed ? 'speed' : 'none'}
               follow={{ markerId: 'playhead', requestId: followRequest }}
@@ -179,7 +181,7 @@ function Voyage({ data, basemap: first }: VoyageProps) {
             setFollowRequest((count) => count + 1);
           }}
           narrow={narrow}
-          timeZone={data.timeZone}
+          timeZone={zone}
           emptyText="No GPS fix at this point."
         />
         <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase">
@@ -195,10 +197,8 @@ function Voyage({ data, basemap: first }: VoyageProps) {
           motion={motion}
           colourBySpeed={colourBySpeed}
           onColourBySpeed={setColourBySpeed}
-          timeZone={data.timeZone}
-          formatTime={(sailingMs) =>
-            boatTime(locate(timeline, sailingMs)?.realMs ?? 0, data.timeZone)
-          }
+          timeZone={zone}
+          formatTime={(sailingMs) => boatTime(locate(timeline, sailingMs)?.realMs ?? 0, zone)}
           marks={joins}
         />
       </div>
@@ -214,6 +214,12 @@ export default function SeasonTimelapse() {
   const years = yearsState.phase === 'ready' ? yearsState.years : [];
   const year = chosenYear !== null && years.includes(chosenYear) ? chosenYear : (years[0] ?? null);
   const yearState = useYear(year);
+  // The voyage on screen stays while the next year loads, so the card keeps its frame and its map (no flash).
+  const [shown, setShown] = useState<TimelapseYear | null>(null);
+  if (yearState.phase === 'ready' && shown !== yearState.data) {
+    setShown(yearState.data);
+  }
+  const switching = yearState.phase === 'loading' && shown !== null;
 
   const message =
     yearsState.phase === 'loading'
@@ -223,7 +229,9 @@ export default function SeasonTimelapse() {
         : yearsState.phase === 'empty'
           ? NO_TIMELAPSE_YEARS
           : yearState.phase === 'loading'
-            ? LOADING
+            ? switching
+              ? `Loading ${String(year)}…`
+              : LOADING
             : yearState.phase === 'failed'
               ? YEAR_FAILED
               : null;
@@ -265,6 +273,7 @@ export default function SeasonTimelapse() {
           {yearState.data.tracks.features.length === 1 ? 'leg' : 'legs'} ·{' '}
           {formatNm(yearState.data.distanceNm)} ·{' '}
           {formatDuration(yearState.data.sailingSeconds / HOUR_SECONDS)} sailing
+          {yearState.data.source === 'public' ? ' · times in your time zone' : ''}
         </p>
       )}
       {message !== null && (
@@ -272,8 +281,10 @@ export default function SeasonTimelapse() {
           {message}
         </p>
       )}
-      {yearsState.phase === 'ready' && yearState.phase === 'ready' && (
-        <Voyage key={yearState.data.year} data={yearState.data} basemap={yearsState.basemap} />
+      {yearsState.phase === 'ready' && yearState.phase !== 'failed' && shown !== null && (
+        <div aria-busy={switching} className={switching ? 'opacity-60' : undefined}>
+          <Voyage data={shown} basemap={yearsState.basemap} />
+        </div>
       )}
     </section>
   );
