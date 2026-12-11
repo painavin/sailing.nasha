@@ -16,6 +16,10 @@ interface Props {
   timeZone: string;
   // When there is no passage to play: said plainly in the same card, with no controls.
   message?: string | null;
+  // How the scrubber's time is written, when it is not the real time (the season timelapse maps it to each Leg's real time).
+  formatTime?: (ms: number) => string;
+  // Scrubber positions (ms) to tick, such as the joins between Legs; decoration only.
+  marks?: readonly number[];
 }
 
 export function PlayCard({
@@ -28,8 +32,11 @@ export function PlayCard({
   onColourBySpeed,
   timeZone,
   message = null,
+  formatTime,
+  marks = [],
 }: Props) {
   const headingId = useId();
+  const timeText = formatTime ?? ((ms: number) => boatTime(ms, timeZone));
   if (message !== null) {
     return (
       <section aria-labelledby={headingId} data-card="play" className={FRAME.play}>
@@ -98,6 +105,7 @@ export function PlayCard({
           Colour by speed
         </label>
       </div>
+      <div className="relative mt-3">
       <input
         type="range"
         min={startMs}
@@ -108,15 +116,28 @@ export function PlayCard({
           player.setTimeMs(Number(event.target.value));
         }}
         aria-label="Voyage time"
-        aria-valuetext={boatTime(player.timeMs, timeZone)}
-        className="mt-3 h-2 w-full min-w-0 cursor-pointer accent-[var(--color-accent)]"
+        aria-valuetext={timeText(player.timeMs)}
+        className="h-2 w-full min-w-0 cursor-pointer accent-[var(--color-accent)]"
       />
+      {marks.length > 0 && endMs > startMs && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-2">
+          {marks.map((mark) => (
+            <span
+              key={mark}
+              data-mark=""
+              className="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-ink"
+              style={{ left: `${(((mark - startMs) / (endMs - startMs)) * 100).toFixed(3)}%` }}
+            />
+          ))}
+        </div>
+      )}
+      </div>
       <div className="mt-1 flex justify-between gap-2 text-xs text-ink-muted tabular-nums">
-        <span>{boatTime(startMs, timeZone)}</span>
+        <span>{timeText(startMs)}</span>
         <span className="font-semibold text-ink">
-          Boat time {boatTime(player.timeMs, timeZone)}
+          Boat time {timeText(player.timeMs)}
         </span>
-        <span>{boatTime(endMs, timeZone)}</span>
+        <span>{timeText(endMs)}</span>
       </div>
     </section>
   );

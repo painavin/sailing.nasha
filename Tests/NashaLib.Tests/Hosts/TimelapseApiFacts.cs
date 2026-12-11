@@ -114,7 +114,7 @@ public sealed class TimelapseApiFacts
         new(segments, gpsFixes, new TestOptionsMonitor<SegmentOptions>(_rules.Segments), new RoleGuard(), new FixedTimeProvider(_now), new FakeLogger<SegmentsApi>());
 
     private static TimelapseApi Over(SegmentsApi segments, PublicPassagesApi publicApi, LogbookOptions? logbook = null) =>
-        new(segments, publicApi, new TestOptionsMonitor<LogbookOptions>(logbook ?? new LogbookOptions()), new RoleGuard(), new FixedTimeProvider(_now));
+        new(segments, new PublicPassagesTimelapseLegs(publicApi), new TestOptionsMonitor<LogbookOptions>(logbook ?? new LogbookOptions()), new RoleGuard(), new FixedTimeProvider(_now));
 
     private TimelapseApi? _api;
 
@@ -367,11 +367,39 @@ public sealed class TimelapseApiFacts
     }
 
     [Fact]
-    public void TheApiHoldsNoGpsFixStoreAndNoSegmentStoreItself()
+    public void TheApiHoldsNoStoreItselfAndReachesThePublicPassagesOnlyThroughTheOneSeam()
     {
         Type[] parameters = [.. typeof(TimelapseApi).GetConstructors().Single().GetParameters().Select(parameter => parameter.ParameterType)];
 
-        Assert.DoesNotContain(parameters, type => type.IsAssignableTo(typeof(IGpsFixStore)) || type.IsAssignableTo(typeof(ISegmentStore)));
+        Assert.DoesNotContain(parameters, type => type.IsAssignableTo(typeof(IGpsFixStore)) || type.IsAssignableTo(typeof(ISegmentStore)) || type.IsAssignableTo(typeof(IPublicPassagesStore)));
+        Assert.Contains(typeof(ITimelapsePublicLegs), parameters);
+        Assert.DoesNotContain(typeof(PublicPassagesApi), parameters);
+    }
+
+    [Fact]
+    public async Task AnAnonymousCallerIsServedFromWhateverTheSeamReturns()
+    {
+        TimelapseApi api = new(
+            SegmentsOver(new ThrowingSegmentStore(), new ThrowingGpsFixStore()),
+            new FixedLegs(),
+            new TestOptionsMonitor<LogbookOptions>(new LogbookOptions()),
+            new RoleGuard(),
+            new FixedTimeProvider(_now));
+
+        TimelapseYearResponse year = (await api.GetYearAsync(NashaPrincipal.Anonymous, 2026, PublicAddress, None)).Value;
+
+        Assert.Equal("seam-leg", Assert.Single(year.Legs).Id);
+    }
+
+    private sealed class FixedLegs : ITimelapsePublicLegs
+    {
+        public Task<Result<TimelapsePublicLegs>> GetAsync(string? callerAddress, CancellationToken cancellationToken)
+        {
+            DateTimeOffset start = new(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
+            return Task.FromResult(Result.Success(new TimelapsePublicLegs(
+                [new TimelapseLegLine("seam-leg", start, start.AddHours(1), 5, [[10.0, 20.0], [10.1, 20.1]], [start, start.AddHours(1)])],
+                false)));
+        }
     }
 
     // Both hosts -----------------------------------------------------------------------------------------------------------

@@ -7,7 +7,7 @@
  *
  *      GET /api/timelapse/years and /api/timelapse/years/{year} (S9, L8): the Legs of a calendar year (in the boat's time
  *      zone) as one consolidated track. The caller's role picks the source on the server: Crew, Lookout and up read the
- *      stored Legs through SegmentsApi, everyone else reads the stored public passages through PublicPassagesApi. This
+ *      stored Legs through SegmentsApi, everyone else reads the public passages through the one seam ITimelapsePublicLegs. This
  *      class filters nothing for privacy and never touches a GPS fix. Rules: docs/architecture/timelapse.md.
  *
  * Author
@@ -62,9 +62,39 @@ public sealed record TimelapseGeometryResponse(string Type, IReadOnlyList<IReadO
 // Times holds one UTC time per coordinate of the Leg's line.
 public sealed record TimelapseLegResponse(string Id, DateTimeOffset StartedAt, DateTimeOffset EndedAt, double DistanceNm, IReadOnlyList<DateTimeOffset> Times);
 
+// One Leg as a line: [longitude, latitude] pairs and one UTC time per pair. Both sources are mapped to this.
+public sealed record TimelapseLegLine(string Id, DateTimeOffset Start, DateTimeOffset End, double DistanceNm, IReadOnlyList<double[]> Line, IReadOnlyList<DateTimeOffset> Times);
+
+public sealed record TimelapsePublicLegs(IReadOnlyList<TimelapseLegLine> Legs, bool PrivacyRulesOff);
+
+// The ONE seam to the public passages for anonymous callers: the delayed, trimmed Legs exactly as GET /api/public/passages
+// serves them, and nothing else. TimelapseApi reads no stored record and no segment for an anonymous caller except through this.
+public interface ITimelapsePublicLegs
+{
+    Task<Result<TimelapsePublicLegs>> GetAsync(string? callerAddress, CancellationToken cancellationToken);
+}
+
+// Today the seam is the public passages call itself (same rate limit, same cache, same stamp check).
+public sealed class PublicPassagesTimelapseLegs(PublicPassagesApi publicApi) : ITimelapsePublicLegs
+{
+    public async Task<Result<TimelapsePublicLegs>> GetAsync(string? callerAddress, CancellationToken cancellationToken)
+    {
+        Result<PublicPassagesResponse> passages = await publicApi.GetAsync(callerAddress, cancellationToken);
+        if (passages.IsFailure)
+        {
+            return passages.Error;
+        }
+
+        return new TimelapsePublicLegs(
+            [.. passages.Value.Features.Select(feature => new TimelapseLegLine(
+                feature.Id, feature.Properties.StartedAt, feature.Properties.EndedAt, feature.Properties.DistanceNm, feature.Geometry.Coordinates, feature.Properties.Times))],
+            passages.Value.PrivacyRulesOff);
+    }
+}
+
 public sealed class TimelapseApi(
     SegmentsApi segmentsApi,
-    PublicPassagesApi publicApi,
+    ITimelapsePublicLegs publicLegs,
     IOptionsMonitor<LogbookOptions> logbook,
     RoleGuard roleGuard,
     TimeProvider timeProvider)
@@ -74,8 +104,6 @@ public sealed class TimelapseApi(
     public const string CrewSource = "crew";
 
     private const string PublicZone = "UTC";
-
-    private sealed record LegLine(string Id, DateTimeOffset Start, DateTimeOffset End, double DistanceNm, IReadOnlyList<double[]> Line, IReadOnlyList<DateTimeOffset> Times);
 
     public async Task<Result<TimelapseYearsResponse>> GetYearsAsync(NashaPrincipal principal, string? callerAddress, CancellationToken cancellationToken)
     {
@@ -95,13 +123,13 @@ public sealed class TimelapseApi(
         }
         else
         {
-            Result<PublicPassagesResponse> passages = await publicApi.GetAsync(callerAddress, cancellationToken);
+            Result<TimelapsePublicLegs> passages = await publicLegs.GetAsync(callerAddress, cancellationToken);
             if (passages.IsFailure)
             {
                 return passages.Error;
             }
 
-            starts = passages.Value.Features.Select(feature => feature.Properties.StartedAt);
+            starts = passages.Value.Legs.Select(leg => leg.Start);
         }
 
         return new TimelapseYearsResponse([.. starts.Select(start => YearOf(start, zone)).Distinct().OrderDescending()]);
@@ -147,27 +175,25 @@ public sealed class TimelapseApi(
         }
 
         // A Leg belongs to the year it started in; Stays are never part of the replay.
-        List<LegLine> legs = [.. listed.Value.Segments
+        List<TimelapseLegLine> legs = [.. listed.Value.Segments
             .Where(segment => segment.Kind == nameof(SegmentKind.Leg) && segment.Track is not null && YearOf(segment.Start, zone) == year)
-            .Select(segment => new LegLine(segment.Id, segment.Start, segment.End, segment.DistanceNm, segment.Track!.Geometry.Coordinates, segment.Track.Times))];
+            .Select(segment => new TimelapseLegLine(segment.Id, segment.Start, segment.End, segment.DistanceNm, segment.Track!.Geometry.Coordinates, segment.Track.Times))];
         return Assemble(year, CrewSource, zone.Id, false, legs);
     }
 
     private async Task<Result<TimelapseYearResponse>> PublicYearAsync(int year, string? callerAddress, TimeZoneInfo zone, CancellationToken cancellationToken)
     {
-        Result<PublicPassagesResponse> passages = await publicApi.GetAsync(callerAddress, cancellationToken);
+        Result<TimelapsePublicLegs> passages = await publicLegs.GetAsync(callerAddress, cancellationToken);
         if (passages.IsFailure)
         {
             return passages.Error;
         }
 
-        List<LegLine> legs = [.. passages.Value.Features
-            .Where(feature => YearOf(feature.Properties.StartedAt, zone) == year)
-            .Select(feature => new LegLine(feature.Id, feature.Properties.StartedAt, feature.Properties.EndedAt, feature.Properties.DistanceNm, feature.Geometry.Coordinates, feature.Properties.Times))];
+        List<TimelapseLegLine> legs = [.. passages.Value.Legs.Where(leg => YearOf(leg.Start, zone) == year)];
         return Assemble(year, PublicSource, PublicZone, passages.Value.PrivacyRulesOff, legs);
     }
 
-    private static TimelapseYearResponse Assemble(int year, string source, string zoneId, bool rulesOff, IReadOnlyList<LegLine> legs) =>
+    private static TimelapseYearResponse Assemble(int year, string source, string zoneId, bool rulesOff, IReadOnlyList<TimelapseLegLine> legs) =>
         new(
             year,
             source,

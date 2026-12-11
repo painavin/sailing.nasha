@@ -84,6 +84,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/timelapse/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTimelapseYears"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timelapse/years/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTimelapseYear"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/basemap/token": {
         parameters: {
             query?: never;
@@ -962,6 +994,36 @@ export interface components {
             confirmation: string;
             keywords: string[];
         };
+        TimelapseGeometryResponse: {
+            type: string;
+            coordinates: (number | string)[][][];
+        };
+        TimelapseLegResponse: {
+            id: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string;
+            /** Format: double */
+            distanceNm: number | string;
+            times: string[];
+        };
+        TimelapseYearResponse: {
+            /** Format: int32 */
+            year: number | string;
+            source: string;
+            timeZone: string;
+            privacyRulesOff: boolean;
+            /** Format: double */
+            sailingSeconds: number | string;
+            /** Format: double */
+            distanceNm: number | string;
+            geometry: components["schemas"]["TimelapseGeometryResponse"];
+            legs: components["schemas"]["TimelapseLegResponse"][];
+        };
+        TimelapseYearsResponse: {
+            years: (number | string)[];
+        };
         TimeZoneChoicesResponse: {
             timeZones: string[];
         };
@@ -1146,6 +1208,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicPassagesResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTimelapseYears: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelapseYearsResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTimelapseYear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelapseYearResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too Many Requests */
