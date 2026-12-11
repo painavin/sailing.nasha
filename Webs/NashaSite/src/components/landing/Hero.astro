@@ -77,7 +77,12 @@ import { heroPhoto, site } from '../../content/site';
       </div>
       {heroPhoto.caption && (
         <figcaption class="mt-3 text-sm text-ink-muted lg:text-right">
-          {heroPhoto.caption}
+          {heroPhoto.caption.split('\n').map((line, lineIdx) => (
+            <>
+              {lineIdx > 0 && <br />}
+              {line}
+            </>
+          ))}
         </figcaption>
       )}
     </figure>

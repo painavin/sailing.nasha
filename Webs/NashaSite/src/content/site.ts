@@ -47,7 +47,8 @@ export const site = {
 export const heroPhoto: Photo = {
   src: sunsetFromBow,
   alt: 'Sunset over open water, seen from the bow of a catamaran, with a sail on the left.',
-  caption: 'Sunset from the bow', // PLACEHOLDER caption
+  // A newline in a caption is rendered as <br /> by Hero.
+  caption: 'Sunset from the starboard\nbow of Nasha crossing the Caribbean', // PLACEHOLDER caption
 };
 
 export const humans = {
