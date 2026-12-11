@@ -60,10 +60,7 @@
 - Two wired settings still have guessed defaults: `Nasha:Logbook:LatestNotes` and `Nasha:Site:PublicRateLimitPerMinute`.
 - `Nasha:Alerts:Recipients` needs at least one item but defaults to none, so reading it unset throws.
 - Four facts hold fixed text that could drift from the code.
-- A comment in `SettingDefinition.cs` still gives the zone radius default.
-- The label "Gap that ends a segment" is misleading: the splitter never ends a segment at a gap.
 - `ProcessRunSource.Cli` is never used: the CLI verbs bypass `ProcessRunner`, so a hand run takes no lock.
-- `GET /api/tracking/latest` has no Static Web Apps role rule. Only the server check protects it.
 
 ### 15. Decision log
 
