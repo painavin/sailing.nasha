@@ -92,7 +92,7 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
   - `Current` is the unloaded defaults until then.
   - **`GetAsync` throws if the snapshot never loaded**, and a store failure throws; it never hands back the catalog defaults, which for privacy are the least safe values.
 - **Code that publishes must read through the awaited, fail-on-never-loaded path** (`await reader.GetAsync`, or `RefreshAsync` at the top of a run), never through `Current` or a frozen `IOptions<T>`.
-  - A CLI run (`NashaApp tracking public`, `tracking stats`) has no refresh service, so it calls it itself: **`PublicPassagesProcessor` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.**
+  - A CLI run (`tracking stats`) and the public source have no refresh service, so they call it themselves: **`PublicPassageSource` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.**
   - `PublicPassagesSettingsFacts` runs them in a freshly composed process to prove a stored zone, hold-back, delay and start date change the output.
   - A stored list (zones) replaces an appsettings list rather than adding to it.
 - **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay above its range written by a portal edit or an old build; the retired `Nasha:Public:DelayHours` key from an older build is ignored, so the delay is 24:00 until it is set again) is skipped, so the default applies.

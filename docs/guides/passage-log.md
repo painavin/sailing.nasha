@@ -11,7 +11,7 @@ A **Segment** is a **Leg** (underway) or a **Stay** (stopped); the glossary is i
 This guide covers D0 (the structure) and D1 (the motion and stay logic).
 Later stages are named in the plan but **not built**: `IStayClassifier` (stay kinds and place names, D2), `IPassageBuilder` (D3), `IConditionsSource` (D4), countries.
 
-The public passages and the lifetime miles read the stored Leg segments; there is no second splitter ([GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages)).
+The public passages and the lifetime miles read the stored Leg segments; there is no second splitter ([GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time)).
 
 ## 2. The settings
 
@@ -86,7 +86,7 @@ Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
 
 ## 9. Processing new positions (D8)
 
-The mechanism is described in [GPS fix processing §3](../architecture/gps-fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new GPS fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the three steps in order.
+The mechanism is described in [GPS fix processing §3](../architecture/gps-fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new GPS fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the two steps in order (the passage log, the lifetime stats).
 This section keeps what is specific to using it.
 
 **By hand:** `NashaApp tracking process --apply` runs step 1 only, under the same run lock and lease as the button (source Cli); a live run gives a Busy refusal and nothing is written. A dry run takes no lock ([GPS fix processing](../architecture/gps-fix-processing.md#32-the-run-service)).
@@ -96,7 +96,7 @@ The role is checked first on both hosts and before the body is read; `rebuild` w
 `GET /api/tracking/process/last` returns the last summary, whether a run is going (a live lease) or queued (`requested`), and the delay in words.
 Both answers are no-store, and the Static Web Apps route `/api/tracking/process*` allows only `owner`.
 
-The result is composed in `Libs/NashaApi/Tracking/ProcessApi.cs` from counts and fixed phrases only (for example "Done: 13 legs and 13 stays; 10 public passages; stats updated.", "Skipped the public step: no privacy zone is saved.", "Stopped after step 2 of 3 because the time ran out."); the runner's own step messages, positions, times in the log and zone names never reach the page.
+The result is composed in `Libs/NashaApi/Tracking/ProcessApi.cs` from counts and fixed phrases only (for example "Done: 13 legs and 13 stays; stats updated.", "Stopped after step 1 of 2 because the time ran out."); the runner's own step messages, positions, times in the log and zone names never reach the page.
 The page is `Webs/NashaSite/src/components/admin/settings/ProcessPositionsCtl.tsx`: a Process button, a Rebuild button that asks "Rebuild all stored segments with the current settings?" first (and, when the rebuild would make hidden passages visible again, asks a second time with the count: "N hidden passages have no matching leg after this rebuild ...", button "Rebuild anyway"), a running state, the result, and a status line (last run, queued or going, the delay).
 It replaces the old "Recalculate stats" placeholder, because the stats are step 3 of the same run.
 Tests: `Tests/NashaLib.Tests/Hosts/ProcessHostFacts.cs`.

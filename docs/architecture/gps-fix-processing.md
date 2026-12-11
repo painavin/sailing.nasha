@@ -28,9 +28,9 @@ Constants that are in code and are **not** catalog settings are listed with thei
 | Public delay | The age a Leg must reach before it can be published (`Nasha:Public:DelayMinutes`, any whole minute). **Delay 0 switches the public privacy rules off** (the rules-off mode, [6.8](#68-the-rules-off-mode-delay-0)). |
 | Hold-back | The distance a published Leg must keep from where the boat is or may be (`Nasha:Public:HoldBackNm`). |
 | Privacy zone | A circle (centre, radius) trimmed out of every public line. |
-| Stamp | The six values stored with the public record that decide whether the anonymous endpoint may serve it ([section 6.5](#65-the-stamp-and-what-empties-the-record)). |
+| Live source | `IPublicPassageSource` (`PublicPassageSource`): the one door the anonymous passages endpoint uses. At request time it reads the stored Leg segments, their cleaned lines, the newest GPS fixes and the settings, runs the pure builder and returns only its output type ([section 6](#6-the-public-passages-computed-at-request-time)). Decision [#103](../decisions/README.md#decision-103). |
 | Private side | GPS fixes, Segments, the latest GPS fix, the run record, the audit log. Exact, never anonymous. |
-| Public side | The one stored `public-passages` record and the one stored `lifetime-stats` record, and the two anonymous endpoints that read only them. |
+| Public side | The live source (nothing stored for passages), the one stored `lifetime-stats` record, and the two anonymous endpoints. |
 
 ## 2. Overview
 
@@ -50,10 +50,9 @@ flowchart TD
         toggle["Toggle API: Owner only"]
         crew["Crew, Lookout, Editor, Owner"]
     end
-    subgraph PUB["Public side: derived, stored, no exact positions"]
-        s2["Step 2: PublicPassagesProcessor"]
-        rec[("public-passages record")]
-        s3["Step 3: LifetimeStatsProcessor"]
+    subgraph PUB["Public side: only what the builder lets out"]
+        src["PublicPassageSource: the rules at request time"]
+        s3["Step 2: LifetimeStatsProcessor"]
         stats[("lifetime-stats record")]
         pubapi["Anonymous passages and stats APIs"]
         pub["The public"]
@@ -68,13 +67,11 @@ flowchart TD
     ingest --> store
     ingest -. "requests a run (queue)" .-> run
     run -. "runs" .-> s1
-    run -. "runs" .-> s2
     run -. "runs" .-> s3
     store --> s1
     s1 --> seg
-    seg --> s2
-    store --> s2
-    s2 --> rec
+    seg --> src
+    store --> src
     seg --> s3
     s3 --> stats
     seg --> segapi
@@ -83,7 +80,7 @@ flowchart TD
     store --> segapi
     segapi --> crew
     crew -. "Owner clicks the eye" .-> toggle
-    rec --> pubapi
+    src --> pubapi
     stats --> pubapi
     pubapi --> pub
     classDef notbuilt stroke-dasharray: 5 5
@@ -95,13 +92,13 @@ In words:
 - Only `NashaApp tracking import-garmin` is built as a source. The live poller, Signal K and GPX doors are planned (dashed in the diagram).
 - Every source hands its GPS fixes to `GpsFixIngest`, which validates, removes duplicates, writes them to the GPS fix store (the position log), keeps the raw payload and audits ([3.1](#31-how-gps-fixes-arrive)).
 - When new GPS fixes were written, the ingest sets a `requested` flag and queues one delayed message for the run service, `ProcessRunner` ([3.2](#32-the-run-service)).
-- The run service runs three steps in order. Step 1 is `PassageLogProcessor`, step 2 is `PublicPassagesProcessor` and step 3 is `LifetimeStatsProcessor`.
+- The run service runs two steps in order. Step 1 is `PassageLogProcessor` and step 2 is `LifetimeStatsProcessor`. There is no step for the public passages: they are computed when asked ([section 6](#6-the-public-passages-computed-at-request-time)).
 - **Private side.** Step 1 reads the position log and writes the Segment documents. The segments and latest APIs read the Segments and the GPS fixes, and only Crew, Lookout, Editor and Owner may call them ([section 8](#8-who-sees-what)).
-- **Public side.** Step 2 reads the Leg Segments, each Leg's cleaned line and the newest GPS fixes, and writes the one `public-passages:<vessel>` record with its stamp. Step 3 reads only the Leg Segments (not the public record) and writes the one `lifetime-stats:<vessel>` record.
-- The two anonymous endpoints read only those two stored records: `GET /api/public/passages` (stamp check, cache, rate limit) and `GET /api/stats/lifetime` (rate limit).
+- **Public side.** `PublicPassageSource` reads the Leg Segments (with the Owner's public flag), each Leg's cleaned line, the newest GPS fixes and the settings on every uncached request and hands the pure builder's output (the allow-listed `PublicPassage` records) to `PublicPassagesApi`. Step 2 reads only the Leg Segments and writes the one `lifetime-stats:<vessel>` record.
+- The two anonymous endpoints: `GET /api/public/passages` (the live source, a 60 s memory cache, rate limit) and `GET /api/stats/lifetime` (the stored stats record, rate limit).
 
-The two anonymous endpoints are given only their own store.
-`PublicPassagesApi` has no `IGpsFixStore` (a test asserts the constructor), so it cannot reach a withheld GPS fix.
+The anonymous passages endpoint is given only `IPublicPassageSource`, and the stats endpoint only its own store.
+`PublicPassagesApi` has no segment store and no `IGpsFixStore` (tests assert the constructor and the source's output type), so no segment or GPS fix can reach it.
 
 ## 3. The pipeline end to end
 
@@ -165,7 +162,7 @@ In words:
 - When the message arrives, the queue consumer (`ProcessRequestsFunction` in Azure, `LocalProcessWorker` locally) calls `ProcessRequestHandler`, which calls `ProcessRunner` with source Queue.
 - The Process button joins here: the Owner's `POST /api/tracking/process` calls the same `ProcessRunner` with source Button. A button run does not clear the flag.
 - If a live lease holds the lock, the runner answers Conflict and the handler puts a fresh message back on the queue after the delay.
-- Otherwise the runner takes the lock, audits, runs steps 1, 2 and 3 in order under the time budget, writes `Idle` with the summary and releases. Step 3 reads only the Segments, so a skipped or failed step 2 does not stop it.
+- Otherwise the runner takes the lock, audits, runs steps 1 and 2 in order under the time budget, writes `Idle` with the summary and releases.
 - A failed step throws, so the queue retries and then poisons the message ([3.3](#33-where-each-part-runs)).
 
 1. **Lock.** Take the run record with an ETag-checked write: `State = Running`, a lease of [`RunLeaseMinutes`](../guides/settings-reference.md#nasha-tracking-process-runleaseminutes).
@@ -173,19 +170,18 @@ In words:
    A run from the queue clears `Requested` in the same write, so GPS fixes arriving mid-run set it again and queue a new message; a button run leaves the flag alone.
    Three attempts at the ETag write (`LockAttempts`), then "busy".
 2. **Audit first.** `tracking.process.run` (and `tracking.process.rebuild` for a rebuild) with actor, source and field names. If it cannot be written nothing is processed and the lock is released.
-3. **The three steps, in order**, each under the time budget ([`RunBudgetSeconds`](../guides/settings-reference.md#nasha-tracking-process-runbudgetseconds)): no step starts after the deadline and a running step is cancelled through its token when it passes.
+3. **The two steps, in order**, each under the time budget ([`RunBudgetSeconds`](../guides/settings-reference.md#nasha-tracking-process-runbudgetseconds)): no step starts after the deadline and a running step is cancelled through its token when it passes.
 4. **Release.** Re-read the record (a flag set meanwhile is kept), write `Idle` with the summary. If the lease was taken over meanwhile the record is left alone.
    An exception releases the lock with a failed summary and is rethrown.
 
 | Step | Runs | Skipped or ends when |
 |---|---|---|
 | 1 Passage log | `PassageLogProcessor` with `Apply`; `Rebuild` only from the button | A failure stops the chain. |
-| 2 Public passages | `PublicPassagesProcessor` with `Apply`, `AllowNoZones = false` | **Skipped in plain words when no privacy zone is saved (not when the rules are off, delay 0, which needs no zone)** (no override in the run). A skip or a failure does **not** stop step 3; a failure still makes the run failed at step 2. |
-| 3 Lifetime stats | `LifetimeStatsProcessor` with `Apply`; reads only the Segments | A failure ends the run as failed. |
+| 2 Lifetime stats | `LifetimeStatsProcessor` with `Apply`; reads only the Segments | A failure ends the run as failed. |
 
-- If step 1 read no GPS fixes at all, the run is `Skipped` ("no stored positions") and steps 2 and 3 are `NotRun`.
-- A failed step 1 stops the chain. A failed step 2 does not stop step 3 (the stats do not depend on it) but the run is reported as failed at step 2. Steps already applied stay applied and are reported ("Failed at step N").
-- If the budget runs out the run stops between steps ("Stopped after step N; run the rest with NashaApp tracking process, tracking public and tracking stats."); it is **not** re-queued.
+- If step 1 read no GPS fixes at all, the run is `Skipped` ("no stored positions") and step 2 is `NotRun`.
+- A failed step 1 stops the chain. Steps already applied stay applied and are reported ("Failed at step N").
+- If the budget runs out the run stops between steps ("Stopped after step N; run the rest with NashaApp tracking process and tracking stats."); it is **not** re-queued.
 - The summary holds counts and plain words only: never a position, a time inside the log or a zone name.
 
 ### 3.3 Where each part runs
@@ -197,7 +193,7 @@ In words:
 | Failure | A failed step throws, the queue retries (`maxDequeueCount` in `Webs/NashaFn/host.json`, the same number as `ProcessRequestHandler.MaxAttempts`), then the message goes to the poison queue; on the last try the log line `ProcessRequestPoisoned` raises `svnasha-process-poison-alert` | The worker logs the error and says to run `tracking process` by hand |
 | Held lock | The handler queues a fresh message after the delay and stops | Same |
 | Process button | `POST /api/tracking/process` (Owner) in both hosts | Same |
-| CLI | `NashaApp tracking process`, `tracking public` and `tracking stats` **with `--apply`** call `ProcessRunner.RunHandStepAsync`: the same lock and lease as a full run, held for that one step, source Cli, an audit entry first (`tracking.process.run`, fields `source:cli` and the step), the other steps not run, no budget, and the last summary left as it was. A live lease gives `ErrorKind.Busy` with the button's words and nothing is written; the lock is released on success, failure and cancellation. A dry run takes no lock and writes nothing | Same |
+| CLI | `NashaApp tracking process` and `tracking stats` **with `--apply`** call `ProcessRunner.RunHandStepAsync`: the same lock and lease as a full run, held for that one step, source Cli, an audit entry first (`tracking.process.run`, fields `source:cli` and the step), the other steps not run, no budget, and the last summary left as it was. A live lease gives `ErrorKind.Busy` with the button's words and nothing is written; the lock is released on success, failure and cancellation. A dry run takes no lock and writes nothing | Same |
 
 - A rebuild is never requested by the queue: the runner refuses `Rebuild` from source Queue.
 - A step that keeps failing for a reason a person must fix (for example segments of another splitter version, which need `--rebuild`) ends in the poison queue by design.
@@ -208,12 +204,12 @@ In words:
 
 | Situation | What happens |
 |---|---|
-| The run service fails or is stuck | The public page and the stats keep serving the last stored records, which only get older (older Legs, never newer). Runbook: [processing stuck](../runbooks/processing-stuck.md). |
-| Step 2 fails or is skipped after the segments changed | A new closed Leg changes the segment hash, so the stored public record no longer matches its stamp and the **anonymous endpoint serves an empty list** until step 2 succeeds ([6.5](#65-the-stamp-and-what-empties-the-record)). Step 3 still runs, on the segments alone. |
-| The owner's settings never loaded | Steps 2 and 3 throw (`InvalidOperationException`) instead of computing on catalog defaults, which would drop every zone. The run fails loudly and is retried. |
-| The settings store cannot be read | The anonymous endpoint never reads it: it compares the stored stamp with the last loaded settings (the catalog defaults if none ever loaded). A record that does not match is not served and the answer is an empty list; a record built with real zones never matches the defaults. |
-| A stored document is corrupt | The reader throws `InvalidDataException` naming the document and field; nothing is skipped. The public endpoint answers its fixed 500 with a trace id. |
-| Segments of another splitter version are stored | Steps 2 and 3 and an apply of step 1 refuse with a Conflict that says to rebuild. |
+| The run service fails or is stuck | The public passages are unaffected: they are computed from the stored Legs at request time, so they carry on with the Legs that exist. The stats keep serving the last stored record, which only gets older. Runbook: [processing stuck](../runbooks/processing-stuck.md). |
+| A new closed Leg is stored | It shows in the public passages on the next uncached request, with no run in between. |
+| The owner's settings never loaded | Step 2 (the stats) and the public source throw (`InvalidOperationException`) instead of computing on catalog defaults, which would drop every zone. The run fails loudly and is retried; the public endpoint answers its fixed 500. |
+| The settings store cannot be read | The public source does not guess: it fails (the endpoint answers an error, never an unchecked list). The failure is remembered for `PublicPassagesApi.FailureCacheLifetime`. |
+| A stored document is corrupt | The reader throws `InvalidDataException` naming the document and field; nothing is skipped. The public endpoint answers its fixed 500 with a trace id (a non-boolean `publicVisible` is such a case). |
+| Segments of another splitter version are stored | Step 2 and an apply of step 1 refuse with a Conflict that says to rebuild; the public source answers an empty list and logs a fixed warning until the rebuild. |
 | The audit entry cannot be written | The step fails; there is no quiet success (X4). |
 
 ## 4. Stored records
@@ -224,20 +220,19 @@ Locally the same documents are in Sqlite (`CosmosXxxStore` over `SqliteLogbookDo
 
 | Record | Where and id | Holds | Written by | Read by | Side |
 |---|---|---|---|---|---|
-| GPS fix | `telemetry` container, partition `/vesselId` + `/day`; id `{source}:{sourceGpsFixId}`; `type: gpsFix` | The GPS fix and `rawRef` | `GpsFixIngest` through `IGpsFixStore` | Step 1, step 2, step 3 (newest only), `latest`, `SegmentsApi` (tracks) | Private |
+| GPS fix | `telemetry` container, partition `/vesselId` + `/day`; id `{source}:{sourceGpsFixId}`; `type: gpsFix` | The GPS fix and `rawRef` | `GpsFixIngest` through `IGpsFixStore` | Step 1, the public source, step 2 (newest only), `latest`, `SegmentsApi` (tracks) | Private |
 | Raw payload | blob `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz` | What a door received, gzip, never changed | `GpsFixIngest` | The archive job later | Private |
 | Segment | `logbook`; id `segment:{vessel}:{leg or stay}:{startMs}`; `type: segment` | Kind, start, end, positions, counts, distances, speeds, course (Leg), gap count and seconds, `Open`, `SplitterVersion`, centre and radius (Stay), **`PublicVisible` (S5, default true)** | Step 1 (`CosmosSegmentStore`: upsert by id, an identical document is left alone, 3 write attempts; **an upsert never changes a stored flag**); the toggle and a rebuild's carry-over write the flag | Step 2, step 3, `SegmentsApi`, `SegmentSetFingerprint` | Private |
-| Public passages | `logbook`; id `public-passages:{vessel}`; `type: public-passages` | The passages (time and position per point, length), `Since`, `ComputedThrough`, `ComputedAt`, the stamp | Step 2 (`CosmosPublicPassagesStore`) | `PublicPassagesApi` | Public (a security boundary) |
-| Lifetime stats | `logbook`; id `lifetime-stats:{vessel}`; `type: lifetime-stats` | Six counters, `Since`, `ComputedAt`, `DetectorVersion`, `Sources` | Step 3 (`CosmosLifetimeStatsStore`) | `StatsApi` | Public |
+| Lifetime stats | `logbook`; id `lifetime-stats:{vessel}`; `type: lifetime-stats` | Six counters, `Since`, `ComputedAt`, `DetectorVersion`, `Sources` | Step 2 (`CosmosLifetimeStatsStore`) | `StatsApi` | Public |
 | Run record | `logbook`; id `tracking-run:{vessel}`; `type: tracking-run` | State, start and finish, lease end, actor, source, `Requested`, `RequestedAt`, last summary | `ProcessRequests`, `ProcessRunner` (ETag writes) | `ProcessApi` (Owner) | Private |
 | Audit entry | audit log | Action, actor, target, field names only | Every step and the ingest | Owner tooling | Private |
 
 Versions and stamps:
 
 - **Splitter version** on every Segment: `{LegStaySplitter.RulesVersion};stay=...;move=...;gap=...;gate=...;minleg=...;tz=...` (`SplitRules.SplitterVersion`; the zone is `Nasha:Logbook:BoatTimeZone`): the rules number plus every segment threshold, so a changed setting is a different version.
-- **Public stamp** on the public record: [6.5](#65-the-stamp-and-what-empties-the-record).
+- There is no stamp and no stored public record any more ([section 6](#6-the-public-passages-computed-at-request-time)). A `public-passages` document written by an earlier version may still sit in the logbook container; nothing reads or writes it, and `logbook verify` still knows its type.
 - **Stats source** `stored-legs-2` (`LifetimeSources.StoredLegs2`) is the source of the two measured counters (miles and passages); the other four are `pending`.
-- Audit actions: `tracking.segments.compute` (actor `segments`), `public.passages.compute` (actor `public-passages`), `stats.lifetime.compute` (actor `owner:<oid>` on prod, `local:<user>` locally, or the run's actor), `tracking.process.run`, `.rebuild`, `.takeover`, `.request.failed`, `tracking.passage.visibility` (field name `hidden` or `shown`, no id or time), `telemetry.import`, `telemetry.ingest`. All carry field names or counts only.
+- Audit actions: `tracking.segments.compute` (actor `segments`), `stats.lifetime.compute` (actor `owner:<oid>` on prod, `local:<user>` locally, or the run's actor), `tracking.process.run`, `.rebuild`, `.takeover`, `.request.failed`, `tracking.passage.visibility` (field name `hidden` or `shown`, no id or time), `telemetry.import`, `telemetry.ingest`. All carry field names or counts only.
 
 ## 5. Step 1, the passage log (private)
 
@@ -336,17 +331,18 @@ Limits: a boat moving faster than the moving speed for the moving time is a Leg 
 - Exact positions, including inside privacy zones (S6). Logging is counts only.
 - Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`, `Hosts/LocationAccessFacts.cs`.
 
-## 6. Step 2, the public passages
+## 6. The public passages, computed at request time
 
-[`PublicPassagesProcessor`](../../Libs/NashaLib/Tracking/Stats/PublicPassagesProcessor.cs) gathers inputs; the pure [`PublicPassagesBuilder.Build`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs) applies the rules.
-It never rebuilds the segments; it prints `Segments last built through <time>` (the end of the newest stored segment, which is enough: decided) and a warning when the newest GPS fix is later.
+[`PublicPassageSource`](../../Libs/NashaLib/Tracking/Stats/PublicPassageSource.cs) (behind `IPublicPassageSource`) gathers inputs on every uncached request; the pure [`PublicPassagesBuilder.Build`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs) applies the rules.
+Decision [#103](../decisions/README.md#decision-103) replaced the stored `public-passages` record, its stamp and the processing step with this. The source returns **only** a `PublicPassageSet` (the allow-listed `PublicPassage` and `PublicPoint` records and the rules-off flag), so no segment, GPS fix or position outside the builder's output reaches the anonymous path; `PublicPassageSourceFacts` and `PublicPassagesApiFacts` assert the types.
+It never rebuilds the segments.
 
 ### 6.1 Inputs
 
-1. Reload the owner's settings; if they never loaded, throw (no publishing on catalog defaults).
+1. Read the owner's settings through `ISettingsReader.GetAsync` (cached for `SettingsReader.CacheLifetime`); if they never loaded or cannot be read, throw (no publishing on catalog defaults).
 2. `since` = [`Nasha:Stats:Since`](../guides/settings-reference.md#nasha-stats-since); `cutoff` = now (to the millisecond) minus [`Nasha:Public:DelayMinutes`](../guides/settings-reference.md#nasha-public-delayminutes) (with the delay at 0 the cutoff is now and the rules-off mode applies, [6.8](#68-the-rules-off-mode-delay-0)).
-3. **An apply with no privacy zone is refused** (the home berth would be published) unless `--allow-no-zones` (or the rules are off, which publishes everything on purpose); a dry run prints a warning. The queued run never passes it: it skips the step ([3.2](#32-the-run-service)).
-4. List the stored **Leg** segments (never a Stay). Legs of another splitter version: Conflict "run tracking process with --rebuild".
+3. **With the rules on and no privacy zone saved the answer is empty** (the home berth would be published) and a fixed warning is logged; with the rules off (delay 0) no zone is needed.
+4. List the stored **Leg** segments (never a Stay), each with its public flag. Legs of another splitter version: an empty answer and a fixed warning, until `tracking process --rebuild`. A segment that cannot be read (including a `publicVisible` that is not a boolean) throws, so the answer is an error, never an unchecked list.
 5. For each Leg that ends at or after `since`, read **the cleaned GPS fixes from its start to its end** (one range read across all Legs, cleaned like the splitter, then sliced per Leg).
 6. If there are any Legs, one more read of the GPS fixes: from the newest UTC day strictly before today (or the cutoff, if earlier) up to the newest day the store holds (`GpsFixReads.ReadNewestAsync`). These are the **reference GPS fixes**: the newest GPS fix, every GPS fix newer than the cutoff, and any GPS fix dated ahead of the clock.
 7. The end position of the newest stored segment of any kind (from the list in step 4, before the Leg filter), as one more reference point ([6.2](#62-the-rules-in-the-order-the-builder-applies-them)).
@@ -369,7 +365,7 @@ flowchart TD
     jump --> trim["Zone trim: drop GPS fixes inside zone plus margin, split, end at the last real GPS fix outside"]
     trim --> simp["Simplify, then zone trim again"]
     simp --> round["Round positions and times, keep the newest passages (cap)"]
-    round --> write["Write the record with its stamp"]
+    round --> write["Return the passages"]
 ```
 
 In words:
@@ -378,7 +374,7 @@ In words:
 - With the delay at 0 (rules off), the Leg skips the three withholding rules and goes straight to the jump cut. There are no zones, so the zone trims do nothing.
 - Otherwise the Leg is withheld if it is the latest Leg or an open Leg, then if it ends after the delay cutoff, then if any point or straight run of it is within the hold-back distance of a reference (the latest Leg's line, an open or untrusted Leg's line, every GPS fix newer than the cutoff, the newest trusted GPS fix, and where the newest stored segment of any kind ends).
 - A Leg that passes is cut at impossible jumps, then trimmed against every privacy zone (GPS fixes inside the zone plus margin are dropped, the line is split, and each piece ends at the last real GPS fix outside the zone).
-- Each piece is simplified and trimmed again, rounded, and capped to the newest passages. The record is written with its stamp.
+- Each piece is simplified and trimmed again, rounded, and capped to the newest passages. The passages are returned.
 
 | # | Rule |
 |---|---|
@@ -424,43 +420,23 @@ Notes:
 - Distances are great-circle on a sphere, within about 0.5% of the ellipsoid; choose a radius with that slack.
 - **Where to put a zone:** a piece still ends at the last GPS fix before the zone, so a person who knows the radius can see roughly where it was. Put the centre a little off the real place and use a radius a bit larger than the place needs. That is the owner's configuration choice.
 
-### 6.4 The stored record
+### 6.4 The answer (nothing is stored)
 
-`public-passages:<vessel>` ([`PublicPassagesRecord`](../../Libs/NashaLib/Tracking/Domain/PublicPassages.cs)): the passages, `Since`, `ComputedThrough` (the cutoff), `ComputedAt` and the stamp. A stored record from before the `DroppedOldestDistanceM` property was removed still reads: the reader ignores unknown properties.
-With `Apply` it is upserted and one audit entry (`public.passages.compute`, field name `passages` only when the result changed) is written; a failed append throws.
-`SameResultAs` ignores the times of the run, so a rerun with no change writes the same result.
-The stored document stays under 1 MB (tested; Cosmos allows 2 MB).
+`PublicPassageSet`: the passages (time and position per point, length) and whether the rules are off. Nothing about a withheld, hidden or in-zone Leg is in it. No document is written for the public passages.
 
-### 6.5 The stamp and what empties the record
+### 6.5 What changes the answer, and when
 
-The stamp ([`PublicPassagesStamp`](../../Libs/NashaLib/Tracking/PublicPassagesStamp.cs)) holds six values:
+Because it is computed from the stored Legs and the current settings, **every input takes effect on the next uncached request, with no run and no rebuild** (decision #103; this replaced the stamp, which blanked the whole list after any change, open item #48):
 
-1. the delay setting (in minutes; a change to or from 0 is a change like any other);
-2. the hold-back setting;
-3. a SHA-256 hash of the zone list (latitude, longitude and radius in a fixed order, names and order not counted);
-4. the splitter version ([section 4](#4-stored-records));
-5. a SHA-256 hash of the closed Leg segments (`SegmentSetFingerprint`: each id, end time and **public flag**; the open segment is left out because its end moves with every GPS fix and it is never published);
-6. the builder's rule version (`PublicPassagesBuilder.RuleVersion`, changed whenever a rule changes what is published; the rules-off mode and the Owner's flag were such changes, now `public-rules-5`).
+- a new closed Leg (it shows once it is past the delay and clear of the boat);
+- the Owner hiding or showing a Leg ([6.9](#69-hiding-a-passage-s5));
+- a changed delay, hold-back or zone (the settings reader refreshes within `SettingsReader.CacheLifetime`);
+- the newest GPS fix moving the hold-back reference (read at request time);
+- a rebuilt log or a changed splitter version (empty until the rebuild, with a fixed warning).
 
-It is never in an API response, and the hashes are of values, not the values.
+What can lag is only the cache windows of [6.6](#66-the-anonymous-endpoint). A visitor can see a just-hidden passage until the memory cache (`PublicPassagesApi.CacheLifetime`) and the browser or edge cache (`PublicPassagesApi.CacheControl`) have expired.
 
-**The anonymous endpoint compares the stored stamp with the current options (via `IOptionsMonitor`), the current splitter version and a hash of the stored segments.**
-When they differ **in any way** it returns an **empty list** and logs a fixed warning (no data) until step 2 runs again.
-So a rebuilt log, a changed segment threshold, a new closed Leg, or a changed zone, delay or hold-back all retract what was published.
-"Any difference empties it" was chosen over "only a less-safe difference" because proving that a changed delay or hold-back is still safe would need the builder's inputs, which the API does not have.
-
-What empties the public record, in one list:
-
-- a changed delay, hold-back or zone;
-- a changed segment threshold, boat time zone or splitter rules version (new splitter version);
-- a new, removed or changed closed Leg segment, **including hiding or showing one** (its flag is in the segment hash): a hidden passage is never served from a record built before it was hidden, and a shown one is published only after the rebuild;
-- a new builder rule version (after a deploy that changed a rule);
-- a record with no stamp, or with an older stamp shape, or a stamp with a missing or wrong field (every field is required when read: the store reads such a stamp as no stamp, so a missing delay can never read as 0, rules off; the record is served only after step 2 rewrites it);
-- no record at all (an empty list and a different warning);
-- a stamp that is stored but cannot be read is its own case: the empty list and its own fixed warning ("unreadable stamp"), so it can be told apart in the logs from "different settings or segments" (a stamp that reads but differs) and from no record;
-- segments that cannot be read (the request fails; it is never served unchecked).
-
-The stamp does **not** hold the stats start date or the newest GPS fixes, so the boat coming back near a published Leg is not retracted until step 2 runs again ([section 11](#11-known-limits-and-what-this-protects)).
+**Fail closed.** An unreadable Leg, a `publicVisible` that is not a boolean, a store failure or a settings store that cannot be read gives an error or an empty answer (never an unchecked one), and the logs say it in fixed words with no data.
 
 ### 6.6 The anonymous endpoint
 
@@ -471,43 +447,38 @@ flowchart TD
     visit["GET /api/public/passages"] --> http{"HTTP cache already holds the answer?"}
     http -- yes --> served["Served from the HTTP cache"]
     http -- no --> rate{"Over the rate limit?"}
-    rate -- yes --> r429["429, no read"]
-    rate -- no --> apicache{"PublicPassagesApi cache fresh?"}
-    apicache -- yes --> serve
-    apicache -- no --> read["Read the stored record and the segment hash"]
-    read --> rec{"A stored record?"}
-    rec -- no --> empty["Empty list and a warning"]
-    rec -- yes --> stamp{"Stored stamp equals the current stamp?"}
-    stamp -- no --> empty
-    stamp -- yes --> serve["Serve the stored passages"]
+    rate -- yes --> r429["429, no computation"]
+    rate -- no --> apicache{"PublicPassagesApi memory cache fresh?"}
+    apicache -- yes --> serve["Serve the kept answer"]
+    apicache -- no --> compute["PublicPassageSource: read Legs, GPS fixes, settings; run the builder"]
+    compute --> ok{"Readable and valid?"}
+    ok -- no --> fail["An error, remembered briefly, never an unchecked answer"]
+    ok -- yes --> serve
 ```
 
 In words:
 
 - A shared or browser HTTP cache may answer first (`public, max-age`, set by the hosts and the Static Web Apps rule).
-- Otherwise the request meets the rate limit, and over it the answer is 429 with no read.
-- Then `PublicPassagesApi` uses its own cache of the checked answer if it is fresh. The current options it compares against come through the settings reader's own refresh, so three cache windows sit in a row.
-- If its cache is stale it reads the stored record and the hash of the closed Leg segments, and compares the record's stamp with the current delay, hold-back, zones, splitter version, segment hash and builder rule version.
-- The answer has no field about hidden passages: no flag, count, id or time (`PublicPassagesApiFacts.TheAnswerNeverMentionsAHiddenPassage...` checks the serialised text).
-- No record, or any difference in the stamp, gives an empty list. Only a matching stamp serves the stored passages.
-- A failed read is an error, never cached by the HTTP cache, and remembered only briefly by the API.
+- Otherwise the request meets the rate limit, and over it the answer is 429 with no computation.
+- Then `PublicPassagesApi` uses its own memory cache of the answer if it is fresh; otherwise one request at a time asks the source and keeps the result.
+- The toggle clears this memory cache on **its own host** (`IPublicAnswerCache`); another host instance catches up within the cache windows. **A hide therefore shows up for visitors within the cache windows, not at once.**
+- A failed or corrupt computation is remembered briefly (`FailureCacheLifetime`), so a failing store is not hit once per request.
 
-- Answer: a GeoJSON-like `FeatureCollection` of `LineString`s, oldest first. Each feature has `type`, `id` (`passage-<n>`), `geometry` (`coordinates` as `[lon, lat]` to `CoordinateDecimals`), and `properties` (`startedAt`, `endedAt`, `times` one per coordinate, `distanceNm` to 0.1). Times are UTC to the whole second. Nothing says where the boat is, or how many Legs were held back or why. The collection also carries `privacyRulesOff`, true only while the stored record was built with the delay at 0 (read from the stamp); the public page uses it to stop saying the passages are delayed.
-- It reads only the stored record, given `IPublicPassagesStore` and never `IGpsFixStore`.
-- Rate limit (decision #95: one shared limiter, the caller address is the last forwarded entry): policy `public-passages`, limit [`Nasha:Site:PublicRateLimitPerMinute`](../guides/settings-reference.md#nasha-site-publicratelimitperminute) per caller address; over it the answer is 429, which costs no read ([rate limiting](rate-limiting.md)).
+- Answer: a GeoJSON-like `FeatureCollection` of `LineString`s, oldest first. Each feature has `type`, `id` (`passage-<n>`), `geometry` (`coordinates` as `[lon, lat]` to `CoordinateDecimals`), and `properties` (`startedAt`, `endedAt`, `times` one per coordinate to whole seconds, `distanceNm` to 0.1 nm); the collection has `privacyRulesOff`. Nothing else: no position of the boat, no count of withheld or hidden Legs, no reason.
+- The answer has no field about hidden passages: no flag, count, id or time (`PublicPassagesApiFacts` checks the serialised text).
+- **One narrow entry point:** `PublicPassagesApi` takes `IPublicPassageSource`, a clock, the limiter and the site options, and nothing else. It holds no segment store and no `IGpsFixStore`; the source's return type holds only `PublicPassage` records. The season timelapse and any other public reader of passages call the same source.
+- Rate limit (decision #95: one shared limiter, the caller address is the last forwarded entry): policy `public-passages`, limit [`Nasha:Site:PublicRateLimitPerMinute`](../guides/settings-reference.md#nasha-site-publicratelimitperminute) per caller address; over it the answer is 429 with `Retry-After`-free fixed words and no computation.
 - **Caches** (three windows in a row, so allow about seven minutes from a setting change to a visitor in the worst case):
   1. the settings reader's refresh, `SettingsReader.CacheLifetime`;
-  2. the API's own cache of the checked answer, `PublicPassagesApi.CacheLifetime` (the stored record is read at most once per window per host instance);
+  2. the API's own cache of the answer, `PublicPassagesApi.CacheLifetime` (the answer is computed at most once per window per host instance);
   3. the HTTP cache, `public, max-age=300`, set by the hosts and by the `/api/public/passages` rule in `staticwebapp.config.json` (before its `/api/*` no-store rule), on success only.
-- A failed or corrupt read is remembered for `FailureCacheLifetime`; a clock that moved back counts as stale. The cached answer is one immutable object behind a volatile reference.
-- **Errors are never cached:** both hosts set `Cache-Control: no-store` on every failure. Whether Static Web Apps itself would cache an error on the route is unverified (check after a deploy).
-- No record is an empty list and a warning ("Has tracking public been run?"). A corrupt record throws and the host answers its fixed 500 with a trace id.
-- Tests: `PublicPassagesApiFacts`, `StatsApiFacts`, `TrackingHostFacts`.
+- **Cost:** every computation reads the Legs and the GPS fixes they span; the memory cache and the rate limit bound how often.
+- **Errors are never cached:** both hosts set `Cache-Control: no-store` on every failure.
+- Tests: `PublicPassagesApiFacts`, `PublicPassageSourceFacts`, `StatsApiFacts`, `TrackingHostFacts`.
 
-### 6.7 The command
+### 6.7 No command
 
-`NashaApp tracking public [--vessel nasha] [--apply] [--allow-no-zones] [--env ...]` (dry run by default; `--env prod` needs the production guard).
-It prints counts only (GPS fixes read, stored Legs found, passages, Legs withheld and why, dropped, zone effects, ignored GPS fixes) and never a position, a GPS fix time or a zone name.
+There is no `NashaApp tracking public` verb any more: nothing is stored to refresh. To see what the public sees, call `GET /api/public/passages` (locally through NashaWeb).
 
 ### 6.8 The rules-off mode (delay 0)
 
@@ -517,14 +488,14 @@ With the delay at 0:
 - every stored Leg is public, **the newest and the open one included** (the open one up to its last stored GPS fix);
 - there is no delay cutoff, no hold-back and no zone cut (the builder is given no zones);
 - a GPS fix dated more than `FutureTolerance` ahead of the clock is left out of the line, so a bad clock cannot draw a wild line;
-- kept as before: only a time and a position per point, the data-hygiene cuts (rule 8), simplification, rounding and the caps (rules 10 to 13), Stays never published, and the stamp;
-- an apply is not refused for having no privacy zone;
-- the lifetime miles are never affected by the mode ([7.2](#72-live-no-delay)); they never read the public record.
+- kept as before: only a time and a position per point, the data-hygiene cuts (rule 8), simplification, rounding and the caps (rules 10 to 13), and Stays never published; a Leg the Owner hid stays out;
+- no privacy zone is needed for the answer to be non-empty;
+- the lifetime miles are never affected by the mode ([7.2](#72-live-no-delay)); they never read the public passages.
 
-Switching to or from 0 changes the stamp (the delay is its first value, and the rule version, [section 10](#10-constants-in-code)), so the answer is empty until step 2 has run.
-While the stored record was built with the delay at 0 the response carries `privacyRulesOff: true`.
+Switching to or from 0 takes effect on the next uncached request.
+While the delay is 0 the response carries `privacyRulesOff: true`.
 On the settings page the delay is a slider and an hh:mm field; saving 0 asks for a confirmation in plain words and the page shows a notice while the value is 0 (`DelayCtl.tsx`, `delay-clock.ts`).
-"Live" with the rules off is only as fresh as the last processing run plus the cache windows ([6.6](#66-the-anonymous-endpoint)).
+"Live" with the rules off is only as fresh as the cache windows ([6.6](#66-the-anonymous-endpoint)).
 Tests: `PublicPassagesBuilderFacts`, `PublicPassagesApiFacts` and the settings page tests (`DelayCtl.test.tsx`).
 
 ### 6.9 Hiding a passage (S5)
@@ -532,7 +503,7 @@ Tests: `PublicPassagesBuilderFacts`, `PublicPassagesApiFacts` and the settings p
 The Owner can hide any one passage (a Leg, decision #99) from the public and show it again, with one click on the eye in the corner of its card ([where we are](../guides/where-we-are.md)).
 Decision [#100](../decisions/README.md#decision-100). **Default is visible**: nothing changes for a passage until the Owner hides it.
 
-- **The flag is a field on the Leg.** `Segment.PublicVisible` (default true) is stored in the Leg's own `segment` document ([section 4](#4-stored-records)); there is no other store, no time span and no id list.
+- **The flag is a field on the Leg.** `Segment.PublicVisible` (default true) is stored in the Leg's own `segment` document ([section 4](#4-stored-records)); there is no other store, no time span and no id list. The live source reads it with the Leg, so there is no stamp or hash to keep in step.
 - **Same id, same flag.** `ISegmentStore.UpsertAsync` never changes the stored flag, so a normal run keeps it when a Leg grows or is rewritten under the same id. Only `SetPublicVisibleAsync` (the toggle) changes it.
 - **A rebuild carries the flag over by Leg id.** Before the purge it reads each stored segment's id and flag tolerantly (`ListVisibilityAsync`), keeps the set of hidden ids and writes `PublicVisible = false` on every new Leg with one of those ids. A hidden Leg whose id is **not** among the new ones (the splitter now starts the Leg at another time) is gone: the passage that replaces it is **visible by default**.
   - **The dry run and the apply both warn** with that count (`NashaApp tracking process --rebuild`: "N hidden passage(s) have no matching leg ... they would be visible to the public again and would need hiding again").
@@ -541,14 +512,13 @@ Decision [#100](../decisions/README.md#decision-100). **Default is visible**: no
 - **A flag that is not a boolean fails closed.** A segment document whose `publicVisible` is a string, null or a number is refused by the segment read (`InvalidDataException`, which the public path turns into a failure, never an answer), and reads as hidden when only ids and flags are listed for a rebuild.
 - **Applies with the rules off** (delay 0): hiding is the Owner's explicit choice. It is applied last, so a hidden Leg still counts as a reference for the hold-back and the newest-GPS-fix rules (`PassageVisibilityBuilderFacts` pins it, for the latest Leg and for an open one).
 - **The open Leg** can be hidden. It keeps its id while it grows, so the flag stays with it; it is never public while it is open.
-- **The toggle:** `PUT /api/tracking/passages/{segmentId}/visibility`, body `{ "visible": bool }` (a body without `visible` is refused, never read as hide), Owner only and checked before the body is read on both hosts, `no-store`, body at most `PassageVisibilityRoutes.MaxRequestBytes`. Idempotent. An id that is not a stored Leg (a Stay included) is NotFound. It writes one audit entry first (`tracking.passage.visibility`, field name `hidden` or `shown`, no id or time), sets the flag on the stored Leg document (ETag-checked, `CosmosSegmentStore.MaxWriteAttempts` tries), then asks for a processing run through `IProcessRequests` (on every call, a repeat included: an earlier call may have saved the change and then failed to queue the run).
+- **The toggle:** `PUT /api/tracking/passages/{segmentId}/visibility`, body `{ "visible": bool }` (a body without `visible` is refused, never read as hide), Owner only and checked before the body is read on both hosts, `no-store`, body at most `PassageVisibilityRoutes.MaxRequestBytes`. Idempotent. An id that is not a stored Leg (a Stay included) is NotFound. It writes one audit entry first (`tracking.passage.visibility`, field name `hidden` or `shown`, no id or time), sets the flag on the stored Leg document (ETag-checked, `CosmosSegmentStore.MaxWriteAttempts` tries), then clears the public answer kept in memory on this host. It starts no processing run: the public answer reads the flag live.
 - **The segments answer** carries `publicVisible` on each Leg for the **Owner only**. It means "not hidden by the Owner", **not** "the public can see it": the delay, the hold-back and the zones still apply. The eye's words say so.
-- **Never served stale.** The flag is in the segment hash of the stamp ([6.5](#65-the-stamp-and-what-empties-the-record)), so after a toggle the stored record no longer matches and the public answer is an empty list until step 2 has run (the queued run starts about [`Nasha:Tracking:Process:DelayMinutes`](../guides/settings-reference.md#nasha-tracking-process-delayminutes) after the toggle). **While that lasts the whole public list is empty, not only the toggled passage** (open item #48).
-- **Cache windows, honestly:** the public answer is cached for up to `PublicPassagesApi.CacheLifetime` in each host instance and by browsers and the edge for `max-age=300`. A passage hidden a moment ago can stay visible for a visitor whose browser or the edge already holds the older answer for up to about six minutes; nothing can recall a response already delivered.
+- **When it shows.** The next uncached request sees the flag. On the host that took the toggle the memory cache is cleared at once; elsewhere, and for a visitor's browser or the edge, the cache windows apply ([6.6](#66-the-anonymous-endpoint)): `PublicPassagesApi.CacheLifetime` in each host instance and `max-age=300` for browsers and the edge, so a passage hidden a moment ago can stay visible for up to about six minutes to a visitor whose browser or the edge already holds the older answer; nothing can recall a response already delivered. **The list is never blank while it waits** (open item #48 is replaced by this).
 - **The lifetime stats are not affected** (decision #98: they read only the Segments' distances).
-- Tests: `PassageVisibilityFacts` (builder, fingerprint, processor and rebuild, runner, button API, toggle API, segments flag), `SegmentStoreContract` and `SegmentDocumentFacts` (the flag in every store, tolerant reads, malformed flags), `PublicPassagesProcessorFacts`, `PublicPassagesApiFacts`, `ProcessHostFacts` (both hosts); site: `where.test.tsx`, `ProcessPositionsCtl.test.tsx`, `e2e/where-we-are.spec.ts`, `e2e/admin-settings.spec.ts`.
+- Tests: `PassageVisibilityFacts` (builder, processor and rebuild, runner, button API, toggle API, segments flag), `SegmentStoreContract` and `SegmentDocumentFacts` (the flag in every store, tolerant reads, malformed flags), `PublicPassageSourceFacts`, `PublicPassagesApiFacts`, `ProcessHostFacts` (both hosts); site: `where.test.tsx`, `ProcessPositionsCtl.test.tsx`, `e2e/where-we-are.spec.ts`, `e2e/admin-settings.spec.ts`.
 
-## 7. Step 3, the lifetime stats
+## 7. Step 2, the lifetime stats
 
 [`LifetimeStatsProcessor`](../../Libs/NashaLib/Tracking/Stats/LifetimeStatsProcessor.cs) and [`LifetimeStatsCalculator`](../../Libs/NashaLib/Tracking/Domain/LifetimeStatsCalculator.cs).
 
@@ -559,14 +529,14 @@ Decision [#100](../decisions/README.md#decision-100). **Default is visible**: no
 - **The miles come from the stored Segments only** (`stored-legs-2`): the sum of `DistanceM` of **every Leg segment, the open one included, that starts at or after `Since`**, rounded to 0.1 nm. Stays never count. The open Leg's distance runs to the newest processed GPS fix, so the miles tick up while the boat sails.
 - **A passage is one Leg** (decision #99): the count of the same Leg segments, with the same rule and source (`stored-legs-2`). A Stay needs a local midnight (decision #91), so a Leg is a journey with no night in it; the where-we-are page already shows each Leg as a passage.
 - The stats apply no zones and no hold-back: distance sailed inside a privacy zone or on a Leg the public page holds back **counts** (true miles). There is no delay: the miles are live (decision #98).
-- The processor and the calculator take nothing from the public passages record or its stamp (a test fails if a public-record type appears in them).
+- The processor and the calculator take nothing from the public passages (a test fails if a public-passages type appears in them).
 - A straight line between GPS fixes cuts corners: expect a few percent low on a winding track, never high.
 
 ### 7.2 Live, no delay
 
-- The stats have **no cutoff**: the public delay, the rules-off switch, the zones and the hold-back play no part, and no time is rounded. The record is as fresh as the last step 3 (it runs after every processing run).
+- The stats have **no cutoff**: the public delay, the rules-off switch, the zones and the hold-back play no part, and no time is rounded. The record is as fresh as the last step 2 (it runs after every processing run).
 - The processor lists the stored Segments. Segments of another splitter version stop the run with a message to rebuild. It also reads the newest GPS fixes only to print the freshness line.
-- No public setting is read: the delay, the zones, the hold-back and the public record do not matter to it.
+- No public setting is read: the delay, the zones, the hold-back and the public passages do not matter to it.
 - With `Apply`: upsert, then one audit entry with the changed counter names (`stats.lifetime.compute`). The actor is required.
 
 ### 7.3 The record and the endpoint
@@ -575,7 +545,7 @@ Decision [#100](../decisions/README.md#decision-100). **Default is visible**: no
 - `GET /api/stats/lifetime` ([`StatsApi`](../../Libs/NashaApi/Tracking/StatsApi.cs)), anonymous: no record gives zeros and all `pending`; a stored record is served as it is, whatever the delay.
 - It returns `milesSailed` (nm), the five counts, `since` and `sources`; **no computed-at time**. It reads only the stored record.
 - The query string is never read. Rate limit: the shared limiter, policy `public-stats`, the same site setting as the public passages. `Cache-Control: public, max-age=3600` on success only (the Static Web Apps config has the same rule before its `/api/*` no-store).
-- **Consequence:** a change to the zones, hold-back or delay empties the public passages at once and never changes the stats; a change to `Since` shows at the next step 3. After the deploy that introduced `stored-legs-2`, the stored record keeps the old figure and source until the next stats run.
+- **Consequence:** a change to the zones, hold-back or delay changes the public passages on the next uncached request and never changes the stats; a change to `Since` shows at the next step 2 run (and moves the public passages' earliest Leg too).
 - `Nasha:Stats:Since` is the start of "lifetime"; UTC only, validated at startup ([reference](../guides/settings-reference.md#nasha-stats-since)).
 - Rule for future detectors (decision #89): any count that includes a stay in progress must cut at the last point outside the current stay, not at now minus the delay.
 - Run by hand: `NashaApp tracking stats [--vessel nasha] [--apply] --env local|prod`.
@@ -585,7 +555,7 @@ Decision [#100](../decisions/README.md#decision-100). **Default is visible**: no
 | Data | Anonymous | Guest | Lookout | Crew | Editor | Owner | Route or setting | Role check in code |
 |---|---|---|---|---|---|---|---|---|
 | Current position | no | no | exact | exact | exact | exact | `GET /api/tracking/latest` (the simulated vessel needs Editor) | `TrackingApi.GetLatestAsync` (`TrackingApi.cs:57`, `:63`), `RoleGuard.RequireLocationAccess` (`RoleGuard.cs:37`) |
-| Past passages | yes (delayed, trimmed) | yes | yes | yes | yes | yes | `GET /api/public/passages` | none: anonymous by design; reads only the stored record |
+| Past passages | yes (delayed, trimmed) | yes | yes | yes | yes | yes | `GET /api/public/passages` | none: anonymous by design; reads only the live source's output |
 | Stays | never | never | exact | exact | exact | exact | in `GET /api/tracking/segments` only | `SegmentsApi.GetSegmentsAsync` (`SegmentsApi.cs:57`, `:63`) |
 | Segments and Leg lines | no | no | exact | exact | exact | exact | `GET /api/tracking/segments` | same; SWA route `/api/tracking/segments` allows `crew`, `lookout`, `editor`, `owner` |
 | Raw GPS fixes | no | no | no | no | no | no | no route returns them; the CLI reads them for Navin with his sign-in | `ProductionGuard` on `NashaApp` (prod: `--env prod`, owner sign-in, confirmation) |
@@ -622,21 +592,21 @@ The label is the text the settings page shows.
 | [`Nasha:Tracking:Process:DelayMinutes`](../guides/settings-reference.md#nasha-tracking-process-delayminutes) | Wait after new positions | The queue message's visibility delay (and of a message put back) | run | `ProcessRequests`, `ProcessRequestHandler` |
 | [`Nasha:Tracking:Process:RunLeaseMinutes`](../guides/settings-reference.md#nasha-tracking-process-runleaseminutes) | How long a run may hold the lock | The lease before another run may take over | run | `ProcessRunner.AcquireAsync` |
 | [`Nasha:Tracking:Process:RunBudgetSeconds`](../guides/settings-reference.md#nasha-tracking-process-runbudgetseconds) | Time one run may use | The time budget between and inside steps | run | `ProcessRunner.RunStepsAsync` |
-| [`Nasha:Public:DelayMinutes`](../guides/settings-reference.md#nasha-public-delayminutes) | Public delay after departure | Rule 6 of [6.2](#62-the-rules-in-the-order-the-builder-applies-them); the stamp. **0 switches the public privacy rules off** ([6.8](#68-the-rules-off-mode-delay-0)); saving 0 asks for a confirmation and the page shows a notice while it is 0. The page has a slider and an hh:mm field. | 2, 3, API | `PublicPassagesProcessor`, `DelayCtl.tsx` |
+| [`Nasha:Public:DelayMinutes`](../guides/settings-reference.md#nasha-public-delayminutes) | Public delay after departure | Rule 6 of [6.2](#62-the-rules-in-the-order-the-builder-applies-them); **0 switches the public privacy rules off** ([6.8](#68-the-rules-off-mode-delay-0)); saving 0 asks for a confirmation and the page shows a notice while it is 0. The page has a slider and an hh:mm field. | 2, 3, API | `PublicPassagesProcessor`, `DelayCtl.tsx` |
 | [`Nasha:Public:HoldBackNm`](../guides/settings-reference.md#nasha-public-holdbacknm) | Keep clear of the boat's current position | Rule 7; not an anti-inference control (a Leg's end time and a cruising speed already bound where the boat can be); it stops a hop that ends where the boat is now | 2 | `PublicPassagesBuilder.NearAny` |
-| [`Nasha:Public:PrivacyZones`](../guides/settings-reference.md#nasha-public-privacyzones) | Privacy zones | The circles trimmed out ([6.3](#63-zone-trimming-zonetrimmer)); an apply refuses with none | 2 | `PublicTrackingOptions.ZoneAreas`, `ZoneTrimmer` |
+| [`Nasha:Public:PrivacyZones`](../guides/settings-reference.md#nasha-public-privacyzones) | Privacy zones | The circles trimmed out ([6.3](#63-zone-trimming-zonetrimmer)); with none and the rules on the answer is empty | public | `PublicTrackingOptions.ZoneAreas`, `ZoneTrimmer` |
 | [`Nasha:Stats:Since`](../guides/settings-reference.md#nasha-stats-since) | Count lifetime stats from | Start of "lifetime"; also the public builder's earliest GPS fix | 2, 3 | `LifetimeStatsOptions` |
 | [`Nasha:Site:PublicRateLimitPerMinute`](../guides/settings-reference.md#nasha-site-publicratelimitperminute) | Rate limit on public pages | Per-address limit of the two anonymous endpoints (and other public routes) | API | `PublicPassagesApi`, `StatsApi` |
 | [`Nasha:Logbook:BoatTimeZone`](../guides/settings-reference.md#nasha-logbook-boattimezone) | Boat time zone | The zone the site shows times in, and the zone whose midnight makes a night. The one zone setting; the splitter reads it through `SplitRulesSource`. | 1, display | `LogbookOptions`, `LegStaySplitter.Split` |
 
 **In the catalog but not used by GPS fix processing today:** `Nasha:Tracking:Simplification`, `Nasha:Tracking:PollMinutes`, `Nasha:Tracking:FastStoreDays`, `Nasha:Public:OverrideEnabled`, `OverrideText`, `RegionSize`, `PassageVisibility`, `AisReminder`. See each entry's wired state in the reference.
 The basemap settings (`Nasha:Basemap:*`) affect how the map loads, not how GPS fixes are processed.
-A stored value replaces the appsettings one; `tracking public` and `tracking stats` reload settings at the start of every run ([settings guide](../guides/admin-settings.md)).
+A stored value replaces the appsettings one; the public source and `tracking stats` reload settings (the settings reader's cache) on every run or request ([settings guide](../guides/admin-settings.md)).
 
 ## 10. Constants in code
 
 These are **not** catalog settings; their values live here and nowhere else.
-Changing one needs a code change (and for a public rule, a new `RuleVersion`).
+Changing one needs a code change.
 
 | Constant | Value | Where | Why |
 |---|---|---|---|
@@ -644,20 +614,20 @@ Changing one needs a code change (and for a public rule, a new `RuleVersion`).
 | `PublicPassagesBuilder.MaxPlausibleSpeedKnots` | 40 kn | same | Jump cut: no line through a glitch (geometry only) |
 | `PublicPassagesBuilder.MinStepMetres` (private) | 25 m | same | GPS fixes this close at the same time are not an impossible speed |
 | `PublicPassagesBuilder.MaxPointsPerPassage` | 100 | same | Size of a published piece |
-| `PublicPassagesBuilder.MaxPassages` | 100 | same | Keeps the stored record well under 1 MB |
+| `PublicPassagesBuilder.MaxPassages` | 100 | same | Keeps the answer small |
 | `PublicPassagesBuilder.StartToleranceM` | 20 m (doubled until it fits; stops past 1,000,000 m) | same | Simplification start |
 | `PublicPassagesBuilder.FutureTolerance` | 15 minutes | same | A GPS fix dated further ahead has no trusted time |
 | `PublicPassagesBuilder.OutputDecimals` (private) | 4 decimals (about 11 m) | same | Rounding of published positions |
-| `PublicPassagesBuilder.RuleVersion` | `public-rules-5` | same | Part of the stamp (5: the Owner's flag) |
+| `PublicPassagesBuilder.RuleVersion` | `public-rules-5` | same | A label for a change of rules; nothing compares it now that no record is stored |
 | `LegStaySplitter.RulesVersion` | `2` | `LegStaySplitter.cs` | Part of the splitter version |
 | Earth radius | 6,371,008.8 m | `TrackSimplifier`, `ArcDistance` | One constant for every distance (haversine) |
 | `PositionLogCleaner.MetresPerSecondPerKnot` | 1852/3600 | `PositionLogCleaner.cs` | Unit |
 | `LifetimeStatsCalculator.MetresPerNauticalMile` | 1852 | `LifetimeStatsCalculator.cs` | Unit |
-| `PublicPassagesApi.CacheLifetime` | 60 s | `PublicPassagesApi.cs` | One Cosmos read a minute per host instance |
-| `PublicPassagesApi.FailureCacheLifetime` | 5 s | same | A failing store is not read per request |
+| `PublicPassagesApi.CacheLifetime` | 60 s | `PublicPassagesApi.cs` | One computation a minute per host instance |
+| `PublicPassagesApi.FailureCacheLifetime` | 5 s | same | A failing computation is not repeated per request |
 | `PublicPassagesApi.CacheControl` | `public, max-age=300` | same and `staticwebapp.config.json` | Browser and shared cache window |
 | `PublicPassagesApi.CoordinateDecimals` | 4 | same | Served rounding |
-| `StatsApi.CacheControl` | `public, max-age=3600` | `StatsApi.cs` and `staticwebapp.config.json` | The figures change only when step 3 runs |
+| `StatsApi.CacheControl` | `public, max-age=3600` | `StatsApi.cs` and `staticwebapp.config.json` | The figures change only when step 2 runs |
 | `SettingsReader.CacheLifetime` | 30 s | `SettingsReader.cs` | First of the three windows |
 | `TrackingApi.MaxGpsFixes` | 100,000 | `TrackingApi.cs` | GPS fixes in one segments answer |
 | `TrackingApi.MaxPoints` | 5,000 | same | Points across all Legs in one segments answer |
@@ -689,13 +659,13 @@ Limits, in plain words (L1 to L7 are named so other docs can point at them; they
 - **L3, a published Leg can vanish when the boat comes back near it.** The hold-back is re-checked on every run, so a Leg that was shown can disappear from the next answer once the boat is within the hold-back distance again. Someone who compares answers over time could learn the boat is back in that area. Accepted: making a published Leg permanent would break the rule that a Leg near the boat is withheld.
 - **L4, the hold-back compares points, not straight lines, of the latest Leg.** A Leg whose end is near a long straight run of the latest Leg (a silent gap) is not held back unless a point of the latest Leg is also near. (The reverse is covered: a Leg's own runs are tested against every reference point.)
 - **L5, map lines are straight in the map's projection** (Mercator), not great-circle arcs. Over a very long straight run (hundreds of miles with no GPS fix) the drawn line can pass inside a zone's radius even though the great-circle test passed. No position inside the zone is published, but the line is drawn across it.
-- **L6, cache and stamp windows.** The stamp does not hold the stats start date or the newest GPS fixes, so returning near a published Leg is not retracted until step 2 runs again. After a change the old answer can still be served for up to the three windows ([6.6](#66-the-anonymous-endpoint)). A new closed Leg empties the answer from the moment step 1 writes it until step 2 has run; if step 2 fails the page stays empty.
+- **L6, cache windows.** After a change (a zone, the delay, the hold-back, a hide, a new Leg) the old answer can still be served for up to the cache windows ([6.6](#66-the-anonymous-endpoint)). The hold-back reads the newest GPS fix at request time, so a boat coming back near a published Leg is withheld on the next uncached request.
 - **L7, the glitch backstop is only as fresh as the segments.** A glitch with a plausible time can still be the raw newest GPS fix. The end of the newest stored segment covers it only while the segments reach the boat's real place; if the boat has moved since step 1 last ran (or the tracker is off after a short last hop that made no segment), the real newest GPS fix may be missing from the references. Best effort ([decision #94](../decisions/README.md)); the raw read is not cleaned and no threshold was added.
 - **An end shows the anchorage.** Consecutive passages show where the boat stopped (the end of one) and for how long (the gap to the next start). Inherent in publishing passages with times; the Stays themselves are never published.
 - A Leg is public up to its true start and end, so its start can be a place the boat left days ago and has not returned to. The hold-back protects only against the boat's present place.
 - The hold-back does not stop inference from timing and speed; the delay does.
 - A Leg with a long pause or a silent gap is one passage with its straight line across the gap; the hold-back and the zones apply to that line like any other.
-- **S5:** the hide half is built ([6.9](#69-hiding-a-passage-s5)); the **override text** ("Somewhere in the Gulf Islands", `Nasha:Public:OverrideEnabled` and `OverrideText`) is **not built**. A passage hidden a moment ago can stay visible for a few minutes to a visitor whose cache holds the older answer; the whole public list is empty from the toggle until the next run ([open item #48](../plan/open-items.md)).
+- **S5:** the hide half is built ([6.9](#69-hiding-a-passage-s5)); the **override text** ("Somewhere in the Gulf Islands", `Nasha:Public:OverrideEnabled` and `OverrideText`) is **not built**. A passage hidden a moment ago can stay visible for a visitor whose cache holds the older answer.
 - **The lifetime stats record has no stamp** ([7.3](#73-the-record-and-the-endpoint)): a change to the delay, zones or hold-back never changes the miles.
 - **The caller address rule is unverified live.** The rate limiter takes the last `X-Forwarded-For` entry; if the platform adds its own address there, every visitor shares one limit. It is not a privacy control ([rate limiting](rate-limiting.md)).
 - Whether Static Web Apps compresses `/api` answers, and whether it caches an error on the public route, is unverified.
@@ -707,12 +677,13 @@ Limits, in plain words (L1 to L7 are named so other docs can point at them; they
 - **Stats versus published** (best effort, decision #94): the lifetime miles are the true live miles of the stored Legs (decision #98), so they include distance inside a zone and on Legs the public page holds back. They show the total, never where.
 
 **Reviewer checklist for leaks.**
-1. `PublicPassagesApi` and `PublicPassage`/`PublicPoint`: no field other than time and position per point and the length; no `IGpsFixStore` in the public path.
+1. `PublicPassagesApi`, `IPublicPassageSource` and `PublicPassage`/`PublicPoint`: no field other than time and position per point and the length; no segment store and no `IGpsFixStore` in the public API.
 2. `PublicPassagesBuilder.Build`: the latest, open and newer-than-cutoff Legs never reach the output; the hold-back uses the newest GPS fix read apart; `ZoneTrimmer` runs before and after simplification and every published point is a real GPS fix.
 3. The processor reads only Leg segments and its audit entry and command output carry counts and field names only.
 4. The anonymous route is the only public one; its cache rule is success only; the page calls no tracking, latest or logbook route when signed out (`e2e/where-we-are.spec.ts`).
 5. Rounding: 4 decimals, whole seconds, 0.1 nm.
-6. Hidden passages: the public answer, its logs and the stats carry no flag, count, id or time of a hidden passage; the stamp holds only a hash; `PublicLeg.PublicVisible` has no default, so a caller cannot forget it; the flag in the segments answer goes to the Owner only; a flag that cannot be read as a boolean fails the read (never reads as visible).
+6. Hidden passages: the public answer, its logs and the stats carry no flag, count, id or time of a hidden passage; `PublicLeg.PublicVisible` has no default, so a caller cannot forget it; the flag in the segments answer goes to the Owner only; a flag that cannot be read as a boolean fails the read (never reads as visible).
+7. One door: `PublicPassagesApi` takes only `IPublicPassageSource`, whose return type holds only the allow-listed public records (`PublicPassageSourceFacts` walks the type graph).
 
 ## 12. Operations
 
@@ -720,14 +691,12 @@ Limits, in plain words (L1 to L7 are named so other docs can point at them; they
 |---|---|---|
 | Check the Legs and Stays | `NashaApp tracking process --env local` | Dry run; prints counts. Compare with what you remember. |
 | Store them | `NashaApp tracking process --apply [--env prod]` | `--rebuild` removes segments of another splitter version (keeps hidden Legs hidden by id; with hidden Legs that no longer match it needs `--confirm`, [6.9](#69-hiding-a-passage-s5)) (needed after a threshold or time zone change). Prod: `--env prod`, owner sign-in, typed `prod`. |
-| Preview what the public sees | `NashaApp tracking public [--env prod]` | Check the counts, then `--apply` after a zone is set. |
-| Refresh the public passages | `NashaApp tracking public --apply --env prod` | Needed after every change to the delay, hold-back or a zone, and after the first deploy of a changed rule; until then the public page shows "No public passages yet." (the safe state). |
-| Refresh the lifetime miles | `NashaApp tracking stats --apply --env prod` | After step 2. |
-| Do all three in order, with the lock | the **Process positions** button on the settings page (Owner) | `Rebuild` asks first, and asks a second time with the count when it would make hidden passages visible again ([6.9](#69-hiding-a-passage-s5)). The same service as the queue. |
+| Refresh the lifetime miles | `NashaApp tracking stats --apply --env prod` | After step 1. |
+| Do both in order, with the lock | the **Process positions** button on the settings page (Owner) | `Rebuild` asks first, and asks a second time with the count when it would make hidden passages visible again ([6.9](#69-hiding-a-passage-s5)). The same service as the queue. |
 | Wait for it | nothing | New positions queue one run after the process delay. |
 
-- Order when running by hand: step 1, step 2, step 3. A run that stops ("Stopped after step N") is finished by hand.
-- After a deploy that changes a rule: the public page is empty and the miles are stale until the processing run (or steps 2 and 3 by hand) runs.
+- Order when running by hand: step 1, step 2. A run that stops ("Stopped after step N") is finished by hand.
+- After a deploy that changes a rule: the public passages change at once; the miles are stale until the processing run (or step 2 by hand) runs.
 - Stuck, poisoned or a lost flag: [processing stuck](../runbooks/processing-stuck.md).
 - Where each command runs and how the queue differs locally: [section 3.3](#33-where-each-part-runs).
 - Using the commands in detail (flags, output): the CLI help of each verb and [passage log](../guides/passage-log.md), [public passages](../guides/public-passages.md), [lifetime stats](../guides/lifetime-stats.md).
@@ -742,7 +711,7 @@ All paths under `Libs/NashaLib/Tracking/` unless noted; tests under `Tests/Nasha
 | `GpsFix` | `Domain/GpsFix.cs` | The GPS fix and its checks | `GpsFixFacts` |
 | `IGpsFixStore` and its Cosmos, Sqlite, memory stores | `Storage/` | Store and read GPS fixes | `GpsFixStoreContract`, `CosmosGpsFixStoreFacts` |
 | `ProcessRequests`, `ProcessRequestHandler` | `Process/` | The flag, the message, the handler | `ProcessRunFacts` |
-| `ProcessRunner` | `Process/ProcessRunner.cs` | Lock, lease, budget, audit, the three steps | `ProcessRunFacts`, `Hosts/ProcessHostFacts` |
+| `ProcessRunner` | `Process/ProcessRunner.cs` | Lock, lease, budget, audit, the two steps | `ProcessRunFacts`, `Hosts/ProcessHostFacts` |
 | `PositionLogCleaner` | `Domain/PositionLogCleaner.cs` | Cleaning and the speed gate | `LegStaySplitterFacts` |
 | `LegStaySplitter` | `Domain/LegStaySplitter.cs` | Legs, Stays, metrics | `LegStaySplitterFacts` |
 | `PassageLogProcessor` | `Stats/PassageLogProcessor.cs` | Step 1 | `PassageLogProcessorFacts` |
@@ -753,22 +722,21 @@ All paths under `Libs/NashaLib/Tracking/` unless noted; tests under `Tests/Nasha
 | `ZoneTrimmer`, `ArcDistance` | `Domain/` | Zone trimming | `PublicPassagesBuilderFacts` |
 | `TrackSimplifier` | `Domain/TrackSimplifier.cs` | Douglas-Peucker with time, distances | `TrackingApiFacts` |
 | `GpsFixReads` | `Stats/GpsFixReads.cs` | Window and newest-GPS-fix reads | `GpsFixReadsFacts` |
-| `PublicPassagesProcessor` | `Stats/PublicPassagesProcessor.cs` | Step 2 | `PublicPassagesProcessorFacts`, `PublicPassagesSettingsFacts` |
-| `PublicPassagesStamp`, `SegmentSetFingerprint` | `PublicPassagesStamp.cs`, `SegmentSetFingerprint.cs` | The stamp | `PublicPassagesProcessorFacts`, `Hosts/PublicPassagesApiFacts` |
-| `PublicPassagesApi` (`Libs/NashaApi/Tracking/`) | `PublicPassagesApi.cs` | The anonymous route | `Hosts/PublicPassagesApiFacts` |
-| `LifetimeStatsProcessor`, `LifetimeStatsCalculator` | `Stats/`, `Domain/` | Step 3 | `LifetimeStatsProcessorFacts`, `LifetimeStatsCalculatorFacts` |
+| `PublicPassageSource`, `IPublicPassageSource` | `Stats/PublicPassageSource.cs` | The live source: inputs, builder, fail closed | `PublicPassageSourceFacts`, `PublicPassagesSettingsFacts` |
+| `PublicPassagesApi`, `IPublicAnswerCache` (`Libs/NashaApi/Tracking/`) | `PublicPassagesApi.cs` | The anonymous route and its memory cache | `Hosts/PublicPassagesApiFacts` |
+| `LifetimeStatsProcessor`, `LifetimeStatsCalculator` | `Stats/`, `Domain/` | Step 2 | `LifetimeStatsProcessorFacts`, `LifetimeStatsCalculatorFacts` |
 | `StatsApi` (`Libs/NashaApi/Tracking/`) | `StatsApi.cs` | The anonymous stats route | `Hosts/StatsApiFacts` |
 | `ProcessApi` (`Libs/NashaApi/Tracking/`) | `ProcessApi.cs` | The Process button's routes | `Hosts/ProcessHostFacts` |
 | `ProcessRequestsFunction` (`Webs/NashaFn/Apis/Queue/`), `LocalProcessWorker` (`Libs/NashaApi/Common/`) | | The queue consumers | `ProcessRunFacts`, `Hosts/ProcessHostFacts` |
-| `TrackingCommands`, `ProcessCommand`, `PublicCommand`, `StatsCommand`, `ImportGarminCommand` | `Commands/` | The CLI verbs | `PassageLogProcessorFacts`, `ImportGarminFacts` |
+| `TrackingCommands`, `ProcessCommand`, `StatsCommand`, `ImportGarminCommand` | `Commands/` | The CLI verbs | `PassageLogProcessorFacts`, `ImportGarminFacts` |
 | `RoleGuard` (`Libs/NashaApi/Common/Auth/`) | | Location access | `Hosts/LocationAccessFacts` |
 
 ## 14. Changes in flight (not built)
 
 Nothing here is current behaviour.
-The delay in minutes with 0 meaning rules off is **built** and described in [6.8](#68-the-rules-off-mode-delay-0), [6.5](#65-the-stamp-and-what-empties-the-record), [7.2](#72-live-no-delay) and [9](#9-settings).
+The delay in minutes with 0 meaning rules off is **built** and described in [6.8](#68-the-rules-off-mode-delay-0), [6.5](#65-what-changes-the-answer-and-when), [7.2](#72-live-no-delay) and [9](#9-settings).
 
-**Built (2026-12-11):** the lifetime stats count the stored Leg segments, the open one included, with no delay at all, and no longer depend on the public record, so they count distance inside a privacy zone and need no stamp of their own ([7](#7-step-3-the-lifetime-stats)). Decision #98 records it.
+**Built (2026-12-11):** the lifetime stats count the stored Leg segments, the open one included, with no delay at all, and no longer depend on the public passages, so they count distance inside a privacy zone ([7](#7-step-2-the-lifetime-stats)). Decision #98 records it. **Also built:** the public passages are computed at request time (decision #103), so there is no stored public record, stamp or public processing step.
 
 ### Requirements that disagree with the code
 
@@ -789,19 +757,18 @@ Navin decides requirements; this lists where they differ from what is built:
 
 | Candidate | Where | Cost today | What would go | What must stay |
 |---|---|---|---|---|
-| The public builder rebuilds each Leg's line from raw GPS fixes (`ReadLinesAsync`, a second cleaning pass, `Slice`) instead of using a stored line | `PublicPassagesProcessor.ReadLinesAsync`, `PositionLogCleaner` called twice (step 1 and 2) and once more in `SegmentsApi.TracksAsync` | Three places clean and slice the same GPS fixes; any drift between them is a privacy bug | One stored, cleaned line per Leg would be read by step 2 and the segments API | The public record is a security boundary: the anonymous endpoint may read only it. The raw-gps-fix read for the hold-back references is separate and must stay |
-| The six-field stamp and the segment-set hash | `PublicPassagesStamp`, `SegmentSetFingerprint`, `PublicPassagesApi.ReadAsync` | Each read lists all segments to hash them; a new closed Leg empties the page until step 2 runs | A single version number written by step 2 and bumped by any input change would do the same job; or step 2 could re-run in the same transaction as step 1 | "Any difference empties the record" as a safe default, and the API comparing against **current** options |
-| Three caches in a row | `SettingsReader` (30 s), `PublicPassagesApi` (60 s), HTTP (300 s) | A setting change takes about seven minutes to reach a visitor; hard to reason about | Drop the middle one (the HTTP cache already protects Cosmos) | A cache or limiter that protects the anonymous route and its cost |
-| One more special case in the builder: `RulesOff` | `PublicPassagesBuilder.Build`, `PublicPassagesProcessor`, `ProcessRunner` (asks `RulesOff` before skipping step 2 for want of a zone), `PublicPassagesApi` (`privacyRulesOff`) | The mode touches four places | Drop the mode if it is not used | The Owner's one switch and its confirmation, if the mode is kept |
-| Many small rules in the builder | `PublicPassagesBuilder.Build` (14 rules, 2 trims, untrusted-time handling) | Each rule is tested but the interactions (future-dated GPS fixes, two trims, caps) are the hardest part to review | Drop untrusted-time handling if the trusted-clock assumption is acceptable; one trim if simplification is done first or never | Delay, latest Leg never, open Leg never, hold-back, zones |
-| Steps 2 and 3 are separate steps and records | `LifetimeStatsProcessor`, `ILifetimeStatsStore`, `StatsApi` | Step 3 reads only the Segments and has no stamp, so it shows a changed delay only when it runs again | Nothing needed now; the two steps no longer depend on each other | Two anonymous endpoints with separate caches are fine |
+| The public source rebuilds each Leg's line from raw GPS fixes (`ReadLinesAsync`, a second cleaning pass, `Slice`) instead of using a stored line | `PublicPassageSource.ReadLinesAsync`, `PositionLogCleaner` called in step 1, in the source and in `SegmentsApi.TracksAsync` | Now at every uncached request, bounded by the 60 s cache and the rate limit | Store a cleaned line on each Leg, written by step 1 | Real GPS fixes only, cleaned once |
+| Three caches in a row | `SettingsReader` (30 s), `PublicPassagesApi` (60 s), HTTP (300 s) | A setting change or a hide takes up to about seven minutes to reach a visitor; hard to reason about | Drop the middle one (the computation is now the cost it would save) | A cache or limiter that protects the anonymous route and its cost |
+| One more special case in the builder: `RulesOff` | `PublicPassagesBuilder.Build`, `PublicPassageSource` (no zone needed), `PublicPassagesApi` (`privacyRulesOff`) | The mode touches three places | Drop the mode if it is not used | The Owner's one switch and its confirmation |
+| Many small rules in the builder | `PublicPassagesBuilder.Build` (15 rules, 2 trims, untrusted-time handling) | Each rule is tested but the interactions (future-dated GPS fixes, two trims, caps) are the hardest part to review | Drop untrusted-time handling if the trusted-clock assumption is acceptable; one trim if simplification is done first or never | Delay, latest Leg never, open Leg never, hold-back, zones |
+| Steps 1 and 2 are separate steps | `PassageLogProcessor`, `LifetimeStatsProcessor` | Step 2 reads only the Segments | Nothing needed now | Two steps with a clear order |
 | Duplicated limits | `TrackingApi.MaxGpsFixes` and `MaxPoints`, `PublicPassagesBuilder.MaxPointsPerPassage` and `StartToleranceM`, two simplification tolerance loops, two rounding places (builder, API), two `ToSeconds` helpers | Same idea, several numbers | One simplification helper and one rounding helper | The numbers themselves |
 | `GapHours` in two roles | cleaner (gate not compared across a gap) and splitter (gap speed rule) | One number, two meanings, and the catalog text says a gap "ends a segment" | Fix the label; no code change needed to simplify | The gap handling itself (the tracker is often off) |
 | Two time zone settings (merged) | Was `Nasha:Tracking:Segments:BoatTimeZone` plus `Nasha:Logbook:BoatTimeZone`; now only the latter, read by the splitter through `SplitRulesSource` | Easy to set one and forget the other | Done: one zone setting | The splitter needing a zone |
 | Unused or placeholder settings | the catalog rows listed in [section 9](#9-settings) | A setting that changes nothing looks live | Mark them "Coming soon" or remove them | n/a |
 
 Things that must stay whatever is simplified:
-- the stored public record as the only thing the anonymous endpoint reads;
+- the one narrow source as the only thing the anonymous passages endpoint reads, returning only the builder's output type;
 - the hold-back and the latest and open Leg exclusions, the delay, and zone trimming with real GPS fixes;
 - audit first and fail loudly on every step;
 - the splitter's rule that a Stay needs a midnight (Navin's rule, 2026-12-10).
