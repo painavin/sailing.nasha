@@ -33,7 +33,7 @@ const sections = [
     <PageHeader
       eyebrow="Admin · owner only"
       title="Admin"
-      lead="Coming soon: these settings will load here from the API once they're built."
+      lead="Every setting for the boat and the site is on the Settings page. The rest will follow here as it is built."
     />
     <ul class="mt-8 grid gap-5 sm:grid-cols-2 sm:items-start">
       {sections.map((section) => (
@@ -50,6 +50,14 @@ const sections = [
         </li>
       ))}
     </ul>
+    <p class="mt-8">
+      <a
+        href="/admin/settings/"
+        class="inline-block rounded-full bg-ink px-6 py-3 font-bold text-page"
+      >
+        Open Settings
+      </a>
+    </p>
     <p class="mt-6">
       <a
         href="https://entra.microsoft.com/"

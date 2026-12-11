@@ -23,6 +23,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 using Xunit;
 
@@ -52,6 +53,7 @@ public sealed class LifetimeStatsProcessorFacts
         _audit,
         new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayHours = delayHours }),
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
+        new SettingsReader(new InMemorySettingsStore(), _time),
         _time);
 
     private StatsCommand Command(NashaEnvironment environment = NashaEnvironment.Local, ProductionGuard? guard = null) => new(
@@ -255,7 +257,7 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         var processor = new LifetimeStatsProcessor(
-            _fixes, _stats, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), _time);
+            _fixes, _stats, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, "tester", None));
     }

@@ -22,6 +22,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -47,8 +48,9 @@ public sealed class PublicPassagesProcessor(
     IFixStore fixStore,
     IPublicPassagesStore store,
     IAuditLog auditLog,
-    IOptions<PublicTrackingOptions> publicOptions,
-    IOptions<LifetimeStatsOptions> statsOptions,
+    IOptionsMonitor<PublicTrackingOptions> publicOptions,
+    IOptionsMonitor<LifetimeStatsOptions> statsOptions,
+    ISettingsReader settings,
     TimeProvider timeProvider)
 {
     public const string Actor = "public-passages";
@@ -68,9 +70,17 @@ public sealed class PublicPassagesProcessor(
             return Error.NotFound("There is no such vessel.");
         }
 
+        // The owner's zones, hold-back and delay come from the settings store. Reload them now and let a store that can't be read (or
+        // that never loaded) stop the run: publishing on the catalog defaults would drop every zone. Nothing is published or stored.
+        var loaded = await settings.RefreshAsync(cancellationToken);
+        if (!loaded.HasLoaded)
+        {
+            throw new InvalidOperationException("The owner's settings never loaded; refusing to publish passages without the privacy zones.");
+        }
+
         var now = Trim(timeProvider.GetUtcNow());
-        var since = statsOptions.Value.Since;
-        var options = publicOptions.Value;
+        var since = statsOptions.CurrentValue.Since;
+        var options = publicOptions.CurrentValue;
         var cutoff = now - options.Delay;
 
         // F1: an apply with no zone publishes the home berth, so it needs an explicit yes. A dry run only reports it.

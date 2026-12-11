@@ -1,0 +1,151 @@
+// Sample API answers for the settings page, shared by the unit tests and the e2e stubs (CI has no API). Made-up values only.
+import type { SettingsResponse } from './settings-api';
+import type { CategoryView, ChangeView, SettingView } from './model';
+
+export const sampleCategories: CategoryView[] = [
+  {
+    id: 'general',
+    label: 'General',
+    group: 'The boat',
+    blurb: 'Name, time zone and the Season card text',
+  },
+  {
+    id: 'public',
+    label: 'Public and privacy',
+    group: 'The boat',
+    blurb: 'What the public sees, and when',
+  },
+  {
+    id: 'alerts',
+    label: 'Alerts and devices',
+    group: 'People and alerts',
+    blurb: 'Alarm recipients, thresholds and boat devices',
+  },
+  {
+    id: 'about',
+    label: 'About',
+    group: 'System',
+    blurb: 'Version, environment and how the system is set up',
+  },
+];
+
+type Overrides = Partial<SettingView> & Pick<SettingView, 'key' | 'category' | 'label'>;
+
+export function sampleSetting(overrides: Overrides): SettingView {
+  return {
+    section: 'Section',
+    help: 'Help text.',
+    type: 'text',
+    kind: 'value',
+    value: '',
+    default: '',
+    isDefault: true,
+    eTag: '"default"',
+    min: null,
+    max: null,
+    unit: null,
+    choices: null,
+    maxLength: 500,
+    allowEmpty: false,
+    maxItems: 100,
+    listShape: 'strings',
+    wired: true,
+    sensitive: false,
+    provisional: false,
+    publishes: false,
+    confirmation: 'none',
+    source: 'test',
+    keywords: [],
+    ...overrides,
+  };
+}
+
+export const sampleSettingList: SettingView[] = [
+  sampleSetting({
+    key: 'Nasha:General:CruisingRegion',
+    category: 'general',
+    label: 'Cruising region',
+    help: 'One region name, never a place. Published the moment you save.',
+    section: 'Season card',
+    value: 'Florida',
+    default: 'Florida',
+    maxLength: 40,
+    publishes: true,
+    keywords: ['where', 'season'],
+  }),
+  sampleSetting({
+    key: 'Nasha:General:HailingPort',
+    category: 'general',
+    label: 'Hailing port',
+    section: 'The boat',
+    value: 'Seattle, WA',
+    wired: false,
+    provisional: true,
+  }),
+  sampleSetting({
+    key: 'Nasha:Public:DelayHours',
+    category: 'public',
+    label: 'Public delay after departure',
+    section: 'When places become public',
+    type: 'duration',
+    value: 24,
+    default: 24,
+    min: 24,
+    max: 720,
+    unit: 'hours',
+    confirmation: 'ondecrease',
+    keywords: ['location'],
+  }),
+  sampleSetting({
+    key: 'Nasha:Public:PrivacyZones',
+    category: 'public',
+    label: 'Privacy zones',
+    section: 'Privacy zones',
+    type: 'list',
+    listShape: 'zones',
+    value: [],
+    default: [],
+    maxItems: 50,
+    sensitive: true,
+    confirmation: 'onremoveorshrink',
+    keywords: ['zone', 'marina'],
+  }),
+  sampleSetting({
+    key: 'Nasha:Alerts:WindKnots',
+    category: 'alerts',
+    label: 'Wind above',
+    section: 'Thresholds',
+    type: 'decimal',
+    value: 30,
+    default: 30,
+    min: 5,
+    max: 80,
+    unit: 'knots',
+    wired: false,
+    sensitive: true,
+    confirmation: 'always',
+  }),
+  sampleSetting({
+    key: 'Nasha:About:Version',
+    category: 'about',
+    label: 'Version',
+    section: 'This build',
+    kind: 'fact',
+    value: '1.2.3',
+    wired: false,
+  }),
+];
+
+export const sampleChanges: ChangeView[] = [
+  {
+    key: 'Nasha:Public:DelayHours',
+    label: 'Public delay after departure',
+    at: '2026-12-09T15:00:00+00:00',
+    kind: 'updated',
+    summary: '48 hours to 24 hours',
+  },
+];
+
+export function sampleResponse(): SettingsResponse {
+  return { categories: sampleCategories, settings: sampleSettingList };
+}
