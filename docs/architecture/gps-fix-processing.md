@@ -735,13 +735,13 @@ The delay in minutes with 0 meaning rules off is **built** and described in [6.8
 
 Navin decides requirements; this lists where they differ from what is built:
 
-- **S2** ("never a point", regions, hysteresis): regions and hysteresis are not built; the public sees the real GPS fixes of past passages (4 decimals) after the delay.
-- **S3** ("exact location and track public only after departure, default 24 h"): the delay has no floor above 0 (any minute, and 0 switches the rules off) and the code publishes by Leg age and distance from the boat, not by "after departure"; with the delay at 0 the newest and the open Leg are public.
-- **S4** ("tracks trimmed before they enter a zone; these places are never public"): built, with no zone configured; the zone is trimmed at radius plus the margin constant using real GPS fixes; at delay 0 zones are ignored, so "never public" no longer holds in that mode.
+- **S2**: the requirement was updated on 2026-12-11 to match the code (past passages as lines of real GPS fixes after the delay; no regions).
+- **S3**: the requirement was updated on 2026-12-11 (a delay in minutes, 0 switches the rules off). The code publishes by Leg age and distance from the boat; with the delay at 0 the newest and the open Leg are public.
+- **S4**: the requirement was updated on 2026-12-11 (trimmed at radius plus a margin, not applied at delay 0).
 - **S2** also: with the rules off the newest passage, which ends where the boat is, is public.
 - **S5** (hide or override at any time): not applied to passages.
 - **S6** (Crew and Lookout see exact, live, inside zones): matches; there is no live feed, only the last known GPS fix.
-- **S8** (stays by kind, countries, one map of every track): miles and passages are measured; nights and countries are pending; stays have no kind.
+- **S8**: the requirement was updated on 2026-12-11 to say miles and passages are measured and nights by kind and countries are pending.
 - **S11**: nothing in GPS fix processing; the reminder setting is not read here.
 
 ## 15. Simplification candidates
