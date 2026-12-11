@@ -1,6 +1,10 @@
 # Position data: fixes, the telemetry store and the Garmin import
 
-> Status: **DRAFT** (2026-12-10). Owns the position fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command. Decisions: #82, #84. Requirements: T4, T5, X7 (S2-S6 and S11 govern what is later *shown*, not what is stored). The wider GPS feature is planned in [../plan/gps-tracking.md](../plan/gps-tracking.md).
+> Status: **DRAFT** (2026-12-10).
+> Owns the position fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command.
+> Decisions: #82, #84.
+> Requirements: T4, T5, X7 (S2-S6 and S11 govern what is later *shown*, not what is stored).
+> The wider GPS feature is planned in [../plan/gps-tracking.md](../plan/gps-tracking.md).
 > The container is declared in [`Infra/modules/cosmos.bicep`](../../Infra/modules/cosmos.bicep) and is **not deployed yet**; nothing here has run against Azure.
 
 ## 1. The fix
@@ -20,13 +24,17 @@
 | `CogDegTrue?` | Course over ground in degrees true, 0 to 360. |
 | `Valid` | The source said the fix was good. |
 
-There is deliberately **no receipt time, no device id (IMEI) and no message text** on a fix. Source events (tracking turned on, a quick text) are not fixes and are not stored (decision #82).
+There is deliberately **no receipt time, no device id (IMEI) and no message text** on a fix.
+Source events (tracking turned on, a quick text) are not fixes and are not stored (decision #82).
 
-`PositionFix.Check()` returns a validation `Error` for a fix that breaks these rules, including a time before 1970 (the stored time is epoch milliseconds). `IsInFuture(now)` is true for a fix later than `now` plus `MaxFutureSkew` (one day); the import leaves those out and counts them.
+`PositionFix.Check()` returns a validation `Error` for a fix that breaks these rules, including a time before 1970 (the stored time is epoch milliseconds).
+`IsInFuture(now)` is true for a fix later than `now` plus `MaxFutureSkew` (one day); the import leaves those out and counts them.
 
 ## 2. The stored document
 
-One Cosmos item per fix ([`Libs/NashaLib/Tracking/Storage/FixDocument.cs`](../../Libs/NashaLib/Tracking/Storage/FixDocument.cs)); the Sqlite store keeps the same JSON as a row body. System.Text.Json, camelCase, enums as names. `time` is written as a `long` by `FixDocument` itself, **not** through `StorageJson`'s date converter, so it stays a JSON integer.
+One Cosmos item per fix ([`Libs/NashaLib/Tracking/Storage/FixDocument.cs`](../../Libs/NashaLib/Tracking/Storage/FixDocument.cs)); the Sqlite store keeps the same JSON as a row body.
+System.Text.Json, camelCase, enums as names.
+`time` is written as a `long` by `FixDocument` itself, **not** through `StorageJson`'s date converter, so it stays a JSON integer.
 
 Synthetic example (invented position in the open South Indian Ocean):
 
@@ -50,24 +58,39 @@ Synthetic example (invented position in the open South Indian Ocean):
 }
 ```
 
-`rawRef` is `{raw payload name}#{sourceFixId}` on fixes written with a raw payload (§9), else `null`. It is set only on fixes newly written; existing fixes are never rewritten.
+`rawRef` is `{raw payload name}#{sourceFixId}` on fixes written with a raw payload (§9), else `null`.
+It is set only on fixes newly written; existing fixes are never rewritten.
 
 ## 3. Id, partition and the day
 
-- **`id` = `{source}:{sourceFixId}`**, deterministic. It is the dedupe key: writing the same fix again is a conflict that is counted and ignored (a 409 in Cosmos). There is **no unique-key policy**, because the id already is unique within a partition.
-- **Partition key: hierarchical `/vesselId` + `/day`** (Bicep `kind: 'MultiHash'`, version 2). `day` is the **UTC date `yyyy-MM-dd` of the fix's own `time`**, never of when it was received.
-- **Why the day comes from the fix time.** A retried or late-delivered fix (a Garmin message that arrives hours later, a re-import of 2025 history today) must land in the partition it always did, or the same fix would be stored twice under two days and the id would no longer dedupe it. It also keeps one day's track in one logical partition, which is the unit the history views read.
-- **Consequence.** Uniqueness is per vessel, day and id. A source gives one time per fix id, so the same fix always has the same day. The Sqlite primary key is `(vessel_id, day, id)` and the in-memory key the same, so all three stores behave alike.
+- **`id` = `{source}:{sourceFixId}`**, deterministic.
+  - It is the dedupe key: writing the same fix again is a conflict that is counted and ignored (a 409 in Cosmos).
+  - There is **no unique-key policy**, because the id already is unique within a partition.
+- **Partition key: hierarchical `/vesselId` + `/day`** (Bicep `kind: 'MultiHash'`, version 2).
+  - `day` is the **UTC date `yyyy-MM-dd` of the fix's own `time`**, never of when it was received.
+- **Why the day comes from the fix time.**
+  - A retried or late-delivered fix (a Garmin message that arrives hours later, a re-import of 2025 history today) must land in the partition it always did, or the same fix would be stored twice under two days and the id would no longer dedupe it.
+  - It also keeps one day's track in one logical partition, which is the unit the history views read.
+- **Consequence.**
+  - Uniqueness is per vessel, day and id.
+  - A source gives one time per fix id, so the same fix always has the same day.
+  - The Sqlite primary key is `(vessel_id, day, id)` and the in-memory key the same, so all three stores behave alike.
 - A read by vessel and time range goes across that vessel's days (a partition-key prefix in Cosmos) and is ordered by `time`, then by id.
 
 ## 4. Index and TTL
 
-- **Index policy:** only `/time/?` and `/source/?` are indexed; `/*` is excluded. Writes stay cheap (the container shares the database's 1000 RU/s with `logbook`) and the only queries are by time range and source. `day` and `vesselId` are partition-key paths. Counting by day is therefore a projection scan done in `CosmosFixStore`, meant for diagnostics, not a hot path.
-- **No TTL, item or default, for now.** The archive tier that would make expiry safe does not exist yet, and imported history must never expire. Adding a TTL later is a new decision (it supersedes #82's rule) and must come with the archive.
+- **Index policy:** only `/time/?` and `/source/?` are indexed; `/*` is excluded.
+  - Writes stay cheap (the container shares the database's 1000 RU/s with `logbook`) and the only queries are by time range and source.
+  - `day` and `vesselId` are partition-key paths.
+  - Counting by day is therefore a projection scan done in `CosmosFixStore`, meant for diagnostics, not a hot path.
+- **No TTL, item or default, for now.**
+  - The archive tier that would make expiry safe does not exist yet, and imported history must never expire.
+  - Adding a TTL later is a new decision (it supersedes #82's rule) and must come with the archive.
 
 ## 5. Garmin KML mapping
 
-[`Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs`](../../Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs) streams the MapShare KML with `XmlReader` (DTDs prohibited) and turns each `Placemark` into a fix or a counted skip. Values in the file are text with units attached.
+[`Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs`](../../Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs) streams the MapShare KML with `XmlReader` (DTDs prohibited) and turns each `Placemark` into a fix or a counted skip.
+Values in the file are text with units attached.
 
 | KML | Fix field | Rule |
 |---|---|---|
@@ -81,13 +104,36 @@ Synthetic example (invented position in the open South Indian Ocean):
 | `Data[@name=Event]` | source event (kind only) | Counted by kind, never stored. |
 | `IMEI`, `Text`, `Name`, `Note`, `Latitude`, `Longitude`, `Device ...` | not read | Never copied out of the XML. |
 
-A missing or empty speed, course or elevation is `null`. A present one that is not a number with exactly its unit is a skip (`BadNumber`).
+A missing or empty speed, course or elevation is `null`.
+A present one that is not a number with exactly its unit is a skip (`BadNumber`).
 
-**Every placemark that does not become a fix is counted with a reason** (`GarminSkipReason`): `TrackLine` (the trailing `LineString`), `NoTimestamp`, `BadTimestamp`, `InvalidGpsFix`, `MissingId`, `BadCoordinates`, `CoordinatesOutOfRange`, `BadNumber`, `DuplicateInFile`. Placemarks read always equals fixes plus skips. Event kinds: `TrackingMessage`, `TrackingInterval`, `TrackingTurnedOn`, `TrackingTurnedOff`, `LocationReceived`, `QuickText`, `Other`.
+**Every placemark that does not become a fix is counted with a reason** (`GarminSkipReason`):
+
+- `TrackLine` (the trailing `LineString`)
+- `NoTimestamp`
+- `BadTimestamp`
+- `InvalidGpsFix`
+- `MissingId`
+- `BadCoordinates`
+- `CoordinatesOutOfRange`
+- `BadNumber`
+- `DuplicateInFile`
+
+Placemarks read always equals fixes plus skips.
+
+Event kinds: `TrackingMessage`, `TrackingInterval`, `TrackingTurnedOn`, `TrackingTurnedOff`, `LocationReceived`, `QuickText`, `Other`.
 
 ## 6. The stores
 
-`IFixStore` ([`Libs/NashaLib/Tracking/Storage/IFixStore.cs`](../../Libs/NashaLib/Tracking/Storage/IFixStore.cs)): write a batch (returns written and duplicate counts), read a vessel's fixes in a time range (oldest first, optional source), count by source and day, delete a vessel's fixes (the simulator's reset), and check that the store is ready. A bad fix refuses its whole batch with a validation error.
+`IFixStore` ([`Libs/NashaLib/Tracking/Storage/IFixStore.cs`](../../Libs/NashaLib/Tracking/Storage/IFixStore.cs)) can:
+
+- write a batch (returns written and duplicate counts)
+- read a vessel's fixes in a time range (oldest first, optional source)
+- count by source and day
+- delete a vessel's fixes (the simulator's reset)
+- check that the store is ready
+
+A bad fix refuses its whole batch with a validation error.
 
 | Store | Where | Notes |
 |---|---|---|
@@ -99,14 +145,27 @@ They are registered in `NashaStorageServices` and follow `Nasha:Storage:Provider
 
 ### How `CosmosFixStore` writes
 
-Writing one document per request was bound by round-trip latency (measured 2026-12-10: 6,120 fixes in about 10 minutes, about 10 a second, with no 429s and 35% of the 1000 RU/s at peak). So a store call is grouped by partition (vessel and the fix's UTC day), and each partition is sent as **Cosmos transactional batches** (`CreateTransactionalBatch` on the partition key, `CreateItemStream` per fix, through the `IFixContainer.CreateBatchAsync` seam).
+Writing one document per request was bound by round-trip latency (measured 2026-12-10: 6,120 fixes in about 10 minutes, about 10 a second, with no 429s and 35% of the 1000 RU/s at peak).
+So a store call is grouped by partition (vessel and the fix's UTC day), and each partition is sent as **Cosmos transactional batches** (`CreateTransactionalBatch` on the partition key, `CreateItemStream` per fix, through the `IFixContainer.CreateBatchAsync` seam).
 
-- **Batch size:** up to 100 operations and 1.5 MB of serialised JSON per batch (the service allows 100 and 2 MB; a fix is about 0.3 KB, so the count is the usual limit). A day of 718 fixes is 8 requests instead of 718. A lone fix goes as a plain create.
+- **Batch size:** up to 100 operations and 1.5 MB of serialised JSON per batch (the service allows 100 and 2 MB; a fix is about 0.3 KB, so the count is the usual limit).
+  - A day of 718 fixes is 8 requests instead of 718.
+  - A lone fix goes as a plain create.
 - **Parallelism:** up to 8 partitions at once; the batches of one partition run one after another.
-- **A batch is atomic.** If any fix in it is a duplicate, Cosmos fails the whole batch (409 on that operation, 424 on the rest) and writes nothing. The store then **redoes that batch one document at a time**, counting each 409 as a duplicate. This is safe because nothing from the failed batch was written, and correct because every fix is either created or answered with a 409. The cost is paid only when duplicates exist.
-- **A rerun.** After a batch turns out to be wholly duplicates, the next batches of that partition skip the batch request and go straight to per-document creates, so a rerun costs one failed batch per partition plus one request per fix (the same as before batching), not a failed batch per 100. The import command avoids even that: it already reads what is stored and sends only the fixes not found, so a second `--apply` makes no write requests.
-- **Throttling:** a 429 on a batch is waited out for the service's `x-ms-retry-after-ms` and the same batch is sent again. Past the retry limit the call throws and says how many fixes were written first; a rerun carries on from there.
-- **Not exercised against Cosmos.** There is no Cosmos emulator here: the batch rules are tested against a fake container that models atomicity (409 on the first duplicate, all-or-nothing, 100-operation limit). The SDK call in `CosmosFixContainer.CreateBatchAsync` is checked only after deployment.
+- **A batch is atomic.**
+  - If any fix in it is a duplicate, Cosmos fails the whole batch (409 on that operation, 424 on the rest) and writes nothing.
+  - The store then **redoes that batch one document at a time**, counting each 409 as a duplicate.
+  - This is safe because nothing from the failed batch was written, and correct because every fix is either created or answered with a 409.
+  - The cost is paid only when duplicates exist.
+- **A rerun.**
+  - After a batch turns out to be wholly duplicates, the next batches of that partition skip the batch request and go straight to per-document creates, so a rerun costs one failed batch per partition plus one request per fix (the same as before batching), not a failed batch per 100.
+  - The import command avoids even that: it already reads what is stored and sends only the fixes not found, so a second `--apply` makes no write requests.
+- **Throttling:**
+  - a 429 on a batch is waited out for the service's `x-ms-retry-after-ms` and the same batch is sent again.
+  - Past the retry limit the call throws and says how many fixes were written first; a rerun carries on from there.
+- **Not exercised against Cosmos.**
+  - There is no Cosmos emulator here: the batch rules are tested against a fake container that models atomicity (409 on the first duplicate, all-or-nothing, 100-operation limit).
+  - The SDK call in `CosmosFixContainer.CreateBatchAsync` is checked only after deployment.
 
 The Sqlite store writes a whole call inside one transaction (and `INSERT OR IGNORE`, so a duplicate is counted and skipped); the in-memory store is unchanged.
 
@@ -129,35 +188,86 @@ Limits (constants on `CosmosFixStore`, `PositionFix` and `FixIngest`):
 NashaApp tracking import-garmin --file <path> [--source inreach-1] [--vessel nasha] [--since 2025-01-01T00:00:00Z] [--apply]
 ```
 
-- **Dry run by default.** It prints counts only: placemarks read, skipped by reason, valid fixes, before `--since`, in the future, fixes in range, the first and last fix **time**, events by kind (counted, not stored), already in the store, and what would be written. It never prints a position, a distance, the device id or message text.
-- `--apply` writes with source kind `Import`. The command only parses the KML, calls the ingest core once and prints; reading what is stored, skipping it, chunking, the raw file and the audit entry (action `telemetry.import`) are the core's (§9). It prints one extra line, `Raw file kept: <name> (<n> bytes)`, never the contents; a dry run says how many bytes would be kept.
-- **Idempotent.** A second `--apply` writes nothing, because the ids already exist (they are not even sent). The summary ends with the write time and fixes sent per second (counts and timings only).
-- **Production.** `--env prod` uses the same guard as the other verbs: your own Azure sign-in, the typed `prod` confirmation, and (for `--apply`) the owner object id check. Because the prod `telemetry` container is not deployed yet, a missing container stops the run with an error and **creates nothing**.
-- `--since` must be a UTC time (`...Z`). A file that is not well-formed KML is a validation error that never quotes the file.
-- **Run locally** against a copy of the database: `Nasha__Storage__Provider=Sqlite Nasha__Storage__SqlitePath=<copy under .local>` then `dotnet Build/bin/NashaApp/Debug/net11.0/NashaApp.dll tracking import-garmin --file <kml> --since 2025-01-01T00:00:00Z` (dry run), then add `--apply`. The KML holds exact positions and a device id: keep it outside the repo.
+- **Dry run by default.**
+  - It prints counts only: placemarks read, skipped by reason, valid fixes, before `--since`, in the future, fixes in range, the first and last fix **time**, events by kind (counted, not stored), already in the store, and what would be written.
+  - It never prints a position, a distance, the device id or message text.
+- `--apply` writes with source kind `Import`.
+  - The command only parses the KML, calls the ingest core once and prints; reading what is stored, skipping it, chunking, the raw file and the audit entry (action `telemetry.import`) are the core's (§9).
+  - It prints one extra line, `Raw file kept: <name> (<n> bytes)`, never the contents; a dry run says how many bytes would be kept.
+- **Idempotent.**
+  - A second `--apply` writes nothing, because the ids already exist (they are not even sent).
+  - The summary ends with the write time and fixes sent per second (counts and timings only).
+- **Production.**
+  - `--env prod` uses the same guard as the other verbs: your own Azure sign-in, the typed `prod` confirmation, and (for `--apply`) the owner object id check.
+  - Because the prod `telemetry` container is not deployed yet, a missing container stops the run with an error and **creates nothing**.
+- `--since` must be a UTC time (`...Z`).
+  - A file that is not well-formed KML is a validation error that never quotes the file.
+- **Run locally** against a copy of the database:
+  1. Set `Nasha__Storage__Provider=Sqlite Nasha__Storage__SqlitePath=<copy under .local>`.
+  2. Run `dotnet Build/bin/NashaApp/Debug/net11.0/NashaApp.dll tracking import-garmin --file <kml> --since 2025-01-01T00:00:00Z` (dry run).
+  3. Then add `--apply`.
+
+  The KML holds exact positions and a device id: keep it outside the repo.
 
 ## 8. Tests
 
-`Tests/NashaLib.Tests/Tracking/` (the raw-store contract is in `Storage/`): `GarminKmlParserFacts` (conversions, skips, events, no device id or text in the result), `PositionFixFacts` (id, UTC day and midnight edges, epoch milliseconds, checks), `FixStoreContract` (run on InMemory and Sqlite), `CosmosFixStoreFacts` (partition key, id, batch sizes and request counts, duplicates at the start, middle and end of a batch, the rerun path, 429 retry and the written count in its error, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**), `ImportGarminFacts` (dry run, apply, rerun, `--since`, the production guard, output without positions). All inputs are synthetic KML built in `GarminKmlFixtures`. Ingest: `FixIngestFacts` (each step, the audit rules, dry run, repeats, races, raw payloads), `PushSourceIngestFacts` (a test-only push door on the same core), `RawPayloadStoreContract` (InMemory, Local and Blob over a fake container; **no Azure Storage emulator, so the real SDK upload is checked only after deployment**).
+The tests are in `Tests/NashaLib.Tests/Tracking/` (the raw-store contract is in `Storage/`):
+
+- `GarminKmlParserFacts`: conversions, skips, events, no device id or text in the result.
+- `PositionFixFacts`: id, UTC day and midnight edges, epoch milliseconds, checks.
+- `FixStoreContract`: run on InMemory and Sqlite.
+- `CosmosFixStoreFacts`: partition key, id, batch sizes and request counts, duplicates at the start, middle and end of a batch, the rerun path, 429 retry and the written count in its error, queries, the Bicep policy; **no Cosmos emulator is available, so nothing runs against a real container**.
+- `ImportGarminFacts`: dry run, apply, rerun, `--since`, the production guard, output without positions.
+
+All inputs are synthetic KML built in `GarminKmlFixtures`.
+
+Ingest:
+
+- `FixIngestFacts`: each step, the audit rules, dry run, repeats, races, raw payloads.
+- `PushSourceIngestFacts`: a test-only push door on the same core.
+- `RawPayloadStoreContract`: InMemory, Local and Blob over a fake container; **no Azure Storage emulator, so the real SDK upload is checked only after deployment**.
 
 ## 9. The ingest core
 
-Decision #84. One class, `NashaLib.Tracking.FixIngest` (`IFixIngest`, [`Libs/NashaLib/Tracking/Ingest/`](../../Libs/NashaLib/Tracking/Ingest/FixIngest.cs)), is the only code that validates, dedupes, writes and audits position fixes. Every door builds fixes and calls it; doors never touch `IFixStore` or `IAuditLog` for fixes.
+Decision #84.
+One class, `NashaLib.Tracking.FixIngest` (`IFixIngest`, [`Libs/NashaLib/Tracking/Ingest/`](../../Libs/NashaLib/Tracking/Ingest/FixIngest.cs)), is the only code that validates, dedupes, writes and audits position fixes.
+Every door builds fixes and calls it; doors never touch `IFixStore` or `IAuditLog` for fixes.
 
-**Request.** `FixIngestRequest(SourceDescriptor source, IReadOnlyList<PositionFix> fixes, string requestedBy)` with optional `RawPayload` (bytes, content type, short file name), `DryRun` (default false) and `NotBefore`. `SourceDescriptor` is the vessel id, source name and `FixSourceKind` (`Push`, `Pull`, `Import`). `requestedBy` is a short lower-case label for the audit entry (`cli`, `checkin`, `poller:inreach-1`), never a person.
+**Request.**
+`FixIngestRequest(SourceDescriptor source, IReadOnlyList<PositionFix> fixes, string requestedBy)` with optional `RawPayload` (bytes, content type, short file name), `DryRun` (default false) and `NotBefore`.
+`SourceDescriptor` is the vessel id, source name and `FixSourceKind` (`Push`, `Pull`, `Import`).
+`requestedBy` is a short lower-case label for the audit entry (`cli`, `checkin`, `poller:inreach-1`), never a person.
 
 **Pipeline** (each step is its own method, tested alone):
 
-1. **Validate.** Every fix must pass `PositionFix.Check()` and match the descriptor's vessel, source and kind. One bad fix refuses the whole request before anything is read or written; the error names the rule and how many fixes broke it, never a value. Also checked: the vessel exists, `requestedBy` is a label, a raw payload is 1 byte to 64 MiB (`FixIngest.MaxRawPayloadBytes`). Then the store must be ready (`CheckReadyAsync`; a missing container stops even a dry run and creates nothing).
-2. **Classify and read.** Fixes before `NotBefore`, more than `PositionFix.MaxFutureSkew` ahead of the clock, or repeating an id already in the request are **counted, not errors** (`FixRejectReason`). The rest are ordered oldest first, and **one** range read covers exactly their own time span, for that vessel and source (a push of 1 to 5 fixes reads a few rows, never a day). Ids found are "already stored".
-3. **Write.** Only new fixes, oldest first, in chunks of `FixIngest.ChunkSize` (2000) per `IFixStore.WriteAsync`; the store groups by partition and batches itself (§6). A fix the read missed because another writer got there first comes back from the store as a duplicate and is counted in `WriteDuplicates`, not as an error: the deterministic id (§3) makes two documents impossible.
-4. **Keep the raw payload** (§9.1) when one was given and the run is not a dry run. It runs **before** step 3 so a written fix never points at a missing blob; the name is the content hash, so a retry after a failed write reuses it. A request with nothing new still keeps its payload, once.
-5. **Audit.** One entry per request that wrote at least one fix, counts only (`written:<n>`): `telemetry.import` for `Import`, `telemetry.ingest` for `Push` and `Pull`, target `fixes` / the source name, actor = `requestedBy`. Not for a dry run or a no-op. A failed append throws (X4).
+1. **Validate.**
+   - Every fix must pass `PositionFix.Check()` and match the descriptor's vessel, source and kind.
+   - One bad fix refuses the whole request before anything is read or written; the error names the rule and how many fixes broke it, never a value.
+   - Also checked: the vessel exists, `requestedBy` is a label, a raw payload is 1 byte to 64 MiB (`FixIngest.MaxRawPayloadBytes`).
+   - Then the store must be ready (`CheckReadyAsync`; a missing container stops even a dry run and creates nothing).
+2. **Classify and read.**
+   - Fixes before `NotBefore`, more than `PositionFix.MaxFutureSkew` ahead of the clock, or repeating an id already in the request are **counted, not errors** (`FixRejectReason`).
+   - The rest are ordered oldest first, and **one** range read covers exactly their own time span, for that vessel and source (a push of 1 to 5 fixes reads a few rows, never a day).
+   - Ids found are "already stored".
+3. **Write.**
+   - Only new fixes, oldest first, in chunks of `FixIngest.ChunkSize` (2000) per `IFixStore.WriteAsync`; the store groups by partition and batches itself (§6).
+   - A fix the read missed because another writer got there first comes back from the store as a duplicate and is counted in `WriteDuplicates`, not as an error: the deterministic id (§3) makes two documents impossible.
+4. **Keep the raw payload** (§9.1) when one was given and the run is not a dry run.
+   - It runs **before** step 3 so a written fix never points at a missing blob; the name is the content hash, so a retry after a failed write reuses it.
+   - A request with nothing new still keeps its payload, once.
+5. **Audit.**
+   - One entry per request that wrote at least one fix, counts only (`written:<n>`): `telemetry.import` for `Import`, `telemetry.ingest` for `Push` and `Pull`, target `fixes` / the source name, actor = `requestedBy`.
+   - Not for a dry run or a no-op.
+   - A failed append throws (X4).
 6. **Result** (`FixIngestResult`): received, rejected by reason, already stored, to write, written, write duplicates, first and last accepted fix time, raw payload name and bytes kept, elapsed and write time. Counts only.
 
 A **dry run** does steps 1 and 2 and writes nothing, not even the raw payload.
 
-**Out of order, late and repeated delivery (T5)** is harmless: a fix is keyed by source and source fix id and its time is its own, so a fix older than everything stored is accepted with its original time, the same request twice writes nothing the second time, and two sources with the same source fix id do not collide (the id starts with the source).
+**Out of order, late and repeated delivery (T5)** is harmless:
+
+- A fix is keyed by source and source fix id and its time is its own, so a fix older than everything stored is accepted with its original time.
+- The same request twice writes nothing the second time.
+- Two sources with the same source fix id do not collide (the id starts with the source).
 
 **What each door passes.**
 
@@ -170,7 +280,8 @@ A **dry run** does steps 1 and 2 and writes nothing, not even the raw payload.
 
 ### 9.1 Raw payloads
 
-`IRawPayloadStore` (`PutAsync`, `ExistsAsync`, `OpenReadAsync`, all async, returning `Result<T>`) keeps what a door received, **gzip-compressed and never changed**. The name is `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`:
+`IRawPayloadStore` (`PutAsync`, `ExistsAsync`, `OpenReadAsync`, all async, returning `Result<T>`) keeps what a door received, **gzip-compressed and never changed**.
+The name is `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`:
 
 - the hash is of the **uncompressed** content, so the same file is stored once however often it is imported (`PutAsync` finds it and writes nothing);
 - the year and month are the **UTC date of the earliest fix handed to the request** (counted before `NotBefore` leaves any out, so `--since` does not rename the file), or of **receipt** when the request has no fixes;
@@ -184,7 +295,9 @@ A **dry run** does steps 1 and 2 and writes nothing, not even the raw payload.
 | `LocalRawPayloadStore` | Local with `Provider=Sqlite`: files under `.local/raw` (`Nasha:Storage:RawPath`), written through a temporary file, moved in without overwriting, marked read-only |
 | `BlobRawPayloadStore` | Test and Prod: the private `raw` container of `svnashastorage` ([architecture §3.2](architecture.md)), created with `If-None-Match: *` so nothing is overwritten |
 
-**Immutability and retention are not settled.** The `raw` container is declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep) (private, **not deployed yet**) with **no immutability policy**: a locked policy cannot be undone, and how long raw payloads are kept is an open decision in [../plan/gps-tracking.md](../plan/gps-tracking.md). Until then "never changed" is enforced by the code (write-once, hash name), not by the platform.
+**Immutability and retention are not settled.**
+The `raw` container is declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep) (private, **not deployed yet**) with **no immutability policy**: a locked policy cannot be undone, and how long raw payloads are kept is an open decision in [../plan/gps-tracking.md](../plan/gps-tracking.md).
+Until then "never changed" is enforced by the code (write-once, hash name), not by the platform.
 
 ### 9.2 Limits
 
