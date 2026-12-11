@@ -70,7 +70,13 @@ async function open(page: Page, stubOptions: { conflictOnce?: string } = {}): Pr
   const stub = await stubSettings(page, stubOptions);
   await page.goto('/admin/settings/');
   await waitForAccount(page, 'owner');
-  await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible();
+  // A phone starts on the list of categories, and Home is a page you drill into; a desktop shows Home at once.
+  const phone = (page.viewportSize()?.width ?? 1280) < 768;
+  await expect(
+    phone
+      ? nav(page).getByRole('button', { name: 'General', exact: true })
+      : page.getByRole('heading', { level: 2, name: 'Home' }),
+  ).toBeVisible();
   return stub;
 }
 

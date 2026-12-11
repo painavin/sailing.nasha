@@ -35,7 +35,7 @@ Types: `bool`, `int`, `decimal`, `text`, `choice`, `duration` (a whole number of
 | `Nasha:Public:HoldBackNm` | decimal, nm | 25 (0 to 500) | the public passages builder (not built yet) |
 | `Nasha:Public:PrivacyZones` | list of zones | empty | the public passages builder (not built yet) |
 | `Nasha:Stats:Since` | instant | 2025-01-01T00:00:00Z | `LifetimeStatsProcessor`, `StatsApi`, through `IOptionsMonitor<LifetimeStatsOptions>` |
-| `Nasha:Tracking:Segments:*` (six keys) | duration, decimal | stay 200 m and 30 min, moving 0.5 kn and 10 min, gap 1 h, gate 20 kn (values and ranges in [passage log](passage-log.md)) | `PassageLogProcessor` and `SegmentsApi`, through `IOptionsMonitor<SegmentOptions>` |
+| `Nasha:Tracking:Segments:*` (twelve keys) | duration, decimal, text | stay diameter 400 m, stay candidate 30 min, moving 0.5 kn for 10 min, gap 1 h, gate 20 kn, fewest leg fixes 2, boat time zone `America/New_York`, API range limits (values and ranges in [passage log](passage-log.md)) | `PassageLogProcessor` and `SegmentsApi`, through `IOptionsMonitor<SegmentOptions>` |
 | `Nasha:Basemap:TilesFile` | choice | empty | `BasemapApi` (section 6) |
 | `Nasha:Alerts:Recipients` and the eight thresholds in `SettingKeys` | list, numbers | empty and provisional values | **not wired: Coming soon.** Nothing reads them yet, so a save would look live and change nothing (a silent weakening in perception). The alarm state machines flip `Wired` when they read them; `SettingsCatalogFacts` lists the consumer of every wired key and fails for a wired key with none. Their confirm and audit path is tested with a catalog that marks them wired |
 

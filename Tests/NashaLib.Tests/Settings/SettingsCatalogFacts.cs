@@ -19,7 +19,7 @@ public sealed class SettingsCatalogFacts
 {
     private static readonly string[] _categorySlugs = ["general", "public", "map", "projects", "media", "people", "alerts", "advanced", "about"];
 
-    private static readonly string[] _segmentKeys = [.. new[] { "GapHours", "StayRadiusM", "StayMinMinutes", "MovingSpeedKn", "MovingMinutes", "MaxPlausibleSpeedKn" }.Select(name => SegmentOptions.SectionName + ":" + name)];
+    private static readonly string[] _segmentKeys = [.. new[] { "GapHours", "StayDiameterM", "StayMinMinutes", "MovingSpeedKn", "MovingMinutes", "MaxPlausibleSpeedKn", "MinLegFixes", "ApiRangeDays", "ApiMaxRangeDays", "ApiMaxSegments", "BoatTimeZone" }.Select(name => SegmentOptions.SectionName + ":" + name)];
 
     [Fact]
     public void EveryCategoryHasSettingsAndKeysAreUnique()
@@ -51,11 +51,16 @@ public sealed class SettingsCatalogFacts
         [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
         [SettingKeys.BasemapTilesFile] = typeof(BasemapApi),
         [SegmentOptions.SectionName + ":GapHours"] = typeof(PassageLogProcessor),
-        [SegmentOptions.SectionName + ":StayRadiusM"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":StayDiameterM"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":StayMinMinutes"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":MovingSpeedKn"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":MovingMinutes"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":MinLegFixes"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":BoatTimeZone"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":ApiRangeDays"] = typeof(SegmentsApi),
+        [SegmentOptions.SectionName + ":ApiMaxRangeDays"] = typeof(SegmentsApi),
+        [SegmentOptions.SectionName + ":ApiMaxSegments"] = typeof(SegmentsApi),
     };
 
     [Fact]
@@ -154,11 +159,16 @@ public sealed class SettingsCatalogFacts
             [SettingKeys.PublicDelayHours] = publicOptions.DelayHours,
             [SettingKeys.StatsSince] = SettingValidator.FormatInstant(stats.Since),
             [SegmentOptions.SectionName + ":GapHours"] = segments.GapHours,
-            [SegmentOptions.SectionName + ":StayRadiusM"] = segments.StayRadiusM,
+            [SegmentOptions.SectionName + ":StayDiameterM"] = segments.StayDiameterM,
             [SegmentOptions.SectionName + ":StayMinMinutes"] = segments.StayMinMinutes,
             [SegmentOptions.SectionName + ":MovingSpeedKn"] = segments.MovingSpeedKn,
             [SegmentOptions.SectionName + ":MovingMinutes"] = segments.MovingMinutes,
             [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] = segments.MaxPlausibleSpeedKn,
+            [SegmentOptions.SectionName + ":MinLegFixes"] = segments.MinLegFixes,
+            [SegmentOptions.SectionName + ":BoatTimeZone"] = segments.BoatTimeZone,
+            [SegmentOptions.SectionName + ":ApiRangeDays"] = segments.ApiRangeDays,
+            [SegmentOptions.SectionName + ":ApiMaxRangeDays"] = segments.ApiMaxRangeDays,
+            [SegmentOptions.SectionName + ":ApiMaxSegments"] = segments.ApiMaxSegments,
         };
 
         foreach (var (key, value) in expected)

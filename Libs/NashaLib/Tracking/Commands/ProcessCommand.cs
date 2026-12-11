@@ -69,7 +69,7 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, INashaConsol
         await output.WriteLineAsync(string.Create(number, $"  Splitter version: {run.SplitterVersion}"));
         await output.WriteLineAsync(string.Create(number, $"  Fixes read: {split.FixesRead} ({split.Accepted} accepted, {split.Outliers} dropped as outliers, {split.Invalid} invalid, {split.Duplicates} duplicate)"));
         await output.WriteLineAsync(string.Create(number, $"  Legs: {split.Legs}; Stays: {split.Stays}; gaps: {split.Gaps}"));
-        await output.WriteLineAsync(string.Create(number, $"  Dropped legs of under two fixes: {split.DroppedLegs} ({split.DroppedLegFixes} fix(es))"));
+        await output.WriteLineAsync(string.Create(number, $"  Dropped legs of too few fixes: {split.DroppedLegs} ({split.DroppedLegFixes} fix(es))"));
         await output.WriteLineAsync(string.Create(number, $"  Longest segment: {Format(run.Longest)}; shortest: {Format(run.Shortest)}"));
         await output.WriteLineAsync(string.Create(number, $"  Store: {run.Written.Created} to create, {run.Written.Updated} to update, {run.Written.Unchanged} unchanged, {run.Removed} to remove"));
         if (run.OtherVersionKept > 0)

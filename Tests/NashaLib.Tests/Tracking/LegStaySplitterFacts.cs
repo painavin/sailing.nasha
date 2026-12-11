@@ -1,4 +1,4 @@
-// Facts about the leg and stay splitter (D0, D1): the 2025-trip shape, every edge in the brief, and the invariants.
+// Facts about the leg and stay splitter (D0, D1): the 2025-trip shape, the midnight rule, every edge, and the invariants.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,12 +13,17 @@ namespace NashaLib.Tests;
 
 public sealed class LegStaySplitterFacts
 {
-    private static readonly SegmentOptions _defaults = new();
+    // Midnight is 00:00 UTC here; tracks start at 12:00, so a stop of 14 hours or more spans one.
+    private static readonly SegmentOptions _defaults = new() { BoatTimeZone = "UTC" };
+
+    private static readonly TimeSpan _night = TimeSpan.FromMinutes(840);
 
     private static LegStaySplit Split(IEnumerable<PositionFix> fixes, SegmentOptions? options = null) =>
         new LegStaySplitter().Split(Vessels.Nasha, [.. fixes], options ?? _defaults);
 
     private static LegStaySplit Split(SyntheticTrack track, SegmentOptions? options = null) => Split(track.Fixes, options);
+
+    private static IEnumerable<SegmentKind> Kinds(LegStaySplit split) => split.Segments.Select(segment => segment.Kind);
 
     private static void AssertInvariants(LegStaySplit split)
     {
@@ -36,13 +41,13 @@ public sealed class LegStaySplitterFacts
         }
     }
 
-    // Thirteen stays and thirteen legs, the shape of the 2025 trip.
+    // Thirteen stays (each spends a midnight) and thirteen legs, the shape of the 2025 trip.
     private static SyntheticTrack Trip(bool withSog = true)
     {
         var track = new SyntheticTrack(withSog).Start();
         for (var pairIdx = 0; pairIdx < 13; pairIdx++)
         {
-            track.Stay(480).Sail(180);
+            track.Stay(1260).Sail(180);
         }
 
         return track;
@@ -61,7 +66,7 @@ public sealed class LegStaySplitterFacts
         Assert.Equal(0, split.Outliers);
         Assert.Equal(
             Enumerable.Range(0, 26).Select(segmentIdx => segmentIdx % 2 == 0 ? SegmentKind.Stay : SegmentKind.Leg),
-            split.Segments.Select(segment => segment.Kind));
+            Kinds(split));
         AssertInvariants(split);
 
         // 3 hours at 5 knots is 15 nm; the leg's own fixes miss the first step (a few percent).
@@ -76,7 +81,7 @@ public sealed class LegStaySplitterFacts
             Assert.NotNull(stay.Centre);
             Assert.InRange(stay.RadiusM!.Value, 0, 50);
             Assert.Null(stay.AvgCourseDegTrue);
-            Assert.True(stay.End - stay.Start >= TimeSpan.FromHours(7));
+            Assert.True(stay.End - stay.Start >= TimeSpan.FromHours(20));
         });
     }
 
@@ -92,93 +97,145 @@ public sealed class LegStaySplitterFacts
     [Fact]
     public void ATripEndingAtAnchorLeavesTheOpenStayOpen()
     {
-        var split = Split(new SyntheticTrack().Start().Stay(60).Sail(60).Stay(120));
+        var split = Split(new SyntheticTrack().Start().Stay(840).Sail(60).Stay(1320));
 
-        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], split.Segments.Select(segment => segment.Kind));
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], Kinds(split));
         Assert.True(split.Segments[^1].Open);
         Assert.False(split.Segments[1].Open);
     }
 
     [Fact]
-    public void AStayWhoseStoppedFixesSpanExactlyTheMinimumTimeCounts()
+    public void AStopOfFourHoursWithNoMidnightIsAPauseInsideOneLeg()
     {
-        // Seven fixes five minutes apart: the stopped stretch starts at the first slow fix and spans exactly 30 minutes.
-        var split = Split(new SyntheticTrack().Start().Sail(60).Stay(35).Sail(60));
+        var split = Split(new SyntheticTrack().Start().Sail(60).Stay(240).Sail(60));
 
-        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], split.Segments.Select(segment => segment.Kind));
-        Assert.Equal(TimeSpan.FromMinutes(30), split.Segments[1].End - split.Segments[1].Start);
-    }
-
-    [Fact]
-    public void AStopOneFixShortOfTheMinimumIsPartOfTheLeg()
-    {
-        var split = Split(new SyntheticTrack().Start().Sail(60).Stay(30).Sail(60));
-
-        Assert.Equal([SegmentKind.Leg], split.Segments.Select(segment => segment.Kind));
+        var leg = Assert.Single(split.Segments);
+        Assert.Equal(SegmentKind.Leg, leg.Kind);
+        Assert.True(leg.StoppedSeconds >= TimeSpan.FromHours(3).TotalSeconds);
         AssertInvariants(split);
     }
 
     [Fact]
-    public void AStayWanderingJustInsideTheRadiusCountsAndJustOutsideDoesNot()
+    public void AFortyMinuteStopSpanningMidnightIsAStay()
     {
-        Assert.Equal(1, Split(new SyntheticTrack().Start().Stay(60, wobbleM: 199)).Stays);
-        Assert.Equal(0, Split(new SyntheticTrack().Start().Stay(60, wobbleM: 201)).Stays);
+        // Sail to 23:30, stopped fixes 23:35 to 00:15 (40 minutes), sail on.
+        var split = Split(new SyntheticTrack().Start().Sail(690).Stay(45).Sail(60));
+
+        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
+        Assert.Equal(TimeSpan.FromMinutes(40), split.Segments[1].End - split.Segments[1].Start);
+    }
+
+    [Fact]
+    public void AStopEndingExactlyAtMidnightSpentIt()
+    {
+        // Stopped fixes 23:25 to 00:00: 35 minutes, the last one at the stroke of midnight.
+        var split = Split(new SyntheticTrack().Start().Sail(680).Stay(40).Sail(60));
+
+        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
+    }
+
+    [Fact]
+    public void AStopWhoseStoppedFixesSpanExactlyTheMinimumTimeCountsAndOneFixShortDoesNot()
+    {
+        // Seven fixes five minutes apart (23:35 to 00:05) span exactly 30 minutes; six (23:35 to 00:00) span 25.
+        var exact = Split(new SyntheticTrack().Start().Sail(690).Stay(35).Sail(60));
+        var short25 = Split(new SyntheticTrack().Start().Sail(690).Stay(30).Sail(60));
+
+        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], Kinds(exact));
+        Assert.Equal(TimeSpan.FromMinutes(30), exact.Segments[1].End - exact.Segments[1].Start);
+        Assert.Equal([SegmentKind.Leg], Kinds(short25));
+        AssertInvariants(short25);
+    }
+
+    [Theory]
+    [InlineData("2030-03-09T04:30:00Z", "2030-03-09T05:30:00Z", true)]
+    [InlineData("2030-03-09T05:01:00Z", "2030-03-09T06:30:00Z", false)]
+    [InlineData("2030-03-11T03:50:00Z", "2030-03-11T04:10:00Z", true)]
+    [InlineData("2030-03-11T04:01:00Z", "2030-03-11T05:30:00Z", false)]
+    [InlineData("2030-03-10T05:30:00Z", "2030-03-11T04:30:00Z", true)]
+    [InlineData("2030-11-03T04:30:00Z", "2030-11-04T04:30:00Z", false)]
+    [InlineData("2030-11-03T04:30:00Z", "2030-11-04T05:00:00Z", true)]
+    public void ALocalMidnightIsFoundAcrossDaylightSavingChanges(string start, string end, bool expected)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+
+        Assert.Equal(expected, LegStaySplitter.SpansLocalMidnight(DateTimeOffset.Parse(start), DateTimeOffset.Parse(end), zone));
+    }
+
+    [Fact]
+    public void TheBoatTimeZoneDecidesWhichStopsSpendAMidnight()
+    {
+        // 12:00 UTC to 02:00 UTC next day is a night in UTC; in a zone nine hours ahead local midnight is 15:00 UTC, also inside, but 18 hours ahead it is 06:00 UTC, outside.
+        var track = new SyntheticTrack().Start().Stay(840).Sail(60);
+
+        Assert.Equal(1, Split(track, new SegmentOptions { BoatTimeZone = "UTC" }).Stays);
+        Assert.Equal(0, Split(track, new SegmentOptions { BoatTimeZone = "Pacific/Kiritimati" }).Stays);
+    }
+
+    [Fact]
+    public void AStayWanderingJustInsideTheDiameterCountsAndJustOutsideDoesNot()
+    {
+        Assert.Equal(1, Split(new SyntheticTrack().Start().Stay(840, wobbleM: 399)).Stays);
+        Assert.Equal(0, Split(new SyntheticTrack().Start().Stay(840, wobbleM: 401)).Stays);
+    }
+
+    [Fact]
+    public void ABoatSwingingOnItsChainStaysOneStayWhereARadiusFromTheFirstFixWouldSplitIt()
+    {
+        // The boat sits 180 m either side of the anchor: 360 m apart, within the 400 m diameter.
+        var track = new SyntheticTrack().Start().Stay(840, wobbleM: 360);
+
+        var split = Split(track);
+
+        Assert.Equal([SegmentKind.Stay], Kinds(split));
+        Assert.InRange(split.Segments[0].RadiusM!.Value, 170, 190);
     }
 
     [Fact]
     public void ASingleMissingFixMidLegDoesNotSplitIt()
     {
-        var track = new SyntheticTrack().Start().Stay(60).Sail(120).Stay(60);
-        track.Fixes.RemoveAt(12 + 1 + 10);
+        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
+        track.Fixes.RemoveAt(1 + 168 + 10);
 
         var split = Split(track);
 
-        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], split.Segments.Select(segment => segment.Kind));
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], Kinds(split));
         Assert.Equal(0, split.Gaps);
     }
 
     [Fact]
     public void ABriefSpeedSpikeInAStayOrADipInALegSplitsNothing()
     {
-        var track = new SyntheticTrack().Start().Stay(120).Sail(120).Stay(120);
+        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
         var spikeIdx = 12;
         track.Fixes[spikeIdx] = track.Fixes[spikeIdx] with { SogMps = 4 * 1852.0 / 3600 };
-        var dipIdx = 24 + 12;
+        var dipIdx = 1 + 168 + 12;
         track.Fixes[dipIdx] = track.Fixes[dipIdx] with { SogMps = 0.1 * 1852.0 / 3600 };
 
         var split = Split(track);
 
-        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], split.Segments.Select(segment => segment.Kind));
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], Kinds(split));
         AssertInvariants(split);
-    }
-
-    [Fact]
-    public void AStopLongerThanTheStayMinimumInTheMiddleOfAPassageIsAStay()
-    {
-        // Forty minutes of nothing outlasts both the hysteresis and the 30 minute stay minimum.
-        var split = Split(new SyntheticTrack().Start().Sail(60).Stay(40).Sail(60));
-
-        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], split.Segments.Select(segment => segment.Kind));
     }
 
     [Fact]
     public void AFixThatJumpsFasterThanTheGateIsDroppedAndCounted()
     {
-        var track = new SyntheticTrack().Start().Stay(60).Sail(120).Stay(60);
-        var jumpIdx = 12 + 1 + 10;
+        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
+        var jumpIdx = 1 + 168 + 10;
         track.Fixes[jumpIdx] = track.Fixes[jumpIdx] with { Latitude = track.Fixes[jumpIdx].Latitude + 0.09 };
 
         var split = Split(track);
 
         Assert.Equal(1, split.Outliers);
-        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], split.Segments.Select(segment => segment.Kind));
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg, SegmentKind.Stay], Kinds(split));
         AssertInvariants(split);
     }
 
     [Fact]
     public void ASpeedJustUnderTheGateIsKeptAndJustOverIsDropped()
     {
-        var gate = new SegmentOptions { MaxPlausibleSpeedKn = 20 };
+        var gate = new SegmentOptions { MaxPlausibleSpeedKn = 20, BoatTimeZone = "UTC" };
         var under = new SyntheticTrack().Start().Sail(10, knots: 19.5, stepMinutes: 5);
         var over = new SyntheticTrack().Start().Sail(10, knots: 20.5, stepMinutes: 5);
 
@@ -187,36 +244,51 @@ public sealed class LegStaySplitterFacts
     }
 
     [Fact]
-    public void AGapInsideOneStayLeavesOneStayWithTheGapCounted()
+    public void AnEighteenHourGapSpanningMidnightWithAShortMoveIsAnOvernightStay()
     {
-        var split = Split(new SyntheticTrack().Start().Stay(120).Silence(TimeSpan.FromHours(3)).Stay(120));
+        // 14:00 to 08:05 next day, 3 km apart: 0.09 kn across the gap, so the boat sat still with the tracker off.
+        var split = Split(new SyntheticTrack().Start().Stay(120).Silence(TimeSpan.FromHours(18), moveNorthM: 3_000).Stay(120));
 
         var stay = Assert.Single(split.Segments);
         Assert.Equal(SegmentKind.Stay, stay.Kind);
         Assert.Equal(1, stay.GapCount);
         Assert.Equal(1, split.Gaps);
-        Assert.Equal(TimeSpan.FromMinutes(185).TotalSeconds, stay.GapSeconds);
+        Assert.Equal(TimeSpan.FromMinutes(18 * 60 + 5).TotalSeconds, stay.GapSeconds);
         Assert.Equal(1 + 24 + 24, stay.Fixes);
+        Assert.Equal(stay.Start, SyntheticTrack.Origin);
     }
 
     [Fact]
-    public void AGapBetweenTwoPlacesEndsTheFirstSegmentAndStartsTheNext()
+    public void TheSameGapWithA300KmMoveIsALegThatWasNotTrackedForAWhile()
     {
-        var split = Split(new SyntheticTrack().Start().Stay(120).Silence(TimeSpan.FromHours(2), moveNorthM: 5_000).Stay(120));
+        var split = Split(new SyntheticTrack().Start().Stay(120).Silence(TimeSpan.FromHours(18), moveNorthM: 300_000).Stay(120));
 
-        Assert.Equal([SegmentKind.Stay, SegmentKind.Stay], split.Segments.Select(segment => segment.Kind));
-        Assert.All(split.Segments, stay => Assert.Equal(0, stay.GapCount));
+        var leg = Assert.Single(split.Segments);
+        Assert.Equal(SegmentKind.Leg, leg.Kind);
+        Assert.Equal(1, leg.GapCount);
         Assert.Equal(1, split.Gaps);
+        // Nothing is invented across the gap: its straight line is not distance.
+        Assert.True(leg.DistanceM < 10_000);
+    }
+
+    [Fact]
+    public void AGapOfFiveHoursWithAShortMoveAndNoMidnightIsAPause()
+    {
+        // 13:00 to 18:00, 500 m apart.
+        var split = Split(new SyntheticTrack().Start().Sail(60).Silence(TimeSpan.FromHours(5), moveNorthM: 500).Ping(TimeSpan.FromMinutes(1), sogKn: 4).Sail(60));
+
+        var leg = Assert.Single(split.Segments);
+        Assert.Equal((SegmentKind.Leg, 1), (leg.Kind, leg.GapCount));
         AssertInvariants(split);
     }
 
     [Fact]
-    public void AGapWithTheBoatInTheSamePlaceIsAStayEvenWithNoStoppedFixes()
+    public void AGapWithTheBoatStillAcrossMidnightIsAStayEvenWithNoStoppedFixes()
     {
-        // The device was off at anchor: the last fix before and the first after are both underway, yet the boat sat still for 13 hours.
+        // The device was off at anchor: the fix before and the fix after are both underway, yet the boat sat still for 13 hours.
         var split = Split(new SyntheticTrack().Start().Sail(60).Silence(TimeSpan.FromHours(13)).Ping(TimeSpan.FromMinutes(1), sogKn: 4).Sail(60));
 
-        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], split.Segments.Select(segment => segment.Kind));
+        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
         var stay = split.Segments[1];
         Assert.Equal((2, 1), (stay.Fixes, stay.GapCount));
         Assert.True(stay.End - stay.Start > TimeSpan.FromHours(13));
@@ -224,12 +296,13 @@ public sealed class LegStaySplitterFacts
     }
 
     [Fact]
-    public void AGapBetweenAMovingLegAndALaterStayEndsTheLegAtTheLastFix()
+    public void AMovingGapKeepsTheLegWholeAndCountsTheGap()
     {
         var split = Split(new SyntheticTrack().Start().Sail(60).Silence(TimeSpan.FromHours(3), moveNorthM: 20_000).Stay(60));
 
-        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay], split.Segments.Select(segment => segment.Kind));
-        Assert.Equal(0, split.Segments[0].GapCount);
+        var leg = Assert.Single(split.Segments);
+        Assert.Equal((SegmentKind.Leg, 1), (leg.Kind, leg.GapCount));
+        Assert.Equal(TimeSpan.FromMinutes(185).TotalSeconds, leg.GapSeconds);
     }
 
     [Fact]
@@ -249,7 +322,7 @@ public sealed class LegStaySplitterFacts
     [Fact]
     public void GapHoursTakesFractions()
     {
-        var options = new SegmentOptions { GapHours = 0.5 };
+        var options = new SegmentOptions { GapHours = 0.5, BoatTimeZone = "UTC" };
 
         Assert.Equal(TimeSpan.FromMinutes(30), options.Gap);
         Assert.True(Split(new SyntheticTrack().Start().Stay(120, stepMinutes: 31), options).Gaps > 0);
@@ -259,7 +332,7 @@ public sealed class LegStaySplitterFacts
     [Fact]
     public void FixesOutOfOrderOrDuplicatedGiveTheSameSegments()
     {
-        var track = new SyntheticTrack().Start().Stay(60).Sail(120).Stay(60);
+        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
         var expected = Split(track);
         var scrambled = track.Fixes.AsEnumerable().Reverse().ToList();
         scrambled.Add(track.Fixes[5]);
@@ -298,11 +371,25 @@ public sealed class LegStaySplitterFacts
     }
 
     [Fact]
-    public void ALoneFixBetweenTwoStaysIsDroppedAsALegOfOneFix()
+    public void ALegOfFewerFixesThanTheMinimumIsDroppedAndCounted()
     {
-        var split = Split(new SyntheticTrack().Start().Stay(60).Sail(5).Stay(60));
+        var track = new SyntheticTrack().Start().Stay(840).Sail(25).Stay(1320);
 
-        Assert.Equal([SegmentKind.Stay, SegmentKind.Stay], split.Segments.Select(segment => segment.Kind));
+        var kept = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegFixes = 3 });
+        var dropped = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegFixes = 8 });
+
+        Assert.Equal(1, kept.Legs);
+        Assert.Equal(0, dropped.Legs);
+        Assert.True(dropped.DroppedLegs >= 1);
+        AssertInvariants(dropped);
+    }
+
+    [Fact]
+    public void ALoneMovedFixBetweenTwoNightsJoinsTheNextStay()
+    {
+        var split = Split(new SyntheticTrack().Start().Stay(840).Sail(5).Stay(1320));
+
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Stay], Kinds(split));
         AssertInvariants(split);
     }
 
@@ -315,16 +402,17 @@ public sealed class LegStaySplitterFacts
 
         Assert.Equal(first.Segments, second.Segments);
         Assert.Equal(first.Segments.Select(segment => segment.Id), second.Segments.Select(segment => segment.Id));
-        var changed = new SegmentOptions { StayMinMinutes = 45 };
+        var changed = new SegmentOptions { StayMinMinutes = 45, BoatTimeZone = "UTC" };
         Assert.NotEqual(_defaults.SplitterVersion, changed.SplitterVersion);
         Assert.All(first.Segments, segment => Assert.Equal(_defaults.SplitterVersion, segment.SplitterVersion));
         Assert.StartsWith(LegStaySplitter.RulesVersion + ";", _defaults.SplitterVersion, StringComparison.Ordinal);
+        Assert.NotEqual(_defaults.SplitterVersion, new SegmentOptions().SplitterVersion);
     }
 
     [Fact]
     public void AStayStraddlingTheAntimeridianHasACentreNearIt()
     {
-        var split = Split(new SyntheticTrack(longitude: 179.9999).Start().Stay(60, wobbleM: 30));
+        var split = Split(new SyntheticTrack(longitude: 179.9999).Start().Stay(840, wobbleM: 30));
 
         var stay = Assert.Single(split.Segments);
         Assert.InRange(Math.Abs(stay.Centre!.Longitude), 179.99, 180);
@@ -341,9 +429,9 @@ public sealed class LegStaySplitterFacts
         Assert.InRange(leg.AvgCourseDegTrue!.Value, 89, 91);
     }
 
-    // The segments cover every accepted fix exactly once and never overlap, whatever the track looks like.
+    // The segments cover every accepted fix exactly once and never overlap, whatever the log looks like.
     [Fact]
-    public void RandomTracksKeepTheCoverageAndOrderingInvariants()
+    public void RandomLogsKeepTheCoverageAndOrderingInvariants()
     {
         for (var seed = 1; seed <= 60; seed++)
         {
@@ -360,11 +448,11 @@ public sealed class LegStaySplitterFacts
                         track.Sail(random.Next(1, 30) * 5, knots: 1 + random.NextDouble() * 12);
                         break;
                     case 2:
-                        track.Silence(TimeSpan.FromMinutes(random.Next(30, 400)), random.Next(2) * random.Next(0, 9_000));
+                        track.Silence(TimeSpan.FromMinutes(random.Next(30, 1100)), random.Next(2) * random.Next(0, 90_000));
                         track.Ping(TimeSpan.FromMinutes(5));
                         break;
                     default:
-                        track.Stay(random.Next(1, 6) * 5);
+                        track.Stay(random.Next(1, 200) * 5);
                         break;
                 }
             }

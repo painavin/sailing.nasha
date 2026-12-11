@@ -19,6 +19,7 @@ using System.Globalization;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Logbook;
 
 
 namespace NashaLib.Tracking;
@@ -27,7 +28,7 @@ public sealed class SegmentOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":Tracking:Segments";
 
-    public const double DefaultStayRadiusM = 200;
+    public const double DefaultStayDiameterM = 400;
 
     public const int DefaultStayMinMinutes = 30;
 
@@ -40,9 +41,9 @@ public sealed class SegmentOptions
     public const double DefaultMaxPlausibleSpeedKn = 20;
 
     // Ranges shared with the catalog (SettingsCatalog) so the two can't drift.
-    public const double MinStayRadiusM = 20;
+    public const double MinStayDiameterM = 50;
 
-    public const double MaxStayRadiusM = 2_000;
+    public const double MaxStayDiameterM = 2_000;
 
     public const int MinStayMinutes = 5;
 
@@ -64,7 +65,31 @@ public sealed class SegmentOptions
 
     public const double MaxPlausibleSpeedKnLimit = 100;
 
-    public double StayRadiusM { get; set; } = DefaultStayRadiusM;
+    public const string DefaultBoatTimeZone = LogbookOptions.DefaultBoatTimeZone;
+
+    public const int MaxBoatTimeZoneLength = 64;
+
+    public const int DefaultMinLegFixes = 2;
+
+    public const int MinMinLegFixes = 2;
+
+    public const int MaxMinLegFixes = 20;
+
+    public const int DefaultApiRangeDays = 30;
+
+    public const int DefaultApiMaxRangeDays = 366;
+
+    public const int MinApiRangeDays = 1;
+
+    public const int MaxApiRangeDays = 3_660;
+
+    public const int DefaultApiMaxSegments = 2_000;
+
+    public const int MinApiMaxSegments = 100;
+
+    public const int MaxApiMaxSegments = 20_000;
+
+    public double StayDiameterM { get; set; } = DefaultStayDiameterM;
 
     public int StayMinMinutes { get; set; } = DefaultStayMinMinutes;
 
@@ -78,6 +103,19 @@ public sealed class SegmentOptions
     // A gate, not a filter: see PositionLogCleaner.
     public double MaxPlausibleSpeedKn { get; set; } = DefaultMaxPlausibleSpeedKn;
 
+    // A leg of fewer fixes is dropped and counted (2 is the least that makes a line).
+    public int MinLegFixes { get; set; } = DefaultMinLegFixes;
+
+    // An IANA id. A Stay must span a local midnight in this zone; one zone for the whole log (no per-position lookup yet).
+    public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
+
+    // The segments API: the range when none is given, the widest range allowed, and the most segments in one answer.
+    public int ApiRangeDays { get; set; } = DefaultApiRangeDays;
+
+    public int ApiMaxRangeDays { get; set; } = DefaultApiMaxRangeDays;
+
+    public int ApiMaxSegments { get; set; } = DefaultApiMaxSegments;
+
     public TimeSpan StayMin => TimeSpan.FromMinutes(StayMinMinutes);
 
     public TimeSpan MovingSpan => TimeSpan.FromMinutes(MovingMinutes);
@@ -87,7 +125,7 @@ public sealed class SegmentOptions
     // The rules' number plus every value that changes results, so a changed threshold is a different version and replaces cleanly.
     public string SplitterVersion => string.Create(
         CultureInfo.InvariantCulture,
-        $"{LegStaySplitter.RulesVersion};stay={StayRadiusM:G}m/{StayMinMinutes}min;move={MovingSpeedKn:G}kn/{MovingMinutes}min;gap={GapHours:G}h;gate={MaxPlausibleSpeedKn:G}kn");
+        $"{LegStaySplitter.RulesVersion};stay={StayDiameterM:G}m/{StayMinMinutes}min;move={MovingSpeedKn:G}kn/{MovingMinutes}min;gap={GapHours:G}h;gate={MaxPlausibleSpeedKn:G}kn;minleg={MinLegFixes};tz={BoatTimeZone}");
 }
 
 public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
@@ -99,15 +137,39 @@ public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
         // NaN fails every range comparison, so it is refused too.
         var failures = new[]
         {
-            Check(options.StayRadiusM is >= SegmentOptions.MinStayRadiusM and <= SegmentOptions.MaxStayRadiusM, "StayRadiusM", SegmentOptions.MinStayRadiusM, SegmentOptions.MaxStayRadiusM, "metres"),
+            Check(options.StayDiameterM is >= SegmentOptions.MinStayDiameterM and <= SegmentOptions.MaxStayDiameterM, "StayDiameterM", SegmentOptions.MinStayDiameterM, SegmentOptions.MaxStayDiameterM, "metres"),
             Check(options.StayMinMinutes is >= SegmentOptions.MinStayMinutes and <= SegmentOptions.MaxStayMinutes, "StayMinMinutes", SegmentOptions.MinStayMinutes, SegmentOptions.MaxStayMinutes, "minutes"),
             Check(options.MovingSpeedKn is >= SegmentOptions.MinMovingSpeedKn and <= SegmentOptions.MaxMovingSpeedKn, "MovingSpeedKn", SegmentOptions.MinMovingSpeedKn, SegmentOptions.MaxMovingSpeedKn, "knots"),
             Check(options.MovingMinutes is >= SegmentOptions.MinMovingMinutes and <= SegmentOptions.MaxMovingMinutes, "MovingMinutes", SegmentOptions.MinMovingMinutes, SegmentOptions.MaxMovingMinutes, "minutes"),
             Check(options.GapHours is >= SegmentOptions.MinGapHours and <= SegmentOptions.MaxGapHours, "GapHours", SegmentOptions.MinGapHours, SegmentOptions.MaxGapHours, "hours"),
             Check(options.MaxPlausibleSpeedKn is >= SegmentOptions.MinPlausibleSpeedKn and <= SegmentOptions.MaxPlausibleSpeedKnLimit, "MaxPlausibleSpeedKn", SegmentOptions.MinPlausibleSpeedKn, SegmentOptions.MaxPlausibleSpeedKnLimit, "knots"),
+            Check(options.MinLegFixes is >= SegmentOptions.MinMinLegFixes and <= SegmentOptions.MaxMinLegFixes, "MinLegFixes", SegmentOptions.MinMinLegFixes, SegmentOptions.MaxMinLegFixes, "fixes"),
+            Check(options.ApiRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays, "ApiRangeDays", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "days"),
+            Check(options.ApiMaxRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays && options.ApiMaxRangeDays >= options.ApiRangeDays, "ApiMaxRangeDays", Math.Max(SegmentOptions.MinApiRangeDays, options.ApiRangeDays), SegmentOptions.MaxApiRangeDays, "days (at least ApiRangeDays)"),
+            Check(options.ApiMaxSegments is >= SegmentOptions.MinApiMaxSegments and <= SegmentOptions.MaxApiMaxSegments, "ApiMaxSegments", SegmentOptions.MinApiMaxSegments, SegmentOptions.MaxApiMaxSegments, "segments"),
+            ZoneFailure(options.BoatTimeZone),
         };
         var failed = Array.Find(failures, failure => failure is not null);
         return failed is null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failed);
+    }
+
+    private static string? ZoneFailure(string? zone)
+    {
+        var message = $"{SegmentOptions.SectionName}:BoatTimeZone must be a time zone id such as America/New_York.";
+        if (string.IsNullOrWhiteSpace(zone) || zone.Length > SegmentOptions.MaxBoatTimeZoneLength)
+        {
+            return message;
+        }
+
+        try
+        {
+            TimeZoneInfo.FindSystemTimeZoneById(zone);
+            return null;
+        }
+        catch (Exception unknown) when (unknown is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return message;
+        }
     }
 
     private static string? Check(bool ok, string field, double min, double max, string unit) =>

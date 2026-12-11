@@ -47,7 +47,7 @@ public interface ILegStaySplitter
 public sealed class LegStaySplitter : ILegStaySplitter
 {
     // Bumped whenever the rules change; SegmentOptions.SplitterVersion adds the threshold values.
-    public const string RulesVersion = "1";
+    public const string RulesVersion = "2";
 
     public LegStaySplit Split(string vesselId, IReadOnlyList<PositionFix> fixes, SegmentOptions options)
     {
@@ -62,24 +62,16 @@ public sealed class LegStaySplitter : ILegStaySplitter
         var built = new List<(Segment Segment, int EndIdx)>();
         var drops = new Drops();
         var gaps = 0;
-        var runStart = 0;
-        for (var fixIdx = 1; fixIdx <= accepted.Count; fixIdx++)
+        for (var fixIdx = 1; fixIdx < accepted.Count; fixIdx++)
         {
-            var isGap = fixIdx < accepted.Count && accepted[fixIdx].Time - accepted[fixIdx - 1].Time > options.Gap;
-            if (isGap)
+            if (accepted[fixIdx].Time - accepted[fixIdx - 1].Time > options.Gap)
             {
                 gaps++;
             }
-
-            // Same place before and after a gap: tracking was off while stopped, so the run goes on across it.
-            var endsRun = fixIdx == accepted.Count
-                || isGap && TrackSimplifier.DistanceMetres(accepted[fixIdx - 1], accepted[fixIdx]) > options.StayRadiusM;
-            if (endsRun)
-            {
-                SplitRun(vesselId, accepted, speeds, runStart, fixIdx, options, version, built, drops);
-                runStart = fixIdx;
-            }
         }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(options.BoatTimeZone);
+        SplitRun(vesselId, accepted, speeds, 0, accepted.Count, options, zone, version, built, drops);
 
         var segments = built.Select(item => item.Segment).ToList();
         if (built.Count > 0 && built[^1].EndIdx == accepted.Count - 1)
@@ -98,6 +90,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
         int from,
         int to,
         SegmentOptions options,
+        TimeZoneInfo zone,
         string version,
         List<(Segment Segment, int EndIdx)> built,
         Drops drops)
@@ -123,7 +116,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
                 stopEnd++;
             }
 
-            stayNumber = MarkStays(fixes, group, stopIdx, stopEnd, stayNumber, options);
+            stayNumber = MarkStays(fixes, group, stopIdx, stopEnd, stayNumber, options, zone);
             stopIdx = stopEnd;
         }
 
@@ -140,7 +133,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
             {
                 built.Add((Measure(vesselId, SegmentKind.Stay, fixes, speeds, moving, startIdx, endIdx, options, version), endIdx - 1));
             }
-            else if (endIdx - startIdx >= 2)
+            else if (endIdx - startIdx >= options.MinLegFixes)
             {
                 built.Add((Measure(vesselId, SegmentKind.Leg, fixes, speeds, moving, startIdx, endIdx, options, version), endIdx - 1));
             }
@@ -183,13 +176,14 @@ public sealed class LegStaySplitter : ILegStaySplitter
         var candidateIdx = -1;
         for (var fixIdx = from; fixIdx < to; fixIdx++)
         {
-            // A gap inside a run means the boat sat in one place with tracking off: the fixes either side are stopped,
-            // so the gap is a Stay even when the device only came on as the boat set off.
+            // Tracking was silent. Slower across the gap than MovingSpeedKn means the boat sat still (the fixes either side are
+            // stopped, wherever it drifted); otherwise it was underway untracked, so both sides are moving. Neither ends a segment.
             if (fixIdx > from && fixes[fixIdx].Time - fixes[fixIdx - 1].Time > options.Gap)
             {
-                moving[fixIdx - 1] = false;
-                moving[fixIdx] = false;
-                isMoving = false;
+                var gapSpeedMps = TrackSimplifier.DistanceMetres(fixes[fixIdx - 1], fixes[fixIdx]) / (fixes[fixIdx].Time - fixes[fixIdx - 1].Time).TotalSeconds;
+                isMoving = gapSpeedMps > thresholdMps;
+                moving[fixIdx - 1] = isMoving;
+                moving[fixIdx] = isMoving;
                 candidateIdx = -1;
                 continue;
             }
@@ -233,19 +227,67 @@ public sealed class LegStaySplitter : ILegStaySplitter
         return moving;
     }
 
-    // Li et al. stay points inside one stopped stretch [from, to); returns the next free Stay number.
-    private static int MarkStays(IReadOnlyList<PositionFix> fixes, int[] group, int from, int to, int stayNumber, SegmentOptions options)
+    // The diameter is the largest distance between any two fixes of the stay (an anchored boat swings round both ways).
+    // It is measured within each stretch of unbroken tracking: across a gap the boat is only known to have been slow.
+    private static bool FitsDiameter(IReadOnlyList<PositionFix> fixes, SegmentOptions options, int firstIdx, int newIdx)
+    {
+        for (var fixIdx = newIdx - 1; fixIdx >= firstIdx; fixIdx--)
+        {
+            if (fixes[fixIdx + 1].Time - fixes[fixIdx].Time > options.Gap)
+            {
+                break;
+            }
+
+            if (TrackSimplifier.DistanceMetres(fixes[fixIdx], fixes[newIdx]) > options.StayDiameterM)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // A local 00:00 at or between the two times; closed at both ends, so a stop that ends exactly at midnight spent it.
+    internal static bool SpansLocalMidnight(DateTimeOffset start, DateTimeOffset end, TimeZoneInfo zone)
+    {
+        var firstDay = TimeZoneInfo.ConvertTime(start, zone).Date;
+        for (var dayOffset = 0; dayOffset <= 1; dayOffset++)
+        {
+            var midnight = LocalMidnightUtc(firstDay.AddDays(dayOffset), zone);
+            if (midnight >= start)
+            {
+                return midnight <= end;
+            }
+        }
+
+        return false;
+    }
+
+    // A zone that skips its midnight (some do, on a clock change) starts its day at the first valid time.
+    private static DateTimeOffset LocalMidnightUtc(DateTime localDate, TimeZoneInfo zone)
+    {
+        var local = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(local))
+        {
+            local = local.AddMinutes(30);
+        }
+
+        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+    }
+
+    // Li et al. stay points (with a diameter, not a radius from the first fix) inside one stopped stretch [from, to); returns the next free Stay number.
+    private static int MarkStays(IReadOnlyList<PositionFix> fixes, int[] group, int from, int to, int stayNumber, SegmentOptions options, TimeZoneInfo zone)
     {
         var anchorIdx = from;
         while (anchorIdx < to)
         {
             var nextIdx = anchorIdx + 1;
-            while (nextIdx < to && TrackSimplifier.DistanceMetres(fixes[anchorIdx], fixes[nextIdx]) <= options.StayRadiusM)
+            while (nextIdx < to && FitsDiameter(fixes, options, anchorIdx, nextIdx))
             {
                 nextIdx++;
             }
 
-            if (fixes[nextIdx - 1].Time - fixes[anchorIdx].Time >= options.StayMin)
+            if (fixes[nextIdx - 1].Time - fixes[anchorIdx].Time >= options.StayMin && SpansLocalMidnight(fixes[anchorIdx].Time, fixes[nextIdx - 1].Time, zone))
             {
                 Array.Fill(group, stayNumber++, anchorIdx, nextIdx - anchorIdx);
                 anchorIdx = nextIdx;
@@ -284,13 +326,16 @@ public sealed class LegStaySplitter : ILegStaySplitter
 
             var step = TrackSimplifier.DistanceMetres(fixes[fixIdx - 1], fixes[fixIdx]);
             var seconds = (fixes[fixIdx].Time - fixes[fixIdx - 1].Time).TotalSeconds;
-            distance += step;
             if (fixes[fixIdx].Time - fixes[fixIdx - 1].Time > options.Gap)
             {
+                // No position is invented: the straight line across a gap is neither distance nor course.
                 gapCount++;
                 gapSeconds += seconds;
+                continue;
             }
-            else if (kind == SegmentKind.Leg && moving[fixIdx])
+
+            distance += step;
+            if (kind == SegmentKind.Leg && moving[fixIdx])
             {
                 movingSeconds += seconds;
             }

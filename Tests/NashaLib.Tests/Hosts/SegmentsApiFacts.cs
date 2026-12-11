@@ -28,6 +28,8 @@ namespace NashaLib.Tests;
 
 public sealed class SegmentsApiFacts
 {
+    private static readonly SegmentOptions _options = new() { BoatTimeZone = "UTC" };
+
     private static readonly DateTimeOffset _now = SyntheticTrack.Origin.AddDays(2);
 
     private readonly InMemoryFixStore _fixes = new();
@@ -36,14 +38,14 @@ public sealed class SegmentsApiFacts
 
     private readonly FakeLogger<SegmentsApi> _logger = new();
 
-    private SegmentsApi Api => new(_segments, _fixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new RoleGuard(), new FixedTimeProvider(_now), _logger);
+    private SegmentsApi Api => new(_segments, _fixes, new TestOptionsMonitor<SegmentOptions>(_options), new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
     private async Task SeedAsync(string vessel = Vessels.Nasha)
     {
-        var track = new SyntheticTrack().Start().Stay(120).Sail(120).Stay(120);
+        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
         var fixes = track.Fixes.Select(fix => fix with { VesselId = vessel }).ToList();
         await _fixes.WriteAsync(fixes, CancellationToken.None);
-        var split = new LegStaySplitter().Split(vessel, fixes, new SegmentOptions());
+        var split = new LegStaySplitter().Split(vessel, fixes, _options);
         await _segments.UpsertAsync(vessel, split.Segments, CancellationToken.None);
     }
 
@@ -99,6 +101,23 @@ public sealed class SegmentsApiFacts
 
         Assert.Equal(["Stay"], onlyEnd.Value.Segments.Select(segment => segment.Kind));
         Assert.Equal(ErrorKind.Validation, bad.Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, tooWide.Error!.Kind);
+    }
+
+    [Fact]
+    public async Task TheLimitsAreSettings()
+    {
+        await SeedAsync();
+        var tight = new SegmentsApi(
+            _segments, _fixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC", ApiRangeDays = 1, ApiMaxRangeDays = 2 }),
+            new RoleGuard(), new FixedTimeProvider(_now), _logger);
+
+        var defaultRange = await tight.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
+        var tooWide = await tight.GetSegmentsAsync(
+            LogbookApiFixture.Crew, new SegmentsQuery { From = "2030-01-01T00:00:00Z", Until = "2030-01-05T00:00:00Z" }, CancellationToken.None);
+
+        // One day back from "now" (two days after the origin) starts at the origin's day plus one: only the last stay overlaps.
+        Assert.Equal(["Stay"], defaultRange.Value.Segments.Select(segment => segment.Kind));
         Assert.Equal(ErrorKind.Validation, tooWide.Error!.Kind);
     }
 
@@ -164,7 +183,7 @@ public sealed class SegmentsHostFacts
         var api = new SegmentsApi(
             new InMemorySegmentStore(),
             new InMemoryFixStore(),
-            new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
+            new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC" }),
             new RoleGuard(),
             new FixedTimeProvider(new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero)),
             new FakeLogger<SegmentsApi>());

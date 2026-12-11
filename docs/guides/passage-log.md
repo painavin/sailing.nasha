@@ -8,30 +8,42 @@ The **position log** is a vessel's stored fixes in time order. The **passage log
 
 ## 2. The settings (this doc owns the values)
 
-All are settings in the catalog (area "Map and tracking", section "Legs and stays") and `Nasha:Tracking:Segments:*` options, validated at startup. A stored setting overrides appsettings through `IOptionsMonitor<SegmentOptions>` ([settings guide](settings.md)). The catalog default equals the options default (`SettingsCatalogFacts.CatalogDefaultsMatchTheOptionsDefaults`).
+All are settings in the catalog (area "Map and tracking", section "Legs and stays") and `Nasha:Tracking:Segments:*` options, validated at startup. A stored setting overrides appsettings through `IOptionsMonitor<SegmentOptions>` ([settings guide](settings.md)). The catalog default equals the options default (`SettingsCatalogFacts.CatalogDefaultsMatchTheOptionsDefaults`) and every wired key has a registered consumer (`EveryWiredSettingHasAConsumer...`).
 
-| Key (after `Nasha:Tracking:Segments:`) | Default | Range | Meaning |
+| Key (after `Nasha:Tracking:Segments:`) | Default | Range | What it does now |
 |---|---|---|---|
-| `StayRadiusM` | 200 m | 20 to 2000 | a Stay stays within this of its first fix |
-| `StayMinMinutes` | 30 | 5 to 720 | the least time within that radius for a Stay (inclusive) |
-| `MovingSpeedKn` | 0.5 kn | 0.1 to 5 | faster than this over ground is underway |
+| `StayDiameterM` | 400 m | 50 to 2000 | the largest distance allowed between **any two fixes** of a stay candidate (measured within each stretch of unbroken tracking) |
+| `StayMinMinutes` | 30 | 5 to 720 | the least time a stop must last to be a stay **candidate**; a candidate is a Stay only if it also spans a local midnight |
+| `MovingSpeedKn` | 0.5 kn | 0.1 to 5 | faster than this over ground is underway; also the speed a silent gap must stay under to count as a stop |
 | `MovingMinutes` | 10 | 1 to 60 | a change between moving and stopped must last this long |
 | `GapHours` | 1 h | 0.25 to 72 (fractions allowed) | silence strictly longer than this is a gap |
 | `MaxPlausibleSpeedKn` | 20 kn | 5 to 100 | the speed gate for GPS jumps |
+| `MinLegFixes` | 2 | 2 to 20 | a leg of fewer fixes is dropped and counted |
+| `BoatTimeZone` | `America/New_York` | an IANA id | the zone whose local 00:00 makes a night (see section 3) |
+| `ApiRangeDays` | 30 | 1 to 3660 | the segments API range when none is asked for |
+| `ApiMaxRangeDays` | 366 | 1 to 3660 (at least `ApiRangeDays`) | the widest range one request may ask for |
+| `ApiMaxSegments` | 2000 | 100 to 20000 | more than this in one answer is refused (narrow the range) |
 
-The old unwired placeholders `Nasha:Tracking:LegGapHours` and `Nasha:Tracking:StayHours` were removed from the catalog; the public builder still uses its own gap through `GapLegDetector`.
+The old unwired placeholders `Nasha:Tracking:LegGapHours` and `Nasha:Tracking:StayHours` were removed from the catalog; the public builder still uses its own gap through `GapLegDetector`. Other numbers left in code, with the reason: the 31 day read window of `PassageLogProcessor` (no effect on the result), 3 write attempts in `CosmosSegmentStore` (a retry count), the 1e-6 metre floor under which a course is not reported (numeric guard), and the shared limits of the tracks route that `SegmentsApi` also uses (`TrackingApi.MaxFixes` 100,000, `MaxPoints` 5,000, `StartToleranceM` 20), which [map component](map-component.md) owns.
 
 ## 3. The leg and stay splitter (`Libs/NashaLib/Tracking/Domain/LegStaySplitter.cs`)
 
-Pure and clock-free: `ILegStaySplitter.Split(vesselId, fixes, options)` returns a `LegStaySplit` (the Segments and the counts). Steps, per vessel, in time order:
+Pure and clock-free: `ILegStaySplitter.Split(vesselId, fixes, options)` returns a `LegStaySplit` (the Segments and the counts). **The tracker is often off or not sending**, so the rule for a Stay is about nights, not about how long the fixes say the boat sat: **a Stay exists only if the boat spends a local midnight there.** A stop that does not span a midnight is a **pause inside the Leg** and does not split it. Steps, in time order:
 
 1. **Clean** (`PositionLogCleaner`). Sorted by time then id; invalid fixes, repeated ids and repeated times are dropped; a fix implying more than `MaxPlausibleSpeedKn` from the **last accepted** fix is an outlier, dropped and counted, never stored. This is **only a gate, not a filter**: it compares with one earlier fix, so a bad first fix would make later good ones look wrong, and a jump that is slow enough gets through. Nothing is compared across a gap.
-2. **Gaps.** A gap is strictly longer than `GapHours` (exactly equal is not a gap). If the fix before and the fix after are within `StayRadiusM` the boat did not move: the run goes on across the gap and the fixes either side are **stopped**, so the gap is inside a Stay even when no stopped fix exists (the device was off at anchor). Otherwise the run ends at the last fix before the gap and the next starts at the next fix. No position is invented. Gaps and their time are counted in each Segment.
+2. **Gaps.** A gap is strictly longer than `GapHours` (exactly equal is not a gap). A gap never ends a segment. The implied speed across it (distance over time) decides:
+   - **below `MovingSpeedKn`**: the boat sat still with the tracker off. The fixes either side are stopped and the gap is part of one stop candidate; no diameter check is made on the move across it. If the candidate spans a local midnight it is an overnight Stay at an unknown position.
+   - **at or above it**: the boat was underway untracked. The fixes either side are moving and the Leg stays whole.
+   - Either way no position is invented: the straight line across a gap is **not** counted as distance or course, and the gap and its duration go into `gapCount` and `gapSeconds`.
 3. **Motion.** Speed is the fix's speed over ground when present, else distance over time. Hysteresis: a change of state counts only after the new state has lasted `MovingMinutes`, and then counts from where it began. A brief spike or dip splits nothing.
-4. **Stay points** (Li et al. 2008, our own code): in each stopped stretch, from an anchor fix, a Stay is the run of fixes that stay within `StayRadiusM` of the anchor for at least `StayMinMinutes`. Everything else is a Leg, including a stop too short to be a Stay. A Leg of fewer than 2 fixes is dropped and counted.
-5. **Metrics.** Every accepted fix is in exactly one Segment, except the fixes of dropped one-fix Legs (counted). The last Segment is marked **Open** (its end moves as fixes arrive).
+4. **Stay points** (Li et al. 2008, our own code, with a diameter): in each stopped stretch, from an anchor fix, the candidate grows while **no two of its fixes are further apart than `StayDiameterM`** (inside a stretch of unbroken tracking; across a gap the boat is only known to have been slow). A candidate that lasts at least `StayMinMinutes` **and spans a local midnight** is a Stay. Everything else, including every stop without a midnight, is part of a Leg. A Leg of fewer than `MinLegFixes` fixes is dropped and counted.
+5. **Metrics.** A Segment's start, end and metrics are its first and last fix. Every accepted fix is in exactly one Segment, except the fixes of dropped short Legs (counted). The last Segment is marked **Open** (its end moves as fixes arrive).
 
-Known limits: a boat moving faster than `MovingSpeedKn` for `MovingMinutes` is a Leg even if it circles in a small area; noise in a stopped stretch beyond `StayRadiusM` becomes a Leg; each boundary step between two Segments (about one fix interval) belongs to neither, so a Leg's distance is a little under the path.
+**Why a diameter.** A boat on 150 m of chain swings through about 300 m. Measured from the first fix with a 200 m limit, a real night at anchor would split whenever the boat swung to the far side. The limit is now the largest distance between any two fixes (400 m: twice the anchor scope plus margin for GPS error and the boat). Example, made-up numbers: fixes 180 m east of the anchor and 180 m west of it are 360 m apart, so they are one Stay; with fixes 210 m either side (420 m) the stop is too spread to be one candidate.
+
+**The midnight.** A midnight is the local 00:00 in `BoatTimeZone` that lies in the closed time span from the candidate's first fix to its last, including any gap it contains: a stop whose last fix is at exactly 00:00 spent that midnight. Local time follows the zone's daylight saving rules (a 25 hour day at the autumn change can hold no midnight for a 24 hour stop; a 23 hour day at the spring change still holds one); `LegStaySplitterFacts.ALocalMidnightIsFoundAcrossDaylightSavingChanges` covers both. **Time zone fallback:** `GeoTimeZone` (the offline package that would pick the zone from the position) could not be added to the build in this session (the dependency change was refused), so the zone is the validated setting `BoatTimeZone`, one zone for the whole log: a crossing into another zone is not followed. Change it when the boat changes zone; a changed zone is a different splitter version and needs `--rebuild`.
+
+Known limits: a boat moving faster than `MovingSpeedKn` for `MovingMinutes` is a Leg even if it circles in a small area; a night whose fixes spread over more than `StayDiameterM` splits into candidates that may each miss the midnight and so become a pause; the boundary step between two Segments (about one fix interval) belongs to neither; the straight line over a gap is not distance, so a Leg with gaps reads short.
 
 Distances are haversine on a sphere of 6,371,008.8 m (the same constant as `TrackSimplifier`), within about 0.5% of the ellipsoid.
 
@@ -39,7 +51,7 @@ Distances are haversine on a sphere of 6,371,008.8 m (the same constant as `Trac
 
 Id `segment:{vessel}:{leg|stay}:{startMs}` (deterministic), kind, start and end (UTC, epoch ms in storage), start and end position, `Fixes` (how many), distance along the path and straight-line distance (metres), moving and stopped seconds, average and maximum speed over ground (m/s in storage, knots in the API), average course (Legs only), gap count and seconds, open flag, `SplitterVersion`; a Stay also has its centre (mean of unit vectors, so it works over the antimeridian) and radius. Nothing about photos, people or places.
 
-**Splitter version** is `{RulesVersion};stay=...;move=...;gap=...;gate=...` (`SegmentOptions.SplitterVersion`): the rules number (`LegStaySplitter.RulesVersion`, bumped when the rules change) plus every threshold value, so a changed setting is a different version. (The stored field was named `detectorVersion` while this was built; nothing was deployed, so it is `splitterVersion` throughout.)
+**Splitter version** is `{RulesVersion};stay=...;move=...;gap=...;gate=...;minleg=...;tz=...` (`SegmentOptions.SplitterVersion`, which also carries the minimum leg fixes and the time zone): the rules number (`LegStaySplitter.RulesVersion`, bumped when the rules change) plus every threshold value, so a changed setting is a different version. (The stored field was named `detectorVersion` while this was built; nothing was deployed, so it is `splitterVersion` throughout.)
 
 ## 5. Storage (`ISegmentStore`)
 
@@ -51,7 +63,7 @@ Documents of `type: "segment"` in the `logbook` container, partition `/vesselId`
 
 ## 7. API
 
-`GET /api/tracking/segments?from=&until=` (optional `vessel`), **Crew, Editor, Owner** only (same guards as `tracking/tracks`: Lookout and Guest are refused, the simulated vessel needs Editor), `no-store`, never anonymous. The Static Web Apps route allows `crew`, `editor` and `owner`; the server checks again on every call. Segments overlapping the range (default last 30 days, at most 366 days, at most 2,000 Segments); distances in nautical miles, speeds in knots; each Leg carries its line in a `track` field as a GeoJSON Feature of a LineString with one time per coordinate, simplified with `TrackSimplifier` (one tolerance for all Legs, doubled until at most 5,000 points, as `tracking/tracks`), cleaned with the current options. Stays carry centre and radius instead. Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`, NashaWeb `TrackingEndpoints.cs`, NashaFn `GetSegments.cs`. Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
+`GET /api/tracking/segments?from=&until=` (optional `vessel`), **Crew, Editor, Owner** only (same guards as `tracking/tracks`: Lookout and Guest are refused, the simulated vessel needs Editor), `no-store`, never anonymous. The Static Web Apps route allows `crew`, `editor` and `owner`; the server checks again on every call. Segments overlapping the range (the defaults and limits are the `Api*` settings of section 2); distances in nautical miles, speeds in knots; each Leg carries its line in a `track` field as a GeoJSON Feature of a LineString with one time per coordinate, simplified with `TrackSimplifier` (one tolerance for all Legs, doubled until at most 5,000 points, as `tracking/tracks`), cleaned with the current options. Stays carry centre and radius instead. Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`, NashaWeb `TrackingEndpoints.cs`, NashaFn `GetSegments.cs`. Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
 
 ## 8. Tests
 
