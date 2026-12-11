@@ -61,7 +61,9 @@ export function LiveCard({
       }}
       aria-expanded={open}
       aria-label={
-        open ? `Collapse the ${label.toLowerCase()} panel` : `Expand the ${label.toLowerCase()} panel`
+        open
+          ? `Collapse the ${label.toLowerCase()} panel`
+          : `Expand the ${label.toLowerCase()} panel`
       }
       className="grid size-8 shrink-0 place-items-center rounded-full border border-nasha-fog text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
@@ -95,10 +97,7 @@ export function LiveCard({
     );
   }
   return (
-    <section
-      aria-label={label}
-      className={`${base} p-3.5 ${narrow ? 'right-14' : 'w-[21rem]'}`}
-    >
+    <section aria-label={label} className={`${base} p-3.5 ${narrow ? 'right-14' : 'w-[21rem]'}`}>
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="eyebrow text-nasha-teal-light">

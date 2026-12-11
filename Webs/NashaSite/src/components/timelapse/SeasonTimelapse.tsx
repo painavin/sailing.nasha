@@ -36,9 +36,7 @@ type YearsState =
   | { phase: 'ready'; years: number[]; basemap: BasemapAccess | null };
 
 type YearState =
-  | { phase: 'loading' }
-  | { phase: 'failed' }
-  | { phase: 'ready'; data: TimelapseYear };
+  { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; data: TimelapseYear };
 
 function useYears(): YearsState {
   const [state, setState] = useState<YearsState>({ phase: 'loading' });
@@ -263,7 +261,8 @@ export default function SeasonTimelapse() {
       </div>
       {yearState.phase === 'ready' && (
         <p className="mt-1 text-sm text-ink-muted tabular-nums">
-          {yearState.data.tracks.features.length.toString()} legs ·{' '}
+          {yearState.data.tracks.features.length.toString()}{' '}
+          {yearState.data.tracks.features.length === 1 ? 'leg' : 'legs'} ·{' '}
           {formatNm(yearState.data.distanceNm)} ·{' '}
           {formatDuration(yearState.data.sailingSeconds / HOUR_SECONDS)} sailing
         </p>
@@ -274,11 +273,7 @@ export default function SeasonTimelapse() {
         </p>
       )}
       {yearsState.phase === 'ready' && yearState.phase === 'ready' && (
-        <Voyage
-          key={yearState.data.year}
-          data={yearState.data}
-          basemap={yearsState.basemap}
-        />
+        <Voyage key={yearState.data.year} data={yearState.data} basemap={yearsState.basemap} />
       )}
     </section>
   );

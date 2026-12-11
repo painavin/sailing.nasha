@@ -41,7 +41,14 @@ export function buildTimeline(features: readonly TrackFeature[]): Timeline {
         return;
       }
       const durationMs = last.tMs - first.tMs;
-      legs.push({ id: feature.id, startMs: first.tMs, endMs: last.tMs, offsetMs, durationMs, points });
+      legs.push({
+        id: feature.id,
+        startMs: first.tMs,
+        endMs: last.tMs,
+        offsetMs,
+        durationMs,
+        points,
+      });
       offsetMs += durationMs;
     });
   return { legs, totalMs: offsetMs };
