@@ -39,13 +39,6 @@ public sealed class SegmentsApi(
     TimeProvider timeProvider,
     ILogger<SegmentsApi> logger)
 {
-    public static readonly TimeSpan DefaultRange = TimeSpan.FromDays(30);
-
-    public static readonly TimeSpan MaxRange = TimeSpan.FromDays(366);
-
-    // Over this many segments the caller must narrow the range.
-    public const int MaxSegments = 2_000;
-
     private const double MetresPerNauticalMile = 1852;
 
     public async Task<Result<SegmentListResponse>> GetSegmentsAsync(
@@ -73,7 +66,7 @@ public sealed class SegmentsApi(
             return access.Error;
         }
 
-        var parsed = ParseQuery(query, timeProvider.GetUtcNow());
+        var parsed = ParseQuery(query, timeProvider.GetUtcNow(), options.CurrentValue);
         if (parsed.IsFailure)
         {
             return parsed.Error;
@@ -87,9 +80,9 @@ public sealed class SegmentsApi(
         }
 
         var segments = listed.Value;
-        if (segments.Count > MaxSegments)
+        if (segments.Count > options.CurrentValue.ApiMaxSegments)
         {
-            return Error.Validation("from", $"That range holds more than {MaxSegments} segments; narrow it.");
+            return Error.Validation("from", $"That range holds more than {options.CurrentValue.ApiMaxSegments} segments; narrow it.");
         }
 
         var tracks = await TracksAsync(vesselId, segments, cancellationToken);
@@ -168,7 +161,7 @@ public sealed class SegmentsApi(
         segment.RadiusM,
         track);
 
-    private static Result<(DateTimeOffset From, DateTimeOffset Until)> ParseQuery(SegmentsQuery query, DateTimeOffset now)
+    private static Result<(DateTimeOffset From, DateTimeOffset Until)> ParseQuery(SegmentsQuery query, DateTimeOffset now, SegmentOptions settings)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var until = now;
@@ -179,7 +172,7 @@ public sealed class SegmentsApi(
         }
 
         // A failed parse leaves default(DateTimeOffset), which can't be subtracted from, so the default never leans on it.
-        var from = until > PositionFix.Earliest + DefaultRange ? until - DefaultRange : PositionFix.Earliest;
+        var from = until > PositionFix.Earliest + TimeSpan.FromDays(settings.ApiRangeDays) ? until - TimeSpan.FromDays(settings.ApiRangeDays) : PositionFix.Earliest;
         if (!string.IsNullOrWhiteSpace(query.From) && !TrackingApi.TryParseTime(query.From, out from))
         {
             errors["from"] = ["Use a UTC date and time such as 2026-01-01T00:00:00Z."];
@@ -190,9 +183,9 @@ public sealed class SegmentsApi(
             errors["from"] = ["From must be before until."];
         }
 
-        if (errors.Count == 0 && until - from > MaxRange)
+        if (errors.Count == 0 && until - from > TimeSpan.FromDays(settings.ApiMaxRangeDays))
         {
-            errors["from"] = [$"The range can be at most {MaxRange.TotalDays:0} days."];
+            errors["from"] = [$"The range can be at most {settings.ApiMaxRangeDays} days."];
         }
 
         return errors.Count > 0 ? Error.Validation(errors) : (from, until);

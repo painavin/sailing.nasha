@@ -13,7 +13,7 @@ internal sealed class SyntheticTrack
 {
     private const double MetresPerDegree = 111_195;
 
-    public static readonly DateTimeOffset Origin = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    public static readonly DateTimeOffset Origin = new(2030, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     private int _next;
 

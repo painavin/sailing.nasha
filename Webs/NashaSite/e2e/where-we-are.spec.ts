@@ -55,6 +55,34 @@ async function stubPublicPassages(page: Page, features: unknown[]): Promise<void
   );
 }
 
+// The crew view waits for the newest fix (404 is "none yet"), the basemap token and the legs, with a leg index on each.
+async function stubCrewBackend(page: Page, features: ReturnType<typeof passage>[]): Promise<void> {
+  await page.route('**/api/tracking/latest', (route) =>
+    route.fulfill({ status: 404, json: { title: 'Not Found', status: 404 } }),
+  );
+  await page.route('**/api/basemap/token', (route) =>
+    route.fulfill({
+      json: {
+        baseUrl: '/basemap',
+        token: '',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        tilesFile: 'tiles.pmtiles',
+      },
+    }),
+  );
+  await page.route('**/api/tracking/tracks**', (route) =>
+    route.fulfill({
+      json: {
+        type: 'FeatureCollection',
+        features: features.map((feature, legIdx) => ({
+          ...feature,
+          properties: { ...feature.properties, legIdx },
+        })),
+      },
+    }),
+  );
+}
+
 // The basemap token fails, so no map (and no WebGL) is needed; the list and the Play card work without it.
 async function stubBasemapToken(page: Page): Promise<string[]> {
   const asked: string[] = [];
@@ -165,6 +193,9 @@ test.describe('Where we are: crew and public share one layout', () => {
   }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
+    // Without a leg the Play card says so and has no controls, so answer every call the crew view makes before it shows
+    // its cards: no fix yet, a basemap token (the map itself may fail to start without WebGL; the cards stay), one leg.
+    await stubCrewBackend(page, [passage(0)]);
 
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
