@@ -1981,7 +1981,7 @@ The file holds personal data, so the verbs refuse a path that resolves into the 
 *2026-12-11*
 
 Navin decided the season timelapse (S9) lives on the **stats page**, not the landing page (L8 is amended), and how it works.
-A **season is a calendar year in the boat's time zone** (`Nasha:Logbook:BoatTimeZone`, grouped on the server); a Leg belongs to the year it started in.
+A **season is a calendar year**, grouped on the server: in the boat's time zone (`Nasha:Logbook:BoatTimeZone`) for crew roles, in **UTC for the public**, because the boat's zone says roughly where she is. A Leg belongs to the year it started in. The public browser shows times in the visitor's own zone and says so (amended 2026-12-11, privacy review finding F6).
 Two endpoints serve it: `GET /api/timelapse/years` (the years, newest first, that hold a passage the caller may see) and `GET /api/timelapse/years/{year}` (the year's Legs in time order as one `MultiLineString` with each GPS fix's real time and each Leg's id, span and distance, plus the year's total sailing time and distance).
 The **server picks the source from the caller's role and the client never chooses it**: Crew, Lookout, Editor and Owner read the stored Legs the way `GET /api/tracking/segments` does, everyone else (anonymous and Guest) reads the public passages through one seam, `ITimelapsePublicLegs`, today the same call as `GET /api/public/passages`.
 Stays are never in the answer for any role. No privacy rule is new and none is weakened: the public answer is exactly the public passages, so every point an anonymous caller gets is one `GET /api/public/passages` returns.

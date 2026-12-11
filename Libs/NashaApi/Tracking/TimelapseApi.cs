@@ -43,8 +43,8 @@ public static class TimelapseRoutes
 // Newest first. Only years with at least one passage the caller may see.
 public sealed record TimelapseYearsResponse(IReadOnlyList<int> Years);
 
-// Source is "public" (the delayed, trimmed record) or "crew" (the stored Legs). TimeZone is the boat's IANA zone for crew
-// and "UTC" for the public, as on the public page. PrivacyRulesOff is true only for a public answer built with the delay at 0.
+// Source is "public" (the live public passages) or "crew" (the stored Legs). TimeZone is the boat's IANA zone for crew
+// and "UTC" for the public, whose browser shows its own zone (the boat's never reaches it). PrivacyRulesOff is true only for a public answer with the delay at 0.
 // Legs are in time order and line up with Geometry.Coordinates (one line per Leg); Stays are never included.
 public sealed record TimelapseYearResponse(
     int Year,
@@ -109,10 +109,12 @@ public sealed class TimelapseApi(
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        TimeZoneInfo zone = BoatZone();
+        // The public groups by UTC: the boat's zone says roughly where she is, so it never reaches or shapes a public answer.
+        TimeZoneInfo zone = TimeZoneInfo.Utc;
         IEnumerable<DateTimeOffset> starts;
         if (ReadsExactLegs(principal))
         {
+            zone = BoatZone();
             Result<IReadOnlyList<Segment>> legs = await segmentsApi.ListLegsAsync(principal, cancellationToken);
             if (legs.IsFailure)
             {
@@ -144,10 +146,9 @@ public sealed class TimelapseApi(
             return Error.NotFound(NoPassages);
         }
 
-        TimeZoneInfo zone = BoatZone();
         Result<TimelapseYearResponse> built = ReadsExactLegs(principal)
-            ? await CrewYearAsync(principal, year, zone, cancellationToken)
-            : await PublicYearAsync(year, callerAddress, zone, cancellationToken);
+            ? await CrewYearAsync(principal, year, BoatZone(), cancellationToken)
+            : await PublicYearAsync(year, callerAddress, cancellationToken);
         if (built.IsFailure)
         {
             return built.Error;
@@ -181,7 +182,7 @@ public sealed class TimelapseApi(
         return Assemble(year, CrewSource, zone.Id, false, legs);
     }
 
-    private async Task<Result<TimelapseYearResponse>> PublicYearAsync(int year, string? callerAddress, TimeZoneInfo zone, CancellationToken cancellationToken)
+    private async Task<Result<TimelapseYearResponse>> PublicYearAsync(int year, string? callerAddress, CancellationToken cancellationToken)
     {
         Result<TimelapsePublicLegs> passages = await publicLegs.GetAsync(callerAddress, cancellationToken);
         if (passages.IsFailure)
@@ -189,7 +190,7 @@ public sealed class TimelapseApi(
             return passages.Error;
         }
 
-        List<TimelapseLegLine> legs = [.. passages.Value.Legs.Where(leg => YearOf(leg.Start, zone) == year)];
+        List<TimelapseLegLine> legs = [.. passages.Value.Legs.Where(leg => YearOf(leg.Start, TimeZoneInfo.Utc) == year)];
         return Assemble(year, PublicSource, PublicZone, passages.Value.PrivacyRulesOff, legs);
     }
 
