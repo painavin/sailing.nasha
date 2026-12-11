@@ -6,6 +6,7 @@ import type { TrackFeature } from '../map/types';
 import { windowFor } from './latest-api';
 import { LiveCard } from './LiveCard';
 import { PassageCard } from './PassageCard';
+import { pickFromMap, pickFromRow, PICK_A_PASSAGE, resolveSelected } from './selection';
 import {
   INITIAL_VISIBILITY,
   requestVisibility,
@@ -230,6 +231,21 @@ describe('PassageCard visibility overlay (S5)', () => {
     expect(html.match(/<\/button>/g)).toHaveLength(4);
   });
 
+  it("puts the eye on the From and To line of the open card, and keeps the collapsed card's own row for it", () => {
+    const html = render();
+    const open = html.slice(html.indexOf('From '), html.indexOf('</li>', html.indexOf('From ')));
+    const rows = html.split('<li ');
+
+    // The open card (leg-1, the first row) has no extra row; its From and To line keeps clear of the eye.
+    expect(rows[1]).not.toContain('pb-14');
+    expect(rows[1]).toContain('pr-12');
+    expect(rows[1]).toContain('data-visibility');
+    expect(open).toContain('data-visibility');
+    // The collapsed card keeps the eye below its text.
+    expect(rows[2]).toContain('pb-14');
+    expect(rows[2]).not.toContain('pr-12');
+  });
+
   it('draws the eye when visible and the slashed eye when hidden', () => {
     const visible = renderToStaticMarkup(
       <VisibilityButton visible pending={false} onToggle={() => undefined} />,
@@ -241,7 +257,10 @@ describe('PassageCard visibility overlay (S5)', () => {
     expect(visible).not.toContain('M4 4l16 16');
     expect(hidden).toContain('M4 4l16 16');
     expect(visible).toContain('aria-hidden="true"');
-    expect(visible).toContain('size-11');
+    expect(visible).toContain('size-9');
+    expect(visible).toContain('rounded-xl');
+    expect(visible).not.toContain('rounded-full');
+    expect(visible).toContain('hover:bg-page');
     expect(visible).toContain('focus-visible:outline-3');
   });
 
@@ -359,5 +378,29 @@ describe('requestVisibility', () => {
     expect(forbidden).toEqual({ ok: false, message: VISIBILITY_SIGNED_OUT });
     expect(broken).toEqual({ ok: false, message: VISIBILITY_FAILED });
     expect(offline).toEqual({ ok: false, message: VISIBILITY_FAILED });
+  });
+});
+
+describe('selection', () => {
+  const legs = [sampleLeg('leg-0', 0), sampleLeg('leg-1', 1)];
+
+  it('opens the newest passage until the visitor chooses, and none once it was put away', () => {
+    expect(resolveSelected(legs, undefined)?.id).toBe('leg-1');
+    expect(resolveSelected(legs, 'leg-0')?.id).toBe('leg-0');
+    expect(resolveSelected(legs, 'gone')?.id).toBe('leg-1');
+    expect(resolveSelected(legs, null)).toBeNull();
+    expect(resolveSelected([], undefined)).toBeNull();
+  });
+
+  it('puts the open passage away on a second click and opens any other', () => {
+    expect(pickFromRow('leg-1', 'leg-1')).toBeNull();
+    expect(pickFromRow('leg-1', 'leg-0')).toBe('leg-0');
+    expect(pickFromRow(null, 'leg-1')).toBe('leg-1');
+  });
+
+  it('lets the map open a passage and sends an empty-map click back to the newest', () => {
+    expect(pickFromMap('leg-0')).toBe('leg-0');
+    expect(pickFromMap(null)).toBeUndefined();
+    expect(PICK_A_PASSAGE).toBe('Pick a passage to play it.');
   });
 });

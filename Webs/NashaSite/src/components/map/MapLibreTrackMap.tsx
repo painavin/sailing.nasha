@@ -367,12 +367,15 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     };
   }, [tracks, bounds]);
 
-  // The picked leg: fit it, and name it in a popup unless the page lists the legs itself.
+  // The picked leg: fit it, and name it in a popup unless the page lists the legs itself. Putting the pick away fits every leg again.
+  const previousPick = useRef<string | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (map === null) {
       return undefined;
     }
+    const putAway = previousPick.current !== null && selectedId === null;
+    previousPick.current = selectedId;
     const show = () => {
       popupRef.current?.remove();
       popupRef.current = null;
@@ -380,6 +383,15 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
         (candidate) => candidate.id === selectedId,
       );
       if (feature === undefined) {
+        const target = putAway ? (latest.current.bounds ?? extentOf(latest.current.tracks)) : null;
+        if (target !== null) {
+          map.fitBounds(toLngLatBounds(target), {
+            padding: latest.current.padding ?? DEFAULT_PADDING,
+            maxZoom: FIT_MAX_ZOOM,
+            animate: !prefersReducedMotion(),
+          });
+        }
+
         return;
       }
       fitFeature(map, feature, latest.current.padding, !prefersReducedMotion());
