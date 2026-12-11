@@ -24,6 +24,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Logbook;
@@ -49,6 +50,7 @@ internal sealed class CleanOrphansCommand(
     public const int DefaultMinAgeHours = 24;
 
     // A run that finds more than this deletes this many and says so; a bug in the scan can then only do bounded harm.
+    [FixedLimit(FixedLimitArea.CommandLine, "Most files one clean-orphans run deletes", "files")]
     public const int MaxDeletionsPerRun = 500;
 
     public static Command BuildVerb(NashaCli cli)

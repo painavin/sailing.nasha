@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [47 listed below](#constants-not-settings).
+Fixed constants that are not settings: [94 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -391,12 +391,13 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**47 constants.**
+**94 constants.**
 
 ### Privacy and public output
 
 | Constant | Value | What it does |
 |---|---|---|
+| `PrivacyZones.MaxZones` | 50 zones | Most privacy zones the settings list holds; must equal PublicTrackingOptions.MaxPrivacyZones |
 | `PublicPassagesApi.CoordinateDecimals` | 4 decimals | Decimal places in the public passages answer |
 | `PublicPassagesBuilder.FutureTolerance` | 15 minutes | A GPS fix or Leg dated further ahead of the clock than this has an untrusted time |
 | `PublicPassagesBuilder.MaxPassages` | 100 passages | Most passages in the public record; the newest are kept |
@@ -406,7 +407,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PublicPassagesBuilder.OutputDecimals` | 4 decimals | Decimal places kept in a published coordinate (about 11 m) |
 | `PublicPassagesBuilder.StartToleranceM` | 20 m | First simplification tolerance of a public passage; it doubles until the passage fits |
 | `PublicPassagesBuilder.ZoneSegmentMarginNm` | 0.2 nm | Extra distance beyond a privacy zone's radius inside which GPS fixes are dropped from a public passage |
-| `PublicTrackingOptions.MaxPrivacyZones` | 50 zones | Most privacy zones the setting accepts |
+| `PublicTrackingOptions.MaxPrivacyZones` | 50 zones | Most privacy zones the public tracking options accept; must equal PrivacyZones.MaxZones |
 
 ### Position data and processing
 
@@ -435,20 +436,21 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ClientLogApi.MaxRequestBytes` | 2048 bytes | Largest body the client log call accepts |
 | `ClientLogApi.PerCallerLimit` | 30 entries | Client log entries accepted from one caller per minute, per server instance |
 | `ClientLogApi.TotalLimit` | 120 entries | Client log entries accepted from all callers together per minute, per server instance |
+| `ClientPrincipalHeader.MaxEncodedLength` | 8192 characters | Longest sign-in principal header accepted; a longer one is refused unread |
+| `ClientPrincipalHeader.MaxRoles` | 16 roles | Most roles a sign-in principal may carry |
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
 | `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
-| `LogbookLimits.MaxAttachmentsPerNote` | 1000 attachments | Most files and links one note can hold |
-| `LogbookLimits.MaxNotesPerProject` | 500 notes | Most notes one project can hold |
-| `LogbookLimits.MaxTasksPerProject` | 100 tasks | Most tasks one project can hold |
 | `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |
 | `ProcessRoutes.MaxRequestBytes` | 1024 bytes | Largest body the Process positions call accepts |
 | `PublicPassagesApi.CacheControl` | public, max-age=300 | How long browsers and the edge may keep the public passages answer |
 | `PublicPassagesApi.CacheLifetime` | 1 minute | How long the public passages answer is kept in memory per instance |
 | `PublicPassagesApi.FailureCacheLifetime` | 5 seconds | How long a failed or corrupt public record read is remembered |
+| `RequestTimer.MaxPhases` | 8 phases | Most timing phases one API call records |
 | `RolesApi.MaxRequestBytes` | 65536 bytes | Largest body the sign-in roles call accepts |
 | `SettingsApi.MaxRequestBytes` | 32768 bytes | Largest body the settings calls accept |
 | `SettingsReader.CacheLifetime` | 30 seconds | How long stored settings are cached before they are read again |
 | `StatsApi.CacheControl` | public, max-age=3600 | How long browsers and the edge may keep the lifetime stats answer |
+| `UntrustedText.MaxLogLength` | 128 characters | Longest untrusted text written to a log line; longer text is cut |
 
 ### Clocks and lifetimes
 
@@ -459,3 +461,68 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `BlobMediaStore.KeyLifetime` | 4 hours | How long a media access key lasts |
 | `BoatTokenValidator.ClockSkew` | 1 minute | Clock difference allowed when checking a boat token |
 | `PersonRecord.RefreshAfter` | 1 day | A person record is rewritten when the new sign-in is more than this later than the stored one |
+
+### Logbook text and size limits
+
+| Constant | Value | What it does |
+|---|---|---|
+| `LogbookLimits.AttachmentOverheadBytes` | 512 bytes | Stored size assumed for one attachment apart from its text |
+| `LogbookLimits.MaxAttachmentsDocumentBytes` | 1800000 bytes | Estimated stored size allowed for one note's attachments, so a note stays under the database item limit |
+| `LogbookLimits.MaxAttachmentsPerNote` | 1000 attachments | Most files and links one note can hold |
+| `LogbookLimits.MaxBlockedReasonLength` | 500 characters | Longest blocked reason |
+| `LogbookLimits.MaxCaptionLength` | 300 characters | Longest attachment caption |
+| `LogbookLimits.MaxDescriptionLength` | 4000 characters | Longest project description |
+| `LogbookLimits.MaxFileNameLength` | 255 characters | Longest attachment file name |
+| `LogbookLimits.MaxLinkTitleLength` | 120 characters | Longest note link title |
+| `LogbookLimits.MaxLinkUrlLength` | 2048 characters | Longest web address in a note link |
+| `LogbookLimits.MaxNoteTextLength` | 4000 characters | Longest note text |
+| `LogbookLimits.MaxNotesPerProject` | 500 notes | Most notes one project can hold |
+| `LogbookLimits.MaxTaskNameLength` | 200 characters | Longest task name |
+| `LogbookLimits.MaxTaskNotesLength` | 4000 characters | Longest task notes |
+| `LogbookLimits.MaxTasksPerProject` | 100 tasks | Most tasks one project can hold |
+| `LogbookLimits.MaxTitleLength` | 200 characters | Longest project title |
+
+### Timeouts and retries
+
+| Constant | Value | What it does |
+|---|---|---|
+| `CosmosClientSettings.MaxRetryAttemptsOnRateLimitedRequests` | 3 retries | Retries of a database request the service throttled |
+| `CosmosClientSettings.MaxRetryWaitTimeOnRateLimitedRequests` | 10 seconds | Longest total wait while retrying throttled database requests |
+| `CosmosClientSettings.RequestTimeout` | 10 seconds | Longest wait for one database request |
+| `CosmosGpsFixStore.MaxParallelPartitions` | 8 partitions | Partitions of GPS fixes written at the same time |
+| `CosmosGpsFixStore.MaxRetryAfter` | 30 seconds | Longest wait honoured when the database says to retry later |
+| `CosmosGpsFixStore.MaxThrottleRetries` | 6 retries | Retries of a throttled GPS fix write or delete |
+| `CosmosLifetimeStatsStore.MaxWriteAttempts` | 3 attempts | Tries to save the lifetime stats record when two writers collide |
+| `CosmosLogbookStore.FinishTimeout` | 1 minute | How long finishing a project delete may run after the caller gives up |
+| `CosmosLogbookStore.MaxSweepRounds` | 10 rounds | Rounds of deleting the children of a deleted project until none are left |
+| `CosmosPeopleStore.MaxWriteAttempts` | 3 attempts | Tries to save a person record when two writers collide |
+| `CosmosPublicPassagesStore.MaxWriteAttempts` | 3 attempts | Tries to save the public passages record when two writers collide |
+| `CosmosSegmentStore.MaxWriteAttempts` | 3 attempts | Tries to save the segments when two writers collide |
+| `CosmosSettingsStore.MaxWriteAttempts` | 5 attempts | Tries to save a setting when two writers collide |
+| `EntraConnector.SignInTimeout` | 30 seconds | Longest wait for an Azure sign-in token or a directory call |
+| `EntraConnector._refreshBefore` | 5 minutes | A cached directory token is renewed this long before it expires |
+| `GraphEntraDirectory.MaxTries` | 4 attempts | Tries for one directory call that is throttled or unavailable |
+| `GraphEntraDirectory._longestRetryWait` | 1 minute | Longest wait between tries of a directory call |
+| `LogbookApi.AuditAppendTimeout` | 30 seconds | How long an audit log write may run after the caller disconnects |
+| `LogbookApi.MutationAttempts` | 8 attempts | Tries to save a note when several photos upload at once and race |
+| `SettingValidator._patternTimeout` | 0.2 seconds | Longest time one setting text pattern may take to match |
+| `SqliteDatabase.BusyTimeout` | 30 seconds | How long a writer waits for another process's write in the local database |
+
+### Audit log
+
+| Constant | Value | What it does |
+|---|---|---|
+| `AuditLimits.MaxChangedFields` | 50 fields | Most changed fields in one audit entry |
+| `AuditLimits.MaxFieldNameLength` | 100 characters | Longest changed field name in an audit entry |
+| `AuditLimits.MaxTargetIdLength` | 200 characters | Longest target id in an audit entry |
+| `BlobAuditLog.MaxPartsPerDay` | 100 files | Most files one day of the audit log may spill into |
+
+### Command line only
+
+| Constant | Value | What it does |
+|---|---|---|
+| `CleanOrphansCommand.MaxDeletionsPerRun` | 500 files | Most files one clean-orphans run deletes |
+| `CleanPendingCommand.Attempts` | 3 attempts | Tries to remove a stale pending attachment from a busy note |
+| `SettingsCommands.MaxFileBytes` | 65536 bytes | Largest zones file the settings command reads; a larger one is refused unread |
+| `UsersRemoveCommand.PurgeTries` | 4 attempts | Tries to purge a removed person while the directory still answers not found |
+| `UsersRemoveCommand.PurgeWait` | 5 seconds | Wait between purge tries |

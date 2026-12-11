@@ -19,13 +19,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Logging;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 
 
 namespace NashaApi.Apis;
@@ -33,6 +31,7 @@ namespace NashaApi.Apis;
 public sealed partial class LogbookApi
 {
     // Many photos at once means several writers on one note; each retries on a lost race before giving up with a 412.
+    [FixedLimit(FixedLimitArea.Retries, "Tries to save a note when several photos upload at once and race", "attempts")]
     private const int MutationAttempts = 8;
 
     public async Task<Result<UploadAttachmentResponse>> RequestUploadAsync(

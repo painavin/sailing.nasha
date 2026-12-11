@@ -40,7 +40,7 @@ public sealed class PublicTrackingOptions
 
     public const double MaxHoldBackNm = 500;
 
-    [FixedLimit(FixedLimitArea.Privacy, "Most privacy zones the setting accepts", "zones")]
+    [FixedLimit(FixedLimitArea.Privacy, "Most privacy zones the public tracking options accept; must equal PrivacyZones.MaxZones", "zones")]
     public const int MaxPrivacyZones = 50;
 
     public int DelayMinutes { get; set; } = DefaultDelayMinutes;

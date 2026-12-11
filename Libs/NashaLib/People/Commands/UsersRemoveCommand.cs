@@ -19,12 +19,11 @@ using System.CommandLine;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 
 
 namespace NashaLib.People;
@@ -85,10 +84,12 @@ internal sealed class RemoveOptions(UsersConnection connection, string email, IP
 
 internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole console, IPause pause)
 {
+    [FixedLimit(FixedLimitArea.CommandLine, "Tries to purge a removed person while the directory still answers not found", "attempts")]
     public const int PurgeTries = 4;
 
     public static string RetireCommandFor(string email) => $"NashaApp logbook retire-person --person {email} --env prod --apply";
 
+    [FixedLimit(FixedLimitArea.CommandLine, "Wait between purge tries")]
     public static readonly TimeSpan PurgeWait = TimeSpan.FromSeconds(5);
 
     public static Command Build(NashaCli cli)

@@ -21,11 +21,14 @@ using System.Threading.Tasks;
 
 using Microsoft.Data.Sqlite;
 
+using NashaLib.Settings;
+
 namespace NashaLib.Common;
 
 internal sealed class SqliteDatabase
 {
     // How long a writer waits for another process's write to finish.
+    [FixedLimit(FixedLimitArea.Retries, "How long a writer waits for another process's write in the local database")]
     internal static readonly TimeSpan BusyTimeout = TimeSpan.FromSeconds(30);
 
     // The repo's solution file marks its root.

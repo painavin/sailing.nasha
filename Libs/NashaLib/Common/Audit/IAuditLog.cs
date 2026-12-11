@@ -20,6 +20,8 @@ using System.Threading;
 using System.Threading.Tasks;
 
 
+using NashaLib.Settings;
+
 namespace NashaLib.Common;
 
 // Names of what changed, never the values: an entry must not copy notes, money or anything personal.
@@ -54,10 +56,13 @@ public sealed record AuditEntry(
 // Values in architecture §3.2; they keep one entry well inside an append block.
 public static class AuditLimits
 {
+    [FixedLimit(FixedLimitArea.Audit, "Longest target id in an audit entry", "characters")]
     public const int MaxTargetIdLength = 200;
 
+    [FixedLimit(FixedLimitArea.Audit, "Most changed fields in one audit entry", "fields")]
     public const int MaxChangedFields = 50;
 
+    [FixedLimit(FixedLimitArea.Audit, "Longest changed field name in an audit entry", "characters")]
     public const int MaxFieldNameLength = 100;
 }
 

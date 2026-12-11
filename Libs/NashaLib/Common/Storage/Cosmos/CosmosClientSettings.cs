@@ -17,14 +17,19 @@ using System;
 using Microsoft.Azure.Cosmos;
 
 
+using NashaLib.Settings;
+
 namespace NashaLib.Common;
 
 public static class CosmosClientSettings
 {
+    [FixedLimit(FixedLimitArea.Retries, "Longest wait for one database request")]
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
 
+    [FixedLimit(FixedLimitArea.Retries, "Retries of a database request the service throttled", "retries")]
     public const int MaxRetryAttemptsOnRateLimitedRequests = 3;
 
+    [FixedLimit(FixedLimitArea.Retries, "Longest total wait while retrying throttled database requests")]
     public static readonly TimeSpan MaxRetryWaitTimeOnRateLimitedRequests = TimeSpan.FromSeconds(10);
 
     public static CosmosClientOptions CreateOptions() => new()

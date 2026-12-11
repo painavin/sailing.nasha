@@ -16,32 +16,9 @@
 
 ## Open
 
-### 38. Requirements S2 to S6 and S8 disagree with the code (from #3)
+### 44. S5: hide or override the public location (from #38)
 
-Navin decides requirements; the differences (also in [GPS fix processing, section 14](../architecture/gps-fix-processing.md#requirements-that-disagree-with-the-code)). Proposed edits to `docs/product/requirements.md`:
-
-| ID | The requirement says | The code does | Proposed change |
-|---|---|---|---|
-| S2 | regions only, never a point, hysteresis | real GPS fixes of past passages, after the delay | match decision #94: past passages as lines, after a delay, never the current position |
-| S3 | exact track public only after departure, default 24 h | delay in minutes, 0 switches the rules off, by Leg age and distance from the boat | state the minutes setting and the rules-off switch (decision #98) |
-| S4 | tracks trimmed before a zone, never public | built, with a margin; ignored at delay 0 | add "unless the rules are off" |
-| S5 | hide or release a passage at any time | not built | mark as planned |
-| S6 | Crew and Lookout see exact positions | matches | none |
-| S8 | stays by kind, countries, one map of every track | miles and passages (one Leg each) are measured; nights and countries are pending | mark nights and countries as pending |
-
-**Waits on:** Navin's go to draft the edit.
-
-### 39. Fixed constants not yet listed (from #3)
-
-The settings reference now lists 47 constants. A scan found these borderline ones, not added. Say which to add (each is one attribute on the constant); the rest stay out.
-
-- **Visitor or security facing:** `TilesCacheControl` and `AssetCacheControl` (NashaWeb basemap, 1 day; the scan would need widening to NashaWeb), `NashaPrincipal.MaxEncodedLength` (8 KiB) and `MaxRoles` (16).
-- **Logbook text and size caps:** title 200, description 4000, task notes 4000, note text 4000, blocked reason 500, task name 200, caption 300, file name 255, link URL 2048, link title 120, `MaxAttachmentsDocumentBytes` 1,800,000, `AttachmentOverheadBytes` 512 (`Projects.cs`).
-- **Timeouts and retries:** `AuditAppendTimeout` 30 s, `MutationAttempts` 8, Cosmos `RequestTimeout` 10 s and its retry limits, `MaxThrottleRetries` 6, `MaxParallelPartitions` 8, `MaxWriteAttempts` 3 (5 for settings), `FinishTimeout` 60 s, `SignInTimeout` 30 s, Graph retries.
-- **Audit caps:** `MaxPartsPerDay` 100, `MaxTargetIdLength` 200, `MaxChangedFields` 50, `MaxFieldNameLength` 100; settings regex timeout 200 ms.
-- **CLI only:** `MaxDeletionsPerRun` 500, purge and clean retries, `MaxFileBytes` 64 KiB.
-- **Odd:** `MaxPrivacyZones` (`PublicTrackingOptions`) and `PrivacyZones.MaxZones` are both 50 and could drift; `ProcessRequestHandler.MaxAttempts` 3 must equal `maxDequeueCount` in `Webs/NashaFn/host.json` and nothing enforces it.
-- **Waits on:** Navin.
+- The owner can hide or override the public location at any time, for example "Somewhere in the Gulf Islands" (requirement S5). Not built: nothing applies a per-passage hide or an override text, and the settings `Nasha:Public:OverrideEnabled` and `OverrideText` are shown as coming soon. **Waits on:** Navin (scope, then an agent).
 
 ### 40. Alarm recipients: the sender does not exist yet (from #14)
 
@@ -58,6 +35,13 @@ The settings reference now lists 47 constants. A scan found these borderline one
 
 - The reference's "Used by" column names one consumer per key, so the merged boat time zone says only `LogbookApi`, not the splitter (`_consumers` holds one per key). Decide: allow a list, or leave.
 - `AboutFactsMatchBicepFacts` compares only the first number in the shown text, so a changed unit ("20 GB" to "20 MB") is not caught. Accepted unless Navin wants it stricter.
+- **Waits on:** Navin.
+
+### 45. Leftovers from listing the constants (from #39)
+
+- Not listed on purpose: the two NashaWeb basemap cache-control values (`TilesCacheControl`, `AssetCacheControl`, one day; the CLI cannot see the web host), exit codes, read chunk sizes, daylight-saving steps and the Cosmos batch limits.
+- Drift risks: `PrivacyZones.MaxZones` and `PublicTrackingOptions.MaxPrivacyZones` are both 50 and nothing enforces that; `ProcessRequestHandler.MaxAttempts` (3) must equal `maxDequeueCount` in `Webs/NashaFn/host.json` and nothing enforces it. A test or one shared constant would fix each.
+- Literals inside methods that matter and are not named constants: the 2 s delay in `AcsInviteMailer.cs:71`, `Take(24)` in `RequestTimer.cs:157`, the 90 s termination timeout in `Apps/NashaApp/Program.cs:35`, and the `toleranceM > 1_000_000` stop in `PublicPassagesBuilder.cs:301`. Naming them would make them listable.
 - **Waits on:** Navin.
 
 ### 4. Azure (each step needs Navin's approval)
@@ -77,6 +61,7 @@ The settings reference now lists 47 constants. A scan found these borderline one
 
 - Place names: OSM, the NGA World Port Index or Natural Earth.
 - D2 stay classification (nights at anchor, on moorings, in marinas).
+- S6 live feed: Crew and the Lookout see the exact, live position, including inside a privacy zone. Built as the last known GPS fix only; there is no live feed. Decide when the boat side can send live data.
 - The GeoTimeZone package: not added. The boat time zone setting covers it for now.
 
 ### 7. Docs housekeeping
@@ -99,19 +84,6 @@ The owner's settings page lists every setting; those below still show "Coming so
 
 - [ ] Wire the rest as their features are built (per-passage visibility, boat devices, public override).
 - [ ] Wire the settings the site holds its own copy of: the photo and PDF limits, the photo long edge, the season text (cruising region and general plans), the boat name, the hailing port, the theme, the units and the default map view. They need a public endpoint (an anonymous read with a fixed list of keys, never `GET /api/settings`) or a front-end change.
-
-### 26. Old-name GPS fixes already stored, and the reimport
-
-- **Plan approved by Navin (2026-12-11).** Verified read-only: production Cosmos has the containers `logbook` and `telemetry` (`telemetry` is defined in `Infra/modules/cosmos.bicep` with a MultiHash key on `/vesselId` and `/day`, and holds only GPS fixes). Steps, in this order, because the import must run on the deployed new code (the old code writes the old names):
-  1. Push, and wait for CI to deploy the API.
-  2. Delete the `telemetry` container (`az cosmosdb sql container delete`), after showing the exact command.
-  3. Recreate it from Bicep: what-if first, then deploy only the Cosmos module (the whole template hit the stuck DNS apex step before), after Navin approves the what-if. Or recreate with `az cosmosdb sql container create` using the same key and indexing policy as the Bicep, which would drift from it; Bicep is preferred.
-  4. `NashaApp tracking import-garmin --apply --env prod` (Navin's own sign-in and typed `prod` confirmation).
-  5. `tracking process --rebuild --env prod`, then the public passages and stats steps (the Process positions button).
-  6. Delete the local `.local/nasha.db` and reimport it too.
-- **Azure so far (2026-12-11):** `telemetry` deleted and recreated from Bicep; 6,120 GPS fixes imported. The process step failed because production still holds segment documents in the old shape, which cannot be read. Fixed in code (an applied rebuild removes every stored segment unread); it needs a push and deploy, then the script again with `-SkipDelete` (the import repeats safely: already-stored GPS fixes are left as they are).
-- **Local lesson:** the Local environment defaults to the in-memory store, so a separate import and process lose the data; the script sets `Nasha__Storage__Provider=Sqlite` for Local and fails if the process step reads 0 GPS fixes. The first local run wrote 6,120 GPS fixes into memory.
-- **Azure run, 2026-12-11 (done by Navin):** `telemetry` deleted and recreated from Bicep (what-if showed only the create); 6,120 GPS fixes imported; the rebuild wrote 13 Legs and 13 Stays (39 gaps), the same as the local reimport. **Left:** press Process positions on the settings page (public passages and stats), then check the live site; then delete the local reimport log files you do not need. **Waits on:** Navin.
 
 ### 33. Pre-push rule in CLAUDE.md
 
@@ -149,3 +121,6 @@ The owner's settings page lists every setting; those below still show "Coming so
 | 14 | Boat time zone settings merged into one; the two guessed defaults confirmed (5 notes, 60 requests a minute); alarm recipients read tested (the sender is #40); applied hand runs take the run lock (leftovers #41); About facts checked against Bicep by a test; gap label and `latest` route rule done earlier | 2026-12-11 |
 | 2 | Before anything deploys: Process positions pressed on production; the live stats show 1,134.9 nm from `stored-legs-2` and the public passages answer has 11 passages (the newest and withheld ones left out); CI green on `6c54262`; the rate limiter keys on the real client address (75 calls with forged `X-Forwarded-For` values drew a 429, so the forged first entries did not give separate limits) | 2026-12-11 |
 | 43 | Lifetime Passages counter counts Legs (decision #99); `docs/plan/gps-tracking.md` row 88 still words a passage as a journey between two places, which decision #99 supersedes | 2026-12-11 |
+| 38 | Requirements S2 to S4 and S8 updated to match the code (S2 to S4 in the earlier edit; S8 marks nights by kind and countries as pending); S5 is #44, the S6 live feed is in #6; the `CLAUDE.md` location line corrected | 2026-12-11 |
+| 26 | Old-name GPS fixes and the reimport: local and Azure `telemetry` reimported from the Garmin file (6,120 GPS fixes from 2025 on), segments rebuilt (13 Legs, 13 Stays), Process positions pressed, live stats and public passages checked; rebuilds now remove segments in an old stored shape unread | 2026-12-11 |
+| 39 | Borderline fixed constants added to the settings reference (47 new, 94 in all; new areas for logbook caps, timeouts and retries, audit log and command line only); leftovers are #45 | 2026-12-11 |

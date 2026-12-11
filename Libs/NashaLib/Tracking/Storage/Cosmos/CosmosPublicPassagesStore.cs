@@ -20,9 +20,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -30,6 +30,7 @@ namespace NashaLib.Tracking;
 internal sealed class CosmosPublicPassagesStore(ILogbookDocuments documents) : IPublicPassagesStore
 {
     // Two writers at once are rare (a CLI run and a timer); a few tries cover it.
+    [FixedLimit(FixedLimitArea.Retries, "Tries to save the public passages record when two writers collide", "attempts")]
     internal const int MaxWriteAttempts = 3;
 
     public async Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken)

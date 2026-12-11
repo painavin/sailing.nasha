@@ -24,6 +24,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaApi.Helpers;
@@ -59,9 +60,11 @@ public static class ClientPrincipalHeader
     public const string Name = "x-ms-client-principal";
 
     // Far above a real principal (no claims are forwarded to the API); anything larger is refused unread.
+    [FixedLimit(FixedLimitArea.Requests, "Longest sign-in principal header accepted; a longer one is refused unread", "characters")]
     public const int MaxEncodedLength = 8 * 1024;
 
     // Static Web Apps' two built-in roles plus our four, with room to spare; more means the header isn't one it sent.
+    [FixedLimit(FixedLimitArea.Requests, "Most roles a sign-in principal may carry", "roles")]
     public const int MaxRoles = 16;
 
     private static readonly string[] _builtInRoles = ["anonymous", "authenticated"];

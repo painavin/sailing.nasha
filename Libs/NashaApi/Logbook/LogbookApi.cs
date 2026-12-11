@@ -47,6 +47,7 @@ public sealed partial class LogbookApi(
     public const int MaxRequestBytes = 32 * 1024;
 
     // X4: the append outlives a caller who disconnects after the write, but never hangs a request.
+    [FixedLimit(FixedLimitArea.Retries, "How long an audit log write may run after the caller disconnects")]
     public static readonly TimeSpan AuditAppendTimeout = TimeSpan.FromSeconds(30);
 
     private const string ProjectTarget = "project";

@@ -48,6 +48,7 @@ internal sealed class CleanPendingCommand(
     public const string VerbName = "clean-pending";
 
     // A busy note is re-read and tried again this many times before the run stops.
+    [FixedLimit(FixedLimitArea.CommandLine, "Tries to remove a stale pending attachment from a busy note", "attempts")]
     private const int Attempts = 3;
 
     private sealed record Stale(string ProjectId, ProjectNote Note, IReadOnlyList<NoteAttachment> Files);

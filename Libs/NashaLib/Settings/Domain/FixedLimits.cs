@@ -28,6 +28,10 @@ public enum FixedLimitArea
     Processing,
     Requests,
     Time,
+    Logbook,
+    Retries,
+    Audit,
+    CommandLine,
 }
 
 [AttributeUsage(AttributeTargets.Field, Inherited = false)]
@@ -52,7 +56,12 @@ public static class FixedLimits
         FixedLimitArea.Privacy => "Privacy and public output",
         FixedLimitArea.Processing => "Position data and processing",
         FixedLimitArea.Requests => "Requests, caches and page sizes",
-        _ => "Clocks and lifetimes",
+        FixedLimitArea.Time => "Clocks and lifetimes",
+        FixedLimitArea.Logbook => "Logbook text and size limits",
+        FixedLimitArea.Retries => "Timeouts and retries",
+        FixedLimitArea.Audit => "Audit log",
+        FixedLimitArea.CommandLine => "Command line only",
+        _ => throw new ArgumentOutOfRangeException(nameof(area), area, null),
     };
 
     public static IReadOnlyList<FixedLimitRow> Discover(IEnumerable<Assembly> assemblies)
