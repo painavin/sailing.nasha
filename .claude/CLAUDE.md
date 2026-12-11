@@ -106,6 +106,16 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Follow-up work goes to the agent that did the related work** (Navin's rule, 2026-12-10, replacing "small tasks only"): resume it with SendMessage instead of launching a new one, because it already knows the code and its worktree is still there (see above). If that agent is busy with another task, launch a new agent; a new agent starts from the last pushed commit, so its first step is `git merge --ff-only main` to pick up unpushed local commits.
 - Agents never create Azure resources, commit, push, or change the sandbox, allowlists or permissions.
 
+## Tests move with the code (Navin's rule, 2026-12-10)
+CI has failed again and again because a page changed and a spec did not, or because a spec was written without ever running. A change is not done until its tests are.
+- **Same patch, same change.** Any change to a page, component, route, role rule, setting or API response updates the unit tests **and every e2e spec that touches it**. Never leave a spec for later.
+- **Find the affected specs before finishing.** Search `Webs/NashaSite/e2e/`, the unit tests and the dist-tests for the route, the component names, the visible text and the API paths you changed. List each spec in your report with what you changed in it, or why it needed nothing.
+- **CI has no API behind the site.** Every `/api/*` call a spec depends on is stubbed in the spec (see `e2e/support.ts` and the stubs in `e2e/where-we-are.spec.ts`), or the spec says why a failure is fine. A spec that needs data stubs it.
+- **Say what ran.** The agents' sandbox cannot run Playwright. Every report names the tests that were actually run, and flags each e2e edit that was only read. Read every spec edit against the page code before delivering.
+- **No exact-number layout assertions** (scroll positions, pixel sizes) unless the test creates the content that makes them true, for example a spacer that forces overflow. Test behaviour, not the font.
+- **Before any push, the main session runs the full `pnpm test:e2e`** (it can: `pnpm` is on the tool allowlist; agents' sandboxes cannot) and reports the counts. An e2e change is never pushed until it has run green. `scripts/check.sh --skip-e2e` is never proof that CI will pass. A test that passes alone but fails under load is flaky and gets fixed, not retried.
+- Put this paragraph in every agent brief that touches a page, a route, a role rule or an API response.
+
 ## Quality Assurance
 - Before calling a feature complete, check that every affected file is updated, and search to confirm nothing was missed.
 - Check the feature end to end: locally through NashaWeb, and in Azure for anything that depends on it (blob triggers through Event Grid, Durable workflows, the boat's token check-ins). **There is only production for now** (decision #26): simulator traffic uses the separate simulated vessel, and its alarms are marked [SIM].
