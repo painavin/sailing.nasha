@@ -182,6 +182,8 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     markers,
     stays,
     follow,
+    tracking,
+    fitRequestId = 0,
     padding,
     popups = true,
     fill = false,
@@ -198,6 +200,9 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
   const shownTheme = useRef(theme);
   const shownTiles = useRef(basemapTilesFile);
   const handledFollow = useRef(follow?.requestId ?? 0);
+  // True while the camera is still easing in to a followed marker; the marker's own updates wait for it to land.
+  const entering = useRef(false);
+  const handledFit = useRef(fitRequestId);
   const paddingKey = padding === undefined ? '' : Object.values(padding).join(',');
   useEffect(() => {
     latest.current = props;
@@ -254,6 +259,15 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       const featureId: unknown = hit?.properties.featureId;
       latest.current.onSelect?.(typeof featureId === 'string' ? featureId : null);
     });
+    // Follow: a move the visitor makes (drag, wheel, pinch, keys) carries the original event; ours never do.
+    const userMoved = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent !== undefined) {
+        latest.current.tracking?.onUserMove();
+      }
+    };
+    map.on('dragstart', userMoved);
+    map.on('zoomstart', userMoved);
+    map.on('movestart', userMoved);
     map.on('mousemove', (event) => {
       const { x, y } = event.point;
       const over = map.queryRenderedFeatures(
@@ -471,7 +485,55 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       }
       drawn.marker.setLngLat([marker.lon, marker.lat]).setRotation(marker.headingDeg ?? 0);
     }
+    // Following: keep the marker centred without animating, so a jump between Legs never flies across the map.
+    const wantedTracking = latest.current.tracking;
+    const followed = wantedTracking?.on === true ? wanted.get(wantedTracking.markerId) : undefined;
+    if (followed !== undefined && !entering.current) {
+      map.jumpTo({
+        center: [followed.lon, followed.lat],
+        padding: latest.current.padding ?? DEFAULT_PADDING,
+      });
+    }
   }, [markers]);
+
+  // Follow switched on: come in to the follow zoom on the marker, then keep it centred (above).
+  const followOn = tracking?.on === true;
+  useEffect(() => {
+    const map = mapRef.current;
+    const target = (latest.current.markers ?? []).find(
+      (marker) => marker.id === latest.current.tracking?.markerId,
+    );
+    if (map === null || !followOn || target === undefined) {
+      return;
+    }
+    entering.current = true;
+    map.once('moveend', () => {
+      entering.current = false;
+    });
+    map.easeTo({
+      center: [target.lon, target.lat],
+      zoom: FOLLOW_ZOOM,
+      padding: latest.current.padding ?? DEFAULT_PADDING,
+      duration: prefersReducedMotion() ? 0 : FOLLOW_MS,
+    });
+  }, [followOn]);
+
+  // Zoom out on request: every leg in view again.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map === null || fitRequestId === handledFit.current) {
+      return;
+    }
+    handledFit.current = fitRequestId;
+    const target = latest.current.bounds ?? extentOf(latest.current.tracks);
+    if (target !== null) {
+      map.fitBounds(toLngLatBounds(target), {
+        padding: latest.current.padding ?? DEFAULT_PADDING,
+        maxZoom: FIT_MAX_ZOOM,
+        animate: !prefersReducedMotion(),
+      });
+    }
+  }, [fitRequestId]);
 
   // Stays: one marker each, redrawn when the list changes (it changes once, when the page loads).
   useEffect(() => {
