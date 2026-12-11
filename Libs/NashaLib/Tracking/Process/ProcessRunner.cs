@@ -270,7 +270,7 @@ public sealed class ProcessRunner(
                     return Failed(LifetimeStatsStep, ran.Error.Message);
                 }
 
-                var counts = Counts(("fixesRead", ran.Value.FixesRead), ("written", 1), ("changed", ran.Value.Changed ? 1 : 0));
+                var counts = Counts(("legsRead", ran.Value.LegsRead), ("written", 1), ("changed", ran.Value.Changed ? 1 : 0));
                 return new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.Done, "Lifetime stats are up to date.", counts);
             });
         steps.Add(third.Step);

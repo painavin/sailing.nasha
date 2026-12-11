@@ -5,6 +5,12 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-11. Update this section at the end of each working session.*
 
+**Public passages and lifetime stats read the stored segments (2026-12-11, built in a worktree, not deployed; needs the separate privacy review before it is):**
+- The public builder and the stats take their legs from the stored Leg segments of the passage log instead of a splitter of their own; `GapLegDetector` and `GET /api/tracking/tracks` are gone.
+- Zones are cut out of a leg's line at the circle's edge by geometry, and the newest fix is read apart as the hold-back reference.
+- The stored record's stamp gains the splitter version and a hash of the segment set, so the public page is empty after the deploy until `tracking public --apply` runs.
+- Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
+
 **Time zone settings are a menu (2026-12-11, built in a worktree, not deployed):**
 - "Time zone for nights" and "Boat time zone" are now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text.
 - The page fetches the list once from `GET /api/settings/choices/time-zones`.
@@ -22,12 +28,12 @@ This is the table of contents for every project document. **Add new documents he
 - The stored fixes are cut into Legs and Stays by `NashaApp tracking process` (dry run by default; `--apply`, `--rebuild`), served privately by `GET /api/tracking/segments`.
 - The thresholds are all settings (stay diameter 400 m, a stay needs a local midnight, moving above 0.5 kn for 10 min, gap over 1 h, speed gate 20 kn).
 - **Navin:** compare the counts from `tracking process --env local` with what you remember (about 13 legs and 13 stays).
-- Nothing reads Segments yet (the public passages and lifetime stats still use the gap splitter).
+- The public passages and lifetime stats read the stored Leg segments (2026-12-11).
 - [Passage log](guides/passage-log.md).
 
 **Lifetime stats (L9, 2026-12-10, built in a worktree, not deployed):**
 - "Nasha by the numbers" on Home and Stats now loads from `GET /api/stats/lifetime`, a stored derived record written by `NashaApp tracking stats --apply`.
-- Only miles sailed is measured (placeholder gap legs); the other five counters are 0 and marked `pending` until their detectors exist.
+- Only miles sailed is measured (the stored Leg segments); the other five counters are 0 and marked `pending` until their detectors exist.
 - **Navin:** run `tracking stats --env prod` (dry run) and then `--apply` after deploy; no timer yet.
 - [Lifetime stats](guides/lifetime-stats.md).
 
@@ -320,9 +326,9 @@ This is the table of contents for every project document. **Add new documents he
 | [Basemap](guides/basemap.md) | DRAFT | The map's PMTiles file, glyphs and sprites: where they live, how to extract and refresh them, the `/basemap` URL contract, and production: the private `basemap` container, the read-only token (`GET /api/basemap/token`), upload, cost and what the token protects |
 | [Public passages](guides/public-passages.md) | DRAFT | What the public sees of the track: the rules (delay, latest leg, hold-back from the newest fix, privacy zones), the settings, `NashaApp tracking public`, `GET /api/public/passages`, the known limits and what to check for leaks |
 | [Where we are](guides/where-we-are.md) | DRAFT | The `/where-we-are` page: card names, the one grid both audiences share, which data feeds each card, how the audience is decided before first paint, and what is deferred (public projection, stays, live feed) |
-| [Lifetime stats](guides/lifetime-stats.md) | DRAFT | "Nasha by the numbers" (L9): night and passage definitions, the stored `lifetime-stats` record and its `Sources`, the miles noise rule and accuracy, the public delay and `Since` options, `NashaApp tracking stats`, `GET /api/stats/lifetime`, what is 0 until the detectors exist |
+| [Lifetime stats](guides/lifetime-stats.md) | DRAFT | "Nasha by the numbers" (L9): night and passage definitions, the stored `lifetime-stats` record and its `Sources`, the miles rule (the stored Leg segments) and accuracy, the public delay and `Since` options, `NashaApp tracking stats`, `GET /api/stats/lifetime`, what is 0 until the detectors exist |
 | [Passage log](guides/passage-log.md) | DRAFT | Legs and Stays (D0, D1): the six thresholds and their settings, the splitter steps (clean, gaps, motion hysteresis, Li stay points), the stored `segment` record and splitter version, `NashaApp tracking process` and `--rebuild`, `GET /api/tracking/segments` (private), known limits |
-| [Map component](guides/map-component.md) | DRAFT | The `TrackMap` interface (GeoJSON in, no library types out), the MapLibre implementation, the basemap URL contract, the tracks API (`GET /api/tracking/tracks`), accessibility and the privacy rules the map relies on |
+| [Map component](guides/map-component.md) | DRAFT | The `TrackMap` interface (GeoJSON in, no library types out), the MapLibre implementation, the basemap URL contract, the track data (the segments API), accessibility and the privacy rules the map relies on |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
 | [Writing end-to-end specs](guides/e2e-specs.md) | DRAFT | Rules for Playwright specs (stub every API call, wait with `expect.poll`, no layout numbers, no timing assumptions), the shared helpers, the default stubs and `spec-impact.sh` |
 | [Importing the old projects sheet](guides/import-projects.md) | DRAFT | `NashaApp import projects` and the `logbook` verbs (carry-over, migrate-statuses, reassign-person, verify): usage, dry run and `--apply`, idempotence, and the mapping from the sheet to projects and notes (one-off) |

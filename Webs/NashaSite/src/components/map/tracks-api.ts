@@ -5,10 +5,9 @@ import type { ApiFailure } from '../logbook/data/logbook-api';
 export interface TrackRange {
   from?: string;
   until?: string;
-  maxGapHours?: string;
 }
 
-const RANGE_KEYS = ['from', 'until', 'maxGapHours'] as const;
+const RANGE_KEYS = ['from', 'until'] as const;
 
 export function rangeFromSearch(search: string): TrackRange {
   const params = new URLSearchParams(search);

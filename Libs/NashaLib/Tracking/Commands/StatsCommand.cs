@@ -79,7 +79,12 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConso
         await output.WriteLineAsync(string.Create(number, $"  Nights in marinas: {stats.NightsInMarina} ({stats.Sources[LifetimeCounters.NightsInMarina]})"));
         await output.WriteLineAsync(string.Create(number, $"  Countries visited: {stats.CountriesVisited} ({stats.Sources[LifetimeCounters.CountriesVisited]})"));
         await output.WriteLineAsync(string.Create(
-            number, $"  Counted from {stats.Since:yyyy-MM-dd'T'HH:mm:ss'Z'} through the cutoff {stats.ComputedThrough:yyyy-MM-dd'T'HH:mm:ss'Z'}; {run.FixesRead} fix(es) read."));
+            number, $"  Counted from {stats.Since:yyyy-MM-dd'T'HH:mm:ss'Z'} through the cutoff {stats.ComputedThrough:yyyy-MM-dd'T'HH:mm:ss'Z'}; {run.LegsRead} stored leg(s) read."));
+        foreach (var line in run.Freshness.Lines())
+        {
+            await output.WriteLineAsync(line);
+        }
+
         await output.WriteLineAsync($"  Record: {run.RecordId}");
         if (!apply)
         {

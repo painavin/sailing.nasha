@@ -12,7 +12,7 @@ A **Segment** is a **Leg** (underway) or a **Stay** (stopped).
 This guide covers D0 (the structure) and D1 (the real motion and stay logic, in the leg and stay splitter).
 Later stages are named in the plan but **not built**: `IStayClassifier` (stay kinds and place names, D2), `IPassageBuilder` (D3), `IConditionsSource` (D4), countries, incremental processing (D8).
 
-The public passages and the lifetime stats still use `GapLegDetector`; a later task switches them to Segments.
+The public passages and the lifetime stats read the stored Leg segments (2026-12-11): there is no second splitter and `GapLegDetector` is gone.
 
 ## 2. The settings (this doc owns the values)
 
@@ -34,12 +34,14 @@ The catalog default equals the options default (`SettingsCatalogFacts.CatalogDef
 | `ApiMaxRangeDays` | 366 | 1 to 3660 (at least `ApiRangeDays`) | the widest range one request may ask for |
 | `ApiMaxSegments` | 2000 | 100 to 20000 | more than this in one answer is refused (narrow the range) |
 
-The old unwired placeholders `Nasha:Tracking:LegGapHours` and `Nasha:Tracking:StayHours` were removed from the catalog; the public builder still uses its own gap through `GapLegDetector`.
+The old unwired placeholders `Nasha:Tracking:LegGapHours` and `Nasha:Tracking:StayHours` were removed from the catalog; the public builder has no gap of its own: a Leg is whatever the splitter stored.
 Other numbers left in code, with the reason:
 - The 31 day read window of `PassageLogProcessor` (no effect on the result).
 - 3 write attempts in `CosmosSegmentStore` (a retry count).
 - The 1e-6 metre floor under which a course is not reported (numeric guard).
-- The shared limits of the tracks route that `SegmentsApi` also uses (`TrackingApi.MaxFixes` 100,000, `MaxPoints` 5,000, `StartToleranceM` 20), which [map component](map-component.md) owns.
+- The shared limits that `SegmentsApi` uses (`TrackingApi.MaxFixes` 100,000, `MaxPoints` 5,000, `StartToleranceM` 20), which [map component](map-component.md) owns.
+
+The public passages and the stats read the same stored Legs ([public passages](public-passages.md), [lifetime stats](lifetime-stats.md)).
 
 ## 3. The leg and stay splitter (`Libs/NashaLib/Tracking/Domain/LegStaySplitter.cs`)
 
@@ -150,13 +152,13 @@ Output is counts, the longest and shortest duration and a `Took` line, never a p
 
 ## 7. API
 
-`GET /api/tracking/segments?from=&until=` (optional `vessel`), **Crew, Lookout, Editor, Owner** only (same guards as `tracking/tracks`: Guest and anonymous callers are refused, the simulated vessel needs Editor; the Lookout sees the exact position as Crew does, A8).
-The crew Where we are page reads this route (no other page calls `tracks`), `no-store`, never anonymous.
+`GET /api/tracking/segments?from=&until=` (optional `vessel`), **Crew, Lookout, Editor, Owner** only (same guards as `tracking/latest`: Guest and anonymous callers are refused, the simulated vessel needs Editor; the Lookout sees the exact position as Crew does, A8).
+The crew Where we are page reads this route (no page calls any other track route), `no-store`, never anonymous.
 The Static Web Apps route allows `crew`, `editor` and `owner`; the server checks again on every call.
 
 Segments overlapping the range (the defaults and limits are the `Api*` settings of section 2).
 Distances are in nautical miles, speeds in knots.
-Each Leg carries its line in a `track` field as a GeoJSON Feature of a LineString with one time per coordinate, simplified with `TrackSimplifier` (one tolerance for all Legs, doubled until at most 5,000 points, as `tracking/tracks`), cleaned with the current options.
+Each Leg carries its line in a `track` field as a GeoJSON Feature of a LineString with one time per coordinate, simplified with `TrackSimplifier` (one tolerance for all Legs, doubled until at most 5,000 points, as the old tracks route did), cleaned with the current options.
 Stays carry centre and radius instead.
 Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`, NashaWeb `TrackingEndpoints.cs`, NashaFn `GetSegments.cs`.
 
@@ -192,8 +194,8 @@ The steps:
 | Step | What it runs | Notes |
 |---|---|---|
 | 1 Passage log | `PassageLogProcessor`, apply (`Rebuild` only from the button) | counts: fixes read, legs, stays, gaps, created, updated, removed |
-| 2 Public passages | `PublicPassagesProcessor`, apply, `AllowNoZones = false` | **skipped, in plain words, when no privacy zone is set**; there is no override |
-| 3 Lifetime stats | `LifetimeStatsProcessor`, apply | counts: fixes read, changed |
+| 2 Public passages | `PublicPassagesProcessor`, apply, `AllowNoZones = false` | **skipped, in plain words, when no privacy zone is set**; there is no override; reads the Legs step 1 just stored |
+| 3 Lifetime stats | `LifetimeStatsProcessor`, apply | counts: legs read, changed |
 
 A failed step stops the chain: steps already applied stay applied and are reported ("Failed at step N").
 If the **budget** (`RunBudgetSeconds`) runs out the run stops between steps (a running step is cancelled through its token) and says "Stopped after step N; run the rest with NashaApp tracking process, tracking public and tracking stats."

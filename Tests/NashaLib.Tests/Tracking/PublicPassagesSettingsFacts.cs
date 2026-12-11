@@ -32,6 +32,8 @@ public sealed class PublicPassagesSettingsFacts
 
     private readonly InMemoryFixStore _fixes = new();
 
+    private readonly InMemorySegmentStore _segments = new();
+
     private readonly InMemoryPublicPassagesStore _passages = new();
 
     private readonly InMemoryLifetimeStatsStore _stats = new();
@@ -47,8 +49,11 @@ public sealed class PublicPassagesSettingsFacts
     private async Task SeedAsync()
     {
         var fixes = new List<PositionFix>();
+        var legs = new List<Segment>();
         for (var legIdx = 0; legIdx < 3; legIdx++)
         {
+            var start = _now.AddDays(-20 + legIdx * 3);
+            legs.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000) with { SplitterVersion = new SegmentOptions().SplitterVersion });
             for (var stepIdx = 0; stepIdx < 4; stepIdx++)
             {
                 fixes.Add(Fix($"l{legIdx}s{stepIdx}", _now.AddDays(-20 + legIdx * 3).AddHours(stepIdx), stepIdx * 0.05, -30 + legIdx * 3));
@@ -56,6 +61,7 @@ public sealed class PublicPassagesSettingsFacts
         }
 
         await _fixes.WriteAsync(fixes, None);
+        await _segments.UpsertAsync(Vessels.Nasha, legs, None);
     }
 
     // A new process: its own provider and its own reader, over the same stores. Nothing has been loaded when it starts.
@@ -72,6 +78,7 @@ public sealed class PublicPassagesSettingsFacts
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
         services.AddSingleton<IFixStore>(_fixes);
+        services.AddSingleton<ISegmentStore>(_segments);
         services.AddSingleton<IPublicPassagesStore>(_passages);
         services.AddSingleton<ILifetimeStatsStore>(_stats);
         services.AddSingleton<IAuditLog>(_audit);

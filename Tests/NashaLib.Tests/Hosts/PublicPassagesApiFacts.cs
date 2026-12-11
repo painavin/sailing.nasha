@@ -72,9 +72,26 @@ public class PublicPassagesApiFacts
         public IDisposable? OnChange(Action<PublicTrackingOptions, string?> listener) => null;
     }
 
+    private static readonly string _version = new SegmentOptions().SplitterVersion;
+
+    // The stamp of a record built from no segments, with the default splitter version.
+    private static PublicPassagesStamp Stamp(PublicTrackingOptions options) => PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of([]));
+
+    private static PublicPassagesApi ApiOver(
+        IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> settings, ISegmentStore? segments = null, string? version = null, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null) =>
+        new(
+            store,
+            settings,
+            new TestOptionsMonitor<SegmentOptions>(version is null ? new SegmentOptions() : new SegmentOptions { GapHours = 2 }),
+            new SegmentSetFingerprint(segments ?? new InMemorySegmentStore()),
+            new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
+            clock ?? new FakeTimeProvider(_clock.GetUtcNow()),
+            TestRateLimiter.New(),
+            logger ?? new FakeLogger<PublicPassagesApi>());
+
     private static PublicPassagesApi Api(
         IPublicPassagesStore store, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null, PublicTrackingOptions? options = null) =>
-        new(store, new Monitor(options ?? new PublicTrackingOptions()), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), clock ?? new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), logger ?? new FakeLogger<PublicPassagesApi>());
+        ApiOver(store, new Monitor(options ?? new PublicTrackingOptions()), clock: clock, logger: logger);
 
     private static async Task<InMemoryPublicPassagesStore> StoreWithAsync()
     {
@@ -84,7 +101,7 @@ public class PublicPassagesApiFacts
             _t.AddHours(2),
             18_520,
             [new PublicPoint(_t.AddMilliseconds(789), 1.123456789, -30.987654321), new PublicPoint(_t.AddHours(2).AddMilliseconds(999), 1.2, -30.9)]);
-        await store.UpsertAsync(Vessels.Nasha, new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t.AddMinutes(5)) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions()) }, None);
+        await store.UpsertAsync(Vessels.Nasha, new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t.AddMinutes(5)) { Stamp = Stamp(new PublicTrackingOptions()) }, None);
         return store;
     }
 
@@ -416,8 +433,10 @@ public class PublicPassagesApiFacts
     {
         var now = new DateTimeOffset(2026, 6, 10, 0, 0, 0, TimeSpan.Zero);
         var fixStore = new InMemoryFixStore();
+        var segmentStore = new InMemorySegmentStore();
         var store = new InMemoryPublicPassagesStore();
         var fixes = new List<PositionFix>();
+        var segments = new List<Segment>();
         int idx = 0;
         void Leg(DateTimeOffset start, double lat, double lon, int count, double lonStep)
         {
@@ -425,6 +444,8 @@ public class PublicPassagesApiFacts
             {
                 fixes.Add(new PositionFix(Vessels.Nasha, "sample", FixSourceKind.Import, $"e{++idx}", start.AddHours(stepIdx), lat, lon + stepIdx * lonStep, true));
             }
+
+            segments.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(count - 1), 10_000) with { SplitterVersion = _version });
         }
 
         // Public: a leg that crosses the zone (its in-zone fixes are 12.3456 north, around lon -40.1111).
@@ -435,19 +456,21 @@ public class PublicPassagesApiFacts
         Leg(now.AddHours(-20), -7.7777, 60.0, 4, 0.01);
         Leg(now.AddHours(-10), 5.5600, -20.0, 4, 0.01);
         await fixStore.WriteAsync(fixes, None);
+        await segmentStore.UpsertAsync(Vessels.Nasha, segments, None);
         var options = new PublicTrackingOptions
         {
             PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 12.3456, Lon = -40.1111, RadiusNm = 3 }],
         };
         var processor = new PublicPassagesProcessor(
-            fixStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
+            fixStore, segmentStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
             new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+            new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
             new SettingsReader(new InMemorySettingsStore(), new FakeTimeProvider(now)),
             new FakeTimeProvider(now));
         var run = await processor.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
         Assert.True(run.IsSuccess, run.Error?.Message);
 
-        var response = (await Api(store, options: options).GetAsync("203.0.113.9", None)).Value;
+        var response = (await ApiOver(store, new Monitor(options), segmentStore).GetAsync("203.0.113.9", None)).Value;
         var text = JsonSerializer.Serialize(response, _web);
 
         Assert.NotEmpty(response.Features);
@@ -469,7 +492,7 @@ public class PublicPassagesApiFacts
     private static async Task<(InMemoryPublicPassagesStore Store, Monitor Settings)> StampedAsync(PublicTrackingOptions? built = null)
     {
         var store = await StoreWithAsync();
-        var record = (await store.GetAsync(Vessels.Nasha, None)).Value! with { Stamp = PublicPassagesStamp.Of(built ?? new PublicTrackingOptions()) };
+        var record = (await store.GetAsync(Vessels.Nasha, None)).Value! with { Stamp = Stamp(built ?? new PublicTrackingOptions()) };
         await store.UpsertAsync(Vessels.Nasha, record, None);
         return (store, new Monitor(built ?? new PublicTrackingOptions()));
     }
@@ -477,14 +500,14 @@ public class PublicPassagesApiFacts
     private static async Task<int> CountAfterAsync(Action<PublicTrackingOptions> change)
     {
         var (store, settings) = await StampedAsync();
-        var api = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
+        var api = ApiOver(store, settings);
         Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
 
         // A settings change is seen without a restart: a new answer after the cache lifetime.
         var changed = new PublicTrackingOptions();
         change(changed);
         settings.Current = changed;
-        var later = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
+        var later = ApiOver(store, settings);
         return (await later.GetAsync("203.0.113.9", None)).Value.Features.Count;
     }
 
@@ -498,6 +521,53 @@ public class PublicPassagesApiFacts
     }
 
     [Fact]
+    public async Task ARebuiltLogOrAChangedSplitterVersionEmptiesTheAnswerUntilTheRecordIsRebuilt()
+    {
+        var segments = new InMemorySegmentStore();
+        var leg = LifetimeStatsCalculatorFacts.Seg(_t, _t.AddHours(2), 10_000) with { SplitterVersion = _version };
+        await segments.UpsertAsync(Vessels.Nasha, [leg], None);
+        var (store, settings) = await StampedAsync();
+        var record = (await store.GetAsync(Vessels.Nasha, None)).Value! with
+        {
+            Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), _version, SegmentSetFingerprint.Of([leg])),
+        };
+        await store.UpsertAsync(Vessels.Nasha, record, None);
+
+        var same = await ApiOver(store, settings, segments).GetAsync("203.0.113.9", None);
+        // A rebuilt log: the same leg now ends later. Another version: the threshold changed.
+        await segments.UpsertAsync(Vessels.Nasha, [leg with { End = leg.End.AddMinutes(1) }], None);
+        var rebuilt = await ApiOver(store, settings, segments).GetAsync("203.0.113.9", None);
+        await segments.UpsertAsync(Vessels.Nasha, [leg], None);
+        var otherVersion = await ApiOver(store, settings, segments, version: "other").GetAsync("203.0.113.9", None);
+
+        Assert.Single(same.Value.Features);
+        Assert.Empty(rebuilt.Value.Features);
+        Assert.Empty(otherVersion.Value.Features);
+    }
+
+    [Fact]
+    public async Task AFailingSegmentReadIsAFailureNeverAnAnswerFromTheOldRecord()
+    {
+        var (store, settings) = await StampedAsync();
+
+        var result = await ApiOver(store, settings, new FailingSegmentStore()).GetAsync("203.0.113.9", None);
+
+        Assert.True(result.IsFailure);
+    }
+
+    private sealed class FailingSegmentStore : ISegmentStore
+    {
+        public Task<Result<IReadOnlyList<Segment>>> ListAsync(string vesselId, SegmentRange range, CancellationToken cancellationToken) =>
+            Task.FromResult<Result<IReadOnlyList<Segment>>>(Error.NotFound("segments are down"));
+
+        public Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("the public API never writes segments");
+
+        public Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("the public API never deletes segments");
+    }
+
+    [Fact]
     public async Task ARenamedOrReorderedZoneListKeepsTheRecordValidAndAMovedOneDoesNot()
     {
         var built = new PublicTrackingOptions
@@ -505,15 +575,15 @@ public class PublicPassagesApiFacts
             PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = 5 }, new PrivacyZoneOptions { Name = "Two", Lat = 3, Lon = 4, RadiusNm = 6 }],
         };
         var (store, settings) = await StampedAsync(built);
-        var api = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
+        var api = ApiOver(store, settings);
         Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
 
         settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.AsEnumerable().Reverse().Select(zone => new PrivacyZoneOptions { Name = zone.Name + "!", Lat = zone.Lat, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
-        var renamed = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
+        var renamed = ApiOver(store, settings);
         Assert.Single((await renamed.GetAsync("203.0.113.9", None)).Value.Features);
 
         settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.Select(zone => new PrivacyZoneOptions { Name = zone.Name, Lat = zone.Lat + 0.01, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
-        var moved = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
+        var moved = ApiOver(store, settings);
         Assert.Empty((await moved.GetAsync("203.0.113.9", None)).Value.Features);
     }
 
@@ -529,7 +599,7 @@ public class PublicPassagesApiFacts
 
         Assert.Empty(result.Value.Features);
         var warning = Assert.Single(logger.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Warning);
-        Assert.Contains("different settings", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("different settings or segments", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
     }
 
@@ -540,7 +610,7 @@ public class PublicPassagesApiFacts
         var options = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret name", Lat = 12.5, Lon = 34.5 }] };
 
         var text = JsonSerializer.Serialize((await Api(store, options: options).GetAsync("203.0.113.9", None)).Value, _web);
-        var stamp = PublicPassagesStamp.Of(options);
+        var stamp = Stamp(options);
 
         Assert.DoesNotContain("stamp", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(stamp.ZonesHash, text, StringComparison.Ordinal);

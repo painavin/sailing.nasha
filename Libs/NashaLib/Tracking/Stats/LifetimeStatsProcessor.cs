@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      Reads the fixes from the public start to the UTC day cutoff at or before now minus the public delay, works out the lifetime stats and stores them
- *      (L9, S3). A dry run unless asked to apply; an apply writes one audit entry (X4). The CLI verb and, later, the
- *      timer in NashaFn call this; it holds no schedule itself.
+ *      Reads the stored Leg segments of the passage log that ended by the UTC day cutoff at or before now minus the public
+ *      delay, works out the lifetime stats and stores them (L9, S3). A dry run unless asked to apply; an apply writes one audit
+ *      entry (X4). It never rebuilds the segments. The CLI verb and the processing run call this.
  *
  * Author
  *
@@ -16,6 +16,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -27,8 +28,10 @@ using NashaLib.Settings;
 
 namespace NashaLib.Tracking;
 
-public sealed record LifetimeStatsRun(LifetimeStats Stats, LifetimeStats? Previous, int FixesRead, bool Applied)
+public sealed record LifetimeStatsRun(LifetimeStats Stats, LifetimeStats? Previous, int LegsRead, bool Applied)
 {
+    public SegmentFreshness Freshness { get; init; } = new(null, null);
+
     public string RecordId { get; init; } = string.Empty;
 
     // The numbers differ from what was stored (or nothing was stored yet).
@@ -37,16 +40,15 @@ public sealed record LifetimeStatsRun(LifetimeStats Stats, LifetimeStats? Previo
 
 public sealed class LifetimeStatsProcessor(
     IFixStore fixStore,
+    ISegmentStore segmentStore,
     ILifetimeStatsStore statsStore,
     IAuditLog auditLog,
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
+    IOptionsMonitor<SegmentOptions> segmentOptions,
     ISettingsReader settings,
     TimeProvider timeProvider)
 {
-    // Reads go in windows so one query never has to hold years of fixes.
-    public static readonly TimeSpan ReadWindow = TimeSpan.FromDays(31);
-
     public async Task<Result<LifetimeStatsRun>> RunAsync(string vesselId, bool apply, string actor, CancellationToken cancellationToken)
     {
         if (!Vessels.IsKnown(vesselId))
@@ -71,31 +73,37 @@ public sealed class LifetimeStatsProcessor(
         var since = statsOptions.CurrentValue.Since;
         var cutoff = LifetimeStatsCalculator.PublicCutoff(now, publicOptions.CurrentValue.Delay);
 
-        // S3: only fixes at least the delay old; the read end is exclusive, so one millisecond past the cutoff keeps it in.
-        var fixes = new List<PositionFix>();
-        var windowStart = since;
-        var readEnd = cutoff.AddMilliseconds(1);
-        while (windowStart < readEnd)
+        var listed = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
+        if (listed.IsFailure)
         {
-            var windowEnd = windowStart + ReadWindow < readEnd ? windowStart + ReadWindow : readEnd;
-            var read = await fixStore.ReadAsync(new FixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
-            if (read.IsFailure)
-            {
-                return read.Error;
-            }
-
-            fixes.AddRange(read.Value);
-            windowStart = windowEnd;
+            return listed.Error;
         }
 
-        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(fixes, since, cutoff, now));
+        // S3: only whole Legs that ended by the cutoff count. Legs of another splitter version would overlap the current ones.
+        var legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
+        if (legs.Any(leg => leg.SplitterVersion != segmentOptions.CurrentValue.SplitterVersion))
+        {
+            return Error.Conflict(PublicPassagesProcessor.OtherVersionMessage);
+        }
+
+        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(legs, since, cutoff, now));
+        var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, DateTimeOffset.MaxValue, cancellationToken);
+        if (newest.IsFailure)
+        {
+            return newest.Error;
+        }
+
         var previous = await statsStore.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
         {
             return previous.Error;
         }
 
-        var run = new LifetimeStatsRun(stats, previous.Value, fixes.Count, apply) { RecordId = $"{LifetimeStats.DocumentType}:{vesselId}" };
+        var run = new LifetimeStatsRun(stats, previous.Value, legs.Count, apply)
+        {
+            RecordId = $"{LifetimeStats.DocumentType}:{vesselId}",
+            Freshness = SegmentFreshness.Of(listed.Value, newest.Value),
+        };
         if (!apply)
         {
             return run;

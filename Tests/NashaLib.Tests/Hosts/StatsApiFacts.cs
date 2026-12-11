@@ -86,7 +86,7 @@ public class StatsApiFacts
 
         Assert.Equal((321.5, 4, 5, 6, 7, 3), (response.MilesSailed, response.Passages, response.NightsAtAnchor, response.NightsOnMooring, response.NightsInMarina, response.CountriesVisited));
         Assert.Equal(_since, response.Since);
-        Assert.Equal("gap-legs-0", response.Sources["milesSailed"]);
+        Assert.Equal("stored-legs-1", response.Sources["milesSailed"]);
         Assert.Equal("pending", response.Sources["countriesVisited"]);
     }
 

@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { Schemas } from '../../api/client';
 import {
   bearingDeg,
   extentOf,
@@ -10,7 +9,6 @@ import {
   haversineM,
   legSummary,
   segmentSpeedsKn,
-  toTrackCollection,
 } from './geo';
 import {
   ATTRIBUTION,
@@ -102,59 +100,6 @@ describe('geo helpers', () => {
     expect(text).toContain('from 1 Jan 2026');
     expect(text).toContain('40 nm');
   });
-
-  it('maps the API response, dropping bad numbers and one-point legs, and keeps ISO times', () => {
-    const response = {
-      type: 'FeatureCollection',
-      bbox: null,
-      features: [
-        {
-          type: 'Feature',
-          id: 'leg-0',
-          geometry: {
-            type: 'LineString',
-            coordinates: [
-              [-30, 1],
-              ['-29.9', '1.1'],
-              ['nope', 2],
-            ],
-          },
-          properties: {
-            legIdx: 0,
-            startedAt: SAMPLE_START,
-            endedAt: SAMPLE_END,
-            times: [SAMPLE_START, '2026-01-01T15:00:00Z', SAMPLE_END],
-            distanceM: 5000,
-            fixCount: 3,
-          },
-        },
-        {
-          type: 'Feature',
-          id: 'leg-1',
-          geometry: { type: 'LineString', coordinates: [[-30, 1]] },
-          properties: {
-            legIdx: 1,
-            startedAt: SAMPLE_START,
-            endedAt: SAMPLE_END,
-            times: [SAMPLE_START],
-            distanceM: 0,
-            fixCount: 1,
-          },
-        },
-      ],
-    } as Schemas['TrackCollectionResponse'];
-
-    const collection = toTrackCollection(response);
-
-    expect(collection.features).toHaveLength(1);
-    const [leg] = collection.features;
-    expect(leg?.geometry.coordinates).toEqual([
-      [-30, 1],
-      [-29.9, 1.1],
-    ]);
-    expect(leg?.properties.times).toEqual([SAMPLE_START, '2026-01-01T15:00:00Z']);
-    expect(leg?.properties.distanceM).toBe(5000);
-  });
 });
 
 describe('basemap style', () => {
@@ -241,10 +186,10 @@ describe('provider', () => {
 });
 
 describe('the date range from the address', () => {
-  it('passes from, until and maxGapHours through and ignores everything else', () => {
+  it('passes from and until through and ignores everything else', () => {
     expect(
       rangeFromSearch('?from=2026-01-01T00:00:00Z&until=2026-02-01T00:00:00Z&maxGapHours=3&x=1'),
-    ).toEqual({ from: '2026-01-01T00:00:00Z', until: '2026-02-01T00:00:00Z', maxGapHours: '3' });
+    ).toEqual({ from: '2026-01-01T00:00:00Z', until: '2026-02-01T00:00:00Z' });
     expect(rangeFromSearch('')).toEqual({});
     expect(rangeFromSearch('?from=')).toEqual({});
   });

@@ -30,9 +30,9 @@ export async function fetchLatest(client: Client<paths>): Promise<ApiResult<Late
 
 // The explicit range if the address gave one, else the latest fix back 30 days; with no fix at all, the server's default.
 export function windowFor(
-  explicit: { from?: string; until?: string; maxGapHours?: string },
+  explicit: { from?: string; until?: string },
   latest: LatestFix | null,
-): { from?: string; until?: string; maxGapHours?: string } {
+): { from?: string; until?: string } {
   if (explicit.from !== undefined || explicit.until !== undefined || latest === null) {
     return explicit;
   }

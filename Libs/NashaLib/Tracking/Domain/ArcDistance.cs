@@ -19,7 +19,7 @@ namespace NashaLib.Tracking;
 
 public static class ArcDistance
 {
-    private const double EarthRadiusM = 6_371_008.8;
+    internal const double EarthRadiusM = 6_371_008.8;
 
     private const double Tiny = 1e-12;
 
@@ -52,24 +52,30 @@ public static class ArcDistance
         return (onArc ? Math.Asin(Math.Min(1, Math.Abs(along))) : nearestEnd) * EarthRadiusM;
     }
 
-    private static (double X, double Y, double Z) Unit(double lat, double lon)
+    internal static (double X, double Y, double Z) Unit(double lat, double lon)
     {
         var latRad = lat * Math.PI / 180;
         var lonRad = lon * Math.PI / 180;
         return (Math.Cos(latRad) * Math.Cos(lonRad), Math.Cos(latRad) * Math.Sin(lonRad), Math.Sin(latRad));
     }
 
-    private static double Angle((double X, double Y, double Z) one, (double X, double Y, double Z) two) =>
+    internal static double Angle((double X, double Y, double Z) one, (double X, double Y, double Z) two) =>
         Math.Atan2(Length(Cross(one, two)), Dot(one, two));
 
-    private static (double X, double Y, double Z) Cross((double X, double Y, double Z) one, (double X, double Y, double Z) two) =>
+    internal static (double X, double Y, double Z) Cross((double X, double Y, double Z) one, (double X, double Y, double Z) two) =>
         (one.Y * two.Z - one.Z * two.Y, one.Z * two.X - one.X * two.Z, one.X * two.Y - one.Y * two.X);
 
-    private static double Dot((double X, double Y, double Z) one, (double X, double Y, double Z) two) => one.X * two.X + one.Y * two.Y + one.Z * two.Z;
+    internal static double Dot((double X, double Y, double Z) one, (double X, double Y, double Z) two) => one.X * two.X + one.Y * two.Y + one.Z * two.Z;
 
-    private static double Length((double X, double Y, double Z) vector) => Math.Sqrt(Dot(vector, vector));
+    internal static double Length((double X, double Y, double Z) vector) => Math.Sqrt(Dot(vector, vector));
 
-    private static (double X, double Y, double Z) Scale((double X, double Y, double Z) vector, double factor) => (vector.X * factor, vector.Y * factor, vector.Z * factor);
+    internal static (double X, double Y, double Z) Scale((double X, double Y, double Z) vector, double factor) => (vector.X * factor, vector.Y * factor, vector.Z * factor);
 
-    private static (double X, double Y, double Z) Sub((double X, double Y, double Z) one, (double X, double Y, double Z) two) => (one.X - two.X, one.Y - two.Y, one.Z - two.Z);
+    internal static (double X, double Y, double Z) Sub((double X, double Y, double Z) one, (double X, double Y, double Z) two) => (one.X - two.X, one.Y - two.Y, one.Z - two.Z);
+
+    internal static (double Latitude, double Longitude) ToLatLon((double X, double Y, double Z) vector)
+    {
+        var length = Length(vector);
+        return (Math.Asin(Math.Clamp(vector.Z / length, -1, 1)) * 180 / Math.PI, Math.Atan2(vector.Y, vector.X) * 180 / Math.PI);
+    }
 }
