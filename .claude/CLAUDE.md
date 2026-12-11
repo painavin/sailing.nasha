@@ -44,7 +44,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 ## Privacy and Security
 - **Visibility is by area and role** (A5, decision #36): each area has a fixed list of roles that can see and edit it, checked **on the server for every request**, with Static Web Apps route rules gating the pages. Money (budgets, costs, invoices) and documents are Editor and Owner only. Hiding something in the UI isn't access control.
 - **Location privacy (S2–S6, S11):**
-  - The public sees only regions, never a point.
+  - The public sees only past passages as lines of recorded GPS fixes, after the delay, never the current position.
   - Never add random jitter to positions.
   - Exact places become public only after departure, with the agreed delay. A delay of 00:00 switches the public privacy rules off: a deliberate choice by the owner, never a default and never changed as a side effect.
   - While the rules are on, privacy zones are always trimmed out.
