@@ -2240,6 +2240,96 @@
         }
       }
     },
+    "/api/tracking/passages/{segmentId}/visibility": {
+      "put": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "SetPassageVisibility",
+        "parameters": [
+          {
+            "name": "segmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassageVisibilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassageVisibilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracking/process/last": {
       "get": {
         "tags": [
@@ -3584,6 +3674,31 @@
           }
         }
       },
+      "PassageVisibilityRequest": {
+        "required": [
+          "visible"
+        ],
+        "type": "object",
+        "properties": {
+          "visible": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "PassageVisibilityResponse": {
+        "required": [
+          "visible"
+        ],
+        "type": "object",
+        "properties": {
+          "visible": {
+            "type": "boolean"
+          }
+        }
+      },
       "PeopleGroupPage": {
         "required": [
           "role",
@@ -3757,6 +3872,10 @@
             "default": false
           },
           "confirm": {
+            "type": "boolean",
+            "default": false
+          },
+          "confirmHidden": {
             "type": "boolean",
             "default": false
           }
@@ -4913,6 +5032,12 @@
               {
                 "$ref": "#/components/schemas/SegmentTrackResponse"
               }
+            ]
+          },
+          "publicVisible": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }

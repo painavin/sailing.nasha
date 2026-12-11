@@ -11,7 +11,7 @@ A **Segment** is a **Leg** (underway) or a **Stay** (stopped); the glossary is i
 This guide covers D0 (the structure) and D1 (the motion and stay logic).
 Later stages are named in the plan but **not built**: `IStayClassifier` (stay kinds and place names, D2), `IPassageBuilder` (D3), `IConditionsSource` (D4), countries.
 
-The public passages and the lifetime miles read the stored Leg segments; there is no second splitter ([GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages)).
+The public passages and the lifetime miles read the stored Leg segments; there is no second splitter ([GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time)).
 
 ## 2. The settings
 
@@ -56,19 +56,19 @@ Documents of `type: "segment"` in the `logbook` container, partition `/vesselId`
 A corrupt document (text date, missing field, wrong id or vessel) throws `InvalidDataException` naming the document and field; it is never skipped.
 `NashaApp logbook verify` knows the type.
 
-## 6. `NashaApp tracking process [--apply] [--rebuild] [--vessel] [--env]`
+## 6. `NashaApp tracking process [--apply] [--rebuild] [--confirm] [--vessel] [--env]`
 
 `PassageLogProcessor` reads the whole position log, splits it, compares with what is stored and, with `--apply`, upserts and then removes stale Segments, then writes one audit entry `tracking.segments.compute` (field names `created`, `updated`, `removed`; counts only).
 How it works and the rebuild rule: [GPS fix processing §5.4](../architecture/gps-fix-processing.md#54-running-it-and-the-segment-store).
 
 - A dry run is the default.
-- `--rebuild` is needed after a threshold or time zone change: segments of another splitter version are removed only with it; without it an apply fails with a conflict that says so (a dry run lists them).
+- `--rebuild` is needed after a threshold or time zone change: segments of another splitter version are removed only with it; without it an apply fails with a conflict that says so (a dry run lists them). **A rebuild keeps the Owner's hidden Legs hidden by Leg id** (S5); it prints how many hidden passages have no matching Leg afterwards, in the dry run and the apply. Those would be visible to the public again and need hiding again, so an `--apply --rebuild` with a count above zero fails unless `--confirm` is added, before anything is purged ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
 - The production guard (`--env prod`, typed `prod`, owner sign-in) applies to `--apply`.
 - Output is counts, the longest and shortest duration and a `Took` line, never a position.
 
 ## 7. API
 
-`GET /api/tracking/segments?from=&until=` (optional `vessel`): who may call it and the role check are in [GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what); the answer is built as in [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api).
+`GET /api/tracking/segments?from=&until=` (optional `vessel`): who may call it and the role check are in [GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what); each Leg also carries `publicVisible` (the Owner's flag stored on the Leg) for the Owner only ([§6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)); the answer is built as in [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api).
 The crew Where we are page reads this route (no page calls any other track route), `no-store`, never anonymous.
 
 Shape of the answer: the Segments overlapping the range, with distances in nautical miles and speeds in knots.
@@ -86,7 +86,7 @@ Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
 
 ## 9. Processing new positions (D8)
 
-The mechanism is described in [GPS fix processing §3](../architecture/gps-fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new GPS fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the three steps in order.
+The mechanism is described in [GPS fix processing §3](../architecture/gps-fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new GPS fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the two steps in order (the passage log, the lifetime stats).
 This section keeps what is specific to using it.
 
 **By hand:** `NashaApp tracking process --apply` runs step 1 only, under the same run lock and lease as the button (source Cli); a live run gives a Busy refusal and nothing is written. A dry run takes no lock ([GPS fix processing](../architecture/gps-fix-processing.md#32-the-run-service)).
@@ -96,8 +96,8 @@ The role is checked first on both hosts and before the body is read; `rebuild` w
 `GET /api/tracking/process/last` returns the last summary, whether a run is going (a live lease) or queued (`requested`), and the delay in words.
 Both answers are no-store, and the Static Web Apps route `/api/tracking/process*` allows only `owner`.
 
-The result is composed in `Libs/NashaApi/Tracking/ProcessApi.cs` from counts and fixed phrases only (for example "Done: 13 legs and 13 stays; 10 public passages; stats updated.", "Skipped the public step: no privacy zone is saved.", "Stopped after step 2 of 3 because the time ran out."); the runner's own step messages, positions, times in the log and zone names never reach the page.
-The page is `Webs/NashaSite/src/components/admin/settings/ProcessPositionsCtl.tsx`: a Process button, a Rebuild button that asks "Rebuild all stored segments with the current settings?" first, a running state, the result, and a status line (last run, queued or going, the delay).
+The result is composed in `Libs/NashaApi/Tracking/ProcessApi.cs` from counts and fixed phrases only (for example "Done: 13 legs and 13 stays; stats updated.", "Stopped after step 1 of 2 because the time ran out."); the runner's own step messages, positions, times in the log and zone names never reach the page.
+The page is `Webs/NashaSite/src/components/admin/settings/ProcessPositionsCtl.tsx`: a Process button, a Rebuild button that asks "Rebuild all stored segments with the current settings?" first (and, when the rebuild would make hidden passages visible again, asks a second time with the count: "N hidden passages have no matching leg after this rebuild ...", button "Rebuild anyway"), a running state, the result, and a status line (last run, queued or going, the delay).
 It replaces the old "Recalculate stats" placeholder, because the stats are step 3 of the same run.
 Tests: `Tests/NashaLib.Tests/Hosts/ProcessHostFacts.cs`.
 

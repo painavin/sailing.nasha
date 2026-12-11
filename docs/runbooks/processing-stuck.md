@@ -11,14 +11,14 @@
 | An alert "svnasha-process-poison-alert" | A request failed all its attempts and sits in `process-requests-poison` | Section 2 |
 | The last summary says "Stopped after step N" | The time budget ran out | Run the rest by hand (section 4) |
 | The last summary says "Skipped: no privacy zone is set" | No zone in the settings, so nothing is published | Add a zone in the settings; this is by design |
-| The public page is empty after a deploy or a setting change | The stored public record no longer matches its stamp ([why](../architecture/gps-fix-processing.md#65-the-stamp-and-what-empties-the-record)) | Run steps 2 and 3 (section 4) |
+| The public page is empty | The public passages are computed at request time ([why](../architecture/gps-fix-processing.md#65-what-changes-the-answer-and-when)): no privacy zone is saved with the rules on, segments of another splitter version are stored (run `tracking process --apply --rebuild`), or the delay and the newest Leg hold everything back. Nothing is stored, so there is nothing to refresh | Check the zone setting, then the rebuild |
 
 ## 2. A poisoned request
 
 1. Read the failure: Application Insights, `traces | where message has "ProcessRequestPoisoned"` (vessel and step, counts only), and the last summary in the run record (`tracking-run:nasha` in the `logbook` container, or the Process button's panel).
 2. Fix the cause.
-   The common one is step 1 refusing because segments of another splitter version are stored: run `NashaApp tracking process --apply --rebuild --env prod` (a person, never the queue).
-3. Run the three steps by hand (section 4), or press the Process button, and then delete the poison messages (Azure portal, `svnashastorage`, Queues, `process-requests-poison`; or `az storage message clear --queue-name process-requests-poison --account-name svnashastorage --auth-mode login`).
+   The common one is step 1 refusing because segments of another splitter version are stored: run `NashaApp tracking process --apply --rebuild --env prod` (a person, never the queue). If hidden passages (S5) have no matching Leg after the rebuild, the apply is refused until you add `--confirm`: run the dry run first (`--rebuild` without `--apply`) to see the count; those passages become visible again and need hiding again ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
+3. Run the steps by hand (section 4), or press the Process button, and then delete the poison messages (Azure portal, `svnashastorage`, Queues, `process-requests-poison`; or `az storage message clear --queue-name process-requests-poison --account-name svnashastorage --auth-mode login`).
 
 ## 3. The flag is set but nothing is queued
 
@@ -35,8 +35,7 @@ Check the queue depth first: `az storage queue list --account-name svnashastorag
 
 ```
 NashaApp tracking process --apply --env prod          # step 1, the passage log (add --rebuild after a setting change)
-NashaApp tracking public --apply --env prod           # step 2, needs a privacy zone
-NashaApp tracking stats --apply --env prod            # step 3, the lifetime stats
+NashaApp tracking stats --apply --env prod            # step 2, the lifetime stats
 ```
 
 Each prints counts and a `Took` line, never a position.

@@ -278,7 +278,7 @@ public class PublicPassagesBuilderFacts
     {
         Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], Names(typeof(PublicPassage)));
         Assert.Equal(["Latitude", "Longitude", "Time"], Names(typeof(PublicPoint)));
-        Assert.Equal(["ComputedAt", "ComputedThrough", "Passages", "Since", "Stamp", "StampUnreadable"], Names(typeof(PublicPassagesRecord)).Where(name => name != "DocumentType"));
+        Assert.Equal(["Passages", "RulesOff"], Names(typeof(PublicPassageSet)));
     }
 
     private static IEnumerable<string> Names(Type type) =>

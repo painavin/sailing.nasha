@@ -35,7 +35,7 @@ internal static class PublicPassagesInput
         {
             if (current.Count > 0)
             {
-                legs.Add(new PublicLeg(current[0].Time, current[^1].Time, Open: false, current));
+                legs.Add(new PublicLeg(current[0].Time, current[^1].Time, Open: false, current, PublicVisible: true));
             }
 
             current = [];
@@ -56,12 +56,17 @@ internal static class PublicPassagesInput
     }
 
     public static PublicPassagesRequest Request(
-        IReadOnlyList<GpsFix> gpsFixes, DateTimeOffset since, DateTimeOffset cutoff, DateTimeOffset? now = null, double holdBackNm = 25, IReadOnlyList<PrivacyZoneArea>? zones = null, bool rulesOff = false, bool openLast = false)
+        IReadOnlyList<GpsFix> gpsFixes, DateTimeOffset since, DateTimeOffset cutoff, DateTimeOffset? now = null, double holdBackNm = 25, IReadOnlyList<PrivacyZoneArea>? zones = null, bool rulesOff = false, bool openLast = false, IReadOnlyList<int>? hiddenLegs = null)
     {
         (List<PublicLeg> legs, List<GpsFix> references) = Split(gpsFixes, now);
         if (openLast && legs.Count > 0)
         {
             legs[^1] = legs[^1] with { Open = true };
+        }
+
+        foreach (int legIdx in hiddenLegs ?? [])
+        {
+            legs[legIdx] = legs[legIdx] with { PublicVisible = false };
         }
 
         return new PublicPassagesRequest(legs, references, since, cutoff) { Now = now, HoldBackNm = holdBackNm, Zones = zones ?? [], RulesOff = rulesOff };

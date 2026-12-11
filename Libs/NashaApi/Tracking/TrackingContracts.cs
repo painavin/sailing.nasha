@@ -49,7 +49,8 @@ public sealed record SegmentPointResponse(double Latitude, double Longitude);
 public sealed record SegmentTrackResponse(string Type, TrackGeometryResponse Geometry, IReadOnlyList<DateTimeOffset> Times);
 
 // Distances are nautical miles, speeds knots, times UTC. Centre and RadiusM (metres) are on a Stay only; Track on a Leg only.
-// Open means its end still moves as GPS fixes arrive. Private data: exact positions (S6).
+// Open means its end still moves as GPS fixes arrive. Private data: exact positions (S6). PublicVisible is the Owner's S5 choice stored on
+// the Leg, sent to the Owner only and on a Leg only: false means the Owner hid it from the public; true does not mean the public can see it (the delay, hold-back and zones still apply).
 public sealed record SegmentResponse(
     string Id,
     string Kind,
@@ -71,6 +72,7 @@ public sealed record SegmentResponse(
     string SplitterVersion,
     SegmentPointResponse? Centre,
     double? RadiusM,
-    SegmentTrackResponse? Track);
+    SegmentTrackResponse? Track,
+    bool? PublicVisible = null);
 
 public sealed record SegmentListResponse(IReadOnlyList<SegmentResponse> Segments);

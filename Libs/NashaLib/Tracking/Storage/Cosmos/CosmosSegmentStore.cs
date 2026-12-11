@@ -76,6 +76,67 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         return new SegmentWriteCounts(created, updated, unchanged);
     }
 
+    public async Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return error;
+        }
+
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Segments), cancellationToken);
+        List<StoredLegVisibility> found = new();
+        foreach (StoredDocument document in stored)
+        {
+            if (document.Body[CosmosDocumentMapping.IdProperty]?.ToString() is { Length: > 0 } id)
+            {
+                found.Add(new StoredLegVisibility(id, SegmentDocument.ReadPublicVisible(document.Body)));
+            }
+        }
+
+        return found;
+    }
+
+    public async Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken)
+    {
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return error;
+        }
+
+        for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
+        {
+            StoredDocument? stored = await documents.ReadAsync(vesselId, segmentId, cancellationToken);
+            if (stored is null || stored.Body[CosmosDocumentMapping.TypeProperty]?.ToString() != Segment.DocumentType)
+            {
+                return SegmentChecks.NoSuchPassage;
+            }
+
+            Segment segment = SegmentDocument.FromDocument(vesselId, stored.Body);
+            if (segment.Kind != SegmentKind.Leg)
+            {
+                return SegmentChecks.NoSuchPassage;
+            }
+
+            if (segment.PublicVisible == visible)
+            {
+                return false;
+            }
+
+            DocumentWrite written = await documents.ReplaceAsync(vesselId, SegmentDocument.ToDocument(segment with { PublicVisible = visible }), stored.ETag, cancellationToken);
+            if (written.Status is DocumentStatus.NotFound)
+            {
+                return SegmentChecks.NoSuchPassage;
+            }
+
+            if (written.Status is not DocumentStatus.PreconditionFailed)
+            {
+                return true;
+            }
+        }
+
+        throw new InvalidOperationException($"Saving segment {segmentId} didn't settle after {MaxWriteAttempts} attempts.");
+    }
+
     public async Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -131,14 +192,16 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
             StoredDocument? stored = await documents.ReadAsync(vesselId, segment.Id, cancellationToken);
-            if (stored is not null && SegmentDocument.FromDocument(vesselId, stored.Body) == segment)
+            // S5: the splitter does not own the public flag; a stored segment keeps its own.
+            Segment? current = stored is null ? null : SegmentDocument.FromDocument(vesselId, stored.Body);
+            if (current is not null && current == segment with { PublicVisible = current.PublicVisible })
             {
                 return WriteOutcome.Unchanged;
             }
 
-            DocumentWrite written = stored is null
+            DocumentWrite written = stored is null || current is null
                 ? await documents.CreateAsync(vesselId, document, cancellationToken)
-                : await documents.ReplaceAsync(vesselId, document, stored.ETag, cancellationToken);
+                : await documents.ReplaceAsync(vesselId, SegmentDocument.ToDocument(segment with { PublicVisible = current.PublicVisible }), stored.ETag, cancellationToken);
 
             // Someone else wrote first: read again and decide afresh.
             if (written.Status is not (DocumentStatus.AlreadyExists or DocumentStatus.PreconditionFailed or DocumentStatus.NotFound))
@@ -184,6 +247,19 @@ internal static class SegmentDocument
         }
 
         return document;
+    }
+
+    // Absent means a segment written before S5 (visible); present but not a boolean reads as hidden, never as visible.
+    public static bool ReadPublicVisible(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        if (!document.TryGetPropertyValue("publicVisible", out JsonNode? node))
+        {
+            return true;
+        }
+
+        return node is JsonValue value && value.TryGetValue(out bool flag) && flag;
     }
 
     public static Segment FromDocument(string vesselId, JsonObject document)

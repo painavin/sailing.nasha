@@ -272,7 +272,7 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 
 ### 3.7 Public display and privacy (safety-critical: separate agent review, tests that prove nothing leaks)
 
-The minimal projection that is built (delay, hold-back, zones, stamp) is in [GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages); the boxes below are the full projection.
+The minimal projection that is built (delay, hold-back, zones, computed at request time) is in [GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time); the boxes below are the full projection.
 - [ ] Region model and the public delay decided (Q-2)
 - [ ] Public projection, computed separately from private data, region only (S2), hysteresis at borders
 - [ ] Release after departure plus the delay (S3)
