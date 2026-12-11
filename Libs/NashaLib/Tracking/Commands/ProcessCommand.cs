@@ -22,12 +22,14 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Options;
+
 using NashaLib.Common;
 
 
 namespace NashaLib.Tracking;
 
-internal sealed class ProcessCommand(PassageLogProcessor processor, INashaConsole console)
+internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunner runner, INashaConsole console, ProductionGuard guard, IOptions<NashaOptions> nasha)
 {
     public const string VerbName = "process";
 
@@ -56,7 +58,29 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, INashaConsol
     public async Task<Result> RunAsync(SegmentRunRequest request, CancellationToken cancellationToken)
     {
         Stopwatch watch = Stopwatch.StartNew();
-        Result<SegmentsRun> ran = await processor.RunAsync(request, cancellationToken);
+        Result<SegmentsRun> ran;
+        if (request.Apply)
+        {
+            Result<string> actor = CliActor.For(nasha.Value.Environment, guard);
+            if (actor.IsFailure)
+            {
+                return actor.Error;
+            }
+
+            // A hand apply takes the run lock for this one step; a dry run touches nothing.
+            ran = await runner.RunHandStepAsync(
+                new HandStep<SegmentsRun>(
+                    request.VesselId,
+                    new ProcessRunRequest(actor.Value, ProcessRunSource.Cli) { Rebuild = request.Rebuild },
+                    "passageLog",
+                    stepToken => processor.RunAsync(request, stepToken)),
+                cancellationToken);
+        }
+        else
+        {
+            ran = await processor.RunAsync(request, cancellationToken);
+        }
+
         if (ran.IsFailure)
         {
             return ran.Error;

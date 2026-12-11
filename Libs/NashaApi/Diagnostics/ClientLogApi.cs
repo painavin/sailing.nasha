@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaApi.Apis;
@@ -90,11 +91,14 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
     public const string Route = "client-log";
 
     // Far larger than any valid report (a few hundred bytes), small enough that a flood costs nothing.
+    [FixedLimit(FixedLimitArea.Requests, "Largest body the client log call accepts", "bytes")]
     public const int MaxRequestBytes = 2048;
 
     // Per instance and per minute: one caller, then everyone together.
+    [FixedLimit(FixedLimitArea.Requests, "Client log entries accepted from one caller per minute, per server instance", "entries")]
     public const int PerCallerLimit = 30;
 
+    [FixedLimit(FixedLimitArea.Requests, "Client log entries accepted from all callers together per minute, per server instance", "entries")]
     public const int TotalLimit = 120;
 
     public static readonly IReadOnlySet<string> Events = new HashSet<string>(StringComparer.Ordinal)

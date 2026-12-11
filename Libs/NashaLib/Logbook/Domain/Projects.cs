@@ -19,6 +19,7 @@ using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
 
@@ -171,11 +172,13 @@ public static class LogbookLimits
 
     public const int MaxTaskNameLength = 200;
 
+    [FixedLimit(FixedLimitArea.Requests, "Most tasks one project can hold", "tasks")]
     public const int MaxTasksPerProject = 100;
 
     public const int MaxNoteTextLength = 4000;
 
     // GET notes isn't paged, so this also bounds that response.
+    [FixedLimit(FixedLimitArea.Requests, "Most notes one project can hold", "notes")]
     public const int MaxNotesPerProject = 500;
 
     // The project detail response carries this many of the newest notes, plus the total.
@@ -185,6 +188,7 @@ public static class LogbookLimits
     public const int TasksOnProjectList = MaxTasksPerProject;
 
     // Files and links together (decision #58); the values and their reasons are in architecture §8.
+    [FixedLimit(FixedLimitArea.Requests, "Most files and links one note can hold", "attachments")]
     public const int MaxAttachmentsPerNote = 1000;
 
     public const int MaxCaptionLength = 300;
@@ -207,6 +211,7 @@ public static class LogbookLimits
     public const long MaxAttachmentBytes = 50L * 1024 * 1024;
 
     // Each dashboard panel shows at most this many projects.
+    [FixedLimit(FixedLimitArea.Requests, "Items on each logbook dashboard panel", "items")]
     public const int DashboardPanelSize = 10;
 }
 

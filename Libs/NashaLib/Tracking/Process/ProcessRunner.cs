@@ -57,6 +57,7 @@ public sealed class ProcessRunner(
     public const string NoPositionsMessage = "There are no stored positions yet, so there is nothing to process.";
 
     // The attempts to take the lock when the record keeps changing under us (GPS fixes arriving set the flag).
+    [FixedLimit(FixedLimitArea.Processing, "Tries to take the run lock when the record keeps changing", "attempts")]
     private const int LockAttempts = 3;
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
@@ -110,6 +111,36 @@ public sealed class ProcessRunner(
             request.Source,
             summary.FailedStep);
         return summary;
+    }
+
+    // A hand run of one step (NashaApp tracking process, public, stats --apply): the same lock and lease as a full run, held for that step only.
+    public async Task<Result<T>> RunHandStepAsync<T>(HandStep<T> step, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (!Vessels.IsKnown(step.VesselId))
+        {
+            return Error.NotFound("There is no such vessel.");
+        }
+
+        DateTimeOffset startedAt = Trim(timeProvider.GetUtcNow());
+        Result lease = await AcquireAsync(step.VesselId, step.Request, options.CurrentValue, startedAt, cancellationToken);
+        if (lease.IsFailure)
+        {
+            // Same words and kind as the Process button's refusal.
+            return lease.Error.Kind == ErrorKind.Conflict ? Error.Busy(lease.Error.Message) : lease.Error;
+        }
+
+        try
+        {
+            // X4: the audit entry comes first, as in a full run.
+            await AppendAuditAsync(step.VesselId, step.Request, startedAt, [step.Field], cancellationToken);
+            return await step.Run(cancellationToken);
+        }
+        finally
+        {
+            // Every path, including a failure and a cancellation; the last summary of a full run stays as it was.
+            await ReleaseAsync(step.VesselId, startedAt, null, CancellationToken.None);
+        }
     }
 
     private async Task<Result> AcquireAsync(
@@ -166,9 +197,12 @@ public sealed class ProcessRunner(
         return Error.Conflict("Processing is busy for this vessel. Try again in a few minutes.");
     }
 
-    private async Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, CancellationToken cancellationToken)
+    private Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, CancellationToken cancellationToken) =>
+        AppendAuditAsync(vesselId, request, now, ["passageLog", "publicPassages", "lifetimeStats"], cancellationToken);
+
+    private async Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, string[] stepFields, CancellationToken cancellationToken)
     {
-        List<string> fields = [$"source:{request.Source.ToString().ToLowerInvariant()}", "passageLog", "publicPassages", "lifetimeStats"];
+        List<string> fields = [$"source:{request.Source.ToString().ToLowerInvariant()}", .. stepFields];
         if (request.Rebuild)
         {
             await auditLog.AppendAsync(
@@ -341,7 +375,7 @@ public sealed class ProcessRunner(
         new(ProcessRunStatus.Failed, startedAt, Trim(timeProvider.GetUtcNow()), message, []);
 
     // Re-reads so a flag set by arriving GPS fixes during the run is kept; if the lease was taken over meanwhile it isn't ours to release.
-    private async Task ReleaseAsync(string vesselId, DateTimeOffset startedAt, ProcessRunSummary summary, CancellationToken cancellationToken)
+    private async Task ReleaseAsync(string vesselId, DateTimeOffset startedAt, ProcessRunSummary? summary, CancellationToken cancellationToken)
     {
         for (int attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
         {
@@ -363,7 +397,7 @@ public sealed class ProcessRunner(
                 State = ProcessRunState.Idle,
                 FinishedAt = Trim(timeProvider.GetUtcNow()),
                 LeaseUntil = null,
-                LastSummary = summary,
+                LastSummary = summary ?? stored.Run.LastSummary,
             };
             Result<bool> written = await store.TryWriteAsync(vesselId, idle, stored.ETag, cancellationToken);
             if (written.IsSuccess && written.Value)

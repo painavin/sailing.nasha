@@ -23,14 +23,12 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
 using NashaLib.People;
+using NashaLib.Settings;
 
 
 namespace NashaApi.Apis;
@@ -43,6 +41,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     public const string Route = "GetRoles";
 
     // The request carries the provider's access token too, so allow a few tokens' worth and no more.
+    [FixedLimit(FixedLimitArea.Requests, "Largest body the sign-in roles call accepts", "bytes")]
     public const int MaxRequestBytes = 64 * 1024;
 
     // App Service authentication, which Static Web Apps' sign-in follows, may name the claim either way.

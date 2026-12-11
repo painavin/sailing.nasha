@@ -20,14 +20,12 @@ using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 
@@ -57,7 +55,7 @@ public sealed record PublicPassagePropertiesResponse(
 public sealed partial class PublicPassagesApi(
     IPublicPassagesStore store,
     IOptionsMonitor<PublicTrackingOptions> options,
-    IOptionsMonitor<SegmentOptions> segmentOptions,
+    SplitRulesSource rulesSource,
     SegmentSetFingerprint fingerprint,
     IOptionsMonitor<SiteOptions> site,
     TimeProvider timeProvider,
@@ -65,14 +63,17 @@ public sealed partial class PublicPassagesApi(
     ILogger<PublicPassagesApi> logger)
 {
     // Five minutes: the record changes only when the processor runs, and the delay already blurs it.
+    [FixedLimit(FixedLimitArea.Requests, "How long browsers and the edge may keep the public passages answer")]
     public const string CacheControl = "public, max-age=300";
 
     public const string FeatureCollectionType = "FeatureCollection";
 
+    [FixedLimit(FixedLimitArea.Privacy, "Decimal places in the public passages answer", "decimals")]
     public const int CoordinateDecimals = 4;
 
     // The stored record changes only when the processor runs, so one read serves everyone for this long. The query string
     // is never part of the key: a random one cannot cause another read.
+    [FixedLimit(FixedLimitArea.Requests, "How long the public passages answer is kept in memory per instance")]
     public static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(60);
 
     // Per caller address and window, the same pattern as the basemap token; an anonymous route must not be able to burn
@@ -85,6 +86,7 @@ public sealed partial class PublicPassagesApi(
     private volatile CacheEntry? _cached;
 
     // A failed or corrupt read is remembered this long, so a failing store is not read once per request.
+    [FixedLimit(FixedLimitArea.Requests, "How long a failed or corrupt public record read is remembered")]
     public static readonly TimeSpan FailureCacheLifetime = TimeSpan.FromSeconds(5);
 
     private sealed record CacheEntry(PublicPassagesResponse? Response, Error? Failure, ExceptionDispatchInfo? Thrown, DateTimeOffset At)
@@ -163,7 +165,7 @@ public sealed partial class PublicPassagesApi(
                     return new CacheEntry(null, segmentsHash.Error, null, now);
                 }
 
-                if (record.Stamp != PublicPassagesStamp.Of(options.CurrentValue, segmentOptions.CurrentValue.SplitterVersion, segmentsHash.Value))
+                if (record.Stamp != PublicPassagesStamp.Of(options.CurrentValue, rulesSource.Current.SplitterVersion, segmentsHash.Value))
                 {
                     LogStaleSettings(logger);
                     record = null;

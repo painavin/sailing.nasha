@@ -27,6 +27,7 @@ using Microsoft.IdentityModel.Tokens;
 using NashaLib.Boat;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 namespace NashaApi.Helpers;
 
@@ -35,9 +36,11 @@ public sealed class BoatTokenValidator
     public const string CheckInRole = "Boat.CheckIn";
 
     // Entra access tokens are 1-3 KB; anything this large is not one.
+    [FixedLimit(FixedLimitArea.Requests, "Longest authorization header a boat request may send", "characters")]
     public const int MaxHeaderLength = 16 * 1024;
 
     // Entra and Azure keep good time, so the skew allowance stays small.
+    [FixedLimit(FixedLimitArea.Time, "Clock difference allowed when checking a boat token")]
     public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(1);
 
     private const string BearerPrefix = "Bearer ";

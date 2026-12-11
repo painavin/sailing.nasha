@@ -22,6 +22,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.People;
@@ -50,6 +51,7 @@ public static class PeopleListings
 {
     public const int DefaultTake = 10;
 
+    [FixedLimit(FixedLimitArea.Requests, "Most people one people list call returns", "people")]
     public const int MaxTake = 50;
 
     public const int MaxSearchLength = 50;

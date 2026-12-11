@@ -27,6 +27,7 @@ using Microsoft.Extensions.Options;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 
@@ -57,6 +58,7 @@ public sealed class StatsApi(
     IRateLimiter limiter)
 {
     // An hour: the figures change only when the processor runs, and the delay already blurs them.
+    [FixedLimit(FixedLimitArea.Requests, "How long browsers and the edge may keep the lifetime stats answer")]
     public const string CacheControl = "public, max-age=3600";
 
     // Per client address and per instance, best effort; the hour of cache does the real work.

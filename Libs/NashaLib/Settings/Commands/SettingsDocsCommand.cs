@@ -54,7 +54,7 @@ internal sealed class SettingsDocsCommand(INashaConsole console)
             return Error.NotFound("Could not find the repository (a folder with global.json and docs/guides) above here; pass --output.");
         }
 
-        string expected = SettingsReference.Render(SettingsCatalog.All);
+        string expected = SettingsReference.Render(SettingsCatalog.All, FixedLimits.Discover(FixedLimits.DefaultAssemblies()));
         string? committed = File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : null;
         bool current = string.Equals(committed, expected, StringComparison.Ordinal);
 

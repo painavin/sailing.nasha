@@ -27,13 +27,9 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConsole console, ProductionGuard guard, IOptions<NashaOptions> nasha)
+internal sealed class StatsCommand(LifetimeStatsProcessor processor, ProcessRunner runner, INashaConsole console, ProductionGuard guard, IOptions<NashaOptions> nasha)
 {
     public const string VerbName = "stats";
-
-    public const string LocalActorPrefix = "local:";
-
-    public const string OwnerActorPrefix = "owner:";
 
     public static Command BuildVerb(NashaCli cli)
     {
@@ -56,13 +52,29 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConso
 
     public async Task<Result> RunAsync(string vesselId, bool apply, CancellationToken cancellationToken)
     {
-        Result<string> actor = ActorForAudit(apply);
-        if (actor.IsFailure)
+        Result<LifetimeStatsRun> ran;
+        if (apply)
         {
-            return actor.Error;
+            Result<string> actor = CliActor.For(nasha.Value.Environment, guard);
+            if (actor.IsFailure)
+            {
+                return actor.Error;
+            }
+
+            // A hand apply takes the run lock for this one step; a dry run touches nothing.
+            ran = await runner.RunHandStepAsync(
+                new HandStep<LifetimeStatsRun>(
+                    vesselId,
+                    new ProcessRunRequest(actor.Value, ProcessRunSource.Cli),
+                    "lifetimeStats",
+                    stepToken => processor.RunAsync(vesselId, apply: true, actor.Value, stepToken)),
+                cancellationToken);
+        }
+        else
+        {
+            ran = await processor.RunAsync(vesselId, apply: false, string.Empty, cancellationToken);
         }
 
-        Result<LifetimeStatsRun> ran = await processor.RunAsync(vesselId, apply, actor.Value, cancellationToken);
         if (ran.IsFailure)
         {
             return ran.Error;
@@ -95,23 +107,5 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConso
 
         await output.WriteLineAsync(run.Changed ? "Applied: the record was written with new numbers." : "Applied: the numbers are unchanged; only the computed-at time moved.");
         return Result.Success();
-    }
-
-    // X4: the real person. Prod is the owner id the sign-in check just verified; Local is the machine's user. Never a placeholder.
-    private Result<string> ActorForAudit(bool apply)
-    {
-        if (!apply)
-        {
-            return string.Empty;
-        }
-
-        if (nasha.Value.Environment != NashaEnvironment.Prod)
-        {
-            return $"{LocalActorPrefix}{Environment.UserName}";
-        }
-
-        return string.IsNullOrEmpty(guard.VerifiedObjectId)
-            ? Error.Forbidden("The owner sign-in was not verified, so the audit entry has no one to name; nothing was written.")
-            : $"{OwnerActorPrefix}{guard.VerifiedObjectId}";
     }
 }

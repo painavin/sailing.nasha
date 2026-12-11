@@ -37,7 +37,29 @@ public sealed partial class SettingsReferenceFacts
 
     private static string ReferencePath() => Path.Combine(RepoRoot(), "docs", "guides", "settings-reference.md");
 
-    private static string Rendered() => SettingsReference.Render(SettingsCatalog.All);
+    private static string Rendered() => SettingsReference.Render(SettingsCatalog.All, FixedLimits.Discover(FixedLimits.DefaultAssemblies()));
+
+    [Fact]
+    public void EveryFixedLimitHasAUniqueNameAMeaningAndTheValueOfItsConstant()
+    {
+        IReadOnlyList<FixedLimitRow> limits = FixedLimits.Discover(FixedLimits.DefaultAssemblies());
+
+        Assert.NotEmpty(limits);
+        Assert.Equal(limits.Count, limits.Select(limit => limit.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(limits, limit => Assert.False(string.IsNullOrWhiteSpace(limit.Meaning)));
+        Assert.Contains(limits, limit => limit.Name == "PublicPassagesBuilder.ZoneSegmentMarginNm" && limit.Value == "0.2 nm");
+        Assert.Contains(limits, limit => limit.Name == "SettingsReader.CacheLifetime" && limit.Value == "30 seconds");
+    }
+
+    [Fact]
+    public void TheFixedLimitsSectionStatesThatTheyAreNotSettings()
+    {
+        string text = Rendered();
+
+        Assert.Contains("## Constants (not settings)", text, StringComparison.Ordinal);
+        Assert.Contains("not settings", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("## Constants (not settings)", SettingsReference.Render(SettingsCatalog.All), StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task TheCommittedFileIsWhatTheCatalogRenders()
@@ -68,7 +90,7 @@ public sealed partial class SettingsReferenceFacts
         List<string> anchors = SettingsCatalog.All.Select(setting => SettingsReference.Anchor(setting.Key)).ToList();
         Assert.Equal(anchors.Count, anchors.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal("nasha-public-holdbacknm", SettingsReference.Anchor(SettingKeys.PublicHoldBackNm));
-        Assert.Equal(SettingsCatalog.All.Count, AnchorTag().Matches(text).Count(match => !match.Value.StartsWith("<a id=\"area-", StringComparison.Ordinal)));
+        Assert.Equal(SettingsCatalog.All.Count, AnchorTag().Matches(text).Count(match => !match.Value.StartsWith("<a id=\"area-", StringComparison.Ordinal) && !match.Value.StartsWith("<a id=\"constants-", StringComparison.Ordinal)));
     }
 
     [Fact]

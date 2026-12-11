@@ -86,6 +86,7 @@ public static class NashaLibServices
 
         // The three steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
         services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
+        services.TryAddSingleton<SplitRulesSource>();
         services.TryAddTransient<PassageLogProcessor>();
         services.TryAddSingleton<SegmentSetFingerprint>();
         services.TryAddTransient<PublicPassagesProcessor>();

@@ -99,6 +99,21 @@ public sealed class SettingsWiringFacts
     }
 
     [Fact]
+    public async Task AStoredBoatTimeZoneIsTheOneTheSplitterAndItsVersionUse()
+    {
+        using SettingsProcess process = new();
+        SplitRulesSource source = new(process.Monitor<SegmentOptions>(), process.Monitor<LogbookOptions>());
+        Assert.Equal("America/New_York", source.Current.BoatTimeZone);
+        string before = source.Current.SplitterVersion;
+
+        await process.SaveAsync(Key(LogbookOptions.SectionName, "BoatTimeZone"), JsonValue.Create("Pacific/Auckland")!);
+
+        Assert.Equal("Pacific/Auckland", source.Current.BoatTimeZone);
+        Assert.NotEqual(before, source.Current.SplitterVersion);
+        Assert.EndsWith(";tz=Pacific/Auckland", source.Current.SplitterVersion, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AWindowsTimeZoneIdIsRefusedAndNothingIsStored()
     {
         using SettingsProcess process = new();

@@ -44,7 +44,7 @@ public sealed class LifetimeStatsProcessor(
     ILifetimeStatsStore statsStore,
     IAuditLog auditLog,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
-    IOptionsMonitor<SegmentOptions> segmentOptions,
+    SplitRulesSource rulesSource,
     ISettingsReader settings,
     TimeProvider timeProvider)
 {
@@ -79,7 +79,7 @@ public sealed class LifetimeStatsProcessor(
 
         // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Legs of another splitter version would overlap the current ones.
         List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
-        if (legs.Any(leg => leg.SplitterVersion != segmentOptions.CurrentValue.SplitterVersion))
+        if (legs.Any(leg => leg.SplitterVersion != rulesSource.Current.SplitterVersion))
         {
             return Error.Conflict(PublicPassagesProcessor.OtherVersionMessage);
         }

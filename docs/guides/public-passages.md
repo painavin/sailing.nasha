@@ -23,6 +23,7 @@ The standard and the full list of limits are in [GPS fix processing §11](../arc
 
 **An apply is refused when no privacy zone is saved** (the home berth would be published) unless `--allow-no-zones` is passed; a dry run prints a count-only warning.
 The queued run skips the step when no zone is saved.
+An apply runs step 2 only, under the run lock (source Cli); a live run gives a Busy refusal and nothing is written. A dry run takes no lock.
 The command prints counts only (GPS fixes read, stored legs found, public passages, legs withheld and why, legs dropped, GPS fixes and pieces the zones removed) and no position, GPS fix time or zone name.
 
 ## The rules

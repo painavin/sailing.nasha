@@ -544,7 +544,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - `createdAt` is set by the server when the project is entered and never changes; `startDate`, `completedDate` and the optional `dueDate` are set by the editor.
   - `completedDate` and `dueDate` can't be before `startDate` when both are set, compared as instants.
   - `LogbookRules` refuses a stored date whose offset isn't zero, so a date can't skip the conversion.
-  - **The boat's time zone** is `Nasha:Logbook:BoatTimeZone`, an IANA id (default `America/New_York`, since she is in Florida), validated at startup (`TimeZoneInfo.FindSystemTimeZoneById`, and a Windows id is refused) and sent as `boatTimeZone` in the settings response.
+  - **The boat's time zone** is `Nasha:Logbook:BoatTimeZone`, an IANA id (default `America/New_York`, since she is in Florida), validated at startup (`TimeZoneInfo.FindSystemTimeZoneById`, and a Windows id is refused) and sent as `boatTimeZone` in the settings response. The leg and stay splitter reads the same setting (`SplitRulesSource`), so it is the one zone setting for the whole log.
   - It comes from configuration for now; later it will follow her position.
   - The server uses it too: a task is overdue only once its due day has passed on the boat's calendar (`BoatCalendar`).
 - **Blocked:** a project with status `Blocked` must say why in `blockedReason` (waiting for parts, a rigger, the weather); any other status has none (P1): a `blockedReason` of `""` is accepted and stored as `null`, anything else is a 400.

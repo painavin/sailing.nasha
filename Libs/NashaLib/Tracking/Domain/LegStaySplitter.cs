@@ -41,24 +41,26 @@ public sealed record LegStaySplit(
 
 public interface ILegStaySplitter
 {
-    LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SegmentOptions options);
+    LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SplitRules rules);
 }
 
 public sealed class LegStaySplitter : ILegStaySplitter
 {
-    // Bumped whenever the rules change; SegmentOptions.SplitterVersion adds the threshold values.
+    // Bumped whenever the rules change; SplitRules.SplitterVersion adds the threshold values and the zone.
     public const string RulesVersion = "2";
 
-    public LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SegmentOptions options)
+    public LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SplitRules rules)
     {
         ArgumentNullException.ThrowIfNull(vesselId);
         ArgumentNullException.ThrowIfNull(gpsFixes);
-        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        SegmentOptions options = rules.Segments;
 
         CleanedGpsFixes cleaned = PositionLogCleaner.Clean(gpsFixes, options);
         IReadOnlyList<GpsFix> accepted = cleaned.Accepted;
         double[] speeds = SpeedsOf(accepted);
-        string version = options.SplitterVersion;
+        string version = rules.SplitterVersion;
         List<(Segment Segment, int EndIdx)> built = new();
         Drops drops = new();
         int gaps = 0;
@@ -70,7 +72,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
             }
         }
 
-        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(options.BoatTimeZone);
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(rules.BoatTimeZone);
         SplitRun(vesselId, accepted, speeds, 0, accepted.Count, options, zone, version, built, drops);
 
         List<Segment> segments = built.Select(item => item.Segment).ToList();

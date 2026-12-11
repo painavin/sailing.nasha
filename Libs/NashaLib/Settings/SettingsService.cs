@@ -51,6 +51,7 @@ public sealed class SettingsService(
     TimeProvider timeProvider,
     IReadOnlyList<SettingDefinition>? catalog = null)
 {
+    [FixedLimit(FixedLimitArea.Processing, "Recent settings changes kept in the change history", "changes")]
     public const int MaxChanges = 20;
 
     private const string ValuesProperty = "values";

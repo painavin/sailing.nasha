@@ -76,15 +76,18 @@ internal sealed class ProcessHarness
         Audit = audit ?? new InMemoryAuditLog();
         ProcessOptions = processOptions ?? new ProcessOptions();
         IGpsFixStore gpsFixes = readHook is null ? (IGpsFixStore)GpsFixes : new HookedGpsFixStore(GpsFixes, readHook);
-        TestOptionsMonitor<SegmentOptions> segmentOptions = new(new SegmentOptions { BoatTimeZone = "UTC" });
+        SplitRulesSource segmentOptions = TestRules.Source(zone: "UTC");
         TestOptionsMonitor<PublicTrackingOptions> publicMonitor = new(publicOptions ?? WithZone());
         TestOptionsMonitor<LifetimeStatsOptions> stats = new(new LifetimeStatsOptions());
         SettingsReader settings = new(new InMemorySettingsStore(), Time);
+        PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time);
+        PublicPassages = new PublicPassagesProcessor(gpsFixes, Segments, failingPublicStore ?? PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time);
+        LifetimeStats = new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, segmentOptions, settings, Time);
         Runner = new ProcessRunner(
             RunStore,
-            new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time),
-            new PublicPassagesProcessor(gpsFixes, Segments, failingPublicStore ?? PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
-            new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, segmentOptions, settings, Time),
+            PassageLog,
+            PublicPassages,
+            LifetimeStats,
             settings,
             Audit,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
@@ -96,6 +99,12 @@ internal sealed class ProcessHarness
     }
 
     public FakeTimeProvider Time { get; }
+
+    public PassageLogProcessor PassageLog { get; }
+
+    public PublicPassagesProcessor PublicPassages { get; }
+
+    public LifetimeStatsProcessor LifetimeStats { get; }
 
     public IAuditLog Audit { get; }
 

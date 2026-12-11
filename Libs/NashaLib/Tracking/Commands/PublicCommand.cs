@@ -20,12 +20,14 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Options;
+
 using NashaLib.Common;
 
 
 namespace NashaLib.Tracking;
 
-internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaConsole console)
+internal sealed class PublicCommand(PublicPassagesProcessor processor, ProcessRunner runner, INashaConsole console, ProductionGuard guard, IOptions<NashaOptions> nasha)
 {
     public const string VerbName = "public";
 
@@ -56,7 +58,29 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
     {
         ArgumentNullException.ThrowIfNull(options);
         bool apply = options.Apply;
-        Result<PublicPassagesRun> ran = await processor.RunAsync(vesselId, options, cancellationToken);
+        Result<PublicPassagesRun> ran;
+        if (apply)
+        {
+            Result<string> actor = CliActor.For(nasha.Value.Environment, guard);
+            if (actor.IsFailure)
+            {
+                return actor.Error;
+            }
+
+            // A hand apply takes the run lock for this one step; a dry run touches nothing.
+            ran = await runner.RunHandStepAsync(
+                new HandStep<PublicPassagesRun>(
+                    vesselId,
+                    new ProcessRunRequest(actor.Value, ProcessRunSource.Cli),
+                    "publicPassages",
+                    stepToken => processor.RunAsync(vesselId, options, stepToken)),
+                cancellationToken);
+        }
+        else
+        {
+            ran = await processor.RunAsync(vesselId, options, cancellationToken);
+        }
+
         if (ran.IsFailure)
         {
             return ran.Error;

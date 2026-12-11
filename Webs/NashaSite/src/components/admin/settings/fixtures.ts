@@ -94,7 +94,7 @@ export const sampleSettingList: SettingView[] = [
     key: 'Nasha:Logbook:BoatTimeZone',
     category: 'general',
     label: 'Boat time zone',
-    help: 'Times on the site are shown in this zone. Stored times stay in UTC.',
+    help: 'Times on the site are shown in this zone, and a stay needs a midnight in it. Stored times stay in UTC. One zone for the whole log.',
     section: 'The boat',
     type: 'choice',
     value: 'America/New_York',

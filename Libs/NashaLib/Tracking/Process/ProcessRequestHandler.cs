@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -53,6 +54,7 @@ public sealed class ProcessRequestHandler(
     ILogger<ProcessRequestHandler>? logger = null)
 {
     // Matches maxDequeueCount in Webs/NashaFn/host.json.
+    [FixedLimit(FixedLimitArea.Processing, "Tries for one queued processing request (matches maxDequeueCount in host.json)", "attempts")]
     public const int MaxAttempts = 3;
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;

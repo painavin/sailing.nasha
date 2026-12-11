@@ -18,6 +18,7 @@ using System.Globalization;
 using System.Linq;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 namespace NashaLib.Tracking;
 
@@ -47,8 +48,8 @@ public sealed record GpsFix(
     public static readonly DateTimeOffset Earliest = DateTimeOffset.UnixEpoch;
 
     // A device clock a little ahead is believable; a GPS fix a day ahead is not.
+    [FixedLimit(FixedLimitArea.Processing, "A GPS fix dated further ahead of the clock than this is rejected at ingest")]
     public static readonly TimeSpan MaxFutureSkew = TimeSpan.FromDays(1);
-
     public const int MaxIdPartLength = 100;
 
     public double? AltitudeM { get; init; }

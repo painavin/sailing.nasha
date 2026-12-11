@@ -36,7 +36,7 @@ This is the table of contents for every project document. **Add new documents he
 - Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
 
 **Time zone settings are a menu (2026-12-11, built in a worktree, not deployed):**
-- "Time zone for nights" and "Boat time zone" are now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text.
+- "Boat time zone" (the one zone setting, merged with "Time zone for nights") is now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text.
 - The page fetches the list once from `GET /api/settings/choices/time-zones`.
 - **Navin:** `pnpm test:e2e` was not run here (the sandbox cannot run Playwright); run the full `scripts/check.sh` before pushing.
 - [Admin settings, time zone menu](guides/admin-settings.md#time-zone-settings-a-menu-not-typing).

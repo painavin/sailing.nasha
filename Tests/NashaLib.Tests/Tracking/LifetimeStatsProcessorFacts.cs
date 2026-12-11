@@ -57,12 +57,13 @@ public sealed class LifetimeStatsProcessorFacts
         _stats,
         _audit,
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
-        new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
+        TestRules.Source(),
         new SettingsReader(new InMemorySettingsStore(), _time),
         _time);
 
     private StatsCommand Command(NashaEnvironment environment = NashaEnvironment.Local, ProductionGuard? guard = null) => new(
         Processor(),
+        new ProcessHarness().Runner,
         _console,
         guard ?? new ProductionGuard(_console, new FakeTokenCredential(null), Options.Create(new ProductionGuardOptions())),
         Options.Create(new NashaOptions { Environment = environment }));
@@ -73,7 +74,7 @@ public sealed class LifetimeStatsProcessorFacts
     // One stored segment of 1 km (0.5 nm) by default, ten minutes long, starting at start.
     private async Task SeedPairAsync(string id, DateTimeOffset start, double distanceM = 1000, SegmentKind kind = SegmentKind.Leg, string? version = null, bool open = false)
     {
-        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddMinutes(10), distanceM, kind, open) with { SplitterVersion = version ?? new SegmentOptions().SplitterVersion };
+        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddMinutes(10), distanceM, kind, open) with { SplitterVersion = version ?? TestRules.DefaultVersion };
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
         Assert.NotEmpty(id);
     }
@@ -292,7 +293,7 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         LifetimeStatsProcessor processor = new(
-            _gpsFixes, _segments, _stats, new ThrowingAudit(), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _gpsFixes, _segments, _stats, new ThrowingAudit(), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), TestRules.Source(), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, "tester", None));
     }

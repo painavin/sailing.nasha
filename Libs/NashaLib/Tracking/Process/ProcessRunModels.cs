@@ -16,6 +16,10 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
@@ -103,6 +107,9 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
 
     public static string IdOf(string vesselId) => $"{DocumentType}:{vesselId}";
 }
+
+// One step run by hand under the run lock: Field names the step in the audit entry (X4); Run is the work.
+public sealed record HandStep<T>(string VesselId, ProcessRunRequest Request, string Field, Func<CancellationToken, Task<Result<T>>> Run);
 
 public sealed class ProcessRunRequest(string actor, ProcessRunSource source)
 {

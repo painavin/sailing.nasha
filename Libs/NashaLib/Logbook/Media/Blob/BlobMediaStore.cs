@@ -31,14 +31,18 @@ using Azure.Storage.Sas;
 using Microsoft.Extensions.Options;
 
 
+using NashaLib.Settings;
+
 namespace NashaLib.Logbook;
 
 internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerClient container, TimeProvider timeProvider, IOptionsMonitor<MediaOptions> options) : IMediaStore
 {
     // A user-delegation key is valid this long; a link never outlives the key that signed it, so one key serves many links.
+    [FixedLimit(FixedLimitArea.Time, "How long a media access key lasts")]
     internal static readonly TimeSpan KeyLifetime = TimeSpan.FromHours(4);
 
     // A link starts a little in the past so a slightly slow clock doesn't make it "not yet valid".
+    [FixedLimit(FixedLimitArea.Time, "How far before now a media link starts, so a slow client clock still works")]
     internal static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
 
     private readonly SemaphoreSlim _keyGate = new(1, 1);

@@ -19,12 +19,10 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Logging;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 
@@ -33,14 +31,18 @@ namespace NashaApi.Apis;
 public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, ILogger<TrackingApi> logger)
 {
     // Over this many GPS fixes the caller must narrow the range.
+    [FixedLimit(FixedLimitArea.Processing, "Most GPS fixes the tracks answer reads; over this the caller must narrow the range", "GPS fixes")]
     public const int MaxGpsFixes = 100_000;
 
     // Returned points across all legs; the tolerance grows until the answer fits.
+    [FixedLimit(FixedLimitArea.Processing, "Most points returned across all legs; the tolerance grows until the answer fits", "points")]
     public const int MaxPoints = 5_000;
 
+    [FixedLimit(FixedLimitArea.Processing, "First simplification tolerance of the tracks answer; it doubles until the answer fits", "m")]
     public const double StartToleranceM = 20;
 
     // How many of the newest days with GPS fixes are tried when the newest ones hold only invalid GPS fixes.
+    [FixedLimit(FixedLimitArea.Processing, "How many of the newest days with GPS fixes are tried for the latest GPS fix", "days")]
     public const int LatestDaysToTry = 7;
 
     public async Task<Result<LatestGpsFixResponse>> GetLatestAsync(NashaPrincipal principal, string? vessel, CancellationToken cancellationToken)

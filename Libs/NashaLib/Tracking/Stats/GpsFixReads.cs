@@ -21,6 +21,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -28,6 +29,7 @@ namespace NashaLib.Tracking;
 internal static class GpsFixReads
 {
     // One query never has to hold years of GPS fixes.
+    [FixedLimit(FixedLimitArea.Processing, "The span of GPS fixes read in one store query for the public passages and lifetime stats")]
     public static readonly TimeSpan Window = TimeSpan.FromDays(31);
 
     public static async Task<Result<List<GpsFix>>> ReadRangeAsync(

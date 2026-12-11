@@ -91,6 +91,7 @@ public sealed record SaveSettingRequest(JsonNode? Value, bool Confirm = false);
 public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IPeopleDirectory people, ServiceIdentity identity, Microsoft.Extensions.Options.IOptions<NashaOptions> nasha)
 {
     // Hosts refuse a larger body unread: a zone list is at most 50 small objects.
+    [FixedLimit(FixedLimitArea.Requests, "Largest body the settings calls accept", "bytes")]
     public const int MaxRequestBytes = 32 * 1024;
 
     private static readonly Dictionary<SettingCategory, string> _blurbs = new()

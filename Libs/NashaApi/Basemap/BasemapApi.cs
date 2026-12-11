@@ -61,9 +61,11 @@ public sealed partial class BasemapApi(
     public const string CurrentBlobName = "current.json";
 
     // How long a read of current.json is trusted, so a switch or rollback shows within this plus one token renewal.
+    [FixedLimit(FixedLimitArea.Requests, "How long the map tiles file answer is cached")]
     public static readonly TimeSpan TilesFileCacheLifetime = TimeSpan.FromMinutes(5);
 
     // Starts a little in the past so a slightly slow client clock doesn't see "not yet valid".
+    [FixedLimit(FixedLimitArea.Time, "How far before now a map tile signature starts, so a slow client clock still works")]
     public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
 
     private readonly SemaphoreSlim _renewGate = new(1, 1);
