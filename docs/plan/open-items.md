@@ -10,6 +10,7 @@
 - Starting a tangent: Anything that is not on this list is a tangent and gets added to the list. When that is finished, the item is deleted and we return to next item on the list. Write in chat "tangent: X, return to #N" when a new item is added to the list. When the tangent is merged or dropped, the reply ends with "Back on the list: next is #N".
 - **Agent reports are triaged before the reply.** Each unresolved finding, follow-up, decision for Navin or oddity an agent lists becomes an item with a number and who it waits on, or is named as accepted. The reply says "added as #N" for each. A report that is not triaged is not finished.
 - **Anything noticed while working** (a failing test, a stale doc line, a limit found in passing) goes on the list the same way.
+- **Closed table:** the `#` column holds only the item number (blank when the work had none); the words go in the `Item` column. One row per closed item, with the date in the last column.
 - **Commit the list.** After changing the list, commit it with the next commit, and say so when it is sitting uncommitted.
 - At the end of a session, update the status section of [docs/README.md](../README.md) from this list.
 
@@ -127,17 +128,28 @@ The owner's settings page lists every setting; those below still show "Coming so
 | # | Item | Closed |
 |---|---|---|
 | 1 | Public passages and stats read the stored segments | 2026-12-11 |
-| | Privacy review, and the best-effort simplification of the zone rule and the stats miles (decision #94) | 2026-12-11 |
-| | Privacy zone saved on the live site; the private env file and helper script deleted | 2026-12-11 |
-| | Zone dialog with a map, and the start near the browser's location (header change approved, decision #97) | 2026-12-11 |
-| | One shared rate limiter (decision #95) | 2026-12-11 |
-| | Process positions button, Owner only (decision #96), and the People list at scale | 2026-12-11 |
-| | Small fixes: the hold-back label, the `FastStoreDays` text, the basemap runbook, the "Latest fix" doc | 2026-12-11 |
-| | "Segments last built through" stays as the end of the newest stored segment | 2026-12-11 |
-| | Decisions #94 to #97 written | 2026-12-11 |
-| | Delay change built and committed locally (`0cf58d6`) | 2026-12-11 |
-|  | Lifetime stats read the stored segments only and are live (decision #98); hold-back reference from the newest segment (#29); own log line for an unreadable stamp (#30); CI format fix `7c8837c` pushed (#32); `scripts/check.sh` already runs `dotnet test` with `-m:1` (#35 needed nothing)                                                                                                                                                                                                                                                                                              |  2026-12-11        |
-| Explicit types instead of `var` in all C# (about 7,000 uses in 351 files, three agents); rule in `.claude/CLAUDE.md`; `.editorconfig` makes a new `var` a build error | 2026-12-11 |
-| #3 follow-up code and docs: privacy limits listed as fixed constants in the settings reference (47 listed, rest in #39); `CLAUDE.md` privacy lines say the rules can be off; requirements differences are #38 | 2026-12-11 |
-
-| #14 catalog and code oddities: boat time zone settings merged into one; real defaults confirmed (5 notes, 60 requests a minute); recipients read tested (sender is #40); applied hand runs take the run lock (leftovers #41); About facts checked against Bicep by a test; gap label and `latest` route rule done earlier | 2026-12-11 |\n
+|  | Privacy review, and the best-effort simplification of the zone rule and the stats miles (decision #94) | 2026-12-11 |
+|  | Privacy zone saved on the live site; the private env file and helper script deleted | 2026-12-11 |
+|  | Zone dialog with a map, and the start near the browser's location (header change approved, decision #97) | 2026-12-11 |
+|  | One shared rate limiter (decision #95) | 2026-12-11 |
+|  | Process positions button, Owner only (decision #96), and the People list at scale | 2026-12-11 |
+|  | Small fixes: the hold-back label, the `FastStoreDays` text, the basemap runbook, the "Latest fix" doc | 2026-12-11 |
+|  | "Segments last built through" stays as the end of the newest stored segment | 2026-12-11 |
+|  | Decisions #94 to #97 written | 2026-12-11 |
+|  | Delay change built and committed locally (`0cf58d6`) | 2026-12-11 |
+| 8 to 11, 25, 28 | Closed before this table was kept; the titles were not recorded | 2026-12-11 |
+| 20, 22 to 24 | GPS fix rename: names in code and docs, the stored and wire names (clean break, no migration), the reimport plan | 2026-12-11 |
+| 21 | Independent re-look findings fixed and pushed | 2026-12-11 |
+| 27 | Mermaid diagrams in all docs | 2026-12-11 |
+| 12 | Lifetime stats read only the stored segments and are live (decision #98) | 2026-12-11 |
+| 16 | Rules-off runs publish without a privacy zone (Process positions button and queue) | 2026-12-11 |
+| 29 | Hold-back reference from the end of the newest segment | 2026-12-11 |
+| 30 | An unreadable stamp logs its own fixed warning | 2026-12-11 |
+| 31 | gitleaks ignores the public Azurite key in the built site output | 2026-12-11 |
+| 32 | CI format check fixed (`7c8837c`) | 2026-12-11 |
+| 34 | Docs link check in CI: dropped by Navin, not needed | 2026-12-11 |
+| 35 | `scripts/check.sh` already runs `dotnet test` with `-m:1`; nothing to change | 2026-12-11 |
+| 36 | Stats live-data amendment applied (decision #98) | 2026-12-11 |
+| 37 | Explicit types instead of `var` in all C# (about 7,000 uses in 351 files); rule in `.claude/CLAUDE.md`; `.editorconfig` makes a new `var` a build error | 2026-12-11 |
+| 3 | Privacy limits listed as fixed constants in the settings reference (47 listed, the rest are #39); `CLAUDE.md` privacy lines say the rules can be off; the requirements differences are #38 | 2026-12-11 |
+| 14 | Boat time zone settings merged into one; the two guessed defaults confirmed (5 notes, 60 requests a minute); alarm recipients read tested (the sender is #40); applied hand runs take the run lock (leftovers #41); About facts checked against Bicep by a test; gap label and `latest` route rule done earlier | 2026-12-11 |
