@@ -1,6 +1,6 @@
 # Admin settings: how the settings system works
 
-> Status: **DRAFT** (2026-12-11). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
+> Status: **DRAFT** (2026-12-11; section 11 export and import). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
 
 ## 1. What it is
 
@@ -131,7 +131,7 @@ Reads need Editor and show only the rows the caller's role may read (every row b
 | `GET /api/settings/choices/time-zones` | The fixed list of time zone ids (section 9); Editor and Owner; `no-store` |
 | `GET /api/settings/people?role=&q=&take=&after=` | The people list: counts for every role and a page of names (section 9); Editor and Owner; `no-store` |
 
-**CLI.** `NashaApp settings list|get|set|reset` does the same from a terminal.
+**CLI.** `NashaApp settings list|get|set|reset` does the same from a terminal; `export` and `import` move all of them as one file ([section 11](#11-export-and-import-decision-101)).
 `set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict), `--confirm` where the setting needs it, `--env prod` with the production guard.
 A list value (zones) comes from `--file`, so it never lands in shell history; a bad value is described, never echoed; sensitive lists print as a count.
 The audit actor is the owner's object id (`NASHA_OWNER_OBJECT_ID`) on Prod and `local:<user>` elsewhere.
@@ -278,3 +278,68 @@ Settings the site holds its own copy of (the boat name, hailing port, cruising r
   - **This guide keeps its decision references: docs are for developers.** The generated reference lists `Source` for the same reason.
 - **Tests.** `model.test.ts` and `prefs.test.ts` (unit), `zone-draft.test.ts`, `ZoneDialog.test.tsx`, `map/zone-geo.test.ts`, `map/zone-style.test.ts`, `no-references.test.ts`, `e2e/admin-settings.spec.ts` (stubs `/api/settings`, axe in light and dark, desktop and phone), `map/browser-position.test.ts`, `e2e/zone-dialog.spec.ts` (the zone dialog, including the browser-position start view: granted (needs a secure context, so it skips on the serverless host and runs against a localhost server), refused, and Edit never asking: opening from Add and Edit, Escape and focus, slider and field in sync, validation, save and cancel, a real click on the map, the map-failure fallback, axe in both themes at three widths; the basemap files answer 404, so it proves the dialog and the click, not the tiles), the built-page rules in `dist-tests`, and `SettingsReferenceFacts` (the generated reference).
   - The e2e specs were written but **not run** in the agent sandbox; the page was exercised in a browser against stubbed responses.
+
+## 11. Export and import (decision [#101](../decisions/README.md#decision-101))
+
+Two CLI verbs move every setting that can be changed in and out of one JSON file, so a new site can be configured from a file and a lost configuration can be restored. They cover the settings that are wired, of kind Value and not read-only; facts, actions, links, "coming soon" rows and read-only rows are skipped, and the export says how many. Code: [`SettingsFile.cs`](../../Libs/NashaLib/Settings/Domain/SettingsFile.cs) (format), [`SettingsTransfer.cs`](../../Libs/NashaLib/Settings/SettingsTransfer.cs) (plan and apply), [`SettingsFileCommands.cs`](../../Libs/NashaLib/Settings/Commands/SettingsFileCommands.cs) (the verbs).
+
+```
+NashaApp settings export [--file <path>] [--template] [--env local|prod]
+NashaApp settings import --file <path> [--apply] [--confirm] [--replace] [--env local|prod]
+```
+
+- **export** writes the current effective values (the stored value, or the default when nothing is stored). `--template` writes the catalog defaults instead and reads no stored value. The default path is `~/.nasha-data/settings-<env>.json`. Reading prod passes the production guard like `settings list` (type `prod`).
+- **import** is a **dry run unless `--apply`**: it prints a diff and writes nothing. `--apply` on prod passes the guard like `settings set --apply` (type `prod`, owner sign-in check). The audit actor is the owner's object id on prod and `local:<user>` elsewhere.
+
+### The file
+
+UTF-8 without a BOM, LF line endings, 2-space indentation, a trailing newline, written with `System.Text.Json`. Areas, sections and keys appear in the order of the [settings reference](settings-reference.md) and use its area slugs (`general`, `public`, `map`, ...) and section titles, so the two cannot disagree (a test compares them).
+
+```json
+{
+  "format": "nasha-settings",
+  "version": 1,
+  "exportedFrom": "local",
+  "areas": {
+    "public": {
+      "When places become public": {
+        "Nasha:Public:DelayMinutes": {
+          "label": "Public delay after departure",
+          "value": 1440,
+          "default": 1440,
+          "unit": "minutes",
+          "range": "0 to 4320"
+        }
+      }
+    }
+  }
+}
+```
+
+Import reads **only** `value`; `label`, `default`, `unit`, `range` and `exportedFrom` are for the reader. An entry with no `value` means "not in the file". A hand-written file may use the short form, `"Nasha:Public:DelayMinutes": 1440`. Anything unknown is an error, never skipped: a top-level property, area, section, key, a property inside an entry, a repeated key, a key under the wrong area or section. A `version` other than 1 is refused. The largest file import reads is the constant `SettingsFile.MaxImportBytes`, listed in the [reference](settings-reference.md).
+
+### What import does
+
+1. **Validate everything first, write nothing until all is valid.** Every entry goes through the same validation as `set` (type, range, patterns, list item rules, read-only, wired), and the options validators are run over the whole set. One invalid entry refuses the whole file; the message names the key and the reason and never the value.
+2. **Same confirmation rules as `set`**: an alarm setting, lowering the public delay or setting it to 0, setting the hold-back to 0, removing or shrinking a privacy zone. A file with any such change is refused on `--apply` unless `--confirm` is given; the dry run marks each one "confirmation needed". An empty or invalid alarm recipient list is refused (a read of unset recipients throws).
+3. **Unchanged keys write nothing.** A key whose file value equals the value in force is "unchanged".
+4. **`--replace`** also resets every setting that is **not** in the file to its default, and needs `--confirm`. **It never resets an alarm setting**: an absent alarm setting, or any other setting in the Alerts and devices area, is left as it is and listed as "kept". Without `--replace` absent keys are left alone.
+5. **Concurrency.** The plan records each key's ETag, and each key is saved through `SettingsService` with that ETag, exactly like `set --if-match`. A key changed since the plan is refused with "run the dry run again". Writes go **one key at a time** in catalog order, each with its own intent and applied audit entries (names and counts only, as for `set`); the first failure stops the run, the output says what was written and what was not, and the command exits with an error.
+6. **No sensitive value is ever shown.** The diff shows old and new values for ordinary settings. For anything marked sensitive (alarm recipients and thresholds, privacy zones, the contact address) it shows only the kind of change and counts. Nothing logs a value.
+
+Example (dry run on a made-up file):
+
+```
+  change   Nasha:Public:DelayMinutes: 2160 -> 1500, confirmation needed
+  change   Nasha:Public:HoldBackNm: 25 -> 40
+  change   Nasha:Public:PrivacyZones: 1 entries -> 0 entries, confirmation needed
+  reset    Nasha:Logbook:PlannedPageSize: 55 -> default
+Totals: 4 changed, 30 unchanged, 0 kept, 2 needing confirmation, 0 invalid.
+Dry run: nothing was written. Add --apply to save these changes. Changes marked "confirmation needed" also need --confirm.
+```
+
+### The file holds personal data
+
+An export holds real locations (privacy zones) and email addresses. The verbs **refuse to write or read a file inside the repository working tree** (a folder with `global.json` and `.git` above it), and say to keep it in `~/.nasha-data/`. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
+
+Today the alarm settings (`Nasha:Alerts:*`) are not wired, so they are not in the file; the rules above are already in force for when they are.
