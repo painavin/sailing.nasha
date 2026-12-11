@@ -99,8 +99,8 @@ describe('staticwebapp.config.json', () => {
   });
 
   // Guest holds the public's rights. Only the account page, open to every signed-in person, may admit it; no route
-  // may name 'guest'. The Lookout has no pages here but sees the exact position, so only the segments route names it.
-  it('names no guest anywhere and the lookout only on the position route, so a Guest reaches only what the public and every signed-in person do', () => {
+  // may name 'guest'. The Lookout has no pages here but sees the exact position, so only the segments and latest routes name it.
+  it('names no guest anywhere and the lookout only on the position routes, so a Guest reaches only what the public and every signed-in person do', () => {
     for (const rule of config.routes) {
       expect(rule.allowedRoles ?? []).not.toContain('guest');
       expect(rule.allowedRoles ?? []).not.toContain('shorecontact');
@@ -109,7 +109,7 @@ describe('staticwebapp.config.json', () => {
       config.routes
         .filter((rule) => rule.allowedRoles?.includes('lookout'))
         .map((rule) => rule.route),
-    ).toEqual(['/api/tracking/segments']);
+    ).toEqual(['/api/tracking/segments', '/api/tracking/latest']);
     const open = config.routes.filter((rule) => rule.allowedRoles?.includes('authenticated'));
     expect(open.map((rule) => rule.route)).toEqual(['/account*']);
   });

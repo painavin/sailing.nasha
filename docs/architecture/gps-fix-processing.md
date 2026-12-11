@@ -572,7 +572,7 @@ The label is the text the settings page shows.
 | Setting key | Label on the page | What it does | Step | Read in code |
 |---|---|---|---|---|
 | [`Nasha:Tracking:Segments:MaxPlausibleSpeedKn`](../guides/settings-reference.md#nasha-tracking-segments-maxplausiblespeedkn) | Speed gate | The cleaner's speed gate ([5.2](#52-cleaning-positionlogcleaner)) | 1, 2, API | `PositionLogCleaner` via `SegmentOptions` |
-| [`Nasha:Tracking:Segments:GapHours`](../guides/settings-reference.md#nasha-tracking-segments-gaphours) | Gap that ends a segment | What a gap is ([5.3](#53-the-splitter-legstaysplitter)). **The label and help text say a gap "ends a segment", which the code does not do** (a gap never ends a segment). | 1, 2 | `LegStaySplitter`, `PositionLogCleaner` |
+| [`Nasha:Tracking:Segments:GapHours`](../guides/settings-reference.md#nasha-tracking-segments-gaphours) | Gap between GPS fixes | What a gap is ([5.3](#53-the-splitter-legstaysplitter)); a gap never ends a segment. | 1, 2 | `LegStaySplitter`, `PositionLogCleaner` |
 | [`Nasha:Tracking:Segments:MovingSpeedKn`](../guides/settings-reference.md#nasha-tracking-segments-movingspeedkn) | Moving speed | Underway versus stopped | 1 | `LegStaySplitter.LabelMotion` |
 | [`Nasha:Tracking:Segments:MovingMinutes`](../guides/settings-reference.md#nasha-tracking-segments-movingminutes) | Time to change state | Hysteresis | 1 | `LegStaySplitter.LabelMotion` |
 | [`Nasha:Tracking:Segments:StayMinMinutes`](../guides/settings-reference.md#nasha-tracking-segments-stayminminutes) | Shortest stay | The least a stop must last to be a candidate | 1 | `LegStaySplitter.MarkStays` |

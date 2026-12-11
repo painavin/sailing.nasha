@@ -96,6 +96,13 @@
       }
     },
     {
+      "route": "/api/tracking/latest",
+      "allowedRoles": ["crew", "lookout", "editor", "owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/api/tracking/process*",
       "allowedRoles": ["owner"],
       "headers": {
