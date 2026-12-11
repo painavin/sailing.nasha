@@ -6,8 +6,8 @@
  * Abstract
  *
  *      PUT /api/tracking/passages/{segmentId}/visibility (S5): the Owner hides one passage (a Leg) from the public or shows it
- *      again by setting the flag on the stored Leg. Owner only, checked first on every call. Idempotent; audited (field names only) and
- *      asks for a processing run, so the public record is rebuilt. Until then the stamp keeps the old record from being served.
+ *      again by setting the flag on the stored Leg. Owner only, checked first on every call. Idempotent; audited (field names only).
+ *      The public answer is computed at request time, so a hide shows within the cache windows.
  *
  * Author
  *
@@ -51,7 +51,7 @@ public sealed record PassageVisibilityResponse(bool Visible);
 
 public sealed class PassageVisibilityApi(
     ISegmentStore segmentStore,
-    IProcessRequests processRequests,
+    IPublicAnswerCache publicAnswer,
     IAuditLog auditLog,
     RoleGuard roleGuard,
     TimeProvider timeProvider)
@@ -96,8 +96,8 @@ public sealed class PassageVisibilityApi(
             return set.Error;
         }
 
-        // Asked on every call, a repeat included: an earlier call may have saved the change and then failed to queue the run.
-        await processRequests.RequestAsync(Vessels.Nasha, cancellationToken);
+        // The public answer is computed from the stored Legs, so there is no run to wait for; this host drops its kept answer at once.
+        publicAnswer.Clear();
         return new PassageVisibilityResponse(visible);
     }
 }

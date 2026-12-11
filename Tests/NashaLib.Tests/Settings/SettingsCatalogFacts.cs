@@ -46,9 +46,9 @@ public sealed class SettingsCatalogFacts
     // key with no entry fails, so a row can never look live while nothing reads it (review of decision #88, finding 3).
     private static readonly Dictionary<string, Type> _consumers = new(StringComparer.Ordinal)
     {
-        [SettingKeys.PublicDelayMinutes] = typeof(PublicPassagesProcessor),
-        [SettingKeys.PublicHoldBackNm] = typeof(PublicPassagesProcessor),
-        [SettingKeys.PublicPrivacyZones] = typeof(PublicPassagesProcessor),
+        [SettingKeys.PublicDelayMinutes] = typeof(PublicPassageSource),
+        [SettingKeys.PublicHoldBackNm] = typeof(PublicPassageSource),
+        [SettingKeys.PublicPrivacyZones] = typeof(PublicPassageSource),
         [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
         [SettingKeys.BasemapTilesFile] = typeof(BasemapApi),
         [SegmentOptions.SectionName + ":GapHours"] = typeof(PassageLogProcessor),

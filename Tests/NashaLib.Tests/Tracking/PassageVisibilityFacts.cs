@@ -117,21 +117,6 @@ public sealed class PassageVisibilityBuilderFacts
     }
 
     [Fact]
-    public void TheSegmentFingerprintChangesWithTheFlagOfAClosedLegAndIgnoresTheOpenOne()
-    {
-        Segment closed = SegmentStoreContract.Make(0);
-        Segment open = SegmentStoreContract.Make(5) with { Open = true };
-
-        string both = SegmentSetFingerprint.Of([closed, open]);
-
-        Assert.NotEqual(both, SegmentSetFingerprint.Of([closed with { PublicVisible = false }, open]));
-        Assert.Equal(both, SegmentSetFingerprint.Of([closed, open with { PublicVisible = false }]));
-        Assert.NotEqual(
-            PublicPassagesStamp.Of(new PublicTrackingOptions(), "v", both),
-            PublicPassagesStamp.Of(new PublicTrackingOptions(), "v", SegmentSetFingerprint.Of([closed with { PublicVisible = false }, open])));
-    }
-
-    [Fact]
     public void ThePublicRulesVersionWasBumpedForTheFlag()
     {
         Assert.Equal("public-rules-5", PublicPassagesBuilder.RuleVersion);
@@ -389,7 +374,7 @@ public sealed class PassageVisibilityApiFacts
 
     private readonly InMemoryAuditLog _audit = new();
 
-    private readonly RecordingRequests _requests = new();
+    private readonly RecordingCache _requests = new();
 
     private PassageVisibilityApi Api => new(_segments, _requests, _audit, new RoleGuard(), new FixedTimeProvider(_now));
 
@@ -401,15 +386,11 @@ public sealed class PassageVisibilityApiFacts
         return (leg, stay);
     }
 
-    private sealed class RecordingRequests : IProcessRequests
+    private sealed class RecordingCache : IPublicAnswerCache
     {
         public int Count { get; private set; }
 
-        public Task RequestAsync(string vesselId, CancellationToken cancellationToken)
-        {
-            Count++;
-            return Task.CompletedTask;
-        }
+        public void Clear() => Count++;
     }
 
     [Theory]
