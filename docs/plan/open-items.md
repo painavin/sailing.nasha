@@ -21,7 +21,7 @@
 - Reworked 2026-12-11 on the branch `agent/passage-visibility` (first version `8849db4`; decision #100 rewritten): the choice is a field on the Leg (`Segment.PublicVisible`, default true), with no separate store, span overlap or hash. The builder drops a hidden Leg last (rules off too) and still holds nearby Legs back from it. A normal run keeps the flag by Leg id; a rebuild reads id and flag tolerantly before the purge and carries the flag to new Legs with the same id. The dry run and the apply warn with the count of hidden passages whose id is gone (they become visible again and need hiding again); an apply with a count above zero needs `--confirm`, and the Process button asks a second time with the count.
 - Follow-up the same day (decision #103): the public passages are computed at request time from the stored Legs through one narrow source, so a hide is read live (within the cache windows) and there is no stored public record, stamp or step 2.
 - **Accepted by Navin (#54 and #55 on his list), no guard to build:** (1) a crash between the rebuild's purge and the write of the new segments loses the flags of that rebuild; (2) a normal run whose changed GPS fixes remove a hidden Leg only reports `hiddenLost` in the Process answer, and its replacement is visible by default.
-- Merged into `main` (not pushed). Independent privacy review 5 (`/tmp/privacy-review-5.md`): **SAFE TO DEPLOY**, no blocker. **Waits on:** Navin's go to push, then the live `curl -sI` check of `/api/public/passages` after the deploy. The override text half of S5 is not built.
+- Merged into `main` (not pushed). Independent privacy review 5 (`/tmp/privacy-review-5.md`): **SAFE TO DEPLOY**, no blocker. Pushed and deployed by CI (run on `a7eb33b`: publish site and API and the live check all succeeded). Checked live after the deploy (2026-12-11, read-only GET): `/api/public/passages` answers 200 with 11 passages, `privacyRulesOff` false, only `distanceNm`, `endedAt`, `startedAt` and `times` per passage, and `Cache-Control: public, max-age=300`, so the host header passes through the static web app (rules on). **Waits on:** Navin's live hide-and-show test as Owner (below); the rules-off `no-store` header is covered by tests only and is NOT tried on production (delay 0 is a deliberate Owner choice). The override text half of S5 is not built.
 
 ### 40. Alarm recipients: the sender does not exist yet (from #14)
 
@@ -88,6 +88,7 @@
 - N3 (low): a visible Leg that overlaps a hidden one stays visible between the upsert and the forced hide, for seconds (only an enlarged existing Leg; new ones are written hidden); the processor does not clear the public answer.
 - N4 (info): hiding an open Leg covers only the span it had at the click; the part after a later stay split is a new public passage by default.
 - A browser or edge holding an older `public, max-age=300` answer keeps it up to 5 minutes when the rules got stricter (documented).
+- A `HEAD` request to `/api/public/passages` answers 404 on the live site (a `GET` answers 200); the function route is `GET` only, so this is probably not new. Check the header with `curl -s -D - -o /dev/null <url>`, not `curl -sI`.
 - **Waits on:** Navin (when to do these; none blocks the push).
 
 ### 4. Azure (each step needs Navin's approval)
@@ -181,3 +182,5 @@ The owner's settings page lists every setting; those below still show "Coming so
 | 47 | Season timelapse card on the stats page (decision #102): built, reviewed, merged into `main`, and looked at by Navin; the rest of S9 (single-passage replay, every track ever, journal and photo markers, overlays, share link, MP4) is listed as not built in the requirements | 2026-12-11 |
 | 62 | A hidden Leg that splits, merges or moves is hidden by overlap (normal run and rebuild): fixed, reviewed (privacy review 5) and merged | 2026-12-11 |
 | 63 | A settings change clears the public answer and the rules-off answer is `no-store`: fixed, reviewed and merged | 2026-12-11 |
+| 68 | Stats page: a gap between the season timelapse card and On board today (an Astro island wrapper has `display: contents`, so `space-y-14` lost the margin; the page now uses `flex flex-col gap-14`); merged, Navin's look pending | 2026-12-11 |
+| 67 | Where we are: the eye on the From/To row (smaller, rounded rectangle), a second click deselects a Leg and the map shows all passages; merged, Navin's look pending; deselecting on the public page has no e2e of its own, and a click on empty map still goes back to the newest passage | 2026-12-11 |
