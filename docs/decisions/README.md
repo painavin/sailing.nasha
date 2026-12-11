@@ -104,7 +104,7 @@
 | 97 | 2026-12-11 | [The site's own pages may ask the browser for its location; only the new-zone map does.](#decision-97) | Decided |
 | 98 | 2026-12-11 | [The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live: no delay, the open Leg counts; supersedes the published-miles point of #94 and the whole-day cutoff of #89.](#decision-98) | Decided |
 | 99 | 2026-12-11 | [The lifetime Passages counter counts Legs: a passage is one Leg.](#decision-99) | Decided |
-| 101 | 2026-12-11 | [Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm settings.](#decision-101) | Decided |
+| 101 | 2026-12-11 | [Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.](#decision-101) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -1943,14 +1943,14 @@ Its `Sources` entry is `stored-legs-2`, the same string as the miles; the other 
 
 <a id="decision-101"></a>
 
-### 101. Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm settings.
+### 101. Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.
 
 *2026-12-11*
 
 Navin approved `NashaApp settings export` and `settings import` (open item 46). The file is one JSON document of every wired, editable setting, in the order of the settings reference ([admin settings §11](../guides/admin-settings.md#11-export-and-import-decision-101)).
-Import is a dry run unless `--apply`; it refuses the whole file if any entry is invalid; every change keeps the `set` rules (ETag, confirmation, audit); `--replace` resets absent settings to their defaults with `--confirm`, but never an alarm setting.
-The file holds personal data, so the verbs refuse a path inside the repository and create an export owner-only.
+Import is a dry run unless `--apply`; it refuses the whole file if any entry is invalid; every change keeps the `set` rules (ETag, confirmation, audit); `--replace` resets absent settings to their defaults with `--confirm`, but never an alarm or privacy setting (any setting with a confirmation rule, and the alerts and public-and-privacy areas; they change only when the file names them).
+The file holds personal data, so the verbs refuse a path that resolves into the repository (links followed) and create an export owner-only. On prod, export and the dry run need the owner sign-in like an apply. A file exported from another environment needs `--confirm` to apply. Tightening privacy changes are written before loosening ones.
 
-- **Why:** A new site (or a restore) needs dozens of settings set in one reviewed step, not one `set` at a time. A dry run with a diff lets Navin read what will change, and refusing the whole file on one error means a typo never half-applies. Alarm settings are never reset as a side effect (CLAUDE.md).
+- **Why:** A new site (or a restore) needs dozens of settings set in one reviewed step, not one `set` at a time. A dry run with a diff lets Navin read what will change, and refusing the whole file on one error means a typo never half-applies. Alarm and privacy settings are never reset as a side effect (CLAUDE.md); the first review found `--replace` removing zones and the delay for a key the file never mentioned.
 - **Rejected options:** A file of defaults kept in the repository (it would drift from the catalog, which is the only source of defaults, and could end up holding personal data); an import with no dry run; skipping bad entries and applying the rest.
 - **Status:** Decided
