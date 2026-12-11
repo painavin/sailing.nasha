@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import type { TrackFeature } from '../map/types';
 import { LiveCard } from '../where/LiveCard';
 import { PlayCard } from '../where/PlayCard';
-import { buildTimeline, joinsOf, locate } from './timeline';
+import { boatTime } from '../where/playback';
+import SeasonTimelapse from './SeasonTimelapse';
+import { buildTimeline, joinsOf, locate, visitorTimeZone } from './timeline';
 import { fetchTimelapseYear, fetchTimelapseYears } from './timelapse-api';
 
 // Made-up open-ocean positions; never a real place. Two four-hour legs three days apart, heading north at about 6 knots.
@@ -246,5 +248,35 @@ describe('LiveCard in replay', () => {
     expect(html).toContain('4 Jan 2026, 12:30 UTC');
     expect(html).toContain('6.0 kn');
     expect(html).not.toMatch(/ago/);
+  });
+});
+
+describe('times in the visitors own zone', () => {
+  it('asks the browser for the zone, with no explicit zone', () => {
+    const spy = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone: 'Asia/Tokyo' } as Intl.ResolvedDateTimeFormatOptions);
+
+    expect(visitorTimeZone()).toBe('Asia/Tokyo');
+    spy.mockRestore();
+  });
+
+  it('writes one instant in whichever zone it is given, naming the day there', () => {
+    const instant = Date.parse('2026-12-31T23:30:00Z');
+
+    expect(boatTime(instant, 'Pacific/Auckland')).toContain('1 Jan 2027');
+    expect(boatTime(instant, 'America/Los_Angeles')).toContain('31 Dec 2026');
+  });
+});
+
+describe('the card before anything has loaded', () => {
+  it('says it is loading, with no year picker and no controls', () => {
+    const html = renderToStaticMarkup(<SeasonTimelapse />);
+
+    expect(html).toContain('Season timelapse');
+    expect(html).toContain('Loading the season…');
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('<select');
+    expect(html).not.toContain('Voyage time');
   });
 });

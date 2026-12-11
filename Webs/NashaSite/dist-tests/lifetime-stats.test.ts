@@ -1,5 +1,7 @@
 // L9: the lifetime counters are fetched in the browser, so a built page holds only dashes for them and no sample label.
 // Run after `pnpm build`.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtPages, servedPath } from './dist-pages';
 
@@ -45,6 +47,14 @@ describe('the lifetime stats bar in built pages', () => {
     expect(html).toContain('Season timelapse');
     expect(html).not.toMatch(/MultiLineString|Crew: exact positions|Public: past passages/);
     expect(html).not.toContain('GPS fix at the played point');
+    // The boat's zone says roughly where she is: it is not in the built page or in the timelapse's own script.
+    expect(html).not.toContain('America/New_York');
+    const script = readdirSync(join(import.meta.dirname, '..', 'dist', '_astro'))
+      .filter((name) => name.startsWith('SeasonTimelapse') && name.endsWith('.js'))
+      .map((name) => readFileSync(join(import.meta.dirname, '..', 'dist', '_astro', name), 'utf8'))
+      .join('');
+    expect(script).toContain('Season timelapse');
+    expect(script).not.toContain('America/New_York');
   });
 
   it('has no page with a number in a counter value', () => {

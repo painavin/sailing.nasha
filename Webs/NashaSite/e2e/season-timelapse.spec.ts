@@ -44,12 +44,19 @@ async function stubTimelapse(
   years: number[],
   source: 'public' | 'crew',
   timeZone: string,
+  behaviour: { slowYear?: number; failYear?: number } = {},
 ): Promise<string[]> {
   const asked: string[] = [];
   await page.route('**/api/timelapse/years', (route) => route.fulfill({ json: { years } }));
-  await page.route('**/api/timelapse/years/*', (route) => {
+  await page.route('**/api/timelapse/years/*', async (route) => {
     const year = Number(new URL(route.request().url()).pathname.split('/').pop());
     asked.push(year.toString());
+    if (year === behaviour.failYear) {
+      return route.fulfill({ status: 500, json: { title: 'down' } });
+    }
+    if (year === behaviour.slowYear) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
     return route.fulfill({ json: yearAnswer(year, source, timeZone, year === 2025 ? 1 : 2) });
   });
   return asked;
@@ -67,6 +74,8 @@ function card(page: Page) {
 }
 
 test.describe('Stats: the season timelapse', () => {
+  // The public sees times in their own zone, so the specs set it rather than lean on the machine's.
+  test.use({ timezoneId: 'UTC' });
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubNoBasemap(page);
@@ -193,4 +202,96 @@ test.describe('Stats: the season timelapse', () => {
       await expectNoBlockingAxeViolations(page);
     });
   }
+
+  test('switching year keeps the frame, the voyage and the focus on the dropdown', async ({
+    page,
+  }) => {
+    await stubTimelapse(page, [2026, 2025], 'public', 'UTC', { slowYear: 2025 });
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/stats/');
+    await waitForAccount(page, 'signedOut');
+    const year = card(page).getByLabel('Year');
+    const slider = card(page).getByRole('slider', { name: 'Voyage time' });
+    await expect(slider).toBeVisible();
+
+    await year.focus();
+    await year.selectOption('2025');
+
+    await expect(card(page).getByRole('status').filter({ hasText: 'Loading 2025' })).toBeVisible();
+    await expect(slider).toBeVisible();
+    await expect(year).toBeFocused();
+    await expect(card(page).getByText('1 leg ·')).toBeVisible();
+    await expect(year).toBeFocused();
+  });
+
+  test('a failed year says so in the same frame, and the dropdown still works', async ({
+    page,
+  }) => {
+    await stubTimelapse(page, [2026, 2025], 'public', 'UTC', { failYear: 2025 });
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/stats/');
+    await waitForAccount(page, 'signedOut');
+    const year = card(page).getByLabel('Year');
+    await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
+
+    await year.selectOption('2025');
+
+    await expect(card(page).getByRole('alert')).toHaveText(
+      'That year could not be loaded. Try again in a moment.',
+    );
+    await expect(card(page).getByRole('slider')).toHaveCount(0);
+    await expect(year).toBeEnabled();
+
+    await year.selectOption('2026');
+
+    await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
+  });
+});
+
+// The same instants, 2026-01-01 00:00 UTC for the first leg, shown in the visitor's zone for the public and in the boat's for crew.
+test.describe('Stats: the season timelapse zones', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubNoBasemap(page);
+  });
+
+  test.describe('a visitor in Auckland', () => {
+    test.use({ timezoneId: 'Pacific/Auckland' });
+
+    test('the public sees their own zone, and the card says so', async ({ page }) => {
+      await stubTimelapse(page, [2026], 'public', 'UTC');
+      await stubSignIn(page, 'signedOut');
+      await page.goto('/stats/');
+      await waitForAccount(page, 'signedOut');
+
+      const live = card(page).getByRole('region', { name: 'GPS fix at the played point' });
+      await expect(live).toContainText('1 Jan 2026, 13:00');
+      await expect(card(page).getByText('times in your time zone')).toBeVisible();
+    });
+
+    test('crew sees the boat zone whatever their own is', async ({ page }) => {
+      await stubTimelapse(page, [2026], 'crew', 'America/New_York');
+      await stubSignIn(page, 'crew');
+      await page.goto('/stats/');
+      await waitForAccount(page, 'crew');
+
+      const live = card(page).getByRole('region', { name: 'GPS fix at the played point' });
+      await expect(live).toContainText('31 Dec 2025, 19:00');
+      await expect(card(page).getByText('times in your time zone')).toHaveCount(0);
+    });
+  });
+
+  test.describe('a visitor in Los Angeles', () => {
+    test.use({ timezoneId: 'America/Los_Angeles' });
+
+    test('the public sees their own zone', async ({ page }) => {
+      await stubTimelapse(page, [2026], 'public', 'UTC');
+      await stubSignIn(page, 'signedOut');
+      await page.goto('/stats/');
+      await waitForAccount(page, 'signedOut');
+
+      const live = card(page).getByRole('region', { name: 'GPS fix at the played point' });
+      await expect(live).toContainText('31 Dec 2025, 16:00');
+    });
+  });
 });

@@ -302,15 +302,34 @@ public sealed class TimelapseApiFacts
         Assert.Equal(ErrorKind.NotFound, (await Api.GetYearAsync(LogbookApiFixture.Crew, 2030, null, None)).Error!.Kind);
     }
 
-    [Fact]
-    public async Task APublicLegBelongsToTheYearItStartedInForTheBoatsZone()
+    [Theory]
+    [InlineData("America/New_York", 2027, 1, 1, 3, 0, 2027)]
+    [InlineData("Pacific/Auckland", 2026, 12, 31, 23, 30, 2026)]
+    public async Task APublicLegBelongsToTheUtcYearItStartedInWhateverTheBoatsZoneSays(string boatZone, int y, int mo, int d, int h, int mi, int expectedYear)
     {
-        DateTimeOffset start = new(2027, 1, 1, 3, 0, 0, TimeSpan.Zero);
+        // New Year is already in the boat's zone for the Auckland Leg and not yet for the New York Leg: the public never sees that.
+        DateTimeOffset start = new(y, mo, d, h, mi, 0, TimeSpan.Zero);
         _public.Set = new PublicPassageSet([new PublicPassage(start, start.AddHours(2), 1852, [Point(start, 10.0, 20.0), Point(start.AddHours(2), 10.1, 20.1)])], false);
+        TimelapseApi api = Over(SegmentsOver(_segments, _gpsFixes), PublicApi(_public), new LogbookOptions { BoatTimeZone = boatZone });
 
-        Result<TimelapseYearsResponse> years = await Api.GetYearsAsync(NashaPrincipal.Anonymous, PublicAddress, None);
+        Result<TimelapseYearsResponse> years = await api.GetYearsAsync(NashaPrincipal.Anonymous, PublicAddress, None);
+        Result<TimelapseYearResponse> year = await api.GetYearAsync(NashaPrincipal.Anonymous, expectedYear, PublicAddress, None);
+        Result<TimelapseYearResponse> other = await api.GetYearAsync(NashaPrincipal.Anonymous, expectedYear == 2027 ? 2026 : 2027, PublicAddress, None);
 
-        Assert.Equal([2026], years.Value.Years);
+        Assert.Equal([expectedYear], years.Value.Years);
+        Assert.Equal("UTC", year.Value.TimeZone);
+        Assert.Equal(start, Assert.Single(year.Value.Legs).StartedAt);
+        Assert.Equal(ErrorKind.NotFound, other.Error!.Kind);
+        Assert.DoesNotContain(boatZone, JsonSerializer.Serialize(year.Value) + JsonSerializer.Serialize(years.Value), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APublicAnswerNeverNeedsAValidBoatZone()
+    {
+        await SeedPublicAsync();
+        TimelapseApi api = Over(SegmentsOver(_segments, _gpsFixes), PublicApi(_public), new LogbookOptions { BoatTimeZone = "Nowhere/Land" });
+
+        Assert.Equal([2027, 2026], (await api.GetYearsAsync(NashaPrincipal.Anonymous, PublicAddress, None)).Value.Years);
     }
 
     [Fact]

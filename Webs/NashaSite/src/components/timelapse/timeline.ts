@@ -81,3 +81,8 @@ export function locate(timeline: Timeline, sailingMs: number): Located | null {
 export function joinsOf(timeline: Timeline): number[] {
   return timeline.legs.slice(1).map((leg) => leg.offsetMs);
 }
+
+// The visitor's own zone from the browser (no explicit zone), for the public, who are never shown the boat's.
+export function visitorTimeZone(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
