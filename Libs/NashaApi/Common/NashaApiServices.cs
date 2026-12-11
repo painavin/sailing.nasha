@@ -65,7 +65,9 @@ public static class NashaApiServices
         services.AddSingleton<SegmentsApi>();
         services.AddSingleton<StatsApi>();
         services.AddSingleton<ProcessApi>();
+        services.AddSingleton<PassageVisibilityApi>();
         services.AddSingleton<PublicPassagesApi>();
+        services.AddSingleton<IPublicAnswerCache>(provider => provider.GetRequiredService<PublicPassagesApi>());
         services.AddSingleton<SettingsApi>();
 
         // D8: the API hosts ask for processing after new GPS fixes; the command line keeps the manual default.

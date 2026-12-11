@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Runs the three processing steps for a vessel in order: the passage log, the public passages, the lifetime stats. One
+ *      Runs the two processing steps for a vessel in order: the passage log, the lifetime stats. One
  *      run at a time per vessel (a lock with a lease in the run record), a time budget checked between steps and through
  *      the steps' cancellation token, one audit entry written before anything else, and a summary of counts and plain
  *      words (never a position, a time in the log or a zone). The queue handler and the Process button both call this.
@@ -35,12 +35,9 @@ namespace NashaLib.Tracking;
 public sealed class ProcessRunner(
     IProcessRunStore store,
     PassageLogProcessor passageLog,
-    PublicPassagesProcessor publicPassages,
     LifetimeStatsProcessor lifetimeStats,
-    ISettingsReader settings,
     IAuditLog auditLog,
     IOptionsMonitor<ProcessOptions> options,
-    IOptionsMonitor<PublicTrackingOptions> publicOptions,
     TimeProvider timeProvider,
     ILogger<ProcessRunner>? logger = null)
 {
@@ -48,11 +45,7 @@ public sealed class ProcessRunner(
 
     public const string PassageLogStep = "Passage log";
 
-    public const string PublicPassagesStep = "Public passages";
-
     public const string LifetimeStatsStep = "Lifetime stats";
-
-    public const string NoZonesMessage = "Skipped: no privacy zone is set, so nothing is published. Add a zone in the settings and process again.";
 
     public const string NoPositionsMessage = "There are no stored positions yet, so there is nothing to process.";
 
@@ -113,7 +106,14 @@ public sealed class ProcessRunner(
         return summary;
     }
 
-    // A hand run of one step (NashaApp tracking process, public, stats --apply): the same lock and lease as a full run, held for that step only.
+    // S5: how many hidden passages a rebuild would make visible again (their Leg id is gone). A dry run: nothing is read for write or stored.
+    public async Task<Result<int>> PreviewHiddenLossAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        Result<SegmentsRun> dry = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Rebuild = true }, cancellationToken);
+        return dry.IsFailure ? dry.Error : dry.Value.HiddenLost;
+    }
+
+    // A hand run of one step (NashaApp tracking process, stats --apply): the same lock and lease as a full run, held for that step only.
     public async Task<Result<T>> RunHandStepAsync<T>(HandStep<T> step, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(step);
@@ -198,7 +198,7 @@ public sealed class ProcessRunner(
     }
 
     private Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, CancellationToken cancellationToken) =>
-        AppendAuditAsync(vesselId, request, now, ["passageLog", "publicPassages", "lifetimeStats"], cancellationToken);
+        AppendAuditAsync(vesselId, request, now, ["passageLog", "lifetimeStats"], cancellationToken);
 
     private async Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, string[] stepFields, CancellationToken cancellationToken)
     {
@@ -228,7 +228,7 @@ public sealed class ProcessRunner(
             cancellationToken,
             async stepToken =>
             {
-                Result<SegmentsRun> ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild }, stepToken);
+                Result<SegmentsRun> ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHiddenLoss }, stepToken);
                 if (ran.IsFailure)
                 {
                     return Failed(PassageLogStep, ran.Error.Message);
@@ -237,7 +237,8 @@ public sealed class ProcessRunner(
                 LegStaySplit split = ran.Value.Split;
                 IReadOnlyDictionary<string, int> counts = Counts(
                     ("gpsFixesRead", split.GpsFixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
-                    ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed));
+                    ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed),
+                    ("hiddenKept", ran.Value.HiddenKept), ("hiddenLost", ran.Value.HiddenLost));
                 return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
             });
         steps.Add(first.Step);
@@ -253,46 +254,12 @@ public sealed class ProcessRunner(
 
         if (first.Step.Counts.GetValueOrDefault("gpsFixesRead") == 0)
         {
-            steps.Add(new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.NotRun, NoPositionsMessage, Counts()));
             steps.Add(new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.NotRun, NoPositionsMessage, Counts()));
             return new ProcessRunSummary(ProcessRunStatus.Skipped, startedAt, Trim(timeProvider.GetUtcNow()), NoPositionsMessage, steps);
         }
 
-        // Step 2
+        // Step 2 reads only the stored segments.
         (ProcessStepSummary Step, bool Stopped) second = await StepAsync(
-            PublicPassagesStep,
-            deadline,
-            cancellationToken,
-            async stepToken =>
-            {
-                // The zones and delay come from the stored settings, so reload them first; a store that can't be read stops the run. Rules off (delay 0) needs no zone.
-                await settings.RefreshAsync(stepToken);
-                if (!publicOptions.CurrentValue.RulesOff && publicOptions.CurrentValue.PrivacyZones.Count == 0)
-                {
-                    return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Skipped, NoZonesMessage, Counts());
-                }
-
-                Result<PublicPassagesRun> ran = await publicPassages.RunAsync(vesselId, new PublicPassagesRunOptions { Apply = true, AllowNoZones = false }, stepToken);
-                if (ran.IsFailure)
-                {
-                    return Failed(PublicPassagesStep, ran.Error.Message);
-                }
-
-                PublicPassagesResult found = ran.Value.Counts;
-                IReadOnlyDictionary<string, int> counts = Counts(
-                    ("gpsFixesRead", ran.Value.GpsFixesRead),
-                    ("published", found.Passages.Count),
-                    ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestGpsFix));
-                return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Done, "Public passages are up to date.", counts);
-            });
-        steps.Add(second.Step);
-        if (second.Stopped)
-        {
-            return Finish(startedAt, steps, stopped: true);
-        }
-
-        // Step 3 reads only the stored segments, so a skipped or failed public step does not stop it; Finish still reports the failure.
-        (ProcessStepSummary Step, bool Stopped) third = await StepAsync(
             LifetimeStatsStep,
             deadline,
             cancellationToken,
@@ -307,8 +274,8 @@ public sealed class ProcessRunner(
                 IReadOnlyDictionary<string, int> counts = Counts(("legsRead", ran.Value.LegsRead), ("written", 1), ("changed", ran.Value.Changed ? 1 : 0));
                 return new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.Done, "Lifetime stats are up to date.", counts);
             });
-        steps.Add(third.Step);
-        return Finish(startedAt, steps, third.Stopped);
+        steps.Add(second.Step);
+        return Finish(startedAt, steps, second.Stopped);
     }
 
     // Runs one step under the budget: no step starts after the deadline, and a running step is cancelled when it passes.
@@ -350,18 +317,18 @@ public sealed class ProcessRunner(
                 ProcessRunStatus.Stopped,
                 startedAt,
                 finishedAt,
-                string.Create(CultureInfo.InvariantCulture, $"Stopped after step {done}; run the rest with NashaApp tracking process, tracking public and tracking stats."),
+                string.Create(CultureInfo.InvariantCulture, $"Stopped after step {done}; run the rest with NashaApp tracking process and tracking stats."),
                 PadSteps(steps));
         }
 
         ProcessStepSummary? skipped = steps.Find(step => step.Status == ProcessStepStatus.Skipped);
         return new ProcessRunSummary(
-            ProcessRunStatus.Done, startedAt, finishedAt, skipped is null ? "All three steps are done." : $"Done. {skipped.Name}: {skipped.Message}", steps);
+            ProcessRunStatus.Done, startedAt, finishedAt, skipped is null ? "Both steps are done." : $"Done. {skipped.Name}: {skipped.Message}", steps);
     }
 
     private static List<ProcessStepSummary> PadSteps(List<ProcessStepSummary> steps)
     {
-        string[] names = [PassageLogStep, PublicPassagesStep, LifetimeStatsStep];
+        string[] names = [PassageLogStep, LifetimeStatsStep];
         List<ProcessStepSummary> padded = new(steps);
         for (int stepIdx = padded.Count; stepIdx < names.Length; stepIdx++)
         {

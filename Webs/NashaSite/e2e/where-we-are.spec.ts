@@ -57,7 +57,8 @@ async function stubPublicPassages(
 }
 
 // One stored Leg in the segments answer, from a passage() feature: the crew view reads Legs and Stays from one call.
-function legSegment(feature: ReturnType<typeof passage>) {
+// publicVisible is what the server sends the Owner only (S5); leave it out for any other role.
+function legSegment(feature: ReturnType<typeof passage>, publicVisible?: boolean) {
   return {
     id: feature.id,
     kind: 'Leg',
@@ -80,6 +81,7 @@ function legSegment(feature: ReturnType<typeof passage>) {
     centre: null,
     radiusM: null,
     track: { type: 'Feature', geometry: feature.geometry, times: feature.properties.times },
+    ...(publicVisible === undefined ? {} : { publicVisible }),
   };
 }
 
@@ -106,6 +108,7 @@ async function stubCrewBackend(
   page: Page,
   features: ReturnType<typeof passage>[],
   stays: ReturnType<typeof staySegment>[] = [],
+  visible: boolean[] = [],
 ): Promise<string[]> {
   const asked: string[] = [];
   await stubPublicPassages(page, []);
@@ -127,7 +130,11 @@ async function stubCrewBackend(
   );
   await page.route('**/api/tracking/segments**', (route) => {
     asked.push(new URL(route.request().url()).pathname);
-    return route.fulfill({ json: { segments: [...features.map(legSegment), ...stays] } });
+    return route.fulfill({
+      json: {
+        segments: [...features.map((feature, idx) => legSegment(feature, visible[idx])), ...stays],
+      },
+    });
   });
   // The removed tracks route must never be called; if the page did, it would fail here and the test below would notice.
   await page.route('**/api/tracking/tracks**', (route) => {
@@ -203,6 +210,8 @@ test.describe('Where we are: crew and public share one layout', () => {
     const api = requests.filter((path) => path.startsWith('/api/'));
     expect(api).toContain('/api/public/passages');
     expect(api.filter((path) => /\/api\/(tracking|vessels)\//.test(path))).toEqual([]);
+    // S5: the public never gets the Owner's hide/show eye.
+    await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
   });
 
   test('with no public passages it says so in the same boxes and asks for no basemap', async ({
@@ -403,5 +412,109 @@ test.describe('Where we are: crew and public share one layout', () => {
     }
     expect(seen[2]).toBe(seen[0]);
     expect(seen[1]).not.toBe(seen[0]);
+  });
+
+  // S5: only the Owner is sent publicVisible, and only the Owner gets the eye. The PUT is stubbed: CI has no API.
+  const HIDE = 'Not hidden. The public sees it only when the privacy rules allow. Hide it.';
+  const SHOW = 'Hidden from the public. Show it.';
+  const VISIBILITY_URL = '**/api/tracking/passages/*/visibility';
+
+  test('the Owner has an eye on every Leg card, open or closed', async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'owner');
+    await stubCrewBackend(page, [passage(0), passage(1)], [], [true, false]);
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'owner');
+
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    // The newest Leg is open (hidden: Show it), the older one is closed (visible: Hide it).
+    await expect(passages.getByRole('button', { name: SHOW })).toHaveCount(1);
+    await expect(passages.getByRole('button', { name: HIDE })).toHaveCount(1);
+    await expect(passages.getByText('From ')).toHaveCount(1);
+  });
+
+  for (const role of ['crew', 'lookout', 'editor'] as const) {
+    test(`a ${role} sees no eye on any Passage card`, async ({ page }) => {
+      await page.setViewportSize({ width: 1360, height: 900 });
+      await stubSignIn(page, role);
+      // The server sends no publicVisible to anyone but the Owner.
+      await stubCrewBackend(page, [passage(0), passage(1)]);
+
+      await page.goto('/where-we-are/');
+      await waitForAccount(page, role);
+
+      const passages = page.getByRole('region', { name: 'Passages', exact: true });
+      await expect(passages.getByRole('button')).toHaveCount(2);
+      await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
+    });
+  }
+
+  test('the Owner hides a passage with one click: the server answers first, the card is not picked, and the name changes', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'owner');
+    await stubCrewBackend(page, [passage(0), passage(1)], [], [true, true]);
+    const sent: { method: string; url: string; body: unknown }[] = [];
+    await page.route(VISIBILITY_URL, (route) => {
+      sent.push({
+        method: route.request().method(),
+        url: new URL(route.request().url()).pathname,
+        body: route.request().postDataJSON(),
+      });
+      return route.fulfill({ json: { visible: false } });
+    });
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'owner');
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const rows = passages.getByRole('button', { name: /^Leg / });
+    // The older card is closed: its eye is the second one.
+    await passages.getByRole('button', { name: HIDE }).nth(1).click();
+
+    await expect(passages.getByRole('button', { name: SHOW })).toHaveCount(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.method).toBe('PUT');
+    expect(sent[0]?.url).toBe('/api/tracking/passages/passage-0/visibility');
+    expect(sent[0]?.body).toEqual({ visible: false });
+    // The click did not pick or open the older card: the newest is still the one marked.
+    await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+    await expect(rows.nth(1)).not.toHaveAttribute('aria-current', 'true');
+
+    await page.unroute(VISIBILITY_URL);
+    await page.route(VISIBILITY_URL, (route) => route.fulfill({ json: { visible: true } }));
+    await passages.getByRole('button', { name: SHOW }).click();
+    await expect(passages.getByRole('button', { name: HIDE })).toHaveCount(2);
+  });
+
+  test('the eye is disabled while the request is in flight, and a failure keeps the old state with a plain message', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'owner');
+    await stubCrewBackend(page, [passage(0)], [], [true]);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(VISIBILITY_URL, async (route) => {
+      await gate;
+      await route.fulfill({ status: 500, json: { title: 'down' } });
+    });
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'owner');
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const eye = passages.getByRole('button', { name: HIDE });
+    await eye.click();
+
+    await expect(eye).toBeDisabled();
+    release();
+    await expect(passages.getByRole('alert')).toHaveText(
+      'The change was not confirmed. Reload the page to check, then try again.',
+    );
+    await expect(passages.getByRole('button', { name: HIDE })).toBeEnabled();
+    await expect(passages.getByRole('button', { name: SHOW })).toHaveCount(0);
   });
 });

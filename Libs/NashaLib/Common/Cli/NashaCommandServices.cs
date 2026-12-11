@@ -57,9 +57,6 @@ public static class NashaCommandServices
         services.AddTransient<ImportGarminCommand>();
         services.AddTransient<LifetimeStatsProcessor>();
         services.AddTransient<StatsCommand>();
-        services.AddSingleton<SegmentSetFingerprint>();
-        services.AddTransient<PublicPassagesProcessor>();
-        services.AddTransient<PublicCommand>();
         services.AddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.AddTransient<PassageLogProcessor>();
         services.AddTransient<ProcessCommand>();

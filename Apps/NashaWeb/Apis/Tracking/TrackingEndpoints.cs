@@ -98,6 +98,36 @@ public static class TrackingEndpoints
             }
         }).WithName("ProcessPositions").Accepts<ProcessPositionsRequest>("application/json").ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
+        // S5: Owner only; the role is checked before the body is read, and the read is bounded.
+        tracking.MapPut(PassageVisibilityRoutes.Visibility, async (
+            string segmentId,
+            HttpContext http,
+            PrincipalReader reader,
+            PassageVisibilityApi visibilityApi,
+            IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json,
+            CancellationToken cancellationToken) =>
+        {
+            NashaPrincipal principal = reader.Read(http.Request);
+            Result<IReadOnlySet<Role>> access = visibilityApi.CheckAccess(principal);
+            if (access.IsFailure)
+            {
+                return (Results<Ok<PassageVisibilityResponse>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
+            }
+
+            BoundedBody<PassageVisibilityRequest> read = await BoundedJson.ReadAsync<PassageVisibilityRequest>(http.Request, PassageVisibilityRoutes.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
+            switch (read.Problem)
+            {
+                case BoundedBodyProblem.TooLarge:
+                    return TypedResults.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Payload Too Large", detail: $"The request body can be at most {PassageVisibilityRoutes.MaxRequestBytes} bytes.");
+                case BoundedBodyProblem.NotJson:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request needs a JSON body."), principal.IsAuthenticated));
+                case BoundedBodyProblem.Invalid:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request body isn't valid for this call."), principal.IsAuthenticated));
+                default:
+                    return ToHttp(await visibilityApi.SetAsync(principal, segmentId, read.Body, cancellationToken), principal);
+            }
+        }).WithName("SetPassageVisibility").Accepts<PassageVisibilityRequest>("application/json").ProducesProblem(StatusCodes.Status413PayloadTooLarge);
+
         tracking.MapGet(ProcessRoutes.Last, async (
             HttpContext http,
             PrincipalReader reader,

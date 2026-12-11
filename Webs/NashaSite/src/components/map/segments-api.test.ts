@@ -68,6 +68,25 @@ const stay = (id: string, start: string, overrides: Partial<Segment> = {}): Segm
   });
 
 describe('toSegmentView', () => {
+  it('carries the Owner-only publicVisible flag onto the Leg, and leaves it off when the server sent none', () => {
+    const times = ['2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T02:00:00Z'];
+    const view = toSegmentView({
+      segments: [
+        { ...leg('hidden', '2026-01-01T00:00:00Z', times), publicVisible: false },
+        { ...leg('shown', '2026-01-02T00:00:00Z', times), publicVisible: true },
+        leg('crew', '2026-01-03T00:00:00Z', times),
+        { ...leg('nulled', '2026-01-04T00:00:00Z', times), publicVisible: null },
+      ],
+    });
+
+    expect(view.tracks.features.map((feature) => feature.properties.publicVisible)).toEqual([
+      false,
+      true,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('turns Legs into numbered track lines with metres and per-point times, oldest first', () => {
     const view = toSegmentView({
       segments: [

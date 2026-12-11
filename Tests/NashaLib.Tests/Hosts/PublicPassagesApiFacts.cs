@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      GET /api/public/passages (S3, S9): the exact public fields, rounding, an empty list before the first run, anonymous
- *      access and the cache header on success only on both hosts, no query input, and no way to reach the GPS fixes.
- *      Made-up open-ocean positions only.
+ *      GET /api/public/passages (S3, S9): the exact public fields, rounding, anonymous access and the cache header on success
+ *      only on both hosts, no query input, one narrow source, and fail closed. The answer is computed at request time and kept
+ *      in memory for a minute. Made-up open-ocean positions only.
  *
  * Author
  *
@@ -51,6 +51,7 @@ using Xunit;
 
 namespace NashaLib.Tests;
 
+
 public class PublicPassagesApiFacts
 {
     private const string Route = "/api/public/passages";
@@ -63,54 +64,50 @@ public class PublicPassagesApiFacts
 
     private static readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
 
-    private sealed class Monitor(PublicTrackingOptions current) : IOptionsMonitor<PublicTrackingOptions>
-    {
-        public PublicTrackingOptions Current { get; set; } = current;
-
-        public PublicTrackingOptions CurrentValue => Current;
-
-        public PublicTrackingOptions Get(string? name) => Current;
-
-        public IDisposable? OnChange(Action<PublicTrackingOptions, string?> listener) => null;
-    }
-
     private static readonly string _version = TestRules.DefaultVersion;
 
-    // The stamp of a record built from no segments, with the default splitter version.
-    private static PublicPassagesStamp Stamp(PublicTrackingOptions options) => PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of([]));
-
-    private static PublicPassagesApi ApiOver(
-        IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> settings, ISegmentStore? segments = null, string? version = null, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null) =>
-        new(
-            store,
-            settings,
-            TestRules.Source(version is null ? new SegmentOptions() : new SegmentOptions { GapHours = 2 }),
-            new SegmentSetFingerprint(segments ?? new InMemorySegmentStore()),
-            new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
-            clock ?? new FakeTimeProvider(_clock.GetUtcNow()),
-            TestRateLimiter.New(),
-            logger ?? new FakeLogger<PublicPassagesApi>());
-
-    private static PublicPassagesApi Api(
-        IPublicPassagesStore store, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null, PublicTrackingOptions? options = null) =>
-        ApiOver(store, new Monitor(options ?? new PublicTrackingOptions()), clock: clock, logger: logger);
-
-    private static async Task<InMemoryPublicPassagesStore> StoreWithAsync()
-    {
-        InMemoryPublicPassagesStore store = new();
-        PublicPassage passage = new(
+    // What the source hands over: one passage with unrounded values, so the API's rounding is what the tests see.
+    private static PublicPassageSet OneSet(bool rulesOff = false) => new(
+        [new PublicPassage(
             _t,
             _t.AddHours(2),
             18_520,
-            [new PublicPoint(_t.AddMilliseconds(789), 1.123456789, -30.987654321), new PublicPoint(_t.AddHours(2).AddMilliseconds(999), 1.2, -30.9)]);
-        await store.UpsertAsync(Vessels.Nasha, new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t.AddMinutes(5)) { Stamp = Stamp(new PublicTrackingOptions()) }, None);
-        return store;
+            [new PublicPoint(_t.AddMilliseconds(789), 1.123456789, -30.987654321), new PublicPoint(_t.AddHours(2).AddMilliseconds(999), 1.2, -30.9)])],
+        rulesOff);
+
+    private sealed class FakeSource(Func<Result<PublicPassageSet>> answer) : IPublicPassageSource
+    {
+        public int Calls { get; private set; }
+
+        public Task<Result<PublicPassageSet>> GetAsync(string vesselId, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(answer());
+        }
     }
+
+    private static FakeSource Fake(bool rulesOff = false) => new(() => OneSet(rulesOff));
+
+    private static FakeSource Failing() => new(() => Error.NotFound("gone"));
+
+    private sealed class ThrowingSource : IPublicPassageSource
+    {
+        public int Calls { get; private set; }
+
+        public Task<Result<PublicPassageSet>> GetAsync(string vesselId, CancellationToken cancellationToken)
+        {
+            Calls++;
+            throw new InvalidDataException("In document segment:nasha:leg:1 at $.publicVisible: secret internals");
+        }
+    }
+
+    private static PublicPassagesApi Api(IPublicPassageSource source, TimeProvider? clock = null) =>
+        new(source, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), clock ?? new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New());
 
     [Fact]
     public async Task TheStoredPassagesComeBackAsLinesWithRoundedPositionsAndWholeSecondTimes()
     {
-        PublicPassagesResponse response = (await Api(await StoreWithAsync()).GetAsync("203.0.113.9", None)).Value;
+        PublicPassagesResponse response = (await Api(Fake()).GetAsync("203.0.113.9", None)).Value;
 
         PublicPassageFeatureResponse feature = Assert.Single(response.Features);
         Assert.Equal("FeatureCollection", response.Type);
@@ -123,9 +120,9 @@ public class PublicPassagesApiFacts
     }
 
     [Fact]
-    public async Task WithNoRecordItIsAnEmptyListNeverAnError()
+    public async Task WithNothingToPublishItIsAnEmptyListNeverAnError()
     {
-        Result<PublicPassagesResponse> result = await Api(new InMemoryPublicPassagesStore()).GetAsync("203.0.113.9", None);
+        Result<PublicPassagesResponse> result = await Api(new FakeSource(() => PublicPassageSet.Empty(false))).GetAsync("203.0.113.9", None);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Value.Features);
@@ -135,7 +132,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task TheJsonHasExactlyThePublicFieldsAtEveryLevel()
     {
-        PublicPassagesResponse response = (await Api(await StoreWithAsync()).GetAsync("203.0.113.9", None)).Value;
+        PublicPassagesResponse response = (await Api(Fake()).GetAsync("203.0.113.9", None)).Value;
 
         JsonObject json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
 
@@ -152,12 +149,26 @@ public class PublicPassagesApiFacts
     }
 
     [Fact]
-    public void ItCannotReadTheGpsFixesBecauseItIsNeverGivenTheGpsFixStore()
+    public void TheApiIsGivenTheOneSourceAndNeitherASegmentStoreNorAGpsFixStore()
     {
         ParameterInfo[] parameters = typeof(PublicPassagesApi).GetConstructors().Single().GetParameters();
 
-        Assert.Contains(typeof(IPublicPassagesStore), parameters.Select(parameter => parameter.ParameterType));
-        Assert.DoesNotContain(parameters, parameter => parameter.ParameterType.IsAssignableTo(typeof(IGpsFixStore)));
+        Assert.Contains(typeof(IPublicPassageSource), parameters.Select(parameter => parameter.ParameterType));
+        Assert.DoesNotContain(parameters, parameter => parameter.ParameterType.IsAssignableTo(typeof(IGpsFixStore)) || parameter.ParameterType.IsAssignableTo(typeof(ISegmentStore)));
+    }
+
+    [Fact]
+    public async Task ClearingTheKeptAnswerMakesTheNextCallComputeAgainAtOnce()
+    {
+        FakeSource source = Fake();
+        PublicPassagesApi api = Api(source);
+        await api.GetAsync("203.0.113.9", None);
+        await api.GetAsync("203.0.113.9", None);
+
+        api.Clear();
+        await api.GetAsync("203.0.113.9", None);
+
+        Assert.Equal(2, source.Calls);
     }
 
     [Fact]
@@ -188,7 +199,7 @@ public class PublicPassagesApiFacts
         HttpTriggerAttribute trigger = run.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
         DefaultHttpContext context = new();
 
-        IActionResult result = await new NashaFn.Apis.Http.GetPublicPassages(Api(await StoreWithAsync())).Run(context.Request, None);
+        IActionResult result = await new NashaFn.Apis.Http.GetPublicPassages(Api(Fake())).Run(context.Request, None);
 
         Assert.Equal(PublicPassagesRoutes.Passages, trigger.Route);
         Assert.Equal(AuthorizationLevel.Anonymous, trigger.AuthLevel);
@@ -203,19 +214,10 @@ public class PublicPassagesApiFacts
     {
         DefaultHttpContext context = new();
 
-        IActionResult result = await new NashaFn.Apis.Http.GetPublicPassages(Api(new FailingStore())).Run(context.Request, None);
+        IActionResult result = await new NashaFn.Apis.Http.GetPublicPassages(Api(Failing())).Run(context.Request, None);
 
         Assert.NotEqual(200, Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode);
         Assert.DoesNotContain("public", context.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
-    }
-
-    private sealed class FailingStore : IPublicPassagesStore
-    {
-        public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken) =>
-            Task.FromResult<Result<PublicPassagesRecord?>>(Error.NotFound("gone"));
-
-        public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success());
     }
 
     [Fact]
@@ -239,24 +241,10 @@ public class PublicPassagesApiFacts
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class CountingStore(IPublicPassagesStore inner) : IPublicPassagesStore
-    {
-        public int Reads { get; private set; }
-
-        public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken)
-        {
-            Reads++;
-            return inner.GetAsync(vesselId, cancellationToken);
-        }
-
-        public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) =>
-            inner.UpsertAsync(vesselId, record, cancellationToken);
-    }
-
     [Fact]
-    public async Task OneReadServesEveryoneForSixtySecondsAndANewOneFollows()
+    public async Task OneComputationServesEveryoneForSixtySecondsAndANewOneFollows()
     {
-        CountingStore store = new(await StoreWithAsync());
+        FakeSource store = Fake();
         FakeTimeProvider clock = new(_clock.GetUtcNow());
         PublicPassagesApi api = Api(store, clock);
 
@@ -265,19 +253,19 @@ public class PublicPassagesApiFacts
             await api.GetAsync($"203.0.113.{callIdx}", None);
         }
 
-        Assert.Equal(1, store.Reads);
+        Assert.Equal(1, store.Calls);
         clock.Advance(TimeSpan.FromSeconds(59));
         await api.GetAsync("203.0.113.9", None);
-        Assert.Equal(1, store.Reads);
+        Assert.Equal(1, store.Calls);
         clock.Advance(TimeSpan.FromSeconds(2));
         await api.GetAsync("203.0.113.9", None);
-        Assert.Equal(2, store.Reads);
+        Assert.Equal(2, store.Calls);
     }
 
     [Fact]
     public async Task AClockThatMovedBackReadsAgainRatherThanPinningAnOldAnswer()
     {
-        CountingStore store = new(await StoreWithAsync());
+        FakeSource store = Fake();
         SettableTime clock = new() { Now = _clock.GetUtcNow() };
         PublicPassagesApi api = Api(store, clock);
         await api.GetAsync("203.0.113.9", None);
@@ -285,14 +273,14 @@ public class PublicPassagesApiFacts
         clock.Now = clock.Now.AddHours(-1);
         await api.GetAsync("203.0.113.9", None);
 
-        Assert.Equal(2, store.Reads);
+        Assert.Equal(2, store.Calls);
     }
 
     [Fact]
     public async Task ACallerOverTheLimitIsRefusedForTheMinuteAndOthersAreNot()
     {
         FakeTimeProvider clock = new(_clock.GetUtcNow());
-        PublicPassagesApi api = Api(await StoreWithAsync(), clock);
+        PublicPassagesApi api = Api(Fake(), clock);
 
         for (int callIdx = 0; callIdx < PublicPassagesApi.RateLimitPerMinute; callIdx++)
         {
@@ -312,7 +300,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task ARefusedCallerNeverCostsAStoreRead()
     {
-        CountingStore store = new(await StoreWithAsync());
+        FakeSource store = Fake();
         FakeTimeProvider clock = new(_clock.GetUtcNow());
         PublicPassagesApi api = Api(store, clock);
         for (int callIdx = 0; callIdx <= PublicPassagesApi.RateLimitPerMinute + 5; callIdx++)
@@ -320,32 +308,10 @@ public class PublicPassagesApiFacts
             await api.GetAsync("198.51.100.1", None);
         }
 
-        Assert.Equal(1, store.Reads);
+        Assert.Equal(1, store.Calls);
     }
 
-    [Fact]
-    public async Task AMissingRecordWarnsWithAFixedMessageAndNoData()
-    {
-        FakeLogger<PublicPassagesApi> logger = new();
-
-        Result<PublicPassagesResponse> result = await Api(new InMemoryPublicPassagesStore(), logger: logger).GetAsync("203.0.113.9", None);
-
-        Assert.True(result.IsSuccess);
-        FakeLogRecord warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == LogLevel.Warning);
-        Assert.Contains("No public passages record is stored", warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
-    }
-
-    private sealed class CorruptStore : IPublicPassagesStore
-    {
-        public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken) =>
-            throw new InvalidDataException("In document public-passages:nasha at $.computedAt: secret internals");
-
-        public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success());
-    }
-
-    private static async Task<WebApplication> StartWithStoreAsync(IPublicPassagesStore? store)
+    private static async Task<WebApplication> StartWithStoreAsync(IPublicPassageSource? store)
     {
         Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
@@ -371,7 +337,7 @@ public class PublicPassagesApiFacts
         Exception? thrown = null;
         try
         {
-            await Api(new CorruptStore()).GetAsync("203.0.113.9", None);
+            await Api(new ThrowingSource()).GetAsync("203.0.113.9", None);
         }
         catch (InvalidDataException failure)
         {
@@ -412,7 +378,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task TheFunctionsHostMarksARefusalNoStoreToo()
     {
-        PublicPassagesApi api = Api(await StoreWithAsync());
+        PublicPassagesApi api = Api(Fake());
         GetPublicPassages function = new(api);
         IActionResult? result = null;
         DefaultHttpContext? context = null;
@@ -430,13 +396,14 @@ public class PublicPassagesApiFacts
 
     // The reviewer's end-to-end test: GPS fixes with a zone, a withheld leg and a latest leg go through the processor, the store
     // and the API to JSON text, and no withheld or in-zone coordinate appears anywhere in it.
+    // The reviewer's end-to-end test: GPS fixes with a zone, a withheld leg and a latest leg go through the real source and the
+    // API to JSON text, and no withheld or in-zone coordinate appears anywhere in it.
     [Fact]
     public async Task NoWithheldOrInZoneCoordinateReachesTheResponseText()
     {
         DateTimeOffset now = new(2026, 6, 10, 0, 0, 0, TimeSpan.Zero);
         InMemoryGpsFixStore gpsFixStore = new();
         InMemorySegmentStore segmentStore = new();
-        InMemoryPublicPassagesStore store = new();
         List<GpsFix> gpsFixes = new();
         List<Segment> segments = new();
         int idx = 0;
@@ -463,16 +430,12 @@ public class PublicPassagesApiFacts
         {
             PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 12.3456, Lon = -40.1111, RadiusNm = 3 }],
         };
-        PublicPassagesProcessor processor = new(
-            gpsFixStore, segmentStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
+        PublicPassageSource source = new(
+            gpsFixStore, segmentStore, new TestOptionsMonitor<PublicTrackingOptions>(options),
             new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
-            TestRules.Source(),
-            new SettingsReader(new InMemorySettingsStore(), new FakeTimeProvider(now)),
-            new FakeTimeProvider(now));
-        Result<PublicPassagesRun> run = await processor.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
-        Assert.True(run.IsSuccess, run.Error?.Message);
+            TestRules.Source(), new SettingsReader(new InMemorySettingsStore(), new FakeTimeProvider(now)), new FakeTimeProvider(now));
 
-        PublicPassagesResponse response = (await ApiOver(store, new Monitor(options), segmentStore).GetAsync("203.0.113.9", None)).Value;
+        PublicPassagesResponse response = (await Api(source, new FakeTimeProvider(now)).GetAsync("203.0.113.9", None)).Value;
         string text = JsonSerializer.Serialize(response, _web);
 
         Assert.NotEmpty(response.Features);
@@ -489,270 +452,61 @@ public class PublicPassagesApiFacts
         }
     }
 
-    // ---- N4: the stamp ----
-
-    private static async Task<(InMemoryPublicPassagesStore Store, Monitor Settings)> StampedAsync(PublicTrackingOptions? built = null)
-    {
-        InMemoryPublicPassagesStore store = await StoreWithAsync();
-        PublicPassagesRecord record = (await store.GetAsync(Vessels.Nasha, None)).Value! with { Stamp = Stamp(built ?? new PublicTrackingOptions()) };
-        await store.UpsertAsync(Vessels.Nasha, record, None);
-        return (store, new Monitor(built ?? new PublicTrackingOptions()));
-    }
-
-    private static async Task<int> CountAfterAsync(Action<PublicTrackingOptions> change)
-    {
-        (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync();
-        PublicPassagesApi api = ApiOver(store, settings);
-        Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
-
-        // A settings change is seen without a restart: a new answer after the cache lifetime.
-        PublicTrackingOptions changed = new();
-        change(changed);
-        settings.Current = changed;
-        PublicPassagesApi later = ApiOver(store, settings);
-        return (await later.GetAsync("203.0.113.9", None)).Value.Features.Count;
-    }
-
     [Fact]
-    public async Task AddingAZoneRaisingTheDelayOrChangingTheHoldBackEmptiesTheAnswerUntilTheRecordIsRebuilt()
+    public async Task AHiddenLegIsGoneOnTheNextUncachedCallAndTheAnswerNeverMentionsIt()
     {
-        Assert.Equal(0, await CountAfterAsync(options => options.PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 1, Lon = 2 }]));
-        Assert.Equal(0, await CountAfterAsync(options => options.DelayMinutes = 2880));
-        Assert.Equal(0, await CountAfterAsync(options => options.HoldBackNm = 10));
-        Assert.Equal(0, await CountAfterAsync(options => options.HoldBackNm = 100));
-    }
-
-    [Fact]
-    public async Task SwitchingTheDelayToOrFromZeroEmptiesTheAnswerUntilTheRecordIsRebuilt()
-    {
-        Assert.Equal(0, await CountAfterAsync(options => options.DelayMinutes = 0));
-
-        (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync(new PublicTrackingOptions { DelayMinutes = 0 });
-        Result<PublicPassagesResponse> rulesOff = await ApiOver(store, settings).GetAsync("203.0.113.9", None);
-        Assert.True(rulesOff.Value.PrivacyRulesOff);
-        Assert.Single(rulesOff.Value.Features);
-
-        settings.Current = new PublicTrackingOptions();
-        PublicPassagesResponse back = (await ApiOver(store, settings, clock: new FakeTimeProvider(_clock.GetUtcNow().AddMinutes(5))).GetAsync("203.0.113.9", None)).Value;
-        Assert.Empty(back.Features);
-        Assert.False(back.PrivacyRulesOff);
-    }
-
-    // Zero delay and hold-back, so a stored field that is missing and read as its default would match the current stamp.
-    [Theory]
-    [InlineData(null, true)]
-    [InlineData("delayMinutes", false)]
-    [InlineData("holdBackNm", false)]
-    [InlineData("zonesHash", false)]
-    [InlineData("splitterVersion", false)]
-    [InlineData("segmentsHash", false)]
-    [InlineData("ruleVersion", false)]
-    public async Task AStoredStampThatLacksAFieldIsNeverServedAndNeverReadsAsRulesOff(string? missingField, bool served)
-    {
-        PublicTrackingOptions options = new() { DelayMinutes = 0, HoldBackNm = 0 };
-        FakeLogbookDocuments documents = new();
-        CosmosPublicPassagesStore passages = new(documents);
-        PublicPassagesRecord source = (await (await StoreWithAsync()).GetAsync(Vessels.Nasha, None)).Value! with { Stamp = Stamp(options) };
-        await passages.UpsertAsync(Vessels.Nasha, source, None);
-        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
-        JsonObject edited = (JsonObject)stored.Body.DeepClone();
-        if (missingField is not null)
+        DateTimeOffset now = new(2026, 6, 10, 0, 0, 0, TimeSpan.Zero);
+        InMemoryGpsFixStore gpsFixStore = new();
+        InMemorySegmentStore segmentStore = new();
+        List<GpsFix> gpsFixes = new();
+        List<Segment> segments = new();
+        for (int legIdx = 0; legIdx < 3; legIdx++)
         {
-            Assert.True(edited["stamp"]!.AsObject().Remove(missingField));
-            await documents.ReplaceAsync(Vessels.Nasha, edited, stored.ETag, None);
+            DateTimeOffset start = now.AddDays(-20 + legIdx * 3);
+            for (int stepIdx = 0; stepIdx < 4; stepIdx++)
+            {
+                gpsFixes.Add(new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, $"h{legIdx}{stepIdx}", start.AddHours(stepIdx), 10 + stepIdx * 0.05, 20 + legIdx * 3, true));
+            }
+
+            segments.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000) with { SplitterVersion = _version });
         }
 
-        PublicPassagesResponse response = (await ApiOver(passages, new Monitor(options)).GetAsync("203.0.113.9", None)).Value;
+        await gpsFixStore.WriteAsync(gpsFixes, None);
+        await segmentStore.UpsertAsync(Vessels.Nasha, segments, None);
+        PublicTrackingOptions options = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 40, Lon = 40, RadiusNm = 5 }] };
+        FakeTimeProvider clock = new(now);
+        PublicPassageSource source = new(
+            gpsFixStore, segmentStore, new TestOptionsMonitor<PublicTrackingOptions>(options),
+            new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+            TestRules.Source(), new SettingsReader(new InMemorySettingsStore(), clock), clock);
+        PublicPassagesApi api = Api(source, clock);
 
-        Assert.Equal((served ? 1 : 0, served), (response.Features.Count, response.PrivacyRulesOff));
+        PublicPassagesResponse before = (await api.GetAsync("203.0.113.9", None)).Value;
+        await segmentStore.SetPublicVisibleAsync(Vessels.Nasha, segments[0].Id, false, None);
+        PublicPassagesResponse stillKept = (await api.GetAsync("203.0.113.9", None)).Value;
+        clock.Advance(PublicPassagesApi.CacheLifetime + TimeSpan.FromSeconds(1));
+        PublicPassagesResponse after = (await api.GetAsync("203.0.113.9", None)).Value;
+        api.Clear();
+        string text = JsonSerializer.Serialize(after, _web);
+
+        Assert.Equal(2, before.Features.Count);
+        Assert.Equal(2, stillKept.Features.Count);
+        Assert.Single(after.Features);
+        foreach (string forbidden in new[] { "hidden", "visible", "visibility", segments[0].Id, "segment:", "owner" })
+        {
+            Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(5)]
-    [InlineData(55)]
-    [InlineData(59)]
-    [InlineData(60)]
-    [InlineData(1440)]
-    public async Task ThePrivacyRulesOffFlagIsFalseOnEveryDelayAboveZero(int delayMinutes)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ThePrivacyRulesOffFlagFollowsTheSource(bool rulesOff)
     {
-        PublicTrackingOptions options = new() { DelayMinutes = delayMinutes };
-        (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync(options);
-
-        PublicPassagesResponse response = (await ApiOver(store, settings).GetAsync("203.0.113.9", None)).Value;
+        PublicPassagesResponse response = (await Api(Fake(rulesOff)).GetAsync("203.0.113.9", None)).Value;
 
         Assert.Single(response.Features);
-        Assert.False(response.PrivacyRulesOff);
-    }
-
-    [Fact]
-    public async Task ThePrivacyRulesOffFlagIsFalseOnTheDefaultDelay()
-    {
-        PublicPassagesResponse response = (await Api(await StoreWithAsync()).GetAsync("203.0.113.9", None)).Value;
-
-        Assert.False(response.PrivacyRulesOff);
-    }
-
-    [Fact]
-    public async Task ARebuiltLogOrAChangedSplitterVersionEmptiesTheAnswerUntilTheRecordIsRebuilt()
-    {
-        InMemorySegmentStore segments = new();
-        Segment leg = LifetimeStatsCalculatorFacts.Seg(_t, _t.AddHours(2), 10_000) with { SplitterVersion = _version };
-        await segments.UpsertAsync(Vessels.Nasha, [leg], None);
-        (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync();
-        PublicPassagesRecord record = (await store.GetAsync(Vessels.Nasha, None)).Value! with
-        {
-            Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), _version, SegmentSetFingerprint.Of([leg])),
-        };
-        await store.UpsertAsync(Vessels.Nasha, record, None);
-
-        Result<PublicPassagesResponse> same = await ApiOver(store, settings, segments).GetAsync("203.0.113.9", None);
-        // A rebuilt log: the same leg now ends later. Another version: the threshold changed.
-        await segments.UpsertAsync(Vessels.Nasha, [leg with { End = leg.End.AddMinutes(1) }], None);
-        Result<PublicPassagesResponse> rebuilt = await ApiOver(store, settings, segments).GetAsync("203.0.113.9", None);
-        await segments.UpsertAsync(Vessels.Nasha, [leg], None);
-        Result<PublicPassagesResponse> otherVersion = await ApiOver(store, settings, segments, version: "other").GetAsync("203.0.113.9", None);
-
-        Assert.Single(same.Value.Features);
-        Assert.Empty(rebuilt.Value.Features);
-        Assert.Empty(otherVersion.Value.Features);
-    }
-
-    [Fact]
-    public async Task AFailingSegmentReadIsAFailureNeverAnAnswerFromTheOldRecord()
-    {
-        (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync();
-
-        Result<PublicPassagesResponse> result = await ApiOver(store, settings, new FailingSegmentStore()).GetAsync("203.0.113.9", None);
-
-        Assert.True(result.IsFailure);
-    }
-
-    private sealed class FailingSegmentStore : ISegmentStore
-    {
-        public Task<Result<IReadOnlyList<Segment>>> ListAsync(string vesselId, SegmentRange range, CancellationToken cancellationToken) =>
-            Task.FromResult<Result<IReadOnlyList<Segment>>>(Error.NotFound("segments are down"));
-
-        public Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("the public API never writes segments");
-
-        public Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("the public API never deletes segments");
-
-        public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("the public API never deletes segments");
-    }
-
-    [Fact]
-    public async Task ARenamedOrReorderedZoneListKeepsTheRecordValidAndAMovedOneDoesNot()
-    {
-        PublicTrackingOptions built = new()
-        {
-            PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = 5 }, new PrivacyZoneOptions { Name = "Two", Lat = 3, Lon = 4, RadiusNm = 6 }],
-        };
-        (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync(built);
-        PublicPassagesApi api = ApiOver(store, settings);
-        Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
-
-        settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.AsEnumerable().Reverse().Select(zone => new PrivacyZoneOptions { Name = zone.Name + "!", Lat = zone.Lat, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
-        PublicPassagesApi renamed = ApiOver(store, settings);
-        Assert.Single((await renamed.GetAsync("203.0.113.9", None)).Value.Features);
-
-        settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.Select(zone => new PrivacyZoneOptions { Name = zone.Name, Lat = zone.Lat + 0.01, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
-        PublicPassagesApi moved = ApiOver(store, settings);
-        Assert.Empty((await moved.GetAsync("203.0.113.9", None)).Value.Features);
-    }
-
-    [Fact]
-    public async Task AGrownOrShrunkZoneRadiusEmptiesTheAnswerBecauseTheRadiusIsPartOfTheStamp()
-    {
-        PublicTrackingOptions built = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = 5 }] };
-        (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync(built);
-        Assert.Single((await ApiOver(store, settings).GetAsync("203.0.113.9", None)).Value.Features);
-
-        foreach (double radiusNm in new[] { 5.5, 4.5 })
-        {
-            settings.Current = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = radiusNm }] };
-            Assert.Empty((await ApiOver(store, settings).GetAsync("203.0.113.9", None)).Value.Features);
-        }
-    }
-
-    [Fact]
-    public void TheStampCarriesTheRuleVersionSoARecordFromOlderRulesIsNeverEqualToANewOne()
-    {
-        PublicPassagesStamp stamp = Stamp(new PublicTrackingOptions());
-
-        Assert.Equal(PublicPassagesBuilder.RuleVersion, stamp.RuleVersion);
-        Assert.NotEqual(stamp, stamp with { RuleVersion = "public-rules-1" });
-        Assert.NotEqual(stamp, stamp with { RuleVersion = null! });
-    }
-
-    [Fact]
-    public async Task ARecordWithNoStampIsNeverServedAndTheDifferenceIsLoggedWithNoData()
-    {
-        InMemoryPublicPassagesStore store = new();
-        PublicPassagesRecord record = (await (await StoreWithAsync()).GetAsync(Vessels.Nasha, None)).Value! with { Stamp = null };
-        await store.UpsertAsync(Vessels.Nasha, record, None);
-        FakeLogger<PublicPassagesApi> logger = new();
-
-        Result<PublicPassagesResponse> result = await Api(store, logger: logger).GetAsync("203.0.113.9", None);
-
-        Assert.Empty(result.Value.Features);
-        FakeLogRecord warning = Assert.Single(logger.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Warning);
-        Assert.Contains("different settings or segments", warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
-    }
-
-    // The three reasons for an empty answer each log their own fixed line and no other (no stamp content, no value).
-    [Theory]
-    [InlineData("absent", "No public passages record is stored")]
-    [InlineData("unreadable", "has an unreadable stamp")]
-    [InlineData("different", "different settings or segments")]
-    public async Task EachReasonForAnEmptyAnswerLogsItsOwnFixedLineAndNoOther(string reason, string expected)
-    {
-        PublicTrackingOptions options = new();
-        FakeLogbookDocuments documents = new();
-        CosmosPublicPassagesStore cosmos = new(documents);
-        PublicPassagesRecord source = (await (await StoreWithAsync()).GetAsync(Vessels.Nasha, None)).Value! with { Stamp = Stamp(options) };
-        if (reason != "absent")
-        {
-            await cosmos.UpsertAsync(Vessels.Nasha, source, None);
-        }
-
-        if (reason == "unreadable")
-        {
-            StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
-            JsonObject edited = (JsonObject)stored.Body.DeepClone();
-            Assert.True(edited["stamp"]!.AsObject().Remove("delayMinutes"));
-            await documents.ReplaceAsync(Vessels.Nasha, edited, stored.ETag, None);
-        }
-
-        FakeLogger<PublicPassagesApi> logger = new();
-        PublicTrackingOptions live = reason == "different" ? new PublicTrackingOptions { DelayMinutes = 90 } : options;
-
-        Result<PublicPassagesResponse> result = await ApiOver(cosmos, new Monitor(live), logger: logger).GetAsync("203.0.113.9", None);
-
-        Assert.Empty(result.Value.Features);
-        FakeLogRecord warning = Assert.Single(logger.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Warning);
-        Assert.Contains(expected, warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(warning.Message, char.IsDigit);
-        Assert.DoesNotContain(source.Stamp!.SegmentsHash, warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
-    }
-
-    [Fact]
-    public async Task TheStampIsNeverInTheResponseAndHashesNoZoneValue()
-    {
-        (InMemoryPublicPassagesStore store, Monitor _) = await StampedAsync(new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret name", Lat = 12.5, Lon = 34.5 }] });
-        PublicTrackingOptions options = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret name", Lat = 12.5, Lon = 34.5 }] };
-
-        string text = JsonSerializer.Serialize((await Api(store, options: options).GetAsync("203.0.113.9", None)).Value, _web);
-        PublicPassagesStamp stamp = Stamp(options);
-
-        Assert.DoesNotContain("stamp", text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(stamp.ZonesHash, text, StringComparison.Ordinal);
-        Assert.DoesNotContain("12.5", stamp.ZonesHash, StringComparison.Ordinal);
-        Assert.Equal(64, stamp.ZonesHash.Length);
+        Assert.Equal(rulesOff, response.PrivacyRulesOff);
     }
 
     // ---- N3: the limiter and the failure cache ----
@@ -760,7 +514,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task TheLimiterKeysOnTheLastForwardedAddressNotOnWhatTheCallerSends()
     {
-        GetPublicPassages function = new(Api(await StoreWithAsync()));
+        GetPublicPassages function = new(Api(Fake()));
         IActionResult? result = null;
 
         for (int callIdx = 0; callIdx <= PublicPassagesApi.RateLimitPerMinute; callIdx++)
@@ -790,7 +544,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task AFloodOfMadeUpAddressesPushesOutTheOldestAndDoesNotRefuseTheNextVisitor()
     {
-        PublicPassagesApi api = Api(await StoreWithAsync());
+        PublicPassagesApi api = Api(Fake());
         for (int callerIdx = 0; callerIdx < new RateLimiterOptions().MaxTrackedClients + 50; callerIdx++)
         {
             await api.GetAsync($"fake-{callerIdx}", None);
@@ -802,9 +556,9 @@ public class PublicPassagesApiFacts
     }
 
     [Fact]
-    public async Task AFailingStoreIsReadOnceInFiveSecondsNotOncePerRequest()
+    public async Task AFailingSourceIsAskedOnceInFiveSecondsNotOncePerRequest()
     {
-        CountingStore failing = new(new FailingStore());
+        FakeSource failing = Failing();
         FakeTimeProvider clock = new(_clock.GetUtcNow());
         PublicPassagesApi api = Api(failing, clock);
 
@@ -813,16 +567,16 @@ public class PublicPassagesApiFacts
             Assert.True((await api.GetAsync($"203.0.113.{callIdx}", None)).IsFailure);
         }
 
-        Assert.Equal(1, failing.Reads);
+        Assert.Equal(1, failing.Calls);
         clock.Advance(PublicPassagesApi.FailureCacheLifetime + TimeSpan.FromSeconds(1));
         await api.GetAsync("203.0.113.99", None);
-        Assert.Equal(2, failing.Reads);
+        Assert.Equal(2, failing.Calls);
     }
 
     [Fact]
-    public async Task ACorruptRecordIsReadOnceInFiveSecondsAndEveryCallerStillGetsTheFailure()
+    public async Task ACorruptLegIsAskedOnceInFiveSecondsAndEveryCallerStillGetsTheFailure()
     {
-        CountingStore corrupt = new(new CorruptStore());
+        ThrowingSource corrupt = new();
         PublicPassagesApi api = Api(corrupt);
 
         for (int callIdx = 0; callIdx < 5; callIdx++)
@@ -830,6 +584,6 @@ public class PublicPassagesApiFacts
             await Assert.ThrowsAsync<InvalidDataException>(() => api.GetAsync($"203.0.113.{callIdx}", None));
         }
 
-        Assert.Equal(1, corrupt.Reads);
+        Assert.Equal(1, corrupt.Calls);
     }
 }

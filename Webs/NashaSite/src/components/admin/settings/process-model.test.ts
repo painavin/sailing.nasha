@@ -17,24 +17,23 @@ describe('the Process positions notices', () => {
     });
   });
 
-  it('keeps the skipped public step and the stopped budget in plain words', () => {
-    const skipped = noticeOfRun(
+  it('keeps the done line and the stopped budget in plain words', () => {
+    const done = noticeOfRun(
       withRun({
-        message:
-          'Done: 3 legs and 4 stays; stats updated. Skipped the public step: no privacy zone is saved.',
+        message: 'Done: 3 legs and 4 stays; stats updated.',
       }),
     );
-    expect(skipped.tone).toBe('good');
-    expect(skipped.text).toContain('Skipped the public step: no privacy zone is saved.');
+    expect(done.tone).toBe('good');
+    expect(done.text).toBe('Done: 3 legs and 4 stays; stats updated.');
     const stopped = noticeOfRun(
       withRun({
         status: 'stopped',
-        message: 'Stopped after step 2 of 3 because the time ran out.',
+        message: 'Stopped after step 1 of 2 because the time ran out.',
       }),
     );
     expect(stopped).toEqual({
       tone: 'neutral',
-      text: 'Stopped after step 2 of 3 because the time ran out.',
+      text: 'Stopped after step 1 of 2 because the time ran out.',
     });
   });
 
@@ -45,11 +44,15 @@ describe('the Process positions notices', () => {
   });
 
   it('says what each refusal means', () => {
-    const fail = (kind: Failure['kind']) => noticeOfFailure({ ok: false, kind });
+    const fail = (kind: Exclude<Failure['kind'], 'confirmHidden'>) =>
+      noticeOfFailure({ ok: false, kind });
     expect(fail('busy').text).toContain('already going');
     expect(fail('forbidden').text).toBe('Only the owner can do this.');
     expect(fail('unauthorized').text).toContain('signed out');
     expect(fail('confirm').text).toContain('confirmed');
+    expect(noticeOfFailure({ ok: false, kind: 'confirmHidden', message: 'x' }).text).toContain(
+      'confirmed',
+    );
     expect(fail('failed').tone).toBe('bad');
     expect(fail('failed').text).toContain('may not have finished');
   });

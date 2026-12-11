@@ -125,7 +125,7 @@ Contrast of the track against the real basemap was **not measured in a browser**
 - Everything here is exact position data (S6): Crew and up only, fetched from the API after sign-in, never built into a static page.
   `Webs/NashaSite/dist-tests/no-track-data.test.ts` fails the build if a built page holds GeoJSON, leg fields or a coordinate pair.
 - The island sits in the signed-in box on `/where-we-are`, which carries the roles attribute, and uses `client:visible` so it does nothing for people who are not shown the box.
-- The public Where we are page uses this same component, fed by `GET /api/public/passages` ([public passages](public-passages.md)): a separate, stored, delayed projection that is never made by filtering the crew data, and it passes no marker for the boat's position.
+- The public Where we are page uses this same component, fed by `GET /api/public/passages` ([public passages](public-passages.md)): a separate, delayed projection computed at request time that is never made by filtering the crew data, and it passes no marker for the boat's position.
   The old made-up `RegionMap.astro` is gone.
 - Tests, fixtures and docs use made-up coordinates in open ocean only.
 

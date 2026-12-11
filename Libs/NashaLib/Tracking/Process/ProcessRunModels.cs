@@ -120,6 +120,9 @@ public sealed class ProcessRunRequest(string actor, ProcessRunSource source)
     // Passed to the first step only; the queue can never ask for it.
     public bool Rebuild { get; init; }
 
+    // S5: the rebuild may make hidden passages without a matching Leg visible again; without this the first step refuses it.
+    public bool ConfirmHiddenLoss { get; init; }
+
     // The queue handler clears the "requested" flag in the same write that takes the lock.
     public bool ClearRequested { get; init; }
 }

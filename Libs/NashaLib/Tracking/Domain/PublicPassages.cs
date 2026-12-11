@@ -16,8 +16,6 @@
  */
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.Json.Serialization;
 
 namespace NashaLib.Tracking;
 
@@ -25,33 +23,3 @@ public sealed record PublicPoint(DateTimeOffset Time, double Latitude, double Lo
 
 // DistanceM is the length of this published piece. Points are oldest first, at least two.
 public sealed record PublicPassage(DateTimeOffset StartedAt, DateTimeOffset EndedAt, double DistanceM, IReadOnlyList<PublicPoint> Points);
-
-// ComputedThrough is the cutoff the passages end by (now minus the delay when computed); ComputedAt is when we ran.
-public sealed record PublicPassagesRecord(
-    IReadOnlyList<PublicPassage> Passages,
-    DateTimeOffset Since,
-    DateTimeOffset ComputedThrough,
-    DateTimeOffset ComputedAt)
-{
-    // The settings it was built with; null on a record from before the stamp existed, which is never served.
-    public PublicPassagesStamp? Stamp { get; init; }
-
-    // Set by the reader when a stamp was stored but could not be read (then Stamp is null); never stored.
-    [JsonIgnore]
-    public bool StampUnreadable { get; init; }
-
-    // The `type` of the stored document in the logbook container.
-    public const string DocumentType = "public-passages";
-
-    // The same passages whatever the times of the run: ComputedThrough moves with the clock.
-    public bool SameResultAs(PublicPassagesRecord? other) =>
-        other is not null
-        && Since == other.Since
-        && Stamp == other.Stamp
-        && Passages.Count == other.Passages.Count
-        && Passages.Zip(other.Passages).All(pair =>
-            pair.First.StartedAt == pair.Second.StartedAt
-            && pair.First.EndedAt == pair.Second.EndedAt
-            && pair.First.DistanceM == pair.Second.DistanceM
-            && pair.First.Points.SequenceEqual(pair.Second.Points));
-}

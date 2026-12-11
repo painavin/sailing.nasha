@@ -56,6 +56,9 @@ public sealed record Segment(
 
     public double? RadiusM { get; init; }
 
+    // S5: the Owner's choice, stored on the Leg. False keeps it out of every public record, rules off included; a Stay is never public.
+    public bool PublicVisible { get; init; } = true;
+
     // Deterministic: the same start of the same kind is the same segment on every rerun.
     public string Id => IdOf(VesselId, Kind, Start);
 
