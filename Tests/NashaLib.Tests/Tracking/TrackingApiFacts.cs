@@ -50,7 +50,8 @@ public class TrackingApiFacts
     {
         { LogbookCaller.Anonymous, Vessels.Nasha, false },
         { LogbookCaller.Guest, Vessels.Nasha, false },
-        { LogbookCaller.Lookout, Vessels.Nasha, false },
+        { LogbookCaller.Lookout, Vessels.Nasha, true },
+        { LogbookCaller.Lookout, Vessels.Sim, false },
         { LogbookCaller.Crew, Vessels.Nasha, true },
         { LogbookCaller.Editor, Vessels.Nasha, true },
         { LogbookCaller.Owner, Vessels.Nasha, true },
@@ -125,7 +126,7 @@ public class TrackingApiFacts
     {
         var api = new TrackingApi(new ThrowingFixStore(), new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
-        var result = await api.GetLatestAsync(LogbookApiFixture.As(LogbookCaller.Lookout), null, CancellationToken.None);
+        var result = await api.GetLatestAsync(LogbookApiFixture.As(LogbookCaller.Guest), null, CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
     }
@@ -135,7 +136,7 @@ public class TrackingApiFacts
     {
         var api = new TrackingApi(new ThrowingFixStore(), new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
-        var result = await api.GetTracksAsync(LogbookApiFixture.As(LogbookCaller.Lookout), new TracksQuery(), CancellationToken.None);
+        var result = await api.GetTracksAsync(LogbookApiFixture.As(LogbookCaller.Guest), new TracksQuery(), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
     }

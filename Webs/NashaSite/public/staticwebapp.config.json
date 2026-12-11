@@ -90,7 +90,7 @@
     },
     {
       "route": "/api/tracking/segments",
-      "allowedRoles": ["crew", "editor", "owner"],
+      "allowedRoles": ["crew", "lookout", "editor", "owner"],
       "headers": {
         "Cache-Control": "no-store"
       }

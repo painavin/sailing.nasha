@@ -1,7 +1,7 @@
 // The Passage card: one tall card, one scrolling list of passages (a passage is a leg until stored passages exist).
 // Each row is a button; the picked one carries aria-current and shows its stats. Nights at anchor and stays are not
 // shown: that data does not exist yet.
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { formatLegTime, legTitle } from '../map/geo';
 import type { TrackFeature } from '../map/types';
 import { FRAME } from './layout';
@@ -15,7 +15,7 @@ interface Props {
   // The card's title: Passages for crew, Past passages for the public.
   heading?: string;
   // Shown instead of the list when there are no legs: "Loading…", a failure, or "no track for this period".
-  message?: string | null;
+  message?: ReactNode;
   messageRole?: 'status' | 'alert';
 }
 

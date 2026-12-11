@@ -53,14 +53,14 @@ public sealed class SegmentsApi(
             return Error.NotFound("There is no such vessel.");
         }
 
-        // Same guards as the tracks (S6): Crew and up; Lookout and Guest are refused, and sim needs Editor.
+        // Same guards as the tracks (A8, S6): Crew and Lookout and up; Guest is refused, and sim needs Editor.
         var vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (vessel.IsFailure)
         {
             return vessel.Error;
         }
 
-        var access = roleGuard.RequireRole(principal, AreaRules.ReadRole(Area.Logbook));
+        var access = roleGuard.RequireLocationAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;

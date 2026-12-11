@@ -77,7 +77,7 @@ export function LiveCard({
     return (
       <section
         aria-label="Last known fix"
-        className={`${base} flex items-center gap-3 py-1.5 pr-2 pl-4 text-sm ${narrow ? 'right-3' : ''}`}
+        className={`${base} flex items-center gap-3 py-1.5 pr-2 pl-4 text-sm ${narrow ? 'right-14' : ''}`}
       >
         <span className="min-w-0 flex-1 truncate font-semibold text-white">
           {fix === null
@@ -91,7 +91,7 @@ export function LiveCard({
   return (
     <section
       aria-label="Last known fix"
-      className={`${base} p-3.5 ${narrow ? 'right-3' : 'w-[21rem]'}`}
+      className={`${base} p-3.5 ${narrow ? 'right-14' : 'w-[21rem]'}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div>

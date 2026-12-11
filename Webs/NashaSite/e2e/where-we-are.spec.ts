@@ -55,8 +55,58 @@ async function stubPublicPassages(page: Page, features: unknown[]): Promise<void
   );
 }
 
-// The crew view waits for the newest fix (404 is "none yet"), the basemap token and the legs, with a leg index on each.
-async function stubCrewBackend(page: Page, features: ReturnType<typeof passage>[]): Promise<void> {
+// One stored Leg in the segments answer, from a passage() feature: the crew view reads Legs and Stays from one call.
+function legSegment(feature: ReturnType<typeof passage>) {
+  return {
+    id: feature.id,
+    kind: 'Leg',
+    start: feature.properties.startedAt,
+    end: feature.properties.endedAt,
+    startPosition: { latitude: 1, longitude: -30 },
+    endPosition: { latitude: 1.1, longitude: -29.9 },
+    fixCount: 3,
+    distanceNm: feature.properties.distanceNm,
+    straightLineNm: 14,
+    movingSeconds: 14400,
+    stoppedSeconds: 0,
+    avgSogKn: 3.5,
+    maxSogKn: 4,
+    avgCourseDegTrue: 45,
+    gapCount: 0,
+    gapSeconds: 0,
+    open: false,
+    splitterVersion: 'sample',
+    centre: null,
+    radiusM: null,
+    track: { type: 'Feature', geometry: feature.geometry, times: feature.properties.times },
+  };
+}
+
+// A Stay at a made-up place; gapCount above 0 is one found across a tracker gap (approximate).
+function staySegment(idx: number, gapCount: number) {
+  const start = Date.UTC(2026, 0, 1 + idx * 3, 12);
+  return {
+    ...legSegment(passage(idx)),
+    id: `stay-${idx.toString()}`,
+    kind: 'Stay',
+    start: new Date(start).toISOString(),
+    end: new Date(start + 18 * 3_600_000).toISOString(),
+    distanceNm: 0,
+    gapCount,
+    gapSeconds: gapCount > 0 ? 36000 : 0,
+    centre: { latitude: 1.2, longitude: -29.8 },
+    radiusM: 150,
+    track: null,
+  };
+}
+
+// The crew view waits for the newest fix (404 is "none yet"), the basemap token and the segments.
+async function stubCrewBackend(
+  page: Page,
+  features: ReturnType<typeof passage>[],
+  stays: ReturnType<typeof staySegment>[] = [],
+): Promise<string[]> {
+  const asked: string[] = [];
   await page.route('**/api/tracking/latest', (route) =>
     route.fulfill({ status: 404, json: { title: 'Not Found', status: 404 } }),
   );
@@ -70,17 +120,16 @@ async function stubCrewBackend(page: Page, features: ReturnType<typeof passage>[
       },
     }),
   );
-  await page.route('**/api/tracking/tracks**', (route) =>
-    route.fulfill({
-      json: {
-        type: 'FeatureCollection',
-        features: features.map((feature, legIdx) => ({
-          ...feature,
-          properties: { ...feature.properties, legIdx },
-        })),
-      },
-    }),
-  );
+  await page.route('**/api/tracking/segments**', (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { segments: [...features.map(legSegment), ...stays] } });
+  });
+  // The old tracks call is no longer made; if it were, it would fail here and the test below would notice.
+  await page.route('**/api/tracking/tracks**', (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 500, json: { title: 'unused' } });
+  });
+  return asked;
 }
 
 // The basemap token fails, so no map (and no WebGL) is needed; the list and the Play card work without it.
@@ -213,6 +262,86 @@ test.describe('Where we are: crew and public share one layout', () => {
     );
   });
 
+  test('the crew view reads the segments, lists Legs only and keeps the Stays off the list', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    const asked = await stubCrewBackend(
+      page,
+      [passage(0), passage(1)],
+      [staySegment(0, 0), staySegment(1, 2)],
+    );
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+
+    const rows = page.getByRole('region', { name: 'Passages', exact: true }).getByRole('button');
+    await expect(rows).toHaveCount(2);
+    await expect(page.getByRole('region', { name: 'Passages', exact: true })).not.toContainText(
+      /Stay/,
+    );
+    expect(asked.filter((path) => path.includes('/tracks'))).toEqual([]);
+    expect(asked).toContain('/api/tracking/segments');
+  });
+
+  test('a Guest sees the public view, not the crew one', async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'guest');
+    await stubPublicPassages(page, []);
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'guest');
+
+    await expect(page.getByText('Crew: exact positions')).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Last known fix' })).toHaveCount(0);
+  });
+
+  test('a Lookout sees the crew view too', async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'lookout');
+    await stubCrewBackend(page, [passage(0)]);
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'lookout');
+
+    await expect(page.getByText('Crew: exact positions')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Last known fix' })).toBeVisible();
+  });
+
+  test('with no segments the cards say so, and only the Owner is told where to process them', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, []);
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    await expect(passages.getByText('No passages yet.')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Play the voyage' }).getByText('No passages yet.'),
+    ).toBeVisible();
+    await expect(page.getByText('Process the positions in')).toHaveCount(0);
+  });
+
+  test('the Owner is pointed at Settings when there are no segments', async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'owner');
+    await stubCrewBackend(page, []);
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'owner');
+
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    await expect(passages.getByText('Process the positions in')).toBeVisible();
+    await expect(
+      passages.getByRole('link', { name: 'Settings, under Map and tracking' }),
+    ).toHaveAttribute('href', '/admin/');
+  });
+
   // Needs real fixes behind the API (NashaWeb on the local database with imported legs); CI has no API, so it skips there.
   test('picking a passage row moves the map to that leg, every time', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
@@ -224,7 +353,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(
       rows
         .first()
-        .or(page.getByText(/no track for this period yet|could not be loaded|took too long/))
+        .or(page.getByText(/No passages yet|could not be loaded|took too long/))
         .first(),
     ).toBeVisible();
     test.skip((await rows.count()) < 3, 'needs at least three legs in the local database');

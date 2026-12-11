@@ -150,8 +150,8 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 - [ ] `TrackMap` interface and the MapLibre implementation (first iteration: the BVI to Fort Lauderdale passage on a basic map, local data only; a Crew-only view)
 - [ ] Basemap data: extract Florida and the Bahamas with the `pmtiles` CLI (`brew install pmtiles`) into `.local/basemap/`, glyphs and sprites beside it, served by NashaWeb with range requests
 - [ ] Basemap hosting: private `basemap` container (Bicep, Navin approves the deploy), token endpoint in NashaApi, upload from the dev box
-- [ ] Where we are page built to Prototype C (card names: Season, Privacy, Live, Passage, Map, Play); first with legs from the track API, then stored passages
-- [ ] Live position page for Crew, the Lookout during passages (A8), Editors and the Owner
+- [ ] Where we are page built to Prototype C (card names: Season, Privacy, Live, Passage, Map, Play); the crew view now reads the stored segments (Legs as lines, every Stay as a marker with its radius, found-across-a-gap Stays dashed and approximate, no stay rows in the list); stored passages come later
+- [x] Live position page for Crew, the Lookout (A8: the exact position in real time, always, as Crew), Editors and the Owner
 - [ ] Passage list and passage detail with the track
 - [ ] Stays and the lifetime map (S8)
 - [ ] Timelapse (S9)

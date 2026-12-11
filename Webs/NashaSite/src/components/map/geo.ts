@@ -161,3 +161,43 @@ export function toTrackCollection(response: ApiTracks): TrackCollection {
   }
   return { type: 'FeatureCollection', features };
 }
+
+const METRES_PER_DEGREE = 111_195;
+
+// A closed ring of [lon, lat] around a centre, for drawing a Stay's radius; a flat approximation, plenty at stay scale.
+export function circleRing(
+  lon: number,
+  lat: number,
+  radiusM: number,
+  steps = 48,
+): [number, number][] {
+  const latScale = METRES_PER_DEGREE;
+  const lonScale = METRES_PER_DEGREE * Math.max(Math.cos((lat * Math.PI) / 180), 0.01);
+  const ring: [number, number][] = [];
+  for (let stepIdx = 0; stepIdx <= steps; stepIdx++) {
+    const angle = (stepIdx / steps) * 2 * Math.PI;
+    ring.push([
+      lon + (Math.sin(angle) * radiusM) / lonScale,
+      lat + (Math.cos(angle) * radiusM) / latScale,
+    ]);
+  }
+  return ring;
+}
+
+// "14 h" or "3.5 days": how long a Stay lasted, from its two ISO times.
+export function formatStayDuration(startedAt: string, endedAt: string): string {
+  const hours = (Date.parse(endedAt) - Date.parse(startedAt)) / 3_600_000;
+  if (!Number.isFinite(hours) || hours < 0) {
+    return '';
+  }
+  return hours >= 48 ? `${(hours / 24).toFixed(1)} days` : `${hours.toFixed(hours < 10 ? 1 : 0)} h`;
+}
+
+// One line a screen reader can take in: "Stay, 8 Dec 2026, 14:20 EST to 9 Dec 2026, 08:05 EST, 18 h".
+export function staySummary(
+  stay: { label: string; startedAt: string; endedAt: string },
+  timeZone: string,
+): string {
+  const duration = formatStayDuration(stay.startedAt, stay.endedAt);
+  return `${stay.label}, ${formatLegTime(stay.startedAt, timeZone)} to ${formatLegTime(stay.endedAt, timeZone)}${duration === '' ? '' : `, ${duration}`}`;
+}

@@ -1,17 +1,27 @@
 // The crew half of /where-we-are: the Map, Passage and Play cards (with the Live card over the map) on real data,
 // fetched from the API after sign-in; none of it is built into the page (S6). It renders into the same grid slots and
 // frames as the public cards (layout.ts), so nothing moves when the audience is decided.
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createApiClient, NASHA_VESSEL } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
+import { browserStorage, readRolesCache } from '../../lib/roles-cache';
+import { LOGBOOK_ROLES } from '../../lib/site-tabs';
 import { createLogbookApi } from '../logbook/data/logbook-api';
 import { boatTimeZoneOf } from '../logbook/data/model';
 import type { BasemapAccess } from '../map/basemap-access';
 import { sharedBasemapAccess } from '../map/basemap-warm';
 import { currentTheme, watchTheme } from '../map/theme-watch';
 import TrackMap from '../map/TrackMap';
-import { failureMessage, fetchTracks, MAP_SETUP_FAILED, rangeFromSearch } from '../map/tracks-api';
-import type { Bounds, MapMarker, MapPadding, MapTheme, TrackCollection } from '../map/types';
+import { fetchSegments } from '../map/segments-api';
+import { failureMessage, MAP_SETUP_FAILED, rangeFromSearch } from '../map/tracks-api';
+import type {
+  Bounds,
+  MapMarker,
+  MapPadding,
+  MapTheme,
+  StayPoint,
+  TrackCollection,
+} from '../map/types';
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
 import { fetchLatest, windowFor, type LatestFix } from './latest-api';
 import { CREW_CARDS_ATTRIBUTE, FRAME, SLOT } from './layout';
@@ -25,6 +35,7 @@ import { useWrapperShown } from './use-shown';
 
 interface Loaded {
   tracks: TrackCollection;
+  stays: StayPoint[];
   latest: LatestFix | null;
   timeZone: string;
   basemap: BasemapAccess;
@@ -36,6 +47,7 @@ const NARROW_QUERY = '(max-width: 1023px)';
 // Pixels the fit keeps clear above the track for the Live card: open, or the one-line strip.
 const OVERLAY_TOP_OPEN = 190;
 const OVERLAY_TOP_STRIP = 70;
+const NO_PASSAGES = 'No passages yet.';
 const NO_FIX_TEXT = 'No position has been received yet.';
 const LOADING_TEXT = 'Loading the last known fix…';
 // The age on the Live card is only ever a rough "minutes ago"; once a minute is enough.
@@ -86,6 +98,13 @@ function useTheme(): MapTheme {
   );
 }
 
+// The boat's time zone is a logbook setting, which a Lookout may not read (the logbook stays closed to it): it gets UTC
+// and no refused request. Unknown roles (no remembered entry) try, and the 403 is tolerated.
+function readsLogbookSettings(): boolean {
+  const roles = readRolesCache(browserStorage(), Date.now());
+  return roles === null || roles.some((role) => LOGBOOK_ROLES.some((allowed) => allowed === role));
+}
+
 function useWhereData(shown: boolean): State {
   const [state, setState] = useState<State>({ phase: 'loading' });
   useEffect(() => {
@@ -97,7 +116,9 @@ function useWhereData(shown: boolean): State {
     void (async () => {
       const [latest, settings, basemap] = await Promise.all([
         fetchLatest(client),
-        createLogbookApi(client, NASHA_VESSEL).settings(),
+        readsLogbookSettings()
+          ? createLogbookApi(client, NASHA_VESSEL).settings()
+          : Promise.resolve(null),
         sharedBasemapAccess(client),
       ]);
       if (!latest.ok && latest.aborted === true) {
@@ -116,7 +137,10 @@ function useWhereData(shown: boolean): State {
       }
       const newest = latest.ok ? latest.data : null;
       const range = windowFor(rangeFromSearch(window.location.search), newest);
-      const tracks = await fetchTracks(client, range);
+      const tracks = await fetchSegments(client, {
+        ...(range.from === undefined ? {} : { from: range.from }),
+        ...(range.until === undefined ? {} : { until: range.until }),
+      });
       if (!tracks.ok) {
         if (tracks.aborted !== true) {
           setState({ phase: 'failed', message: failureMessage(tracks) });
@@ -125,10 +149,11 @@ function useWhereData(shown: boolean): State {
       }
       setState({
         phase: 'ready',
-        tracks: tracks.data,
+        tracks: tracks.data.tracks,
+        stays: tracks.data.stays,
         latest: newest,
         // The boat's zone (Q3); if the settings can't be read the times say UTC rather than guess.
-        timeZone: settings.ok ? boatTimeZoneOf(settings.data) : 'UTC',
+        timeZone: settings?.ok === true ? boatTimeZoneOf(settings.data) : 'UTC',
         basemap: basemap.data,
       });
     })();
@@ -147,6 +172,39 @@ function liveMotion(tracks: TrackCollection, latest: LatestFix | null): Motion |
   }
   const lastTime = Date.parse(leg.properties.endedAt);
   return Math.abs(lastTime - Date.parse(latest.time)) <= 1000 ? lastStep(pointsOf(leg)) : null;
+}
+
+// Only the Owner can process the positions, so only the Owner is told where; read from the roles the header remembers.
+function ownerHint(): ReactNode {
+  const roles = readRolesCache(browserStorage(), Date.now());
+  return roles?.includes('owner') === true ? (
+    <>
+      {' '}
+      Process the positions in{' '}
+      <a href="/admin/" className="underline">
+        Settings, under Map and tracking
+      </a>
+      .
+    </>
+  ) : null;
+}
+
+// With no passage in the window the map still opens on the Stays, or failing those on the last known fix.
+function boundsWithNoLegs(ready: ({ phase: 'ready' } & Loaded) | null): Bounds | undefined {
+  if (ready === null || ready.tracks.features.length > 0) {
+    return undefined;
+  }
+  const points = ready.stays.length > 0 ? ready.stays : ready.latest ? [ready.latest] : [];
+  if (points.length === 0) {
+    return undefined;
+  }
+  const margin = 0.2;
+  return [
+    Math.min(...points.map((point) => point.lon)) - margin,
+    Math.min(...points.map((point) => point.lat)) - margin,
+    Math.max(...points.map((point) => point.lon)) + margin,
+    Math.max(...points.map((point) => point.lat)) + margin,
+  ];
 }
 
 export default function WhereCrew() {
@@ -183,15 +241,7 @@ export default function WhereCrew() {
   );
 
   // With no passage in the window the map still opens on the last known fix.
-  const boundsAroundFix: Bounds | undefined =
-    ready?.latest && legs.length === 0
-      ? [
-          ready.latest.lon - 0.2,
-          ready.latest.lat - 0.2,
-          ready.latest.lon + 0.2,
-          ready.latest.lat + 0.2,
-        ]
-      : undefined;
+  const boundsAroundFix: Bounds | undefined = boundsWithNoLegs(ready);
   const markers: MapMarker[] = [];
   if (ready?.latest) {
     markers.push({
@@ -215,13 +265,16 @@ export default function WhereCrew() {
   };
 
   const message =
-    state.phase === 'loading'
-      ? 'Loading the passages…'
-      : state.phase === 'failed'
-        ? state.message
-        : legs.length === 0
-          ? 'There is no track for this period yet.'
-          : null;
+    state.phase === 'loading' ? (
+      'Loading the passages…'
+    ) : state.phase === 'failed' ? (
+      state.message
+    ) : legs.length === 0 ? (
+      <>
+        {NO_PASSAGES}
+        {ownerHint()}
+      </>
+    ) : null;
 
   return (
     <>
@@ -234,6 +287,7 @@ export default function WhereCrew() {
                 fill
                 popups={false}
                 tracks={tracks}
+                stays={ready.stays}
                 {...(boundsAroundFix === undefined ? {} : { bounds: boundsAroundFix })}
                 selectedId={selected?.id ?? null}
                 onSelect={setPickedId}
@@ -298,7 +352,7 @@ export default function WhereCrew() {
           colourBySpeed={colourBySpeed}
           onColourBySpeed={setColourBySpeed}
           timeZone={timeZone}
-          message={selected === null ? 'There is no passage to play yet.' : null}
+          message={selected === null ? NO_PASSAGES : null}
         />
       </div>
     </>

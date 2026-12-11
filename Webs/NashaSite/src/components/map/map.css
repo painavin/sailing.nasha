@@ -81,3 +81,34 @@
   stroke: var(--nasha-ink);
   stroke-width: 4;
 }
+
+/* Stays: a button on the map; solid for a known position, hollow with a dashed ring when the tracker was off. */
+.nasha-stay {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.nasha-stay svg {
+  display: block;
+  stroke: var(--nasha-ink);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
+}
+
+.nasha-stay--exact svg circle {
+  fill: var(--nasha-surface);
+}
+
+.nasha-stay--approximate svg circle {
+  fill: none;
+  stroke-dasharray: 3 2.5;
+}
+
+.nasha-stay:focus-visible {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: 2px;
+  border-radius: 9999px;
+}

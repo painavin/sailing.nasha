@@ -137,12 +137,12 @@ describe('PassageCard', () => {
         selectedId={null}
         onSelect={() => undefined}
         timeZone="UTC"
-        message="There is no track for this period yet."
+        message="No passages yet."
       />,
     );
 
     expect(html).toContain('role="status"');
-    expect(html).toContain('There is no track for this period yet.');
+    expect(html).toContain('No passages yet.');
   });
 });
 
