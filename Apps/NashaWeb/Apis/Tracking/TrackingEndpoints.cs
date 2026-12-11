@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
@@ -82,6 +83,46 @@ public static class TrackingEndpoints
             var result = await segmentsApi.GetSegmentsAsync(principal, query, cancellationToken);
             return ToHttp(result, principal);
         }).WithName("GetSegments");
+
+        // D8: Owner only; the role is checked before the body is read, and the read is bounded.
+        tracking.MapPost(ProcessRoutes.Process, async (
+            HttpContext http,
+            PrincipalReader reader,
+            ProcessApi processApi,
+            IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json,
+            CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var access = processApi.CheckAccess(principal);
+            if (access.IsFailure)
+            {
+                return (Results<Ok<ProcessRunResponse>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
+            }
+
+            var read = await BoundedJson.ReadAsync<ProcessPositionsRequest>(http.Request, ProcessRoutes.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
+            switch (read.Problem)
+            {
+                case BoundedBodyProblem.TooLarge:
+                    return TypedResults.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Payload Too Large", detail: $"The request body can be at most {ProcessRoutes.MaxRequestBytes} bytes.");
+                case BoundedBodyProblem.NotJson:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request needs a JSON body."), principal.IsAuthenticated));
+                case BoundedBodyProblem.Invalid:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request body isn't valid for this call."), principal.IsAuthenticated));
+                default:
+                    return ToHttp(await processApi.RunAsync(principal, read.Body, cancellationToken), principal);
+            }
+        }).WithName("ProcessPositions").Accepts<ProcessPositionsRequest>("application/json").ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status413PayloadTooLarge);
+
+        tracking.MapGet(ProcessRoutes.Last, async (
+            HttpContext http,
+            PrincipalReader reader,
+            ProcessApi processApi,
+            CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var result = await processApi.LastAsync(principal, cancellationToken);
+            return ToHttp(result, principal);
+        }).WithName("GetLastProcessRun");
 
         return api;
     }

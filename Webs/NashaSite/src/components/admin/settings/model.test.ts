@@ -43,6 +43,10 @@ describe('settings model', () => {
     expect(isEditable(region)).toBe(true);
     expect(isComingSoon(port)).toBe(true);
     expect(isEditable(port)).toBe(false);
+    // An action is Coming soon until something runs it; a working one has no badge and is never editable as a value.
+    expect(isComingSoon(pick('Nasha:Tracking:ProcessNow'))).toBe(false);
+    expect(isComingSoon(pick('Nasha:Data:Export'))).toBe(true);
+    expect(isEditable(pick('Nasha:Tracking:ProcessNow'))).toBe(false);
     // A fact is shown as it is: no badge, never editable.
     expect(isComingSoon(version)).toBe(false);
     expect(isEditable(version)).toBe(false);
@@ -81,13 +85,13 @@ describe('settings model', () => {
 
   it('groups rows in the order they first appear', () => {
     const groups = groupBy(sampleSettingList, (row) => row.category);
-    expect(groups.map(([name]) => name)).toEqual(['general', 'public', 'alerts', 'about']);
+    expect(groups.map(([name]) => name)).toEqual(['general', 'public', 'map', 'alerts', 'about']);
     expect(groups[0]?.[1]).toHaveLength(3);
   });
 
   it('walks the sidebar with the arrow keys, Home and End, stopping at the ends', () => {
     const order = navOrder(sampleCategories);
-    expect(order).toEqual(['home', 'general', 'public', 'alerts', 'about']);
+    expect(order).toEqual(['home', 'general', 'public', 'map', 'alerts', 'about']);
     expect(nextNavId(order, 'home', 'ArrowDown')).toBe('general');
     expect(nextNavId(order, 'about', 'ArrowDown')).toBe('about');
     expect(nextNavId(order, 'home', 'ArrowUp')).toBe('home');

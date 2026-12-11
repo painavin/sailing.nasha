@@ -9,12 +9,15 @@ import {
   isComingSoon,
   isEditable,
   numberOf,
+  PROCESS_KEY,
   sizeOf,
   type Json,
   type SettingView,
 } from './model';
 import type { RowStatus, SettingsModel } from './use-settings';
 import { button, field, idOf } from './ui';
+import { ConfirmPanel } from './ConfirmPanel';
+import { ProcessPositionsCtl } from './ProcessPositionsCtl';
 import { TimeZoneCtl } from './TimeZoneCtl';
 import { ZonesEditor } from './ZonesEditor';
 
@@ -473,6 +476,14 @@ export function Control({ setting, model }: CtlProps): ReactNode {
   if (setting.kind === 'link') {
     return <EntraLink text={typeof setting.value === 'string' ? setting.value : 'Open'} />;
   }
+  if (setting.kind === 'action' && setting.key === PROCESS_KEY && setting.wired) {
+    return (
+      <ProcessPositionsCtl
+        settingKey={setting.key}
+        label={typeof setting.value === 'string' ? setting.value : 'Process positions'}
+      />
+    );
+  }
   if (setting.kind === 'action') {
     return (
       <button
@@ -578,29 +589,15 @@ export function StatusLine({ setting, model }: CtlProps) {
         </p>
       ) : null}
       {status?.state === 'confirm' ? (
-        <div className="mt-1 rounded-md border border-amber-700 bg-amber-50 p-2 text-amber-950 dark:border-amber-300 dark:bg-amber-950/40 dark:text-amber-100">
-          <p className="font-semibold">{message}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={button}
-              onClick={() => {
-                model.confirm(setting);
-              }}
-            >
-              Confirm
-            </button>
-            <button
-              type="button"
-              className={button}
-              onClick={() => {
-                model.clear(setting.key);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ConfirmPanel
+          message={message ?? ''}
+          onConfirm={() => {
+            model.confirm(setting);
+          }}
+          onCancel={() => {
+            model.clear(setting.key);
+          }}
+        />
       ) : null}
       {status?.state === 'conflict' ? (
         <div className="mt-1 rounded-md border border-amber-700 bg-amber-50 p-2 text-amber-950 dark:border-amber-300 dark:bg-amber-950/40 dark:text-amber-100">

@@ -247,6 +247,7 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 
 | Date | What |
 |---|---|
+| 2026-12-11 | D8 Process positions button built: Settings, Map and tracking, Owner only; `POST /api/tracking/process` (rebuild needs a confirm, 409 while a run is live) and `GET /api/tracking/process/last`; replaces the "Recalculate stats" placeholder. [Passage log guide §9](../guides/passage-log.md#9-processing-new-positions-d8). |
 | 2026-12-10 | D8 trigger built: a queue message after new fixes (delay setting, run lock with a lease, time budget), the run service `ProcessRunner`, a queue-triggered function, an in-process worker locally, Bicep for the queue and a poison alert (written, not deployed). [Passage log guide §9](../guides/passage-log.md#9-processing-new-positions-d8). |
 | 2026-12-10 | Stay rule changed (Navin): a Stay needs a local midnight in the boat time zone (otherwise the stop is a pause inside the Leg); a silent gap is a Stay only when the boat was slower than the moving speed across it, else a Leg that was not tracked; the stay limit is a 400 m diameter between any two fixes (was a 200 m radius from the first fix). All remaining behaviour thresholds are settings. [Passage log guide](../guides/passage-log.md). |
 | 2026-12-10 | D0 and D1 built (leg and stay splitter, store, `tracking process`, private segments API, six thresholds as settings: stay 30 min within 200 m, moving above 0.5 kn for 10 min, gap over 1 h, speed gate 20 kn). [Passage log guide](../guides/passage-log.md). |
