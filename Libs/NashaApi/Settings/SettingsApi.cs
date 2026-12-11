@@ -13,7 +13,9 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,6 +36,9 @@ public static class SettingsRoutes
     public const string Changes = "settings/changes";
 
     public const string TimeZoneChoices = "settings/choices/time-zones";
+
+    // Query: role, q, take, after.
+    public const string People = "settings/people";
 
     public const string One = "settings/{key}";
 
@@ -199,6 +204,39 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
         return access.IsFailure ? access.Error : new TimeZoneChoicesResponse(TimeZones.Ids);
     }
 
+    // The role check runs before any query text is read, and every parameter arrives as text so a bad number can't answer first.
+    public async Task<Result<PeopleList>> PeopleAsync(NashaPrincipal principal, string? role, string? search, string? take, string? after, CancellationToken cancellationToken)
+    {
+        var access = CheckAccess(principal, edit: false);
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        var query = new PeopleQuery { Search = search, After = after };
+        if (!string.IsNullOrEmpty(role))
+        {
+            if (!PeopleListings.TryParseGroup(role, out var group))
+            {
+                return Error.Validation("role", "role must be owner, editor, crew, lookout or guest.");
+            }
+
+            query = query with { Role = group };
+        }
+
+        if (!string.IsNullOrEmpty(take))
+        {
+            if (!int.TryParse(take, NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+            {
+                return Error.Validation("take", $"take must be a whole number from 1 to {PeopleListings.MaxTake}.");
+            }
+
+            query = query with { Take = count };
+        }
+
+        return PeopleListings.Build(await people.ListAsync(cancellationToken), query);
+    }
+
     private static string Actor(NashaPrincipal principal) =>
         principal.User?.Value ?? throw new InvalidOperationException("A settings write reached the service without a signed-in actor.");
 
@@ -227,16 +265,9 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
 
         if (definition.Key == SettingKeys.PeopleRoleList)
         {
-            // From the sign-in records (decision #43): names and roles of people still aboard, never an email. A5: the role gate has run.
-            var directory = await people.ListAsync(cancellationToken);
-            value = new JsonArray([.. directory
-                .Where(person => person.LeftAt is null)
-                .OrderBy(person => person.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .Select(person => (JsonNode?)new JsonObject
-                {
-                    ["name"] = person.DisplayName,
-                    ["roles"] = new JsonArray([.. person.Roles.Select(role => (JsonNode?)JsonValue.Create(role))]),
-                })]);
+            // From the sign-in records (decision #43): the counts and the first page of each working role, names only. A5: the role gate has run.
+            var first = PeopleListings.Build(await people.ListAsync(cancellationToken), new PeopleQuery()).Value;
+            value = JsonSerializer.SerializeToNode(first, JsonSerializerOptions.Web);
         }
 
         return new SettingView(

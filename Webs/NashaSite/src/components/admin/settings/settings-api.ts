@@ -22,6 +22,18 @@ export function listTimeZones(): Promise<ApiResult<TimeZoneChoices>> {
   return settle(() => api.GET('/api/settings/choices/time-zones'));
 }
 
+export interface PeopleQuery {
+  role?: string;
+  q?: string;
+  take?: string;
+  after?: string;
+}
+
+// One answer of the people list (docs/guides/settings.md §8): the counts for every role and a page of names.
+export function listPeople(query: PeopleQuery): Promise<ApiResult<Schemas['PeopleList']>> {
+  return settle(() => api.GET('/api/settings/people', { params: { query } }));
+}
+
 export type SaveOutcome =
   | { ok: true; setting: SettingView }
   // A stale ETag: what is stored now, for "Reload their version".

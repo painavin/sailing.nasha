@@ -133,16 +133,54 @@ public sealed class SettingsApiFacts
     }
 
     [Fact]
-    public async Task TheRoleListIsBuiltFromTheSignInRecordsWithNoEmailAndNoFormerPeople()
+    public async Task TheRoleListHoldsTheCountsAndFirstPagesWithNoEmailAndNoFormerPeople()
     {
         var view = (await _api.GetAsync(Owner, SettingKeys.PeopleRoleList, CancellationToken.None)).Value;
 
-        var people = (JsonArray)view.Value!;
-        var only = Assert.IsType<JsonObject>(Assert.Single(people));
-        Assert.Equal("Test Person", only["name"]!.GetValue<string>());
-        Assert.Equal(["owner"], ((JsonArray)only["roles"]!).Select(role => role!.GetValue<string>()).ToArray());
+        var list = Assert.IsType<JsonObject>(view.Value);
+        Assert.Equal(1, list["total"]!.GetValue<int>());
+        var groups = (JsonArray)list["groups"]!;
+        var owners = Assert.IsType<JsonObject>(groups[0]);
+        Assert.Equal("owner", owners["role"]!.GetValue<string>());
+        Assert.Equal("Test Person", Assert.IsType<JsonObject>(Assert.Single((JsonArray)owners["people"]!))["name"]!.GetValue<string>());
         Assert.DoesNotContain("example.com", view.Value!.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Former Person", view.Value!.ToJsonString(), StringComparison.Ordinal);
         Assert.Contains("Entra admin center", view.Help, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Role.Owner)]
+    [InlineData(Role.Editor)]
+    public async Task OwnersAndEditorsMayReadThePeopleListAndNobodyElseMay(Role allowed)
+    {
+        Assert.True((await _api.PeopleAsync(ApiHarness.SignedIn(_someone, allowed), null, null, null, null, CancellationToken.None)).IsSuccess);
+        foreach (var refused in new[] { NashaPrincipal.Anonymous, ApiHarness.SignedIn(_someone, Role.Crew), ApiHarness.SignedIn(_someone, Role.Lookout), ApiHarness.SignedIn(_someone) })
+        {
+            Assert.Equal(ErrorKind.Forbidden, (await _api.PeopleAsync(refused, null, null, null, null, CancellationToken.None)).Error!.Kind);
+        }
+    }
+
+    [Fact]
+    public async Task TheRoleIsCheckedBeforeAnyQueryTextIsRead()
+    {
+        var crew = ApiHarness.SignedIn(_someone, Role.Crew);
+
+        Assert.Equal(ErrorKind.Forbidden, (await _api.PeopleAsync(crew, "nonsense", "x", "abc", "!!", CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, (await _api.PeopleAsync(Owner, "nonsense", null, null, null, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, (await _api.PeopleAsync(Owner, null, null, "abc", null, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, (await _api.PeopleAsync(Owner, null, null, "-3", null, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, (await _api.PeopleAsync(Owner, null, null, "51", null, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, (await _api.PeopleAsync(Owner, null, new string('x', 51), null, null, CancellationToken.None)).Error!.Kind);
+    }
+
+    [Fact]
+    public async Task TheQueryNamesTheRoleSearchAndPageSize()
+    {
+        var list = (await _api.PeopleAsync(Owner, "owner", "TEST", "1", null, CancellationToken.None)).Value;
+
+        var owners = Assert.Single(list.Groups);
+        Assert.Equal("Test Person", Assert.Single(owners.People).Name);
+        Assert.Equal(1, list.Matching);
     }
 
     // Roles and sign-up stay in Entra (decision #55): no PUT and no DELETE accepts those keys, for any caller.

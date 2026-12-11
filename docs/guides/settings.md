@@ -139,7 +139,7 @@ Tests use made-up coordinates; the real zone is entered through the page.
 Why: changing roles or the sign-up window needs tenant-wide Microsoft Graph permissions, and Navin chose to keep them out of the app.
 The settings page therefore shows, read-only, for the Owner and Editor (A5):
 
-- **Who has which role**: names and roles from the sign-in records the app already keeps (decision #43), no emails, former people left out;
+- **Who has which role**: names and roles from the sign-in records the app already keeps (decision #43), no emails, former people left out; a summary, groups by role, a name search and paging, so 100 or more people stay usable (section 8b);
 - **Roles** and **Sign-up window**: "Managed in Entra" with a link to the Entra admin center. There is no live value, because reading the window needs a Graph permission; none is requested.
 
 These rows are marked `ReadOnly` with the help text "Change this in the Entra admin center or with NashaApp users (decision #55)".
@@ -159,6 +159,7 @@ Reads need Editor and show only the rows the caller's role may read (every row b
 | `DELETE /api/settings/{key}?confirm=` | Reset to default; header `If-Match` |
 | `GET /api/settings/changes` | The last 20 changes (key, label, time, kind, a plain summary) for the Home page |
 | `GET /api/settings/choices/time-zones` | The fixed list of time zone ids (section 8a); Editor and Owner; `no-store` |
+| `GET /api/settings/people?role=&q=&take=&after=` | The people list: counts for every role and a page of names (section 8b); Editor and Owner; `no-store` |
 
 `NashaApp settings list|get|set|reset` does the same from a terminal.
 `set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict), `--confirm` where the setting needs it, `--env prod` with the production guard.
@@ -191,6 +192,18 @@ Nobody types an id.
   - The offset is the **current** one, worked out in the browser when the menu is built, so a zone in daylight saving shows its summer offset in summer.
   - A native menu has no search, so a keyboard user types the start of the label (the offset) or scrolls.
 - **Later the zone will come from the boat:** the menu is the manual setting until the boat reports its own zone. Nothing else changes: the settings keep the same keys and the same stored value (an IANA id).
+
+## 8b. The people list (summary, groups, search, paging)
+
+Read-only, as in section 8; roles are changed in Entra and there is no write path. The page never needs every person at once.
+
+- **Wording:** a signed-in person with no app role is a **Guest** (decision #61), on the page and in the API's text. The page never says "no role".
+- **Query:** `GET /api/settings/people?role=&q=&take=&after=`. `role` is `owner`, `editor`, `crew`, `lookout` or `guest` (empty: every group). `q` is a name search, at most 50 characters, case- and accent-insensitive (`PeopleListings.Fold`). `take` is 1 to 50 (default 10). `after` is the `next` marker of the previous page and needs a `role`. The role check (Editor, Owner) runs first on both hosts, before any query text is read; a bad query is a 400 after that.
+- **Answer** (`PeopleList` in `Libs/NashaLib/People/Admin/PeopleListings.cs`): `total`, `matching`, and one group per role with `total`, `matching`, `included`, `people` (`name` and the person's app roles) and `next` (null on the last page). Names only: no email, object id or sign-in time, and nothing about a person is logged. A person with two roles sits once, in the first of Owner, Editor, Crew, Lookout, and the row says "also lookout". Former people are left out.
+- **First load:** the `Who has which role` row of `GET /api/settings` carries the answer to an empty query: every count, the first 10 of each working role, and no Guests rows (`included: false`). With a search, Guests rows are included; with `role=guest` only that group comes back.
+- **Order and paging:** inside a group by folded name, then a one-way hash of the id, so equal names have a fixed order. `next` encodes that sort key, not an offset, so someone who signs in while you page can't repeat or hide a row. A made-up or oversized marker is a 400.
+- **Cost:** the server reads the sign-in records and filters in memory (the store has no name index), so one call costs one read of the list; only the page is sent. With 150 people the first load sends 18 rows (`PeopleListingsFacts`, `SettingsHostFacts`).
+- **The page** (`PeopleList.tsx`, `people-list.ts`): a summary line ("17 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests", Guests left out when there are none), a labelled search that waits 300 ms after typing, a heading per group ("Nobody yet" when empty), Guests folded behind a button with `aria-expanded` ("12 Guests, show them"), "Show 10 more" with "Showing 20 of 130 Guests", and "3 of 40 match" while searching, when every group with a match is open. The groups sit in a focusable, height-limited region. After "Show 10 more" focus moves to the first new row and a polite live region announces the count. Tests: `people-list.test.ts`, `PeopleList.test.tsx`, `e2e/people-list.spec.ts`.
 
 ## 10. Not done yet
 

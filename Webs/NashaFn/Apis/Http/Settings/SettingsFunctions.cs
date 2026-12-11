@@ -60,6 +60,21 @@ public sealed class ListTimeZoneChoices(PrincipalReader reader, SettingsApi sett
     }
 }
 
+public sealed class ListSettingPeople(PrincipalReader reader, SettingsApi settingsApi)
+{
+    [Function(nameof(ListSettingPeople))]
+    public async Task<IActionResult> Run(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = SettingsRoutes.People)] HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        var principal = reader.Read(request);
+        var query = request.Query;
+        return LogbookHttp.ToHttp(
+            await settingsApi.PeopleAsync(principal, query["role"], query["q"], query["take"], query["after"], cancellationToken), principal);
+    }
+}
+
 public sealed class GetSetting(PrincipalReader reader, SettingsApi settingsApi)
 {
     [Function(nameof(GetSetting))]
