@@ -68,3 +68,37 @@ Documents of `type: "segment"` in the `logbook` container, partition `/vesselId`
 ## 8. Tests
 
 `LegStaySplitterFacts` (a synthetic trip of 13 legs and 13 stays with and without speed over ground, a stay at exactly the minimum time and just inside and outside the radius, a missing fix, a spike and a dip, a 20 kn jump, gaps inside a stay, between places and exactly the gap hours, unordered and duplicate fixes, one fix, an open last segment, determinism, the antimeridian, and a seeded random check that Segments cover every accepted fix once and never overlap), `SegmentStoreContract` (memory, Cosmos over the fake, Sqlite), `PassageLogProcessorFacts` (dry run, apply, rerun, rebuild, audit, options), `SegmentsApiFacts`.
+
+## 9. Processing new positions (D8)
+
+There is **no timer**. When `FixIngest` writes at least one new fix (never for duplicates alone, never for a dry run) it calls `IProcessRequests.RequestAsync(vessel)`:
+
+1. Read the run record `tracking-run:<vessel>` (in the `logbook` container). If `requested` is already true, do nothing.
+2. Otherwise set `requested` with an ETag-checked write and send ONE queue message `{ "vessel": "nasha" }` to `process-requests` with `Nasha:Tracking:Process:DelayMinutes` as its visibility delay. A write that lost the ETag race means someone else set the flag and sends the message: do nothing.
+3. A failure to send is not swallowed: the flag is un-set, an audit entry `tracking.process.request.failed` is written, an error is logged and the exception goes back to the writer.
+
+Fixes written during the wait or during a run find the flag set (wait) or cleared (run): a run clears the flag in the same ETag-checked write that takes the lock, so fixes arriving mid-run set it again and queue a new message. Nothing is lost and a burst of fixes costs one run.
+
+**The run** (`ProcessRunner`, one plain service for the queue and for the Process button): take the lock (record `State = Running` with a lease `RunLeaseMinutes` long; a live lease makes a second request fail with "already running"; an expired one is taken over and audited as `tracking.process.takeover`), write the audit entry first (`tracking.process.run`, plus `tracking.process.rebuild` for a rebuild; actor, source and field names, no values), then the steps in order, then release the lock with the summary stored in the record:
+
+| Step | What it runs | Notes |
+|---|---|---|
+| 1 Passage log | `PassageLogProcessor`, apply (`Rebuild` only from the button) | counts: fixes read, legs, stays, gaps, created, updated, removed |
+| 2 Public passages | `PublicPassagesProcessor`, apply, `AllowNoZones = false` | **skipped, in plain words, when no privacy zone is set**; there is no override |
+| 3 Lifetime stats | `LifetimeStatsProcessor`, apply | counts: fixes read, changed |
+
+A failed step stops the chain: steps already applied stay applied and are reported ("Failed at step N"). If the **budget** (`RunBudgetSeconds`) runs out the run stops between steps (a running step is cancelled through its token) and says "Stopped after step N; run the rest with NashaApp tracking process, tracking public and tracking stats." The summary holds counts and plain words only: never a position, a time inside the log or a zone.
+
+**The queue function** (`ProcessRequestsFunction`, thin) calls `ProcessRequestHandler` as the actor `system` with source Queue: a held lock puts a fresh message back after the delay setting and stops; a failed step throws so the queue retries (`maxDequeueCount` 3 in `Webs/NashaFn/host.json`) and then moves the message to `process-requests-poison`; on the last try a log line `ProcessRequestPoisoned` (vessel and step) raises the `svnasha-process-poison-alert` rule. A rebuild is never requested by the queue: the runner refuses `Rebuild` from source Queue. A step that keeps failing for a reason a person must fix (for example segments of another splitter version stored, which need a rebuild) ends in the poison queue by design. If a run stops at its budget it is not re-queued; the message says how to finish by hand.
+
+**The settings** (this doc owns the values; all wired, area "Map and tracking"):
+
+| Key (after `Nasha:Tracking:Process:`) | Default | Range | What it does |
+|---|---|---|---|
+| `DelayMinutes` | 5 | 1 to 60 | the wait after new positions before the log is rebuilt (the message's visibility delay, and the delay of a message put back) |
+| `RunLeaseMinutes` | 5 | 1 to 60 | how long a run may hold the lock before another may take it over |
+| `RunBudgetSeconds` | 45 | 10 to 55 | the time one run may use (Functions stops at 60 s) |
+
+**Locally.** NashaWeb and NashaApp do not run queue triggers. In NashaWeb (Local) `IProcessRequests` is the same service, but the queue is in memory (`InProcessProcessQueue`) and `LocalProcessWorker` runs the same handler after the same delay; messages do not survive a restart. In NashaApp nothing is requested (`ManualProcessRequests`): `tracking import-garmin --apply` prints "Run tracking process", and `NashaApp tracking process`, `tracking public` and `tracking stats` stay as they are. Safety alarms never depend on this: the anchor alarm runs from its own state machine on the fixes.
+
+Code: `Libs/NashaLib/Tracking/Process/` (options, run record models, `ProcessRunner`, `ProcessRequests`, `ProcessRequestHandler`), `Libs/NashaLib/Tracking/Storage/` (`IProcessRunStore` and its Cosmos, in-memory and queue implementations), `Webs/NashaFn/Apis/Queue/ProcessRequestsFunction.cs`, `Libs/NashaApi/Common/LocalProcessWorker.cs`, `Infra/modules/storage.bicep`, `Infra/modules/processPoisonAlert.bicep`. Tests: `Tests/NashaLib.Tests/Tracking/ProcessRunFacts.cs`. Runbook: [processing stuck](../runbooks/processing-stuck.md).

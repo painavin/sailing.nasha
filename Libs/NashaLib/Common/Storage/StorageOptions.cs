@@ -77,6 +77,9 @@ public sealed class StorageOptions
 
     // For example https://svnashastorage.blob.core.windows.net/
     public Uri? BlobEndpoint { get; set; }
+
+    // For example https://svnashastorage.queue.core.windows.net/ ; unset means the blob endpoint's host with "queue" for "blob".
+    public Uri? QueueEndpoint { get; set; }
 }
 
 public static class StorageProviders

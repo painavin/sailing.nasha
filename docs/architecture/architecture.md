@@ -83,6 +83,8 @@ Every record carries `vesselId` (X7) and a `type` discriminator. Content records
 | `exports` | export packages and backups (X1, X5) | Owner only |
 | `audit` | the audit log (X4, decision #38): one append blob per vessel and UTC day (`nasha/2026/12/08.jsonl`, `sim/...`), one JSON line per entry, under a **time-based immutability policy with protected append writes**, so entries can be added but never changed or deleted, even by `svnasha-fn` | written by `svnasha-fn` through `IAuditLog` (`Libs/NashaLib/Common/Audit/Blob/BlobAuditLog.cs`); read by the Owner |
 
+**The processing queue (D8).** `svnashastorage` also holds the storage queue `process-requests` and its poison queue `process-requests-poison` (`Infra/modules/storage.bicep`). When new fixes are written, `FixIngest` sets the vessel's `requested` flag in the `tracking-run:<vessel>` record (ETag-checked) and sends ONE message `{ "vessel": ... }` whose visibility delay is `Nasha:Tracking:Process:DelayMinutes`; the queue-triggered `ProcessRequestsFunction` in `svnasha-fn` runs `ProcessRequestHandler`. The function's identity reaches the queue through the existing Storage Queue Data Contributor role and the identity-based `NashaQueue__queueServiceUri` app setting (shared keys are off); a poison message raises the `svnasha-process-poison-alert` rule (`Infra/modules/processPoisonAlert.bicep`). How it works, and what to do when it is stuck: [passage log](../guides/passage-log.md#9-processing-new-positions-d8), [runbook](../runbooks/processing-stuck.md).
+
 **The media container (decision #58; this section owns the values).** `Libs/NashaLib/Logbook/Media/Blob/BlobMediaStore.cs`; the settings are `Nasha:Media` (`MediaOptions`), validated at startup:
 
 | Setting | Default | Why |

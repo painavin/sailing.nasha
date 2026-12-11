@@ -78,6 +78,12 @@ internal static class Program
         var isLocal = guard.Value == NashaEnvironment.Local;
 
         builder.Services.AddNashaApi(builder.Configuration, ServiceIdentity.FromAssembly(typeof(Program).Assembly));
+        if (isLocal)
+        {
+            // No queue trigger locally: the worker runs the same handler after the same delay.
+            builder.Services.AddHostedService<NashaApi.Apis.LocalProcessWorker>();
+        }
+
         builder.Services.AddNashaOpenApi();
         builder.Services.AddNashaBasemap(builder.Configuration);
         configure?.Invoke(builder);

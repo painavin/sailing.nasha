@@ -21,6 +21,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -31,6 +32,7 @@ using NashaApi.Helpers;
 
 using NashaLib.Common;
 using NashaLib.Settings;
+using NashaLib.Tracking;
 
 namespace NashaApi;
 
@@ -59,6 +61,15 @@ public static class NashaApiServices
         services.AddSingleton<StatsApi>();
         services.AddSingleton<PublicPassagesApi>();
         services.AddSingleton<SettingsApi>();
+
+        // D8: the API hosts ask for processing after new fixes; the command line keeps the manual default.
+        services.Replace(ServiceDescriptor.Singleton<IProcessRequests>(provider => new ProcessRequests(
+            provider.GetRequiredService<IProcessRunStore>(),
+            provider.GetRequiredService<IProcessQueue>(),
+            provider.GetRequiredService<IAuditLog>(),
+            provider.GetRequiredService<IOptionsMonitor<ProcessOptions>>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<ProcessRequests>>())));
         services.AddSingleton<NashaLib.Settings.ISettingChoiceSource, BasemapTilesChoiceSource>();
         services.AddHostedService<SettingsRefreshService>();
 

@@ -110,7 +110,7 @@ raw fixes -> clean -> motion (moving or stopped) -> segments (Leg, Stay) -> clas
 - [ ] **D5 People and photos.** People aboard per Passage (set by an editor first; later from float plans N9 and the crew records); photos matched to Segments by their capture time and position (the logbook already stores a photo's capture time and position as separate data, decision #58), shown on the map as an optional layer for private roles; photos on public maps follow S7 and S2.
 - [ ] **D6 Roll-ups and exports.** Lifetime stats and the season track (L9, S8); GPX export (X1); the trip summary on arrival (P5).
 - [ ] **D7 Public projection.** See §3.7: a separately computed, delayed, region-only output; never a filter over the private data.
-- [ ] **D8 Incremental processing.** Detector state per vessel (with an etag) so only the open tail is reprocessed when fixes arrive; run after ingest or on a timer; a rebuild command that re-runs everything from the fixes when the rules change.
+- [ ] **D8 Incremental processing.** The **trigger is built (2026-12-10, [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8))**: no timer; new fixes request one queued run per vessel after a delay setting, which runs the passage log, the public passages and the lifetime stats in order. **Not built:** reprocessing only the open tail (each run still reads the whole log) and splitter state per vessel with an etag; a rebuild command that re-runs everything exists as `--rebuild`.
 
 ### 3.3a Libraries investigated (2026-12-10)
 
@@ -187,6 +187,7 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 
 | Date | What |
 |---|---|
+| 2026-12-10 | D8 trigger built: a queue message after new fixes (delay setting, run lock with a lease, time budget), the run service `ProcessRunner`, a queue-triggered function, an in-process worker locally, Bicep for the queue and a poison alert (written, not deployed). [Passage log guide §9](../guides/passage-log.md#9-processing-new-positions-d8). |
 | 2026-12-10 | Stay rule changed (Navin): a Stay needs a local midnight in the boat time zone (otherwise the stop is a pause inside the Leg); a silent gap is a Stay only when the boat was slower than the moving speed across it, else a Leg that was not tracked; the stay limit is a 400 m diameter between any two fixes (was a 200 m radius from the first fix). All remaining behaviour thresholds are settings. [Passage log guide](../guides/passage-log.md). |
 | 2026-12-10 | D0 and D1 built (leg and stay splitter, store, `tracking process`, private segments API, six thresholds as settings: stay 30 min within 200 m, moving above 0.5 kn for 10 min, gap over 1 h, speed gate 20 kn). [Passage log guide](../guides/passage-log.md). |
 | 2026-12-10 | Telemetry store, Garmin parser and import built and tried locally (6,120 fixes). Dates as epoch milliseconds live, data migrated. |

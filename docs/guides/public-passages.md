@@ -62,7 +62,7 @@ The stored record carries a **stamp**: the delay, the hold-back and a SHA-256 ha
 2. Run `NashaApp tracking public --env prod` (a dry run: check the counts) and then `--apply` with Navin's sign-in and confirmation.
 3. Until step 2 is done the public page shows "No public passages yet." That is the intended safe state.
 4. The same applies after the first deploy of any change to this builder: run the apply again.
-5. There is no timer. A record that is not re-applied only gets stale (older legs, never newer ones), which is safe; but the boat returning near a published leg is not retracted until the next apply.
+5. There is no timer: new fixes queue one run that applies it (with the privacy zone check; with no zone the run skips this step, see [passage log §9](passage-log.md#9-processing-new-positions-d8)). A record that is not re-applied only gets stale (older legs, never newer ones), which is safe; but the boat returning near a published leg is not retracted until the next apply.
 
 ## Settings (validated at startup)
 

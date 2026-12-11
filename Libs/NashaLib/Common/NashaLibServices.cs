@@ -62,6 +62,11 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(SegmentOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SegmentOptions>, SegmentOptionsValidator>());
+        // D8: how new positions are processed (the delay, the lease and the time budget).
+        services.AddOptions<ProcessOptions>()
+            .Bind(configuration.GetSection(ProcessOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ProcessOptions>, ProcessOptionsValidator>());
 
         // Decision #88: owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
         // The store is the host's (Cosmos, SQLite or memory); a host with no storage at all reads defaults from an empty in-memory one.
@@ -77,6 +82,16 @@ public static class NashaLibServices
         services.AddSettingsBackedOptions<PublicTrackingOptions>(PublicTrackingOptions.SectionName);
         services.AddSettingsBackedOptions<LifetimeStatsOptions>(LifetimeStatsOptions.SectionName);
         services.AddSettingsBackedOptions<SegmentOptions>(SegmentOptions.SectionName);
+        services.AddSettingsBackedOptions<ProcessOptions>(ProcessOptions.SectionName);
+
+        // The three steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
+        services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
+        services.TryAddTransient<PassageLogProcessor>();
+        services.TryAddTransient<PublicPassagesProcessor>();
+        services.TryAddTransient<LifetimeStatsProcessor>();
+        services.TryAddSingleton<ProcessRunner>();
+        services.TryAddSingleton<ProcessRequestHandler>();
+        services.TryAddSingleton<IProcessRequests, ManualProcessRequests>();
         services.AddSettingsBackedOptions<LogbookOptions>(LogbookOptions.SectionName);
         services.AddSettingsBackedOptions<MediaOptions>(MediaOptions.SectionName);
         services.AddSettingsBackedOptions<SiteOptions>(SiteOptions.SectionName);
