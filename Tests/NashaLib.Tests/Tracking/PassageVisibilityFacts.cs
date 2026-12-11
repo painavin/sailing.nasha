@@ -90,8 +90,8 @@ public sealed class PassageVisibilityBuilderFacts
     [Fact]
     public void AHiddenLatestLegStillHoldsBackALegThatPassesNearItsMiddle()
     {
-        // The hidden latest Leg runs about 180 nm north along one meridian with a point every degree. The older Leg starts
-        // 1 nm from its second point (a degree is 60 nm) and is far from its last point, so only that reference holds it back.
+        // The hidden latest Leg has a point every degree (60 nm). The older Leg sits about 1 nm from its second point and
+        // far from its last, so only that reference holds it back.
         DateTimeOffset start = _t0.AddDays(2);
         List<GpsFix> line = [MakeGpsFix(start, 10, 20), MakeGpsFix(start.AddHours(1), 11, 20), MakeGpsFix(start.AddHours(2), 12, 20), MakeGpsFix(start.AddHours(3), 13, 20)];
         PublicLeg hiddenLatest = new(start, line[^1].Time, false, line, false);

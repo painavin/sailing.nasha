@@ -17,7 +17,7 @@
 
 1. Read the failure: Application Insights, `traces | where message has "ProcessRequestPoisoned"` (vessel and step, counts only), and the last summary in the run record (`tracking-run:nasha` in the `logbook` container, or the Process button's panel).
 2. Fix the cause.
-   The common one is step 1 refusing because segments of another splitter version are stored: run `NashaApp tracking process --apply --rebuild --env prod` (a person, never the queue).
+   The common one is step 1 refusing because segments of another splitter version are stored: run `NashaApp tracking process --apply --rebuild --env prod` (a person, never the queue). If hidden passages (S5) have no matching Leg after the rebuild, the apply is refused until you add `--confirm`: run the dry run first (`--rebuild` without `--apply`) to see the count; those passages become visible again and need hiding again ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
 3. Run the three steps by hand (section 4), or press the Process button, and then delete the poison messages (Azure portal, `svnashastorage`, Queues, `process-requests-poison`; or `az storage message clear --queue-name process-requests-poison --account-name svnashastorage --auth-mode login`).
 
 ## 3. The flag is set but nothing is queued

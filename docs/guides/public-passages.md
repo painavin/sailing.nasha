@@ -57,10 +57,10 @@ With the rules off, "live" is only as fresh as the last processing run plus the 
 ## Hiding one passage (S5)
 
 The Owner can hide any single passage from the public, and show it again, with the eye in the corner of its card on the crew page ([where we are](where-we-are.md)); only the Owner sees it.
-The hidden set is its own stored document, kept by time span, so a rebuild or a changed splitter setting never makes a hidden passage public again.
+The choice is a field on the Leg (`PublicVisible`, default true), so there is no separate list. A normal run keeps it, and a rebuild carries it over to the Leg with the same id; when a hidden Leg's id no longer exists after a rebuild, its replacement is visible by default, so the rebuild warns with the count and needs a confirmation.
 **After a click the public list is empty until the next processing run has rebuilt the record (about the process delay), and a visitor's browser or the edge can keep the older answer for a few more minutes.**
 It applies with the rules off too. Everything else (the stored document, the stamp, the endpoint, the cache windows, the tests) is in [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5).
-`NashaApp tracking public` prints how many Legs were removed because the Owner hid them and how many hidden spans match no stored Leg; the public answer never mentions either.
+`NashaApp tracking public` prints how many Legs were removed because the Owner hid them; the public answer never mentions it.
 The override text half of S5 is not built.
 
 ## Settings (validated at startup)

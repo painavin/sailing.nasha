@@ -104,7 +104,7 @@
 | 97 | 2026-12-11 | [The site's own pages may ask the browser for its location; only the new-zone map does.](#decision-97) | Decided |
 | 98 | 2026-12-11 | [The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live: no delay, the open Leg counts; supersedes the published-miles point of #94 and the whole-day cutoff of #89.](#decision-98) | Decided |
 | 99 | 2026-12-11 | [The lifetime Passages counter counts Legs: a passage is one Leg.](#decision-99) | Decided |
-| 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the hidden set is stored apart from the segments and hides by time span.](#decision-100) | Decided |
+| 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.](#decision-100) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -1942,16 +1942,18 @@ Its `Sources` entry is `stored-legs-2`, the same string as the miles; the other 
 
 <a id="decision-100"></a>
 
-### 100. The Owner can hide a single passage from the public; the hidden set is stored apart from the segments and hides by time span.
+### 100. The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.
 
 *2026-12-11*
 
 Navin decided that the Owner can hide any one passage (a Leg, #99) from the public, and show it again, with one click on an eye in the corner of its card (S5, the hide half; the override text is not built).
-The hidden set is its own document, `passage-visibility:{vessel}`, in the logbook container (an ETag-checked read-modify-write, like the other derived records, with a cap of `HiddenPassages.MaxHidden`).
-Each entry keeps the Leg's start, end and id, and the public builder removes every Leg whose span overlaps a hidden span, last of all, also with the rules off (#98) and without changing what the hold-back and newest-GPS-fix rules use as references.
-The public record's stamp holds a hash of the hidden spans and the rule version is `public-rules-5`, so a record built for another hidden set is never served and the public list is empty until the queued run has rebuilt it.
-The segments answer tells the Owner, and no one else, which Legs are hidden.
+The choice is a field on the stored Leg, `Segment.PublicVisible`, default true. There is no separate store, no time span and no hash of the hidden set: the public builder removes every Leg whose flag is false, last of all, also with the rules off (#98) and without changing what the hold-back and newest-GPS-fix rules use as references.
+The flag is part of the segment hash in the public record's stamp and the rule version is `public-rules-5`, so a record built before a toggle is never served and the public list is empty until the queued run has rebuilt it.
+A normal run never changes a stored flag (the same Leg id keeps it as the Leg grows). A rebuild reads each stored segment's id and flag tolerantly before it purges, and writes the flag on the new Legs that have the same id. A hidden Leg whose id no longer exists makes its replacement visible by default, so a rebuild warns with that count in the dry run and the apply, and an apply needs `--confirm` (CLI) or a second confirmation (the Process button) when the count is above zero.
+The segments answer tells the Owner, and no one else, which Legs are hidden; it says "not hidden", not "the public can see it", because the delay, hold-back and zones still apply.
 
-- **Why:** An applied rebuild deletes and rewrites every segment, so a flag on the segment would be lost, and a changed splitter setting can split or merge Legs and change their ids, so an id alone could stop matching and publish a passage the Owner hid; a time span survives both. Hiding must fail safe: it is the Owner's explicit privacy choice, so it applies with the rules off and a stale record is never served.
-- **Rejected options:** A field on the segment (a rebuild deletes it); a catalog setting holding a list (a setting is for a value and the list grows with the voyage, and the settings page is not the place to pick a passage); hiding by id only (a re-split Leg would become public); publishing straight away after a toggle by running step 2 in the request (the existing queue and lock own processing).
+- **Why:** The flag is the simplest thing that works and uses the one document that already describes the passage. Because Leg ids come from the start time, a rebuild that keeps a Leg's start keeps its flag, and one that moves it is the case the warning and the confirmation exist for. It removes the overlap rule, the cap, the hash of spans and the unmatched-span leftovers of the first version.
+- **Rejected options:** A separate `passage-visibility` document hidden by time span (the first version: more moving parts, a sibling Leg could be published when one was shown again, an open Leg's span was a snapshot, a malformed entry failed open); a catalog setting holding a list (a setting is for a value); publishing straight after a toggle by running step 2 in the request (the existing queue and lock own processing).
+- **Fail closed:** a stored `publicVisible` that is not a boolean is refused by the segment read, so the public path fails instead of publishing; the tolerant id-and-flag read for a rebuild counts it as hidden.
+- **Known cost:** a rebuild that moves a hidden Leg's start loses the choice (visible again, needs hiding again); this is the warned and confirmed case. A crash between the purge and the write of the new segments loses the flags too (open item #44).
 - **Status:** Decided
