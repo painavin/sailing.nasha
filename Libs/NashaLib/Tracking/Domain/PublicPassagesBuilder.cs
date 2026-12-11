@@ -9,7 +9,7 @@
  *      passage log, each with its cleaned line. A leg is public only if it is closed, ended by the cutoff, is not the latest leg,
  *      and no point or straight run of it is within the hold-back distance of the latest leg, of any fix newer than the cutoff
  *      or of the newest fix (the segments may be stale, so the newest fix, not the clock, is the reference). Privacy zones are
- *      cut out of the line by geometry (ZoneClipper) and checked again after simplification and rounding. Each public passage is
+ *      trimmed out with real fixes only (ZoneTrimmer) and the simplified line is trimmed again. Each public passage is
  *      capped in points. Nothing about any other fix leaves this class. Pure: no I/O, no clock. Rules and limits:
  *      docs/guides/public-passages.md.
  *
@@ -66,10 +66,13 @@ public sealed record PublicPassagesResult(
     int ZoneFixesRemoved,
     int ZonePiecesDropped)
 {
-    // Runs cut at a zone's edge (each cut is one new vertex on the edge).
+    // Pieces split at a zone: a run between two kept fixes that passed through one.
     public int ZoneSegmentSplits { get; init; }
 
     public int IgnoredFutureFixes { get; init; }
+
+    // The length of the oldest passages the cap left out, so the lifetime miles still add up to everything published.
+    public double DroppedOldestDistanceM { get; init; }
 
     // Legs cut at an impossible speed or at the antimeridian.
     public int ImplausibleSplits { get; init; }
@@ -85,11 +88,14 @@ public static class PublicPassagesBuilder
 
     public const double StartToleranceM = 20;
 
+    // Part of the stored record's stamp: change it when a rule here changes what is published, so old records are never served.
+    public const string RuleVersion = "public-rules-2";
+
     // A fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
 
-    // The zone is cut at its radius plus this: the check on a drawn line is on the great-circle arc, the map draws a straight
-    // lon/lat line, and positions go out rounded to about 11 m (about 0.16 nm at 60 N over 50 nm, with room).
+    // A zone is trimmed at its radius plus this. It also covers the rounding of published positions (under 11 m) and the gap
+    // between a great-circle run and the line the map draws over short runs.
     public const double ZoneSegmentMarginNm = 0.2;
 
     // Faster between two fixes than any boat goes: a glitch. Only guards the geometry (no line is drawn through a jump);
@@ -157,13 +163,13 @@ public static class PublicPassagesBuilder
         }
 
         var passages = new List<PublicPassage>();
-        var counts = new ZoneClipCounts();
+        var counts = new ZoneTrimCounts();
         int jumpSplits = 0;
         foreach (var candidate in candidates)
         {
             foreach (var leg in SplitImplausible(candidate, ref jumpSplits))
             {
-                foreach (var piece in ZoneClipper.Clip(leg, request.Zones, counts))
+                foreach (var piece in ZoneTrimmer.Trim(leg, request.Zones, counts))
                 {
                     passages.AddRange(ToPassages(piece, request.Zones, counts));
                 }
@@ -174,9 +180,10 @@ public static class PublicPassagesBuilder
         return new PublicPassagesResult(
             [.. passages.Skip(droppedOldest)], legs.Count, tooRecent, latestLeg, nearLatest, droppedShort, droppedOldest, counts.Removed, counts.Dropped)
         {
-            ZoneSegmentSplits = counts.Cuts,
+            ZoneSegmentSplits = counts.Splits,
             ImplausibleSplits = jumpSplits,
             IgnoredFutureFixes = ignoredFuture,
+            DroppedOldestDistanceM = passages.Take(droppedOldest).Sum(passage => passage.DistanceM),
         };
     }
 
@@ -254,44 +261,34 @@ public static class PublicPassagesBuilder
             : metres / LifetimeStatsCalculator.MetresPerNauticalMile / hours > MaxPlausibleSpeedKnots;
     }
 
-    // Simplifies a piece to the cap, then clips the simplified line again: a chord can cut across the edge of a track that hugs
-    // it. The parts are rounded and checked a last time; a part that fails is dropped, never published.
-    private static List<PublicPassage> ToPassages(IReadOnlyList<PositionFix> piece, IReadOnlyList<PrivacyZoneArea> zones, ZoneClipCounts counts)
+    // Simplifies a piece to the cap, then trims the simplified line again: a chord between two kept fixes can pass through a zone.
+    // Published positions are rounded; the zone margin covers that (under 11 m against 370 m).
+    private static List<PublicPassage> ToPassages(IReadOnlyList<PositionFix> piece, IReadOnlyList<PrivacyZoneArea> zones, ZoneTrimCounts counts)
     {
         List<List<PositionFix>> parts;
-        var again = new ZoneClipCounts();
+        ZoneTrimCounts again;
         for (var toleranceM = StartToleranceM; ; toleranceM *= 2)
         {
-            again = new ZoneClipCounts();
-            var kept = TrackSimplifier.Simplify(piece, toleranceM);
-            parts = ZoneClipper.Clip(kept, zones, again);
+            again = new ZoneTrimCounts();
+            parts = ZoneTrimmer.Trim(TrackSimplifier.Simplify(piece, toleranceM), zones, again);
             if (parts.All(part => part.Count <= MaxPointsPerPassage) || toleranceM > 1_000_000)
             {
                 break;
             }
         }
 
-        counts.Removed += again.Removed;
-        counts.Cuts += again.Cuts;
+        counts.Splits += again.Splits;
         counts.Dropped += again.Dropped;
 
-        // The length of the whole piece when nothing was cut again; otherwise of the part.
-        var whole = parts.Count == 1 && !again.Touched;
-        var passages = new List<PublicPassage>();
-        foreach (var part in parts)
-        {
-            // Only a time and a position leave: no fix id, source or altitude. Whole seconds and 4 decimals, no jitter.
-            var points = part.Select(fix => new PublicPoint(ToSeconds(fix.Time), Math.Round(fix.Latitude, OutputDecimals), Math.Round(fix.Longitude, OutputDecimals))).ToList();
-            if (!ZoneClipper.StaysClear([.. points.Select(point => (point.Latitude, point.Longitude))], zones))
+        // Only a time and a position leave: no fix id, source or altitude. Whole seconds and 4 decimals, no jitter.
+        return
+        [
+            .. parts.Select(part =>
             {
-                counts.Dropped++;
-                continue;
-            }
-
-            passages.Add(new PublicPassage(points[0].Time, points[^1].Time, Math.Round(TrackSimplifier.LengthMetres(whole ? piece : part)), points));
-        }
-
-        return passages;
+                var points = part.Select(fix => new PublicPoint(ToSeconds(fix.Time), Math.Round(fix.Latitude, OutputDecimals), Math.Round(fix.Longitude, OutputDecimals))).ToList();
+                return new PublicPassage(points[0].Time, points[^1].Time, Math.Round(TrackSimplifier.LengthMetres(part)), points);
+            }),
+        ];
     }
 
     private static DateTimeOffset ToSeconds(DateTimeOffset time)

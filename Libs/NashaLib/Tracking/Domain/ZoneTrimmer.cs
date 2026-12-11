@@ -1,0 +1,89 @@
+/*
+ * Module Name
+ *
+ *      ZoneTrimmer.cs
+ *
+ * Abstract
+ *
+ *      Trims privacy zones (S4) out of a line using only real fixes: a fix inside a zone's radius plus the safety margin is
+ *      dropped, and a piece ends at the last fix outside and the next starts at the first fix outside. A straight run between two
+ *      kept fixes that passes through a zone also splits the piece. No point is ever invented, interpolated or jittered. Pure.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace NashaLib.Tracking;
+
+// What a trim did, as counts only.
+internal sealed class ZoneTrimCounts
+{
+    public int Removed { get; set; }
+
+    public int Splits { get; set; }
+
+    public int Dropped { get; set; }
+}
+
+internal static class ZoneTrimmer
+{
+    // Pieces of two or more fixes, in order. A piece of one fix is dropped and counted.
+    public static List<List<PositionFix>> Trim(IReadOnlyList<PositionFix> line, IReadOnlyList<PrivacyZoneArea> zones, ZoneTrimCounts counts)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        ArgumentNullException.ThrowIfNull(zones);
+        ArgumentNullException.ThrowIfNull(counts);
+
+        var pieces = new List<List<PositionFix>>();
+        var current = new List<PositionFix>();
+        void Close()
+        {
+            if (current.Count >= 2)
+            {
+                pieces.Add(current);
+            }
+            else if (current.Count == 1)
+            {
+                counts.Dropped++;
+            }
+
+            current = [];
+        }
+
+        foreach (var fix in line)
+        {
+            if (zones.Any(zone => Within(zone, fix.Latitude, fix.Longitude)))
+            {
+                counts.Removed++;
+                Close();
+                continue;
+            }
+
+            if (current.Count > 0 && RunHitsAZone(current[^1], fix, zones))
+            {
+                counts.Splits++;
+                Close();
+            }
+
+            current.Add(fix);
+        }
+
+        Close();
+        return pieces;
+    }
+
+    // At the edge counts as inside.
+    private static bool Within(PrivacyZoneArea zone, double latitude, double longitude) =>
+        TrackSimplifier.DistanceMetres(latitude, longitude, zone.Latitude, zone.Longitude) <= LimitM(zone);
+
+    private static bool RunHitsAZone(PositionFix from, PositionFix to, IReadOnlyList<PrivacyZoneArea> zones) =>
+        zones.Any(zone => ArcDistance.ToPointMetres(from.Latitude, from.Longitude, to.Latitude, to.Longitude, zone.Latitude, zone.Longitude) <= LimitM(zone));
+
+    private static double LimitM(PrivacyZoneArea zone) =>
+        (zone.RadiusNm + PublicPassagesBuilder.ZoneSegmentMarginNm) * LifetimeStatsCalculator.MetresPerNauticalMile;
+}

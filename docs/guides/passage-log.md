@@ -12,7 +12,7 @@ A **Segment** is a **Leg** (underway) or a **Stay** (stopped).
 This guide covers D0 (the structure) and D1 (the real motion and stay logic, in the leg and stay splitter).
 Later stages are named in the plan but **not built**: `IStayClassifier` (stay kinds and place names, D2), `IPassageBuilder` (D3), `IConditionsSource` (D4), countries, incremental processing (D8).
 
-The public passages and the lifetime stats read the stored Leg segments (2026-12-11): there is no second splitter and `GapLegDetector` is gone.
+The public passages read the stored Leg segments (2026-12-11): there is no second splitter and `GapLegDetector` is gone. The lifetime miles are the miles of the published passages, so they follow the public rules too.
 
 ## 2. The settings (this doc owns the values)
 
@@ -41,7 +41,7 @@ Other numbers left in code, with the reason:
 - The 1e-6 metre floor under which a course is not reported (numeric guard).
 - The shared limits that `SegmentsApi` uses (`TrackingApi.MaxFixes` 100,000, `MaxPoints` 5,000, `StartToleranceM` 20), which [map component](map-component.md) owns.
 
-The public passages and the stats read the same stored Legs ([public passages](public-passages.md), [lifetime stats](lifetime-stats.md)).
+The public passages read the stored Legs, and the lifetime miles are the miles of those published passages ([public passages](public-passages.md), [lifetime stats](lifetime-stats.md)); zones are trimmed with real fixes only.
 
 ## 3. The leg and stay splitter (`Libs/NashaLib/Tracking/Domain/LegStaySplitter.cs`)
 

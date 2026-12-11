@@ -588,6 +588,30 @@ public class PublicPassagesApiFacts
     }
 
     [Fact]
+    public async Task AGrownOrShrunkZoneRadiusEmptiesTheAnswerBecauseTheRadiusIsPartOfTheStamp()
+    {
+        var built = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = 5 }] };
+        var (store, settings) = await StampedAsync(built);
+        Assert.Single((await ApiOver(store, settings).GetAsync("203.0.113.9", None)).Value.Features);
+
+        foreach (var radiusNm in new[] { 5.5, 4.5 })
+        {
+            settings.Current = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = radiusNm }] };
+            Assert.Empty((await ApiOver(store, settings).GetAsync("203.0.113.9", None)).Value.Features);
+        }
+    }
+
+    [Fact]
+    public void TheStampCarriesTheRuleVersionSoARecordFromOlderRulesIsNeverEqualToANewOne()
+    {
+        var stamp = Stamp(new PublicTrackingOptions());
+
+        Assert.Equal(PublicPassagesBuilder.RuleVersion, stamp.RuleVersion);
+        Assert.NotEqual(stamp, stamp with { RuleVersion = "public-rules-1" });
+        Assert.NotEqual(stamp, stamp with { RuleVersion = null! });
+    }
+
+    [Fact]
     public async Task ARecordWithNoStampIsNeverServedAndTheDifferenceIsLoggedWithNoData()
     {
         var store = new InMemoryPublicPassagesStore();

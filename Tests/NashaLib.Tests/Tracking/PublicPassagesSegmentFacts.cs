@@ -132,16 +132,66 @@ public class PublicPassagesSegmentFacts
     }
 
     [Fact]
-    public void TheFinalZoneCheckFailsAPointWithinTheRadiusPlusTheVerifyMarginAndPassesOneBeyondIt()
+    public void ARealFixJustOutsideTheMarginStaysOutsideAfterRoundingAndRoundingMovesItUnder11Metres()
     {
-        var zone = new PrivacyZoneArea(0, -30, 5);
-        var inside = 5.0 + ZoneClipper.VerifyMarginNm - 0.01;
-        var outside = 5.0 + ZoneClipper.VerifyMarginNm + 0.01;
+        // The zone margin is the only guard after rounding to 4 decimals, so a kept fix must still be beyond the zone when published.
+        var zone = new PrivacyZoneArea(10, 20, 5);
+        var edgeLat = 10 + (5 + PublicPassagesBuilder.ZoneSegmentMarginNm) / 60 + 0.00005;
+        var line = new[] { Fix(_t0, edgeLat, 20.000049), Fix(_t0.AddHours(1), edgeLat + 0.1, 20.000049) };
+        var leg = new PublicLeg(_t0, line[^1].Time, false, line);
 
-        Assert.False(ZoneClipper.StaysClear([(inside / 60, -30), (30, 30)], [zone]));
-        Assert.True(ZoneClipper.StaysClear([(outside / 60 * 1.0007, -30), (30, 30)], [zone]));
-        // A run whose ends are far away but which passes through.
-        Assert.False(ZoneClipper.StaysClear([(0, -31), (0, -29)], [zone]));
+        var result = PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, Leg(_t0.AddDays(5), 40, 100)], [], _since, _t0.AddDays(60)) { Zones = [zone] });
+
+        var points = Assert.Single(result.Passages).Points;
+        Assert.Equal(2, points.Count);
+        Assert.All(points, point => Assert.True(
+            TrackSimplifier.DistanceMetres(point.Latitude, point.Longitude, 10, 20) > (5 + PublicPassagesBuilder.ZoneSegmentMarginNm) * 1852 - 11));
+        Assert.All(points, point => Assert.True(TrackSimplifier.DistanceMetres(point.Latitude, point.Longitude, 10, 20) > 5 * 1852));
+    }
+
+    [Fact]
+    public void APointExactlyOnTheHoldBackLimitIsWithheldAndOneJustBeyondItIsNot()
+    {
+        // The limit is the leg's own distance from the newest fix as the builder measures it (the smaller of the point and the run
+        // measure), so a `<` instead of `<=` would let the leg through.
+        var leg = new PublicLeg(_t0, _t0.AddHours(1), false, [Fix(_t0, 0.2, -30), Fix(_t0.AddHours(1), 0.6, -30)]);
+        var newest = Fix(_t0.AddDays(5), 0.0, -30);
+        var exactM = Math.Min(
+            TrackSimplifier.DistanceMetres(leg.Line[0], newest),
+            ArcDistance.ToPointMetres(leg.Line[0].Latitude, leg.Line[0].Longitude, leg.Line[1].Latitude, leg.Line[1].Longitude, newest.Latitude, newest.Longitude));
+        var limitNm = exactM / LifetimeStatsCalculator.MetresPerNauticalMile;
+        while (limitNm * LifetimeStatsCalculator.MetresPerNauticalMile < exactM)
+        {
+            limitNm = Math.BitIncrement(limitNm);
+        }
+
+        while (limitNm * LifetimeStatsCalculator.MetresPerNauticalMile > exactM)
+        {
+            limitNm = Math.BitDecrement(limitNm);
+        }
+
+        Assert.Equal(exactM, limitNm * LifetimeStatsCalculator.MetresPerNauticalMile);
+        var later = Leg(_t0.AddDays(3), 40, 100);
+
+        PublicPassagesResult Run(double holdBackNm) =>
+            PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, later], [newest], _since, _t0.AddDays(60)) { HoldBackNm = holdBackNm });
+
+        Assert.Empty(Run(limitNm).Passages);
+        Assert.Equal(1, Run(limitNm).WithheldNearLatestFix);
+        Assert.Single(Run(Math.BitDecrement(limitNm)).Passages);
+    }
+
+    [Fact]
+    public void ALegWhoseLastFixIsLaterThanItsSegmentEndIsJudgedByTheLastFix()
+    {
+        // The segment says it ended an hour in, but its line runs three hours: with the cutoff at two hours it is too recent.
+        var line = Enumerable.Range(0, 4).Select(stepIdx => Fix(_t0.AddHours(stepIdx), stepIdx * 0.05, -30)).ToList();
+        var leg = new PublicLeg(_t0, _t0.AddHours(1), false, line);
+
+        var result = Build([leg, Leg(_t0.AddDays(5), 40, 100)], cutoff: _t0.AddHours(2));
+
+        Assert.Empty(result.Passages);
+        Assert.Equal(1, result.WithheldTooRecent);
     }
 
     [Fact]

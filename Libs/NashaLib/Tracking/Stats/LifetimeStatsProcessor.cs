@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Reads the stored Leg segments of the passage log that ended by the UTC day cutoff at or before now minus the public
- *      delay, works out the lifetime stats and stores them (L9, S3). A dry run unless asked to apply; an apply writes one audit
+ *      Reads the stored public passages record (only while it matches the current settings and segments, else nothing is
+ *      published), counts the passages that ended by the UTC day cutoff at or before now minus the public delay, works out the
+ *      lifetime stats and stores them (L9, S3). A dry run unless asked to apply; an apply writes one audit
  *      entry (X4). It never rebuilds the segments. The CLI verb and the processing run call this.
  *
  * Author
@@ -42,6 +43,7 @@ public sealed class LifetimeStatsProcessor(
     IFixStore fixStore,
     ISegmentStore segmentStore,
     ILifetimeStatsStore statsStore,
+    IPublicPassagesStore passagesStore,
     IAuditLog auditLog,
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
@@ -86,8 +88,21 @@ public sealed class LifetimeStatsProcessor(
             return Error.Conflict(PublicPassagesProcessor.OtherVersionMessage);
         }
 
-        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(legs, since, cutoff, now));
-        var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, DateTimeOffset.MaxValue, cancellationToken);
+        // S3: miles are the published passages' miles. A record the public no longer sees (stamp mismatch) counts as nothing.
+        var published = await passagesStore.GetAsync(vesselId, cancellationToken);
+        if (published.IsFailure)
+        {
+            return published.Error;
+        }
+
+        var record = published.Value;
+        if (record is not null && record.Stamp != PublicPassagesStamp.Of(publicOptions.CurrentValue, segmentOptions.CurrentValue.SplitterVersion, SegmentSetFingerprint.Of(legs)))
+        {
+            record = null;
+        }
+
+        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(record?.Passages ?? [], record?.DroppedOldestDistanceM ?? 0, since, cutoff, now));
+        var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
         if (newest.IsFailure)
         {
             return newest.Error;

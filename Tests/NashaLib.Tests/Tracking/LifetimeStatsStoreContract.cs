@@ -41,7 +41,7 @@ public abstract class LifetimeStatsStoreContract
     internal abstract ILifetimeStatsStore CreateStore();
 
     internal static LifetimeStats Stats(double miles = 12.3, DateTimeOffset? computedAt = null) =>
-        LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest([], _since, _since.AddDays(100), computedAt ?? _since.AddDays(101))) with { MilesSailedNm = miles };
+        LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest([], 0, _since, _since.AddDays(100), computedAt ?? _since.AddDays(101))) with { MilesSailedNm = miles };
 
     [Fact]
     public async Task NothingStoredReadsAsNull()
@@ -61,7 +61,7 @@ public abstract class LifetimeStatsStoreContract
         var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
 
         Assert.Equal(
-            (12.3, 3, 4, 5, 6, 7, stats.Since, stats.ComputedThrough, stats.ComputedAt, "stored-legs-1"),
+            (12.3, 3, 4, 5, 6, 7, stats.Since, stats.ComputedThrough, stats.ComputedAt, "published-passages-1"),
             (read.MilesSailedNm, read.Passages, read.NightsAtAnchor, read.NightsOnMooring, read.NightsInMarina, read.CountriesVisited, read.Since, read.ComputedThrough, read.ComputedAt, read.DetectorVersion));
         Assert.Equal(stats.Sources.OrderBy(source => source.Key), read.Sources.OrderBy(source => source.Key));
     }

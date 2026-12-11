@@ -207,7 +207,7 @@ public class PublicPassagesBuilderFacts
     {
         Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], Names(typeof(PublicPassage)));
         Assert.Equal(["Latitude", "Longitude", "Time"], Names(typeof(PublicPoint)));
-        Assert.Equal(["ComputedAt", "ComputedThrough", "Passages", "Since", "Stamp"], Names(typeof(PublicPassagesRecord)).Where(name => name != "DocumentType"));
+        Assert.Equal(["ComputedAt", "ComputedThrough", "DroppedOldestDistanceM", "Passages", "Since", "Stamp"], Names(typeof(PublicPassagesRecord)).Where(name => name != "DocumentType"));
     }
 
     private static IEnumerable<string> Names(Type type) =>
@@ -280,23 +280,22 @@ public class PublicPassagesBuilderFacts
     }
 
     [Fact]
-    public void AFixExactlyOnTheCutEdgeIsKeptAsTheEndOfAPieceAndOneJustInsideIsRemoved()
+    public void AFixExactlyOnTheEdgeOfTheRadiusPlusMarginIsInsideAndOneJustBeyondItIsKept()
     {
-        // The cut edge is the radius plus ZoneSegmentMarginNm. A fix on it ends a piece; the next one, inside, goes.
+        // The edge is the radius plus ZoneSegmentMarginNm and counts as inside; a real fix is never invented there.
         var edge = Fix(_t0, 0.1, -30);
         var metres = TrackSimplifier.DistanceMetres(edge.Latitude, edge.Longitude, 0, -30);
         var radiusNm = metres / 1852 - PublicPassagesBuilder.ZoneSegmentMarginNm;
-        var line = new[] { Fix(_t0.AddHours(-2), 0.3, -30), Fix(_t0.AddHours(-1), 0.2, -30), edge, Fix(_t0.AddHours(1), 0.05, -30) };
+        var line = new[] { Fix(_t0.AddHours(-3), 0.4, -30), Fix(_t0.AddHours(-2), 0.3, -30), Fix(_t0.AddHours(-1), 0.2, -30), edge, Fix(_t0.AddHours(1), 0.05, -30) };
         var fixes = line.Concat(Far()).ToList();
 
         var onTheEdge = Build(fixes, zones: new PrivacyZoneArea(0, -30, radiusNm));
-        var justInside = Build(fixes, zones: new PrivacyZoneArea(0, -30, radiusNm + 1.0 / 1852));
+        var justOutside = Build(fixes, zones: new PrivacyZoneArea(0, -30, radiusNm - 1.0 / 1852));
 
-        var piece = Assert.Single(onTheEdge.Passages);
-        Assert.Equal(edge.Time, piece.EndedAt);
-        Assert.Equal(1, onTheEdge.ZoneFixesRemoved);
-        Assert.DoesNotContain(justInside.Passages.SelectMany(passage => passage.Points), point => point.Time == edge.Time);
-        Assert.Equal(2, justInside.ZoneFixesRemoved);
+        Assert.DoesNotContain(onTheEdge.Passages.SelectMany(passage => passage.Points), point => point.Time == edge.Time);
+        Assert.Equal(2, onTheEdge.ZoneFixesRemoved);
+        Assert.Contains(justOutside.Passages.SelectMany(passage => passage.Points), point => point.Time == edge.Time);
+        Assert.Equal(1, justOutside.ZoneFixesRemoved);
     }
 
     [Fact]
@@ -345,19 +344,97 @@ public class PublicPassagesBuilderFacts
     }
 
     [Fact]
-    public void ABitOfLineBetweenTwoZonesIsAPieceOfItsOwnCutAtBothEdges()
+    public void ABitOfLineBetweenTwoZonesIsAPieceOfItsOwnMadeOfRealFixesOnly()
     {
-        // Zones of 4 nm (cut at 4.2 nm, 0.07 degrees) at 0.3 and 0: the 0.3 and 0.0 fixes are inside, the 0.15 fix stands between.
-        var leg = new[] { Fix(_t0, 0.5, -30), Fix(_t0.AddHours(1), 0.45, -30), Fix(_t0.AddHours(2), 0.3, -30), Fix(_t0.AddHours(3), 0.15, -30), Fix(_t0.AddHours(4), 0.0, -30) };
+        // Zones of 4 nm (trimmed at 4.2 nm, 0.07 degrees) at 0.3 and 0: the 0.3 and 0.0 fixes are inside, the 0.2 and 0.15 fixes between.
+        var leg = new[]
+        {
+            Fix(_t0, 0.5, -30), Fix(_t0.AddHours(1), 0.45, -30), Fix(_t0.AddHours(2), 0.3, -30), Fix(_t0.AddHours(3), 0.2, -30),
+            Fix(_t0.AddHours(4), 0.15, -30), Fix(_t0.AddHours(5), 0.0, -30),
+        };
 
         var result = Build([.. leg, .. Far()], zones: [new PrivacyZoneArea(0.3, -30, 4), new PrivacyZoneArea(0, -30, 4)]);
 
         Assert.Equal(2, result.Passages.Count);
-        var between = result.Passages[1];
-        // Both ends are on the cut edges (0.07 degrees out); the 0.15 fix between them is on the line and simplified away.
-        Assert.InRange(between.Points[0].Latitude, 0.23 - 0.001, 0.23 + 0.001);
-        Assert.InRange(between.Points[^1].Latitude, 0.07 - 0.001, 0.07 + 0.001);
+        Assert.Equal([_t0.AddHours(3), _t0.AddHours(4)], result.Passages[1].Points.Select(point => point.Time));
+        Assert.Equal([0.2, 0.15], result.Passages[1].Points.Select(point => point.Latitude));
         Assert.Equal(2, result.ZoneFixesRemoved);
+    }
+
+    [Fact]
+    public void NoPublishedPointWasInventedAtAZoneEdgeEveryOneIsARealFix()
+    {
+        var fixes = CrossingLeg(_t0);
+
+        var result = Build([.. fixes, .. Far()], zones: _zone);
+
+        var real = fixes.Select(fix => (fix.Time, Math.Round(fix.Latitude, 4), Math.Round(fix.Longitude, 4))).ToHashSet();
+        Assert.All(result.Passages.SelectMany(passage => passage.Points), point => Assert.Contains((point.Time, point.Latitude, point.Longitude), real));
+    }
+
+    [Fact]
+    public void AChordWhoseTwoEndsAreOutsideButCrossesTheZoneSplitsTheLeg()
+    {
+        // 5 nm zone (5.2 nm with the margin). The run from -30.2 to -29.8 at 0.05 degrees north (3 nm) passes through it.
+        var zone = new PrivacyZoneArea(0, -30, 5);
+        var leg = new[] { Fix(_t0, 0.05, -30.3), Fix(_t0.AddHours(1), 0.05, -30.2), Fix(_t0.AddHours(2), 0.05, -29.8), Fix(_t0.AddHours(3), 0.05, -29.7) };
+
+        var result = Build([.. leg, .. Far()], zones: zone);
+
+        Assert.Equal(2, result.Passages.Count);
+        Assert.Equal(1, result.ZoneSegmentSplits);
+        Assert.Equal(0, result.ZoneFixesRemoved);
+        Assert.Equal([_t0, _t0.AddHours(1)], result.Passages[0].Points.Select(point => point.Time));
+        Assert.Equal([_t0.AddHours(2), _t0.AddHours(3)], result.Passages[1].Points.Select(point => point.Time));
+    }
+
+    [Fact]
+    public void ALegThatStartsInsideAZoneStartsAtItsFirstFixOutside()
+    {
+        var leg = new[] { Fix(_t0, 0.0, -30), Fix(_t0.AddHours(1), 0.01, -30), Fix(_t0.AddHours(2), 0.3, -30), Fix(_t0.AddHours(3), 0.4, -30) };
+
+        var result = Build([.. leg, .. Far()], zones: new PrivacyZoneArea(0, -30, 5));
+
+        var passage = Assert.Single(result.Passages);
+        Assert.Equal(_t0.AddHours(2), passage.StartedAt);
+        Assert.Equal(2, result.ZoneFixesRemoved);
+    }
+
+    [Fact]
+    public void ALegThatEndsInsideAZoneEndsAtItsLastFixOutside()
+    {
+        var leg = new[] { Fix(_t0, 0.4, -30), Fix(_t0.AddHours(1), 0.3, -30), Fix(_t0.AddHours(2), 0.01, -30), Fix(_t0.AddHours(3), 0.0, -30) };
+
+        var result = Build([.. leg, .. Far()], zones: new PrivacyZoneArea(0, -30, 5));
+
+        var passage = Assert.Single(result.Passages);
+        Assert.Equal(_t0.AddHours(1), passage.EndedAt);
+    }
+
+    [Fact]
+    public void AZoneCentredOnAFixRemovesThatFixAndTheRunsAroundItAreNotJoined()
+    {
+        var leg = new[] { Fix(_t0, 0.2, -30), Fix(_t0.AddHours(1), 0.15, -30), Fix(_t0.AddHours(2), 0.0, -30), Fix(_t0.AddHours(3), -0.15, -30), Fix(_t0.AddHours(4), -0.2, -30) };
+
+        var result = Build([.. leg, .. Far()], zones: new PrivacyZoneArea(0, -30, 5));
+
+        Assert.Equal(2, result.Passages.Count);
+        Assert.Equal(1, result.ZoneFixesRemoved);
+        Assert.True(result.Passages[0].EndedAt < result.Passages[1].StartedAt);
+    }
+
+    [Fact]
+    public void ThePublishedDistanceIsTheLengthOfThePublishedPieceNotOfTheWholeLeg()
+    {
+        var leg = CrossingLeg(_t0);
+
+        var result = Build([.. leg, .. Far()], zones: _zone);
+
+        var whole = TrackSimplifier.LengthMetres(leg);
+        Assert.Equal(2, result.Passages.Count);
+        Assert.All(result.Passages, passage => Assert.InRange(passage.DistanceM, 1, whole * 0.5));
+        var published = result.Passages[0].Points.Select(point => Fix(point.Time, point.Latitude, point.Longitude)).ToList();
+        Assert.InRange(Math.Abs(TrackSimplifier.LengthMetres(published) - result.Passages[0].DistanceM), 0, 25);
     }
 
     [Fact]

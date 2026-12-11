@@ -33,25 +33,28 @@ public class LifetimeStatsCalculatorFacts
     internal static Segment Seg(DateTimeOffset start, DateTimeOffset end, double distanceM, SegmentKind kind = SegmentKind.Leg, bool open = false) =>
         new(Vessels.Nasha, kind, start, end, new GeoPoint(0, 0), new GeoPoint(0, 0), 10, distanceM, distanceM, 0, 0, null, 0, null, 0, 0, open, "test");
 
-    private static LifetimeStats Calculate(params Segment[] segments) =>
-        LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(segments, _since, _cutoff, _computedAt));
+    internal static PublicPassage Pass(DateTimeOffset start, DateTimeOffset end, double distanceM) =>
+        new(start, end, distanceM, [new PublicPoint(start, 10, 20), new PublicPoint(end, 10.1, 20)]);
+
+    private static LifetimeStats Calculate(params PublicPassage[] passages) =>
+        LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(passages, 0, _since, _cutoff, _computedAt));
 
     [Fact]
-    public void MilesAreTheSumOfTheStoredLegsInNauticalMiles()
+    public void MilesAreTheSumOfThePublishedPassagesInNauticalMiles()
     {
         var stats = Calculate(
-            Seg(_since.AddDays(1), _since.AddDays(1).AddHours(2), 1852),
-            Seg(_since.AddDays(3), _since.AddDays(3).AddHours(2), 1852 * 2.04));
+            Pass(_since.AddDays(1), _since.AddDays(1).AddHours(2), 1852),
+            Pass(_since.AddDays(3), _since.AddDays(3).AddHours(2), 1852 * 2.04));
 
         Assert.Equal(3.0, stats.MilesSailedNm);
     }
 
     [Fact]
-    public void TheSameSegmentsGiveTheSameNumbers()
+    public void TheSamePassagesGiveTheSameNumbers()
     {
-        var segments = new[] { Seg(_since.AddDays(1), _since.AddDays(1).AddHours(2), 777), Seg(_since.AddDays(2), _since.AddDays(2).AddHours(2), 5555) };
+        var passages = new[] { Pass(_since.AddDays(1), _since.AddDays(1).AddHours(2), 777), Pass(_since.AddDays(2), _since.AddDays(2).AddHours(2), 5555) };
 
-        Assert.Equal(Calculate(segments), Calculate(segments), new LifetimeStatsComparer());
+        Assert.Equal(Calculate(passages), Calculate(passages), new LifetimeStatsComparer());
     }
 
     [Fact]
@@ -60,49 +63,48 @@ public class LifetimeStatsCalculatorFacts
         var stats = Calculate();
 
         Assert.Equal((_since, _cutoff, _computedAt, LifetimeStatsCalculator.DetectorVersion), (stats.Since, stats.ComputedThrough, stats.ComputedAt, stats.DetectorVersion));
-        Assert.Equal("stored-legs-1", stats.DetectorVersion);
+        Assert.Equal("published-passages-1", stats.DetectorVersion);
     }
 
     [Fact]
-    public void ALegStartingExactlyOnSinceCountsAndOneStartingBeforeItDoesNot()
+    public void APassageStartingExactlyOnSinceCountsAndOneStartingBeforeItDoesNot()
     {
-        var on = Seg(_since, _since.AddHours(2), 1852);
-        var before = Seg(_since.AddMilliseconds(-1), _since.AddHours(3), 1852 * 5);
+        var on = Pass(_since, _since.AddHours(2), 1852);
+        var before = Pass(_since.AddMilliseconds(-1), _since.AddHours(3), 1852 * 5);
 
         Assert.Equal(1.0, Calculate(on, before).MilesSailedNm);
     }
 
     [Fact]
-    public void ALegEndingExactlyOnTheCutoffCountsAndOneEndingAMillisecondAfterItDoesNot()
+    public void APassageEndingExactlyOnTheCutoffCountsAndOneEndingAMillisecondAfterItDoesNot()
     {
-        var on = Seg(_cutoff.AddHours(-2), _cutoff, 1852);
-        var late = Seg(_cutoff.AddHours(-2), _cutoff.AddMilliseconds(1), 1852 * 5);
+        var on = Pass(_cutoff.AddHours(-2), _cutoff, 1852);
+        var late = Pass(_cutoff.AddHours(-2), _cutoff.AddMilliseconds(1), 1852 * 5);
 
         Assert.Equal(1.0, Calculate(on, late).MilesSailedNm);
     }
 
     [Fact]
-    public void StaysAndAnythingElseCountNothing()
+    public void NoPassagesCountNothing()
     {
-        var stay = Seg(_since.AddDays(1), _since.AddDays(2), 99_999, SegmentKind.Stay);
-
-        Assert.Equal(0, Calculate(stay).MilesSailedNm);
         Assert.Equal(0, Calculate().MilesSailedNm);
     }
 
     [Fact]
-    public void AnOpenLegThatEndedByTheCutoffCountsAsItsDistanceIsKnownThroughItsEnd()
+    public void TheMilesOfThePassagesTheCapDroppedAreAddedToo()
     {
-        Assert.Equal(1.0, Calculate(Seg(_since.AddDays(1), _since.AddDays(1).AddHours(1), 1852, open: true)).MilesSailedNm);
+        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest([Pass(_since.AddDays(1), _since.AddDays(1).AddHours(1), 1852)], 1852 * 4, _since, _cutoff, _computedAt));
+
+        Assert.Equal(5.0, stats.MilesSailedNm);
     }
 
     [Fact]
     public void TheFiveUndetectedCountersAreZeroAndMarkedPending()
     {
-        var stats = Calculate(Seg(_since.AddDays(1), _since.AddDays(1).AddHours(1), 1852));
+        var stats = Calculate(Pass(_since.AddDays(1), _since.AddDays(1).AddHours(1), 1852));
 
         Assert.Equal([0, 0, 0, 0, 0], [stats.Passages, stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina, stats.CountriesVisited]);
-        Assert.Equal("stored-legs-1", stats.Sources[LifetimeCounters.MilesSailed]);
+        Assert.Equal("published-passages-1", stats.Sources[LifetimeCounters.MilesSailed]);
         Assert.All(
             new[] { LifetimeCounters.Passages, LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina, LifetimeCounters.CountriesVisited },
             counter => Assert.Equal(LifetimeSources.Pending, stats.Sources[counter]));
@@ -112,7 +114,7 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void ResultsAreEqualIgnoringOnlyTheComputedTimes()
     {
-        var stats = Calculate(Seg(_since.AddDays(1), _since.AddDays(1).AddHours(1), 1852));
+        var stats = Calculate(Pass(_since.AddDays(1), _since.AddDays(1).AddHours(1), 1852));
 
         Assert.True(stats.SameResultAs(stats with { ComputedAt = _computedAt.AddHours(1), ComputedThrough = _cutoff.AddHours(1) }));
         Assert.False(stats.SameResultAs(stats with { MilesSailedNm = stats.MilesSailedNm + 0.1 }));

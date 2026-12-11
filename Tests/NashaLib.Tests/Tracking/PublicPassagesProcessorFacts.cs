@@ -155,6 +155,37 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
+    public async Task AFixNewerThanTheCutoffOnAnEarlierDayThanTheNewestFixStillHoldsALegBack()
+    {
+        // Old leg A, a later leg B far away (the latest). A fix 20 h ago sits next to A's end; the newest fix, an hour ago, is far
+        // from everything. Only the cutoff given to the reads brings the 20 h fix in.
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await SeedLegAsync("b", _now.AddDays(-17), 0, -10);
+        await _fixes.WriteAsync([Fix("near", _now.AddHours(-20), 0.16, -30), Fix("newest", _now.AddHours(-1), 30, 40)], None);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(1, run.Counts.WithheldNearLatestFix);
+        Assert.Empty(run.Record.Passages);
+    }
+
+    [Fact]
+    public async Task AFixDatedAheadOfTheClockCannotHideTheRealNewestFixOfAStaleFeed()
+    {
+        // The feed went quiet 60 days ago next to old leg A; one glitch is dated 20 h ahead, far away. The glitch is the newest
+        // day in the store, but the real newest fix is the reference, so A stays withheld.
+        await SeedLegAsync("a", _now.AddDays(-70), 0, -30);
+        await SeedLegAsync("b", _now.AddDays(-68), 0, -10);
+        await _fixes.WriteAsync([Fix("real", _now.AddDays(-60), 0.16, -30), Fix("glitch", _now.AddHours(20), 30, 40)], None);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(1, run.Counts.WithheldNearLatestFix);
+        Assert.Empty(run.Record.Passages);
+        Assert.Equal(1, run.Counts.IgnoredFutureFixes);
+    }
+
+    [Fact]
     public async Task OnlyLegsArePublishedNeverAStayNorTheOpenSegment()
     {
         await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
