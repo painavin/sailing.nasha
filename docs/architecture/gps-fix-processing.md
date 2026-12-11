@@ -76,7 +76,7 @@ flowchart TD
     s3 --> stats
     seg --> segapi
     toggle -->|"sets the Leg's public flag"| seg
-    toggle -. "requests a run" .-> run
+    toggle -. "clears the cached answer" .-> pubapi
     store --> segapi
     segapi --> crew
     crew -. "Owner clicks the eye" .-> toggle

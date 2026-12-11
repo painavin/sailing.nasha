@@ -1,7 +1,7 @@
 # Lifetime stats ("Nasha by the numbers")
 
 > Status: **DRAFT** (2026-12-11). Requirements: L9, S1, S2, S3, S8. Detection ladder these numbers will come from: [gps-tracking](../plan/gps-tracking.md). Site side: [boat data](../architecture/boat-data.md).
-> **The rules, settings and constants of the stats are owned by [GPS fix processing §7](../architecture/gps-fix-processing.md#7-step-3-the-lifetime-stats); this page keeps the definitions for detectors still to be built, the record's fields and how to run it.**
+> **The rules, settings and constants of the stats are owned by [GPS fix processing §7](../architecture/gps-fix-processing.md#7-step-2-the-lifetime-stats); this page keeps the definitions for detectors still to be built, the record's fields and how to run it.**
 
 ## 1. What it is
 
@@ -70,8 +70,8 @@ After the deploy that introduced this rule the old stored stats still hold the o
 - The miles are live: no delay and no cutoff ([GPS fix processing §7.2](../architecture/gps-fix-processing.md#72-live-no-delay)).
 - Running it twice with the same GPS fixes changes only `ComputedAt`.
 - `--apply` records the real actor in the audit entry: `owner:<Entra object id>` on prod (the id the owner sign-in check verified; no verified sign-in, nothing is written) and `local:<user name>` locally.
-- `--apply` runs step 3 only, under the run lock (source Cli); a live run gives a Busy refusal and nothing is written. A dry run takes no lock.
-- The processing run (queued after new positions, or the Process button) runs it as step 3, so it normally needs no hand run ([passage log §9](passage-log.md#9-processing-new-positions-d8)).
+- `--apply` runs the stats step only, under the run lock (source Cli); a live run gives a Busy refusal and nothing is written. A dry run takes no lock.
+- The processing run (queued after new positions, or the Process button) runs it as step 2, so it normally needs no hand run ([passage log §9](passage-log.md#9-processing-new-positions-d8)).
 
 ## 7. The endpoint
 
