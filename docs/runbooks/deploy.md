@@ -336,14 +336,14 @@ Uses `NashaApp settings export` and `import` ([admin settings §11](../guides/ad
 1. **Get a file to edit.** For a new site, a template of the defaults; to restore or tidy, the current values:
    ```bash
    dotnet run --project Apps/NashaApp -- settings export --template --file ~/.nasha-data/settings-template.json
-   dotnet run --project Apps/NashaApp -- settings export --env prod --file ~/.nasha-data/settings-prod.json   # type prod
+   dotnet run --project Apps/NashaApp -- settings export --env prod --file ~/.nasha-data/settings-prod.json   # type prod; your Azure sign-in is checked too
    ```
 2. **Edit it.** Change only the `value` of the settings you want; delete the entries you don't care about, or keep them (an unchanged value writes nothing).
-3. **Dry run on prod** (type `prod`; prints a diff, writes nothing, shows what needs `--confirm`):
+3. **Dry run on prod** (type `prod`; your Azure sign-in is checked; prints a diff, writes nothing, shows what needs `--confirm`). If the file came from another environment (`exportedFrom`), it warns and `--apply` will need `--confirm`:
    ```bash
    dotnet run --project Apps/NashaApp -- settings import --env prod --file ~/.nasha-data/settings-prod.json
    ```
-4. **Read the diff.** Correct any "invalid" line first: one invalid entry refuses the whole file. `--replace` is for a restore: it also resets every setting not in the file to its default (never the alarm settings) and needs `--confirm`.
+4. **Read the diff.** Correct any "invalid" line first: one invalid entry refuses the whole file. `--replace` is for a restore: it also resets every setting not in the file to its default, except alarm and privacy settings (zones, delay, hold-back), which stay unless the file names them; it needs `--confirm`.
 5. **Apply** (type `prod`; your Azure sign-in is checked):
    ```bash
    dotnet run --project Apps/NashaApp -- settings import --env prod --file ~/.nasha-data/settings-prod.json --apply [--confirm]

@@ -46,7 +46,7 @@
 
 ### 46. Settings export and import with the CLI (from #40)
 
-- Built by an agent on the branch `agent/settings-export-import` (commit `a711ace`, worktree `.claude/worktrees/agent-settings-export-import`): `NashaApp settings export [--template]` and `settings import --file [--apply] [--confirm] [--replace]`, decision #101, deploy runbook step 5.6; 4422 .NET tests pass on the branch. Format: indented JSON, areas then sections then keys as in the settings reference. **Waits on:** an independent review (alarm and privacy settings are involved), then Navin's go to merge into `main`. Leftovers are #50.
+- Built by an agent on the branch `agent/settings-export-import` (commit `a711ace`, worktree `.claude/worktrees/agent-settings-export-import`): `NashaApp settings export [--template]` and `settings import --file [--apply] [--confirm] [--replace]`, decision #101, deploy runbook step 5.6; 4422 .NET tests pass on the branch. Format: indented JSON, areas then sections then keys as in the settings reference. The independent review found one blocker (#52) and findings (#53); the fixes are on the branch (see those items). **Waits on:** a short second review of the privacy handling, then Navin's go to merge into `main`. Leftovers are #50.
 
 ### 47. Season timelapse on the landing page (S9, L8)
 
@@ -80,6 +80,17 @@
 4. Two mutations survived: dropping hidden Legs from the hold-back references (`PublicPassagesBuilder.cs:165`) and moving the Owner check after the body read in `SetPassageVisibility.cs:40` fail no test. Add tests; F1 to F3 need tests too.
 5. The eye's wording "Visible to the public" is shown on Legs the rules still withhold; change the text (the review rates this slightly higher than I did). Also #49.
 - **Waits on:** an agent for 1, 3, 4 and 5; Navin for 2.
+
+### 52. Import `--replace` resets privacy settings the file never mentioned (from #46, blocker) - FIXED on the branch
+
+- Was: `PlanAbsent` kept only the alarm rows, so a short file plus `--replace --confirm` removed every zone and lowered the delay and hold-back.
+- Fixed on `agent/settings-export-import`: `SettingsTransfer.IsKeptByReplace` derives the kept set from the catalog (any setting with a confirmation rule, plus the Alerts and devices and Public and privacy areas); the dry run lists each as "kept" with a line saying why. Tests: zones, delay and hold-back with an unrelated-key file, a file naming the key, a key at its default, the delay at 0 under `--replace`. Docs: decision #101, admin settings section 11, deploy runbook 5.6. **Waits on:** the second review.
+
+### 53. Non-blocking findings of the settings import review (from #46)
+
+- Fixed on the branch: (1) a symlinked folder or dangling link into the repo (links are resolved before the repo check); (2) `exportedFrom` is read: a mismatch warns in the dry run and `--apply` needs `--confirm`; (3) apply writes tightening changes (`SettingsTransfer.IsTightening`) before the rest, with no lock against `ProcessRunner`; (4) prod export and the import dry run need the owner sign-in (`settings list` is unchanged: typed word only); a long-form entry with no `value` is an error, so `--replace` never resets it; the long file header is shortened.
+- Still open (item 5, Navin: later): a short 0644 window on an existing export file, an unbounded read of special files such as `/dev/zero`, invitation emails not marked `Sensitive` (latent), no audit marker tying the keys to one import.
+- Test gaps still open: a world-readable file, a huge or exponent number, an alarm key against the real catalog. **Waits on:** Navin (when to do item 5).
 
 ### 4. Azure (each step needs Navin's approval)
 
