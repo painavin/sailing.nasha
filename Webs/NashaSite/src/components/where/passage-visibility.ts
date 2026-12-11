@@ -6,7 +6,8 @@ import { settle, type ApiFailure } from '../logbook/data/logbook-api';
 
 export type VisibilityOutcome = { ok: true; visible: boolean } | { ok: false; message: string };
 
-export const VISIBILITY_FAILED = 'The change was not saved. Try again.';
+export const VISIBILITY_FAILED =
+  'The change was not confirmed. Reload the page to check, then try again.';
 export const VISIBILITY_SIGNED_OUT = 'Sign in as the owner again to change this.';
 
 // Plain words only: no id, no status number.
@@ -32,9 +33,12 @@ export async function requestVisibility(
     : { ok: false, message: failureText(result) };
 }
 
-// What a card says and what its button does, from the state the server last gave.
+// What a card says and what its button does, from the state the server last gave. "Not hidden" is all the flag says:
+// the delay, the distance rule and the privacy zones may still keep a passage from the public.
 export function visibilityLabel(visible: boolean): string {
-  return visible ? 'Visible to the public. Hide it.' : 'Hidden from the public. Show it.';
+  return visible
+    ? 'Not hidden. The public sees it only when the privacy rules allow. Hide it.'
+    : 'Hidden from the public. Show it.';
 }
 
 export interface VisibilityState {

@@ -95,8 +95,14 @@ async function stubSettings(page: Page, options: StubOptions = {}): Promise<Stub
   return stub;
 }
 
+interface ProcessBody {
+  rebuild: boolean;
+  confirm: boolean;
+  confirmHidden: boolean;
+}
+
 interface ProcessStub {
-  posts: { rebuild: boolean; confirm: boolean }[];
+  posts: ProcessBody[];
   // Lets a held run finish.
   release: () => void;
 }
@@ -104,7 +110,7 @@ interface ProcessStub {
 // The Process positions calls. `hold` keeps a run open until released; `busy` answers 409 like a live run.
 async function stubProcess(
   page: Page,
-  options: { hold?: boolean; busy?: boolean } = {},
+  options: { hold?: boolean; busy?: boolean; hiddenLoss?: number } = {},
 ): Promise<ProcessStub> {
   const stub: ProcessStub = { posts: [], release: () => undefined };
   const gate = new Promise<void>((resolve) => {
@@ -115,7 +121,24 @@ async function stubProcess(
     if (url.pathname === '/api/tracking/process/last') {
       return route.fulfill({ json: sampleLastRun });
     }
-    stub.posts.push(route.request().postDataJSON() as { rebuild: boolean; confirm: boolean });
+    const body = route.request().postDataJSON() as ProcessBody;
+    stub.posts.push(body);
+    // S5: a rebuild that would make hidden passages visible again is refused until it is confirmed a second time.
+    if (body.rebuild && options.hiddenLoss && !body.confirmHidden) {
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/problem+json',
+        json: {
+          title: 'One or more validation errors occurred.',
+          status: 400,
+          errors: {
+            confirmHidden: [
+              `${String(options.hiddenLoss)} hidden passages have no matching leg after this rebuild, so they would be visible to the public again and would need hiding again. Confirm to rebuild anyway.`,
+            ],
+          },
+        },
+      });
+    }
     if (options.busy) {
       return route.fulfill({
         status: 409,
@@ -428,7 +451,9 @@ test.describe('settings page, desktop', () => {
       ),
     ).toBeVisible();
     await expect(row.getByRole('button', { name: 'Process positions' })).toBeEnabled();
-    await expect.poll(() => process.posts).toEqual([{ rebuild: false, confirm: false }]);
+    await expect
+      .poll(() => process.posts)
+      .toEqual([{ rebuild: false, confirm: false, confirmHidden: false }]);
   });
 
   test('Rebuild asks first, sends nothing on Cancel, and sends the confirm on Rebuild', async ({
@@ -449,7 +474,29 @@ test.describe('settings page, desktop', () => {
     await row.getByRole('button', { name: 'Rebuild…' }).click();
     await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
     await expect(row.getByText(/^Done: 3 legs and 4 stays/)).toBeVisible();
-    expect(process.posts).toEqual([{ rebuild: true, confirm: true }]);
+    expect(process.posts).toEqual([{ rebuild: true, confirm: true, confirmHidden: false }]);
+  });
+
+  test('a rebuild that would make hidden passages visible asks again with the count and sends the second confirm only on Rebuild anyway', async ({
+    page,
+  }) => {
+    const process = await stubProcess(page, { hiddenLoss: 2 });
+    await open(page);
+    await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+    const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
+    await row.getByRole('button', { name: 'Rebuild…' }).click();
+    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
+    await expect(row.getByText(/^2 hidden passages have no matching leg/)).toBeVisible();
+    await expect(row.getByText(/would need hiding again/)).toBeVisible();
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.getByText(/hidden passages have no matching leg/)).toHaveCount(0);
+    expect(process.posts).toEqual([{ rebuild: true, confirm: true, confirmHidden: false }]);
+
+    await row.getByRole('button', { name: 'Rebuild…' }).click();
+    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
+    await row.getByRole('button', { name: 'Rebuild anyway' }).click();
+    await expect(row.getByText(/^Done: 3 legs and 4 stays/)).toBeVisible();
+    expect(process.posts.at(-1)).toEqual({ rebuild: true, confirm: true, confirmHidden: true });
   });
 
   test('a run that is already going is reported in plain words', async ({ page }) => {

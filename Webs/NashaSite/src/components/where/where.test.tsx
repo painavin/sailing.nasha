@@ -218,7 +218,9 @@ describe('PassageCard visibility overlay (S5)', () => {
     // leg-1 is the picked, expanded card (it shows From/To); leg-0 is collapsed.
     expect(html).toContain('From ');
     expect(html.match(/data-visibility="/g)).toHaveLength(2);
-    expect(html).toContain('aria-label="Visible to the public. Hide it."');
+    expect(html).toContain(
+      'aria-label="Not hidden. The public sees it only when the privacy rules allow. Hide it."',
+    );
     expect(html).toContain('aria-label="Hidden from the public. Show it."');
     expect(html).toContain('title="Hidden from the public. Show it."');
     // Never inside the row button: no closing tag of a row button sits after an eye without its own opening.
@@ -268,7 +270,9 @@ describe('PassageCard visibility overlay (S5)', () => {
   });
 
   it('labels each state with the action it takes, in plain words', () => {
-    expect(visibilityLabel(true)).toBe('Visible to the public. Hide it.');
+    expect(visibilityLabel(true)).toBe(
+      'Not hidden. The public sees it only when the privacy rules allow. Hide it.',
+    );
     expect(visibilityLabel(false)).toBe('Hidden from the public. Show it.');
     for (const text of [
       visibilityLabel(true),

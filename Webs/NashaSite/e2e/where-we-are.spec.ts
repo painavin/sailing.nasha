@@ -415,7 +415,7 @@ test.describe('Where we are: crew and public share one layout', () => {
   });
 
   // S5: only the Owner is sent publicVisible, and only the Owner gets the eye. The PUT is stubbed: CI has no API.
-  const HIDE = 'Visible to the public. Hide it.';
+  const HIDE = 'Not hidden. The public sees it only when the privacy rules allow. Hide it.';
   const SHOW = 'Hidden from the public. Show it.';
   const VISIBILITY_URL = '**/api/tracking/passages/*/visibility';
 
@@ -434,7 +434,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(passages.getByText('From ')).toHaveCount(1);
   });
 
-  for (const role of ['crew', 'lookout'] as const) {
+  for (const role of ['crew', 'lookout', 'editor'] as const) {
     test(`a ${role} sees no eye on any Passage card`, async ({ page }) => {
       await page.setViewportSize({ width: 1360, height: 900 });
       await stubSignIn(page, role);
@@ -511,7 +511,9 @@ test.describe('Where we are: crew and public share one layout', () => {
 
     await expect(eye).toBeDisabled();
     release();
-    await expect(passages.getByRole('alert')).toHaveText('The change was not saved. Try again.');
+    await expect(passages.getByRole('alert')).toHaveText(
+      'The change was not confirmed. Reload the page to check, then try again.',
+    );
     await expect(passages.getByRole('button', { name: HIDE })).toBeEnabled();
     await expect(passages.getByRole('button', { name: SHOW })).toHaveCount(0);
   });
