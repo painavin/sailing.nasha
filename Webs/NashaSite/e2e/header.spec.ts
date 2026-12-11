@@ -1,11 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   accountButton,
+  expect,
   expectNoBlockingAxeViolations,
+  ignoreApi,
   personId,
   personName,
   siteTabs,
   stubSignIn,
+  test,
   waitForAccount,
 } from './support';
 
@@ -93,6 +96,8 @@ test.describe('signed in as crew', () => {
   });
 
   test('sees the crew Map, Passage and Play cards on Where we are (S6)', async ({ page }) => {
+    // The cards are what is checked; the map and the legs behind them are not.
+    await ignoreApi(page, '**/api/{basemap,tracking,vessels,public}/**');
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
@@ -146,6 +151,7 @@ test.describe('signed in as owner', () => {
   });
 
   test('marks Admin current on the admin page', async ({ page }) => {
+    await ignoreApi(page, '**/api/settings**'); // the settings behind the page are not what is checked
     await page.goto('/admin/');
     await waitForAccount(page, 'owner');
 

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
-import { expectNoBlockingAxeViolations, stubSignIn, waitForAccount } from './support';
+import type { Page } from '@playwright/test';
+import { sampleSettings } from '../src/components/logbook/data/fixtures';
+import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
 
 // Crew and public view use the same grid: every card has the same box in both, at every width. Only contents differ.
 const WIDTHS = [1360, 1024, 820, 390] as const;
@@ -31,7 +32,7 @@ async function boxes(page: Page): Promise<Record<string, string>> {
 
 // CI has no API behind the site, so every call the page makes is answered here, or fails; none of these needs a server.
 // Made-up open-ocean positions; never a real place.
-function passage(idx: number) {
+function passage(idx: number, stepDeg = 0.05) {
   const start = Date.UTC(2026, 0, 1 + idx * 3);
   const times = [0, 2, 4].map((hours) => new Date(start + hours * 3_600_000).toISOString());
   return {
@@ -39,11 +40,7 @@ function passage(idx: number) {
     id: `passage-${idx.toString()}`,
     geometry: {
       type: 'LineString',
-      coordinates: [
-        [-30, 1],
-        [-29.95, 1.05],
-        [-29.9, 1.1],
-      ],
+      coordinates: [0, 1, 2].map((stepIdx) => [-30 + stepIdx * stepDeg, 1 + stepIdx * stepDeg]),
     },
     properties: { startedAt: times[0], endedAt: times[2], times, distanceNm: 14.2 },
   };
@@ -107,6 +104,10 @@ async function stubCrewBackend(
   stays: ReturnType<typeof staySegment>[] = [],
 ): Promise<string[]> {
   const asked: string[] = [];
+  await stubPublicPassages(page, []);
+  await page.route('**/api/vessels/nasha/logbook/settings', (route) =>
+    route.fulfill({ json: sampleSettings('crew') }),
+  );
   await page.route('**/api/tracking/latest', (route) =>
     route.fulfill({ status: 404, json: { title: 'Not Found', status: 404 } }),
   );
@@ -150,6 +151,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await page.setViewportSize({ width, height: 900 });
 
       await stubPublicPassages(page, []);
+      await stubBasemapToken(page);
       await stubSignIn(page, 'signedOut');
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
@@ -159,6 +161,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await page.unroute('**/.auth/me');
       await page.unroute('**/api/me');
       await stubSignIn(page, 'crew');
+      await stubCrewBackend(page, []);
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
       await expect(page.getByText('Crew: exact positions')).toBeVisible();
@@ -342,33 +345,42 @@ test.describe('Where we are: crew and public share one layout', () => {
     ).toHaveAttribute('href', '/admin/');
   });
 
-  // Needs real fixes behind the API (NashaWeb on the local database with imported legs); CI has no API, so it skips there.
+  // Three stubbed legs of very different length, so the fit has to differ; no real fixes are needed.
   test('picking a passage row moves the map to that leg, every time', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, [passage(0, 0.05), passage(1, 0.5), passage(2, 5)]);
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
     const rows = page.getByRole('region', { name: 'Passages', exact: true }).getByRole('button');
-    // CI has no API behind the page, so the card may show its failure instead; the test then skips below.
-    await expect(
-      rows
-        .first()
-        .or(page.getByText(/No passages yet|could not be loaded|took too long/))
-        .first(),
-    ).toBeVisible();
-    test.skip((await rows.count()) < 3, 'needs at least three legs in the local database');
+    await expect(rows).toHaveCount(3);
     const scale = page.locator('.maplibregl-ctrl-scale');
+    await expect(scale).toBeVisible();
     const view = async () =>
       `${(await scale.textContent()) ?? ''}${await scale.evaluate((node) => (node as HTMLElement).style.width)}`;
+    // A fit animates: the view has landed when two reads a moment apart agree.
+    const settledView = async () => {
+      let previous = '';
+      await expect
+        .poll(
+          async () => {
+            const current = await view();
+            const same = current === previous;
+            previous = current;
+            return same;
+          },
+          { intervals: [400], timeout: 15_000 },
+        )
+        .toBe(true);
+      return previous;
+    };
 
     // Fitting is deterministic: the same leg gives the same view, a different leg a different one.
     const seen: string[] = [];
     for (const rowIdx of [0, 2, 0]) {
       await rows.nth(rowIdx).click();
       await expect(rows.nth(rowIdx)).toHaveAttribute('aria-current', 'true');
-      // A fit animates; wait for it to land.
-      await page.waitForTimeout(1500);
-      seen.push(await view());
+      seen.push(await settledView());
     }
     expect(seen[2]).toBe(seen[0]);
     expect(seen[1]).not.toBe(seen[0]);

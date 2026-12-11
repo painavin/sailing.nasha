@@ -2,10 +2,10 @@
 // site, the logbook API and the signed /api/local-media links that stand in for blob storage.
 // Run: Nasha__Environment=Local ASPNETCORE_URLS=http://localhost:7181 dotnet run --project Apps/NashaWeb
 //      E2E_BASE_URL=http://localhost:7181 pnpm exec playwright test e2e/logbook-attachments.spec.ts
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import exifr from 'exifr';
 import sharp from 'sharp';
-import { expectNoBlockingAxeViolations } from './support';
+import { expect, expectNoBlockingAxeViolations, test } from './support';
 
 // exifr is CommonJS: Node's ESM loader (Playwright) has no named exports for it.
 const { gps } = exifr;

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { expectNoBlockingAxeViolations, personName, stubSignIn } from './support';
+import type { Page } from '@playwright/test';
+import { expect, expectNoBlockingAxeViolations, personName, stubSignIn, test } from './support';
 
 // The account page's email line comes from /.auth/me only (the person's own address, never the API).
 const GUID_NAME = '00000000-0000-4000-8000-00000000d001';

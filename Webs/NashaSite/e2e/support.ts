@@ -1,6 +1,50 @@
-// Shared by the e2e specs: sign-in stubs and the axe check. Not a spec, so Playwright doesn't run it.
+// Shared by the e2e specs: the `test` every spec imports, sign-in stubs and the axe check. Not a spec.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
+import { isServerless, serveBuiltSite } from './serverless';
+
+export { expect };
+
+// Asked by every page whatever it shows; the preview server answers them 404 too, so they aren't listed.
+const AMBIENT_API = new Set([
+  '/api/health',
+  '/api/me',
+  '/.auth/me',
+  '/api/stats/lifetime', // the Home and Stats figures; tests about them stub it
+  '/api/client-log', // fire-and-forget error reports
+]);
+
+// The `test` every spec imports. In the serverless harness it serves dist/. Any /api or /.auth call that
+// no spec stubbed gets a 404 problem answer and is named on the test (docs/guides/e2e-specs.md).
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    if (isServerless) await serveBuiltSite(context);
+    await use(context);
+  },
+  page: async ({ page }, use, testInfo) => {
+    const unstubbed = new Set<string>();
+    // Registered first, so any route a spec adds later wins over it.
+    await page.route(/\/(api|\.auth)\//, async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (!AMBIENT_API.has(url.pathname)) unstubbed.add(`${request.method()} ${url.pathname}`);
+      await route.fulfill({
+        status: 404,
+        contentType: 'application/problem+json',
+        json: { type: 'about:blank', title: 'No e2e stub', status: 404 },
+      });
+    });
+    await use(page);
+    if (unstubbed.size > 0) {
+      const list = [...unstubbed].sort().join(', ');
+      testInfo.annotations.push({ type: 'unstubbed-api', description: list });
+      console.warn(`[e2e] ${testInfo.titlePath.slice(1).join(' > ')}: no stub for ${list}`);
+      if (process.env.NASHA_E2E_STRICT_API === '1') {
+        throw new Error(`Unstubbed API calls: ${list}`);
+      }
+    }
+  },
+});
 
 export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
@@ -70,6 +114,17 @@ export async function stubSignIn(
         : { signedIn: false, id: null, roles: [] },
     });
   });
+}
+
+// For a test that is not about these calls: answers them 404 and says so, so they aren't listed as unstubbed.
+export async function ignoreApi(page: Page, pattern: string): Promise<void> {
+  await page.route(pattern, (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/problem+json',
+      json: { type: 'about:blank', title: 'Ignored by this test', status: 404 },
+    }),
+  );
 }
 
 export function siteTabs(page: Page) {

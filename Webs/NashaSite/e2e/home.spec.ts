@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { expectNoBlockingAxeViolations } from './support';
+import type { Page } from '@playwright/test';
+import { expect, expectNoBlockingAxeViolations, test } from './support';
 
 const MAX_TABS = 60;
 

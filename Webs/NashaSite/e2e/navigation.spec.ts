@@ -1,9 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { sampleChanges, sampleResponse } from '../src/components/admin/settings/fixtures';
 import {
+  expect,
   expectNoBlockingAxeViolations,
+  ignoreApi,
   PUBLIC_PAGES,
   siteTabs,
   stubSignIn,
+  test,
   waitForAccount,
 } from './support';
 
@@ -11,6 +14,7 @@ import {
 test.describe('tab navigation', () => {
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'signedOut');
+    await ignoreApi(page, '**/api/public/passages'); // Where we are asks; these tests are about the tabs
   });
 
   test('each public tab opens its own page and is marked current', async ({ page }) => {
@@ -82,6 +86,7 @@ test.describe('the phone tab bar', () => {
 
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'signedOut');
+    await ignoreApi(page, '**/api/public/passages');
   });
 
   test('scrolls sideways, with an edge fade on the side that has more', async ({ page }) => {
@@ -137,6 +142,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const target of [...PUBLIC_PAGES, { path: '/admin/' }, { path: '/privacy/' }]) {
       test(`finds no serious or critical violations on ${target.path}`, async ({ page }) => {
         await stubSignIn(page, target.path === '/admin/' ? 'owner' : 'signedOut');
+        // The pages that load data are checked with it on screen, not with their failure message.
+        await page.route('**/api/public/passages', (route) =>
+          route.fulfill({ json: { type: 'FeatureCollection', features: [] } }),
+        );
+        await page.route('**/api/settings**', (route) =>
+          route.fulfill({
+            json: route.request().url().endsWith('/changes')
+              ? { changes: sampleChanges }
+              : sampleResponse(),
+          }),
+        );
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await page.goto(target.path);
         await waitForAccount(page, target.path === '/admin/' ? 'owner' : 'signedOut');

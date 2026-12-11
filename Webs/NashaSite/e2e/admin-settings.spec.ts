@@ -1,12 +1,12 @@
 // The Owner's settings page (decision #88, docs/guides/settings.md), against a stubbed /api/settings: CI has no API.
-import { expect, test, type Page, type Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import {
   sampleChanges,
   sampleResponse,
   sampleSetting,
   sampleTimeZones,
 } from '../src/components/admin/settings/fixtures';
-import { expectNoBlockingAxeViolations, stubSignIn, waitForAccount } from './support';
+import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
 
 // The sidebar's own buttons, never the Home tiles with the same names.
 function nav(page: Page) {

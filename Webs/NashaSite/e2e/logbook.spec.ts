@@ -1,6 +1,6 @@
 // The logbook pages against a mocked /api (the real one needs sign-in and stream A's operations).
 // page.route answers in the browser, so this runs against `pnpm preview` and NashaWeb alike.
-import { expect, test, type Page, type Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import {
   SAMPLE_NOW,
   sampleAllNotes,
@@ -12,8 +12,10 @@ import {
 import type { Schemas } from '../src/api/client';
 import {
   accountButton,
+  expect,
   expectNoBlockingAxeViolations,
   stubSignIn,
+  test,
   waitForAccount,
   type SignInState,
 } from './support';
@@ -35,6 +37,9 @@ function json(route: Route, status: number, body: unknown) {
 // at a time. The cursors are the fixtures' own (`cur-<offset>`); the page never reads them.
 interface Paging {
   extraCompleted: number;
+  // The page loads the next page when its end scrolls into view; off unless a test is about that, because
+  // whether the end is in view depends on layout and would add pages to a count that is asserted.
+  autoLoad?: boolean;
   extraCancelled?: number;
   firstPage: number;
 }
@@ -49,6 +54,12 @@ async function mockLogbook(
   paging: Paging = { extraCompleted: 0, firstPage: 10 },
 ) {
   await page.clock.setFixedTime(SAMPLE_NOW);
+  if (paging.autoLoad !== true) {
+    // The page then offers only the Load more button (it checks for the observer).
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, 'IntersectionObserver');
+    });
+  }
   const details = sampleDetails(role);
   const calls: { method: string; path: string; body: unknown }[] = [];
   await page.route('**/api/**', async (route) => {
@@ -411,7 +422,7 @@ test.describe('logbook landing page', () => {
   test('scrolling to the end of the list loads the next page by itself, until all are in', async ({
     page,
   }) => {
-    await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await mockLogbook(page, 'owner', undefined, 'owner', { ...LONG, autoLoad: true });
     await page.goto('/logbook/?tile=complete');
     await expect(rows(page)).toHaveCount(10);
 
@@ -427,7 +438,10 @@ test.describe('logbook landing page', () => {
   test('Tasks for narrows only what is loaded, says so, and does not load on scroll', async ({
     page,
   }) => {
-    const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    const calls = await mockLogbook(page, 'owner', undefined, 'owner', {
+      ...LONG,
+      autoLoad: true,
+    });
     await page.goto('/logbook/?who=u-3f9a&tile=complete');
     await expect(page.getByText(/of the 10 loaded/)).toBeVisible();
     await expect(page.getByText('More may be on the next pages')).toBeVisible();
