@@ -285,7 +285,10 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Admin | settings, alarm recipients | Owner | Owner | `/admin*` |
 
   Blog and journal drafts are Editor and Owner only until published.
-  ShoreContact sees only its own pages (A8: emergency information, float plans, the position during passages).
+  The Lookout sees only its own pages (A8: emergency information, float plans) and the exact position, always.
+  `tracking/latest`, `tracking/segments` and `tracking/tracks` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both).
+  The crew cards on Where we are are shown to the Lookout.
+  It has no logbook, money, documents or settings.
 - **Location privacy** (S2–S6, S11) is applied in NashaLib before anything reaches a public response: regions only, hysteresis at borders, release after departure plus the delay, privacy zones trimmed, owner override.
 - **Azure access:** managed identity everywhere.
   - `svnasha-fn`'s identity has:
@@ -415,9 +418,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, and `boatTimeZone` |
 | GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | P3 as prototype D draws it: a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
 | GET | `basemap/token` (not under `vessels/`) | anyone, signed in or not (the public Map card needs it) | `{ baseUrl, token, expiresAt, tilesFile }`, `no-store` (see the route notes below) |
-| GET | `tracking/tracks?from=&until=&maxGapHours=` (optional `vessel`) | Crew, Editor, Owner | Legs of the vessel's fixes as a GeoJSON FeatureCollection of LineStrings, simplified and capped; exact positions (S6). Limits and rules: [map component](../guides/map-component.md#tracks-api-crew-editor-owner) |
-| GET | `tracking/segments?from=&until=` (optional `vessel`) | Crew, Editor, Owner | Legs and Stays overlapping the range with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions (S6), never anonymous. See [passage log](../guides/passage-log.md#7-api) |
-| GET | `tracking/latest` (optional `vessel`) | Crew, Editor, Owner | The newest valid fix (time and position) for the Where we are Live card and default window; 404 when none; exact position (S6). See [map component](../guides/map-component.md#latest-fix-crew-editor-owner) |
+| GET | `tracking/tracks?from=&until=&maxGapHours=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs of the vessel's fixes as a GeoJSON FeatureCollection of LineStrings, simplified and capped; exact positions (S6). Limits and rules: [map component](../guides/map-component.md#tracks-api-crew-editor-owner) |
+| GET | `tracking/segments?from=&until=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs and Stays overlapping the range with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions (S6), never anonymous. See [passage log](../guides/passage-log.md#7-api) |
+| GET | `tracking/latest` (optional `vessel`) | Crew, Lookout, Editor, Owner | The newest valid fix (time and position) for the Where we are Live card and default window; 404 when none; exact position (S6). See [map component](../guides/map-component.md#latest-fix-crew-editor-owner) |
 | GET | `public/passages` | Anonymous | The stored public passages (delayed, latest leg and legs near the newest fix withheld, privacy zones trimmed) as GeoJSON lines; reads only the stored record; `public, max-age=300` on success only. See [public passages](../guides/public-passages.md) |
 | GET | `stats/lifetime` | anyone, signed in or not | The six public lifetime counters, `since` and per-counter `sources`, read from one stored derived record (see the route notes below) |
 | GET | `settings` (not under `vessels/`) | Editor, Owner (each row by its own read role) | The categories and every setting the caller may read, with effective value, default, per-setting ETag and the catalog fields; `no-store`. [Settings guide](../guides/settings.md) |

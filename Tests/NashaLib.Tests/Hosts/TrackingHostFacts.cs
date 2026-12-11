@@ -65,7 +65,8 @@ public class TrackingHostFacts
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("public", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.OK)]
     [InlineData("crew", HttpStatusCode.OK)]
     [InlineData("editor", HttpStatusCode.OK)]
     [InlineData("owner", HttpStatusCode.OK)]
@@ -86,7 +87,8 @@ public class TrackingHostFacts
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("public", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.NotFound)]
     [InlineData("crew", HttpStatusCode.NotFound)]
     public async Task TheLatestFixIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
     {
@@ -102,7 +104,8 @@ public class TrackingHostFacts
 
     [Theory]
     [InlineData(LogbookCaller.Anonymous, 401)]
-    [InlineData(LogbookCaller.Lookout, 403)]
+    [InlineData(LogbookCaller.Guest, 403)]
+    [InlineData(LogbookCaller.Lookout, 200)]
     [InlineData(LogbookCaller.Crew, 200)]
     public async Task TheLatestFixTriggerReadsThePrincipal(LogbookCaller caller, int expected)
     {
@@ -150,7 +153,8 @@ public class TrackingHostFacts
 
     [Theory]
     [InlineData(LogbookCaller.Anonymous, 401)]
-    [InlineData(LogbookCaller.Lookout, 403)]
+    [InlineData(LogbookCaller.Guest, 403)]
+    [InlineData(LogbookCaller.Lookout, 200)]
     [InlineData(LogbookCaller.Crew, 200)]
     public async Task TheFunctionsTriggerReadsThePrincipalAndTheQuery(LogbookCaller caller, int expected)
     {

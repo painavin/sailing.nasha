@@ -60,9 +60,9 @@ describe('no track or position data in built pages', () => {
 
     expect(page, 'where-we-are/index.html was built').toBeDefined();
     const html = page?.html ?? '';
-    expect(html).toMatch(/<div[^>]*data-show-for="crew editor owner"[^>]*>/);
+    expect(html).toMatch(/<div[^>]*data-show-for="crew lookout editor owner"[^>]*>/);
     const wrapper = /<div[^>]*data-crew-cards[^>]*>/.exec(html)?.[0] ?? '';
-    expect(wrapper, 'the crew wrapper').toContain('data-show-for="crew editor owner"');
+    expect(wrapper, 'the crew wrapper').toContain('data-show-for="crew lookout editor owner"');
     expect(wrapper).toMatch(/\bhidden\b/);
     // The island is there, with no props that could hold a track, a fix or a position.
     expect(html).toContain('astro-island');
@@ -75,7 +75,7 @@ describe('no track or position data in built pages', () => {
       pages.find((candidate) => candidate.name === 'where-we-are/index.html')?.html ?? '';
 
     const wrapper = /<div[^>]*data-public-cards[^>]*>/.exec(html)?.[0] ?? '';
-    expect(wrapper, 'the public wrapper').toContain('data-hide-for="crew editor owner"');
+    expect(wrapper, 'the public wrapper').toContain('data-hide-for="crew lookout editor owner"');
     expect(wrapper).not.toMatch(/\bhidden\b/);
     expect(html).toContain('How we share our position');
     // Built before any data: the public island's own markup says it is loading and holds no passage.

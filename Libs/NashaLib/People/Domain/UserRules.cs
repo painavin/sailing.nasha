@@ -42,7 +42,7 @@ public static partial class UserRules
         new("owner", "Everything an Editor can do, plus the Admin area (settings, alarm recipients) (A4)."),
         new("editor", "Edits the logbook, money, documents and public pages; includes Crew and Lookout (A3)."),
         new("crew", "Reads the logbook and the crew documents (A2)."),
-        new("lookout", "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans, the position during passages (A8)."),
+        new("lookout", "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans and the exact position, always (A8)."),
     ];
 
     // A recognised site role means they can make entries or be assigned work; anyone else is a Guest (decision #61).

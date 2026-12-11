@@ -11,7 +11,7 @@ One page, one grid, two audiences. Crew, Editor and Owner see real data; everyon
 | Season (`SeasonCard.astro`) | Region name and general plans from `src/content/site` | Same, built |
 | Map (`WhereCrew.tsx` / `WherePublic.tsx`, `TrackMap`) | Real map: tracks, last-known-fix arrow, playhead, speed colouring; the Live card sits in its top-left corner | The same real map showing the public passages only (no marker for where the boat is, no Live card); the pill says "Public: past passages, delayed" |
 | Live (`LiveCard.tsx`) | "Last known fix": time, age, position, and speed, course, heading from the last two points. Opaque navy panel, collapse button (a one-line strip on phones and tablets), Follow button. There is no live feed: no live dot, no "silent" state | Not present |
-| Passage (`PassageCard.tsx`) | One row per leg from `GET /api/tracking/tracks`; the picked row has `aria-current` and shows distance, duration, average, from and to | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
+| Passage (`PassageCard.tsx`) | One row per Leg from `GET /api/tracking/segments` (Stays are not rows; they are markers on the map); the picked row has `aria-current` and shows distance, duration, average, from and to | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
 | Play (`PlayCard.tsx`, `use-player.ts`) | Play and pause, speeds 1x, 10x, 100x, 1000x, "Colour by speed", a 1-second-step scrubber in the boat's local time | The same controls over the picked public passage, in UTC; the same plain message when there is none |
 | Privacy (`PrivacyCard.astro`) | "How we share our position", four rules in two columns | Same, built |
 
@@ -33,7 +33,11 @@ The page builds both blocks. The public block carries `data-hide-for="crew edito
 
 1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel. The token request (and a preconnect to the blob host and the PMTiles header read) actually starts earlier, from a script on the page as soon as the crew cards are shown, and the island reuses it: [warming](basemap.md#warming-the-first-map-load).
 2. Window: the address's `?from=&until=` if given, else the latest fix back 30 days (`windowFor`, `DEFAULT_WINDOW_DAYS` in `latest-api.ts`). With no fix at all, the server's default.
-3. `GET /api/tracking/tracks` for that window ([map component](map-component.md)).
+3. `GET /api/tracking/segments` for that window ([`segments-api.ts`](../../Webs/NashaSite/src/components/map/segments-api.ts), [passage log](passage-log.md)). **Legs** become the track lines, with each Leg's per-point times, distance and a leg number from their order. **Stays** become markers: every Stay has a centre and a radius, so each is drawn as a marker with a ring of its radius, labelled "Stay" with its dates and duration (no place name exists yet). A Stay found across a tracker gap (`gapCount` above 0) is drawn hollow with a dashed ring and labelled "Stay · tracker off, position approximate". A Stay with no centre is not drawn. Fields relied on: `id`, `kind`, `start`, `end`, `distanceNm`, `gapCount`, `centre`, `radiusM`, `track.geometry.coordinates`, `track.times`; none had to be added.
+
+**Who sees it:** Crew, Lookout, Editor and Owner (`LOCATION_ROLES` in `lib/site-tabs.ts` and the API's `RequireLocationAccess`); a Lookout sees exact positions inside a privacy zone, because zones apply to the public view only. Nothing else of the logbook opens to a Lookout.
+
+**Empty state:** when there is no Leg, the Passage and Play cards say "No passages yet." in the same boxes; the Owner alone also sees "Process the positions in Settings, under Map and tracking." with a link to the Admin page (read from the roles the header remembers).
 
 A crew "passage" is a leg until stored passages exist. Speed per point is derived on the client from distance and time. Crew times use the boat's zone (Q3).
 

@@ -32,6 +32,22 @@ public sealed class RoleGuard
         return principal.IsAuthenticated ? principal.Roles : _noRoles;
     }
 
+    // The exact position (A8, S6): Crew and Lookout see it, and so do Editor and Owner (who include both). Guest and
+    // anonymous callers are refused. Privacy zones apply to the public only, so this is the true position.
+    public Result<IReadOnlySet<Role>> RequireLocationAccess(NashaPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+
+        var crew = RequireRole(principal, Role.Crew);
+        if (crew.IsSuccess)
+        {
+            return crew;
+        }
+
+        var lookout = RequireRole(principal, Role.Lookout);
+        return lookout.IsSuccess ? lookout : crew;
+    }
+
     // Forbidden says why: not signed in, or signed in without the role.
     public Result<IReadOnlySet<Role>> RequireRole(NashaPrincipal principal, Role required)
     {

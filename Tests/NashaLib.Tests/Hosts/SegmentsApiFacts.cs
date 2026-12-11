@@ -146,7 +146,8 @@ public sealed class SegmentsHostFacts
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("public", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.OK)]
     [InlineData("crew", HttpStatusCode.OK)]
     [InlineData("editor", HttpStatusCode.OK)]
     [InlineData("owner", HttpStatusCode.OK)]
@@ -176,7 +177,7 @@ public sealed class SegmentsHostFacts
     [Theory]
     [InlineData(LogbookCaller.Anonymous, 401)]
     [InlineData(LogbookCaller.Guest, 403)]
-    [InlineData(LogbookCaller.Lookout, 403)]
+    [InlineData(LogbookCaller.Lookout, 200)]
     [InlineData(LogbookCaller.Crew, 200)]
     public async Task TheTriggerReadsThePrincipal(LogbookCaller caller, int expected)
     {
@@ -204,7 +205,7 @@ public sealed class SegmentsHostFacts
     }
 
     [Fact]
-    public void TheStaticWebAppConfigGatesTheRouteToCrewEditorAndOwner()
+    public void TheStaticWebAppConfigGatesTheRouteToCrewLookoutEditorAndOwner()
     {
         var root = AppContext.BaseDirectory;
         var directory = new System.IO.DirectoryInfo(root);
@@ -216,6 +217,6 @@ public sealed class SegmentsHostFacts
         var config = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(directory!.FullName, "Webs", "NashaSite", "public", "staticwebapp.config.json")));
         var rule = config.RootElement.GetProperty("routes").EnumerateArray().First(route => route.GetProperty("route").GetString() == Route);
 
-        Assert.Equal(["crew", "editor", "owner"], rule.GetProperty("allowedRoles").EnumerateArray().Select(role => role.GetString()));
+        Assert.Equal(["crew", "lookout", "editor", "owner"], rule.GetProperty("allowedRoles").EnumerateArray().Select(role => role.GetString()));
     }
 }

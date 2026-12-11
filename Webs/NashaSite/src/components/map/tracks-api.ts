@@ -1,13 +1,7 @@
-// The tracks call over the generated client (decision #37), mapped to the map's own types. Crew and up; the answer is
-// exact position data (S6), so it is fetched after sign-in and never cached or built into a page.
-import type { Client } from 'openapi-fetch';
-import type { paths } from '../../api/schema';
-import { settle, type ApiResult } from '../logbook/data/logbook-api';
-import { toTrackCollection } from './geo';
+// The range the crew page was asked for, and the messages for a failed load. The data call is segments-api.ts.
 import type { ApiFailure } from '../logbook/data/logbook-api';
-import type { TrackCollection } from './types';
 
-// The range the page was asked for (?from=&until=&maxGapHours=); the server checks it and says what is wrong.
+// The range the page was asked for (?from=&until=); the server checks it and says what is wrong.
 export interface TrackRange {
   from?: string;
   until?: string;
@@ -28,22 +22,12 @@ export function rangeFromSearch(search: string): TrackRange {
   return range;
 }
 
-export async function fetchTracks(
-  client: Client<paths>,
-  range: TrackRange,
-): Promise<ApiResult<TrackCollection>> {
-  const result = await settle(() =>
-    client.GET('/api/tracking/tracks', { params: { query: range } }),
-  );
-  return result.ok ? { ok: true, data: toTrackCollection(result.data) } : result;
-}
-
 export function failureMessage(failure: ApiFailure): string {
   switch (failure.kind) {
     case 'unauthorized':
       return 'Sign in to see the track.';
     case 'forbidden':
-      return 'The track is for crew only.';
+      return 'The track is for crew and lookouts only.';
     case 'validation':
       return failure.problem?.detail ?? 'That date range was not understood.';
     default:

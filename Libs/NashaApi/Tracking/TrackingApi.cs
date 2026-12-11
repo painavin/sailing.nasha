@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Tracks for the map (S6): reads fixes from IFixStore, cuts them into legs, simplifies each and returns GeoJSON.
- *      Crew, Editor and Owner only, checked here on every call. Positions are never logged, only counts.
+ *      Crew, Lookout, Editor and Owner only, checked here on every call. Positions are never logged, only counts.
  *
  * Author
  *
@@ -62,14 +62,14 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
             return Error.NotFound("There is no such vessel.");
         }
 
-        // Exact positions are Crew and up (S6); Lookout (shore contact) and Guest are refused, and sim needs Editor.
+        // Exact positions are for Crew and Lookout and up (A8, S6); Guest is refused, and sim needs Editor.
         var vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (vessel.IsFailure)
         {
             return vessel.Error;
         }
 
-        var access = roleGuard.RequireRole(principal, AreaRules.ReadRole(Area.Logbook));
+        var access = roleGuard.RequireLocationAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;
@@ -116,14 +116,14 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
             return Error.NotFound("There is no such vessel.");
         }
 
-        // Same guards as the tracks: exact position is Crew and up (S6).
+        // Same guards as the tracks: exact position is for Crew and Lookout and up (A8, S6).
         var guard = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (guard.IsFailure)
         {
             return guard.Error;
         }
 
-        var access = roleGuard.RequireRole(principal, AreaRules.ReadRole(Area.Logbook));
+        var access = roleGuard.RequireLocationAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;

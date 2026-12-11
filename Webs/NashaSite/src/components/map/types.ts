@@ -35,7 +35,8 @@ export interface TrackCollection {
   features: readonly TrackFeature[];
 }
 
-// A place the boat stayed (anchorage, marina). Empty for now; the detector (gps-tracking D0 to D3) will fill it.
+// A place the boat stayed (anchorage, marina, mooring): the centre is the mean of its fixes and RadiusM the largest
+// distance from it. Approximate is a Stay found across a tracker gap, drawn dashed and hollow. No place name exists yet.
 export interface StayPoint {
   id: string;
   lon: number;
@@ -43,6 +44,8 @@ export interface StayPoint {
   label: string;
   startedAt: string;
   endedAt: string;
+  radiusM?: number;
+  approximate?: boolean;
 }
 
 // 'speed' colours the selected leg (every leg when none is selected) by speed over the ground, from the leg's own

@@ -12,6 +12,8 @@ export interface SiteTab {
 }
 
 export const LOGBOOK_ROLES = ['crew', 'editor', 'owner'] as const;
+// Who sees the exact position (the crew cards on Where we are): Lookout too, and nothing else of the logbook.
+export const LOCATION_ROLES = ['crew', 'lookout', 'editor', 'owner'] as const;
 export const ADMIN_ROLES = ['owner'] as const;
 
 export const SITE_TABS: readonly SiteTab[] = [

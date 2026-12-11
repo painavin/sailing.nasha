@@ -31,7 +31,7 @@ Added for the Where we are page (all optional, none of them a library type):
 | `popups` | Default true. The page turns the leg popup off because its Passage card names the leg. |
 | `fill`, `bare` | `fill` takes the parent's height with no border of its own; `bare` (on `TrackMap`) leaves out the leg list and keyboard hint because the page supplies them. |
 
-`stays` (anchorage and marina points) still arrive with the detector. Unpicked legs are drawn at half opacity once one is picked.
+`stays` (`StayPoint`: `id`, `lon`, `lat`, `label`, `startedAt`, `endedAt`, optional `radiusM` and `approximate`) are drawn as a button marker each plus a ring of the radius (solid, or dashed and hollow when `approximate`), under the tracks; the marker opens a popup with the label, dates and duration. The crew page feeds them from the segments route (`segments-api.ts`); `tracks-api.ts` keeps the range and failure-message helpers and no longer calls `tracks`. Unpicked legs are drawn at half opacity once one is picked.
 
 ## Basemap contract
 

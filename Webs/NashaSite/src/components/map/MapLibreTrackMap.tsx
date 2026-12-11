@@ -17,17 +17,28 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useRef, useState } from 'react';
 import { withBasemapToken } from './basemap-access';
 import { fitFeature, styleHasLayer } from './fit';
-import { extentOf, extentOfFeature, formatDistance, formatLegTime, legTitle } from './geo';
+import {
+  extentOf,
+  extentOfFeature,
+  formatDistance,
+  formatLegTime,
+  formatStayDuration,
+  legTitle,
+  staySummary,
+} from './geo';
 import {
   buildStyle,
   lineOpacity,
   resolveBasemapUrl,
   selectionFilter,
   SPEED_SOURCE,
+  STAYS_SOURCE,
   toGeoJson,
+  toStaysGeoJson,
   toSpeedGeoJson,
   TRACK_LAYERS,
   TRACKS_SOURCE,
+  type StaysGeoJson,
   type StyleOptions,
   type TrackGeoJson,
 } from './style';
@@ -38,7 +49,14 @@ import {
   registerArchive,
   setBasemapToken,
 } from './pmtiles-registry';
-import type { Bounds, MapMarker, MapPadding, TrackFeature, TrackMapProps } from './types';
+import type {
+  Bounds,
+  MapMarker,
+  MapPadding,
+  StayPoint,
+  TrackFeature,
+  TrackMapProps,
+} from './types';
 
 const DEFAULT_PADDING: MapPadding = { top: 48, right: 48, bottom: 48, left: 48 };
 const FIT_MAX_ZOOM = 12;
@@ -98,6 +116,7 @@ function styleOptionsOf(props: TrackMapProps): StyleOptions {
   return {
     tracks: toGeoJson(props.tracks),
     speed: toSpeedGeoJson(props.tracks.features, selectedId),
+    stays: toStaysGeoJson(props.stays ?? []),
     selectedId,
     colorBy: props.colorBy ?? 'none',
   };
@@ -117,13 +136,49 @@ function markerElement(kind: MapMarker['kind']): HTMLDivElement {
   return element;
 }
 
+const STAY_DOT_SOLID =
+  '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" /></svg>';
+const STAY_DOT_HOLLOW =
+  '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" /></svg>';
+
+// A real button, so a keyboard user can reach a Stay and open its details; hollow and dashed when the position is approximate.
+function stayElement(stay: StayPoint, timeZone: string): HTMLButtonElement {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = `nasha-stay ${stay.approximate === true ? 'nasha-stay--approximate' : 'nasha-stay--exact'}`;
+  element.setAttribute('aria-label', staySummary(stay, timeZone));
+  element.title = staySummary(stay, timeZone);
+  element.innerHTML = stay.approximate === true ? STAY_DOT_HOLLOW : STAY_DOT_SOLID;
+  return element;
+}
+
+function stayPopupContent(stay: StayPoint, timeZone: string): HTMLElement {
+  const root = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = stay.label;
+  root.append(title);
+  const duration = formatStayDuration(stay.startedAt, stay.endedAt);
+  for (const line of [
+    `From ${formatLegTime(stay.startedAt, timeZone)}`,
+    `To ${formatLegTime(stay.endedAt, timeZone)}`,
+    duration === '' ? null : duration,
+  ]) {
+    if (line !== null) {
+      const row = document.createElement('div');
+      row.textContent = line;
+      root.append(row);
+    }
+  }
+  return root;
+}
+
 interface DrawnMarker {
   marker: Marker;
   kind: MapMarker['kind'];
 }
 
 interface Source {
-  setData: (data: TrackGeoJson | ReturnType<typeof toSpeedGeoJson>) => void;
+  setData: (data: TrackGeoJson | ReturnType<typeof toSpeedGeoJson> | StaysGeoJson) => void;
 }
 
 function styleHasTracks(map: MapLibreMap): boolean {
@@ -147,6 +202,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     label,
     colorBy = 'none',
     markers,
+    stays,
     follow,
     padding,
     popups = true,
@@ -156,6 +212,8 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
   const drawnMarkers = useRef(new Map<string, DrawnMarker>());
+  const stayMarkers = useRef<Marker[]>([]);
+  const stayPopupRef = useRef<Popup | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // The map's own handlers read the newest props through this, so they never go stale.
   const latest = useRef(props);
@@ -286,6 +344,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       const options = styleOptionsOf(latest.current);
       sourceOf(map, TRACKS_SOURCE)?.setData(options.tracks);
       sourceOf(map, SPEED_SOURCE)?.setData(options.speed);
+      sourceOf(map, STAYS_SOURCE)?.setData(options.stays ?? toStaysGeoJson([]));
       const speeding = options.colorBy === 'speed';
       if (map.getLayer(TRACK_LAYERS.selected) !== undefined) {
         map.setFilter(TRACK_LAYERS.selected, selectionFilter(options.selectedId));
@@ -302,7 +361,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     return () => {
       map.off('style.load', sync);
     };
-  }, [tracks, selectedId, colorBy]);
+  }, [tracks, selectedId, colorBy, stays]);
 
   // A new range of tracks: fit all of it, with room for whatever the page lays over the map.
   useEffect(() => {
@@ -423,6 +482,39 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       drawn.marker.setLngLat([marker.lon, marker.lat]).setRotation(marker.headingDeg ?? 0);
     }
   }, [markers]);
+
+  // Stays: one marker each, redrawn when the list changes (it changes once, when the page loads).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map === null) {
+      return undefined;
+    }
+    const zone = latest.current.timeZone ?? 'UTC';
+    const drawn = (stays ?? []).map((stay) => {
+      const element = stayElement(stay, zone);
+      element.addEventListener('click', (event) => {
+        event.stopPropagation();
+        stayPopupRef.current?.remove();
+        stayPopupRef.current = new Popup({
+          closeButton: true,
+          closeOnClick: true,
+          maxWidth: '280px',
+        })
+          .setLngLat([stay.lon, stay.lat])
+          .setDOMContent(stayPopupContent(stay, zone))
+          .addTo(map);
+      });
+      return new Marker({ element }).setLngLat([stay.lon, stay.lat]).addTo(map);
+    });
+    stayMarkers.current = drawn;
+    return () => {
+      for (const marker of drawn) {
+        marker.remove();
+      }
+      stayPopupRef.current?.remove();
+      stayPopupRef.current = null;
+    };
+  }, [stays]);
 
   // Follow: ease to the marker each time the page asks.
   useEffect(() => {

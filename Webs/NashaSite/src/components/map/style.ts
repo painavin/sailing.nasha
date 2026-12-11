@@ -3,11 +3,46 @@
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { StyleSpecification } from 'maplibre-gl';
 import { segmentSpeedsKn } from './geo';
-import type { ColorBy, MapTheme, TrackFeature } from './types';
+import { circleRing } from './geo';
+import type { ColorBy, MapTheme, StayPoint, TrackFeature } from './types';
 
 export const BASEMAP_SOURCE = 'basemap';
 export const TRACKS_SOURCE = 'tracks';
 export const SPEED_SOURCE = 'tracks-speed';
+export const STAYS_SOURCE = 'stays';
+export const STAY_LAYERS = {
+  fill: 'stays-fill',
+  solid: 'stays-solid',
+  dashed: 'stays-dashed',
+} as const;
+
+// A Stay with no known radius is drawn at least this big, so its circle is not a dot under its marker.
+export const MIN_STAY_RADIUS_M = 30;
+
+export interface StaysGeoJson {
+  type: 'FeatureCollection';
+  features: {
+    type: 'Feature';
+    geometry: { type: 'Polygon'; coordinates: number[][][] };
+    properties: { stayId: string; approximate: boolean };
+  }[];
+}
+
+export function toStaysGeoJson(stays: readonly StayPoint[]): StaysGeoJson {
+  return {
+    type: 'FeatureCollection',
+    features: stays.map((stay) => ({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          circleRing(stay.lon, stay.lat, Math.max(stay.radiusM ?? 0, MIN_STAY_RADIUS_M)),
+        ],
+      },
+      properties: { stayId: stay.id, approximate: stay.approximate === true },
+    })),
+  };
+}
 export const TRACK_LAYERS = {
   casing: 'tracks-casing',
   line: 'tracks-line',
@@ -98,6 +133,7 @@ export interface StyleOptions {
   speed: SpeedGeoJson;
   selectedId: string | null;
   colorBy: ColorBy;
+  stays?: StaysGeoJson;
 }
 
 export function buildStyle(
@@ -107,6 +143,7 @@ export function buildStyle(
   options: StyleOptions,
 ): StyleSpecification {
   const { tracks, speed, selectedId, colorBy } = options;
+  const stays = options.stays ?? toStaysGeoJson([]);
   const colours = TRACK_COLOURS[theme];
   const ramp = SPEED_RAMP[theme];
   const speeding = colorBy === 'speed';
@@ -122,9 +159,30 @@ export function buildStyle(
       },
       [TRACKS_SOURCE]: { type: 'geojson', data: tracks },
       [SPEED_SOURCE]: { type: 'geojson', data: speed },
+      [STAYS_SOURCE]: { type: 'geojson', data: stays },
     },
     layers: [
       ...layers(BASEMAP_SOURCE, namedFlavor(theme), { lang: 'en' }),
+      {
+        id: STAY_LAYERS.fill,
+        type: 'fill',
+        source: STAYS_SOURCE,
+        paint: { 'fill-color': colours.line, 'fill-opacity': 0.12 },
+      },
+      {
+        id: STAY_LAYERS.solid,
+        type: 'line',
+        source: STAYS_SOURCE,
+        filter: ['==', ['get', 'approximate'], false],
+        paint: { 'line-color': colours.line, 'line-width': 2 },
+      },
+      {
+        id: STAY_LAYERS.dashed,
+        type: 'line',
+        source: STAYS_SOURCE,
+        filter: ['==', ['get', 'approximate'], true],
+        paint: { 'line-color': colours.line, 'line-width': 2, 'line-dasharray': [2, 2] },
+      },
       {
         id: TRACK_LAYERS.casing,
         type: 'line',
