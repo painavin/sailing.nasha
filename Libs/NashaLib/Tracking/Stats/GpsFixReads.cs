@@ -1,12 +1,12 @@
 /*
  * Module Name
  *
- *      FixReads.cs
+ *      GpsFixReads.cs
  *
  * Abstract
  *
- *      Windowed reads of the fix store for the public passages and the stats: a long range in 31 day windows, and the newest
- *      day of fixes with a lower bound, found from the day counts so no start date has to be guessed.
+ *      Windowed reads of the GPS fix store for the public passages and the stats: a long range in 31 day windows, and the newest
+ *      day of GPS fixes with a lower bound, found from the day counts so no start date has to be guessed.
  *
  * Author
  *
@@ -25,19 +25,19 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-internal static class FixReads
+internal static class GpsFixReads
 {
-    // One query never has to hold years of fixes.
+    // One query never has to hold years of GPS fixes.
     public static readonly TimeSpan Window = TimeSpan.FromDays(31);
 
-    public static async Task<Result<List<PositionFix>>> ReadRangeAsync(
-        IFixStore store, string vesselId, DateTimeOffset from, DateTimeOffset until, CancellationToken cancellationToken)
+    public static async Task<Result<List<GpsFix>>> ReadRangeAsync(
+        IGpsFixStore store, string vesselId, DateTimeOffset from, DateTimeOffset until, CancellationToken cancellationToken)
     {
-        var all = new List<PositionFix>();
+        var all = new List<GpsFix>();
         for (var windowStart = from; windowStart < until; windowStart += Window)
         {
             var windowEnd = windowStart + Window < until ? windowStart + Window : until;
-            var read = await store.ReadAsync(new FixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
+            var read = await store.ReadAsync(new GpsFixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
             if (read.IsFailure)
             {
                 return read.Error;
@@ -49,10 +49,10 @@ internal static class FixReads
         return all;
     }
 
-    // The fixes from the newest UTC day at or before now up to the newest day the store holds, and everything from notBefore if
-    // that is earlier: the real newest fix is always among them, even when a glitch dated ahead is the newest day.
-    public static async Task<Result<List<PositionFix>>> ReadNewestAsync(
-        IFixStore store, string vesselId, DateTimeOffset notBefore, DateTimeOffset now, CancellationToken cancellationToken)
+    // The GPS fixes from the newest UTC day at or before now up to the newest day the store holds, and everything from notBefore if
+    // that is earlier: the real newest GPS fix is always among them, even when a glitch dated ahead is the newest day.
+    public static async Task<Result<List<GpsFix>>> ReadNewestAsync(
+        IGpsFixStore store, string vesselId, DateTimeOffset notBefore, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var counts = await store.CountAsync(vesselId, null, cancellationToken);
         if (counts.IsFailure)
@@ -62,7 +62,7 @@ internal static class FixReads
 
         if (counts.Value.Count == 0)
         {
-            return new List<PositionFix>();
+            return new List<GpsFix>();
         }
 
         var days = counts.Value.Select(count => ParseDay(count.Day)).ToList();

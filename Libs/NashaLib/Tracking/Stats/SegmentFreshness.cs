@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Whether the stored segments cover the newest fix. The segments are built by their own step; the public passages and the
+ *      Whether the stored segments cover the newest GPS fix. The segments are built by their own step; the public passages and the
  *      stats only read them, so a command says plainly when they are behind. Times only, never a position.
  *
  * Author
@@ -20,18 +20,18 @@ using System.Linq;
 
 namespace NashaLib.Tracking;
 
-// SegmentsEndAt is the end of the newest stored segment (what the segments were last built through); NewestFixAt the newest fix.
-public sealed record SegmentFreshness(DateTimeOffset? SegmentsEndAt, DateTimeOffset? NewestFixAt)
+// SegmentsEndAt is the end of the newest stored segment (what the segments were last built through); NewestGpsFixAt the newest GPS fix.
+public sealed record SegmentFreshness(DateTimeOffset? SegmentsEndAt, DateTimeOffset? NewestGpsFixAt)
 {
-    public bool Behind => NewestFixAt is { } fix && (SegmentsEndAt is not { } end || fix > end);
+    public bool Behind => NewestGpsFixAt is { } gpsFix && (SegmentsEndAt is not { } end || gpsFix > end);
 
-    public static SegmentFreshness Of(IEnumerable<Segment> segments, IEnumerable<PositionFix> newestFixes)
+    public static SegmentFreshness Of(IEnumerable<Segment> segments, IEnumerable<GpsFix> newestGpsFixes)
     {
         ArgumentNullException.ThrowIfNull(segments);
-        ArgumentNullException.ThrowIfNull(newestFixes);
+        ArgumentNullException.ThrowIfNull(newestGpsFixes);
 
         var ends = segments.Select(segment => (DateTimeOffset?)segment.End).ToList();
-        var times = newestFixes.Where(fix => fix.Valid).Select(fix => (DateTimeOffset?)fix.Time).ToList();
+        var times = newestGpsFixes.Where(gpsFix => gpsFix.Valid).Select(gpsFix => (DateTimeOffset?)gpsFix.Time).ToList();
         return new SegmentFreshness(ends.Max(), times.Max());
     }
 
@@ -43,7 +43,7 @@ public sealed record SegmentFreshness(DateTimeOffset? SegmentsEndAt, DateTimeOff
             : "  No segments are stored.";
         if (Behind)
         {
-            yield return "  Warning: the segments are older than the newest fix. Run NashaApp tracking process first; this command does not rebuild them.";
+            yield return "  Warning: the segments are older than the newest GPS fix. Run NashaApp tracking process first; this command does not rebuild them.";
         }
     }
 

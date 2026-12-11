@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The processor and the verb (S3, S4, S9): a dry run writes nothing, an apply stores one record and audits field names
- *      only, the newest fix (not the clock) is the reference, the verb prints counts and no position or zone name, and the
+ *      only, the newest GPS fix (not the clock) is the reference, the verb prints counts and no position or zone name, and the
  *      options (hold-back, privacy zones) are validated at startup. Made-up open-ocean positions only.
  *
  * Author
@@ -42,7 +42,7 @@ public sealed class PublicPassagesProcessorFacts
 
     private static readonly string _version = new SegmentOptions().SplitterVersion;
 
-    private readonly InMemoryFixStore _fixes = new();
+    private readonly InMemoryGpsFixStore _gpsFixes = new();
 
     private readonly InMemorySegmentStore _segments = new();
 
@@ -55,7 +55,7 @@ public sealed class PublicPassagesProcessorFacts
     private readonly FakeConsole _console = new(isInputInteractive: false);
 
     private PublicPassagesProcessor Processor(PublicTrackingOptions? options = null) => new(
-        _fixes,
+        _gpsFixes,
         _segments,
         _store,
         _audit,
@@ -65,14 +65,14 @@ public sealed class PublicPassagesProcessorFacts
         new SettingsReader(new InMemorySettingsStore(), _time),
         _time);
 
-    private static PositionFix Fix(string id, DateTimeOffset time, double lat, double lon) =>
-        new(Vessels.Nasha, "test", FixSourceKind.Import, id, time, lat, lon, true);
+    private static GpsFix MakeGpsFix(string id, DateTimeOffset time, double lat, double lon) =>
+        new(Vessels.Nasha, "test", GpsFixSourceKind.Import, id, time, lat, lon, true);
 
-    // Four fixes an hour apart drifting north by 0.05 degrees, and the segment that covers them.
+    // Four GPS fixes an hour apart drifting north by 0.05 degrees, and the segment that covers them.
     private async Task SeedLegAsync(string id, DateTimeOffset start, double lat, double lon, bool open = false, string? version = null, SegmentKind kind = SegmentKind.Leg)
     {
-        var fixes = Enumerable.Range(0, 4).Select(stepIdx => Fix($"{id}{stepIdx}", start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
-        Assert.True((await _fixes.WriteAsync(fixes, None)).IsSuccess);
+        var gpsFixes = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix($"{id}{stepIdx}", start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
+        Assert.True((await _gpsFixes.WriteAsync(gpsFixes, None)).IsSuccess);
         var segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000, kind, open) with { SplitterVersion = version ?? _version };
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
     }
@@ -126,10 +126,10 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
-    public async Task TheNewestFixNotTheClockIsTheReferenceForTheHoldBack()
+    public async Task TheNewestGpsFixNotTheClockIsTheReferenceForTheHoldBack()
     {
         await SeedAsync();
-        // The feed went quiet 17 months ago: the clock is far ahead, the newest fix is still the reference.
+        // The feed went quiet 17 months ago: the clock is far ahead, the newest GPS fix is still the reference.
         _time.Advance(TimeSpan.FromDays(500));
 
         var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
@@ -139,50 +139,50 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
-    public async Task StaleSegmentsAreSafeBecauseTheNewestFixIsReadSeparatelyAsTheReference()
+    public async Task StaleSegmentsAreSafeBecauseTheNewestGpsFixIsReadSeparatelyAsTheReference()
     {
-        // The segments end days ago, but the boat has since come back to where the first leg ended: a fix newer than every
-        // segment, near that leg's end. Nothing in the segments says so; the newest fix does.
+        // The segments end days ago, but the boat has since come back to where the first leg ended: a GPS fix newer than every
+        // segment, near that leg's end. Nothing in the segments says so; the newest GPS fix does.
         await SeedAsync();
-        await _fixes.WriteAsync([Fix("now1", _now.AddHours(-30), 0.16, -30), Fix("now2", _now.AddHours(-29), 0.16, -29.99)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("now1", _now.AddHours(-30), 0.16, -30), MakeGpsFix("now2", _now.AddHours(-29), 0.16, -29.99)], None);
 
         var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
-        Assert.Equal(1, run.Counts.WithheldNearLatestFix);
+        Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Single(run.Record.Passages);
         Assert.DoesNotContain(run.Record.Passages.SelectMany(passage => passage.Points), point => point.Longitude == -30);
         Assert.True(run.Freshness.Behind);
     }
 
     [Fact]
-    public async Task AFixNewerThanTheCutoffOnAnEarlierDayThanTheNewestFixStillHoldsALegBack()
+    public async Task AGpsFixNewerThanTheCutoffOnAnEarlierDayThanTheNewestGpsFixStillHoldsALegBack()
     {
-        // Old leg A, a later leg B far away (the latest). A fix 20 h ago sits next to A's end; the newest fix, an hour ago, is far
-        // from everything. Only the cutoff given to the reads brings the 20 h fix in.
+        // Old leg A, a later leg B far away (the latest). A GPS fix 20 h ago sits next to A's end; the newest GPS fix, an hour ago, is far
+        // from everything. Only the cutoff given to the reads brings the 20 h GPS fix in.
         await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
         await SeedLegAsync("b", _now.AddDays(-17), 0, -10);
-        await _fixes.WriteAsync([Fix("near", _now.AddHours(-20), 0.16, -30), Fix("newest", _now.AddHours(-1), 30, 40)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("near", _now.AddHours(-20), 0.16, -30), MakeGpsFix("newest", _now.AddHours(-1), 30, 40)], None);
 
         var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
-        Assert.Equal(1, run.Counts.WithheldNearLatestFix);
+        Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Empty(run.Record.Passages);
     }
 
     [Fact]
-    public async Task AFixDatedAheadOfTheClockCannotHideTheRealNewestFixOfAStaleFeed()
+    public async Task AGpsFixDatedAheadOfTheClockCannotHideTheRealNewestGpsFixOfAStaleFeed()
     {
         // The feed went quiet 60 days ago next to old leg A; one glitch is dated 20 h ahead, far away. The glitch is the newest
-        // day in the store, but the real newest fix is the reference, so A stays withheld.
+        // day in the store, but the real newest GPS fix is the reference, so A stays withheld.
         await SeedLegAsync("a", _now.AddDays(-70), 0, -30);
         await SeedLegAsync("b", _now.AddDays(-68), 0, -10);
-        await _fixes.WriteAsync([Fix("real", _now.AddDays(-60), 0.16, -30), Fix("glitch", _now.AddHours(20), 30, 40)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("real", _now.AddDays(-60), 0.16, -30), MakeGpsFix("glitch", _now.AddHours(20), 30, 40)], None);
 
         var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
-        Assert.Equal(1, run.Counts.WithheldNearLatestFix);
+        Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Empty(run.Record.Passages);
-        Assert.Equal(1, run.Counts.IgnoredFutureFixes);
+        Assert.Equal(1, run.Counts.IgnoredFutureGpsFixes);
     }
 
     [Fact]
@@ -202,10 +202,10 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
-    public async Task ALegIsDrawnFromItsOwnFixesOnlyNotFromTheFixesOfAStayBetweenLegs()
+    public async Task ALegIsDrawnFromItsOwnGpsFixesOnlyNotFromTheGpsFixesOfAStayBetweenLegs()
     {
         await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
-        await _fixes.WriteAsync([Fix("stayfix", _now.AddDays(-19), 5, -5)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("stayfix", _now.AddDays(-19), 5, -5)], None);
         await SeedLegAsync("b", _now.AddDays(-18), 0, -20);
         await SeedLegAsync("c", _now.AddDays(-5), 0, -10);
 
@@ -218,7 +218,7 @@ public sealed class PublicPassagesProcessorFacts
     [Fact]
     public async Task WithNoSegmentsTheRecordIsEmptyAndStillStamped()
     {
-        await _fixes.WriteAsync([Fix("a", _now.AddDays(-20), 0, -30), Fix("b", _now.AddDays(-20).AddHours(1), 0.05, -30)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("a", _now.AddDays(-20), 0, -30), MakeGpsFix("b", _now.AddDays(-20).AddHours(1), 0.05, -30)], None);
 
         var run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
 
@@ -249,7 +249,7 @@ public sealed class PublicPassagesProcessorFacts
         var run = (await Processor(zoned).RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.Single(run.Record.Passages);
-        Assert.True(run.Counts.ZoneFixesRemoved > 0);
+        Assert.True(run.Counts.ZoneGpsFixesRemoved > 0);
     }
 
     private static PublicTrackingOptions OneZone() =>
@@ -310,18 +310,18 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
-    public async Task TheProcessorPassesTheClockSoAFutureDatedFixIsIgnoredAsTimeAndStillHoldsLegsBack()
+    public async Task TheProcessorPassesTheClockSoAFutureDatedGpsFixIsIgnoredAsTimeAndStillHoldsLegsBack()
     {
         await SeedAsync();
         // 20 hours ahead of the clock, at the spot where the first seeded leg ended: a fast tracker clock.
-        await _fixes.WriteAsync([Fix("future", _now.AddHours(20), 0.15, -30)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("future", _now.AddHours(20), 0.15, -30)], None);
 
         var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
-        // Without Now in the request the builder would count it as the newest fix instead.
-        Assert.Equal(1, run.Counts.IgnoredFutureFixes);
+        // Without Now in the request the builder would count it as the newest GPS fix instead.
+        Assert.Equal(1, run.Counts.IgnoredFutureGpsFixes);
         Assert.Single(run.Record.Passages);
-        Assert.Equal(2, run.Counts.WithheldLatest + run.Counts.WithheldNearLatestFix);
+        Assert.Equal(2, run.Counts.WithheldLatest + run.Counts.WithheldNearLatestGpsFix);
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public sealed class PublicPassagesProcessorFacts
         await Processor().RunAsync(Vessels.Nasha, _apply, None);
         var before = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
 
-        // The open segment's end moves with every fix: not a change. A closed leg whose end moved is a rebuilt log.
+        // The open segment's end moves with every GPS fix: not a change. A closed leg whose end moved is a rebuilt log.
         var all = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
         var open = all.Single(segment => segment.Open);
         await _segments.UpsertAsync(Vessels.Nasha, [open with { End = open.End.AddMinutes(30) }], None);
@@ -375,7 +375,7 @@ public sealed class PublicPassagesProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         var processor = new PublicPassagesProcessor(
-            _fixes, _segments, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _gpsFixes, _segments, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, _apply, None));
     }
@@ -400,21 +400,21 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
-    public async Task TheVerbSaysWhenTheSegmentsWereBuiltThroughAndWarnsWhenTheyAreOlderThanTheNewestFix()
+    public async Task TheVerbSaysWhenTheSegmentsWereBuiltThroughAndWarnsWhenTheyAreOlderThanTheNewestGpsFix()
     {
         await SeedAsync();
-        await _fixes.WriteAsync([Fix("late", _now.AddDays(-1), 9, 9)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("late", _now.AddDays(-1), 9, 9)], None);
         var command = new PublicCommand(Processor(), _console);
 
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
         var output = _console.OutWriter.ToString();
         Assert.Contains("Segments last built through 2026-11-26 15:00 UTC.", output, StringComparison.Ordinal);
-        Assert.Contains("Warning: the segments are older than the newest fix. Run NashaApp tracking process first", output, StringComparison.Ordinal);
+        Assert.Contains("Warning: the segments are older than the newest GPS fix. Run NashaApp tracking process first", output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task TheVerbDoesNotWarnWhenTheSegmentsReachTheNewestFix()
+    public async Task TheVerbDoesNotWarnWhenTheSegmentsReachTheNewestGpsFix()
     {
         await SeedAsync();
         var command = new PublicCommand(Processor(), _console);
@@ -422,7 +422,7 @@ public sealed class PublicPassagesProcessorFacts
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
         Assert.Contains("Segments last built through", _console.OutWriter.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("older than the newest fix", _console.OutWriter.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("older than the newest GPS fix", _console.OutWriter.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

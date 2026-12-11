@@ -64,7 +64,7 @@ describe('no track or position data in built pages', () => {
     const wrapper = /<div[^>]*data-crew-cards[^>]*>/.exec(html)?.[0] ?? '';
     expect(wrapper, 'the crew wrapper').toContain('data-show-for="crew lookout editor owner"');
     expect(wrapper).toMatch(/\bhidden\b/);
-    // The island is there, with no props that could hold a track, a fix or a position.
+    // The island is there, with no props that could hold a track, a GPS fix or a position.
     expect(html).toContain('astro-island');
     const island = /<astro-island[^>]*>/.exec(html)?.[0] ?? '';
     expect(island).not.toMatch(/latitude|longitude|lat&quot;|lon&quot;|latest/i);
@@ -85,7 +85,7 @@ describe('no track or position data in built pages', () => {
     );
     expect(publicBlock).toContain('Loading the passages');
     expect(publicBlock).not.toMatch(
-      /exact position|Last known fix|Follow|Sample data|Sample regions map/i,
+      /exact position|Last known GPS fix|Follow|Sample data|Sample regions map/i,
     );
     // The old made-up coastline is gone from every page.
     expect(html).not.toMatch(/region-map|SAMPLE REGION/);

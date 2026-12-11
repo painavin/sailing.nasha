@@ -33,7 +33,7 @@ namespace NashaApi.Apis;
 
 public sealed class SegmentsApi(
     ISegmentStore segmentStore,
-    IFixStore fixStore,
+    IGpsFixStore gpsFixStore,
     IOptionsMonitor<SegmentOptions> options,
     RoleGuard roleGuard,
     TimeProvider timeProvider,
@@ -95,7 +95,7 @@ public sealed class SegmentsApi(
         return new SegmentListResponse([.. segments.Select(segment => ToResponse(segment, tracks.Value.GetValueOrDefault(segment.Id)))]);
     }
 
-    // One read of the fixes spanning the Legs, cleaned as the splitter did, then one simplification tolerance for all the Legs.
+    // One read of the GPS fixes spanning the Legs, cleaned as the splitter did, then one simplification tolerance for all the Legs.
     private async Task<Result<Dictionary<string, SegmentTrackResponse>>> TracksAsync(
         string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken)
     {
@@ -106,23 +106,23 @@ public sealed class SegmentsApi(
             return tracks;
         }
 
-        var read = await fixStore.ReadAsync(
-            new FixRangeQuery(vesselId, legs.Min(leg => leg.Start), legs.Max(leg => leg.End).AddMilliseconds(1)), cancellationToken);
+        var read = await gpsFixStore.ReadAsync(
+            new GpsFixRangeQuery(vesselId, legs.Min(leg => leg.Start), legs.Max(leg => leg.End).AddMilliseconds(1)), cancellationToken);
         if (read.IsFailure)
         {
             return read.Error;
         }
 
-        if (read.Value.Count > TrackingApi.MaxFixes)
+        if (read.Value.Count > TrackingApi.MaxGpsFixes)
         {
-            return Error.Validation("from", $"That range holds more than {TrackingApi.MaxFixes} positions; narrow it.");
+            return Error.Validation("from", $"That range holds more than {TrackingApi.MaxGpsFixes} positions; narrow it.");
         }
 
         var accepted = PositionLogCleaner.Clean(read.Value, options.CurrentValue).Accepted;
-        var legFixes = legs
-            .Select(leg => (IReadOnlyList<PositionFix>)[.. accepted.Where(fix => fix.Time >= leg.Start && fix.Time <= leg.End)])
+        var legGpsFixes = legs
+            .Select(leg => (IReadOnlyList<GpsFix>)[.. accepted.Where(gpsFix => gpsFix.Time >= leg.Start && gpsFix.Time <= leg.End)])
             .ToList();
-        var simplified = TrackingApi.Simplify(legFixes);
+        var simplified = TrackingApi.Simplify(legGpsFixes);
         for (var legIdx = 0; legIdx < legs.Count; legIdx++)
         {
             var kept = simplified[legIdx];
@@ -130,8 +130,8 @@ public sealed class SegmentsApi(
             {
                 tracks[legs[legIdx].Id] = new SegmentTrackResponse(
                     "Feature",
-                    new TrackGeometryResponse("LineString", [.. kept.Select(fix => new[] { fix.Longitude, fix.Latitude })]),
-                    [.. kept.Select(fix => fix.Time.ToUniversalTime())]);
+                    new TrackGeometryResponse("LineString", [.. kept.Select(gpsFix => new[] { gpsFix.Longitude, gpsFix.Latitude })]),
+                    [.. kept.Select(gpsFix => gpsFix.Time.ToUniversalTime())]);
             }
         }
 
@@ -145,7 +145,7 @@ public sealed class SegmentsApi(
         segment.End.ToUniversalTime(),
         new SegmentPointResponse(segment.StartPosition.Latitude, segment.StartPosition.Longitude),
         new SegmentPointResponse(segment.EndPosition.Latitude, segment.EndPosition.Longitude),
-        segment.Fixes,
+        segment.GpsFixes,
         segment.DistanceM / MetresPerNauticalMile,
         segment.StraightLineM / MetresPerNauticalMile,
         segment.MovingSeconds,
@@ -172,7 +172,7 @@ public sealed class SegmentsApi(
         }
 
         // A failed parse leaves default(DateTimeOffset), which can't be subtracted from, so the default never leans on it.
-        var from = until > PositionFix.Earliest + TimeSpan.FromDays(settings.ApiRangeDays) ? until - TimeSpan.FromDays(settings.ApiRangeDays) : PositionFix.Earliest;
+        var from = until > GpsFix.Earliest + TimeSpan.FromDays(settings.ApiRangeDays) ? until - TimeSpan.FromDays(settings.ApiRangeDays) : GpsFix.Earliest;
         if (!string.IsNullOrWhiteSpace(query.From) && !TrackingApi.TryParseTime(query.From, out from))
         {
             errors["from"] = ["Use a UTC date and time such as 2026-01-01T00:00:00Z."];

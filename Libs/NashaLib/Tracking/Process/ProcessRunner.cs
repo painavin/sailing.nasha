@@ -56,7 +56,7 @@ public sealed class ProcessRunner(
 
     public const string NoPositionsMessage = "There are no stored positions yet, so there is nothing to process.";
 
-    // The attempts to take the lock when the record keeps changing under us (fixes arriving set the flag).
+    // The attempts to take the lock when the record keeps changing under us (GPS fixes arriving set the flag).
     private const int LockAttempts = 3;
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
@@ -202,7 +202,7 @@ public sealed class ProcessRunner(
 
                 var split = ran.Value.Split;
                 var counts = Counts(
-                    ("fixesRead", split.FixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
+                    ("fixesRead", split.GpsFixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
                     ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed));
                 return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
             });
@@ -246,9 +246,9 @@ public sealed class ProcessRunner(
 
                 var found = ran.Value.Counts;
                 var counts = Counts(
-                    ("fixesRead", ran.Value.FixesRead),
+                    ("fixesRead", ran.Value.GpsFixesRead),
                     ("published", found.Passages.Count),
-                    ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestFix));
+                    ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestGpsFix));
                 return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Done, "Public passages are up to date.", counts);
             });
         steps.Add(second.Step);
@@ -340,7 +340,7 @@ public sealed class ProcessRunner(
     private ProcessRunSummary FailedSummary(DateTimeOffset startedAt, string message) =>
         new(ProcessRunStatus.Failed, startedAt, Trim(timeProvider.GetUtcNow()), message, []);
 
-    // Re-reads so a flag set by arriving fixes during the run is kept; if the lease was taken over meanwhile it isn't ours to release.
+    // Re-reads so a flag set by arriving GPS fixes during the run is kept; if the lease was taken over meanwhile it isn't ours to release.
     private async Task ReleaseAsync(string vesselId, DateTimeOffset startedAt, ProcessRunSummary summary, CancellationToken cancellationToken)
     {
         for (var attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)

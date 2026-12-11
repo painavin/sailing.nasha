@@ -40,7 +40,7 @@ public sealed record LifetimeStatsRun(LifetimeStats Stats, LifetimeStats? Previo
 }
 
 public sealed class LifetimeStatsProcessor(
-    IFixStore fixStore,
+    IGpsFixStore gpsFixStore,
     ISegmentStore segmentStore,
     ILifetimeStatsStore statsStore,
     IPublicPassagesStore passagesStore,
@@ -102,7 +102,7 @@ public sealed class LifetimeStatsProcessor(
         }
 
         var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(record?.Passages ?? [], record?.DroppedOldestDistanceM ?? 0, since, cutoff, now));
-        var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
+        var newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
         if (newest.IsFailure)
         {
             return newest.Error;

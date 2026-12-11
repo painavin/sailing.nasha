@@ -1,7 +1,7 @@
 /*
  * Module Name
  *
- *      IFixIngest.cs
+ *      IGpsFixIngest.cs
  *
  * Abstract
  *
@@ -20,8 +20,8 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-public interface IFixIngest
+public interface IGpsFixIngest
 {
-    // A bad fix or a missing store refuses the whole request; fixes that are merely old, future or repeated are counted, not errors.
-    Task<Result<FixIngestResult>> IngestAsync(FixIngestRequest request, CancellationToken cancellationToken);
+    // A bad GPS fix or a missing store refuses the whole request; GPS fixes that are merely old, future or repeated are counted, not errors.
+    Task<Result<GpsFixIngestResult>> IngestAsync(GpsFixIngestRequest request, CancellationToken cancellationToken);
 }

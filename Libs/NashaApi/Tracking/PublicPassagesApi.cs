@@ -6,7 +6,7 @@
  * Abstract
  *
  *      GET /api/public/passages (S3, S9): the stored public passages as GeoJSON-like data, for anyone. It only reads the
- *      derived record the processor wrote, and is never given the fix store, so it cannot reach a fix that was held back.
+ *      derived record the processor wrote, and is never given the GPS fix store, so it cannot reach a GPS fix that was held back.
  *      Positions go out to four decimals and times to whole seconds. No parameter is read. Rules: docs/guides/public-passages.md.
  *
  * Author

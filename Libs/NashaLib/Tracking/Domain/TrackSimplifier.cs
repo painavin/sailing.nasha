@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Douglas-Peucker over fixes, keeping each kept fix whole (so its time survives), and great-circle length.
+ *      Douglas-Peucker over GPS fixes, keeping each kept GPS fix whole (so its time survives), and great-circle length.
  *      Our own because NetTopologySuite simplifies bare geometry and would drop the per-vertex times. Pure.
  *
  * Author
@@ -24,36 +24,36 @@ public static class TrackSimplifier
 
     private const double MetresPerDegree = EarthRadiusM * Math.PI / 180;
 
-    // The first and last fix always stay. Tolerance is the greatest distance in metres a dropped fix may lie off the line.
-    public static IReadOnlyList<PositionFix> Simplify(IReadOnlyList<PositionFix> fixes, double toleranceM)
+    // The first and last GPS fix always stay. Tolerance is the greatest distance in metres a dropped GPS fix may lie off the line.
+    public static IReadOnlyList<GpsFix> Simplify(IReadOnlyList<GpsFix> gpsFixes, double toleranceM)
     {
-        ArgumentNullException.ThrowIfNull(fixes);
+        ArgumentNullException.ThrowIfNull(gpsFixes);
         if (!double.IsFinite(toleranceM) || toleranceM < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(toleranceM), toleranceM, "The tolerance must be zero or more.");
         }
 
-        if (fixes.Count <= 2)
+        if (gpsFixes.Count <= 2)
         {
-            return [.. fixes];
+            return [.. gpsFixes];
         }
 
-        var keep = new bool[fixes.Count];
+        var keep = new bool[gpsFixes.Count];
         keep[0] = keep[^1] = true;
         var pending = new Stack<(int First, int Last)>();
-        pending.Push((0, fixes.Count - 1));
+        pending.Push((0, gpsFixes.Count - 1));
         while (pending.Count > 0)
         {
             var (first, last) = pending.Pop();
             var worstDistance = -1.0;
             var worstIdx = -1;
-            for (var fixIdx = first + 1; fixIdx < last; fixIdx++)
+            for (var gpsFixIdx = first + 1; gpsFixIdx < last; gpsFixIdx++)
             {
-                var distance = OffLineMetres(fixes[fixIdx], fixes[first], fixes[last]);
+                var distance = OffLineMetres(gpsFixes[gpsFixIdx], gpsFixes[first], gpsFixes[last]);
                 if (distance > worstDistance)
                 {
                     worstDistance = distance;
-                    worstIdx = fixIdx;
+                    worstIdx = gpsFixIdx;
                 }
             }
 
@@ -65,33 +65,33 @@ public static class TrackSimplifier
             }
         }
 
-        var kept = new List<PositionFix>();
-        for (var fixIdx = 0; fixIdx < fixes.Count; fixIdx++)
+        var kept = new List<GpsFix>();
+        for (var gpsFixIdx = 0; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
         {
-            if (keep[fixIdx])
+            if (keep[gpsFixIdx])
             {
-                kept.Add(fixes[fixIdx]);
+                kept.Add(gpsFixes[gpsFixIdx]);
             }
         }
 
         return kept;
     }
 
-    public static double LengthMetres(IReadOnlyList<PositionFix> fixes)
+    public static double LengthMetres(IReadOnlyList<GpsFix> gpsFixes)
     {
-        ArgumentNullException.ThrowIfNull(fixes);
+        ArgumentNullException.ThrowIfNull(gpsFixes);
 
         var total = 0.0;
-        for (var fixIdx = 1; fixIdx < fixes.Count; fixIdx++)
+        for (var gpsFixIdx = 1; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
         {
-            total += DistanceMetres(fixes[fixIdx - 1], fixes[fixIdx]);
+            total += DistanceMetres(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]);
         }
 
         return total;
     }
 
     // Haversine: within about 0.5% of the ellipsoid, plenty for a map popup.
-    public static double DistanceMetres(PositionFix from, PositionFix to)
+    public static double DistanceMetres(GpsFix from, GpsFix to)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -110,7 +110,7 @@ public static class TrackSimplifier
     }
 
     // A flat projection around the chord's start, with longitude wrapped so a track over the antimeridian still works.
-    private static double OffLineMetres(PositionFix point, PositionFix start, PositionFix end)
+    private static double OffLineMetres(GpsFix point, GpsFix start, GpsFix end)
     {
         var scaleX = Math.Cos(ToRadians(start.Latitude)) * MetresPerDegree;
         var endX = Wrap(end.Longitude - start.Longitude) * scaleX;

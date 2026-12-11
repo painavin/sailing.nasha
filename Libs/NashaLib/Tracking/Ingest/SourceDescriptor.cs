@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Where a batch of fixes came from: vessel, source name and kind (decision #84).
+ *      Where a batch of GPS fixes came from: vessel, source name and kind (decision #84).
  *
  * Author
  *
@@ -15,4 +15,4 @@
 
 namespace NashaLib.Tracking;
 
-public sealed record SourceDescriptor(string VesselId, string Source, FixSourceKind Kind);
+public sealed record SourceDescriptor(string VesselId, string Source, GpsFixSourceKind Kind);

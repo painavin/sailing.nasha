@@ -33,16 +33,16 @@ internal sealed class SyntheticTrack
 
     public double EastM { get; private set; }
 
-    public List<PositionFix> Fixes { get; } = [];
+    public List<GpsFix> GpsFixes { get; } = [];
 
-    // The first fix, at the current place and time.
+    // The first GPS fix, at the current place and time.
     public SyntheticTrack Start()
     {
         Add(0);
         return this;
     }
 
-    // Fixes every stepMinutes for the given minutes, wobbling wobbleM east and west of where the boat sat.
+    // GPS fixes every stepMinutes for the given minutes, wobbling wobbleM east and west of where the boat sat.
     public SyntheticTrack Stay(int minutes, int stepMinutes = 5, double wobbleM = 20, double? sogKn = 0)
     {
         var baseEast = EastM;
@@ -87,21 +87,21 @@ internal sealed class SyntheticTrack
         return this;
     }
 
-    // One fix at the current place after a pause, with the speed given.
+    // One GPS fix at the current place after a pause, with the speed given.
     public SyntheticTrack Ping(TimeSpan after, double? sogKn = 0, double offNorthM = 0, double offEastM = 0)
     {
         Now += after;
-        Fixes.Add(Make(NorthM + offNorthM, EastM + offEastM, sogKn));
+        GpsFixes.Add(Make(NorthM + offNorthM, EastM + offEastM, sogKn));
         return this;
     }
 
-    public PositionFix Make(double northM, double eastM, double? sogKn) =>
-        new(Vessels.Nasha, "inreach-1", FixSourceKind.Import, (_next++).ToString(CultureInfo.InvariantCulture), Now, 1.0 + northM / MetresPerDegree, WrapLongitude(Longitude + eastM / (MetresPerDegree * Math.Cos(1.0 * Math.PI / 180))), true)
+    public GpsFix Make(double northM, double eastM, double? sogKn) =>
+        new(Vessels.Nasha, "inreach-1", GpsFixSourceKind.Import, (_next++).ToString(CultureInfo.InvariantCulture), Now, 1.0 + northM / MetresPerDegree, WrapLongitude(Longitude + eastM / (MetresPerDegree * Math.Cos(1.0 * Math.PI / 180))), true)
         {
             SogMps = WithSog && sogKn is { } kn ? kn * 1852.0 / 3600 : null,
         };
 
     private static double WrapLongitude(double degrees) => degrees > 180 ? degrees - 360 : degrees < -180 ? degrees + 360 : degrees;
 
-    private void Add(double? sogKn) => Fixes.Add(Make(NorthM, EastM, sogKn));
+    private void Add(double? sogKn) => GpsFixes.Add(Make(NorthM, EastM, sogKn));
 }

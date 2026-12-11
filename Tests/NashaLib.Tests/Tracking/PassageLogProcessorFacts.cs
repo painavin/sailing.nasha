@@ -21,7 +21,7 @@ public sealed class PassageLogProcessorFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
-    private readonly InMemoryFixStore _fixes = new();
+    private readonly InMemoryGpsFixStore _gpsFixes = new();
 
     private readonly InMemorySegmentStore _segments = new();
 
@@ -30,7 +30,7 @@ public sealed class PassageLogProcessorFacts
     private readonly FakeConsole _console = new(isInputInteractive: false);
 
     private PassageLogProcessor Processor(SegmentOptions? options = null, IAuditLog? audit = null) => new(
-        _fixes,
+        _gpsFixes,
         _segments,
         new LegStaySplitter(),
         audit ?? _audit,
@@ -41,7 +41,7 @@ public sealed class PassageLogProcessorFacts
     {
         // Two stays and the leg between them, over two UTC days, so the windowed read crosses a day boundary.
         var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
-        await _fixes.WriteAsync(track.Fixes, None);
+        await _gpsFixes.WriteAsync(track.GpsFixes, None);
     }
 
     [Fact]
@@ -88,12 +88,12 @@ public sealed class PassageLogProcessorFacts
     }
 
     [Fact]
-    public async Task ANewFixExtendsTheOpenSegmentWithoutDuplicatingIt()
+    public async Task ANewGpsFixExtendsTheOpenSegmentWithoutDuplicatingIt()
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
         var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1560);
-        await _fixes.WriteAsync(track.Fixes, None);
+        await _gpsFixes.WriteAsync(track.GpsFixes, None);
 
         var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
@@ -123,12 +123,12 @@ public sealed class PassageLogProcessorFacts
     }
 
     [Fact]
-    public async Task FixesRemovedFromTheStoreRemoveTheirSameVersionSegments()
+    public async Task GpsFixesRemovedFromTheStoreRemoveTheirSameVersionSegments()
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-        await _fixes.DeleteVesselAsync(Vessels.Nasha, None);
-        await _fixes.WriteAsync(new SyntheticTrack().Start().Stay(840).Fixes, None);
+        await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
+        await _gpsFixes.WriteAsync(new SyntheticTrack().Start().Stay(840).GpsFixes, None);
 
         var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
@@ -142,7 +142,7 @@ public sealed class PassageLogProcessorFacts
         var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
         Assert.Empty(run.Split.Segments);
-        Assert.Equal(0, run.Split.FixesRead);
+        Assert.Equal(0, run.Split.GpsFixesRead);
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class PassageLogProcessorFacts
 
         var output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
-        Assert.Contains("Fixes read: ", output, StringComparison.Ordinal);
+        Assert.Contains("GPS fixes read: ", output, StringComparison.Ordinal);
         Assert.Contains("Legs: 1; Stays: 2; gaps: 0", output, StringComparison.Ordinal);
         Assert.Contains("Longest segment: ", output, StringComparison.Ordinal);
         Assert.Contains("Took ", output, StringComparison.Ordinal);

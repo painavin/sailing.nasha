@@ -1,7 +1,7 @@
 /*
  * Module Name
  *
- *      FixIngestRequest.cs
+ *      GpsFixIngestRequest.cs
  *
  * Abstract
  *
@@ -38,20 +38,20 @@ public sealed record RawPayload(ReadOnlyMemory<byte> Content, string ContentType
     }
 }
 
-public sealed class FixIngestRequest(SourceDescriptor source, IReadOnlyList<PositionFix> fixes, string requestedBy)
+public sealed class GpsFixIngestRequest(SourceDescriptor source, IReadOnlyList<GpsFix> gpsFixes, string requestedBy)
 {
     public SourceDescriptor Source { get; } = source ?? throw new ArgumentNullException(nameof(source));
 
-    public IReadOnlyList<PositionFix> Fixes { get; } = fixes ?? throw new ArgumentNullException(nameof(fixes));
+    public IReadOnlyList<GpsFix> GpsFixes { get; } = gpsFixes ?? throw new ArgumentNullException(nameof(gpsFixes));
 
     // Who asked, for the audit entry: `cli`, `checkin`, `poller:inreach-1`. Never a person's name or email.
     public string RequestedBy { get; } = requestedBy ?? throw new ArgumentNullException(nameof(requestedBy));
 
     public RawPayload? RawPayload { get; init; }
 
-    // Runs validation and the stored-fix read only; writes nothing, not even the raw payload.
+    // Runs validation and the stored-GPS-fix read only; writes nothing, not even the raw payload.
     public bool DryRun { get; init; }
 
-    // Fixes before this are left out and counted (an import's --since); null keeps everything.
+    // GPS fixes before this are left out and counted (an import's --since); null keeps everything.
     public DateTimeOffset? NotBefore { get; init; }
 }

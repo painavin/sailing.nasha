@@ -1,7 +1,7 @@
 // The map's contract: GeoJSON and our own types in, nothing from any map library out (decision #86).
 // Any provider (MapLibre now; Azure Maps or Google later) implements TrackMapProps and nothing else.
 //
-// Markers (the last known fix, the playhead), speed colouring, follow and an overlay-aware fit are props here; `stays`
+// Markers (the last known GPS fix, the playhead), speed colouring, follow and an overlay-aware fit are props here; `stays`
 // (anchorage and marina points) arrive with the detector. Everything on this map is exact position data:
 // Crew and up only, fetched after sign-in, never built into a page (S6).
 
@@ -35,7 +35,7 @@ export interface TrackCollection {
   features: readonly TrackFeature[];
 }
 
-// A place the boat stayed (anchorage, marina, mooring): the centre is the mean of its fixes and RadiusM the largest
+// A place the boat stayed (anchorage, marina, mooring): the centre is the mean of its GPS fixes and RadiusM the largest
 // distance from it. Approximate is a Stay found across a tracker gap, drawn dashed and hollow. No place name exists yet.
 export interface StayPoint {
   id: string;
@@ -52,7 +52,7 @@ export interface StayPoint {
 // distances and times.
 export type ColorBy = 'none' | 'speed';
 
-// A boat arrow (the last known fix) or a playhead dot. HeadingDeg is degrees true; absent or null draws it unrotated.
+// A boat arrow (the last known GPS fix) or a playhead dot. HeadingDeg is degrees true; absent or null draws it unrotated.
 // A marker is decoration for the pointer; the page's text says the same thing.
 export interface MapMarker {
   id: string;

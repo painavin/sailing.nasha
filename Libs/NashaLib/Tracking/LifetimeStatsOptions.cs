@@ -38,7 +38,7 @@ public sealed class LifetimeStatsOptionsValidator : IValidateOptions<LifetimeSta
         ArgumentNullException.ThrowIfNull(options);
 
         // Offset zero: stored and sent in UTC (Q3), and a local offset would hide a wrong start.
-        return options.Since.Offset != TimeSpan.Zero || options.Since < PositionFix.Earliest
+        return options.Since.Offset != TimeSpan.Zero || options.Since < GpsFix.Earliest
             ? ValidateOptionsResult.Fail($"{LifetimeStatsOptions.SectionName}:Since must be a UTC time (ending in Z) from 1970 on.")
             : ValidateOptionsResult.Success;
     }

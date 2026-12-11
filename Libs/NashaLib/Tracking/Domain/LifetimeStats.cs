@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The derived "Nasha by the numbers" record (L9, S1, S3): six public counters plus what produced each. No position
- *      and no per-fix time is ever in it. Definitions and noise rules: docs/guides/lifetime-stats.md. Pure data.
+ *      and no per-GPS-fix time is ever in it. Definitions and noise rules: docs/guides/lifetime-stats.md. Pure data.
  *
  * Author
  *

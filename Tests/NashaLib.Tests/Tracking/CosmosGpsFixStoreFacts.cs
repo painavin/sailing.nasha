@@ -1,7 +1,7 @@
 /*
  * Module Name
  *
- *      CosmosFixStoreFacts.cs
+ *      CosmosGpsFixStoreFacts.cs
  *
  * Abstract
  *
@@ -28,21 +28,21 @@ using Xunit;
 
 namespace NashaLib.Tests;
 
-public class CosmosFixStoreFacts
+public class CosmosGpsFixStoreFacts
 {
     private static readonly DateTimeOffset _noon = new(2025, 6, 15, 12, 0, 0, TimeSpan.Zero);
 
     private static CancellationToken None => CancellationToken.None;
 
-    private sealed class FakeFixContainer : IFixContainer
+    private sealed class FakeGpsFixContainer : IGpsFixContainer
     {
         public bool Exists { get; set; } = true;
 
-        public List<FixDocument> Created { get; } = [];
+        public List<GpsFixDocument> Created { get; } = [];
 
         public HashSet<string> Existing { get; } = [];
 
-        public Queue<FixItemResult> Responses { get; } = new();
+        public Queue<GpsFixItemResult> Responses { get; } = new();
 
         public int Attempts { get; private set; }
 
@@ -54,7 +54,7 @@ public class CosmosFixStoreFacts
 
         public Task<bool> ExistsAsync(CancellationToken cancellationToken) => Task.FromResult(Exists);
 
-        public Task<FixItemResult> CreateAsync(FixDocument document, CancellationToken cancellationToken)
+        public Task<GpsFixItemResult> CreateAsync(GpsFixDocument document, CancellationToken cancellationToken)
         {
             lock (this)
             {
@@ -67,11 +67,11 @@ public class CosmosFixStoreFacts
 
                 if (!Existing.Add($"{document.VesselId}|{document.Day}|{document.Id}"))
                 {
-                    return Task.FromResult(new FixItemResult(FixItemStatus.Conflict));
+                    return Task.FromResult(new GpsFixItemResult(GpsFixItemStatus.Conflict));
                 }
 
                 Created.Add(document);
-                return Task.FromResult(new FixItemResult(FixItemStatus.Ok));
+                return Task.FromResult(new GpsFixItemResult(GpsFixItemStatus.Ok));
             }
         }
 
@@ -80,11 +80,11 @@ public class CosmosFixStoreFacts
         public int SingleCreates { get; private set; }
 
         // Models the service: at most 100 operations, all or nothing, 409 on the first duplicate (the rest would be 424).
-        public Task<FixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<FixDocument> documents, CancellationToken cancellationToken)
+        public Task<GpsFixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<GpsFixDocument> documents, CancellationToken cancellationToken)
         {
             lock (this)
             {
-                Assert.InRange(documents.Count, 1, CosmosFixStore.MaxBatchOperations);
+                Assert.InRange(documents.Count, 1, CosmosGpsFixStore.MaxBatchOperations);
                 Assert.All(documents, document => Assert.Equal((vesselId, day), (document.VesselId, document.Day)));
                 Attempts++;
                 Batches.Add((vesselId, day, documents.Count));
@@ -96,7 +96,7 @@ public class CosmosFixStoreFacts
                 var keys = documents.Select(document => $"{vesselId}|{day}|{document.Id}").ToList();
                 if (keys.Any(Existing.Contains) || keys.Distinct().Count() != keys.Count)
                 {
-                    return Task.FromResult(new FixItemResult(FixItemStatus.Conflict));
+                    return Task.FromResult(new GpsFixItemResult(GpsFixItemStatus.Conflict));
                 }
 
                 foreach (var (key, document) in keys.Zip(documents))
@@ -105,14 +105,14 @@ public class CosmosFixStoreFacts
                     Created.Add(document);
                 }
 
-                return Task.FromResult(new FixItemResult(FixItemStatus.Ok));
+                return Task.FromResult(new GpsFixItemResult(GpsFixItemStatus.Ok));
             }
         }
 
-        public Task<FixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken)
+        public Task<GpsFixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken)
         {
             Deleted.Add((vesselId, day, id));
-            return Task.FromResult(new FixItemResult(FixItemStatus.Ok));
+            return Task.FromResult(new GpsFixItemResult(GpsFixItemStatus.Ok));
         }
 
         public Task<IReadOnlyList<JsonObject>> QueryAsync(string vesselId, QueryDefinition query, CancellationToken cancellationToken)
@@ -154,36 +154,36 @@ public class CosmosFixStoreFacts
         }
     }
 
-    private static PositionFix Fix(string fixId, DateTimeOffset time, string vessel = Vessels.Nasha) => PositionFixFacts.Fix(fixId, time, vessel: vessel);
+    private static GpsFix MakeGpsFix(string gpsFixId, DateTimeOffset time, string vessel = Vessels.Nasha) => GpsFixFacts.MakeGpsFix(gpsFixId, time, vessel: vessel);
 
-    private static (CosmosFixStore Store, FakeFixContainer Container, InstantTimeProvider Time) Create()
+    private static (CosmosGpsFixStore Store, FakeGpsFixContainer Container, InstantTimeProvider Time) Create()
     {
-        var container = new FakeFixContainer();
+        var container = new FakeGpsFixContainer();
         var time = new InstantTimeProvider();
-        return (new CosmosFixStore(container, time), container, time);
+        return (new CosmosGpsFixStore(container, time), container, time);
     }
 
     [Fact]
     public void ThePartitionKeyIsTheVesselThenTheDay()
     {
-        Assert.Equal("""["nasha","2025-06-15"]""", CosmosFixContainer.PartitionKeyOf("nasha", "2025-06-15").ToString());
-        Assert.Equal("""["nasha"]""", CosmosFixContainer.VesselPrefix("nasha").ToString());
+        Assert.Equal("""["nasha","2025-06-15"]""", CosmosGpsFixContainer.PartitionKeyOf("nasha", "2025-06-15").ToString());
+        Assert.Equal("""["nasha"]""", CosmosGpsFixContainer.VesselPrefix("nasha").ToString());
     }
 
     [Fact]
-    public async Task EachFixIsWrittenUnderItsDeterministicIdAndItsOwnUtcDay()
+    public async Task EachGpsFixIsWrittenUnderItsDeterministicIdAndItsOwnUtcDay()
     {
         var (store, container, _) = Create();
 
         var counts = (await store.WriteAsync(
             [
-                Fix("1", new DateTimeOffset(2025, 6, 15, 23, 59, 59, TimeSpan.Zero)),
-                Fix("2", new DateTimeOffset(2025, 6, 16, 0, 0, 0, TimeSpan.Zero)),
-                Fix("3", _noon, Vessels.Sim),
+                MakeGpsFix("1", new DateTimeOffset(2025, 6, 15, 23, 59, 59, TimeSpan.Zero)),
+                MakeGpsFix("2", new DateTimeOffset(2025, 6, 16, 0, 0, 0, TimeSpan.Zero)),
+                MakeGpsFix("3", _noon, Vessels.Sim),
             ],
             None)).Value;
 
-        Assert.Equal(new FixWriteCounts(3, 0), counts);
+        Assert.Equal(new GpsFixWriteCounts(3, 0), counts);
         var byId = container.Created.ToDictionary(document => document.Id);
         Assert.Equal(("nasha", "2025-06-15"), (byId["inreach-1:1"].VesselId, byId["inreach-1:1"].Day));
         Assert.Equal(("nasha", "2025-06-16"), (byId["inreach-1:2"].VesselId, byId["inreach-1:2"].Day));
@@ -195,11 +195,11 @@ public class CosmosFixStoreFacts
     public async Task AConflictIsCountedAsADuplicateAndNotAsWritten()
     {
         var (store, container, _) = Create();
-        await store.WriteAsync([Fix("1", _noon)], None);
+        await store.WriteAsync([MakeGpsFix("1", _noon)], None);
 
-        var counts = (await store.WriteAsync([Fix("1", _noon), Fix("2", _noon.AddMinutes(1))], None)).Value;
+        var counts = (await store.WriteAsync([MakeGpsFix("1", _noon), MakeGpsFix("2", _noon.AddMinutes(1))], None)).Value;
 
-        Assert.Equal(new FixWriteCounts(1, 1), counts);
+        Assert.Equal(new GpsFixWriteCounts(1, 1), counts);
         Assert.Equal(2, container.Created.Count);
     }
 
@@ -207,12 +207,12 @@ public class CosmosFixStoreFacts
     public async Task AThrottledWriteWaitsForTheServicesRetryAfterThenSucceeds()
     {
         var (store, container, time) = Create();
-        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(250)));
-        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(500)));
+        container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromMilliseconds(250)));
+        container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromMilliseconds(500)));
 
-        var counts = (await store.WriteAsync([Fix("1", _noon)], None)).Value;
+        var counts = (await store.WriteAsync([MakeGpsFix("1", _noon)], None)).Value;
 
-        Assert.Equal(new FixWriteCounts(1, 0), counts);
+        Assert.Equal(new GpsFixWriteCounts(1, 0), counts);
         Assert.Equal(3, container.Attempts);
         Assert.Equal([TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(500)], time.Waits);
     }
@@ -221,32 +221,32 @@ public class CosmosFixStoreFacts
     public async Task AThrottledWriteWithNoRetryAfterUsesTheDefaultAndALongOneIsCapped()
     {
         var (store, container, time) = Create();
-        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled));
-        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.Zero));
-        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMinutes(5)));
+        container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled));
+        container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.Zero));
+        container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromMinutes(5)));
 
-        await store.WriteAsync([Fix("1", _noon)], None);
+        await store.WriteAsync([MakeGpsFix("1", _noon)], None);
 
-        Assert.Equal([CosmosFixStore.DefaultRetryAfter, CosmosFixStore.DefaultRetryAfter, CosmosFixStore.MaxRetryAfter], time.Waits);
+        Assert.Equal([CosmosGpsFixStore.DefaultRetryAfter, CosmosGpsFixStore.DefaultRetryAfter, CosmosGpsFixStore.MaxRetryAfter], time.Waits);
     }
 
     [Fact]
     public async Task AWriteThrottledPastTheRetryLimitFailsLoudly()
     {
         var (store, container, _) = Create();
-        for (var attemptIdx = 0; attemptIdx <= CosmosFixStore.MaxThrottleRetries; attemptIdx++)
+        for (var attemptIdx = 0; attemptIdx <= CosmosGpsFixStore.MaxThrottleRetries; attemptIdx++)
         {
-            container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
+            container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
         }
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync([Fix("1", _noon)], None));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync([MakeGpsFix("1", _noon)], None));
 
         Assert.Contains("429", exception.Message, StringComparison.Ordinal);
-        Assert.Equal(CosmosFixStore.MaxThrottleRetries + 1, container.Attempts);
+        Assert.Equal(CosmosGpsFixStore.MaxThrottleRetries + 1, container.Attempts);
     }
 
-    private static List<PositionFix> Day(int count, string prefix = "f", int dayOffset = 0, string vessel = Vessels.Nasha) =>
-        Enumerable.Range(0, count).Select(fixIdx => Fix($"{prefix}{fixIdx}", _noon.AddDays(dayOffset).AddSeconds(fixIdx), vessel)).ToList();
+    private static List<GpsFix> Day(int count, string prefix = "f", int dayOffset = 0, string vessel = Vessels.Nasha) =>
+        Enumerable.Range(0, count).Select(gpsFixIdx => MakeGpsFix($"{prefix}{gpsFixIdx}", _noon.AddDays(dayOffset).AddSeconds(gpsFixIdx), vessel)).ToList();
 
     [Theory]
     [InlineData(1, 0, 1)]
@@ -260,14 +260,14 @@ public class CosmosFixStoreFacts
 
         var counts = (await store.WriteAsync(Day(count), None)).Value;
 
-        Assert.Equal(new FixWriteCounts(count, 0), counts);
+        Assert.Equal(new GpsFixWriteCounts(count, 0), counts);
         Assert.Equal(expectedBatches, container.Batches.Count);
         Assert.Equal(expectedSingles, container.SingleCreates);
         Assert.Equal(count, container.Created.Count);
     }
 
     [Fact]
-    public async Task TheRequestCountIsFarSmallerThanOnePerFix()
+    public async Task TheRequestCountIsFarSmallerThanOnePerGpsFix()
     {
         var (store, container, _) = Create();
 
@@ -282,10 +282,10 @@ public class CosmosFixStoreFacts
     {
         var (store, container, _) = Create();
 
-        var fixes = Day(150, "a").Concat(Day(30, "b", dayOffset: 1)).Concat(Day(5, "c", vessel: Vessels.Sim)).ToList();
-        var counts = (await store.WriteAsync(fixes, None)).Value;
+        var gpsFixes = Day(150, "a").Concat(Day(30, "b", dayOffset: 1)).Concat(Day(5, "c", vessel: Vessels.Sim)).ToList();
+        var counts = (await store.WriteAsync(gpsFixes, None)).Value;
 
-        Assert.Equal(new FixWriteCounts(185, 0), counts);
+        Assert.Equal(new GpsFixWriteCounts(185, 0), counts);
         Assert.Equal(
             [("nasha", "2025-06-15", 100), ("nasha", "2025-06-15", 50), ("nasha", "2025-06-16", 30), ("sim", "2025-06-15", 5)],
             container.Batches.OrderBy(batch => batch.Vessel, StringComparer.Ordinal).ThenBy(batch => batch.Day, StringComparer.Ordinal).ThenByDescending(batch => batch.Count));
@@ -294,14 +294,14 @@ public class CosmosFixStoreFacts
     [Fact]
     public void ABatchIsSplitByCountAndBySize()
     {
-        var documents = Day(10).Select(FixDocument.From).ToList();
+        var documents = Day(10).Select(GpsFixDocument.From).ToList();
         var oneSize = System.Text.Encoding.UTF8.GetByteCount(documents[0].ToJson());
 
-        Assert.Equal([3, 3, 3, 1], CosmosFixStore.PlanBatches(documents, 3, int.MaxValue).Select(batch => batch.Count));
-        Assert.Equal([2, 2, 2, 2, 2], CosmosFixStore.PlanBatches(documents, 100, (oneSize * 2) + 5).Select(batch => batch.Count));
-        Assert.Equal(10, CosmosFixStore.PlanBatches(documents, 100, 1).Count);
-        Assert.Empty(CosmosFixStore.PlanBatches([], 100, 100));
-        Assert.True(CosmosFixStore.MaxBatchBytes < 2 * 1024 * 1024);
+        Assert.Equal([3, 3, 3, 1], CosmosGpsFixStore.PlanBatches(documents, 3, int.MaxValue).Select(batch => batch.Count));
+        Assert.Equal([2, 2, 2, 2, 2], CosmosGpsFixStore.PlanBatches(documents, 100, (oneSize * 2) + 5).Select(batch => batch.Count));
+        Assert.Equal(10, CosmosGpsFixStore.PlanBatches(documents, 100, 1).Count);
+        Assert.Empty(CosmosGpsFixStore.PlanBatches([], 100, 100));
+        Assert.True(CosmosGpsFixStore.MaxBatchBytes < 2 * 1024 * 1024);
     }
 
     [Theory]
@@ -311,12 +311,12 @@ public class CosmosFixStoreFacts
     public async Task ADuplicateAtTheStartMiddleOrEndWritesExactlyTheNewOnesAndCountsItOnce(int duplicateIdx)
     {
         var (store, container, _) = Create();
-        var fixes = Day(10);
-        await store.WriteAsync([fixes[duplicateIdx]], None);
+        var gpsFixes = Day(10);
+        await store.WriteAsync([gpsFixes[duplicateIdx]], None);
 
-        var counts = (await store.WriteAsync(fixes, None)).Value;
+        var counts = (await store.WriteAsync(gpsFixes, None)).Value;
 
-        Assert.Equal(new FixWriteCounts(9, 1), counts);
+        Assert.Equal(new GpsFixWriteCounts(9, 1), counts);
         Assert.Equal(10, container.Created.Count);
         Assert.Equal(10, container.Created.Select(document => document.Id).Distinct().Count());
     }
@@ -326,9 +326,9 @@ public class CosmosFixStoreFacts
     {
         var (store, container, _) = Create();
 
-        var counts = (await store.WriteAsync([Fix("1", _noon), Fix("2", _noon.AddSeconds(1)), Fix("1", _noon)], None)).Value;
+        var counts = (await store.WriteAsync([MakeGpsFix("1", _noon), MakeGpsFix("2", _noon.AddSeconds(1)), MakeGpsFix("1", _noon)], None)).Value;
 
-        Assert.Equal(new FixWriteCounts(2, 1), counts);
+        Assert.Equal(new GpsFixWriteCounts(2, 1), counts);
         Assert.Equal(2, container.Created.Count);
     }
 
@@ -336,14 +336,14 @@ public class CosmosFixStoreFacts
     public async Task ARerunWritesNothingAndSkipsTheDoomedBatchRequestsAfterTheFirst()
     {
         var (store, container, _) = Create();
-        var fixes = Day(718);
-        await store.WriteAsync(fixes, None);
+        var gpsFixes = Day(718);
+        await store.WriteAsync(gpsFixes, None);
         var before = container.Attempts;
         var batchesBefore = container.Batches.Count;
 
-        var counts = (await store.WriteAsync(fixes, None)).Value;
+        var counts = (await store.WriteAsync(gpsFixes, None)).Value;
 
-        Assert.Equal(new FixWriteCounts(0, 718), counts);
+        Assert.Equal(new GpsFixWriteCounts(0, 718), counts);
         Assert.Equal(718, container.Created.Count);
         Assert.Equal(batchesBefore + 1, container.Batches.Count);
         Assert.Equal(before + 1 + 718, container.Attempts);
@@ -353,14 +353,14 @@ public class CosmosFixStoreFacts
     public async Task ANewBatchAfterAWhollyDuplicateOneIsStillWritten()
     {
         var (store, container, _) = Create();
-        var fixes = Day(250);
-        await store.WriteAsync(fixes.Take(100).ToList(), None);
+        var gpsFixes = Day(250);
+        await store.WriteAsync(gpsFixes.Take(100).ToList(), None);
         container.Batches.Clear();
 
-        var counts = (await store.WriteAsync(fixes, None)).Value;
+        var counts = (await store.WriteAsync(gpsFixes, None)).Value;
 
         // Batch 1 fails whole and is redone per document; batch 2 is then written per document too (assumed duplicate), which finds it new, so batch 3 is a batch again.
-        Assert.Equal(new FixWriteCounts(150, 100), counts);
+        Assert.Equal(new GpsFixWriteCounts(150, 100), counts);
         Assert.Equal(250, container.Created.Count);
         Assert.Equal([100, 50], container.Batches.Select(batch => batch.Count));
     }
@@ -369,12 +369,12 @@ public class CosmosFixStoreFacts
     public async Task APartlyDuplicateDayInSeveralBatchesCountsEveryDuplicate()
     {
         var (store, container, _) = Create();
-        var fixes = Day(300);
-        await store.WriteAsync([fixes[10], fixes[150], fixes[299]], None);
+        var gpsFixes = Day(300);
+        await store.WriteAsync([gpsFixes[10], gpsFixes[150], gpsFixes[299]], None);
 
-        var counts = (await store.WriteAsync(fixes, None)).Value;
+        var counts = (await store.WriteAsync(gpsFixes, None)).Value;
 
-        Assert.Equal(new FixWriteCounts(297, 3), counts);
+        Assert.Equal(new GpsFixWriteCounts(297, 3), counts);
         Assert.Equal(300, container.Created.Count);
     }
 
@@ -382,11 +382,11 @@ public class CosmosFixStoreFacts
     public async Task AThrottledBatchWaitsForTheServicesRetryAfterThenTheSameBatchIsRetried()
     {
         var (store, container, time) = Create();
-        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(250)));
+        container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromMilliseconds(250)));
 
         var counts = (await store.WriteAsync(Day(40), None)).Value;
 
-        Assert.Equal(new FixWriteCounts(40, 0), counts);
+        Assert.Equal(new GpsFixWriteCounts(40, 0), counts);
         Assert.Equal([(Vessels.Nasha, "2025-06-15", 40), (Vessels.Nasha, "2025-06-15", 40)], container.Batches);
         Assert.Equal([TimeSpan.FromMilliseconds(250)], time.Waits);
     }
@@ -395,32 +395,32 @@ public class CosmosFixStoreFacts
     public async Task ABatchThrottledPastTheLimitThrowsNamingHowManyWereWritten()
     {
         var (store, container, _) = Create();
-        for (var attemptIdx = 0; attemptIdx <= CosmosFixStore.MaxThrottleRetries; attemptIdx++)
+        for (var attemptIdx = 0; attemptIdx <= CosmosGpsFixStore.MaxThrottleRetries; attemptIdx++)
         {
-            container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
+            container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
         }
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync(Day(100), None));
 
         Assert.Contains("429", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("0 fix(es) were written", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("0 GPS fix(es) were written", exception.Message, StringComparison.Ordinal);
         Assert.Contains("run the command again", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(CosmosFixStore.MaxThrottleRetries + 1, container.Attempts);
+        Assert.Equal(CosmosGpsFixStore.MaxThrottleRetries + 1, container.Attempts);
     }
 
     [Fact]
     public async Task TheWrittenCountInAThrottleErrorIncludesBatchesAlreadyDone()
     {
         var (store, container, _) = Create();
-        container.Responses.Enqueue(new FixItemResult(FixItemStatus.Ok));
-        for (var attemptIdx = 0; attemptIdx <= CosmosFixStore.MaxThrottleRetries; attemptIdx++)
+        container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Ok));
+        for (var attemptIdx = 0; attemptIdx <= CosmosGpsFixStore.MaxThrottleRetries; attemptIdx++)
         {
-            container.Responses.Enqueue(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
+            container.Responses.Enqueue(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromMilliseconds(1)));
         }
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync(Day(150), None));
 
-        Assert.Contains("100 fix(es) were written", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("100 GPS fix(es) were written", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -440,22 +440,22 @@ public class CosmosFixStoreFacts
     {
         var failedDependency = (System.Net.HttpStatusCode)424;
 
-        Assert.Equal(FixItemStatus.Ok, CosmosFixContainer.ClassifyBatch(System.Net.HttpStatusCode.OK, [System.Net.HttpStatusCode.Created], null).Status);
+        Assert.Equal(GpsFixItemStatus.Ok, CosmosGpsFixContainer.ClassifyBatch(System.Net.HttpStatusCode.OK, [System.Net.HttpStatusCode.Created], null).Status);
         Assert.Equal(
-            FixItemStatus.Conflict,
-            CosmosFixContainer.ClassifyBatch(System.Net.HttpStatusCode.Conflict, [failedDependency, System.Net.HttpStatusCode.Conflict], null).Status);
-        var throttled = CosmosFixContainer.ClassifyBatch(
+            GpsFixItemStatus.Conflict,
+            CosmosGpsFixContainer.ClassifyBatch(System.Net.HttpStatusCode.Conflict, [failedDependency, System.Net.HttpStatusCode.Conflict], null).Status);
+        var throttled = CosmosGpsFixContainer.ClassifyBatch(
             System.Net.HttpStatusCode.TooManyRequests, [System.Net.HttpStatusCode.TooManyRequests, failedDependency], TimeSpan.FromSeconds(2));
-        Assert.Equal(new FixItemResult(FixItemStatus.Throttled, TimeSpan.FromSeconds(2)), throttled);
-        Assert.Throws<InvalidOperationException>(() => CosmosFixContainer.ClassifyBatch(System.Net.HttpStatusCode.BadRequest, [], null));
+        Assert.Equal(new GpsFixItemResult(GpsFixItemStatus.Throttled, TimeSpan.FromSeconds(2)), throttled);
+        Assert.Throws<InvalidOperationException>(() => CosmosGpsFixContainer.ClassifyBatch(System.Net.HttpStatusCode.BadRequest, [], null));
     }
 
     [Fact]
-    public async Task ABadFixRefusesTheBatchBeforeAnythingIsSent()
+    public async Task ABadGpsFixRefusesTheBatchBeforeAnythingIsSent()
     {
         var (store, container, _) = Create();
 
-        var result = await store.WriteAsync([Fix("1", _noon), Fix("2", _noon) with { Longitude = 200 }], None);
+        var result = await store.WriteAsync([MakeGpsFix("1", _noon), MakeGpsFix("2", _noon) with { Longitude = 200 }], None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Equal(0, container.Attempts);
@@ -478,7 +478,7 @@ public class CosmosFixStoreFacts
     [Fact]
     public void TheReadQueryIsFixedTextOrderedByTimeWithParameters()
     {
-        var query = CosmosFixContainer.BuildReadQuery(new FixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)));
+        var query = CosmosGpsFixContainer.BuildReadQuery(new GpsFixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)));
 
         Assert.Equal("SELECT * FROM c WHERE c.time >= @from AND c.time < @to ORDER BY c.time", query.QueryText);
         var parameters = query.GetQueryParameters().ToDictionary(parameter => parameter.Name, parameter => parameter.Value);
@@ -489,7 +489,7 @@ public class CosmosFixStoreFacts
     [Fact]
     public void ASourceFilterIsAParameterOnTheIndexedSourcePath()
     {
-        var query = CosmosFixContainer.BuildReadQuery(new FixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)) { Source = "x' OR 1=1 --" });
+        var query = CosmosGpsFixContainer.BuildReadQuery(new GpsFixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)) { Source = "x' OR 1=1 --" });
 
         Assert.Contains("c.source = @source", query.QueryText, StringComparison.Ordinal);
         Assert.DoesNotContain("OR 1=1", query.QueryText, StringComparison.Ordinal);
@@ -497,18 +497,18 @@ public class CosmosFixStoreFacts
     }
 
     [Fact]
-    public async Task AReadMapsStoredDocumentsBackToFixesInOrder()
+    public async Task AReadMapsStoredDocumentsBackToGpsFixesInOrder()
     {
         var (store, container, _) = Create();
-        foreach (var fix in new[] { Fix("b", _noon.AddMinutes(1)), Fix("a", _noon) })
+        foreach (var gpsFix in new[] { MakeGpsFix("b", _noon.AddMinutes(1)), MakeGpsFix("a", _noon) })
         {
-            container.QueryResult.Add(JsonNode.Parse(FixDocument.From(fix).ToJson())!.AsObject());
+            container.QueryResult.Add(JsonNode.Parse(GpsFixDocument.From(gpsFix).ToJson())!.AsObject());
         }
 
-        var found = (await store.ReadAsync(new FixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)), None)).Value;
+        var found = (await store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, _noon, _noon.AddHours(1)), None)).Value;
 
-        Assert.Equal(["a", "b"], found.Select(fix => fix.SourceFixId));
-        Assert.Equal(Fix("a", _noon), found[0]);
+        Assert.Equal(["a", "b"], found.Select(gpsFix => gpsFix.SourceGpsFixId));
+        Assert.Equal(MakeGpsFix("a", _noon), found[0]);
         Assert.Equal(Vessels.Nasha, container.Queries.Single().Vessel);
     }
 
@@ -524,7 +524,7 @@ public class CosmosFixStoreFacts
         var counts = (await store.CountAsync(Vessels.Nasha, null, None)).Value;
 
         Assert.Equal(
-            [new FixCount("nasha", "a-2", "2025-06-15", 1), new FixCount("nasha", "inreach-1", "2025-06-15", 1), new FixCount("nasha", "inreach-1", "2025-06-16", 2)],
+            [new GpsFixCount("nasha", "a-2", "2025-06-15", 1), new GpsFixCount("nasha", "inreach-1", "2025-06-15", 1), new GpsFixCount("nasha", "inreach-1", "2025-06-16", 2)],
             counts);
         Assert.Equal("SELECT c.source, c.day FROM c", container.Queries.Single().Text);
     }

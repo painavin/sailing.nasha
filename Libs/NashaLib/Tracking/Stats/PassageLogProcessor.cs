@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Reads every stored fix of a vessel, runs the leg and stay splitter and stores the Legs and Stays (D0, D1). A dry run
- *      unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same fixes and
+ *      Reads every stored GPS fix of a vessel, runs the leg and stay splitter and stores the Legs and Stays (D0, D1). A dry run
+ *      unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes and
  *      the same splitter version change nothing. Segments of another splitter version are removed only with Rebuild.
  *      Output and audit carry counts, never a position. The CLI verb and, later, a timer call this.
  *
@@ -56,7 +56,7 @@ public sealed record SegmentsRun(
 }
 
 public sealed class PassageLogProcessor(
-    IFixStore fixStore,
+    IGpsFixStore gpsFixStore,
     ISegmentStore segmentStore,
     ILegStaySplitter splitter,
     IAuditLog auditLog,
@@ -65,7 +65,7 @@ public sealed class PassageLogProcessor(
 {
     public const string Actor = "segments";
 
-    // Reads go in windows so one query never has to hold years of fixes.
+    // Reads go in windows so one query never has to hold years of GPS fixes.
     public static readonly TimeSpan ReadWindow = TimeSpan.FromDays(31);
 
     public async Task<Result<SegmentsRun>> RunAsync(SegmentRunRequest request, CancellationToken cancellationToken)
@@ -78,15 +78,15 @@ public sealed class PassageLogProcessor(
             return Error.NotFound("There is no such vessel.");
         }
 
-        var fixes = await ReadAllFixesAsync(vesselId, cancellationToken);
-        if (fixes.IsFailure)
+        var gpsFixes = await ReadAllGpsFixesAsync(vesselId, cancellationToken);
+        if (gpsFixes.IsFailure)
         {
-            return fixes.Error;
+            return gpsFixes.Error;
         }
 
         var settings = options.CurrentValue;
         var version = settings.SplitterVersion;
-        var split = splitter.Split(vesselId, fixes.Value, settings);
+        var split = splitter.Split(vesselId, gpsFixes.Value, settings);
         var stored = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
         if (stored.IsFailure)
         {
@@ -97,7 +97,7 @@ public sealed class PassageLogProcessor(
         var existingById = stored.Value.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
         var stale = stored.Value.Where(segment => !newIds.Contains(segment.Id)).ToList();
 
-        // Same version but not produced now: the fixes changed, so the derived segment goes. Another version goes only on a rebuild.
+        // Same version but not produced now: the GPS fixes changed, so the derived segment goes. Another version goes only on a rebuild.
         var otherVersionStale = stale.Where(segment => segment.SplitterVersion != version).ToList();
         var toRemove = request.Rebuild ? stale : stale.Where(segment => segment.SplitterVersion == version).ToList();
         var kept = request.Rebuild ? 0 : otherVersionStale.Count;
@@ -156,10 +156,10 @@ public sealed class PassageLogProcessor(
         return run with { Written = written.Value, Removed = removed.Value };
     }
 
-    // The day counts say where the fixes are, so no start date has to be guessed.
-    private async Task<Result<IReadOnlyList<PositionFix>>> ReadAllFixesAsync(string vesselId, CancellationToken cancellationToken)
+    // The day counts say where the GPS fixes are, so no start date has to be guessed.
+    private async Task<Result<IReadOnlyList<GpsFix>>> ReadAllGpsFixesAsync(string vesselId, CancellationToken cancellationToken)
     {
-        var counts = await fixStore.CountAsync(vesselId, null, cancellationToken);
+        var counts = await gpsFixStore.CountAsync(vesselId, null, cancellationToken);
         if (counts.IsFailure)
         {
             return counts.Error;
@@ -167,17 +167,17 @@ public sealed class PassageLogProcessor(
 
         if (counts.Value.Count == 0)
         {
-            return Result.Success<IReadOnlyList<PositionFix>>([]);
+            return Result.Success<IReadOnlyList<GpsFix>>([]);
         }
 
         var days = counts.Value.Select(count => count.Day).OrderBy(day => day, StringComparer.Ordinal).ToList();
         var first = ParseDay(days[0]);
         var readEnd = ParseDay(days[^1]).AddDays(1);
-        var all = new List<PositionFix>();
+        var all = new List<GpsFix>();
         for (var windowStart = first; windowStart < readEnd; windowStart += ReadWindow)
         {
             var windowEnd = windowStart + ReadWindow < readEnd ? windowStart + ReadWindow : readEnd;
-            var read = await fixStore.ReadAsync(new FixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
+            var read = await gpsFixStore.ReadAsync(new GpsFixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
             if (read.IsFailure)
             {
                 return read.Error;

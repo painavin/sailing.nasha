@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The derived lifetime-stats record, one per vessel (L9). Get returns null when nothing has been computed yet.
- *      Upsert replaces the whole record; the last writer wins, because every writer derives it from the same fixes.
+ *      Upsert replaces the whole record; the last writer wins, because every writer derives it from the same GPS fixes.
  *
  * Author
  *

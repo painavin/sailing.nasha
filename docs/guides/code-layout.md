@@ -13,7 +13,7 @@ Inside a feature the sub-folders come from a small fixed vocabulary:
 
 | Folder | What goes in it | Example |
 | --- | --- | --- |
-| `Domain/` | Pure rules and records. No I/O, no clock, no storage. Safety-critical logic lives here. | `Logbook/Domain/ProjectViews.cs`, `Tracking/Domain/PositionFix.cs` |
+| `Domain/` | Pure rules and records. No I/O, no clock, no storage. Safety-critical logic lives here. | `Logbook/Domain/ProjectViews.cs`, `Tracking/Domain/GpsFix.cs` |
 | `Storage/` | The store interface and its implementations, in sub-folders `Cosmos/`, `Sqlite/`, `InMemory/`, `Blob/`, `Local/` only when the feature has one. | `Logbook/Storage/ILogbookStore.cs`, `Logbook/Storage/Cosmos/CosmosLogbookStore.cs` |
 | `Sources/<Name>/` | Adapters for an outside system, one folder per system. | `Tracking/Sources/Garmin/GarminKmlParser.cs`, `People/Sources/Entra/GraphEntraDirectory.cs` |
 | `Commands/` | The NashaApp verbs of the feature. | `Logbook/Commands/VerifyCommand.cs`, `People/Commands/UsersInviteCommand.cs` |
@@ -36,7 +36,7 @@ What `Common/` holds:
 | --- | --- |
 | A rule about which project views exist | `Logbook/Domain/` |
 | A new alarm's state machine | `<Feature>/Domain/` (a new `Alarms/` feature folder when it is built) |
-| A Cosmos query for fixes | `Tracking/Storage/Cosmos/` |
+| A Cosmos query for GPS fixes | `Tracking/Storage/Cosmos/` |
 | A parser for another tracker's file | `Tracking/Sources/<Tracker>/` |
 | A CLI verb for people | `People/Commands/` |
 | A CLI verb for one feature | `<Feature>/Commands/`, registered in `NashaCli` |
@@ -70,4 +70,4 @@ NashaApi, NashaFn, NashaWeb and the tests keep their existing namespaces (`Nasha
 - `Environment.GetEnvironmentVariable`;
 - or a type declared in a `Storage/` or `Sources/` folder.
 
-The test has a short allow-list, each entry with its reason; adding to it is a decision, not a fix.
+The test has a short allow-list, each entry with its reason; adding to it is a decision, not a GPS fix.

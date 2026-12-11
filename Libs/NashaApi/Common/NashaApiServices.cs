@@ -68,7 +68,7 @@ public static class NashaApiServices
         services.AddSingleton<PublicPassagesApi>();
         services.AddSingleton<SettingsApi>();
 
-        // D8: the API hosts ask for processing after new fixes; the command line keeps the manual default.
+        // D8: the API hosts ask for processing after new GPS fixes; the command line keeps the manual default.
         services.Replace(ServiceDescriptor.Singleton<IProcessRequests>(provider => new ProcessRequests(
             provider.GetRequiredService<IProcessRunStore>(),
             provider.GetRequiredService<IProcessQueue>(),

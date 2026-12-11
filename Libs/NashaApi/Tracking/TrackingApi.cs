@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The newest fix for the Live card (S6): reads IFixStore. Crew, Lookout, Editor and Owner only, checked here on every call.
+ *      The newest GPS fix for the Live card (S6): reads IGpsFixStore. Crew, Lookout, Editor and Owner only, checked here on every call.
  *      Also the shared limits and the time parser the segments API uses. Positions are never logged.
  *
  * Author
@@ -30,17 +30,17 @@ using NashaLib.Tracking;
 
 namespace NashaApi.Apis;
 
-public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, ILogger<TrackingApi> logger)
+public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, ILogger<TrackingApi> logger)
 {
-    // Over this many fixes the caller must narrow the range.
-    public const int MaxFixes = 100_000;
+    // Over this many GPS fixes the caller must narrow the range.
+    public const int MaxGpsFixes = 100_000;
 
     // Returned points across all legs; the tolerance grows until the answer fits.
     public const int MaxPoints = 5_000;
 
     public const double StartToleranceM = 20;
 
-    // How many of the newest days with fixes are tried when the newest ones hold only invalid fixes.
+    // How many of the newest days with GPS fixes are tried when the newest ones hold only invalid GPS fixes.
     public const int LatestDaysToTry = 7;
 
     public async Task<Result<LatestFixResponse>> GetLatestAsync(NashaPrincipal principal, string? vessel, CancellationToken cancellationToken)
@@ -67,7 +67,7 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, ILogger
         }
 
         // The store has no "newest" read: find the newest days from the counts, then read those days.
-        var counts = await fixStore.CountAsync(vesselId, null, cancellationToken);
+        var counts = await gpsFixStore.CountAsync(vesselId, null, cancellationToken);
         if (counts.IsFailure)
         {
             return counts.Error;
@@ -81,16 +81,16 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, ILogger
                 continue;
             }
 
-            var read = await fixStore.ReadAsync(new FixRangeQuery(vesselId, dayStart, dayStart.AddDays(1)), cancellationToken);
+            var read = await gpsFixStore.ReadAsync(new GpsFixRangeQuery(vesselId, dayStart, dayStart.AddDays(1)), cancellationToken);
             if (read.IsFailure)
             {
                 return read.Error;
             }
 
-            var newest = read.Value.LastOrDefault(fix => fix.Valid);
+            var newest = read.Value.LastOrDefault(gpsFix => gpsFix.Valid);
             if (newest is not null)
             {
-                logger.LogInformation("Latest fix read");
+                logger.LogInformation("Latest GPS fix read");
                 return new LatestFixResponse(newest.Time.ToUniversalTime(), newest.Latitude, newest.Longitude);
             }
         }
@@ -104,7 +104,7 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, ILogger
             text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out time);
 
     // One tolerance for every leg, doubled until the whole answer fits under MaxPoints.
-    internal static List<IReadOnlyList<PositionFix>> Simplify(IReadOnlyList<IReadOnlyList<PositionFix>> legs)
+    internal static List<IReadOnlyList<GpsFix>> Simplify(IReadOnlyList<IReadOnlyList<GpsFix>> legs)
     {
         for (var toleranceM = StartToleranceM; ; toleranceM *= 2)
         {

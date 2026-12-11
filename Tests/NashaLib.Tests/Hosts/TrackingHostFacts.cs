@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The latest-fix route through NashaWeb over HTTP (no-store, problem details, Crew and up) and through the Functions
+ *      The latest-GPS-fix route through NashaWeb over HTTP (no-store, problem details, Crew and up) and through the Functions
  *      trigger, and that the old tracks route is gone. Sample ocean data only.
  *
  * Author
@@ -82,7 +82,7 @@ public class TrackingHostFacts
     [InlineData("public", HttpStatusCode.Forbidden)]
     [InlineData("lookout", HttpStatusCode.NotFound)]
     [InlineData("crew", HttpStatusCode.NotFound)]
-    public async Task TheLatestFixIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
+    public async Task TheLatestGpsFixIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
     {
         await using var app = await StartAsync();
         using var client = ClientFor(app, devUser);
@@ -99,11 +99,11 @@ public class TrackingHostFacts
     [InlineData(LogbookCaller.Guest, 403)]
     [InlineData(LogbookCaller.Lookout, 200)]
     [InlineData(LogbookCaller.Crew, 200)]
-    public async Task TheLatestFixTriggerReadsThePrincipal(LogbookCaller caller, int expected)
+    public async Task TheLatestGpsFixTriggerReadsThePrincipal(LogbookCaller caller, int expected)
     {
-        var store = new InMemoryFixStore();
+        var store = new InMemoryGpsFixStore();
         await store.WriteAsync(
-            [new PositionFix(Vessels.Nasha, "sample", FixSourceKind.Import, "a", new DateTimeOffset(2026, 1, 1, 6, 0, 0, TimeSpan.Zero), 1.0, -30.0, true)],
+            [new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, "a", new DateTimeOffset(2026, 1, 1, 6, 0, 0, TimeSpan.Zero), 1.0, -30.0, true)],
             CancellationToken.None);
         var api = new TrackingApi(store, new RoleGuard(), new FakeLogger<TrackingApi>());
         var context = new DefaultHttpContext();

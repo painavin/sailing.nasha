@@ -37,7 +37,7 @@ public sealed class LifetimeStatsProcessorFacts
 
     private static CancellationToken None => CancellationToken.None;
 
-    private readonly InMemoryFixStore _fixes = new();
+    private readonly InMemoryGpsFixStore _gpsFixes = new();
 
     private readonly InMemorySegmentStore _segments = new();
 
@@ -54,7 +54,7 @@ public sealed class LifetimeStatsProcessorFacts
     private readonly FakeConsole _console = new(isInputInteractive: false);
 
     private LifetimeStatsProcessor Processor(int delayHours = 24, DateTimeOffset? since = null) => new(
-        _fixes,
+        _gpsFixes,
         _segments,
         _stats,
         _published,
@@ -71,8 +71,8 @@ public sealed class LifetimeStatsProcessorFacts
         guard ?? new ProductionGuard(_console, new FakeTokenCredential(null), Options.Create(new ProductionGuardOptions())),
         Options.Create(new NashaOptions { Environment = environment }));
 
-    private static PositionFix Fix(string id, DateTimeOffset time, double metresNorth) =>
-        new(Vessels.Nasha, "test", FixSourceKind.Import, id, time, metresNorth / MetresPerDegree, 0, true);
+    private static GpsFix MakeGpsFix(string id, DateTimeOffset time, double metresNorth) =>
+        new(Vessels.Nasha, "test", GpsFixSourceKind.Import, id, time, metresNorth / MetresPerDegree, 0, true);
 
     // One stored Leg of 1 km (0.5 nm) ten minutes long, starting at start, and (for a Leg) a published passage of the same length.
     private async Task SeedPairAsync(string id, DateTimeOffset start, double distanceM = 1000, SegmentKind kind = SegmentKind.Leg, string? version = null, double? publishedM = null)
@@ -123,7 +123,7 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
-    public async Task RunningTwiceWithTheSameFixesChangesNothingButTheComputedTimes()
+    public async Task RunningTwiceWithTheSameGpsFixesChangesNothingButTheComputedTimes()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
         var first = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
@@ -154,11 +154,11 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
-    public async Task StaysAndFixesAreNotCountedOnlyStoredLegs()
+    public async Task StaysAndGpsFixesAreNotCountedOnlyStoredLegs()
     {
         await SeedPairAsync("stay", _now.AddDays(-12), distanceM: 9000, kind: SegmentKind.Stay);
         await SeedPairAsync("leg", _now.AddDays(-10));
-        await _fixes.WriteAsync([Fix("a", _now.AddDays(-11), 0), Fix("b", _now.AddDays(-11).AddMinutes(10), 500_000)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("a", _now.AddDays(-11), 0), MakeGpsFix("b", _now.AddDays(-11).AddMinutes(10), 500_000)], None);
 
         var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
@@ -272,7 +272,7 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
-    public async Task ASmallerDelayCountsNewerFixes()
+    public async Task ASmallerDelayCountsNewerGpsFixes()
     {
         // 20:00 the evening before now: past the 24 h day cutoff, inside the 0 h one.
         await SeedPairAsync("x", _now.AddHours(-16));
@@ -379,7 +379,7 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         var processor = new LifetimeStatsProcessor(
-            _fixes, _segments, _stats, _published, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _gpsFixes, _segments, _stats, _published, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, "tester", None));
     }
@@ -403,23 +403,23 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
-    public async Task TheVerbSaysWhenTheSegmentsWereBuiltThroughAndWarnsWhenTheyAreOlderThanTheNewestFix()
+    public async Task TheVerbSaysWhenTheSegmentsWereBuiltThroughAndWarnsWhenTheyAreOlderThanTheNewestGpsFix()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
-        await _fixes.WriteAsync([Fix("late", _now.AddDays(-2), 0)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("late", _now.AddDays(-2), 0)], None);
 
         await Command().RunAsync(Vessels.Nasha, apply: false, None);
 
         var output = _console.OutWriter.ToString();
         Assert.Contains("Segments last built through 2026-11-30 12:10 UTC.", output, StringComparison.Ordinal);
-        Assert.Contains("Warning: the segments are older than the newest fix. Run NashaApp tracking process first", output, StringComparison.Ordinal);
+        Assert.Contains("Warning: the segments are older than the newest GPS fix. Run NashaApp tracking process first", output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task TheVerbDoesNotWarnWhenTheSegmentsReachTheNewestFix()
+    public async Task TheVerbDoesNotWarnWhenTheSegmentsReachTheNewestGpsFix()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
-        await _fixes.WriteAsync([Fix("end", _now.AddDays(-10).AddMinutes(10), 0)], None);
+        await _gpsFixes.WriteAsync([MakeGpsFix("end", _now.AddDays(-10).AddMinutes(10), 0)], None);
 
         await Command().RunAsync(Vessels.Nasha, apply: false, None);
 

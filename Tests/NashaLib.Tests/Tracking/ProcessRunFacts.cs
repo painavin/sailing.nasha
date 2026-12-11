@@ -37,20 +37,20 @@ internal sealed class RecordingQueue : IProcessQueue
     }
 }
 
-// Runs a hook when the fixes are read, so a test can move the clock or set the requested flag in the middle of a step.
-internal sealed class HookedFixStore(InMemoryFixStore inner, Func<Task> hook) : IFixStore
+// Runs a hook when the GPS fixes are read, so a test can move the clock or set the requested flag in the middle of a step.
+internal sealed class HookedGpsFixStore(InMemoryGpsFixStore inner, Func<Task> hook) : IGpsFixStore
 {
     public Task<Result> CheckReadyAsync(CancellationToken cancellationToken) => inner.CheckReadyAsync(cancellationToken);
 
-    public Task<Result<FixWriteCounts>> WriteAsync(IReadOnlyList<PositionFix> fixes, CancellationToken cancellationToken) => inner.WriteAsync(fixes, cancellationToken);
+    public Task<Result<GpsFixWriteCounts>> WriteAsync(IReadOnlyList<GpsFix> gpsFixes, CancellationToken cancellationToken) => inner.WriteAsync(gpsFixes, cancellationToken);
 
-    public async Task<Result<IReadOnlyList<PositionFix>>> ReadAsync(FixRangeQuery query, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(GpsFixRangeQuery query, CancellationToken cancellationToken)
     {
         await hook();
         return await inner.ReadAsync(query, cancellationToken);
     }
 
-    public Task<Result<IReadOnlyList<FixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken) => inner.CountAsync(vesselId, source, cancellationToken);
+    public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken) => inner.CountAsync(vesselId, source, cancellationToken);
 
     public Task<Result<int>> DeleteVesselAsync(string vesselId, CancellationToken cancellationToken) => inner.DeleteVesselAsync(vesselId, cancellationToken);
 }
@@ -64,16 +64,16 @@ internal sealed class ProcessHarness
         Time = new FakeTimeProvider(Now);
         Audit = audit ?? new InMemoryAuditLog();
         ProcessOptions = processOptions ?? new ProcessOptions();
-        var fixes = readHook is null ? (IFixStore)Fixes : new HookedFixStore(Fixes, readHook);
+        var gpsFixes = readHook is null ? (IGpsFixStore)GpsFixes : new HookedGpsFixStore(GpsFixes, readHook);
         var segmentOptions = new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC" });
         var publicMonitor = new TestOptionsMonitor<PublicTrackingOptions>(publicOptions ?? WithZone());
         var stats = new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions());
         var settings = new SettingsReader(new InMemorySettingsStore(), Time);
         Runner = new ProcessRunner(
             RunStore,
-            new PassageLogProcessor(fixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time),
-            new PublicPassagesProcessor(fixes, Segments, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
-            new LifetimeStatsProcessor(fixes, Segments, StatsStore, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
+            new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time),
+            new PublicPassagesProcessor(gpsFixes, Segments, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
+            new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
             settings,
             Audit,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
@@ -90,7 +90,7 @@ internal sealed class ProcessHarness
 
     public ProcessOptions ProcessOptions { get; }
 
-    public InMemoryFixStore Fixes { get; } = new();
+    public InMemoryGpsFixStore GpsFixes { get; } = new();
 
     public InMemorySegmentStore Segments { get; } = new();
 
@@ -122,7 +122,7 @@ internal sealed class ProcessHarness
     {
         // Two nights and a leg between them, a few days before "now".
         var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
-        await Fixes.WriteAsync(track.Fixes, CancellationToken.None);
+        await GpsFixes.WriteAsync(track.GpsFixes, CancellationToken.None);
     }
 
     public ProcessRunRequest Request(ProcessRunSource source = ProcessRunSource.Button) => new("owner-1", source);
@@ -345,31 +345,31 @@ public sealed class ProcessRequestFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
-    private static readonly SourceDescriptor _source = new(Vessels.Nasha, "inreach-1", FixSourceKind.Import);
+    private static readonly SourceDescriptor _source = new(Vessels.Nasha, "inreach-1", GpsFixSourceKind.Import);
 
-    private static (FixIngest Ingest, ProcessHarness Harness) Build(IProcessRequests? requests = null)
+    private static (GpsFixIngest Ingest, ProcessHarness Harness) Build(IProcessRequests? requests = null)
     {
         var harness = new ProcessHarness();
-        var ingest = new FixIngest(harness.Fixes, new InMemoryRawPayloadStore(), harness.Audit, harness.Time, requests ?? harness.Requests);
+        var ingest = new GpsFixIngest(harness.GpsFixes, new InMemoryRawPayloadStore(), harness.Audit, harness.Time, requests ?? harness.Requests);
         return (ingest, harness);
     }
 
-    private static IReadOnlyList<PositionFix> Fixes(int from, int count)
+    private static IReadOnlyList<GpsFix> MakeGpsFixes(int from, int count)
     {
         var track = new SyntheticTrack().Start().Sail(count * 5);
-        return [.. track.Fixes.Skip(from).Take(count)];
+        return [.. track.GpsFixes.Skip(from).Take(count)];
     }
 
-    private static Task<Result<FixIngestResult>> Ingest(FixIngest ingest, IReadOnlyList<PositionFix> fixes) =>
-        ingest.IngestAsync(new FixIngestRequest(_source, fixes, "checkin"), None);
+    private static Task<Result<GpsFixIngestResult>> Ingest(GpsFixIngest ingest, IReadOnlyList<GpsFix> gpsFixes) =>
+        ingest.IngestAsync(new GpsFixIngestRequest(_source, gpsFixes, "checkin"), None);
 
     [Fact]
     public async Task TwoWritesInARowSendOneMessageWithTheDelaySettingAsItsDelay()
     {
         var (ingest, harness) = Build();
 
-        await Ingest(ingest, Fixes(0, 3));
-        await Ingest(ingest, Fixes(3, 3));
+        await Ingest(ingest, MakeGpsFixes(0, 3));
+        await Ingest(ingest, MakeGpsFixes(3, 3));
 
         var sent = Assert.Single(harness.Queue.Sent);
         Assert.Equal((Vessels.Nasha, TimeSpan.FromMinutes(5)), sent);
@@ -380,13 +380,13 @@ public sealed class ProcessRequestFacts
     public async Task AWriteOfOnlyDuplicatesRequestsNothing()
     {
         var (ingest, harness) = Build();
-        await Ingest(ingest, Fixes(0, 3));
+        await Ingest(ingest, MakeGpsFixes(0, 3));
         await harness.Requests.RequestAsync(Vessels.Nasha, None);
         var stored = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!;
         await harness.RunStore.TryWriteAsync(Vessels.Nasha, stored.Run with { Requested = false }, stored.ETag, None);
         harness.Queue.Sent.Clear();
 
-        await Ingest(ingest, Fixes(0, 3));
+        await Ingest(ingest, MakeGpsFixes(0, 3));
 
         Assert.Empty(harness.Queue.Sent);
         Assert.False((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.Requested);
@@ -397,7 +397,7 @@ public sealed class ProcessRequestFacts
     {
         var (ingest, harness) = Build();
 
-        await ingest.IngestAsync(new FixIngestRequest(_source, Fixes(0, 3), "cli") { DryRun = true }, None);
+        await ingest.IngestAsync(new GpsFixIngestRequest(_source, MakeGpsFixes(0, 3), "cli") { DryRun = true }, None);
 
         Assert.Empty(harness.Queue.Sent);
     }
@@ -451,7 +451,7 @@ public sealed class ProcessRequestFacts
     }
 
     [Fact]
-    public async Task FixesArrivingDuringARunSetTheFlagAgainAndQueueANewMessage()
+    public async Task GpsFixesArrivingDuringARunSetTheFlagAgainAndQueueANewMessage()
     {
         ProcessHarness? harness = null;
         var armed = true;

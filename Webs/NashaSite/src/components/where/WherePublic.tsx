@@ -1,7 +1,7 @@
 // The public half of /where-we-are: the Map, Passage and Play cards for everyone who is not crew, built from the stored
 // public passages (a delay, a hold-back and the latest leg withheld on the server, unless the Owner has switched the rules
 // off: docs/guides/public-passages.md).
-// It fetches only /api/public/passages and the anonymous basemap token: no tracks, no latest fix, no crew route. No Live
+// It fetches only /api/public/passages and the anonymous basemap token: no tracks, no latest GPS fix, no crew route. No Live
 // card and no marker for where the boat is. It fills the same grid slots and frames as the crew cards (layout.ts).
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createApiClient } from '../../api/client';

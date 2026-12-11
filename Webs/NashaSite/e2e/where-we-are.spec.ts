@@ -101,7 +101,7 @@ function staySegment(idx: number, gapCount: number) {
   };
 }
 
-// The crew view waits for the newest fix (404 is "none yet"), the basemap token and the segments.
+// The crew view waits for the newest GPS fix (404 is "none yet"), the basemap token and the segments.
 async function stubCrewBackend(
   page: Page,
   features: ReturnType<typeof passage>[],
@@ -197,9 +197,9 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(list.getByRole('button').nth(2)).toHaveAttribute('aria-current', 'true');
     await expect(page.getByRole('slider', { name: 'Voyage time' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Last known fix' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
     await expect(page.getByText('Crew: exact positions')).toBeHidden();
-    // Only the public passages and the basemap token; never tracks, the latest fix, settings or any crew route.
+    // Only the public passages and the basemap token; never tracks, the latest GPS fix, settings or any crew route.
     const api = requests.filter((path) => path.startsWith('/api/'));
     expect(api).toContain('/api/public/passages');
     expect(api.filter((path) => /\/api\/(tracking|vessels)\//.test(path))).toEqual([]);
@@ -265,7 +265,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
     // Without a leg the Play card says so and has no controls, so answer every call the crew view makes before it shows
-    // its cards: no fix yet, a basemap token (the map itself may fail to start without WebGL; the cards stay), one leg.
+    // its cards: no GPS fix yet, a basemap token (the map itself may fail to start without WebGL; the cards stay), one leg.
     await stubCrewBackend(page, [passage(0)]);
 
     await page.goto('/where-we-are/');
@@ -275,7 +275,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(page.getByRole('region', { name: 'Play the voyage' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Voyage time' })).toBeVisible();
-    const live = page.getByRole('region', { name: 'Last known fix' });
+    const live = page.getByRole('region', { name: 'Last known GPS fix' });
     await expect(live).toBeVisible();
     await live.getByRole('button', { name: /Collapse/ }).click();
     await expect(live.getByRole('button', { name: /Expand/ })).toHaveAttribute(
@@ -316,7 +316,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await waitForAccount(page, 'guest');
 
     await expect(page.getByText('Crew: exact positions')).toBeHidden();
-    await expect(page.getByRole('region', { name: 'Last known fix' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
   });
 
   test('a Lookout sees the crew view too', async ({ page }) => {
@@ -328,7 +328,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await waitForAccount(page, 'lookout');
 
     await expect(page.getByText('Crew: exact positions')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Last known fix' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toBeVisible();
   });
 
   test('with no segments the cards say so, and only the Owner is told where to process them', async ({
@@ -364,7 +364,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     ).toHaveAttribute('href', '/admin/');
   });
 
-  // Three stubbed legs of very different length, so the fit has to differ; no real fixes are needed.
+  // Three stubbed legs of very different length, so the fit has to differ; no real GPS fixes are needed.
   test('picking a passage row moves the map to that leg, every time', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');

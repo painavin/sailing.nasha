@@ -32,7 +32,7 @@ public static partial class RawPayloadName
 
     public static bool IsValid(string? name) => name is not null && NamePattern().IsMatch(name);
 
-    // Date is the UTC date the caller chose (first fix, else receipt); the same file imported later still gets the same name.
+    // Date is the UTC date the caller chose (first GPS fix, else receipt); the same file imported later still gets the same name.
     public static string For(RawPayloadUpload upload)
     {
         ArgumentNullException.ThrowIfNull(upload);

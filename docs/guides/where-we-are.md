@@ -1,7 +1,7 @@
 # Where we are
 
 > Status: **DRAFT** (2026-12-11). The page `/where-we-are/` (Prototype D, approved by Navin as is).
-> What is processed, stored and published, and who may see which data, is owned by [fix processing](../architecture/fix-processing.md); this page keeps the page's own behaviour.
+> What is processed, stored and published, and who may see which data, is owned by [GPS fix processing](../architecture/gps-fix-processing.md); this page keeps the page's own behaviour.
 
 One page, one grid, two audiences.
 Crew, Editor and Owner see real data; everyone else sees the public view.
@@ -12,8 +12,8 @@ Both fill **the same boxes** at every width; only the contents differ, so nothin
 | Card | Crew view | Public view |
 | --- | --- | --- |
 | Season (`SeasonCard.astro`) | Region name and general plans from `src/content/site` | Same, built |
-| Map (`WhereCrew.tsx` / `WherePublic.tsx`, `TrackMap`) | Real map: tracks, last-known-fix arrow, playhead, speed colouring; the Live card sits in its top-left corner | The same real map showing the public passages only (no marker for where the boat is, no Live card); the pill says "Public: past passages, delayed", or "Public: every passage, including the current one" (and the Passage card is titled "Passages") when the answer has `privacyRulesOff` ([public passages](public-passages.md#switching-the-rules-off)) |
-| Live (`LiveCard.tsx`) | "Last known fix": time, age, position, and speed, course, heading from the last two points (see the notes below the table) | Not present |
+| Map (`WhereCrew.tsx` / `WherePublic.tsx`, `TrackMap`) | Real map: tracks, last-known-GPS-fix arrow, playhead, speed colouring; the Live card sits in its top-left corner | The same real map showing the public passages only (no marker for where the boat is, no Live card); the pill says "Public: past passages, delayed", or "Public: every passage, including the current one" (and the Passage card is titled "Passages") when the answer has `privacyRulesOff` ([public passages](public-passages.md#switching-the-rules-off)) |
+| Live (`LiveCard.tsx`) | "Last known GPS fix": time, age, position, and speed, course, heading from the last two points (see the notes below the table) | Not present |
 | Passage (`PassageCard.tsx`) | One row per Leg from `GET /api/tracking/segments` (Stays are not rows; they are markers on the map); the picked row has `aria-current` and shows distance, duration, average, from and to | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
 | Play (`PlayCard.tsx`, `use-player.ts`) | Play and pause, speeds 1x, 10x, 100x, 1000x, "Colour by speed", a 1-second-step scrubber in the boat's local time | The same controls over the picked public passage, in UTC; the same plain message when there is none |
 | Privacy (`PrivacyCard.astro`) | "How we share our position", four rules in two columns | Same, built |
@@ -53,9 +53,9 @@ Hiding is cosmetic; the API checks the role on every call (A5).
 
 **Public** ([`public-api.ts`](../../Webs/NashaSite/src/components/where/public-api.ts), `WherePublic.tsx`):
 
-- `GET /api/public/passages` (delayed, withheld and trimmed as in [fix processing §6](../architecture/fix-processing.md#6-step-2-the-public-passages); the answer's shape is in [public passages](public-passages.md)), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
+- `GET /api/public/passages` (delayed, withheld and trimmed as in [GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages); the answer's shape is in [public passages](public-passages.md)), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
 - **A signed-out visitor now makes a basemap request and connects to Azure Storage for the tiles**; the early preconnect and PMTiles header read in `basemap-warm.ts` stay crew only, so a public visit pays the connection when the map starts.
-- Nothing else is fetched: no tracks, no latest fix, no settings, no crew route (`e2e/where-we-are.spec.ts` asserts it).
+- Nothing else is fetched: no tracks, no latest GPS fix, no settings, no crew route (`e2e/where-we-are.spec.ts` asserts it).
 - If the token fails the list and the Play card still work and the map frame says so; if the map cannot start (no WebGL) `MapErrorBoundary` says so and the rest stays up.
 - Times are UTC, because the boat's zone comes from settings that are not public.
 - Nothing is fetched until the roles check has left the public wrapper shown, and crew never see these cards.
@@ -64,8 +64,8 @@ Hiding is cosmetic; the API checks the role on every call (A5).
 
 1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel.
    The token request (and a preconnect to the blob host and the PMTiles header read) actually starts earlier, from a script on the page as soon as the crew cards are shown, and the island reuses it: [warming](basemap.md#warming-the-first-map-load).
-2. Window: the address's `?from=&until=` if given, else the latest fix back 30 days (`windowFor`, `DEFAULT_WINDOW_DAYS` in `latest-api.ts`, the page's own constant and not the segments API's range setting).
-   With no fix at all, the server's default.
+2. Window: the address's `?from=&until=` if given, else the latest GPS fix back 30 days (`windowFor`, `DEFAULT_WINDOW_DAYS` in `latest-api.ts`, the page's own constant and not the segments API's range setting).
+   With no GPS fix at all, the server's default.
 3. `GET /api/tracking/segments` for that window ([`segments-api.ts`](../../Webs/NashaSite/src/components/map/segments-api.ts), [passage log](passage-log.md)).
    - **Legs** become the track lines, with each Leg's per-point times, distance and a leg number from their order.
    - **Stays** become markers: every Stay has a centre and a radius, so each is drawn as a marker with a ring of its radius, labelled "Stay" with its dates and duration (no place name exists yet).
@@ -73,7 +73,7 @@ Hiding is cosmetic; the API checks the role on every call (A5).
    - A Stay with no centre is not drawn.
    - Fields relied on: `id`, `kind`, `start`, `end`, `distanceNm`, `gapCount`, `centre`, `radiusM`, `track.geometry.coordinates`, `track.times`; none had to be added.
 
-**Who sees it:** the roles in `LOCATION_ROLES` in `lib/site-tabs.ts`, checked again by the API ([fix processing §8](../architecture/fix-processing.md#8-who-sees-what)); nothing else of the logbook opens to a Lookout.
+**Who sees it:** the roles in `LOCATION_ROLES` in `lib/site-tabs.ts`, checked again by the API ([GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what)); nothing else of the logbook opens to a Lookout.
 
 **Empty state:** when there is no Leg, the Passage and Play cards say "No passages yet." in the same boxes; the Owner alone also sees "Process the positions in Settings, under Map and tracking." with a link to the Admin page (read from the roles the header remembers).
 
@@ -83,11 +83,11 @@ Crew times use the boat's zone (Q3).
 
 ## Deferred, and why
 
-- **The full public projection** (named regions, real privacy zones, S5 per-passage visibility, the stored-passages model): the public view uses the minimal projection of [fix processing §6](../architecture/fix-processing.md#6-step-2-the-public-passages) until then.
+- **The full public projection** (named regions, real privacy zones, S5 per-passage visibility, the stored-passages model): the public view uses the minimal projection of [GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages) until then.
   No region is shaded.
   No track or point is built into a page (`dist-tests/no-track-data.test.ts`).
 - **Nights at anchor and anchorage lists**: the data does not exist (detectors D2 and D3); left out, not faked.
-- **Live feed and the live dot**: there is no feed; the card says "Last known fix".
+- **Live feed and the live dot**: there is no feed; the card says "Last known GPS fix".
 - **Heading** equals the course from the last two points; a real heading arrives with Signal K.
 
 ## Tests

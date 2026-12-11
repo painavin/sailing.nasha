@@ -94,7 +94,7 @@ resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
   }
 }
 
-// GPS and other position fixes (decision #82, docs/architecture/position-data.md). Hierarchical key vessel + UTC day of the fix.
+// GPS fixes from every source (decision #82, docs/architecture/position-data.md). Hierarchical key vessel + UTC day of the GPS fix.
 // Only /time and /source are indexed (the write cost matters on 1000 RU/s shared with `logbook`).
 // NO TTL, item or default: the archive tier that makes expiry safe does not exist yet, and imported history must never expire.
 resource telemetry 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {

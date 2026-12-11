@@ -23,7 +23,7 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-// Date picks the name's year and month folder: the UTC date of the payload's first fix, or of receipt when it has none.
+// Date picks the name's year and month folder: the UTC date of the payload's first GPS fix, or of receipt when it has none.
 public sealed record RawPayloadUpload(string Source, DateTimeOffset Date, RawPayload Payload);
 
 // Bytes is the size as received; AlreadyStored is true when the identical payload was there and nothing was written.

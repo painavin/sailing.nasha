@@ -25,7 +25,7 @@ public static class TrackingRoutes
 // Coordinates are [longitude, latitude] pairs.
 public sealed record TrackGeometryResponse(string Type, IReadOnlyList<double[]> Coordinates);
 
-// The newest valid fix, for the Live card and the default window (S6, Crew and up). Time is UTC.
+// The newest valid GPS fix, for the Live card and the default window (S6, Crew and up). Time is UTC.
 public sealed record LatestFixResponse(DateTimeOffset Time, double Latitude, double Longitude);
 
 public static class SegmentRoutes
@@ -49,7 +49,7 @@ public sealed record SegmentPointResponse(double Latitude, double Longitude);
 public sealed record SegmentTrackResponse(string Type, TrackGeometryResponse Geometry, IReadOnlyList<DateTimeOffset> Times);
 
 // Distances are nautical miles, speeds knots, times UTC. Centre and RadiusM (metres) are on a Stay only; Track on a Leg only.
-// Open means its end still moves as fixes arrive. Private data: exact positions (S6).
+// Open means its end still moves as GPS fixes arrive. Private data: exact positions (S6).
 public sealed record SegmentResponse(
     string Id,
     string Kind,

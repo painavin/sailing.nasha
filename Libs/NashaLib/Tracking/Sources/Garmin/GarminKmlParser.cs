@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Garmin MapShare KML to position fixes (docs/architecture/position-data.md §5). Streams the file, keeps only a
+ *      Garmin MapShare KML to GPS fixes (docs/architecture/position-data.md §5). Streams the file, keeps only a
  *      valid GPS fix with a finite in-range position, converts to SI units, and counts every placemark it leaves out
  *      with a reason. The device id and message text are never read into the result.
  *
@@ -32,7 +32,7 @@ namespace NashaLib.Tracking.Sources.Garmin;
 
 public enum GarminSkipReason
 {
-    // The final LineString placemark that draws the whole track; it is not a fix.
+    // The final LineString placemark that draws the whole track; it is not a GPS fix.
     TrackLine = 1,
 
     NoTimestamp = 2,
@@ -81,14 +81,14 @@ public sealed class GarminKmlOptions(string vesselId, string source)
 
     public string Source { get; } = source ?? throw new ArgumentNullException(nameof(source));
 
-    public FixSourceKind SourceKind { get; init; } = FixSourceKind.Import;
+    public GpsFixSourceKind SourceKind { get; init; } = GpsFixSourceKind.Import;
 }
 
 public sealed class GarminKmlResult
 {
     public int PlacemarksRead { get; init; }
 
-    public required IReadOnlyList<PositionFix> Fixes { get; init; }
+    public required IReadOnlyList<GpsFix> GpsFixes { get; init; }
 
     public required IReadOnlyDictionary<GarminSkipReason, int> Skipped { get; init; }
 
@@ -122,7 +122,7 @@ public static partial class GarminKmlParser
             IgnoreWhitespace = true,
             IgnoreComments = true,
         };
-        var fixes = new List<PositionFix>();
+        var gpsFixes = new List<GpsFix>();
         var events = new List<GarminSourceEvent>();
         var skipped = new Dictionary<GarminSkipReason, int>();
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
@@ -139,7 +139,7 @@ public static partial class GarminKmlParser
                     var placemark = await XNode.ReadFromAsync(reader, cancellationToken) as XElement
                         ?? throw new InvalidDataException("A placemark was not an element.");
                     placemarks++;
-                    ReadPlacemark(placemark, options, seenIds, fixes, events, skipped);
+                    ReadPlacemark(placemark, options, seenIds, gpsFixes, events, skipped);
                     continue;
                 }
 
@@ -162,14 +162,14 @@ public static partial class GarminKmlParser
             return Error.Validation($"The file is not well-formed XML (line {exception.LineNumber}, position {exception.LinePosition}).");
         }
 
-        return new GarminKmlResult { PlacemarksRead = placemarks, Fixes = fixes, Skipped = skipped, Events = events };
+        return new GarminKmlResult { PlacemarksRead = placemarks, GpsFixes = gpsFixes, Skipped = skipped, Events = events };
     }
 
     private static void ReadPlacemark(
         XElement placemark,
         GarminKmlOptions options,
         HashSet<string> seenIds,
-        List<PositionFix> fixes,
+        List<GpsFix> gpsFixes,
         List<GarminSourceEvent> events,
         Dictionary<GarminSkipReason, int> skipped)
     {
@@ -233,7 +233,7 @@ public static partial class GarminKmlParser
             return;
         }
 
-        fixes.Add(new PositionFix(options.VesselId, options.Source, options.SourceKind, id, time, latitude, longitude, Valid: true)
+        gpsFixes.Add(new GpsFix(options.VesselId, options.Source, options.SourceKind, id, time, latitude, longitude, Valid: true)
         {
             AltitudeM = altitude.Value,
             SogMps = speed.Value * KilometresPerHourToMetresPerSecond,

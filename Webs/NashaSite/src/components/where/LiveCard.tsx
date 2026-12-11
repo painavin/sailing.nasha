@@ -1,4 +1,4 @@
-// The Live card, laid over the map's top-left corner. There is no live feed yet, so it says "Last known fix" with the
+// The Live card, laid over the map's top-left corner. There is no live feed yet, so it says "Last known GPS fix" with the
 // time and age, and the speed, course and heading worked out from the last two points. Always an opaque navy panel, so
 // its text does not depend on the basemap behind it. Collapses to a one-line strip.
 import {
@@ -9,11 +9,11 @@ import {
   formatPosition,
   type Motion,
 } from './playback';
-import type { LatestFix } from './latest-api';
+import type { LatestGpsFix } from './latest-api';
 
 interface Props {
-  fix: LatestFix | null;
-  // From the last two points of the newest leg, when that leg ends at the fix; otherwise null.
+  gpsFix: LatestGpsFix | null;
+  // From the last two points of the newest leg, when that leg ends at the GPS fix; otherwise null.
   motion: Motion | null;
   nowMs: number;
   open: boolean;
@@ -21,7 +21,7 @@ interface Props {
   onFollow: () => void;
   narrow: boolean;
   timeZone: string;
-  // Why there is no fix to show: still loading, or the boat has sent none.
+  // Why there is no GPS fix to show: still loading, or the boat has sent none.
   emptyText: string;
 }
 
@@ -37,7 +37,7 @@ function Readout({ label, value, wide = false }: { label: string; value: string;
 }
 
 export function LiveCard({
-  fix,
+  gpsFix,
   motion,
   nowMs,
   open,
@@ -56,7 +56,7 @@ export function LiveCard({
         onOpenChange(!open);
       }}
       aria-expanded={open}
-      aria-label={open ? 'Collapse the last known fix panel' : 'Expand the last known fix panel'}
+      aria-label={open ? 'Collapse the last known GPS fix panel' : 'Expand the last known GPS fix panel'}
       className="grid size-8 shrink-0 place-items-center rounded-full border border-nasha-fog text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
       <svg
@@ -72,17 +72,17 @@ export function LiveCard({
       </svg>
     </button>
   );
-  const age = fix === null ? null : formatAge(nowMs - Date.parse(fix.time));
+  const age = gpsFix === null ? null : formatAge(nowMs - Date.parse(gpsFix.time));
   if (!open) {
     return (
       <section
-        aria-label="Last known fix"
+        aria-label="Last known GPS fix"
         className={`${base} flex items-center gap-3 py-1.5 pr-2 pl-4 text-sm ${narrow ? 'right-14' : ''}`}
       >
         <span className="min-w-0 flex-1 truncate font-semibold text-white">
-          {fix === null
+          {gpsFix === null
             ? emptyText
-            : `Last fix ${age ?? ''} · ${formatKnots(motion?.speedKn ?? null)} · ${formatDegrees(motion?.courseDeg ?? null)}`}
+            : `Last GPS fix ${age ?? ''} · ${formatKnots(motion?.speedKn ?? null)} · ${formatDegrees(motion?.courseDeg ?? null)}`}
         </span>
         {toggle}
       </section>
@@ -90,20 +90,20 @@ export function LiveCard({
   }
   return (
     <section
-      aria-label="Last known fix"
+      aria-label="Last known GPS fix"
       className={`${base} p-3.5 ${narrow ? 'right-14' : 'w-[21rem]'}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="eyebrow text-nasha-teal-light">Crew · last fix</p>
+          <p className="eyebrow text-nasha-teal-light">Crew · last GPS fix</p>
           <p className="mt-0.5 text-sm text-white">
-            {fix === null
+            {gpsFix === null
               ? emptyText
-              : `${boatTime(Date.parse(fix.time), timeZone)} · ${age ?? ''}`}
+              : `${boatTime(Date.parse(gpsFix.time), timeZone)} · ${age ?? ''}`}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {fix !== null && (
+          {gpsFix !== null && (
             <button
               type="button"
               onClick={onFollow}
@@ -115,9 +115,9 @@ export function LiveCard({
           {toggle}
         </div>
       </div>
-      {fix !== null && (
+      {gpsFix !== null && (
         <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2.5">
-          <Readout label="Position" value={formatPosition(fix.lat, fix.lon)} wide />
+          <Readout label="Position" value={formatPosition(gpsFix.lat, gpsFix.lon)} wide />
           <Readout label="Speed" value={formatKnots(motion?.speedKn ?? null)} />
           <Readout label="Course" value={formatDegrees(motion?.courseDeg ?? null)} />
           <Readout label="Heading" value={formatDegrees(motion?.courseDeg ?? null)} />

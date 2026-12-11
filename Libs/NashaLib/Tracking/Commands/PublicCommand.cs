@@ -6,7 +6,7 @@
  * Abstract
  *
  *      "NashaApp tracking public": recomputes the public passages (S3, S4, S9). A dry run unless --apply. Prints counts
- *      only: no position, no fix time, no zone name.
+ *      only: no position, no GPS fix time, no zone name.
  *
  * Author
  *
@@ -35,7 +35,7 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
         var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         var apply = new Option<bool>("--apply") { Description = "Store the result. Without it nothing is written." };
         var allowNoZones = new Option<bool>("--allow-no-zones") { Description = "Apply even though no privacy zone is configured (the home berth then shows)." };
-        var verb = new Command(VerbName, "Recompute the public passages from the stored fixes (dry run unless --apply).")
+        var verb = new Command(VerbName, "Recompute the public passages from the stored GPS fixes (dry run unless --apply).")
         {
             vessel,
             apply,
@@ -66,17 +66,17 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
         var output = console.Out;
         var number = CultureInfo.InvariantCulture;
         await output.WriteLineAsync(apply ? "Public passages" : "Dry run: public passages");
-        await output.WriteLineAsync(string.Create(number, $"  {run.FixesRead} fix(es) read; {counts.LegsFound} stored leg(s) found."));
+        await output.WriteLineAsync(string.Create(number, $"  {run.GpsFixesRead} GPS fix(es) read; {counts.LegsFound} stored leg(s) found."));
         foreach (var line in run.Freshness.Lines())
         {
             await output.WriteLineAsync(line);
         }
 
         await output.WriteLineAsync(string.Create(number, $"  Public passages: {counts.Passages.Count}"));
-        await output.WriteLineAsync(string.Create(number, $"  Withheld: {counts.WithheldLatest} latest leg, {counts.WithheldTooRecent} newer than the delay, {counts.WithheldNearLatestFix} too near the newest fix."));
+        await output.WriteLineAsync(string.Create(number, $"  Withheld: {counts.WithheldLatest} latest leg, {counts.WithheldTooRecent} newer than the delay, {counts.WithheldNearLatestGpsFix} too near the newest GPS fix."));
         await output.WriteLineAsync(string.Create(number, $"  Dropped: {counts.DroppedTooShort} leg(s) of under two points, {counts.DroppedOldest} oldest passage(s) over the cap."));
-        await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneFixesRemoved} fix(es) removed, {counts.ZoneSegmentSplits} piece(s) split where a straight run crossed one, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
-        await output.WriteLineAsync(string.Create(number, $"  Ignored: {counts.IgnoredFutureFixes} fix(es) dated in the future (their position still holds legs back); {counts.ImplausibleSplits} cut(s) at an impossible speed or the antimeridian."));
+        await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneGpsFixesRemoved} GPS fix(es) removed, {counts.ZoneSegmentSplits} piece(s) split where a straight run crossed one, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
+        await output.WriteLineAsync(string.Create(number, $"  Ignored: {counts.IgnoredFutureGpsFixes} GPS fix(es) dated in the future (their position still holds legs back); {counts.ImplausibleSplits} cut(s) at an impossible speed or the antimeridian."));
         if (run.ZonesConfigured == 0)
         {
             await output.WriteLineAsync("  Warning: no privacy zones are configured (Nasha:Public:PrivacyZones is empty).");

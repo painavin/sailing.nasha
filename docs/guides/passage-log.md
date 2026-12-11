@@ -1,35 +1,35 @@
 # Passage log: Legs and Stays
 
 > Status: **DRAFT** (2026-12-11). Plan: [GPS tracking §3.3 (D0, D1)](../plan/gps-tracking.md). Data: [position data](../architecture/position-data.md). Segments are **private**: exact positions, never anonymous, never public (S6).
-> **The rules, settings and constants of the passage log are owned by [fix processing](../architecture/fix-processing.md); this page keeps how to use the commands, the API shape and the tests.**
+> **The rules, settings and constants of the passage log are owned by [GPS fix processing](../architecture/gps-fix-processing.md); this page keeps how to use the commands, the API shape and the tests.**
 
 ## 1. What it is
 
-The **position log** is a vessel's stored fixes in time order.
+The **position log** is a vessel's stored GPS fixes in time order.
 The **passage log** is the pipeline that turns it into Segments (and, later, Passages).
-A **Segment** is a **Leg** (underway) or a **Stay** (stopped); the glossary is in [fix processing §1](../architecture/fix-processing.md#1-purpose-and-glossary).
+A **Segment** is a **Leg** (underway) or a **Stay** (stopped); the glossary is in [GPS fix processing §1](../architecture/gps-fix-processing.md#1-purpose-and-glossary).
 This guide covers D0 (the structure) and D1 (the motion and stay logic).
 Later stages are named in the plan but **not built**: `IStayClassifier` (stay kinds and place names, D2), `IPassageBuilder` (D3), `IConditionsSource` (D4), countries.
 
-The public passages and the lifetime miles read the stored Leg segments; there is no second splitter ([fix processing §6](../architecture/fix-processing.md#6-step-2-the-public-passages)).
+The public passages and the lifetime miles read the stored Leg segments; there is no second splitter ([GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages)).
 
 ## 2. The settings
 
-Every segment threshold is a catalog setting (area "Map and tracking", section "Legs and stays") validated at startup; what each does and where it is read is in [fix processing §5.1](../architecture/fix-processing.md#51-the-settings-it-reads) and [§9](../architecture/fix-processing.md#9-settings), and the default and range of each is in the [settings reference](settings-reference.md).
+Every segment threshold is a catalog setting (area "Map and tracking", section "Legs and stays") validated at startup; what each does and where it is read is in [GPS fix processing §5.1](../architecture/gps-fix-processing.md#51-the-settings-it-reads) and [§9](../architecture/gps-fix-processing.md#9-settings), and the default and range of each is in the [settings reference](settings-reference.md).
 A stored setting overrides appsettings through `IOptionsMonitor<SegmentOptions>` ([admin settings](admin-settings.md)).
 The catalog default equals the options default (`SettingsCatalogFacts.CatalogDefaultsMatchTheOptionsDefaults`) and every wired key has a registered consumer (`EveryWiredSettingHasAConsumer...`).
 
-The constants still in code (read window, write attempts, the segments API limits) are in [fix processing §10](../architecture/fix-processing.md#10-constants-in-code).
+The constants still in code (read window, write attempts, the segments API limits) are in [GPS fix processing §10](../architecture/gps-fix-processing.md#10-constants-in-code).
 The old placeholders `Nasha:Tracking:LegGapHours` and `Nasha:Tracking:StayHours` were removed from the catalog.
 
 ## 3. The leg and stay splitter
 
-`Libs/NashaLib/Tracking/Domain/LegStaySplitter.cs`, pure and clock-free: `ILegStaySplitter.Split(vesselId, fixes, options)` returns a `LegStaySplit` (the Segments and the counts).
+`Libs/NashaLib/Tracking/Domain/LegStaySplitter.cs`, pure and clock-free: `ILegStaySplitter.Split(vesselId, GPS fixes, options)` returns a `LegStaySplit` (the Segments and the counts).
 **A Stay exists only if the boat spends a local midnight there**; a stop with no midnight is a pause inside the Leg.
-The steps (clean, gaps, motion hysteresis, stay points, the midnight, metrics) are in [fix processing §5.2 and §5.3](../architecture/fix-processing.md#52-cleaning-positionlogcleaner).
+The steps (clean, gaps, motion hysteresis, stay points, the midnight, metrics) are in [GPS fix processing §5.2 and §5.3](../architecture/gps-fix-processing.md#52-cleaning-positionlogcleaner).
 
-Why a diameter, with made-up numbers: a boat on 150 m of chain swings through about 300 m, so a limit measured from the first fix would split a real night at anchor whenever the boat swung to the far side; the limit is the largest distance between any two fixes.
-Fixes 180 m east and 180 m west of the anchor are 360 m apart and one Stay; fixes 210 m either side (420 m) are too spread to be one candidate with the shipped diameter.
+Why a diameter, with made-up numbers: a boat on 150 m of chain swings through about 300 m, so a limit measured from the first GPS fix would split a real night at anchor whenever the boat swung to the far side; the limit is the largest distance between any two GPS fixes.
+GPS fixes 180 m east and 180 m west of the anchor are 360 m apart and one Stay; GPS fixes 210 m either side (420 m) are too spread to be one candidate with the shipped diameter.
 
 Tests: `LegStaySplitterFacts` covers a daylight saving change both ways (`ALocalMidnightIsFoundAcrossDaylightSavingChanges`).
 A changed zone is a different splitter version and needs `--rebuild`.
@@ -40,13 +40,13 @@ Pick the new zone from the "Time zone for nights" menu on the settings page ([ad
 A Segment holds:
 - Id `segment:{vessel}:{leg|stay}:{startMs}` (deterministic).
 - Kind, start and end (UTC, epoch ms in storage), start and end position.
-- `Fixes` (how many), distance along the path and straight-line distance (metres), moving and stopped seconds.
+- `GPS fixes` (how many), distance along the path and straight-line distance (metres), moving and stopped seconds.
 - Average and maximum speed over ground (m/s in storage, knots in the API) and the average course (Legs only).
 - Gap count and seconds, the open flag and `SplitterVersion`.
 - A Stay also has its centre and radius.
 
 Nothing about photos, people or places.
-The splitter version string and what makes a version change: [fix processing §4](../architecture/fix-processing.md#4-stored-records).
+The splitter version string and what makes a version change: [GPS fix processing §4](../architecture/gps-fix-processing.md#4-stored-records).
 
 ## 5. Storage (`ISegmentStore`)
 
@@ -59,7 +59,7 @@ A corrupt document (text date, missing field, wrong id or vessel) throws `Invali
 ## 6. `NashaApp tracking process [--apply] [--rebuild] [--vessel] [--env]`
 
 `PassageLogProcessor` reads the whole position log, splits it, compares with what is stored and, with `--apply`, upserts and then removes stale Segments, then writes one audit entry `tracking.segments.compute` (field names `created`, `updated`, `removed`; counts only).
-How it works and the rebuild rule: [fix processing §5.4](../architecture/fix-processing.md#54-running-it-and-the-segment-store).
+How it works and the rebuild rule: [GPS fix processing §5.4](../architecture/gps-fix-processing.md#54-running-it-and-the-segment-store).
 
 - A dry run is the default.
 - `--rebuild` is needed after a threshold or time zone change: segments of another splitter version are removed only with it; without it an apply fails with a conflict that says so (a dry run lists them).
@@ -68,7 +68,7 @@ How it works and the rebuild rule: [fix processing §5.4](../architecture/fix-pr
 
 ## 7. API
 
-`GET /api/tracking/segments?from=&until=` (optional `vessel`): who may call it and the role check are in [fix processing §8](../architecture/fix-processing.md#8-who-sees-what); the answer is built as in [§5.6](../architecture/fix-processing.md#56-the-segments-api).
+`GET /api/tracking/segments?from=&until=` (optional `vessel`): who may call it and the role check are in [GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what); the answer is built as in [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api).
 The crew Where we are page reads this route (no page calls any other track route), `no-store`, never anonymous.
 
 Shape of the answer: the Segments overlapping the range, with distances in nautical miles and speeds in knots.
@@ -79,14 +79,14 @@ Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
 
 ## 8. Tests
 
-- `LegStaySplitterFacts` (a synthetic trip of 13 legs and 13 stays with and without speed over ground, a stay at exactly the minimum time and just inside and outside the radius, a missing fix, a spike and a dip, a jump over the speed gate, gaps inside a stay, between places and exactly the gap hours, unordered and duplicate fixes, one fix, an open last segment, determinism, the antimeridian, and a seeded random check that Segments cover every accepted fix once and never overlap).
+- `LegStaySplitterFacts` (a synthetic trip of 13 legs and 13 stays with and without speed over ground, a stay at exactly the minimum time and just inside and outside the radius, a missing GPS fix, a spike and a dip, a jump over the speed gate, gaps inside a stay, between places and exactly the gap hours, unordered and duplicate GPS fixes, one GPS fix, an open last segment, determinism, the antimeridian, and a seeded random check that Segments cover every accepted GPS fix once and never overlap).
 - `SegmentStoreContract` (memory, Cosmos over the fake, Sqlite).
 - `PassageLogProcessorFacts` (dry run, apply, rerun, rebuild, audit, options).
 - `SegmentsApiFacts`.
 
 ## 9. Processing new positions (D8)
 
-The mechanism is described in [fix processing §3](../architecture/fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the three steps in order.
+The mechanism is described in [GPS fix processing §3](../architecture/gps-fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new GPS fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the three steps in order.
 This section keeps what is specific to using it.
 
 **The Process positions button** (Settings, Map and tracking, Processing; Owner only): `POST /api/tracking/process` with `{ rebuild, confirm }` calls `ProcessRunner.RunAsync` with source Button and the signed-in owner's object id as the actor, so the audit entries `tracking.process.run` (and `tracking.process.rebuild`) carry the owner.
@@ -99,9 +99,9 @@ The page is `Webs/NashaSite/src/components/admin/settings/ProcessPositionsCtl.ts
 It replaces the old "Recalculate stats" placeholder, because the stats are step 3 of the same run.
 Tests: `Tests/NashaLib.Tests/Hosts/ProcessHostFacts.cs`.
 
-**The settings** (the delay, the lease and the budget): what each does is in [fix processing §3.2 and §9](../architecture/fix-processing.md#9-settings); values are in the [settings reference](settings-reference.md).
+**The settings** (the delay, the lease and the budget): what each does is in [GPS fix processing §3.2 and §9](../architecture/gps-fix-processing.md#9-settings); values are in the [settings reference](settings-reference.md).
 
-**Locally**, NashaWeb runs the worker in process and NashaApp requests nothing: `tracking import-garmin --apply` prints "Run tracking process" ([fix processing §3.3](../architecture/fix-processing.md#33-where-each-part-runs)).
+**Locally**, NashaWeb runs the worker in process and NashaApp requests nothing: `tracking import-garmin --apply` prints "Run tracking process" ([GPS fix processing §3.3](../architecture/gps-fix-processing.md#33-where-each-part-runs)).
 
 Code:
 - `Libs/NashaLib/Tracking/Process/` (options, run record models, `ProcessRunner`, `ProcessRequests`, `ProcessRequestHandler`).

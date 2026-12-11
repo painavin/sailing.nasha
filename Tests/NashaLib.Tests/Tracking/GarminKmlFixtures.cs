@@ -37,7 +37,7 @@ internal static class GarminKmlFixtures
 
         public string Coordinates { get; init; } = $"{FakeLongitudeText},{FakeLatitudeText},0";
 
-        public string? ValidFix { get; init; } = "True";
+        public string? ValidGpsFix { get; init; } = "True";
 
         public string? Velocity { get; init; } = "0.0 km/h";
 
@@ -75,7 +75,7 @@ internal static class GarminKmlFixtures
         Data("Velocity", mark.Velocity);
         Data("Course", mark.Course);
         Data("Elevation", mark.Elevation);
-        Data("Valid GPS Fix", mark.ValidFix);
+        Data("Valid GPS Fix", mark.ValidGpsFix);
         Data("Text", FakeText);
         Data("Event", mark.Event);
         builder.Append($"</ExtendedData><Point><coordinates>{mark.Coordinates}</coordinates></Point></Placemark>");

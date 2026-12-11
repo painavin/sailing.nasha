@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      Proves the ingest core is one core (decision #84): a test-only push door builds fixes the way the Signal K check-in
- *      will and calls the same IFixIngest the Garmin import uses. Small batches are cheap, repeats are no-ops, late fixes
- *      are accepted, and two sources with the same source fix id do not collide.
+ *      Proves the ingest core is one core (decision #84): a test-only push door builds GPS fixes the way the Signal K check-in
+ *      will and calls the same IGpsFixIngest the Garmin import uses. Small batches are cheap, repeats are no-ops, late GPS fixes
+ *      are accepted, and two sources with the same source GPS fix id do not collide.
  *
  * Author
  *
@@ -32,27 +32,27 @@ public class PushSourceIngestFacts
 
     private static CancellationToken None => CancellationToken.None;
 
-    // What the check-in endpoint will do: parse a delta, build push fixes, hand them to the core.
-    private sealed class FakePushSource(IFixIngest ingest, string source = "signalk-1")
+    // What the check-in endpoint will do: parse a delta, build push GPS fixes, hand them to the core.
+    private sealed class FakePushSource(IGpsFixIngest ingest, string source = "signalk-1")
     {
-        public SourceDescriptor Descriptor { get; } = new(Vessels.Nasha, source, FixSourceKind.Push);
+        public SourceDescriptor Descriptor { get; } = new(Vessels.Nasha, source, GpsFixSourceKind.Push);
 
-        public PositionFix Fix(string id, DateTimeOffset time) =>
-            new(Vessels.Nasha, source, FixSourceKind.Push, id, time, 26.1, -80.1, Valid: true) { SogMps = 2.5 };
+        public GpsFix MakeGpsFix(string id, DateTimeOffset time) =>
+            new(Vessels.Nasha, source, GpsFixSourceKind.Push, id, time, 26.1, -80.1, Valid: true) { SogMps = 2.5 };
 
-        public Task<Result<FixIngestResult>> CheckInAsync(IReadOnlyList<PositionFix> fixes) =>
-            ingest.IngestAsync(new FixIngestRequest(Descriptor, fixes, "checkin"), None);
+        public Task<Result<GpsFixIngestResult>> CheckInAsync(IReadOnlyList<GpsFix> gpsFixes) =>
+            ingest.IngestAsync(new GpsFixIngestRequest(Descriptor, gpsFixes, "checkin"), None);
     }
 
-    private readonly RecordingFixStore _store = new();
+    private readonly RecordingGpsFixStore _store = new();
 
     private readonly InMemoryAuditLog _audit = new();
 
-    private readonly IFixIngest _ingest;
+    private readonly IGpsFixIngest _ingest;
 
     public PushSourceIngestFacts()
     {
-        _ingest = new FixIngest(_store, new InMemoryRawPayloadStore(), _audit, new FakeTimeProvider(_noon.AddHours(1)));
+        _ingest = new GpsFixIngest(_store, new InMemoryRawPayloadStore(), _audit, new FakeTimeProvider(_noon.AddHours(1)));
     }
 
     [Theory]
@@ -62,9 +62,9 @@ public class PushSourceIngestFacts
     public async Task ASmallBatchWorksAndItsStoreReadIsBoundedToTheBatchsOwnSpan(int count)
     {
         var door = new FakePushSource(_ingest);
-        var fixes = Enumerable.Range(0, count).Select(index => door.Fix($"p{index}", _noon.AddSeconds(index * 10))).ToList();
+        var gpsFixes = Enumerable.Range(0, count).Select(index => door.MakeGpsFix($"p{index}", _noon.AddSeconds(index * 10))).ToList();
 
-        var result = (await door.CheckInAsync(fixes)).Value;
+        var result = (await door.CheckInAsync(gpsFixes)).Value;
 
         Assert.Equal(count, result.Written);
         var read = Assert.Single(_store.Reads);
@@ -77,10 +77,10 @@ public class PushSourceIngestFacts
     public async Task ASecondDeliveryOfTheSameBatchIsANoOp()
     {
         var door = new FakePushSource(_ingest);
-        var fixes = new[] { door.Fix("p1", _noon), door.Fix("p2", _noon.AddSeconds(10)) };
-        await door.CheckInAsync(fixes);
+        var gpsFixes = new[] { door.MakeGpsFix("p1", _noon), door.MakeGpsFix("p2", _noon.AddSeconds(10)) };
+        await door.CheckInAsync(gpsFixes);
 
-        var again = (await door.CheckInAsync(fixes)).Value;
+        var again = (await door.CheckInAsync(gpsFixes)).Value;
 
         Assert.Equal((0, 2), (again.Written, again.AlreadyStored));
         Assert.Single(_store.Writes);
@@ -88,39 +88,39 @@ public class PushSourceIngestFacts
     }
 
     [Fact]
-    public async Task ALateFixOlderThanEverythingStoredIsAcceptedWithItsOriginalTime()
+    public async Task ALateGpsFixOlderThanEverythingStoredIsAcceptedWithItsOriginalTime()
     {
         var door = new FakePushSource(_ingest);
-        await door.CheckInAsync([door.Fix("p5", _noon)]);
+        await door.CheckInAsync([door.MakeGpsFix("p5", _noon)]);
 
-        var late = (await door.CheckInAsync([door.Fix("p1", _noon.AddHours(-6))])).Value;
+        var late = (await door.CheckInAsync([door.MakeGpsFix("p1", _noon.AddHours(-6))])).Value;
 
         Assert.Equal(1, late.Written);
-        var stored = (await _store.ReadAsync(new FixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, _noon.AddDays(1)) { Source = "signalk-1" }, None)).Value;
-        Assert.Equal([_noon.AddHours(-6), _noon], stored.Select(fix => fix.Time));
-        Assert.All(stored, fix => Assert.Equal(FixSourceKind.Push, fix.SourceKind));
+        var stored = (await _store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, _noon.AddDays(1)) { Source = "signalk-1" }, None)).Value;
+        Assert.Equal([_noon.AddHours(-6), _noon], stored.Select(gpsFix => gpsFix.Time));
+        Assert.All(stored, gpsFix => Assert.Equal(GpsFixSourceKind.Push, gpsFix.SourceKind));
     }
 
     [Fact]
-    public async Task AMixedBatchWritesOnlyTheNewFixes()
+    public async Task AMixedBatchWritesOnlyTheNewGpsFixes()
     {
         var door = new FakePushSource(_ingest);
-        await door.CheckInAsync([door.Fix("p1", _noon), door.Fix("p3", _noon.AddSeconds(20))]);
+        await door.CheckInAsync([door.MakeGpsFix("p1", _noon), door.MakeGpsFix("p3", _noon.AddSeconds(20))]);
 
-        var mixed = (await door.CheckInAsync([door.Fix("p1", _noon), door.Fix("p2", _noon.AddSeconds(10)), door.Fix("p3", _noon.AddSeconds(20))])).Value;
+        var mixed = (await door.CheckInAsync([door.MakeGpsFix("p1", _noon), door.MakeGpsFix("p2", _noon.AddSeconds(10)), door.MakeGpsFix("p3", _noon.AddSeconds(20))])).Value;
 
         Assert.Equal((1, 2), (mixed.Written, mixed.AlreadyStored));
-        Assert.Equal(["signalk-1:p2"], _store.Writes[^1].Select(fix => fix.Id));
+        Assert.Equal(["signalk-1:p2"], _store.Writes[^1].Select(gpsFix => gpsFix.Id));
     }
 
     [Fact]
-    public async Task TwoSourcesWithTheSameSourceFixIdDoNotCollide()
+    public async Task TwoSourcesWithTheSameSourceGpsFixIdDoNotCollide()
     {
         var push = new FakePushSource(_ingest);
         var garminLike = new FakePushSource(_ingest, "inreach-1");
 
-        await push.CheckInAsync([push.Fix("1001", _noon)]);
-        var other = (await garminLike.CheckInAsync([garminLike.Fix("1001", _noon)])).Value;
+        await push.CheckInAsync([push.MakeGpsFix("1001", _noon)]);
+        var other = (await garminLike.CheckInAsync([garminLike.MakeGpsFix("1001", _noon)])).Value;
 
         Assert.Equal((1, 0), (other.Written, other.AlreadyStored));
         var counts = (await _store.CountAsync(Vessels.Nasha, null, None)).Value;
@@ -128,10 +128,10 @@ public class PushSourceIngestFacts
     }
 
     [Fact]
-    public async Task AFixFromAnotherSourceInAPushRequestIsRefused()
+    public async Task AGpsFixFromAnotherSourceInAPushRequestIsRefused()
     {
         var door = new FakePushSource(_ingest);
-        var stray = new FakePushSource(_ingest, "inreach-1").Fix("1", _noon);
+        var stray = new FakePushSource(_ingest, "inreach-1").MakeGpsFix("1", _noon);
 
         var result = await door.CheckInAsync([stray]);
 

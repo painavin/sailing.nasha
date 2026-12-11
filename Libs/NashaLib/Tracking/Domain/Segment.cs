@@ -36,7 +36,7 @@ public sealed record Segment(
     DateTimeOffset End,
     GeoPoint StartPosition,
     GeoPoint EndPosition,
-    int Fixes,
+    [property: JsonPropertyName("fixes")] int GpsFixes,
     double DistanceM,
     double StraightLineM,
     double MovingSeconds,

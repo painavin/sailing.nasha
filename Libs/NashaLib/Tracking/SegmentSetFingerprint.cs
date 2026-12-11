@@ -6,7 +6,7 @@
  * Abstract
  *
  *      A hash of the stored Leg segments a public record is built from: ids and end times only, never a position. The open
- *      segment is left out because its end moves with every fix and the public record never uses it. The public passages
+ *      segment is left out because its end moves with every GPS fix and the public record never uses it. The public passages
  *      API holds this and nothing else of the segment store.
  *
  * Author

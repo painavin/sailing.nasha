@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      "NashaApp tracking process": cuts the stored fixes into Legs and Stays (D0, D1). A dry run unless --apply; prints
- *      counts and durations only, never a position, a place or a fix time. --rebuild first removes segments of other
+ *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and Stays (D0, D1). A dry run unless --apply; prints
+ *      counts and durations only, never a position, a place or a GPS fix time. --rebuild first removes segments of other
  *      splitter versions.
  *
  * Author
@@ -37,7 +37,7 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, INashaConsol
         var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         var apply = new Option<bool>("--apply") { Description = "Store the segments. Without it nothing is written." };
         var rebuild = new Option<bool>("--rebuild") { Description = "Remove segments of other splitter versions first (needed after a threshold change)." };
-        var verb = new Command(VerbName, "Cut the stored fixes into legs and stays (dry run unless --apply).")
+        var verb = new Command(VerbName, "Cut the stored GPS fixes into legs and stays (dry run unless --apply).")
         {
             vessel,
             apply,
@@ -67,9 +67,9 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, INashaConsol
         var output = console.Out;
         await output.WriteLineAsync(request.Apply ? "Segments" : "Dry run: segments");
         await output.WriteLineAsync(string.Create(number, $"  Splitter version: {run.SplitterVersion}"));
-        await output.WriteLineAsync(string.Create(number, $"  Fixes read: {split.FixesRead} ({split.Accepted} accepted, {split.Outliers} dropped as outliers, {split.Invalid} invalid, {split.Duplicates} duplicate)"));
+        await output.WriteLineAsync(string.Create(number, $"  GPS fixes read: {split.GpsFixesRead} ({split.Accepted} accepted, {split.Outliers} dropped as outliers, {split.Invalid} invalid, {split.Duplicates} duplicate)"));
         await output.WriteLineAsync(string.Create(number, $"  Legs: {split.Legs}; Stays: {split.Stays}; gaps: {split.Gaps}"));
-        await output.WriteLineAsync(string.Create(number, $"  Dropped legs of too few fixes: {split.DroppedLegs} ({split.DroppedLegFixes} fix(es))"));
+        await output.WriteLineAsync(string.Create(number, $"  Dropped legs of too few GPS fixes: {split.DroppedLegs} ({split.DroppedLegGpsFixes} GPS fix(es))"));
         await output.WriteLineAsync(string.Create(number, $"  Longest segment: {Format(run.Longest)}; shortest: {Format(run.Shortest)}"));
         await output.WriteLineAsync(string.Create(number, $"  Store: {run.Written.Created} to create, {run.Written.Updated} to update, {run.Written.Unchanged} unchanged, {run.Removed} to remove"));
         if (run.OtherVersionKept > 0)
