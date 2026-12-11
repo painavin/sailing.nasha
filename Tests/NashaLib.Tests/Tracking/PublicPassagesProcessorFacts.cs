@@ -40,7 +40,11 @@ public sealed class PublicPassagesProcessorFacts
 
     private static readonly PublicPassagesRunOptions _apply = new() { Apply = true, AllowNoZones = true };
 
+    private static readonly string _version = new SegmentOptions().SplitterVersion;
+
     private readonly InMemoryFixStore _fixes = new();
+
+    private readonly InMemorySegmentStore _segments = new();
 
     private readonly InMemoryPublicPassagesStore _store = new();
 
@@ -52,29 +56,34 @@ public sealed class PublicPassagesProcessorFacts
 
     private PublicPassagesProcessor Processor(PublicTrackingOptions? options = null) => new(
         _fixes,
+        _segments,
         _store,
         _audit,
         new TestOptionsMonitor<PublicTrackingOptions>(options ?? new PublicTrackingOptions()),
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+        new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
         new SettingsReader(new InMemorySettingsStore(), _time),
         _time);
 
     private static PositionFix Fix(string id, DateTimeOffset time, double lat, double lon) =>
         new(Vessels.Nasha, "test", FixSourceKind.Import, id, time, lat, lon, true);
 
+    // Four fixes an hour apart drifting north by 0.05 degrees, and the segment that covers them.
+    private async Task SeedLegAsync(string id, DateTimeOffset start, double lat, double lon, bool open = false, string? version = null, SegmentKind kind = SegmentKind.Leg)
+    {
+        var fixes = Enumerable.Range(0, 4).Select(stepIdx => Fix($"{id}{stepIdx}", start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
+        Assert.True((await _fixes.WriteAsync(fixes, None)).IsSuccess);
+        var segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000, kind, open) with { SplitterVersion = version ?? _version };
+        Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
+    }
+
     // Three legs a few days apart in the open ocean: the latest is the third.
     private async Task SeedAsync()
     {
-        var fixes = new List<PositionFix>();
         for (var legIdx = 0; legIdx < 3; legIdx++)
         {
-            for (var stepIdx = 0; stepIdx < 4; stepIdx++)
-            {
-                fixes.Add(Fix($"l{legIdx}s{stepIdx}", _now.AddDays(-20 + legIdx * 3).AddHours(stepIdx), stepIdx * 0.05, -30 + legIdx * 3));
-            }
+            await SeedLegAsync($"l{legIdx}s", _now.AddDays(-20 + legIdx * 3), 0, -30 + legIdx * 3);
         }
-
-        await _fixes.WriteAsync(fixes, None);
     }
 
     [Fact]
@@ -104,7 +113,7 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
-    public async Task RunningTwiceWithTheSameFixesChangesNothingButTheComputedTimes()
+    public async Task RunningTwiceWithTheSameSegmentsChangesNothingButTheComputedTimes()
     {
         await SeedAsync();
         await Processor().RunAsync(Vessels.Nasha, _apply, None);
@@ -127,6 +136,77 @@ public sealed class PublicPassagesProcessorFacts
 
         Assert.Equal(2, run.Record.Passages.Count);
         Assert.Equal(1, run.Counts.WithheldLatest);
+    }
+
+    [Fact]
+    public async Task StaleSegmentsAreSafeBecauseTheNewestFixIsReadSeparatelyAsTheReference()
+    {
+        // The segments end days ago, but the boat has since come back to where the first leg ended: a fix newer than every
+        // segment, near that leg's end. Nothing in the segments says so; the newest fix does.
+        await SeedAsync();
+        await _fixes.WriteAsync([Fix("now1", _now.AddHours(-30), 0.16, -30), Fix("now2", _now.AddHours(-29), 0.16, -29.99)], None);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(1, run.Counts.WithheldNearLatestFix);
+        Assert.Single(run.Record.Passages);
+        Assert.DoesNotContain(run.Record.Passages.SelectMany(passage => passage.Points), point => point.Longitude == -30);
+        Assert.True(run.Freshness.Behind);
+    }
+
+    [Fact]
+    public async Task OnlyLegsArePublishedNeverAStayNorTheOpenSegment()
+    {
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await SeedLegAsync("stay", _now.AddDays(-17), 0, -25, kind: SegmentKind.Stay);
+        await SeedLegAsync("b", _now.AddDays(-14), 0, -20);
+        await SeedLegAsync("open", _now.AddDays(-11), 0, -15, open: true);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(1, run.Counts.WithheldLatest);
+        Assert.Equal(2, run.Record.Passages.Count);
+        var longitudes = run.Record.Passages.SelectMany(passage => passage.Points).Select(point => point.Longitude).Distinct().Order().ToList();
+        Assert.Equal([-30.0, -20.0], longitudes);
+    }
+
+    [Fact]
+    public async Task ALegIsDrawnFromItsOwnFixesOnlyNotFromTheFixesOfAStayBetweenLegs()
+    {
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await _fixes.WriteAsync([Fix("stayfix", _now.AddDays(-19), 5, -5)], None);
+        await SeedLegAsync("b", _now.AddDays(-18), 0, -20);
+        await SeedLegAsync("c", _now.AddDays(-5), 0, -10);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.DoesNotContain(run.Record.Passages.SelectMany(passage => passage.Points), point => point.Latitude == 5);
+        Assert.Equal(2, run.Record.Passages.Count);
+    }
+
+    [Fact]
+    public async Task WithNoSegmentsTheRecordIsEmptyAndStillStamped()
+    {
+        await _fixes.WriteAsync([Fix("a", _now.AddDays(-20), 0, -30), Fix("b", _now.AddDays(-20).AddHours(1), 0.05, -30)], None);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+
+        Assert.Empty(run.Record.Passages);
+        Assert.NotNull((await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp);
+        Assert.Contains("No segments are stored.", string.Join('\n', run.Freshness.Lines()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SegmentsOfAnotherSplitterVersionAreRefusedAndNothingIsWritten()
+    {
+        await SeedAsync();
+        await SeedLegAsync("old", _now.AddDays(-30), 0, -40, version: "0;old");
+
+        var run = await Processor().RunAsync(Vessels.Nasha, _apply, None);
+
+        Assert.Equal(ErrorKind.Conflict, run.Error!.Kind);
+        Assert.Null((await _store.GetAsync(Vessels.Nasha, None)).Value);
+        Assert.Empty(_audit.Entries);
     }
 
     [Fact]
@@ -182,7 +262,7 @@ public sealed class PublicPassagesProcessorFacts
         var output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
         Assert.Contains("Warning: no privacy zones are configured", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("2026-", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026-12-10", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -195,7 +275,7 @@ public sealed class PublicPassagesProcessorFacts
         await new PublicCommand(Processor(OneZone()), quiet).RunAsync(Vessels.Nasha, _dry, None);
 
         Assert.True(refused.IsFailure);
-        Assert.DoesNotContain("Warning", quiet.OutWriter.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Warning: no privacy", quiet.OutWriter.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -207,14 +287,14 @@ public sealed class PublicPassagesProcessorFacts
 
         var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
-        // Without Now in the request the builder would count it as the newest fix and as a leg point instead.
+        // Without Now in the request the builder would count it as the newest fix instead.
         Assert.Equal(1, run.Counts.IgnoredFutureFixes);
         Assert.Single(run.Record.Passages);
         Assert.Equal(2, run.Counts.WithheldLatest + run.Counts.WithheldNearLatestFix);
     }
 
     [Fact]
-    public async Task TheStoredRecordCarriesTheStampOfTheOptionsItWasBuiltWith()
+    public async Task TheStoredRecordCarriesTheStampOfTheSettingsAndTheSegmentsItWasBuiltWith()
     {
         await SeedAsync();
         var options = OneZone();
@@ -223,8 +303,32 @@ public sealed class PublicPassagesProcessorFacts
         await Processor(options).RunAsync(Vessels.Nasha, _apply, None);
 
         var stored = (await _store.GetAsync(Vessels.Nasha, None)).Value!;
-        Assert.Equal(PublicPassagesStamp.Of(options), stored.Stamp);
-        Assert.Equal((24, 40), (stored.Stamp!.DelayHours, stored.Stamp.HoldBackNm));
+        var legs = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        Assert.Equal(PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of(legs)), stored.Stamp);
+        Assert.Equal((24, 40, _version), (stored.Stamp!.DelayHours, stored.Stamp.HoldBackNm, stored.Stamp.SplitterVersion));
+    }
+
+    [Fact]
+    public async Task ARebuiltLogChangesTheSegmentHashAndTheStampButAGrowingOpenSegmentDoesNot()
+    {
+        await SeedAsync();
+        await SeedLegAsync("open", _now.AddDays(-5), 0, -10, open: true);
+        await Processor().RunAsync(Vessels.Nasha, _apply, None);
+        var before = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
+
+        // The open segment's end moves with every fix: not a change. A closed leg whose end moved is a rebuilt log.
+        var all = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        var open = all.Single(segment => segment.Open);
+        await _segments.UpsertAsync(Vessels.Nasha, [open with { End = open.End.AddMinutes(30) }], None);
+        await Processor().RunAsync(Vessels.Nasha, _apply, None);
+        var growing = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
+        var closed = all.First(segment => !segment.Open);
+        await _segments.UpsertAsync(Vessels.Nasha, [closed with { End = closed.End.AddMinutes(30) }], None);
+        await Processor().RunAsync(Vessels.Nasha, _apply, None);
+        var rebuilt = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
+
+        Assert.Equal(before, growing);
+        Assert.NotEqual(before.SegmentsHash, rebuilt.SegmentsHash);
     }
 
     [Fact]
@@ -240,7 +344,7 @@ public sealed class PublicPassagesProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         var processor = new PublicPassagesProcessor(
-            _fixes, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _fixes, _segments, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, _apply, None));
     }
@@ -261,8 +365,33 @@ public sealed class PublicPassagesProcessorFacts
         Assert.Contains("Privacy zones:", output, StringComparison.Ordinal);
         Assert.Contains("Record: public-passages:nasha", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Secret", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("2026-", output, StringComparison.Ordinal);
         Assert.DoesNotContain("-30", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheVerbSaysWhenTheSegmentsWereBuiltThroughAndWarnsWhenTheyAreOlderThanTheNewestFix()
+    {
+        await SeedAsync();
+        await _fixes.WriteAsync([Fix("late", _now.AddDays(-1), 9, 9)], None);
+        var command = new PublicCommand(Processor(), _console);
+
+        await command.RunAsync(Vessels.Nasha, _dry, None);
+
+        var output = _console.OutWriter.ToString();
+        Assert.Contains("Segments last built through 2026-11-26 15:00 UTC.", output, StringComparison.Ordinal);
+        Assert.Contains("Warning: the segments are older than the newest fix. Run NashaApp tracking process first", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheVerbDoesNotWarnWhenTheSegmentsReachTheNewestFix()
+    {
+        await SeedAsync();
+        var command = new PublicCommand(Processor(), _console);
+
+        await command.RunAsync(Vessels.Nasha, _dry, None);
+
+        Assert.Contains("Segments last built through", _console.OutWriter.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("older than the newest fix", _console.OutWriter.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

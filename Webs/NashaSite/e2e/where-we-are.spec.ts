@@ -125,7 +125,7 @@ async function stubCrewBackend(
     asked.push(new URL(route.request().url()).pathname);
     return route.fulfill({ json: { segments: [...features.map(legSegment), ...stays] } });
   });
-  // The old tracks call is no longer made; if it were, it would fail here and the test below would notice.
+  // The removed tracks route must never be called; if the page did, it would fail here and the test below would notice.
   await page.route('**/api/tracking/tracks**', (route) => {
     asked.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 500, json: { title: 'unused' } });

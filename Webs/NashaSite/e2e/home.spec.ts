@@ -49,7 +49,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
         countriesVisited: 0,
         since: '2025-01-01T00:00:00Z',
         sources: {
-          milesSailed: 'gap-legs-0',
+          milesSailed: 'stored-legs-1',
           passages: 'pending',
           nightsAtAnchor: 'pending',
           nightsOnMooring: 'pending',

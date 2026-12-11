@@ -54,7 +54,14 @@ public sealed record PublicPassagePropertiesResponse(
     double DistanceNm);
 
 public sealed partial class PublicPassagesApi(
-    IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> options, IOptionsMonitor<SiteOptions> site, TimeProvider timeProvider, IRateLimiter limiter, ILogger<PublicPassagesApi> logger)
+    IPublicPassagesStore store,
+    IOptionsMonitor<PublicTrackingOptions> options,
+    IOptionsMonitor<SegmentOptions> segmentOptions,
+    SegmentSetFingerprint fingerprint,
+    IOptionsMonitor<SiteOptions> site,
+    TimeProvider timeProvider,
+    IRateLimiter limiter,
+    ILogger<PublicPassagesApi> logger)
 {
     // Five minutes: the record changes only when the processor runs, and the delay already blurs it.
     public const string CacheControl = "public, max-age=300";
@@ -136,14 +143,24 @@ public sealed partial class PublicPassagesApi(
                 LogNoRecord(logger);
             }
 
-            // Any difference between the settings the record was built with and the current ones empties the answer until
-            // tracking public is run again: a bigger zone or delay must retract what was published, and a smaller one must not
-            // be trusted. An old record with no stamp is treated the same.
+            // Any difference between what the record was built with and what is stored now (the settings, the splitter version
+            // or the segment set) empties the answer until tracking public is run again: a bigger zone or delay, or a rebuilt
+            // log, must retract what was published, and a smaller one must not be trusted. An old record with no stamp is treated
+            // the same. Only the hash of the segments is read here, never a position.
             var record = stored.Value;
-            if (record is not null && record.Stamp != PublicPassagesStamp.Of(options.CurrentValue))
+            if (record is not null)
             {
-                LogStaleSettings(logger);
-                record = null;
+                var segmentsHash = await fingerprint.ComputeAsync(Vessels.Nasha, cancellationToken);
+                if (segmentsHash.IsFailure)
+                {
+                    return new CacheEntry(null, segmentsHash.Error, null, now);
+                }
+
+                if (record.Stamp != PublicPassagesStamp.Of(options.CurrentValue, segmentOptions.CurrentValue.SplitterVersion, segmentsHash.Value))
+                {
+                    LogStaleSettings(logger);
+                    record = null;
+                }
             }
 
             return new CacheEntry(ToResponse(record?.Passages ?? []), null, null, now);
@@ -167,7 +184,7 @@ public sealed partial class PublicPassagesApi(
         return now - cached.At < (cached.Response is null ? FailureCacheLifetime : CacheLifetime) ? cached : null;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings (delay, hold-back or privacy zones); serving an empty list until tracking public is run again.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings or segments (delay, hold-back, privacy zones, splitter version or segment set); serving an empty list until tracking public is run again.")]
     private static partial void LogStaleSettings(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No public passages record is stored; serving an empty list. Has tracking public been run?")]

@@ -76,26 +76,21 @@ How the map gets its basemap:
 Attribution is on the basemap source and shown in full (not collapsed): OpenStreetMap contributors and Protomaps.
 Do not remove it.
 
-## Tracks API (Crew, Editor, Owner)
+## Track data (Crew, Lookout, Editor, Owner)
 
-`GET /api/tracking/tracks?from=&until=&maxGapHours=` (optional `vessel`, default `nasha`; `sim` needs Editor).
-Code: `Libs/NashaApi/Tracking/TrackingApi.cs`, route in `TrackingContracts.cs`, hosts `Apps/NashaWeb/Apis/Tracking/TrackingEndpoints.cs` and `Webs/NashaFn/Apis/Http/Tracking/GetTracks.cs`.
-It is not under `vessels/{vesselId}/` as the logbook routes are; `LogbookFnTriggerFacts.TheListCoversEveryLogbookTrigger` treats every `vessels/` route as a logbook one.
+The map is fed by `GET /api/tracking/segments` ([passage log §7](passage-log.md#7-api)): each Leg carries its simplified line as a GeoJSON Feature of a LineString with one time per coordinate.
+The old `GET /api/tracking/tracks` and its gap-based leg placeholder were removed on 2026-12-11; legs now come from the stored segments only.
+Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`; the shared limits are constants on `TrackingApi` (which now serves only `GET /api/tracking/latest`).
 
-- Roles: Crew and up.
-  Lookout, Guest and signed-out callers are refused (403 or 401).
-  Checked in `TrackingApi`, not the UI.
+- Roles: Crew, Lookout, Editor and Owner.
+  Guest and signed-out callers are refused (403 or 401).
+  Checked in `SegmentsApi`, not the UI.
 - Limits (this doc owns them; the constants are on `TrackingApi`):
-  - default range 30 days; at most 366 days;
-  - `maxGapHours` above 0 and up to 720, default 6;
   - over 100,000 fixes in the range is a 400 ("narrow it");
-  - at most 5,000 points in the answer (the simplify tolerance starts at 20 m and doubles until it fits).
+  - at most 5,000 points across all Legs in the answer (the simplify tolerance starts at 20 m and doubles until it fits).
 
-  Bad input is a 400 problem naming the field.
+  The range limits are the segments settings ([passage log §2](passage-log.md#2-the-settings-this-doc-owns-the-values)).
   A time with no offset counts as UTC.
-- Legs: `GapLegDetector.Split` cuts where two fixes are further apart than `maxGapHours`.
-  It is a placeholder for the D0 detector; the real one replaces it behind the same call.
-  A leg of one fix is not a track and is left out.
 - Simplifying: our own Douglas-Peucker (`TrackSimplifier`, pure, in `Tracking/Domain`).
   NetTopologySuite (gps-tracking §3.3a) simplifies bare geometry and would drop each vertex's time, which playback needs, so it was not used; the function is about 40 lines with tests.
   Distance is haversine, within about 0.5%.
@@ -138,4 +133,4 @@ Contrast of the track against the real basemap was **not measured in a browser**
 
 ## Checks
 
-`pnpm test` (`map.test.tsx`), `pnpm test:dist` (`no-track-data.test.ts`), `dotnet test` (`TrackLegsFacts`, `TrackingApiFacts`, `TrackingHostFacts`, the OpenAPI snapshot).
+`pnpm test` (`map.test.tsx`), `pnpm test:dist` (`no-track-data.test.ts`), `dotnet test` (`SegmentsApiFacts`, `TrackingApiFacts`, `TrackingHostFacts`, the OpenAPI snapshot).

@@ -5,9 +5,10 @@
  *
  * Abstract
  *
- *      Reads the fixes from the public start to the newest, picks the passages the public may see (hold-back, delay, privacy
- *      zones) and stores them (S3, S4, S9). A dry run unless asked to apply; an apply writes one audit entry (X4), counts
- *      only. The CLI verb calls this; it holds no schedule and there is no timer yet.
+ *      Reads the stored Leg segments of the passage log and, for each, its cleaned line, plus the newest fix as the hold-back
+ *      reference, picks the passages the public may see (hold-back, delay, privacy zones) and stores them (S3, S4, S9). A dry
+ *      run unless asked to apply; an apply writes one audit entry (X4), counts only. It never rebuilds the segments. The CLI
+ *      verb and the processing run call this.
  *
  * Author
  *
@@ -16,6 +17,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -33,6 +35,8 @@ public sealed record PublicPassagesRun(PublicPassagesRecord Record, PublicPassag
 
     public int ZonesConfigured { get; init; }
 
+    public SegmentFreshness Freshness { get; init; } = new(null, null);
+
     public bool Changed => !Record.SameResultAs(Previous);
 }
 
@@ -46,20 +50,23 @@ public sealed record PublicPassagesRunOptions
 
 public sealed class PublicPassagesProcessor(
     IFixStore fixStore,
+    ISegmentStore segmentStore,
     IPublicPassagesStore store,
     IAuditLog auditLog,
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
+    IOptionsMonitor<SegmentOptions> segmentOptions,
     ISettingsReader settings,
     TimeProvider timeProvider)
 {
     public const string Actor = "public-passages";
 
-    public static readonly TimeSpan ReadWindow = TimeSpan.FromDays(31);
-
     public const string NoZonesMessage =
         "No privacy zone is configured (Nasha:Public:PrivacyZones is empty), so every public passage would start and end exactly where the boat was, "
         + "including its home berth. Configure a zone, or pass --allow-no-zones to publish anyway.";
+
+    public const string OtherVersionMessage =
+        "Segments of another splitter version are stored; run tracking process with --rebuild before the public passages.";
 
     public async Task<Result<PublicPassagesRun>> RunAsync(string vesselId, PublicPassagesRunOptions run, CancellationToken cancellationToken)
     {
@@ -81,6 +88,8 @@ public sealed class PublicPassagesProcessor(
         var now = Trim(timeProvider.GetUtcNow());
         var since = statsOptions.CurrentValue.Since;
         var options = publicOptions.CurrentValue;
+        var segmentSettings = segmentOptions.CurrentValue;
+        var splitterVersion = segmentSettings.SplitterVersion;
         var cutoff = now - options.Delay;
 
         // F1: an apply with no zone publishes the home berth, so it needs an explicit yes. A dry run only reports it.
@@ -89,38 +98,58 @@ public sealed class PublicPassagesProcessor(
             return Error.Validation("zones", NoZonesMessage);
         }
 
-        // Every fix up to the newest the store may hold (a device clock can be a day ahead): the newest fix, not the clock, is
-        // the reference for the hold-back, and a leg still going on must be seen whole to be withheld.
-        var fixes = new List<PositionFix>();
-        var windowStart = since;
-        var readEnd = now + PositionFix.MaxFutureSkew;
-        while (windowStart < readEnd)
+        var listed = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
+        if (listed.IsFailure)
         {
-            var windowEnd = windowStart + ReadWindow < readEnd ? windowStart + ReadWindow : readEnd;
-            var read = await fixStore.ReadAsync(new FixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
-            if (read.IsFailure)
-            {
-                return read.Error;
-            }
-
-            fixes.AddRange(read.Value);
-            windowStart = windowEnd;
+            return listed.Error;
         }
 
-        var built = PublicPassagesBuilder.Build(new PublicPassagesRequest(fixes, since, cutoff)
+        // Legs only: a Stay is never published, and the open segment goes to the builder, which never publishes it.
+        var legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
+        if (legs.Any(leg => leg.SplitterVersion != splitterVersion))
+        {
+            return Error.Conflict(OtherVersionMessage);
+        }
+
+        var lines = await ReadLinesAsync(vesselId, legs, since, segmentSettings, cancellationToken);
+        if (lines.IsFailure)
+        {
+            return lines.Error;
+        }
+
+        // The newest fix is read apart from the segments: they may be stale, and it is the hold-back reference either way.
+        List<PositionFix> reference = [];
+        if (legs.Count > 0)
+        {
+            var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, cutoff, cancellationToken);
+            if (newest.IsFailure)
+            {
+                return newest.Error;
+            }
+
+            reference = newest.Value;
+        }
+
+        var built = PublicPassagesBuilder.Build(new PublicPassagesRequest(lines.Value.Legs, reference, since, cutoff)
         {
             Now = now,
             HoldBackNm = options.HoldBackNm,
             Zones = options.ZoneAreas(),
         });
-        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = PublicPassagesStamp.Of(options) };
+        var stamp = PublicPassagesStamp.Of(options, splitterVersion, SegmentSetFingerprint.Of(legs));
+        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = stamp };
         var previous = await store.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
         {
             return previous.Error;
         }
 
-        var outcome = new PublicPassagesRun(record, previous.Value, built, fixes.Count, apply) { RecordId = $"{PublicPassagesRecord.DocumentType}:{vesselId}", ZonesConfigured = options.PrivacyZones.Count };
+        var outcome = new PublicPassagesRun(record, previous.Value, built, lines.Value.FixesRead + reference.Count, apply)
+        {
+            RecordId = $"{PublicPassagesRecord.DocumentType}:{vesselId}",
+            ZonesConfigured = options.PrivacyZones.Count,
+            Freshness = SegmentFreshness.Of(listed.Value, reference),
+        };
         if (!apply)
         {
             return outcome;
@@ -137,6 +166,57 @@ public sealed class PublicPassagesProcessor(
             new AuditEntry(now, Actor, vesselId, AuditActions.PublicPassagesCompute, PublicPassagesRecord.DocumentType, outcome.RecordId, outcome.Changed ? ["passages"] : []),
             cancellationToken);
         return outcome;
+    }
+
+    private sealed record Lines(List<PublicLeg> Legs, int FixesRead);
+
+    // One read of the fixes spanning the Legs, cleaned as the splitter cleaned them, then each Leg's own stretch of it.
+    private async Task<Result<Lines>> ReadLinesAsync(
+        string vesselId, List<Segment> legs, DateTimeOffset since, SegmentOptions segmentSettings, CancellationToken cancellationToken)
+    {
+        var wanted = legs.Where(leg => leg.End >= since).ToList();
+        if (wanted.Count == 0)
+        {
+            return new Lines([], 0);
+        }
+
+        var first = wanted.Min(leg => leg.Start);
+        var read = await FixReads.ReadRangeAsync(fixStore, vesselId, first > since ? first : since, wanted.Max(leg => leg.End).AddMilliseconds(1), cancellationToken);
+        if (read.IsFailure)
+        {
+            return read.Error;
+        }
+
+        var accepted = PositionLogCleaner.Clean(read.Value, segmentSettings).Accepted;
+        return new Lines(
+            [.. wanted.Select(leg => new PublicLeg(leg.Start, leg.End, leg.Open, Slice(accepted, leg.Start, leg.End)))],
+            read.Value.Count);
+    }
+
+    // The fixes from start to end inclusive; `accepted` is oldest first, so a binary search finds where they begin.
+    private static List<PositionFix> Slice(IReadOnlyList<PositionFix> accepted, DateTimeOffset start, DateTimeOffset end)
+    {
+        int low = 0, high = accepted.Count;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (accepted[middle].Time < start)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        var slice = new List<PositionFix>();
+        for (var fixIdx = low; fixIdx < accepted.Count && accepted[fixIdx].Time <= end; fixIdx++)
+        {
+            slice.Add(accepted[fixIdx]);
+        }
+
+        return slice;
     }
 
     private static DateTimeOffset Trim(DateTimeOffset value) => StoredInstant.FromEpochMilliseconds(StoredInstant.ToEpochMilliseconds(value));

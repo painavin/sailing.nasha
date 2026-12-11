@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Tracks for the map (S6): reads fixes from IFixStore, cuts them into legs, simplifies each and returns GeoJSON.
- *      Crew, Lookout, Editor and Owner only, checked here on every call. Positions are never logged, only counts.
+ *      The newest fix for the Live card (S6): reads IFixStore. Crew, Lookout, Editor and Owner only, checked here on every call.
+ *      Also the shared limits and the time parser the segments API uses. Positions are never logged.
  *
  * Author
  *
@@ -30,16 +30,8 @@ using NashaLib.Tracking;
 
 namespace NashaApi.Apis;
 
-public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimeProvider timeProvider, ILogger<TrackingApi> logger)
+public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, ILogger<TrackingApi> logger)
 {
-    public static readonly TimeSpan DefaultRange = TimeSpan.FromDays(30);
-
-    public static readonly TimeSpan MaxRange = TimeSpan.FromDays(366);
-
-    public const double DefaultMaxGapHours = 6;
-
-    public const double MaxMaxGapHours = 24 * 30;
-
     // Over this many fixes the caller must narrow the range.
     public const int MaxFixes = 100_000;
 
@@ -47,61 +39,6 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
     public const int MaxPoints = 5_000;
 
     public const double StartToleranceM = 20;
-
-    public const string FeatureCollectionType = "FeatureCollection";
-
-    public async Task<Result<TrackCollectionResponse>> GetTracksAsync(
-        NashaPrincipal principal, TracksQuery query, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(principal);
-        ArgumentNullException.ThrowIfNull(query);
-
-        var vesselId = string.IsNullOrWhiteSpace(query.Vessel) ? Vessels.Nasha : query.Vessel;
-        if (!Vessels.IsKnown(vesselId))
-        {
-            return Error.NotFound("There is no such vessel.");
-        }
-
-        // Exact positions are for Crew and Lookout and up (A8, S6); Guest is refused, and sim needs Editor.
-        var vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
-        if (vessel.IsFailure)
-        {
-            return vessel.Error;
-        }
-
-        var access = roleGuard.RequireLocationAccess(principal);
-        if (access.IsFailure)
-        {
-            return access.Error;
-        }
-
-        var parsed = ParseQuery(query, timeProvider.GetUtcNow());
-        if (parsed.IsFailure)
-        {
-            return parsed.Error;
-        }
-
-        var (from, until, maxGap) = parsed.Value;
-        var read = await fixStore.ReadAsync(new FixRangeQuery(vesselId, from, until), cancellationToken);
-        if (read.IsFailure)
-        {
-            return read.Error;
-        }
-
-        var fixes = read.Value;
-        if (fixes.Count > MaxFixes)
-        {
-            return Error.Validation("from", $"That range holds more than {MaxFixes} positions; narrow it.");
-        }
-
-        var response = Build(fixes, maxGap);
-        logger.LogInformation(
-            "Tracks read: {Fixes} fixes, {Legs} legs, {Points} points",
-            fixes.Count,
-            response.Features.Count,
-            response.Features.Sum(feature => feature.Geometry.Coordinates.Count));
-        return response;
-    }
 
     // How many of the newest days with fixes are tried when the newest ones hold only invalid fixes.
     public const int LatestDaysToTry = 7;
@@ -116,7 +53,7 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
             return Error.NotFound("There is no such vessel.");
         }
 
-        // Same guards as the tracks: exact position is for Crew and Lookout and up (A8, S6).
+        // Same guards as the segments: exact position is for Crew and Lookout and up (A8, S6).
         var guard = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (guard.IsFailure)
         {
@@ -161,75 +98,6 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
         return Error.NotFound("There is no position yet.");
     }
 
-    // Exposed for tests: no store, no roles.
-    public static TrackCollectionResponse Build(IReadOnlyList<PositionFix> fixes, TimeSpan maxGap)
-    {
-        // A LineString needs two positions (RFC 7946); a lone ping is not a track.
-        var legs = GapLegDetector.Split(fixes, maxGap).Where(leg => leg.Count >= 2).ToList();
-        var simplified = Simplify(legs);
-
-        var features = new List<TrackFeatureResponse>(legs.Count);
-        for (var legIdx = 0; legIdx < legs.Count; legIdx++)
-        {
-            var leg = legs[legIdx];
-            var kept = simplified[legIdx];
-            features.Add(new TrackFeatureResponse(
-                "Feature",
-                $"leg-{legIdx}",
-                new TrackGeometryResponse("LineString", [.. kept.Select(fix => new[] { fix.Longitude, fix.Latitude })]),
-                new TrackPropertiesResponse(
-                    legIdx,
-                    leg[0].Time.ToUniversalTime(),
-                    leg[^1].Time.ToUniversalTime(),
-                    [.. kept.Select(fix => fix.Time.ToUniversalTime())],
-                    Math.Round(TrackSimplifier.LengthMetres(leg)),
-                    leg.Count)));
-        }
-
-        return new TrackCollectionResponse(FeatureCollectionType, features, BoundingBox(simplified));
-    }
-
-    private static Result<(DateTimeOffset From, DateTimeOffset Until, TimeSpan MaxGap)> ParseQuery(TracksQuery query, DateTimeOffset now)
-    {
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-
-        var until = now;
-        if (!string.IsNullOrWhiteSpace(query.Until) && !TryParseTime(query.Until, out until))
-        {
-            errors["until"] = ["Use a UTC date and time such as 2026-01-31T00:00:00Z."];
-            until = now;
-        }
-
-        // A failed parse leaves default(DateTimeOffset), which can't be subtracted from, so the default never leans on it.
-        var from = until > PositionFix.Earliest + DefaultRange ? until - DefaultRange : PositionFix.Earliest;
-        if (!string.IsNullOrWhiteSpace(query.From) && !TryParseTime(query.From, out from))
-        {
-            errors["from"] = ["Use a UTC date and time such as 2026-01-01T00:00:00Z."];
-        }
-
-        var maxGapHours = DefaultMaxGapHours;
-        if (!string.IsNullOrWhiteSpace(query.MaxGapHours)
-            && !(double.TryParse(query.MaxGapHours, NumberStyles.Float, CultureInfo.InvariantCulture, out maxGapHours)
-                && maxGapHours > 0 && maxGapHours <= MaxMaxGapHours))
-        {
-            errors["maxGapHours"] = [$"Use a number of hours above 0 and up to {MaxMaxGapHours:0}."];
-        }
-
-        if (errors.Count == 0 && from >= until)
-        {
-            errors["from"] = ["From must be before until."];
-        }
-
-        if (errors.Count == 0 && until - from > MaxRange)
-        {
-            errors["from"] = [$"The range can be at most {MaxRange.TotalDays:0} days."];
-        }
-
-        return errors.Count > 0
-            ? Error.Validation(errors)
-            : (from, until, TimeSpan.FromHours(maxGapHours));
-    }
-
     // A time with no offset counts as UTC (Q3: stored and sent in UTC).
     internal static bool TryParseTime(string text, out DateTimeOffset time) =>
         DateTimeOffset.TryParse(
@@ -246,14 +114,5 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
                 return simplified;
             }
         }
-    }
-
-    // Plain west and east: a track across the antimeridian is not handled yet.
-    private static double[]? BoundingBox(IReadOnlyList<IReadOnlyList<PositionFix>> legs)
-    {
-        var all = legs.SelectMany(leg => leg).ToList();
-        return all.Count == 0
-            ? null
-            : [all.Min(fix => fix.Longitude), all.Min(fix => fix.Latitude), all.Max(fix => fix.Longitude), all.Max(fix => fix.Latitude)];
     }
 }

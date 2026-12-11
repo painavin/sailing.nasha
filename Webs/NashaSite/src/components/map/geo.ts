@@ -1,5 +1,4 @@
 // Pure helpers over our own map types: extents, leg labels and the API response mapped to the map's types.
-import type { Schemas } from '../../api/client';
 import type { Bounds, TrackCollection, TrackFeature } from './types';
 
 // The extent of every coordinate, or null when there are none. Plain west and east: no antimeridian handling yet.
@@ -119,47 +118,6 @@ export function legSummary(feature: TrackFeature, timeZone: string): string {
     parts.push(distance);
   }
   return parts.join(', ');
-}
-
-type ApiTracks = Schemas['TrackCollectionResponse'];
-
-// The generated types call every double "number | string"; a bad value is dropped, never guessed.
-function finite(value: number | string): number | null {
-  const number = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-export function toTrackCollection(response: ApiTracks): TrackCollection {
-  const features: TrackFeature[] = [];
-  for (const feature of response.features) {
-    const coordinates: [number, number][] = [];
-    const times: string[] = [];
-    feature.geometry.coordinates.forEach((pair, coordinateIdx) => {
-      const lon = finite(pair[0] ?? Number.NaN);
-      const lat = finite(pair[1] ?? Number.NaN);
-      if (lon !== null && lat !== null) {
-        coordinates.push([lon, lat]);
-        times.push(feature.properties.times[coordinateIdx] ?? feature.properties.startedAt);
-      }
-    });
-    if (coordinates.length < 2) {
-      continue;
-    }
-    const distance = finite(feature.properties.distanceM);
-    features.push({
-      type: 'Feature',
-      id: feature.id,
-      geometry: { type: 'LineString', coordinates },
-      properties: {
-        startedAt: feature.properties.startedAt,
-        endedAt: feature.properties.endedAt,
-        times,
-        legIdx: finite(feature.properties.legIdx) ?? features.length,
-        ...(distance === null ? {} : { distanceM: distance }),
-      },
-    });
-  }
-  return { type: 'FeatureCollection', features };
 }
 
 const METRES_PER_DEGREE = 111_195;

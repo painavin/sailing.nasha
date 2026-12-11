@@ -1,6 +1,6 @@
 # Lifetime stats ("Nasha by the numbers")
 
-> Status: **DRAFT** (2026-12-10). Requirements: L9, S1, S2, S3, S8. Detection ladder these numbers will come from: [gps-tracking](../plan/gps-tracking.md). Site side: [boat data](../architecture/boat-data.md).
+> Status: **DRAFT** (2026-12-11). Requirements: L9, S1, S2, S3, S8. Detection ladder these numbers will come from: [gps-tracking](../plan/gps-tracking.md). Site side: [boat data](../architecture/boat-data.md).
 
 ## 1. What it is
 
@@ -48,24 +48,28 @@ When a detector lands it only has to fill its number and change its `Sources` en
 
 ## 5. Miles sailed (the one measured counter)
 
-Great-circle (haversine) distance along consecutive fixes within each leg from `GapLegDetector` (the D0 placeholder), summed and rounded to 0.1 nm.
-Legs are never bridged across a gap.
-The noise rule, all constants in `LifetimeStatsCalculator`:
-
-- A fix less than 25 m from the last counted fix is wander and adds nothing; the last counted fix does not move, so slow drift still adds up.
-- A step faster than 30 knots, or at the same time as the last counted fix, is a glitch: the fix is dropped.
-- After 3 glitches in a row the next fix becomes the new start, so one bad first fix cannot silence a leg.
+The sum of `DistanceM` of the stored **Leg** segments of the [passage log](passage-log.md) that start at or after `Since` and end at or before the cutoff, rounded to 0.1 nm (`LifetimeStatsCalculator.Calculate`).
+Stays count nothing, and so does a Leg that straddles `Since` or the cutoff (counted whole or not at all).
+The splitter has already decided what a Leg is, dropped glitches and wander, and **never counts the straight line across a silent gap** as distance, so a track with long gaps reads low.
+There is no second splitter and no noise rule here: the number is the segments' own.
+An open Leg counts only once it has ended by the cutoff.
 
 **Accuracy we accept:** a straight line between fixes cuts corners, so with sparse fixes the miles read low, never high; haversine is within about 0.5% of the ellipsoid.
 Expect a few percent low on a winding coastal track.
-Good enough for a public headline; the real detectors can refine it.
+Good enough for a public headline.
+
+**Stale segments.**
+The stats read what the passage log last stored; they never rebuild it.
+`tracking stats` prints `Segments last built through <time>` (the end of the newest stored segment) and a warning when the newest fix is later than that, so a run on old segments is visible.
+The processing run builds the segments first, then the public passages, then the stats ([passage log §9](passage-log.md#9-processing-new-positions-d8)).
+Segments of another splitter version stored beside the current ones are refused with a message to rebuild.
 
 ## 6. Running it
 
 `NashaApp tracking stats [--vessel nasha] [--apply] --env local|prod`.
 
 - A dry run unless `--apply`; prod needs the usual typed confirmation and owner sign-in.
-- It reads fixes in 31-day windows from `Since` to `now - delay`, prints the aggregates, the cutoff and the record id, and ends with `Took ...`.
+- It reads the stored Leg segments (and one day of fixes, for the freshness line), prints the aggregates, the cutoff, the number of legs read, the segments' freshness and the record id, and ends with `Took ...`.
 - `--apply` upserts the record and writes one audit entry (`stats.lifetime.compute`, counter names only).
 - The cutoff is `now - delay` rounded **down to the UTC day** (`LifetimeStatsCalculator.PublicCutoff`), so the stored record never holds a finer time and the numbers lag by up to a day more than the delay.
 - Running it twice with the same fixes changes only `ComputedAt` (and `ComputedThrough` once a day).

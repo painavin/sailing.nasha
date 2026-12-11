@@ -61,7 +61,7 @@ public abstract class LifetimeStatsStoreContract
         var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
 
         Assert.Equal(
-            (12.3, 3, 4, 5, 6, 7, stats.Since, stats.ComputedThrough, stats.ComputedAt, "gap-legs-0"),
+            (12.3, 3, 4, 5, 6, 7, stats.Since, stats.ComputedThrough, stats.ComputedAt, "stored-legs-1"),
             (read.MilesSailedNm, read.Passages, read.NightsAtAnchor, read.NightsOnMooring, read.NightsInMarina, read.CountriesVisited, read.Since, read.ComputedThrough, read.ComputedAt, read.DetectorVersion));
         Assert.Equal(stats.Sources.OrderBy(source => source.Key), read.Sources.OrderBy(source => source.Key));
     }

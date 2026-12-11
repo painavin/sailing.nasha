@@ -47,7 +47,7 @@ public class PublicPassagesBuilderFacts
         [.. Enumerable.Range(0, count).SelectMany(legIdx => Leg(_t0.AddDays(legIdx), 0, -30 + legIdx * 2))];
 
     private static PublicPassagesResult Build(IReadOnlyList<PositionFix> fixes, DateTimeOffset? cutoff = null, double holdBackNm = 25, params PrivacyZoneArea[] zones) =>
-        PublicPassagesBuilder.Build(new PublicPassagesRequest(fixes, _since, cutoff ?? _farFuture) { HoldBackNm = holdBackNm, Zones = zones });
+        PublicPassagesBuilder.Build(PublicPassagesInput.Request(fixes, _since, cutoff ?? _farFuture, holdBackNm: holdBackNm, zones: zones));
 
     [Fact]
     public void AnEmptyStoreOrNothingAfterTheStartGivesAnEmptyList()
@@ -280,20 +280,23 @@ public class PublicPassagesBuilderFacts
     }
 
     [Fact]
-    public void AFixExactlyOnTheBoundaryIsInsideAndOneJustOutsideIsKept()
+    public void AFixExactlyOnTheCutEdgeIsKeptAsTheEndOfAPieceAndOneJustInsideIsRemoved()
     {
+        // The cut edge is the radius plus ZoneSegmentMarginNm. A fix on it ends a piece; the next one, inside, goes.
         var edge = Fix(_t0, 0.1, -30);
         var metres = TrackSimplifier.DistanceMetres(edge.Latitude, edge.Longitude, 0, -30);
+        var radiusNm = metres / 1852 - PublicPassagesBuilder.ZoneSegmentMarginNm;
         var line = new[] { Fix(_t0.AddHours(-2), 0.3, -30), Fix(_t0.AddHours(-1), 0.2, -30), edge, Fix(_t0.AddHours(1), 0.05, -30) };
         var fixes = line.Concat(Far()).ToList();
 
-        var onTheEdge = Build(fixes, zones: new PrivacyZoneArea(0, -30, metres / 1852 * (1 + 1e-12)));
-        var justInside = Build(fixes, zones: new PrivacyZoneArea(0, -30, metres / 1852 * (1 - 1e-9)));
+        var onTheEdge = Build(fixes, zones: new PrivacyZoneArea(0, -30, radiusNm));
+        var justInside = Build(fixes, zones: new PrivacyZoneArea(0, -30, radiusNm + 1.0 / 1852));
 
-        // The edge fix and the one past it are inside when the radius reaches the edge; only the one past it when it falls short.
-        Assert.Equal(2, onTheEdge.ZoneFixesRemoved);
-        Assert.Equal(1, justInside.ZoneFixesRemoved);
-        Assert.DoesNotContain(onTheEdge.Passages.SelectMany(passage => passage.Points), point => point.Time == edge.Time);
+        var piece = Assert.Single(onTheEdge.Passages);
+        Assert.Equal(edge.Time, piece.EndedAt);
+        Assert.Equal(1, onTheEdge.ZoneFixesRemoved);
+        Assert.DoesNotContain(justInside.Passages.SelectMany(passage => passage.Points), point => point.Time == edge.Time);
+        Assert.Equal(2, justInside.ZoneFixesRemoved);
     }
 
     [Fact]
@@ -342,14 +345,19 @@ public class PublicPassagesBuilderFacts
     }
 
     [Fact]
-    public void APieceOfOneFixLeftBetweenZonesIsDroppedAndCounted()
+    public void ABitOfLineBetweenTwoZonesIsAPieceOfItsOwnCutAtBothEdges()
     {
-        // Zones of 4 nm (0.067 degrees) at 0.3 and 0: the 0.3 and 0.0 fixes are inside, so the 0.15 fix stands alone.
+        // Zones of 4 nm (cut at 4.2 nm, 0.07 degrees) at 0.3 and 0: the 0.3 and 0.0 fixes are inside, the 0.15 fix stands between.
         var leg = new[] { Fix(_t0, 0.5, -30), Fix(_t0.AddHours(1), 0.45, -30), Fix(_t0.AddHours(2), 0.3, -30), Fix(_t0.AddHours(3), 0.15, -30), Fix(_t0.AddHours(4), 0.0, -30) };
+
         var result = Build([.. leg, .. Far()], zones: [new PrivacyZoneArea(0.3, -30, 4), new PrivacyZoneArea(0, -30, 4)]);
 
-        Assert.Single(result.Passages);
-        Assert.Equal(1, result.ZonePiecesDropped);
+        Assert.Equal(2, result.Passages.Count);
+        var between = result.Passages[1];
+        // Both ends are on the cut edges (0.07 degrees out); the 0.15 fix between them is on the line and simplified away.
+        Assert.InRange(between.Points[0].Latitude, 0.23 - 0.001, 0.23 + 0.001);
+        Assert.InRange(between.Points[^1].Latitude, 0.07 - 0.001, 0.07 + 0.001);
+        Assert.Equal(2, result.ZoneFixesRemoved);
     }
 
     [Fact]

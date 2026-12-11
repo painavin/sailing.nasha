@@ -66,11 +66,16 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
         var output = console.Out;
         var number = CultureInfo.InvariantCulture;
         await output.WriteLineAsync(apply ? "Public passages" : "Dry run: public passages");
-        await output.WriteLineAsync(string.Create(number, $"  {run.FixesRead} fix(es) read; {counts.LegsFound} leg(s) found."));
+        await output.WriteLineAsync(string.Create(number, $"  {run.FixesRead} fix(es) read; {counts.LegsFound} stored leg(s) found."));
+        foreach (var line in run.Freshness.Lines())
+        {
+            await output.WriteLineAsync(line);
+        }
+
         await output.WriteLineAsync(string.Create(number, $"  Public passages: {counts.Passages.Count}"));
         await output.WriteLineAsync(string.Create(number, $"  Withheld: {counts.WithheldLatest} latest leg, {counts.WithheldTooRecent} newer than the delay, {counts.WithheldNearLatestFix} too near the newest fix."));
         await output.WriteLineAsync(string.Create(number, $"  Dropped: {counts.DroppedTooShort} leg(s) of under two points, {counts.DroppedOldest} oldest passage(s) over the cap."));
-        await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneFixesRemoved} fix(es) removed, {counts.ZoneSegmentSplits} piece(s) cut where a line crossed one, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
+        await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneFixesRemoved} fix(es) removed, {counts.ZoneSegmentSplits} cut(s) at a zone's edge where a line crossed one, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
         await output.WriteLineAsync(string.Create(number, $"  Ignored: {counts.IgnoredFutureFixes} fix(es) dated in the future (their position still holds legs back); {counts.ImplausibleSplits} cut(s) at an impossible speed or the antimeridian."));
         if (run.ZonesConfigured == 0)
         {

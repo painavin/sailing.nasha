@@ -40,22 +40,6 @@ public static class TrackingEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        tracking.MapGet(TrackingRoutes.Tracks, async (
-            [FromQuery] string? vessel,
-            [FromQuery] string? from,
-            [FromQuery] string? until,
-            [FromQuery] string? maxGapHours,
-            HttpContext http,
-            PrincipalReader reader,
-            TrackingApi trackingApi,
-            CancellationToken cancellationToken) =>
-        {
-            var principal = reader.Read(http.Request);
-            var query = new TracksQuery { Vessel = vessel, From = from, Until = until, MaxGapHours = maxGapHours };
-            var result = await trackingApi.GetTracksAsync(principal, query, cancellationToken);
-            return ToHttp(result, principal);
-        }).WithName("GetTracks");
-
         tracking.MapGet(TrackingRoutes.Latest, async (
             [FromQuery] string? vessel,
             HttpContext http,

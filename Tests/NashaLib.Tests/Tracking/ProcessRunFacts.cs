@@ -72,8 +72,8 @@ internal sealed class ProcessHarness
         Runner = new ProcessRunner(
             RunStore,
             new PassageLogProcessor(fixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time),
-            new PublicPassagesProcessor(fixes, PublicStore, Audit, publicMonitor, stats, settings, Time),
-            new LifetimeStatsProcessor(fixes, StatsStore, Audit, publicMonitor, stats, settings, Time),
+            new PublicPassagesProcessor(fixes, Segments, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
+            new LifetimeStatsProcessor(fixes, Segments, StatsStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
             settings,
             Audit,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
