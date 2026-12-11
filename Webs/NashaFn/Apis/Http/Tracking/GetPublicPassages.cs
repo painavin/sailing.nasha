@@ -35,7 +35,7 @@ public sealed class GetPublicPassages(PublicPassagesApi publicApi)
         Result<PublicPassagesResponse> result = await publicApi.GetAsync(ClientAddress.From(request), cancellationToken);
         if (result.IsSuccess)
         {
-            PublicPassagesApi.MarkPublicCache(request.HttpContext.Response);
+            PublicPassagesApi.MarkPublicCache(request.HttpContext.Response, result.Value.PrivacyRulesOff);
         }
         else
         {

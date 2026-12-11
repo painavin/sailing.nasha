@@ -89,7 +89,8 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         {
             if (document.Body[CosmosDocumentMapping.IdProperty]?.ToString() is { Length: > 0 } id)
             {
-                found.Add(new StoredLegVisibility(id, SegmentDocument.ReadPublicVisible(document.Body)));
+                (DateTimeOffset? start, DateTimeOffset? end) = SegmentDocument.ReadSpan(document.Body);
+                found.Add(new StoredLegVisibility(id, SegmentDocument.ReadPublicVisible(document.Body), start, end));
             }
         }
 
@@ -260,6 +261,24 @@ internal static class SegmentDocument
         }
 
         return node is JsonValue value && value.TryGetValue(out bool flag) && flag;
+    }
+
+    // Start and end as epoch milliseconds, or null for each one that is missing or not a number: an old-shape document still lists.
+    public static (DateTimeOffset? Start, DateTimeOffset? End) ReadSpan(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return (ReadInstant(document, "start"), ReadInstant(document, "end"));
+    }
+
+    private static DateTimeOffset? ReadInstant(JsonObject document, string name)
+    {
+        if (!document.TryGetPropertyValue(name, out JsonNode? node) || node is not JsonValue value || !value.TryGetValue(out long milliseconds))
+        {
+            return null;
+        }
+
+        return milliseconds is >= -62_135_596_800_000 and <= 253_402_300_799_999 ? StoredInstant.FromEpochMilliseconds(milliseconds) : null;
     }
 
     public static Segment FromDocument(string vesselId, JsonObject document)

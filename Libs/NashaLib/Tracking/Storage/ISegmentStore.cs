@@ -30,7 +30,8 @@ public sealed record SegmentRange(DateTimeOffset? From = null, DateTimeOffset? U
 public sealed record SegmentWriteCounts(int Created, int Updated, int Unchanged);
 
 // What a rebuild keeps of a stored segment: its id and the Owner's public flag (S5). A flag that cannot be read as a boolean reads as false.
-public sealed record StoredLegVisibility(string Id, bool PublicVisible);
+// Start and End are read tolerantly and are null when the stored document has no readable time span.
+public sealed record StoredLegVisibility(string Id, bool PublicVisible, DateTimeOffset? Start = null, DateTimeOffset? End = null);
 
 public interface ISegmentStore
 {

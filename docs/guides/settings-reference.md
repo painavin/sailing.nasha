@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [96 listed below](#constants-not-settings).
+Fixed constants that are not settings: [97 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -391,13 +391,14 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**96 constants.**
+**97 constants.**
 
 ### Privacy and public output
 
 | Constant | Value | What it does |
 |---|---|---|
 | `PrivacyZones.MaxZones` | 50 zones | Most privacy zones the settings list holds; must equal PublicTrackingOptions.MaxPrivacyZones |
+| `PublicPassagesApi.CacheControlRulesOff` | no-store | Cache header of the public passages answer while the privacy rules are off |
 | `PublicPassagesApi.CoordinateDecimals` | 4 decimals | Decimal places in the public passages answer |
 | `PublicPassagesBuilder.FutureTolerance` | 15 minutes | A GPS fix or Leg dated further ahead of the clock than this has an untrusted time |
 | `PublicPassagesBuilder.MaxPassages` | 100 passages | Most passages in the public record; the newest are kept |

@@ -39,12 +39,12 @@ describe('ProcessPositionsView', () => {
     expect(html).toContain('>Cancel</button>');
   });
 
-  it("asks a second time, with the server's count, when a rebuild would make hidden passages visible again", () => {
+  it("asks a second time, with the server's count, when a rebuild would lose the id of hidden passages", () => {
     const warning =
-      '2 hidden passages have no matching leg after this rebuild, so they would be visible to the public again and would need hiding again. Confirm to rebuild anyway.';
+      '2 hidden passages have no matching leg after this rebuild (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to rebuild anyway.';
     const html = render({ phase: 'confirmHidden', hiddenWarning: warning });
     expect(html).toContain('2 hidden passages have no matching leg');
-    expect(html).toContain('would need hiding again');
+    expect(html).toContain('hide again any that you want hidden');
     expect(html).toContain('>Rebuild anyway</button>');
     expect(html).toContain('>Cancel</button>');
     expect(html).not.toContain('Rebuild all stored segments');

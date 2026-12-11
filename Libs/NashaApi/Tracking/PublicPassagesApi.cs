@@ -22,6 +22,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Settings;
@@ -64,9 +65,25 @@ public sealed class PublicPassagesApi(
     TimeProvider timeProvider,
     IRateLimiter limiter) : IPublicAnswerCache
 {
+    private IDisposable? _settingsWatch;
+
+    // A change to any stored setting (the delay, the hold-back, a zone) drops the kept answer on this host at once.
+    public PublicPassagesApi WatchSettings(ISettingsReader settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        _settingsWatch?.Dispose();
+        _settingsWatch = ChangeToken.OnChange(settings.GetChangeToken, Clear);
+        return this;
+    }
+
     // Five minutes: the delay already blurs the answer.
     [FixedLimit(FixedLimitArea.Requests, "How long browsers and the edge may keep the public passages answer")]
     public const string CacheControl = "public, max-age=300";
+
+    // The answer while the rules are off (delay 0) holds the live position, so no browser or edge may keep it.
+    [FixedLimit(FixedLimitArea.Privacy, "Cache header of the public passages answer while the privacy rules are off")]
+    public const string CacheControlRulesOff = "no-store";
 
     public const string FeatureCollectionType = "FeatureCollection";
 
@@ -121,8 +138,15 @@ public sealed class PublicPassagesApi(
                 return raced.Replay();
             }
 
+            long generation = Interlocked.Read(ref _generation);
             CacheEntry entry = await ReadAsync(now, cancellationToken);
-            _cached = entry;
+
+            // A computation that began before a Clear (a hide, a setting change) must not put its older answer back.
+            if (generation == Interlocked.Read(ref _generation))
+            {
+                _cached = entry;
+            }
+
             return entry.Replay();
         }
         finally
@@ -131,7 +155,13 @@ public sealed class PublicPassagesApi(
         }
     }
 
-    public void Clear() => _cached = null;
+    private long _generation;
+
+    public void Clear()
+    {
+        Interlocked.Increment(ref _generation);
+        _cached = null;
+    }
 
     private async Task<CacheEntry> ReadAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -178,10 +208,10 @@ public sealed class PublicPassagesApi(
             rulesOff);
 
     // Only a good answer is cacheable; a failure must be asked again.
-    public static void MarkPublicCache(HttpResponse response)
+    public static void MarkPublicCache(HttpResponse response, bool rulesOff = false)
     {
         ArgumentNullException.ThrowIfNull(response);
-        response.Headers.CacheControl = CacheControl;
+        response.Headers.CacheControl = rulesOff ? CacheControlRulesOff : CacheControl;
     }
 
     private static DateTimeOffset ToSeconds(DateTimeOffset time)

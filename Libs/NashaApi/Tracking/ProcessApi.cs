@@ -184,7 +184,7 @@ public sealed class ProcessApi(
         int lost = log?.Counts.GetValueOrDefault("hiddenLost") ?? 0;
         if (lost > 0)
         {
-            text += string.Create(CultureInfo.InvariantCulture, $"; {lost} hidden {Plural(lost, "passage")} had no matching leg and {(lost == 1 ? "is" : "are")} visible again: hide {(lost == 1 ? "it" : "them")} again");
+            text += string.Create(CultureInfo.InvariantCulture, $"; {lost} hidden {Plural(lost, "passage")} had no matching leg (a leg over the same time is hidden in its place): check the passages and hide again any you want hidden");
         }
 
         text += "; stats updated.";

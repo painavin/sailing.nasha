@@ -9,6 +9,7 @@ import { PassageCard } from './PassageCard';
 import {
   INITIAL_VISIBILITY,
   requestVisibility,
+  VISIBILITY_ENDS_NOTE,
   VISIBILITY_FAILED,
   VISIBILITY_SIGNED_OUT,
   visibilityLabel,
@@ -218,11 +219,12 @@ describe('PassageCard visibility overlay (S5)', () => {
     // leg-1 is the picked, expanded card (it shows From/To); leg-0 is collapsed.
     expect(html).toContain('From ');
     expect(html.match(/data-visibility="/g)).toHaveLength(2);
+    expect(html).toContain(`aria-label="${visibilityLabel(true)}"`);
+    expect(html).toContain(`aria-label="${visibilityLabel(false)}"`);
+    expect(html).toContain(`title="${visibilityLabel(false)}"`);
     expect(html).toContain(
-      'aria-label="Not hidden. The public sees it only when the privacy rules allow. Hide it."',
+      'the places it starts and ends can still show in the passages next to it',
     );
-    expect(html).toContain('aria-label="Hidden from the public. Show it."');
-    expect(html).toContain('title="Hidden from the public. Show it."');
     // Never inside the row button: no closing tag of a row button sits after an eye without its own opening.
     expect(html.match(/<button/g)).toHaveLength(4);
     expect(html.match(/<\/button>/g)).toHaveLength(4);
@@ -270,10 +272,11 @@ describe('PassageCard visibility overlay (S5)', () => {
   });
 
   it('labels each state with the action it takes, in plain words', () => {
-    expect(visibilityLabel(true)).toBe(
-      'Not hidden. The public sees it only when the privacy rules allow. Hide it.',
+    expect(visibilityLabel(true)).toMatch(
+      /^Not hidden\. The public sees it only when the privacy rules allow\. Hide it\. /,
     );
-    expect(visibilityLabel(false)).toBe('Hidden from the public. Show it.');
+    expect(visibilityLabel(false)).toMatch(/^Hidden from the public\. Show it\. /);
+    expect(visibilityLabel(true)).toContain(VISIBILITY_ENDS_NOTE);
     for (const text of [
       visibilityLabel(true),
       visibilityLabel(false),

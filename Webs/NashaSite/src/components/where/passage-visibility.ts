@@ -35,10 +35,13 @@ export async function requestVisibility(
 
 // What a card says and what its button does, from the state the server last gave. "Not hidden" is all the flag says:
 // the delay, the distance rule and the privacy zones may still keep a passage from the public.
+export const VISIBILITY_ENDS_NOTE =
+  'This is this passage only: the places it starts and ends can still show in the passages next to it, and you can hide those too.';
+
 export function visibilityLabel(visible: boolean): string {
   return visible
-    ? 'Not hidden. The public sees it only when the privacy rules allow. Hide it.'
-    : 'Hidden from the public. Show it.';
+    ? `Not hidden. The public sees it only when the privacy rules allow. Hide it. ${VISIBILITY_ENDS_NOTE}`
+    : `Hidden from the public. Show it. ${VISIBILITY_ENDS_NOTE}`;
 }
 
 export interface VisibilityState {
