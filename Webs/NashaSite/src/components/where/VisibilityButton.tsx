@@ -12,8 +12,8 @@ function Eye({ slashed }: { slashed: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      width="22"
-      height="22"
+      width="18"
+      height="18"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -43,7 +43,7 @@ export function VisibilityButton({ visible, pending, onToggle }: Props) {
         event.stopPropagation();
         onToggle();
       }}
-      className="absolute right-3 bottom-3 grid size-11 place-items-center rounded-full border border-line bg-surface text-ink hover:border-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
+      className="absolute right-3 bottom-3 grid size-9 place-items-center rounded-xl border border-line bg-surface text-ink hover:border-ink hover:bg-page focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
     >
       <Eye slashed={!visible} />
     </button>
