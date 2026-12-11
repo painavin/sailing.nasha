@@ -18,7 +18,9 @@
 
 ### 44. S5: hide a single passage from the public (from #38)
 
-- First version built by an agent on the branch `agent/passage-visibility` (commit `8849db4`, worktree `.claude/worktrees/agent-passage-visibility`): an eye on every Leg card, Owner only; a separate hidden-passage document hidden by time span; decision #100. The independent privacy review (`/tmp/privacy-review-3.md`) said **safe after fixes** (#51). Navin decided (2026-12-11) to rework it: visibility becomes a field on the Leg (no separate store, no span overlap, no hash in the stamp); a rebuild carries the field over by Leg id and warns, with `--confirm` or the Process button's confirmation, about hidden passages whose id no longer exists. A new agent does the rework on the same branch. **Waits on:** the rework agent, an independent re-review, then Navin's go to merge into `main`. The override text half of S5 is not built.
+- Reworked 2026-12-11 on the branch `agent/passage-visibility` (first version `8849db4`; decision #100 rewritten): the choice is a field on the Leg (`Segment.PublicVisible`, default true), with no separate store, span overlap or hash in the stamp. The builder drops a hidden Leg last (rules off too) and still holds nearby Legs back from it. A normal run keeps the flag by Leg id; a rebuild reads id and flag tolerantly before the purge and carries the flag to new Legs with the same id. The dry run and the apply warn with the count of hidden passages whose id is gone (they become visible again and need hiding again); an apply with a count above zero needs `--confirm`, and the Process button asks a second time with the count. The first privacy review (`/tmp/privacy-review-3.md`, #51) is mostly moot after the rework. **Waits on:** an independent re-review of the rework, then Navin's go to merge into `main`. The override text half of S5 is not built.
+- Known gap: a crash between the purge and the write of the new segments loses the flags of a rebuild (the next rebuild then finds nothing hidden). The window is small and the apply is a person's; decide whether to guard it (for example by writing the new Legs before deleting the old ones once old-shape documents are gone).
+- Not guarded: a normal run whose changed GPS fixes remove a hidden Leg (an import) reports `hiddenLost` in the Process answer but does not ask first; its replacement is visible by default.
 
 ### 40. Alarm recipients: the sender does not exist yet (from #14)
 
@@ -54,15 +56,15 @@
 
 ### 48. Hiding a passage blanks the whole public list for about five minutes (from #44)
 
-- After a toggle the stored public record no longer matches its stamp, so `GET /api/public/passages` is empty until the queued run rebuilds it (about `Nasha:Tracking:Process:DelayMinutes`, 5 minutes by default). It hides everything for a while, not only the toggled passage. Options: accept; or filter the hidden spans at read time in `PublicPassagesApi` (immediate, and the record stays served); or run step 2 inside the toggle call. A passage hidden a moment ago can also stay visible for up to about 6 minutes in a visitor's cache (the 300 s HTTP cache plus the 60 s memory cache): documented. **Waits on:** Navin.
+- After a toggle the stored public record no longer matches its stamp (the Leg's flag is in the segment hash), so `GET /api/public/passages` is empty until the queued run rebuilds it (about `Nasha:Tracking:Process:DelayMinutes`, 5 minutes by default). It hides everything for a while, not only the toggled passage. Options: accept; or filter hidden Legs at read time in `PublicPassagesApi` (immediate, and the record stays served; the API would need each hidden Leg's span, which the segment hash does not carry); or run step 2 inside the toggle call. A passage hidden a moment ago can also stay visible for up to about 6 minutes in a visitor's cache (the 300 s HTTP cache plus the 60 s memory cache): documented. **Waits on:** Navin.
 
 ### 49. Leftovers from the passage visibility work (from #44)
 
-- `publicVisible` means "not hidden by the Owner", not "published": the newest Leg or one inside the delay shows "Visible to the public. Hide it." although the public cannot see it yet. Decide the wording.
-- A hidden span that matches no Leg (after a re-split) cannot be shown again from the UI and counts against the cap of 500.
-- The Editor role has no e2e case (`SignInState` has no editor); it is covered in .NET only.
+- Wording: done in the rework. The eye now says "Not hidden. The public sees it only when the privacy rules allow. Hide it." and "Hidden from the public. Show it.", because the flag only means "not hidden by the Owner" (the delay, hold-back and zones may still withhold the Leg).
+- The span leftover (a hidden span that matches no Leg) is gone with the spans.
+- The Editor role now has an e2e case (`SignInState` has `editor`); the specs were written but not run in the agent's sandbox.
 - The site has no DOM test library, so the click, stop-propagation and focus ring are covered by e2e only.
-- **Waits on:** Navin.
+- The eye uses `disabled` while a request is in flight, so a keyboard user can lose focus in some browsers (privacy review F9); `aria-disabled` plus the existing guard would keep it. **Waits on:** Navin.
 
 ### 50. Settings import leftovers (from #46)
 
@@ -74,12 +76,14 @@
 
 ### 51. Fixes the privacy review asked for on passage hiding (from #44)
 
-1. **Medium:** showing a Leg removes every hidden span that overlaps it (`HiddenPassages.cs:77`), so a Leg that was re-split can make a sibling Leg public at the next run while its card still says hidden (the page updates only the clicked card, `passage-visibility.ts:64`, `PassageCard.tsx:110`). Fix: on show keep the other overlapping Legs hidden by re-adding their spans, and reload the flags after every toggle.
-2. **Medium-low:** hiding the open Leg saves only the span so far (`PassageVisibilityApi.cs:104`); if a later run moves that Leg's start past the saved end, it publishes after the delay. The docs' "never" (`gps-fix-processing.md` section 6.9, `public-passages.md:60`) is too strong. Options: refuse to hide an open Leg, or let the hidden span grow with its Leg. **Waits on:** Navin.
-3. **Low-medium:** a malformed hidden entry fails open (`CosmosPassageVisibilityStore.cs:112`): an entry without `end` reads as year 1 and hides nothing, and start after end is accepted. Fix: required fields on `HiddenPassage` and a start-not-after-end check; an unreadable entry must fail closed.
-4. Two mutations survived: dropping hidden Legs from the hold-back references (`PublicPassagesBuilder.cs:165`) and moving the Owner check after the body read in `SetPassageVisibility.cs:40` fail no test. Add tests; F1 to F3 need tests too.
-5. The eye's wording "Visible to the public" is shown on Legs the rules still withhold; change the text (the review rates this slightly higher than I did). Also #49.
-- **Waits on:** an agent for 1, 3, 4 and 5; Navin for 2.
+Status after the rework (2026-12-11):
+
+1. Showing a Leg removed overlapping spans, so a sibling could go public: **moot**, no spans or overlaps exist; a toggle changes one Leg's own field.
+2. Hiding the open Leg saved a snapshot span: **moot**, the flag is on the Leg and survives growth under the same id. What remains is the same-id rule: if a later change moves the Leg's start, its id changes and the flag is lost; a rebuild warns and needs a confirm, a normal run only reports `hiddenLost` (see #44).
+3. A malformed entry failed open: **handled differently**, a `publicVisible` that is not a boolean makes the segment read throw (the public path fails), and the id-and-flag read for a rebuild counts it as hidden; tests in `SegmentDocumentFacts` and `PublicPassagesApiFacts`.
+4. Two surviving mutations: **fixed with tests**: the hold-back reference of a hidden latest and a hidden open Leg (`PassageVisibilityBuilderFacts`) and the NashaFn role-before-body check (`ProcessHostFacts.NashaFnTheVisibilityRoleIsCheckedBeforeTheBodyAndABadBodyIs400Or413`).
+5. The eye's wording: **done** (see #49).
+- Still open from the review: F4 and F5 (the cache windows and the empty list after a toggle, #48) and the missing test of a toggle racing a step-2 run (the parts are tested apart). **Waits on:** Navin for #48; the re-review for the rest.
 
 ### 4. Azure (each step needs Navin's approval)
 
