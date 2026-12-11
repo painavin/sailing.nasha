@@ -43,6 +43,7 @@ public static class VerifyRules
         CosmosDocumentMapping.PersonType,
         NashaLib.Tracking.LifetimeStats.DocumentType,
         NashaLib.Tracking.PublicPassagesRecord.DocumentType,
+        NashaLib.Tracking.PassageVisibility.DocumentType,
         NashaLib.Tracking.Segment.DocumentType,
         NashaLib.Tracking.TrackingRun.DocumentType,
     ];

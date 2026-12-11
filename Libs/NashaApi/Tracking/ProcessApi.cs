@@ -172,6 +172,12 @@ public sealed class ProcessApi(
             text += string.Create(CultureInfo.InvariantCulture, $"; {count} public {Plural(count, "passage")}");
         }
 
+        int unmatched = published?.Counts.GetValueOrDefault("hiddenUnmatched") ?? 0;
+        if (unmatched > 0)
+        {
+            text += string.Create(CultureInfo.InvariantCulture, $"; {unmatched} hidden {Plural(unmatched, "passage")} no longer {(unmatched == 1 ? "matches" : "match")} any stored leg (kept hidden)");
+        }
+
         text += "; stats updated.";
         return published is { Status: ProcessStepStatus.Skipped } ? text + " Skipped the public step: no privacy zone is saved." : text;
     }

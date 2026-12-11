@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [94 listed below](#constants-not-settings).
+Fixed constants that are not settings: [98 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -391,12 +391,13 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**94 constants.**
+**98 constants.**
 
 ### Privacy and public output
 
 | Constant | Value | What it does |
 |---|---|---|
+| `HiddenPassages.MaxHidden` | 500 passages | Most passages the Owner can hide from the public at once |
 | `PrivacyZones.MaxZones` | 50 zones | Most privacy zones the settings list holds; must equal PublicTrackingOptions.MaxPrivacyZones |
 | `PublicPassagesApi.CoordinateDecimals` | 4 decimals | Decimal places in the public passages answer |
 | `PublicPassagesBuilder.FutureTolerance` | 15 minutes | A GPS fix or Leg dated further ahead of the clock than this has an untrusted time |
@@ -440,6 +441,8 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ClientPrincipalHeader.MaxRoles` | 16 roles | Most roles a sign-in principal may carry |
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
 | `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
+| `PassageVisibilityRoutes.MaxRequestBytes` | 256 bytes | Largest body the passage visibility call accepts |
+| `PassageVisibilityRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the passage visibility call accepts |
 | `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |
 | `ProcessRoutes.MaxRequestBytes` | 1024 bytes | Largest body the Process positions call accepts |
 | `PublicPassagesApi.CacheControl` | public, max-age=300 | How long browsers and the edge may keep the public passages answer |
@@ -495,6 +498,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `CosmosLifetimeStatsStore.MaxWriteAttempts` | 3 attempts | Tries to save the lifetime stats record when two writers collide |
 | `CosmosLogbookStore.FinishTimeout` | 1 minute | How long finishing a project delete may run after the caller gives up |
 | `CosmosLogbookStore.MaxSweepRounds` | 10 rounds | Rounds of deleting the children of a deleted project until none are left |
+| `CosmosPassageVisibilityStore.MaxWriteAttempts` | 3 attempts | Tries to save the hidden passages when two writers collide |
 | `CosmosPeopleStore.MaxWriteAttempts` | 3 attempts | Tries to save a person record when two writers collide |
 | `CosmosPublicPassagesStore.MaxWriteAttempts` | 3 attempts | Tries to save the public passages record when two writers collide |
 | `CosmosSegmentStore.MaxWriteAttempts` | 3 attempts | Tries to save the segments when two writers collide |

@@ -68,6 +68,8 @@ internal sealed class HookedGpsFixStore(InMemoryGpsFixStore inner, Func<Task> ho
 
 internal sealed class ProcessHarness
 {
+    public InMemoryPassageVisibilityStore Visibility { get; } = new();
+
     public static readonly DateTimeOffset Now = new(2030, 1, 10, 12, 0, 0, TimeSpan.Zero);
 
     public ProcessHarness(PublicTrackingOptions? publicOptions = null, ProcessOptions? processOptions = null, IAuditLog? audit = null, Func<Task>? readHook = null, IPublicPassagesStore? failingPublicStore = null)
@@ -81,7 +83,7 @@ internal sealed class ProcessHarness
         TestOptionsMonitor<LifetimeStatsOptions> stats = new(new LifetimeStatsOptions());
         SettingsReader settings = new(new InMemorySettingsStore(), Time);
         PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time);
-        PublicPassages = new PublicPassagesProcessor(gpsFixes, Segments, failingPublicStore ?? PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time);
+        PublicPassages = new PublicPassagesProcessor(gpsFixes, Segments, failingPublicStore ?? PublicStore, Visibility, Audit, publicMonitor, stats, segmentOptions, settings, Time);
         LifetimeStats = new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, segmentOptions, settings, Time);
         Runner = new ProcessRunner(
             RunStore,

@@ -282,7 +282,9 @@ public sealed class ProcessRunner(
                 IReadOnlyDictionary<string, int> counts = Counts(
                     ("gpsFixesRead", ran.Value.GpsFixesRead),
                     ("published", found.Passages.Count),
-                    ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestGpsFix));
+                    ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestGpsFix),
+                    ("hiddenByOwner", found.HiddenByOwner),
+                    ("hiddenUnmatched", ran.Value.HiddenUnmatched));
                 return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Done, "Public passages are up to date.", counts);
             });
         steps.Add(second.Step);

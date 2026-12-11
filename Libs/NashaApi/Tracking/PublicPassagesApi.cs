@@ -57,6 +57,7 @@ public sealed partial class PublicPassagesApi(
     IOptionsMonitor<PublicTrackingOptions> options,
     SplitRulesSource rulesSource,
     SegmentSetFingerprint fingerprint,
+    IPassageVisibilityStore visibility,
     IOptionsMonitor<SiteOptions> site,
     TimeProvider timeProvider,
     IRateLimiter limiter,
@@ -146,8 +147,8 @@ public sealed partial class PublicPassagesApi(
                 LogNoRecord(logger);
             }
 
-            // Any difference between what the record was built with and what is stored now (the settings, the splitter version
-            // or the segment set) empties the answer until tracking public is run again: a bigger zone or delay, or a rebuilt
+            // Any difference between what the record was built with and what is stored now (the settings, the splitter version,
+            // the segment set or the hidden set) empties the answer until tracking public is run again: a bigger zone or delay, or a rebuilt
             // log, must retract what was published, and a smaller one must not be trusted. An old record with no stamp is treated
             // the same. Only the hash of the segments is read here, never a position.
             PublicPassagesRecord? record = stored.Value;
@@ -165,7 +166,15 @@ public sealed partial class PublicPassagesApi(
                     return new CacheEntry(null, segmentsHash.Error, null, now);
                 }
 
-                if (record.Stamp != PublicPassagesStamp.Of(options.CurrentValue, rulesSource.Current.SplitterVersion, segmentsHash.Value))
+                // S5: only a hash of the hidden spans is taken here; a record built for another hidden set is never served.
+                Result<IReadOnlyList<HiddenPassage>> hidden = await visibility.ListAsync(Vessels.Nasha, cancellationToken);
+                if (hidden.IsFailure)
+                {
+                    return new CacheEntry(null, hidden.Error, null, now);
+                }
+
+                PublicPassagesStampInputs inputs = new(rulesSource.Current.SplitterVersion, segmentsHash.Value, HiddenPassages.Fingerprint(hidden.Value));
+                if (record.Stamp != PublicPassagesStamp.Of(options.CurrentValue, inputs))
                 {
                     LogStaleSettings(logger);
                     record = null;
@@ -193,7 +202,7 @@ public sealed partial class PublicPassagesApi(
         return now - cached.At < (cached.Response is null ? FailureCacheLifetime : CacheLifetime) ? cached : null;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings or segments (delay, hold-back, privacy zones, splitter version or segment set); serving an empty list until tracking public is run again.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings or segments (delay, hold-back, privacy zones, splitter version, segment set or hidden set); serving an empty list until tracking public is run again.")]
     private static partial void LogStaleSettings(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages record has an unreadable stamp; serving an empty list until tracking public is run again.")]

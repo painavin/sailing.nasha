@@ -102,6 +102,7 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, ProcessRu
         await output.WriteLineAsync(string.Create(number, $"  Dropped: {counts.DroppedTooShort} leg(s) of under two points, {counts.DroppedOldest} oldest passage(s) over the cap."));
         await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneGpsFixesRemoved} GPS fix(es) removed, {counts.ZoneSegmentSplits} piece(s) split where a straight run crossed one, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
         await output.WriteLineAsync(string.Create(number, $"  Ignored: {counts.IgnoredFutureGpsFixes} GPS fix(es) dated in the future (their position still holds legs back); {counts.ImplausibleSplits} cut(s) at an impossible speed or the antimeridian."));
+        await output.WriteLineAsync(string.Create(number, $"  Hidden by the Owner: {counts.HiddenByOwner} leg(s) removed; {run.HiddenTotal} hidden in all, {run.HiddenUnmatched} matching no stored leg."));
         if (run.ZonesConfigured == 0)
         {
             await output.WriteLineAsync("  Warning: no privacy zones are configured (Nasha:Public:PrivacyZones is empty).");

@@ -243,7 +243,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 | Group | Category | Holds |
 |---|---|---|
 | The boat | General | Boat name, hailing port, boat time zone, default units, cruising region and general plans (the season card), and site switches: default theme, visitor analytics, the contact form address, email sign-up and RSS, holding posts until after departure, the recipes section |
-| | Public and privacy | The public delay (S3), keeping clear of the boat's current position, the public location override (S5), privacy zones (S4), the public passages list (per-passage visibility), the AIS reminder (S11), share-link defaults (S10), public camera rules, and the fact that photo locations are always removed |
+| | Public and privacy | The public delay (S3), keeping clear of the boat's current position, the public location override (S5), privacy zones (S4), the public passages list (per-passage visibility: this row stays "Coming soon"; the Owner hides one passage with the eye on its card instead, [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)), the AIS reminder (S11), share-link defaults (S10), public camera rules, and the fact that photo locations are always removed |
 | | Map and tracking | The basemap file in use and its refresh, the default map view, the passage detector (legs, stays, tracks), position processing and its timing, the lifetime stats start, and timelapse overlays |
 | The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |
 | | Media | Upload and read link lifetimes, upload block size, the stale-upload age, the photo and PDF size limits and the photo long edge |

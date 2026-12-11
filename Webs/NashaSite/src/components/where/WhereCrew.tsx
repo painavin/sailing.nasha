@@ -28,6 +28,7 @@ import { CREW_CARDS_ATTRIBUTE, FRAME, SLOT } from './layout';
 import { MapErrorBoundary } from './MapErrorBoundary';
 import { LiveCard } from './LiveCard';
 import { PassageCard } from './PassageCard';
+import { requestVisibility } from './passage-visibility';
 import { PlayCard } from './PlayCard';
 import { lastStep, motionAt, pointsOf, type Motion } from './playback';
 import { usePlayer } from './use-player';
@@ -264,6 +265,10 @@ export default function WhereCrew() {
     left: 50,
   };
 
+  // S5: the call is offered to every card; a card shows its eye only if the server sent it the flag, which is the Owner only.
+  const setVisible = (id: string, visible: boolean) =>
+    requestVisibility(createApiClient(createRequestScope()), id, visible);
+
   const message =
     state.phase === 'loading' ? (
       'Loading the passages…'
@@ -338,6 +343,7 @@ export default function WhereCrew() {
           timeZone={timeZone}
           message={message}
           messageRole={state.phase === 'failed' ? 'alert' : 'status'}
+          onSetVisible={setVisible}
         />
       </div>
       <div className={SLOT.play}>

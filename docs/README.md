@@ -5,6 +5,10 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-11. Update this section at the end of each working session.*
 
+**Hide a passage from the public (open item #44, S5 hide half; 2026-12-11, built in a worktree, not deployed; needs the privacy review):**
+- The Owner can hide any single passage and show it again with an eye on its card (Owner only). The hidden set is its own document (decision #100), applied last by the public builder by time span, also with the rules off; the stamp holds its hash (`public-rules-5`), so after a toggle the public list is empty until the queued run rebuilds it, and a visitor's cache can keep the old answer for a few minutes. The override text half of S5 is not built.
+- Details: [GPS fix processing §6.9](architecture/gps-fix-processing.md#69-hiding-a-passage-s5), [public passages](guides/public-passages.md#hiding-one-passage-s5), [where we are](guides/where-we-are.md).
+
 **Lifetime miles from the stored segments (2026-12-11, built in a worktree, not deployed; needs the privacy review):**
 - Step 3 reads only the stored Segments: the miles are the closed Legs from `Since` up to the delay cutoff, with zones and the hold-back not applied (true miles); the stats source is `stored-legs-2`. Nothing in the stats reads the public passages record, its stamp or `DroppedOldestDistanceM` (removed).
 - A skipped or failed public step no longer stops the stats step in the processing run.

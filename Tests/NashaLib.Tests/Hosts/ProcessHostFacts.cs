@@ -320,6 +320,70 @@ public sealed class ProcessHostFacts
         Assert.Contains("\"running\":true", await last.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    // ---- Passage visibility (S5), both hosts
+
+    private const string Visibility = "/api/tracking/passages/segment:nasha:leg:1/visibility";
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("crew", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("editor", HttpStatusCode.Forbidden)]
+    [InlineData("owner", HttpStatusCode.NotFound)]
+    public async Task NashaWebOnlyTheOwnerReachesThePassageVisibilityCallAndAnUnknownPassageIs404(string? devUser, HttpStatusCode expected)
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
+
+        using HttpResponseMessage put = await client.PutAsync(Visibility, Json("{\"visible\":false}"));
+
+        Assert.Equal(expected, put.StatusCode);
+        Assert.True(put.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
+    public async Task NashaWebTheVisibilityRoleIsCheckedBeforeTheBodyAndABadBodyIs400413Or415()
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient owner = ClientFor(app, "owner");
+        using HttpClient crew = ClientFor(app, "crew");
+        string big = $"{{\"visible\":false,\"padding\":\"{new string('x', PassageVisibilityRoutes.MaxRequestBytes + 10)}\"}}";
+
+        using HttpResponseMessage crewBig = await crew.PutAsync(Visibility, Json(big));
+        using HttpResponseMessage ownerBig = await owner.PutAsync(Visibility, Json(big));
+        using HttpResponseMessage empty = await owner.PutAsync(Visibility, Json("{}"));
+        using HttpResponseMessage notJson = await owner.PutAsync(Visibility, new StringContent("hide", Encoding.UTF8, "text/plain"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, crewBig.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, ownerBig.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, notJson.StatusCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(FnVisibilityCallers))]
+    public async Task NashaFnOnlyTheOwnerReachesThePassageVisibilityCall(Role? role, int expected)
+    {
+        using ApiHarness harness = new();
+        SetPassageVisibility trigger = new(harness.Get<PrincipalReader>(), harness.Get<PassageVisibilityApi>());
+        DefaultHttpContext context = Context("PUT", role, "{\"visible\":false}");
+
+        IActionResult result = await trigger.Run(context.Request, "segment:nasha:leg:1", CancellationToken.None);
+
+        Assert.Equal(expected, StatusOf(result));
+        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+    }
+
+    public static TheoryData<Role?, int> FnVisibilityCallers() => new()
+    {
+        { null, 401 },
+        { Role.Guest, 403 },
+        { Role.Lookout, 403 },
+        { Role.Crew, 403 },
+        { Role.Editor, 403 },
+        { Role.Owner, 404 },
+    };
+
     // ---- NashaFn triggers
 
     private static DefaultHttpContext Context(string method, Role? role, string? body = null, string contentType = "application/json")

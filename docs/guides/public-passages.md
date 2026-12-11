@@ -54,6 +54,15 @@ On the page: saving 0 asks for a confirmation in plain words, the settings page 
 Switching to or from 0 changes the stamp, so the answer is empty until the public step has run (the processing run does it, or `tracking public --apply`).
 With the rules off, "live" is only as fresh as the last processing run plus the cache windows ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).
 
+## Hiding one passage (S5)
+
+The Owner can hide any single passage from the public, and show it again, with the eye in the corner of its card on the crew page ([where we are](where-we-are.md)); only the Owner sees it.
+The hidden set is its own stored document, kept by time span, so a rebuild or a changed splitter setting never makes a hidden passage public again.
+**After a click the public list is empty until the next processing run has rebuilt the record (about the process delay), and a visitor's browser or the edge can keep the older answer for a few more minutes.**
+It applies with the rules off too. Everything else (the stored document, the stamp, the endpoint, the cache windows, the tests) is in [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5).
+`NashaApp tracking public` prints how many Legs were removed because the Owner hid them and how many hidden spans match no stored Leg; the public answer never mentions either.
+The override text half of S5 is not built.
+
 ## Settings (validated at startup)
 
 The settings are owned by [GPS fix processing §9](../architecture/gps-fix-processing.md#9-settings) (what each does and where it is read) and the [settings reference](settings-reference.md) (default and range): the public delay, the hold-back, the privacy zones, the stats start date and the public rate limit.

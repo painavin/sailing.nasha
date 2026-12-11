@@ -1,11 +1,17 @@
 // The Passage card: one tall card, one scrolling list of passages (a passage is a leg until stored passages exist).
 // Each row is a button; the picked one carries aria-current and shows its stats. Nights at anchor and stays are not
 // shown: that data does not exist yet.
-import { useId, type ReactNode } from 'react';
+import { useId, useReducer, type ReactNode } from 'react';
 import { formatLegTime, legTitle } from '../map/geo';
 import type { TrackFeature } from '../map/types';
 import { FRAME } from './layout';
+import {
+  INITIAL_VISIBILITY,
+  visibilityReducer,
+  type VisibilityOutcome,
+} from './passage-visibility';
 import { boatDay, formatDuration, formatKnots, formatNm, legStats } from './playback';
+import { VisibilityButton } from './VisibilityButton';
 
 interface Props {
   legs: readonly TrackFeature[];
@@ -17,6 +23,9 @@ interface Props {
   // Shown instead of the list when there are no legs: "Loading…", a failure, or "no track for this period".
   message?: ReactNode;
   messageRole?: 'status' | 'alert';
+  // The Owner's hide/show call (S5). Absent for everyone else: then no card has an eye. A card also needs the server's
+  // publicVisible flag, which only the Owner is sent.
+  onSetVisible?: (id: string, visible: boolean) => Promise<VisibilityOutcome>;
 }
 
 function StatGrid({ feature, timeZone }: { feature: TrackFeature; timeZone: string }) {
@@ -55,7 +64,22 @@ export function PassageCard({
   heading = 'Passages',
   message = null,
   messageRole = 'status',
+  onSetVisible,
 }: Props) {
+  const [visibility, dispatch] = useReducer(visibilityReducer, INITIAL_VISIBILITY);
+  const toggle = (id: string, nowVisible: boolean) => {
+    if (onSetVisible === undefined || visibility.pendingId !== null) {
+      return;
+    }
+    dispatch({ type: 'start', id });
+    void onSetVisible(id, !nowVisible).then((outcome) => {
+      dispatch(
+        outcome.ok
+          ? { type: 'done', id, visible: outcome.visible }
+          : { type: 'failed', id, message: outcome.message },
+      );
+    });
+  };
   // useId: the crew and the public cards are both in the page (one hidden), so a fixed id would be a duplicate.
   const headingId = useId();
   return (
@@ -81,15 +105,21 @@ export function PassageCard({
             .map((feature) => {
               const selected = feature.id === selectedId;
               const stats = legStats(feature);
+              // Only the Owner is sent the flag; the server's last answer wins over what the page loaded with.
+              const loaded = feature.properties.publicVisible;
+              const publicVisible = visibility.confirmed[feature.id] ?? loaded;
+              const showEye = onSetVisible !== undefined && publicVisible !== undefined;
+              const failed =
+                visibility.failed?.id === feature.id ? visibility.failed.message : null;
               return (
-                <li key={feature.id}>
+                <li key={feature.id} className="relative">
                   <button
                     type="button"
                     aria-current={selected ? 'true' : undefined}
                     onClick={() => {
                       onSelect(feature.id);
                     }}
-                    className={`w-full rounded-2xl border p-3 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? 'border-ink bg-page' : 'border-line hover:border-ink-muted'}`}
+                    className={`w-full rounded-2xl border p-3 text-left ${showEye ? 'pb-14' : ''} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? 'border-ink bg-page' : 'border-line hover:border-ink-muted'}`}
                   >
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="font-semibold">{legTitle(feature)}</span>
@@ -104,6 +134,20 @@ export function PassageCard({
                     </span>
                     {selected && <StatGrid feature={feature} timeZone={timeZone} />}
                   </button>
+                  {showEye && (
+                    <VisibilityButton
+                      visible={publicVisible}
+                      pending={visibility.pendingId === feature.id}
+                      onToggle={() => {
+                        toggle(feature.id, publicVisible);
+                      }}
+                    />
+                  )}
+                  {failed !== null && (
+                    <p role="alert" className="mt-1 px-1 text-sm text-ink">
+                      {failed}
+                    </p>
+                  )}
                 </li>
               );
             })}
