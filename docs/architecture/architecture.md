@@ -428,6 +428,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | PUT | `settings/{key}` | Owner | Body `{value, confirm}`, header `If-Match`; 412 carries `current`. Refused for read-only, "Coming soon" and Entra rows |
 | DELETE | `settings/{key}?confirm=` | Owner | Reset to default (`If-Match`) |
 | GET | `settings/changes` | Editor, Owner | The last 20 changes, for the settings Home |
+| GET | `settings/choices/time-zones` | Editor, Owner | The fixed list of time zone ids behind the two boat time zone settings (about 8 KB); `no-store`. [Settings guide §8a](../guides/settings.md#8a-time-zone-settings-a-menu-not-typing) |
 | GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor` (decision #46); `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below, decision #44), or one with `?section=` |
 | POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
 | GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project, its tasks, its newest notes (`latestNotes`) and `notesTotal` |

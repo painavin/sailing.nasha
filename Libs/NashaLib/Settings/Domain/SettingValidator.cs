@@ -128,6 +128,14 @@ public static class SettingValidator
         }
 
         var choice = element.GetString()!;
+        if (definition.ChoiceList is not null)
+        {
+            // The list is far too long to print in a message; the page offers it as a menu.
+            return TimeZones.Contains(choice)
+                ? Result.Success<JsonNode?>(JsonValue.Create(choice))
+                : Error.Validation($"\"{definition.Label}\" must be picked from the list of time zones.");
+        }
+
         var allowed = dynamicChoices is null ? definition.Choices ?? [] : [.. (definition.Choices ?? []), .. dynamicChoices];
         return allowed.Contains(choice, StringComparer.Ordinal)
             ? Result.Success<JsonNode?>(JsonValue.Create(choice))

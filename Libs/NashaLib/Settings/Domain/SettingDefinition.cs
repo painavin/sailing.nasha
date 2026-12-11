@@ -101,6 +101,9 @@ public sealed record SettingDefinition(string Key, SettingCategory Category, str
 
     public IReadOnlyList<string>? Choices { get; init; }
 
+    // Names a shared list the page fetches once instead of receiving Choices on every row (TimeZones.ListName); Choices still holds the allowed values.
+    public string? ChoiceList { get; init; }
+
     // Names an ISettingChoiceSource that lists the choices at run time (for example the dated basemap files).
     public string? ChoiceSource { get; init; }
 

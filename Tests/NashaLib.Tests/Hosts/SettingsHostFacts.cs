@@ -239,6 +239,25 @@ public sealed class SettingsHostFacts
     }
 
     [Theory]
+    [InlineData("crew", 403)]
+    [InlineData(null, 401)]
+    [InlineData("owner", 200)]
+    public async Task NashaFnTheTimeZoneListIsForSignedInEditorsAndOwnersAndIsNeverCached(string? user, int expected)
+    {
+        using var harness = new ApiHarness();
+        var context = Context(user, "GET");
+
+        var result = new NashaFn.Apis.Http.ListTimeZoneChoices(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request);
+
+        Assert.Equal(expected, StatusOf(result));
+        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+        if (expected == 200)
+        {
+            Assert.Equal(TimeZones.Ids, ((TimeZoneChoicesResponse)((OkObjectResult)result).Value!).TimeZones);
+        }
+    }
+
+    [Theory]
     [InlineData("editor", 403)]
     [InlineData("owner", 200)]
     public async Task NashaFnAnEditorAskingForTheZonesKeyIsRefused(string user, int expected)

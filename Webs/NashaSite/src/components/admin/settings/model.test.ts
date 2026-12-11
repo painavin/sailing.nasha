@@ -82,7 +82,7 @@ describe('settings model', () => {
   it('groups rows in the order they first appear', () => {
     const groups = groupBy(sampleSettingList, (row) => row.category);
     expect(groups.map(([name]) => name)).toEqual(['general', 'public', 'alerts', 'about']);
-    expect(groups[0]?.[1]).toHaveLength(2);
+    expect(groups[0]?.[1]).toHaveLength(3);
   });
 
   it('walks the sidebar with the arrow keys, Home and End, stopping at the ends', () => {

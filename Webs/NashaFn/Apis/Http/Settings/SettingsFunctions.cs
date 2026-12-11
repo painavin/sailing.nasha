@@ -49,6 +49,17 @@ public sealed class ListSettingChanges(PrincipalReader reader, SettingsApi setti
     }
 }
 
+public sealed class ListTimeZoneChoices(PrincipalReader reader, SettingsApi settingsApi)
+{
+    [Function(nameof(ListTimeZoneChoices))]
+    public IActionResult Run([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = SettingsRoutes.TimeZoneChoices)] HttpRequest request)
+    {
+        PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        var principal = reader.Read(request);
+        return LogbookHttp.ToHttp(settingsApi.TimeZoneChoices(principal), principal);
+    }
+}
+
 public sealed class GetSetting(PrincipalReader reader, SettingsApi settingsApi)
 {
     [Function(nameof(GetSetting))]

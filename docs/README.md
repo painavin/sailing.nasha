@@ -3,7 +3,9 @@
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
 ## Current status and next steps
-*Last updated 2026-12-10. Update this section at the end of each working session.*
+*Last updated 2026-12-11. Update this section at the end of each working session.*
+
+**Time zone settings are a menu (2026-12-11, built in a worktree, not deployed):** "Time zone for nights" and "Boat time zone" are now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text; the page fetches the list once from `GET /api/settings/choices/time-zones`. **Navin:** `pnpm test:e2e` was not run here (the sandbox cannot run Playwright); run the full `scripts/check.sh` before pushing. [Settings §8a](guides/settings.md#8a-time-zone-settings-a-menu-not-typing).
 
 **Processing after new positions (D8 trigger, 2026-12-10, built in a scratch export, not deployed):** no timer: new fixes set a flag and queue one message (delay setting, default 5 minutes); a queue-triggered function runs the passage log, public passages and lifetime stats in order with a lock, a lease and a time budget. **Navin:** the queue, its poison queue and the poison alert are written in Bicep but not applied: run the what-if from [passage log §9](guides/passage-log.md#9-processing-new-positions-d8) and approve before any deploy; the new queue packages are `Azure.Storage.Queues` and the Functions Storage Queues extension. [Runbook](runbooks/processing-stuck.md).
 

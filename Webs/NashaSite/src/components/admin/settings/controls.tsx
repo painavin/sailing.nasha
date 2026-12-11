@@ -15,6 +15,7 @@ import {
 } from './model';
 import type { RowStatus, SettingsModel } from './use-settings';
 import { button, field, idOf } from './ui';
+import { TimeZoneCtl } from './TimeZoneCtl';
 import { ZonesEditor } from './ZonesEditor';
 
 export { button, idOf };
@@ -517,7 +518,11 @@ export function Control({ setting, model }: CtlProps): ReactNode {
     case 'decimal':
       return <StepperCtl {...props} />;
     case 'choice':
-      return <ChoiceCtl {...props} />;
+      return setting.choiceList === 'time-zones' ? (
+        <TimeZoneCtl {...props} />
+      ) : (
+        <ChoiceCtl {...props} />
+      );
     case 'instant':
       return <DateCtl {...props} />;
     case 'list':
