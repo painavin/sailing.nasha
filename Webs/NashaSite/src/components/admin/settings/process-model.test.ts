@@ -45,11 +45,15 @@ describe('the Process positions notices', () => {
   });
 
   it('says what each refusal means', () => {
-    const fail = (kind: Failure['kind']) => noticeOfFailure({ ok: false, kind });
+    const fail = (kind: Exclude<Failure['kind'], 'confirmHidden'>) =>
+      noticeOfFailure({ ok: false, kind });
     expect(fail('busy').text).toContain('already going');
     expect(fail('forbidden').text).toBe('Only the owner can do this.');
     expect(fail('unauthorized').text).toContain('signed out');
     expect(fail('confirm').text).toContain('confirmed');
+    expect(noticeOfFailure({ ok: false, kind: 'confirmHidden', message: 'x' }).text).toContain(
+      'confirmed',
+    );
     expect(fail('failed').tone).toBe('bad');
     expect(fail('failed').text).toContain('may not have finished');
   });
