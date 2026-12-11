@@ -1,0 +1,78 @@
+/*
+ * Module Name
+ *
+ *      PublicCommand.cs
+ *
+ * Abstract
+ *
+ *      "NashaApp tracking public": recomputes the public passages (S3, S4, S9). A dry run unless --apply. Prints counts
+ *      only: no position, no fix time, no zone name.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.CommandLine;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NashaLib.Common;
+
+
+namespace NashaLib.Tracking;
+
+internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaConsole console)
+{
+    public const string VerbName = "public";
+
+    public static Command BuildVerb(NashaCli cli)
+    {
+        ArgumentNullException.ThrowIfNull(cli);
+
+        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        var apply = new Option<bool>("--apply") { Description = "Store the result. Without it nothing is written." };
+        var verb = new Command(VerbName, "Recompute the public passages from the stored fixes (dry run unless --apply).")
+        {
+            vessel,
+            apply,
+        };
+        cli.SetVerbAction<PublicCommand>(
+            verb,
+            (command, parseResult, cancellationToken) => command.RunAsync(
+                parseResult.GetValue(vessel) ?? Vessels.Nasha, parseResult.GetValue(apply), cancellationToken),
+            writes: parseResult => parseResult.GetValue(apply));
+        return verb;
+    }
+
+    public async Task<Result> RunAsync(string vesselId, bool apply, CancellationToken cancellationToken)
+    {
+        var ran = await processor.RunAsync(vesselId, apply, cancellationToken);
+        if (ran.IsFailure)
+        {
+            return ran.Error;
+        }
+
+        var run = ran.Value;
+        var counts = run.Counts;
+        var output = console.Out;
+        var number = CultureInfo.InvariantCulture;
+        await output.WriteLineAsync(apply ? "Public passages" : "Dry run: public passages");
+        await output.WriteLineAsync(string.Create(number, $"  {run.FixesRead} fix(es) read; {counts.LegsFound} leg(s) found."));
+        await output.WriteLineAsync(string.Create(number, $"  Public passages: {counts.Passages.Count}"));
+        await output.WriteLineAsync(string.Create(number, $"  Withheld: {counts.WithheldLatest} latest leg, {counts.WithheldTooRecent} newer than the delay, {counts.WithheldNearLatestFix} too near the newest fix."));
+        await output.WriteLineAsync(string.Create(number, $"  Dropped: {counts.DroppedTooShort} leg(s) of under two points, {counts.DroppedOldest} oldest passage(s) over the cap."));
+        await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneFixesRemoved} fix(es) removed, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
+        await output.WriteLineAsync($"  Record: {run.RecordId}");
+        if (!apply)
+        {
+            await output.WriteLineAsync("Dry run: nothing was written. Add --apply to store the record.");
+            return Result.Success();
+        }
+
+        await output.WriteLineAsync(run.Changed ? "Applied: the record was written with new passages." : "Applied: the passages are unchanged; only the computed-at time moved.");
+        return Result.Success();
+    }
+}

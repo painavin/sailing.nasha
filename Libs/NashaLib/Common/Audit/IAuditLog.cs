@@ -110,6 +110,9 @@ public static class AuditActions
 
     // The derived lifetime-stats record rewritten by tracking stats (L9); counts only, never a position.
     public const string StatsLifetimeCompute = "stats.lifetime.compute";
+
+    // The derived public-passages record rewritten by tracking public (S3, S9); field names only, never a position.
+    public const string PublicPassagesCompute = "public.passages.compute";
 }
 
 public interface IAuditLog

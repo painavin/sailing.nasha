@@ -4,12 +4,12 @@ import { expectNoBlockingAxeViolations, stubSignIn, waitForAccount } from './sup
 // Crew and public view use the same grid: every card has the same box in both, at every width. Only contents differ.
 const WIDTHS = [1360, 1024, 820, 390] as const;
 
-// One selector per card, matching the crew card or its public stand-in; whichever is shown.
+// One selector per card; the crew and public views use the same headings.
 const CARDS = {
   season: 'section[aria-labelledby=season-heading]',
   map: '[class*="min-h-[340px]"]',
-  passage: 'section[aria-labelledby=passages-heading], section[aria-labelledby=passages-public]',
-  play: 'section[aria-labelledby=play-heading], section[aria-labelledby=play-public]',
+  passage: 'section[data-card=passages]',
+  play: 'section[data-card=play]',
   privacy: 'section[aria-labelledby=position-rules]',
 } as const;
 
@@ -29,6 +29,42 @@ async function boxes(page: Page): Promise<Record<string, string>> {
   }, CARDS);
 }
 
+// CI has no API behind the site, so every call the page makes is answered here, or fails; none of these needs a server.
+// Made-up open-ocean positions; never a real place.
+function passage(idx: number) {
+  const start = Date.UTC(2026, 0, 1 + idx * 3);
+  const times = [0, 2, 4].map((hours) => new Date(start + hours * 3_600_000).toISOString());
+  return {
+    type: 'Feature',
+    id: `passage-${idx.toString()}`,
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [-30, 1],
+        [-29.95, 1.05],
+        [-29.9, 1.1],
+      ],
+    },
+    properties: { startedAt: times[0], endedAt: times[2], times, distanceNm: 14.2 },
+  };
+}
+
+async function stubPublicPassages(page: Page, features: unknown[]): Promise<void> {
+  await page.route('**/api/public/passages', (route) =>
+    route.fulfill({ json: { type: 'FeatureCollection', features } }),
+  );
+}
+
+// The basemap token fails, so no map (and no WebGL) is needed; the list and the Play card work without it.
+async function stubBasemapToken(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route('**/api/basemap/token', (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ status: 500, json: { title: 'down' } });
+  });
+  return asked;
+}
+
 test.describe('Where we are: crew and public share one layout', () => {
   for (const width of WIDTHS) {
     test(`every card has the same box in both views at ${width.toString()} px`, async ({
@@ -36,12 +72,11 @@ test.describe('Where we are: crew and public share one layout', () => {
     }) => {
       await page.setViewportSize({ width, height: 900 });
 
+      await stubPublicPassages(page, []);
       await stubSignIn(page, 'signedOut');
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
-      await expect(
-        page.getByText('Past passages appear here once they are public').first(),
-      ).toBeVisible();
+      await expect(page.getByText('No public passages yet.').first()).toBeVisible();
       const publicBoxes = await boxes(page);
 
       await page.unroute('**/.auth/me');
@@ -57,23 +92,67 @@ test.describe('Where we are: crew and public share one layout', () => {
     });
   }
 
-  test('the public view has no track, position or Live card, and fetches none', async ({
+  test('the public view lists the public passages, plays one, and asks for nothing of crew', async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
     const requests: string[] = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+    await stubPublicPassages(page, [passage(0), passage(1), passage(2)]);
+    await stubBasemapToken(page);
     await stubSignIn(page, 'signedOut');
 
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
 
+    const list = page.getByRole('region', { name: 'Past passages', exact: true });
+    await expect(list.getByRole('button')).toHaveCount(3);
+    // The newest public passage is open first; picking another marks it.
+    await expect(list.getByRole('button').first()).toHaveAttribute('aria-current', 'true');
+    await list.getByRole('button').nth(2).click();
+    await expect(list.getByRole('button').nth(2)).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('slider', { name: 'Voyage time' })).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Last known fix' })).toHaveCount(0);
     await expect(page.getByText('Crew: exact positions')).toBeHidden();
-    expect(requests.filter((path) => path.startsWith('/api/tracking/'))).toEqual([]);
-    expect(requests.filter((path) => path.startsWith('/api/basemap/'))).toEqual([]);
+    // Only the public passages and the basemap token; never tracks, the latest fix, settings or any crew route.
+    const api = requests.filter((path) => path.startsWith('/api/'));
+    expect(api).toContain('/api/public/passages');
+    expect(api.filter((path) => /\/api\/(tracking|vessels)\//.test(path))).toEqual([]);
+  });
+
+  test('with no public passages it says so in the same boxes and asks for no basemap', async ({
+    page,
+  }) => {
+    await stubPublicPassages(page, []);
+    const tokenRequests = await stubBasemapToken(page);
+    await stubSignIn(page, 'signedOut');
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+
+    await expect(page.getByText('No public passages yet.').first()).toBeVisible();
+    expect(tokenRequests).toEqual([]);
+  });
+
+  test('when the passages cannot be loaded it says so and the layout holds', async ({ page }) => {
+    await page.route('**/api/public/passages', (route) =>
+      route.fulfill({ status: 500, json: { title: 'down' } }),
+    );
+    await stubSignIn(page, 'signedOut');
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'could not be loaded' }).first(),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'How we share our position' })).toBeVisible();
   });
 
   test('the public view has no blocking accessibility violations', async ({ page }) => {
+    await stubPublicPassages(page, [passage(0), passage(1)]);
+    await stubBasemapToken(page);
     await stubSignIn(page, 'signedOut');
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
@@ -90,7 +169,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    await expect(page.getByRole('region', { name: 'Passages' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Play the voyage' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Voyage time' })).toBeVisible();
@@ -109,7 +188,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await stubSignIn(page, 'crew');
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
-    const rows = page.getByRole('region', { name: 'Passages' }).getByRole('button');
+    const rows = page.getByRole('region', { name: 'Passages', exact: true }).getByRole('button');
     // CI has no API behind the page, so the card may show its failure instead; the test then skips below.
     await expect(
       rows

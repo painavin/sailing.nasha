@@ -125,7 +125,8 @@ describe('PassageCard', () => {
 
     expect(html.indexOf('Leg 2')).toBeLessThan(html.indexOf('Leg 1'));
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
-    expect(html).toContain('aria-labelledby="passages-heading"');
+    expect(html).toContain('data-card="passages"');
+    expect(html).not.toContain('id="passages-heading"');
     expect(html).not.toMatch(/Nights at anchor|Stays/);
   });
 

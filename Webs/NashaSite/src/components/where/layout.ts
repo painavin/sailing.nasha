@@ -22,8 +22,8 @@ export const FRAME = {
   play: `h-[19rem] overflow-hidden p-5 sm:h-[12.5rem] ${CARD}`,
 } as const;
 
-export const EMPTY_PASSAGES =
-  'Past passages appear here once they are public, after a 24-hour delay.';
-
 // On the wrapper of the crew cards, so the island can tell whether the roles check has shown it.
 export const CREW_CARDS_ATTRIBUTE = 'data-crew-cards';
+
+// The same for the public cards, which the roles check hides from crew.
+export const PUBLIC_CARDS_ATTRIBUTE = 'data-public-cards';

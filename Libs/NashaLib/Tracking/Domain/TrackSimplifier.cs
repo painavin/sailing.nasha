@@ -96,10 +96,15 @@ public static class TrackSimplifier
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
 
-        var fromLat = ToRadians(from.Latitude);
-        var toLat = ToRadians(to.Latitude);
+        return DistanceMetres(from.Latitude, from.Longitude, to.Latitude, to.Longitude);
+    }
+
+    public static double DistanceMetres(double fromLatitude, double fromLongitude, double toLatitude, double toLongitude)
+    {
+        var fromLat = ToRadians(fromLatitude);
+        var toLat = ToRadians(toLatitude);
         var halfLat = Math.Sin((toLat - fromLat) / 2);
-        var halfLon = Math.Sin(ToRadians(to.Longitude - from.Longitude) / 2);
+        var halfLon = Math.Sin(ToRadians(toLongitude - fromLongitude) / 2);
         var half = halfLat * halfLat + Math.Cos(fromLat) * Math.Cos(toLat) * halfLon * halfLon;
         return 2 * EarthRadiusM * Math.Asin(Math.Min(1, Math.Sqrt(half)));
     }

@@ -59,3 +59,5 @@ Great-circle (haversine) distance along consecutive fixes within each leg from `
 - The stay, night, passage and country detectors (gps-tracking D1 and up) fill the pending numbers.
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
 - A timer in NashaFn after ingest, and the admin page for the delay.
+
+The hold-back distance and the privacy zones live beside the delay in `Nasha:Public`, owned by [public passages](public-passages.md).

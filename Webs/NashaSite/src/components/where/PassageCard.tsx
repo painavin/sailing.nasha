@@ -1,6 +1,7 @@
 // The Passage card: one tall card, one scrolling list of passages (a passage is a leg until stored passages exist).
 // Each row is a button; the picked one carries aria-current and shows its stats. Nights at anchor and stays are not
 // shown: that data does not exist yet.
+import { useId } from 'react';
 import { formatLegTime, legTitle } from '../map/geo';
 import type { TrackFeature } from '../map/types';
 import { FRAME } from './layout';
@@ -11,6 +12,8 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   timeZone: string;
+  // The card's title: Passages for crew, Past passages for the public.
+  heading?: string;
   // Shown instead of the list when there are no legs: "Loading…", a failure, or "no track for this period".
   message?: string | null;
   messageRole?: 'status' | 'alert';
@@ -49,14 +52,17 @@ export function PassageCard({
   selectedId,
   onSelect,
   timeZone,
+  heading = 'Passages',
   message = null,
   messageRole = 'status',
 }: Props) {
+  // useId: the crew and the public cards are both in the page (one hidden), so a fixed id would be a duplicate.
+  const headingId = useId();
   return (
-    <section aria-labelledby="passages-heading" className={FRAME.passage}>
+    <section aria-labelledby={headingId} data-card="passages" className={FRAME.passage}>
       <div className="flex items-baseline justify-between gap-2 px-4 pt-4 pb-3">
-        <h2 id="passages-heading" className="eyebrow text-ink-muted">
-          Passages
+        <h2 id={headingId} className="eyebrow text-ink-muted">
+          {heading}
         </h2>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
