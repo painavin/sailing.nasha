@@ -58,6 +58,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 - Create, change or delete Azure resources. Agents write Bicep and trial code; deploying happens in the main session after Navin approves.
 - Push, commit to `main`, or merge its branch. An agent commits only on its own `agent/<title>` branch; the main session merges when Navin says so.
 - Change the sandbox, the allowlists or permission settings.
+- Edit `docs/plan/open-items.md` (Navin, 2026-12-11). Every branch that touched it conflicted at merge. An agent puts its open questions, leftovers, status and follow-ups in its final report, one line each with the file and line where it applies, and the main session puts them on the list. Every brief says so in one line.
 - Weaken a safety alarm, change who receives alerts, or loosen a visibility or privacy rule.
 
 **Practical limits:**

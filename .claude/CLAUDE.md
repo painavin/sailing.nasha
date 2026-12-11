@@ -111,6 +111,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - To continue a finished agent's work after `main` has moved, resume the same agent: it merges `main` into its own branch (`git merge main`) and settles any conflict there.
 - **Follow-up work goes to the agent that did the related work** (Navin's rule, 2026-12-10, replacing "small tasks only"): resume it with SendMessage instead of launching a new one, because it already knows the code and its worktree is still there (see above). If that agent is busy with another task, launch a new agent; a new agent starts from the last pushed commit, so its first step is `git merge --ff-only main` to pick up unpushed local commits.
 - Agents never create Azure resources, push, commit to `main`, or change the sandbox, allowlists or permissions.
+- **Agents never edit `docs/plan/open-items.md`** (Navin's rule, 2026-12-11): they put open questions, leftovers and status in their final report, and the main session puts them on the list. It is the file that conflicts on every merge.
 
 ## Tests move with the code (Navin's rule, 2026-12-10)
 CI has failed again and again because a page changed and a spec did not, or because a spec was written without ever running. A change is not done until its tests are.
