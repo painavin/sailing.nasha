@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -51,7 +52,7 @@ public class LogbookHostFacts
 
     private static async Task<WebApplication> StartAsync(IAuditLog? auditLog = null)
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder =>
             {
@@ -69,7 +70,7 @@ public class LogbookHostFacts
 
     private static HttpClient ClientFor(WebApplication app, string? devUser)
     {
-        var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
         if (devUser is not null)
         {
             client.DefaultRequestHeaders.Add("Cookie", $"nasha_dev_user={devUser}");
@@ -83,7 +84,7 @@ public class LogbookHostFacts
 
     private static async Task<ProjectResponse> CreateAsync(HttpClient client)
     {
-        using var response = await client.PostAsJsonAsync(Projects, Request(), _web);
+        using HttpResponseMessage response = await client.PostAsJsonAsync(Projects, Request(), _web);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<ProjectResponse>(_web))!;
     }
@@ -95,10 +96,10 @@ public class LogbookHostFacts
     [InlineData("editor", HttpStatusCode.OK)]
     public async Task EveryAnswerIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
 
-        using var response = await client.GetAsync("/api/vessels/nasha/logbook/settings");
+        using HttpResponseMessage response = await client.GetAsync("/api/vessels/nasha/logbook/settings");
 
         Assert.Equal(expected, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore, "Cache-Control: no-store");
@@ -112,29 +113,29 @@ public class LogbookHostFacts
     [Fact]
     public async Task TheProjectListPagesByQueryStringAndRefusesBadOnesAsProblemDetails()
     {
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
-        using var crew = ClientFor(app, "crew");
-        foreach (var projectIdx in Enumerable.Range(0, 3))
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        using HttpClient crew = ClientFor(app, "crew");
+        foreach (int projectIdx in Enumerable.Range(0, 3))
         {
-            using var created = await editor.PostAsJsonAsync(Projects, Request($"Project {projectIdx}"), _web);
+            using HttpResponseMessage created = await editor.PostAsJsonAsync(Projects, Request($"Project {projectIdx}"), _web);
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         }
 
-        var all = (await crew.GetFromJsonAsync<ProjectListResponse>(Projects, _web))!;
-        var first = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?section=planned&limit=2", _web))!.Sections.Single();
-        var second = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?section=Planned&cursor={first.NextCursor}", _web))!.Sections.Single();
-        using var badSection = await crew.GetAsync($"{Projects}?section=nope");
-        using var badCursor = await crew.GetAsync($"{Projects}?section=planned&cursor=nope");
-        using var badLimit = await crew.GetAsync($"{Projects}?section=planned&limit=0");
-        using var anonymous = await ClientFor(app, null).GetAsync($"{Projects}?section=nope");
+        ProjectListResponse all = (await crew.GetFromJsonAsync<ProjectListResponse>(Projects, _web))!;
+        ProjectSectionResponse first = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?section=planned&limit=2", _web))!.Sections.Single();
+        ProjectSectionResponse second = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?section=Planned&cursor={first.NextCursor}", _web))!.Sections.Single();
+        using HttpResponseMessage badSection = await crew.GetAsync($"{Projects}?section=nope");
+        using HttpResponseMessage badCursor = await crew.GetAsync($"{Projects}?section=planned&cursor=nope");
+        using HttpResponseMessage badLimit = await crew.GetAsync($"{Projects}?section=planned&limit=0");
+        using HttpResponseMessage anonymous = await ClientFor(app, null).GetAsync($"{Projects}?section=nope");
 
         Assert.Equal(5, all.Sections.Count);
         Assert.Equal(3, all.Sections.Single(section => section.Section == ProjectSection.Planned).Total);
         Assert.Equal((2, 3), (first.Items.Count, first.Total));
         Assert.Equal((1, null), (second.Items.Count, second.NextCursor));
         Assert.Empty(first.Items.Select(item => item.Project.Id).Intersect(second.Items.Select(item => item.Project.Id)));
-        foreach (var refused in new[] { badSection, badCursor, badLimit })
+        foreach (HttpResponseMessage refused in new[] { badSection, badCursor, badLimit })
         {
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.True(refused.Headers.CacheControl?.NoStore);
@@ -148,26 +149,26 @@ public class LogbookHostFacts
     [Fact]
     public async Task TheProjectListPagesAViewByQueryStringAndRefusesBadOnesAsProblemDetails()
     {
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
-        using var crew = ClientFor(app, "crew");
-        foreach (var projectIdx in Enumerable.Range(0, 3))
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        using HttpClient crew = ClientFor(app, "crew");
+        foreach (int projectIdx in Enumerable.Range(0, 3))
         {
-            using var created = await editor.PostAsJsonAsync(Projects, Request($"Project {projectIdx}"), _web);
+            using HttpResponseMessage created = await editor.PostAsJsonAsync(Projects, Request($"Project {projectIdx}"), _web);
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         }
 
-        var first = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?view=open&limit=2", _web))!.Pane!;
-        var second = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?view=Open&cursor={first.NextCursor}", _web))!.Pane!;
-        using var badView = await crew.GetAsync($"{Projects}?view=nope");
-        using var both = await crew.GetAsync($"{Projects}?view=open&section=planned");
-        using var badCursor = await crew.GetAsync($"{Projects}?view=open&cursor=nope");
-        using var anonymous = await ClientFor(app, null).GetAsync($"{Projects}?view=open");
+        ProjectPaneResponse first = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?view=open&limit=2", _web))!.Pane!;
+        ProjectPaneResponse second = (await crew.GetFromJsonAsync<ProjectListResponse>($"{Projects}?view=Open&cursor={first.NextCursor}", _web))!.Pane!;
+        using HttpResponseMessage badView = await crew.GetAsync($"{Projects}?view=nope");
+        using HttpResponseMessage both = await crew.GetAsync($"{Projects}?view=open&section=planned");
+        using HttpResponseMessage badCursor = await crew.GetAsync($"{Projects}?view=open&cursor=nope");
+        using HttpResponseMessage anonymous = await ClientFor(app, null).GetAsync($"{Projects}?view=open");
 
         Assert.Equal((ProjectView.Open, 3, 2), (first.View, first.Total, first.Items.Count));
         Assert.Equal((1, null), (second.Items.Count, second.NextCursor));
         Assert.Empty(first.Items.Select(item => item.Project.Id).Intersect(second.Items.Select(item => item.Project.Id)));
-        foreach (var refused in new[] { badView, both, badCursor })
+        foreach (HttpResponseMessage refused in new[] { badView, both, badCursor })
         {
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.True(refused.Headers.CacheControl?.NoStore);
@@ -180,13 +181,13 @@ public class LogbookHostFacts
     [Fact]
     public async Task CrewCanReadButNotWrite()
     {
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
-        using var crew = ClientFor(app, "crew");
-        var created = await CreateAsync(editor);
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        using HttpClient crew = ClientFor(app, "crew");
+        ProjectResponse created = await CreateAsync(editor);
 
-        using var read = await crew.GetAsync($"{Projects}/{created.Id}");
-        using var write = await crew.PostAsJsonAsync(Projects, Request(), _web);
+        using HttpResponseMessage read = await crew.GetAsync($"{Projects}/{created.Id}");
+        using HttpResponseMessage write = await crew.PostAsJsonAsync(Projects, Request(), _web);
 
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
@@ -196,11 +197,11 @@ public class LogbookHostFacts
     [Fact]
     public async Task AProjectOwnerThatCannotBeAssignedIsA400OnAssignedTo()
     {
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
 
-        using var refused = await editor.PostAsJsonAsync(Projects, Request() with { AssignedTo = "nobody" }, _web);
-        using var unassigned = await editor.PostAsJsonAsync(Projects, Request() with { AssignedTo = "" }, _web);
+        using HttpResponseMessage refused = await editor.PostAsJsonAsync(Projects, Request() with { AssignedTo = "nobody" }, _web);
+        using HttpResponseMessage unassigned = await editor.PostAsJsonAsync(Projects, Request() with { AssignedTo = "" }, _web);
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Contains("assignedTo", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
@@ -210,16 +211,16 @@ public class LogbookHostFacts
     [Fact]
     public async Task AStaleIfMatchIsA412AndTheFreshOneWorks()
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, "editor");
-        var created = await CreateAsync(client);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, "editor");
+        ProjectResponse created = await CreateAsync(client);
 
-        using var stale = new HttpRequestMessage(HttpMethod.Put, $"{Projects}/{created.Id}") { Content = JsonContent.Create(Request("Renamed"), options: _web) };
+        using HttpRequestMessage stale = new(HttpMethod.Put, $"{Projects}/{created.Id}") { Content = JsonContent.Create(Request("Renamed"), options: _web) };
         stale.Headers.TryAddWithoutValidation(LogbookRoutes.IfMatchHeader, "\"999\"");
-        using var staleResponse = await client.SendAsync(stale);
-        using var delete = new HttpRequestMessage(HttpMethod.Delete, $"{Projects}/{created.Id}");
+        using HttpResponseMessage staleResponse = await client.SendAsync(stale);
+        using HttpRequestMessage delete = new(HttpMethod.Delete, $"{Projects}/{created.Id}");
         delete.Headers.TryAddWithoutValidation(LogbookRoutes.IfMatchHeader, created.Etag);
-        using var deleteResponse = await client.SendAsync(delete);
+        using HttpResponseMessage deleteResponse = await client.SendAsync(delete);
 
         Assert.Equal(HttpStatusCode.PreconditionFailed, staleResponse.StatusCode);
         Assert.Equal("application/problem+json", staleResponse.Content.Headers.ContentType?.MediaType);
@@ -229,10 +230,10 @@ public class LogbookHostFacts
     [Fact]
     public async Task AnUnknownVesselIsA404EvenSignedOut()
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser: null);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser: null);
 
-        using var response = await client.GetAsync("/api/vessels/atlantis/projects");
+        using HttpResponseMessage response = await client.GetAsync("/api/vessels/atlantis/projects");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -242,10 +243,10 @@ public class LogbookHostFacts
     [Fact]
     public async Task AFailedAuditAppendFailsTheRequestUnhandled()
     {
-        await using var app = await StartAsync(new ThrowingAuditLog());
-        using var client = ClientFor(app, "editor");
+        await using WebApplication app = await StartAsync(new ThrowingAuditLog());
+        using HttpClient client = ClientFor(app, "editor");
 
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => client.PostAsJsonAsync(Projects, Request(), _web));
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => client.PostAsJsonAsync(Projects, Request(), _web));
 
         Assert.Equal("The audit container refused the append.", failure.Message);
     }
@@ -254,7 +255,7 @@ public class LogbookHostFacts
 
     private static HttpRequestMessage Message(HttpMethod method, string path, string? json)
     {
-        var message = new HttpRequestMessage(method, path);
+        HttpRequestMessage message = new(method, path);
         if (json is not null)
         {
             message.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
@@ -287,20 +288,20 @@ public class LogbookHostFacts
     [MemberData(nameof(BadRequestsInOrder))]
     public async Task RolesAreCheckedBeforeTheRequestAndEveryAnswerIsNoStore(OrderCase order)
     {
-        var (devUser, method, ifMatch, body, expected) = order;
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
-        var created = await CreateAsync(editor);
-        using var client = ClientFor(app, devUser);
-        var path = method == "POST" ? Projects : $"{Projects}/{created.Id}";
-        var content = body switch
+        (string? devUser, string? method, string? ifMatch, string? body, HttpStatusCode expected) = order;
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        ProjectResponse created = await CreateAsync(editor);
+        using HttpClient client = ClientFor(app, devUser);
+        string path = method == "POST" ? Projects : $"{Projects}/{created.Id}";
+        string? content = body switch
         {
             "malformed" => "{\"title\": ",
             "text" => "Watermaker install",
             "valid" => JsonSerializer.Serialize(Request(), _web),
             _ => null,
         };
-        using var message = Message(new HttpMethod(method), path, content);
+        using HttpRequestMessage message = Message(new HttpMethod(method), path, content);
         if (body == "text")
         {
             message.Content!.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
@@ -311,7 +312,7 @@ public class LogbookHostFacts
             message.Headers.TryAddWithoutValidation(LogbookRoutes.IfMatchHeader, ifMatch);
         }
 
-        using var response = await client.SendAsync(message);
+        using HttpResponseMessage response = await client.SendAsync(message);
 
         Assert.Equal(expected, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore, $"Cache-Control: no-store on {(int)response.StatusCode}");
@@ -320,11 +321,11 @@ public class LogbookHostFacts
     [Fact]
     public async Task AnUnknownVesselIsA404BeforeTheBodyIsRead()
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser: null);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser: null);
 
-        using var message = Message(HttpMethod.Post, "/api/vessels/atlantis/projects", "{\"title\": ");
-        using var response = await client.SendAsync(message);
+        using HttpRequestMessage message = Message(HttpMethod.Post, "/api/vessels/atlantis/projects", "{\"title\": ");
+        using HttpResponseMessage response = await client.SendAsync(message);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -334,9 +335,9 @@ public class LogbookHostFacts
     [Fact]
     public async Task EveryLogbookEndpointCarriesTheBodyCap()
     {
-        await using var app = await StartAsync();
+        await using WebApplication app = await StartAsync();
 
-        var logbook = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+        List<RouteEndpoint> logbook = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText?.Contains("/vessels/", StringComparison.Ordinal) == true)
             .ToList();
@@ -350,15 +351,15 @@ public class LogbookHostFacts
     [Fact]
     public async Task AValidationFailureCarriesTheErrorsMap()
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, "editor");
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, "editor");
 
-        using var response = await client.PostAsJsonAsync(Projects, Request(title: " ") with { Category = "Sails" }, _web);
+        using HttpResponseMessage response = await client.PostAsJsonAsync(Projects, Request(title: " ") with { Category = "Sails" }, _web);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var errors = body.RootElement.GetProperty("errors");
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        JsonElement errors = body.RootElement.GetProperty("errors");
         Assert.Equal(["title", "category"], errors.EnumerateObject().Select(field => field.Name));
         Assert.Equal(400, body.RootElement.GetProperty("status").GetInt32());
     }
@@ -366,10 +367,10 @@ public class LogbookHostFacts
     [Fact]
     public async Task AnUnmatchedApiRouteIsNoStoreToo()
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser: null);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser: null);
 
-        using var response = await client.GetAsync("/api/vessels/nasha/nothing-here");
+        using HttpResponseMessage response = await client.GetAsync("/api/vessels/nasha/nothing-here");
 
         Assert.True(response.Headers.CacheControl?.NoStore);
     }

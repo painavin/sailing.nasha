@@ -26,7 +26,7 @@ public class IdentityKeyFacts
     [InlineData("6f1c1d1e000040008000000000000001")]
     public void ObjectIdsNormaliseToLowerCaseD(string text)
     {
-        Assert.True(IdentityKey.TryParse(text, out var key));
+        Assert.True(IdentityKey.TryParse(text, out IdentityKey? key));
         Assert.Equal("6f1c1d1e-0000-4000-8000-000000000001", key.Value);
         Assert.Equal("6f1c1d1e-0000-4000-8000-000000000001", key.ToString());
     }
@@ -40,7 +40,7 @@ public class IdentityKeyFacts
     [InlineData("6f1c1d1e-0000-4000-8000-000000000001@example.com")]
     public void EmailsAreRefused(string text)
     {
-        Assert.False(IdentityKey.TryParse(System.Text.RegularExpressions.Regex.Unescape(text), out var key));
+        Assert.False(IdentityKey.TryParse(System.Text.RegularExpressions.Regex.Unescape(text), out IdentityKey? key));
         Assert.Null(key);
     }
 
@@ -58,8 +58,8 @@ public class IdentityKeyFacts
     [InlineData("6f1c1d1e-0000-4000-8000-000000000001\n")]
     public void AnythingElseIsRefused(string? text)
     {
-        var input = text is null ? null : System.Text.RegularExpressions.Regex.Unescape(text);
-        Assert.False(IdentityKey.TryParse(input, out var key));
+        string? input = text is null ? null : System.Text.RegularExpressions.Regex.Unescape(text);
+        Assert.False(IdentityKey.TryParse(input, out IdentityKey? key));
         Assert.Null(key);
     }
 
@@ -72,8 +72,8 @@ public class IdentityKeyFacts
     [Fact]
     public void KeysCompareByValue()
     {
-        Assert.True(IdentityKey.TryParse("6F1C1D1E-0000-4000-8000-000000000001", out var first));
-        Assert.True(IdentityKey.TryParse("{6f1c1d1e-0000-4000-8000-000000000001}", out var second));
+        Assert.True(IdentityKey.TryParse("6F1C1D1E-0000-4000-8000-000000000001", out IdentityKey? first));
+        Assert.True(IdentityKey.TryParse("{6f1c1d1e-0000-4000-8000-000000000001}", out IdentityKey? second));
 
         Assert.Equal(first, second);
     }

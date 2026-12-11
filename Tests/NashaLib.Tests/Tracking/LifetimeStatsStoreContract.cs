@@ -46,7 +46,7 @@ public abstract class LifetimeStatsStoreContract
     [Fact]
     public async Task NothingStoredReadsAsNull()
     {
-        var read = await Store.GetAsync(Vessels.Nasha, None);
+        Result<LifetimeStats?> read = await Store.GetAsync(Vessels.Nasha, None);
 
         Assert.True(read.IsSuccess);
         Assert.Null(read.Value);
@@ -55,10 +55,10 @@ public abstract class LifetimeStatsStoreContract
     [Fact]
     public async Task AStoredRecordReadsBackWithEveryField()
     {
-        var stats = Stats() with { Passages = 3, NightsAtAnchor = 4, NightsOnMooring = 5, NightsInMarina = 6, CountriesVisited = 7 };
+        LifetimeStats stats = Stats() with { Passages = 3, NightsAtAnchor = 4, NightsOnMooring = 5, NightsInMarina = 6, CountriesVisited = 7 };
 
         Assert.True((await Store.UpsertAsync(Vessels.Nasha, stats, None)).IsSuccess);
-        var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
+        LifetimeStats read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
 
         Assert.Equal(
             (12.3, 3, 4, 5, 6, 7, stats.Since, stats.ComputedAt, "stored-legs-2"),
@@ -72,7 +72,7 @@ public abstract class LifetimeStatsStoreContract
         await Store.UpsertAsync(Vessels.Nasha, Stats(1.0), None);
         await Store.UpsertAsync(Vessels.Nasha, Stats(2.0, _since.AddDays(200)), None);
 
-        var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
+        LifetimeStats read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
 
         Assert.Equal((2.0, _since.AddDays(200)), (read.MilesSailedNm, read.ComputedAt));
     }
@@ -97,7 +97,7 @@ public abstract class LifetimeStatsStoreContract
     [Fact]
     public async Task SubMillisecondTicksAreDroppedLikeEveryOtherStoredDate()
     {
-        var withTicks = _since.AddDays(101).AddTicks(1234);
+        DateTimeOffset withTicks = _since.AddDays(101).AddTicks(1234);
 
         await Store.UpsertAsync(Vessels.Nasha, Stats(computedAt: withTicks), None);
 
@@ -131,10 +131,10 @@ public sealed class LifetimeStatsDocumentFacts
     [Fact]
     public async Task TheDocumentIsOneRecordInTheVesselPartitionWithEpochMillisecondDates()
     {
-        var documents = new FakeLogbookDocuments();
+        FakeLogbookDocuments documents = new();
         await new CosmosLifetimeStatsStore(documents).UpsertAsync(Vessels.Nasha, LifetimeStatsStoreContract.Stats(), None);
 
-        var body = (await documents.ReadAsync(Vessels.Nasha, "lifetime-stats:nasha", None))!.Body;
+        JsonObject body = (await documents.ReadAsync(Vessels.Nasha, "lifetime-stats:nasha", None))!.Body;
 
         Assert.Equal(("lifetime-stats", Vessels.Nasha), ((string?)body["type"], (string?)body["vesselId"]));
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long)body["since"]!);
@@ -146,14 +146,14 @@ public sealed class LifetimeStatsDocumentFacts
     [Fact]
     public async Task ADateStoredAsIsoTextIsRefusedNamingTheDocument()
     {
-        var documents = new FakeLogbookDocuments();
+        FakeLogbookDocuments documents = new();
         await new CosmosLifetimeStatsStore(documents).UpsertAsync(Vessels.Nasha, LifetimeStatsStoreContract.Stats(), None);
-        var stored = (await documents.ReadAsync(Vessels.Nasha, "lifetime-stats:nasha", None))!;
-        var text = (JsonObject)stored.Body.DeepClone();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, "lifetime-stats:nasha", None))!;
+        JsonObject text = (JsonObject)stored.Body.DeepClone();
         text["computedAt"] = "2025-01-01T00:00:00.0000000Z";
         await documents.ReplaceAsync(Vessels.Nasha, text, stored.ETag, None);
 
-        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosLifetimeStatsStore(documents).GetAsync(Vessels.Nasha, None));
+        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosLifetimeStatsStore(documents).GetAsync(Vessels.Nasha, None));
 
         Assert.Contains("lifetime-stats:nasha", refused.Message, StringComparison.Ordinal);
     }
@@ -161,13 +161,13 @@ public sealed class LifetimeStatsDocumentFacts
     [Fact]
     public async Task ALostRaceIsRetriedAndTheLastWriterWins()
     {
-        var racing = new RacingDocuments(new FakeLogbookDocuments());
-        var store = new CosmosLifetimeStatsStore(racing);
+        RacingDocuments racing = new(new FakeLogbookDocuments());
+        CosmosLifetimeStatsStore store = new(racing);
         await store.UpsertAsync(Vessels.Nasha, LifetimeStatsStoreContract.Stats(1.0), None);
 
         // Another writer replaces the document between our read and our replace, so the ETag we hold is stale.
         racing.BumpBeforeNextReplace = true;
-        var saved = await store.UpsertAsync(Vessels.Nasha, LifetimeStatsStoreContract.Stats(2.0), None);
+        Result saved = await store.UpsertAsync(Vessels.Nasha, LifetimeStatsStoreContract.Stats(2.0), None);
 
         Assert.True(saved.IsSuccess);
         Assert.Equal(2.0, (await store.GetAsync(Vessels.Nasha, None)).Value!.MilesSailedNm);
@@ -208,9 +208,9 @@ public sealed class LifetimeStatsDocumentFacts
     [Fact]
     public void TheVerifyCommandKnowsTheDocumentType()
     {
-        var document = new JsonObject { ["id"] = "lifetime-stats:nasha", ["type"] = LifetimeStats.DocumentType, ["vesselId"] = Vessels.Nasha };
+        JsonObject document = new() { ["id"] = "lifetime-stats:nasha", ["type"] = LifetimeStats.DocumentType, ["vesselId"] = Vessels.Nasha };
 
-        var report = VerifyRules.Verify(Vessels.Nasha, [document]);
+        VerifyReport report = VerifyRules.Verify(Vessels.Nasha, [document]);
 
         Assert.Equal(0, report.Checks.Single(check => check.Number == 2).Problems);
     }

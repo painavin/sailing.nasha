@@ -39,7 +39,7 @@ public class TrackingApiFacts
 
     private async Task SeedAsync(string vessel, params GpsFix[] gpsFixes)
     {
-        var result = await _store.WriteAsync([.. gpsFixes.Select(gpsFix => gpsFix with { VesselId = vessel })], CancellationToken.None);
+        Result<GpsFixWriteCounts> result = await _store.WriteAsync([.. gpsFixes.Select(gpsFix => gpsFix with { VesselId = vessel })], CancellationToken.None);
         Assert.True(result.IsSuccess);
     }
 
@@ -63,7 +63,7 @@ public class TrackingApiFacts
     [Fact]
     public async Task AnUnknownVesselIsNotFound()
     {
-        var result = await Api.GetLatestAsync(LogbookApiFixture.Crew, "atlantis", CancellationToken.None);
+        Result<LatestGpsFixResponse> result = await Api.GetLatestAsync(LogbookApiFixture.Crew, "atlantis", CancellationToken.None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
     }
@@ -74,7 +74,7 @@ public class TrackingApiFacts
     {
         await SeedAsync(vessel, At(10), At(9));
 
-        var result = await Api.GetLatestAsync(LogbookApiFixture.As(caller), vessel, CancellationToken.None);
+        Result<LatestGpsFixResponse> result = await Api.GetLatestAsync(LogbookApiFixture.As(caller), vessel, CancellationToken.None);
 
         Assert.Equal(allowed, result.IsSuccess);
         if (!allowed)
@@ -88,7 +88,7 @@ public class TrackingApiFacts
     {
         await SeedAsync(Vessels.Nasha, At(50, 1.0, -30.0), At(30, 1.5, -29.5), At(9, 2.5, -28.5) with { Valid = false });
 
-        var result = await Api.GetLatestAsync(LogbookApiFixture.Crew, null, CancellationToken.None);
+        Result<LatestGpsFixResponse> result = await Api.GetLatestAsync(LogbookApiFixture.Crew, null, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(_now.AddHours(-30), result.Value.Time);
@@ -99,8 +99,8 @@ public class TrackingApiFacts
     [Fact]
     public async Task NoGpsFixesIsNotFoundAndAnUnknownVesselIsNotFound()
     {
-        var empty = await Api.GetLatestAsync(LogbookApiFixture.Crew, null, CancellationToken.None);
-        var unknown = await Api.GetLatestAsync(LogbookApiFixture.Crew, "atlantis", CancellationToken.None);
+        Result<LatestGpsFixResponse> empty = await Api.GetLatestAsync(LogbookApiFixture.Crew, null, CancellationToken.None);
+        Result<LatestGpsFixResponse> unknown = await Api.GetLatestAsync(LogbookApiFixture.Crew, "atlantis", CancellationToken.None);
 
         Assert.Equal(ErrorKind.NotFound, empty.Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);
@@ -109,9 +109,9 @@ public class TrackingApiFacts
     [Fact]
     public async Task ARefusedCallerNeverReachesTheStoreForTheLatestGpsFix()
     {
-        var api = new TrackingApi(new ThrowingGpsFixStore(), new RoleGuard(), _logger);
+        TrackingApi api = new(new ThrowingGpsFixStore(), new RoleGuard(), _logger);
 
-        var result = await api.GetLatestAsync(LogbookApiFixture.As(LogbookCaller.Guest), null, CancellationToken.None);
+        Result<LatestGpsFixResponse> result = await api.GetLatestAsync(LogbookApiFixture.As(LogbookCaller.Guest), null, CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
     }

@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -69,7 +70,7 @@ public class StatsApiFacts
 
     private static async Task<InMemoryLifetimeStatsStore> StoreWithAsync(LifetimeStats stats)
     {
-        var store = new InMemoryLifetimeStatsStore();
+        InMemoryLifetimeStatsStore store = new();
         await store.UpsertAsync(Vessels.Nasha, stats, None);
         return store;
     }
@@ -80,7 +81,7 @@ public class StatsApiFacts
     [Fact]
     public async Task TheStoredRecordIsReturnedAsTheCountersAndTheStart()
     {
-        var response = (await GetAsync(Api(await StoreWithAsync(Sample())))).Value;
+        LifetimeStatsResponse response = (await GetAsync(Api(await StoreWithAsync(Sample())))).Value;
 
         Assert.Equal((321.5, 4, 5, 6, 7, 3), (response.MilesSailed, response.Passages, response.NightsAtAnchor, response.NightsOnMooring, response.NightsInMarina, response.CountriesVisited));
         Assert.Equal(_since, response.Since);
@@ -91,10 +92,10 @@ public class StatsApiFacts
     [Fact]
     public async Task WithNoRecordItIsAllZerosAllPendingNeverAnError()
     {
-        var result = await GetAsync(Api(new InMemoryLifetimeStatsStore()));
+        Result<LifetimeStatsResponse> result = await GetAsync(Api(new InMemoryLifetimeStatsStore()));
 
         Assert.True(result.IsSuccess);
-        var response = result.Value;
+        LifetimeStatsResponse response = result.Value;
         Assert.Equal(0, response.MilesSailed + response.Passages + response.NightsAtAnchor + response.NightsOnMooring + response.NightsInMarina + response.CountriesVisited);
         Assert.Equal(_since, response.Since);
         Assert.Equal(6, response.Sources.Count);
@@ -104,12 +105,12 @@ public class StatsApiFacts
     [Fact]
     public async Task TheJsonHasExactlyThePublicFieldsAndNoPerGpsFixData()
     {
-        var response = (await GetAsync(Api(await StoreWithAsync(Sample())))).Value;
+        LifetimeStatsResponse response = (await GetAsync(Api(await StoreWithAsync(Sample())))).Value;
 
-        var json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
+        JsonObject json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
 
         Assert.Equal(_publicFields.Order(), json.Select(property => property.Key).Order());
-        var text = json.ToJsonString();
+        string text = json.ToJsonString();
         Assert.DoesNotContain("latitude", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("longitude", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("computedAt", text, StringComparison.OrdinalIgnoreCase);
@@ -120,10 +121,10 @@ public class StatsApiFacts
     public async Task NoTimeFinerThanADayIsEverServed()
     {
         // A record whose own times are precise (as an old one would be) still yields no cutoff or computed-at field.
-        var precise = Sample() with { ComputedAt = _since.AddDays(101).AddSeconds(5) };
-        var response = (await GetAsync(Api(await StoreWithAsync(precise)))).Value;
+        LifetimeStats precise = Sample() with { ComputedAt = _since.AddDays(101).AddSeconds(5) };
+        LifetimeStatsResponse response = (await GetAsync(Api(await StoreWithAsync(precise)))).Value;
 
-        var json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
+        JsonObject json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
 
         Assert.False(json.ContainsKey("computedAt"));
         Assert.Equal(TimeSpan.Zero, response.Since.TimeOfDay);
@@ -134,9 +135,9 @@ public class StatsApiFacts
     public async Task AStoredRecordIsServedAtOnceWhateverTheDelayAndAlwaysLive()
     {
         // The miles are live (decision #98): nothing holds a stored record back, however recent it is.
-        var recent = Sample() with { ComputedAt = _now.AddMinutes(-1) };
+        LifetimeStats recent = Sample() with { ComputedAt = _now.AddMinutes(-1) };
 
-        var response = (await GetAsync(Api(await StoreWithAsync(recent)))).Value;
+        LifetimeStatsResponse response = (await GetAsync(Api(await StoreWithAsync(recent)))).Value;
 
         Assert.Equal(321.5, response.MilesSailed);
     }
@@ -144,16 +145,16 @@ public class StatsApiFacts
     [Fact]
     public async Task TheQueryStringNeverChangesTheAnswerTheCacheHeaderOrTheLimitKey()
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
-        await using var app = built.Value;
+        await using WebApplication app = built.Value;
         await app.StartAsync();
-        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
 
-        using var plain = await client.GetAsync(Route);
-        using var queried = await client.GetAsync(Route + "?since=2000-01-01&delay=0&vessel=other&x=" + new string('a', 200));
+        using HttpResponseMessage plain = await client.GetAsync(Route);
+        using HttpResponseMessage queried = await client.GetAsync(Route + "?since=2000-01-01&delay=0&vessel=other&x=" + new string('a', 200));
 
         Assert.Equal(await plain.Content.ReadAsStringAsync(), await queried.Content.ReadAsStringAsync());
         Assert.Equal(plain.Headers.CacheControl?.ToString(), queried.Headers.CacheControl?.ToString());
@@ -163,15 +164,15 @@ public class StatsApiFacts
     [Fact]
     public async Task OneAddressIsLimitedPerMinuteAndOthersAreNotAndTheWindowReopens()
     {
-        var time = new FakeTimeProvider(_now);
-        var api = Api(new InMemoryLifetimeStatsStore(), time: time);
+        FakeTimeProvider time = new(_now);
+        StatsApi api = Api(new InMemoryLifetimeStatsStore(), time: time);
 
-        for (var callIdx = 0; callIdx < StatsApi.RateLimitPerMinute; callIdx++)
+        for (int callIdx = 0; callIdx < StatsApi.RateLimitPerMinute; callIdx++)
         {
             Assert.True((await GetAsync(api, "198.51.100.1")).IsSuccess);
         }
 
-        var limited = await GetAsync(api, "198.51.100.1");
+        Result<LifetimeStatsResponse> limited = await GetAsync(api, "198.51.100.1");
         Assert.Equal(ErrorKind.RateLimited, limited.Error!.Kind);
         Assert.Equal("Too many requests; try again in a minute.", limited.Error.Message);
         Assert.True((await GetAsync(api, "198.51.100.2")).IsSuccess);
@@ -184,15 +185,15 @@ public class StatsApiFacts
     [Fact]
     public async Task ALimitedAnswerIsNeverMarkedPublicCacheOnEitherHost()
     {
-        var api = Api(new InMemoryLifetimeStatsStore());
-        for (var callIdx = 0; callIdx < StatsApi.RateLimitPerMinute; callIdx++)
+        StatsApi api = Api(new InMemoryLifetimeStatsStore());
+        for (int callIdx = 0; callIdx < StatsApi.RateLimitPerMinute; callIdx++)
         {
             await GetAsync(api, "198.51.100.9");
         }
 
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Headers[ClientAddress.ForwardedFor] = "198.51.100.9";
-        var result = await new NashaFn.Apis.Http.GetLifetimeStats(api).Run(context.Request, None);
+        IActionResult result = await new NashaFn.Apis.Http.GetLifetimeStats(api).Run(context.Request, None);
 
         Assert.IsNotType<OkObjectResult>(result);
         Assert.NotEqual(StatsApi.CacheControl, context.Response.Headers.CacheControl.ToString());
@@ -209,19 +210,19 @@ public class StatsApiFacts
     [Fact]
     public async Task ARunningHostAnswersAnonymousCallersWithZerosAndAPublicCacheHeader()
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
-        await using var app = built.Value;
+        await using WebApplication app = built.Value;
         await app.StartAsync();
-        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
 
-        using var response = await client.GetAsync(Route);
+        using HttpResponseMessage response = await client.GetAsync(Route);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("public, max-age=3600", response.Headers.CacheControl?.ToString());
-        var body = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+        JsonObject body = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.Equal(_publicFields.Order(), body.Select(property => property.Key).Order());
         Assert.Null(body["computedThrough"]);
         Assert.Null(body["computedAt"]);
@@ -231,11 +232,11 @@ public class StatsApiFacts
     [Fact]
     public async Task TheFunctionsTriggerIsAnonymousOnTheSameRouteAndMarksTheAnswerPublic()
     {
-        var run = typeof(NashaFn.Apis.Http.GetLifetimeStats).GetMethod(nameof(NashaFn.Apis.Http.GetLifetimeStats.Run))!;
-        var trigger = run.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
-        var context = new DefaultHttpContext();
+        MethodInfo run = typeof(NashaFn.Apis.Http.GetLifetimeStats).GetMethod(nameof(NashaFn.Apis.Http.GetLifetimeStats.Run))!;
+        HttpTriggerAttribute trigger = run.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
+        DefaultHttpContext context = new();
 
-        var result = await new NashaFn.Apis.Http.GetLifetimeStats(Api(await StoreWithAsync(Sample()))).Run(context.Request, None);
+        IActionResult result = await new NashaFn.Apis.Http.GetLifetimeStats(Api(await StoreWithAsync(Sample()))).Run(context.Request, None);
 
         Assert.Equal(StatsRoutes.Lifetime, trigger.Route);
         Assert.Equal(AuthorizationLevel.Anonymous, trigger.AuthLevel);
@@ -248,11 +249,11 @@ public class StatsApiFacts
     [Fact]
     public void TheRouteIsPublicInTheStaticWebAppConfigAndTheOtherApiRoutesStayNoStore()
     {
-        var config = JsonNode.Parse(File.ReadAllText(SiteFiles.ResolveSiteRoot("../../Webs/NashaSite/public/staticwebapp.config.json")))!;
-        var routes = config["routes"]!.AsArray().Select(route => (Route: (string)route!["route"]!, Cache: (string?)route["headers"]?["Cache-Control"])).ToList();
+        JsonNode config = JsonNode.Parse(File.ReadAllText(SiteFiles.ResolveSiteRoot("../../Webs/NashaSite/public/staticwebapp.config.json")))!;
+        List<(string Route, string? Cache)> routes = config["routes"]!.AsArray().Select(route => (Route: (string)route!["route"]!, Cache: (string?)route["headers"]?["Cache-Control"])).ToList();
 
-        var statsIdx = routes.FindIndex(route => route.Route == "/api/stats/lifetime");
-        var apiIdx = routes.FindIndex(route => route.Route == "/api/*");
+        int statsIdx = routes.FindIndex(route => route.Route == "/api/stats/lifetime");
+        int apiIdx = routes.FindIndex(route => route.Route == "/api/*");
 
         Assert.True(statsIdx >= 0 && statsIdx < apiIdx, "the specific route must come before /api/*");
         Assert.Equal(StatsApi.CacheControl, routes[statsIdx].Cache);

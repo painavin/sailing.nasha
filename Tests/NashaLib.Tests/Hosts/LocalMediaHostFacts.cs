@@ -26,6 +26,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using NashaApi.Apis;
+using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
 using Xunit;
@@ -45,7 +46,7 @@ public class LocalMediaHostFacts
 
     private static async Task<WebApplication> StartAsync()
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder =>
             {
@@ -59,7 +60,7 @@ public class LocalMediaHostFacts
 
     private static HttpClient ClientFor(WebApplication app, string? devUser)
     {
-        var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
         if (devUser is not null)
         {
             client.DefaultRequestHeaders.Add("Cookie", $"nasha_dev_user={devUser}");
@@ -79,61 +80,61 @@ public class LocalMediaHostFacts
     [Fact]
     public async Task APhotoGoesUpThroughTheSignedLinkIsCompletedAndIsReadBack()
     {
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
-        using var crew = ClientFor(app, "crew");
-        using var anonymous = ClientFor(app, null);
-        var project = await ReadAsync<ProjectResponse>(await editor.PostAsJsonAsync(
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        using HttpClient crew = ClientFor(app, "crew");
+        using HttpClient anonymous = ClientFor(app, null);
+        ProjectResponse project = await ReadAsync<ProjectResponse>(await editor.PostAsJsonAsync(
             "/api/vessels/nasha/projects",
             new ProjectRequest("Winch", null, "Rigging", ProjectPriority.Normal, ProjectStatus.Planned, null, null, null, null, null), _web));
-        var note = await ReadAsync<ProjectNoteResponse>(await editor.PostAsJsonAsync($"/api/vessels/nasha/projects/{project.Id}/notes", LogbookApiFixture.NoteRequest(), _web));
-        var attachments = $"/api/vessels/nasha/projects/{project.Id}/notes/{note.Id}/attachments";
+        ProjectNoteResponse note = await ReadAsync<ProjectNoteResponse>(await editor.PostAsJsonAsync($"/api/vessels/nasha/projects/{project.Id}/notes", LogbookApiFixture.NoteRequest(), _web));
+        string attachments = $"/api/vessels/nasha/projects/{project.Id}/notes/{note.Id}/attachments";
 
-        using var requestedResponse = await editor.PostAsJsonAsync(
+        using HttpResponseMessage requestedResponse = await editor.PostAsJsonAsync(
             attachments, LogbookApiFixture.UploadRequest(800) with { Caption = "Winch", Capture = new AttachmentCapture(DateTimeOffset.UtcNow, 26.1, -80.1) }, _web);
-        var requested = await ReadAsync<UploadAttachmentResponse>(requestedResponse);
+        UploadAttachmentResponse requested = await ReadAsync<UploadAttachmentResponse>(requestedResponse);
         Assert.True(requestedResponse.Headers.CacheControl?.NoStore);
 
         // The browser's PUT carries no sign-in: the signature in the link is the credential.
-        using var put = await anonymous.PutAsync(requested.Upload.Url, new ByteArrayContent(Jpeg(800)));
+        using HttpResponseMessage put = await anonymous.PutAsync(requested.Upload.Url, new ByteArrayContent(Jpeg(800)));
         Assert.Equal(HttpStatusCode.Created, put.StatusCode);
-        var completed = await ReadAsync<ProjectNoteResponse>(await editor.PostAsync($"{attachments}/{requested.Attachment.Id}/complete", null));
+        ProjectNoteResponse completed = await ReadAsync<ProjectNoteResponse>(await editor.PostAsync($"{attachments}/{requested.Attachment.Id}/complete", null));
         Assert.Equal(NoteAttachmentStatus.Ready, completed.Attachments.Single().Status);
         Assert.NotNull(completed.Attachments.Single().Capture);
 
-        var asCrew = await ReadAsync<ProjectNoteListResponse>(await crew.GetAsync($"/api/vessels/nasha/projects/{project.Id}/notes"));
+        ProjectNoteListResponse asCrew = await ReadAsync<ProjectNoteListResponse>(await crew.GetAsync($"/api/vessels/nasha/projects/{project.Id}/notes"));
         Assert.Null(asCrew.Notes.Single().Attachments.Single().Capture);
         Assert.Equal("Winch", asCrew.Notes.Single().Attachments.Single().Caption);
 
-        var read = await ReadAsync<AttachmentReadResponse>(await crew.GetAsync($"{attachments}/{requested.Attachment.Id}"));
-        using var file = await anonymous.GetAsync(read.Url);
+        AttachmentReadResponse read = await ReadAsync<AttachmentReadResponse>(await crew.GetAsync($"{attachments}/{requested.Attachment.Id}"));
+        using HttpResponseMessage file = await anonymous.GetAsync(read.Url);
         Assert.Equal(HttpStatusCode.OK, file.StatusCode);
         Assert.Equal("image/jpeg", file.Content.Headers.ContentType?.MediaType);
         Assert.True(file.Headers.CacheControl?.NoStore, "private, no-store");
         Assert.Equal(800, (await file.Content.ReadAsByteArrayAsync()).Length);
 
-        using var deleted = await editor.DeleteAsync($"{attachments}/{requested.Attachment.Id}");
+        using HttpResponseMessage deleted = await editor.DeleteAsync($"{attachments}/{requested.Attachment.Id}");
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
-        using var gone = await anonymous.GetAsync(read.Url);
+        using HttpResponseMessage gone = await anonymous.GetAsync(read.Url);
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
     }
 
     [Fact]
     public async Task CrewCannotAskForAnUploadAndAnonymousIsNotSignedIn()
     {
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
-        var project = await ReadAsync<ProjectResponse>(await editor.PostAsJsonAsync(
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        ProjectResponse project = await ReadAsync<ProjectResponse>(await editor.PostAsJsonAsync(
             "/api/vessels/nasha/projects",
             new ProjectRequest("Winch", null, "Rigging", ProjectPriority.Normal, ProjectStatus.Planned, null, null, null, null, null), _web));
-        var note = await ReadAsync<ProjectNoteResponse>(await editor.PostAsJsonAsync($"/api/vessels/nasha/projects/{project.Id}/notes", LogbookApiFixture.NoteRequest(), _web));
-        var attachments = $"/api/vessels/nasha/projects/{project.Id}/notes/{note.Id}/attachments";
-        using var crew = ClientFor(app, "crew");
-        using var anonymous = ClientFor(app, null);
+        ProjectNoteResponse note = await ReadAsync<ProjectNoteResponse>(await editor.PostAsJsonAsync($"/api/vessels/nasha/projects/{project.Id}/notes", LogbookApiFixture.NoteRequest(), _web));
+        string attachments = $"/api/vessels/nasha/projects/{project.Id}/notes/{note.Id}/attachments";
+        using HttpClient crew = ClientFor(app, "crew");
+        using HttpClient anonymous = ClientFor(app, null);
 
-        using var asCrew = await crew.PostAsJsonAsync(attachments, LogbookApiFixture.UploadRequest(), _web);
-        using var asAnonymous = await anonymous.PostAsJsonAsync(attachments, LogbookApiFixture.UploadRequest(), _web);
-        using var readAnonymous = await anonymous.GetAsync($"{attachments}/{LogbookApiFixture.PhotoId}");
+        using HttpResponseMessage asCrew = await crew.PostAsJsonAsync(attachments, LogbookApiFixture.UploadRequest(), _web);
+        using HttpResponseMessage asAnonymous = await anonymous.PostAsJsonAsync(attachments, LogbookApiFixture.UploadRequest(), _web);
+        using HttpResponseMessage readAnonymous = await anonymous.GetAsync($"{attachments}/{LogbookApiFixture.PhotoId}");
 
         Assert.Equal(HttpStatusCode.Forbidden, asCrew.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, asAnonymous.StatusCode);
@@ -143,13 +144,13 @@ public class LocalMediaHostFacts
     [Fact]
     public async Task TheLocalMediaRouteRefusesAnythingWithoutAValidSignature()
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, null);
-        var blob = NoteMedia.BlobName("nasha", LogbookIds.NewId(), LogbookIds.NewId());
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, null);
+        string blob = NoteMedia.BlobName("nasha", LogbookIds.NewId(), LogbookIds.NewId());
 
-        using var unsigned = await client.PutAsync($"/api/local-media/{blob}", new ByteArrayContent([1]));
-        using var forged = await client.PutAsync($"/api/local-media/{blob}?sp=w&se=99999999999&sig=AAAA", new ByteArrayContent([1]));
-        using var read = await client.GetAsync($"/api/local-media/{blob}?sp=r&se=99999999999&sig=AAAA");
+        using HttpResponseMessage unsigned = await client.PutAsync($"/api/local-media/{blob}", new ByteArrayContent([1]));
+        using HttpResponseMessage forged = await client.PutAsync($"/api/local-media/{blob}?sp=w&se=99999999999&sig=AAAA", new ByteArrayContent([1]));
+        using HttpResponseMessage read = await client.GetAsync($"/api/local-media/{blob}?sp=r&se=99999999999&sig=AAAA");
 
         Assert.All(new[] { unsigned, forged, read }, response => Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode));
         Assert.Equal("application/problem+json", unsigned.Content.Headers.ContentType?.MediaType);
@@ -158,10 +159,10 @@ public class LocalMediaHostFacts
     [Fact]
     public async Task TheLocalMediaRouteIsNotInTheOpenApiDocument()
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, null);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, null);
 
-        var document = await client.GetStringAsync("/openapi/v1.json");
+        string document = await client.GetStringAsync("/openapi/v1.json");
 
         Assert.DoesNotContain("local-media", document, StringComparison.Ordinal);
         Assert.Contains("RequestAttachmentUpload", document, StringComparison.Ordinal);

@@ -32,7 +32,7 @@ public sealed class GetLatestGpsFix(PrincipalReader reader, TrackingApi tracking
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
+        NashaPrincipal principal = reader.Read(request);
         return LogbookHttp.ToHttp(await trackingApi.GetLatestAsync(principal, request.Query["vessel"], cancellationToken), principal);
     }
 }

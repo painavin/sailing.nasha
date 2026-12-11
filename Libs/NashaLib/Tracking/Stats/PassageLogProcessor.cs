@@ -72,26 +72,26 @@ public sealed class PassageLogProcessor(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var vesselId = request.VesselId;
+        string vesselId = request.VesselId;
         if (!Vessels.IsKnown(vesselId))
         {
             return Error.NotFound("There is no such vessel.");
         }
 
-        var gpsFixes = await ReadAllGpsFixesAsync(vesselId, cancellationToken);
+        Result<IReadOnlyList<GpsFix>> gpsFixes = await ReadAllGpsFixesAsync(vesselId, cancellationToken);
         if (gpsFixes.IsFailure)
         {
             return gpsFixes.Error;
         }
 
-        var settings = options.CurrentValue;
-        var version = settings.SplitterVersion;
-        var split = splitter.Split(vesselId, gpsFixes.Value, settings);
+        SegmentOptions settings = options.CurrentValue;
+        string version = settings.SplitterVersion;
+        LegStaySplit split = splitter.Split(vesselId, gpsFixes.Value, settings);
         // A rebuild replaces every segment, so the old ones go first without being read: one in an old stored shape could not be read.
-        var purgedCount = 0;
+        int purgedCount = 0;
         if (request.Rebuild && request.Apply)
         {
-            var purged = await segmentStore.DeleteAllAsync(vesselId, cancellationToken);
+            Result<int> purged = await segmentStore.DeleteAllAsync(vesselId, cancellationToken);
             if (purged.IsFailure)
             {
                 return purged.Error;
@@ -100,29 +100,29 @@ public sealed class PassageLogProcessor(
             purgedCount = purged.Value;
         }
 
-        var stored = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
+        Result<IReadOnlyList<Segment>> stored = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
         }
 
-        var newIds = split.Segments.Select(segment => segment.Id).ToHashSet(StringComparer.Ordinal);
-        var existingById = stored.Value.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
-        var stale = stored.Value.Where(segment => !newIds.Contains(segment.Id)).ToList();
+        HashSet<string> newIds = split.Segments.Select(segment => segment.Id).ToHashSet(StringComparer.Ordinal);
+        Dictionary<string, Segment> existingById = stored.Value.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
+        List<Segment> stale = stored.Value.Where(segment => !newIds.Contains(segment.Id)).ToList();
 
         // Same version but not produced now: the GPS fixes changed, so the derived segment goes. Another version goes only on a rebuild.
-        var otherVersionStale = stale.Where(segment => segment.SplitterVersion != version).ToList();
-        var toRemove = request.Rebuild ? stale : stale.Where(segment => segment.SplitterVersion == version).ToList();
-        var kept = request.Rebuild ? 0 : otherVersionStale.Count;
-        var now = Trim(timeProvider.GetUtcNow());
-        var recordId = $"{Segment.DocumentType}s:{vesselId}";
+        List<Segment> otherVersionStale = stale.Where(segment => segment.SplitterVersion != version).ToList();
+        List<Segment> toRemove = request.Rebuild ? stale : stale.Where(segment => segment.SplitterVersion == version).ToList();
+        int kept = request.Rebuild ? 0 : otherVersionStale.Count;
+        DateTimeOffset now = Trim(timeProvider.GetUtcNow());
+        string recordId = $"{Segment.DocumentType}s:{vesselId}";
         if (kept > 0 && request.Apply)
         {
             return Error.Conflict($"{kept} segment(s) of another splitter version are stored; run again with --rebuild to replace them.");
         }
 
-        var plan = Plan(split.Segments, existingById);
-        var run = new SegmentsRun(split, version, plan, toRemove.Count + purgedCount, kept, request.Apply)
+        SegmentWriteCounts plan = Plan(split.Segments, existingById);
+        SegmentsRun run = new(split, version, plan, toRemove.Count + purgedCount, kept, request.Apply)
         {
             RecordId = recordId,
             Longest = split.Segments.Count == 0 ? TimeSpan.Zero : split.Segments.Max(segment => segment.End - segment.Start),
@@ -134,20 +134,20 @@ public sealed class PassageLogProcessor(
         }
 
         // Write first, then remove: a crash between leaves extra segments for the next run to clear, never a hole.
-        var written = await segmentStore.UpsertAsync(vesselId, split.Segments, cancellationToken);
+        Result<SegmentWriteCounts> written = await segmentStore.UpsertAsync(vesselId, split.Segments, cancellationToken);
         if (written.IsFailure)
         {
             return written.Error;
         }
 
-        var removed = await segmentStore.DeleteAsync(vesselId, [.. toRemove.Select(segment => segment.Id)], cancellationToken);
+        Result<int> removed = await segmentStore.DeleteAsync(vesselId, [.. toRemove.Select(segment => segment.Id)], cancellationToken);
         if (removed.IsFailure)
         {
             return removed.Error;
         }
 
         // X4: field names only. A failed append throws, so the caller never sees a quiet success.
-        var changed = new List<string>();
+        List<string> changed = new();
         if (written.Value.Created > 0)
         {
             changed.Add("created");
@@ -172,7 +172,7 @@ public sealed class PassageLogProcessor(
     // The day counts say where the GPS fixes are, so no start date has to be guessed.
     private async Task<Result<IReadOnlyList<GpsFix>>> ReadAllGpsFixesAsync(string vesselId, CancellationToken cancellationToken)
     {
-        var counts = await gpsFixStore.CountAsync(vesselId, null, cancellationToken);
+        Result<IReadOnlyList<GpsFixCount>> counts = await gpsFixStore.CountAsync(vesselId, null, cancellationToken);
         if (counts.IsFailure)
         {
             return counts.Error;
@@ -183,14 +183,14 @@ public sealed class PassageLogProcessor(
             return Result.Success<IReadOnlyList<GpsFix>>([]);
         }
 
-        var days = counts.Value.Select(count => count.Day).OrderBy(day => day, StringComparer.Ordinal).ToList();
-        var first = ParseDay(days[0]);
-        var readEnd = ParseDay(days[^1]).AddDays(1);
-        var all = new List<GpsFix>();
-        for (var windowStart = first; windowStart < readEnd; windowStart += ReadWindow)
+        List<string> days = counts.Value.Select(count => count.Day).OrderBy(day => day, StringComparer.Ordinal).ToList();
+        DateTimeOffset first = ParseDay(days[0]);
+        DateTimeOffset readEnd = ParseDay(days[^1]).AddDays(1);
+        List<GpsFix> all = new();
+        for (DateTimeOffset windowStart = first; windowStart < readEnd; windowStart += ReadWindow)
         {
-            var windowEnd = windowStart + ReadWindow < readEnd ? windowStart + ReadWindow : readEnd;
-            var read = await gpsFixStore.ReadAsync(new GpsFixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
+            DateTimeOffset windowEnd = windowStart + ReadWindow < readEnd ? windowStart + ReadWindow : readEnd;
+            Result<IReadOnlyList<GpsFix>> read = await gpsFixStore.ReadAsync(new GpsFixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
             if (read.IsFailure)
             {
                 return read.Error;
@@ -205,9 +205,9 @@ public sealed class PassageLogProcessor(
     private static SegmentWriteCounts Plan(IReadOnlyList<Segment> segments, Dictionary<string, Segment> existing)
     {
         int created = 0, updated = 0, unchanged = 0;
-        foreach (var segment in segments.Select(SegmentChecks.ToStoredPrecision))
+        foreach (Segment? segment in segments.Select(SegmentChecks.ToStoredPrecision))
         {
-            if (!existing.TryGetValue(segment.Id, out var stored))
+            if (!existing.TryGetValue(segment.Id, out Segment? stored))
             {
                 created++;
             }

@@ -13,7 +13,7 @@ namespace NashaLib.Tests;
 
 public sealed class SettingValidatorFacts
 {
-    private static SettingDefinition Of(string key) => SettingsCatalog.TryGet(key, out var setting) ? setting : throw new InvalidOperationException(key);
+    private static SettingDefinition Of(string key) => SettingsCatalog.TryGet(key, out SettingDefinition? setting) ? setting : throw new InvalidOperationException(key);
 
     private static JsonNode? Num(decimal value) => JsonValue.Create(value);
 
@@ -26,14 +26,14 @@ public sealed class SettingValidatorFacts
     [InlineData(4321, false)]
     public void TheDelayIsAnyWholeMinuteFromZeroTo72Hours(int minutes, bool accepted)
     {
-        var result = SettingValidator.Validate(Of(SettingKeys.PublicDelayMinutes), JsonValue.Create(minutes));
+        Result<JsonNode?> result = SettingValidator.Validate(Of(SettingKeys.PublicDelayMinutes), JsonValue.Create(minutes));
         Assert.Equal(accepted, result.IsSuccess);
     }
 
     [Fact]
     public void TheDelayRefusalNamesTheRangeAsATime()
     {
-        var result = SettingValidator.Validate(Of(SettingKeys.PublicDelayMinutes), JsonValue.Create(4321));
+        Result<JsonNode?> result = SettingValidator.Validate(Of(SettingKeys.PublicDelayMinutes), JsonValue.Create(4321));
 
         Assert.Contains("Use a time from 00:00 to 72:00.", result.Error!.Message, StringComparison.Ordinal);
     }
@@ -41,7 +41,7 @@ public sealed class SettingValidatorFacts
     [Fact]
     public void AWholeNumberSettingRefusesAFractionAndText()
     {
-        var delay = Of(SettingKeys.PublicDelayMinutes);
+        SettingDefinition delay = Of(SettingKeys.PublicDelayMinutes);
         Assert.True(SettingValidator.Validate(delay, JsonValue.Create(1.5)).IsFailure);
         Assert.True(SettingValidator.Validate(delay, JsonValue.Create("24")).IsFailure);
         Assert.True(SettingValidator.Validate(delay, null).IsFailure);
@@ -61,7 +61,7 @@ public sealed class SettingValidatorFacts
     [Fact]
     public void ATextSettingIsTrimmedAndBoundedAndMatchesItsPattern()
     {
-        var region = Of("Nasha:General:CruisingRegion");
+        SettingDefinition region = Of("Nasha:General:CruisingRegion");
         Assert.Equal("Florida", SettingValidator.Validate(region, JsonValue.Create("  Florida ")).Value!.GetValue<string>());
         Assert.True(SettingValidator.Validate(region, JsonValue.Create("   ")).IsFailure);
         Assert.True(SettingValidator.Validate(region, JsonValue.Create("26.1N 80.1W")).IsFailure);
@@ -73,7 +73,7 @@ public sealed class SettingValidatorFacts
     [Fact]
     public void AChoiceMustBeOneOfTheChoicesIncludingRunTimeOnes()
     {
-        var tiles = Of(SettingKeys.BasemapTilesFile);
+        SettingDefinition tiles = Of(SettingKeys.BasemapTilesFile);
         Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("tiles-20261209.pmtiles"), ["tiles-20261209.pmtiles"]).IsSuccess);
         Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("../secrets.pmtiles"), ["tiles-20261209.pmtiles"]).IsFailure);
         Assert.True(SettingValidator.Validate(tiles, JsonValue.Create(string.Empty), []).IsSuccess);
@@ -94,8 +94,8 @@ public sealed class SettingValidatorFacts
     [InlineData("Logbook", "", false)]
     public void ATimeZoneMustBeInTheFixedList(string which, string zone, bool accepted)
     {
-        var key = (which == "Segments" ? NashaLib.Tracking.SegmentOptions.SectionName : NashaLib.Logbook.LogbookOptions.SectionName) + ":BoatTimeZone";
-        var result = SettingValidator.Validate(Of(key), JsonValue.Create(zone));
+        string key = (which == "Segments" ? NashaLib.Tracking.SegmentOptions.SectionName : NashaLib.Logbook.LogbookOptions.SectionName) + ":BoatTimeZone";
+        Result<JsonNode?> result = SettingValidator.Validate(Of(key), JsonValue.Create(zone));
 
         Assert.Equal(accepted, result.IsSuccess);
         if (!accepted)
@@ -113,7 +113,7 @@ public sealed class SettingValidatorFacts
     [Fact]
     public void AnInstantIsUtcFromNineteenSeventy()
     {
-        var since = Of(SettingKeys.StatsSince);
+        SettingDefinition since = Of(SettingKeys.StatsSince);
         Assert.Equal("2025-03-01T00:00:00Z", SettingValidator.Validate(since, JsonValue.Create("2025-03-01T00:00:00Z")).Value!.GetValue<string>());
         Assert.True(SettingValidator.Validate(since, JsonValue.Create("2025-03-01T00:00:00+02:00")).IsFailure);
         Assert.True(SettingValidator.Validate(since, JsonValue.Create("1969-12-31T23:59:59Z")).IsFailure);
@@ -123,7 +123,7 @@ public sealed class SettingValidatorFacts
     [Fact]
     public void AStringListRefusesDuplicatesBadEntriesAndTooMany()
     {
-        var recipients = Of(SettingKeys.AlertRecipients);
+        SettingDefinition recipients = Of(SettingKeys.AlertRecipients);
         Assert.True(SettingValidator.Validate(recipients, new JsonArray("a@example.com", "b@example.com")).IsSuccess);
         Assert.True(SettingValidator.Validate(recipients, new JsonArray("a@example.com", "A@example.com")).IsFailure);
         Assert.True(SettingValidator.Validate(recipients, new JsonArray("not an address")).IsFailure);
@@ -140,7 +140,7 @@ public sealed class SettingValidatorFacts
 
     private static JsonObject Zone(string name, double lat, double lon, decimal? radius = 25m)
     {
-        var zone = new JsonObject { ["name"] = name, ["lat"] = lat, ["lon"] = lon };
+        JsonObject zone = new() { ["name"] = name, ["lat"] = lat, ["lon"] = lon };
         if (radius is { } value)
         {
             zone["radiusNm"] = value;
@@ -171,15 +171,15 @@ public sealed class SettingValidatorFacts
     [InlineData("0", false)]
     public void AZoneRadiusIsFromPointOneToFiveHundredNauticalMiles(string radius, bool accepted)
     {
-        var result = SettingValidator.Validate(Of(SettingKeys.PublicPrivacyZones), new JsonArray(Zone("Test zone", 10, 20, decimal.Parse(radius, System.Globalization.CultureInfo.InvariantCulture))));
+        Result<JsonNode?> result = SettingValidator.Validate(Of(SettingKeys.PublicPrivacyZones), new JsonArray(Zone("Test zone", 10, 20, decimal.Parse(radius, System.Globalization.CultureInfo.InvariantCulture))));
         Assert.Equal(accepted, result.IsSuccess);
     }
 
     [Fact]
     public void AZoneWithNoRadiusGetsTwentyFiveAndTheStoredListIsComplete()
     {
-        var result = SettingValidator.Validate(Of(SettingKeys.PublicPrivacyZones), new JsonArray(Zone("  Test zone ", 10, 20, radius: null)));
-        var stored = (JsonObject)((JsonArray)result.Value!)[0]!;
+        Result<JsonNode?> result = SettingValidator.Validate(Of(SettingKeys.PublicPrivacyZones), new JsonArray(Zone("  Test zone ", 10, 20, radius: null)));
+        JsonObject stored = (JsonObject)((JsonArray)result.Value!)[0]!;
         Assert.Equal("Test zone", stored["name"]!.GetValue<string>());
         Assert.Equal(25m, stored["radiusNm"]!.GetValue<decimal>());
     }
@@ -187,7 +187,7 @@ public sealed class SettingValidatorFacts
     [Fact]
     public void ZoneNamesMustBeUniqueAndNotEmptyAndTheListIsCapped()
     {
-        var zones = Of(SettingKeys.PublicPrivacyZones);
+        SettingDefinition zones = Of(SettingKeys.PublicPrivacyZones);
         Assert.True(SettingValidator.Validate(zones, new JsonArray(Zone("One", 1, 1), Zone("one", 2, 2))).IsFailure);
         Assert.True(SettingValidator.Validate(zones, new JsonArray(Zone("  ", 1, 1))).IsFailure);
         Assert.True(SettingValidator.Validate(zones, new JsonArray(Zone(new string('n', 61), 1, 1))).IsFailure);
@@ -201,27 +201,27 @@ public sealed class SettingValidatorFacts
     [Fact]
     public void ADiffNamesWhatChangedAndAsksForConfirmationOnlyWhenRemovingOrShrinking()
     {
-        var before = new[] { new PrivacyZone("A", 1, 1, 25m), new PrivacyZone("B", 2, 2, 10m) };
+        PrivacyZone[] before = new[] { new PrivacyZone("A", 1, 1, 25m), new PrivacyZone("B", 2, 2, 10m) };
 
-        var added = PrivacyZones.Diff(before, [.. before, new PrivacyZone("C", 3, 3, 5m)]);
+        ZoneChanges added = PrivacyZones.Diff(before, [.. before, new PrivacyZone("C", 3, 3, 5m)]);
         Assert.Equal(["C"], added.Added);
         Assert.False(added.NeedsConfirmation);
 
-        var grown = PrivacyZones.Diff(before, [before[0], before[1] with { RadiusNm = 50m }]);
+        ZoneChanges grown = PrivacyZones.Diff(before, [before[0], before[1] with { RadiusNm = 50m }]);
         Assert.Equal(["B"], grown.Changed);
         Assert.False(grown.NeedsConfirmation);
 
-        var shrunk = PrivacyZones.Diff(before, [before[0], before[1] with { RadiusNm = 9.9m }]);
+        ZoneChanges shrunk = PrivacyZones.Diff(before, [before[0], before[1] with { RadiusNm = 9.9m }]);
         Assert.True(shrunk.NeedsConfirmation);
 
-        var removed = PrivacyZones.Diff(before, [before[0]]);
+        ZoneChanges removed = PrivacyZones.Diff(before, [before[0]]);
         Assert.Equal(["B"], removed.Removed);
         Assert.True(removed.NeedsConfirmation);
 
-        var moved = PrivacyZones.Diff(before, [before[0], before[1] with { Lat = 2.5 }]);
+        ZoneChanges moved = PrivacyZones.Diff(before, [before[0], before[1] with { Lat = 2.5 }]);
         Assert.True(moved.NeedsConfirmation);
 
-        var same = PrivacyZones.Diff(before, before);
+        ZoneChanges same = PrivacyZones.Diff(before, before);
         Assert.False(same.Any);
     }
 }

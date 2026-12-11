@@ -45,8 +45,8 @@ internal sealed class SyntheticTrack
     // GPS fixes every stepMinutes for the given minutes, wobbling wobbleM east and west of where the boat sat.
     public SyntheticTrack Stay(int minutes, int stepMinutes = 5, double wobbleM = 20, double? sogKn = 0)
     {
-        var baseEast = EastM;
-        for (var elapsed = stepMinutes; elapsed <= minutes; elapsed += stepMinutes)
+        double baseEast = EastM;
+        for (int elapsed = stepMinutes; elapsed <= minutes; elapsed += stepMinutes)
         {
             Now += TimeSpan.FromMinutes(stepMinutes);
             EastM = baseEast + (elapsed / stepMinutes % 2 == 0 ? 0 : wobbleM);
@@ -60,10 +60,10 @@ internal sealed class SyntheticTrack
     // Moves north (or east) at the given speed.
     public SyntheticTrack Sail(int minutes, double knots = 5, int stepMinutes = 5, bool east = false)
     {
-        for (var elapsed = stepMinutes; elapsed <= minutes; elapsed += stepMinutes)
+        for (int elapsed = stepMinutes; elapsed <= minutes; elapsed += stepMinutes)
         {
             Now += TimeSpan.FromMinutes(stepMinutes);
-            var metres = knots * 1852.0 / 3600 * stepMinutes * 60;
+            double metres = knots * 1852.0 / 3600 * stepMinutes * 60;
             if (east)
             {
                 EastM += metres;

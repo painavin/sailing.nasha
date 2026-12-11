@@ -43,7 +43,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
     public Task<MediaGrant> GrantUploadAsync(string blobName, CancellationToken cancellationToken)
     {
         CheckName(blobName);
-        var expires = timeProvider.GetUtcNow() + options.CurrentValue.UploadUrlLifetime;
+        DateTimeOffset expires = timeProvider.GetUtcNow() + options.CurrentValue.UploadUrlLifetime;
         return Task.FromResult(new MediaGrant(Link(blobName, Upload, expires, string.Empty, string.Empty), expires));
     }
 
@@ -52,7 +52,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
         ArgumentNullException.ThrowIfNull(request);
 
         CheckName(request.BlobName);
-        var expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
+        DateTimeOffset expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
         return Task.FromResult(new MediaGrant(Link(request.BlobName, Read, expires, request.ContentType, request.FileName), expires));
     }
 
@@ -67,8 +67,8 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
         }
 
         // One byte over the biggest file is enough to know it is too large.
-        using var buffer = new MemoryStream();
-        var chunk = new byte[64 * 1024];
+        using MemoryStream buffer = new();
+        byte[] chunk = new byte[64 * 1024];
         int read;
         while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
         {
@@ -93,7 +93,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
             return refused;
         }
 
-        var bytes = await LoadAsync(blobName, cancellationToken);
+        byte[]? bytes = await LoadAsync(blobName, cancellationToken);
         return bytes is null
             ? Error.NotFound("There is no such file.")
             : new LocalMediaFile(bytes, query("ct") ?? "application/octet-stream", query("fn") ?? string.Empty);
@@ -108,7 +108,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
     public async Task<byte[]> ReadHeadAsync(string blobName, int count, CancellationToken cancellationToken)
     {
         CheckName(blobName);
-        var bytes = await LoadAsync(blobName, cancellationToken) ?? throw new FileNotFoundException("There is no such file.", blobName);
+        byte[] bytes = await LoadAsync(blobName, cancellationToken) ?? throw new FileNotFoundException("There is no such file.", blobName);
         return bytes[..Math.Min(count, bytes.Length)];
     }
 
@@ -148,8 +148,8 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
 
     private string Link(string blobName, string verb, DateTimeOffset expires, string contentType, string fileName)
     {
-        var seconds = expires.ToUnixTimeSeconds();
-        var signature = Sign(blobName, verb, seconds, contentType, fileName);
+        long seconds = expires.ToUnixTimeSeconds();
+        string signature = Sign(blobName, verb, seconds, contentType, fileName);
         return $"/api/{ILocalMediaEndpoint.Route}/{blobName}?sp={verb}&se={seconds.ToString(CultureInfo.InvariantCulture)}"
             + $"&ct={Uri.EscapeDataString(contentType)}&fn={Uri.EscapeDataString(fileName)}&sig={Uri.EscapeDataString(signature)}";
     }
@@ -159,14 +159,14 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
     {
         if (!NoteMedia.IsValidBlobName(blobName)
             || query("sp") != verb
-            || !long.TryParse(query("se"), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            || !long.TryParse(query("se"), NumberStyles.None, CultureInfo.InvariantCulture, out long seconds)
             || timeProvider.GetUtcNow().ToUnixTimeSeconds() >= seconds
             || query("sig") is not { } given)
         {
             return Error.Forbidden("The link is not valid.");
         }
 
-        var expected = Sign(blobName, verb, seconds, query("ct") ?? string.Empty, query("fn") ?? string.Empty);
+        string expected = Sign(blobName, verb, seconds, query("ct") ?? string.Empty, query("fn") ?? string.Empty);
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected))
             ? null
             : Error.Forbidden("The link is not valid.");
@@ -174,7 +174,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
 
     private string Sign(string blobName, string verb, long seconds, string contentType, string fileName)
     {
-        var text = string.Join('\n', verb, blobName, seconds.ToString(CultureInfo.InvariantCulture), contentType, fileName);
+        string text = string.Join('\n', verb, blobName, seconds.ToString(CultureInfo.InvariantCulture), contentType, fileName);
         return Convert.ToBase64String(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(text)));
     }
 }

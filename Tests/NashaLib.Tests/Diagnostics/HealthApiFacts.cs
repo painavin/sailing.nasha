@@ -28,7 +28,7 @@ public class HealthApiFacts
 {
     private static HealthApi CreateHealthApi(string environment, ServiceIdentity identity)
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection([new(NashaOptions.EnvironmentKey, environment)])
             .Build();
 
@@ -44,7 +44,7 @@ public class HealthApiFacts
     [InlineData("Prod", "NashaFn")]
     public void ReportsServiceVersionAndEnvironment(string environment, string service)
     {
-        var response = CreateHealthApi(environment, new ServiceIdentity(service, "0.26.1207.1530")).Get();
+        HealthResponse response = CreateHealthApi(environment, new ServiceIdentity(service, "0.26.1207.1530")).Get();
 
         Assert.Equal(new HealthResponse("ok", service, "0.26.1207.1530", environment), response);
     }
@@ -53,13 +53,13 @@ public class HealthApiFacts
     public void SerialisesToTheContractShape()
     {
         // The build date stays out: the endpoint is anonymous, so it gets no more than it already has.
-        var identity = new ServiceIdentity("NashaWeb", "0.26.1207.1530") { BuildDate = DateTimeOffset.UnixEpoch };
-        var response = CreateHealthApi("Local", identity).Get();
+        ServiceIdentity identity = new("NashaWeb", "0.26.1207.1530") { BuildDate = DateTimeOffset.UnixEpoch };
+        HealthResponse response = CreateHealthApi("Local", identity).Get();
 
         // Both hosts use ASP.NET Core's web JSON defaults.
-        var json = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
+        string json = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
 
         Assert.Equal(["status", "service", "version", "environment"], root.EnumerateObject().Select(property => property.Name));
         Assert.Equal("ok", root.GetProperty("status").GetString());

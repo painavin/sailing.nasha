@@ -27,7 +27,7 @@ public class EnvironmentGuardFacts
     [InlineData(" TEST ", NashaEnvironment.Test)]
     public void AllowsLocalAndTest(string configured, NashaEnvironment expected)
     {
-        var result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(expected, result.Value);
@@ -39,7 +39,7 @@ public class EnvironmentGuardFacts
     [InlineData("PROD")]
     public void RefusesProd(string configured)
     {
-        var result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
@@ -51,7 +51,7 @@ public class EnvironmentGuardFacts
     [InlineData("   ")]
     public void RefusesMissing(string? configured)
     {
-        var result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
@@ -66,7 +66,7 @@ public class EnvironmentGuardFacts
     [InlineData("0")]
     public void RefusesUnknownValues(string configured)
     {
-        var result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);

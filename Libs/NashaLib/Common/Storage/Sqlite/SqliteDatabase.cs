@@ -98,7 +98,7 @@ internal sealed class SqliteDatabase
             return path;
         }
 
-        var root = FindRoot(workingDirectory) ?? FindRoot(appDirectory)
+        string root = FindRoot(workingDirectory) ?? FindRoot(appDirectory)
             ?? throw new InvalidOperationException(
                 $"Can't find the repo root ({RootMarker}) above '{workingDirectory}' to place '{path}'; set {StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} to an absolute path.");
         return System.IO.Path.Combine(root, path);
@@ -130,9 +130,9 @@ internal sealed class SqliteDatabase
                 System.IO.Directory.CreateDirectory(folder);
             }
 
-            await using var connection = await OpenRawAsync(cancellationToken);
+            await using SqliteConnection connection = await OpenRawAsync(cancellationToken);
             // WAL is stored in the file, so it only needs setting once; readers then don't block the writer.
-            await using var command = connection.CreateCommand();
+            await using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "PRAGMA journal_mode=WAL;" + Schema;
             await command.ExecuteNonQueryAsync(cancellationToken);
             _ready = true;
@@ -145,11 +145,11 @@ internal sealed class SqliteDatabase
 
     private async Task<SqliteConnection> OpenRawAsync(CancellationToken cancellationToken)
     {
-        var connection = new SqliteConnection(_connectionString);
+        SqliteConnection connection = new(_connectionString);
         try
         {
             await connection.OpenAsync(cancellationToken);
-            await using var command = connection.CreateCommand();
+            await using SqliteCommand command = connection.CreateCommand();
             command.CommandText = $"PRAGMA busy_timeout={(int)BusyTimeout.TotalMilliseconds};";
             await command.ExecuteNonQueryAsync(cancellationToken);
             return connection;
@@ -163,7 +163,7 @@ internal sealed class SqliteDatabase
 
     private static string? FindRoot(string start)
     {
-        for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
+        for (DirectoryInfo? folder = new(start); folder is not null; folder = folder.Parent)
         {
             if (File.Exists(System.IO.Path.Combine(folder.FullName, RootMarker)))
             {

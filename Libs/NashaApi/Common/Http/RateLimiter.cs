@@ -41,7 +41,7 @@ public sealed class RateLimiter(IOptions<RateLimiterOptions> options) : IRateLim
     {
         ArgumentNullException.ThrowIfNull(policy);
 
-        var client = string.IsNullOrEmpty(clientKey) ? UnknownClient : clientKey;
+        string client = string.IsNullOrEmpty(clientKey) ? UnknownClient : clientKey;
         return _policies.GetOrAdd(policy.Name, _ => new PolicyState()).TryAcquire(policy, client, limit, now, options.Value.MaxTrackedClients);
     }
 
@@ -71,7 +71,7 @@ public sealed class RateLimiter(IOptions<RateLimiterOptions> options) : IRateLim
                     _order.Clear();
                 }
 
-                var known = _counts.TryGetValue(client, out var used);
+                bool known = _counts.TryGetValue(client, out int used);
                 if (used >= limit || (policy.TotalLimit is { } totalLimit && _total >= totalLimit))
                 {
                     return false;

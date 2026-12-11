@@ -139,7 +139,7 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
             return Error.Forbidden("Sign in first.");
         }
 
-        var roles = roleGuard.GetEffectiveRoles(principal);
+        IReadOnlySet<Role> roles = roleGuard.GetEffectiveRoles(principal);
         return RoleRules.Satisfies(roles, Role.Crew) || RoleRules.Satisfies(roles, Role.Lookout)
             ? Result.Success()
             : Error.Forbidden("This needs a site role.");
@@ -147,13 +147,13 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
 
     public Result<ClientLogOutcome> Record(NashaPrincipal principal, ClientLogRequest? request)
     {
-        var access = CheckAccess(principal);
+        Result access = CheckAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var invalid = Validate(request);
+        string? invalid = Validate(request);
         if (invalid is not null)
         {
             return Error.Validation(invalid, "The report isn't valid.");
@@ -164,7 +164,7 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
             return ClientLogOutcome.RateLimited;
         }
 
-        var report = request!;
+        ClientLogRequest report = request!;
         LogClientEvent(
             logger, report.Event!, report.Step ?? string.Empty, report.Operation ?? string.Empty, report.Status, report.ErrorCode ?? string.Empty,
             report.ErrorName ?? string.Empty, report.BlockIndex, report.BlockCount, report.Bytes, report.Attempt, report.DurationMs,

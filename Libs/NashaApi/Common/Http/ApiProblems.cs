@@ -49,10 +49,10 @@ public static class ApiProblems
     // A 400 is always ASP.NET Core's HttpValidationProblemDetails, so the site reads one "errors" map (empty if no field applies).
     public static ProblemDetails ToProblemDetails(Error error, bool signedIn)
     {
-        var status = StatusCodeFor(error, signedIn);
+        int status = StatusCodeFor(error, signedIn);
         // The one place both hosts turn a refusal into a response: remember why, for the ApiOutcome log line (decision #73).
         RequestTimer.Current?.NoteRefusal(error);
-        var problem = error.Kind == ErrorKind.Validation
+        ProblemDetails problem = error.Kind == ErrorKind.Validation
             ? new HttpValidationProblemDetails(
                 error.FieldErrors?.ToDictionary(field => field.Key, field => field.Value, StringComparer.Ordinal)
                 ?? new Dictionary<string, string[]>(StringComparer.Ordinal))

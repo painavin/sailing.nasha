@@ -16,6 +16,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using NashaLib.Common;
 using NashaLib.People;
 using Xunit;
 
@@ -43,7 +44,7 @@ public class UsersEmailFacts
 
     private static UsersHarness Harness()
     {
-        var harness = new UsersHarness();
+        UsersHarness harness = new();
         harness.Directory.WithUser(_code).WithUser(_google).WithUser(_guest);
         return harness;
     }
@@ -51,7 +52,7 @@ public class UsersEmailFacts
     [Fact]
     public void EmailOfUsesTheIdentityOnlyForCodeAndPasswordAccounts()
     {
-        var password = new DirectoryUser("pw-1", null, _created, "Member", null, [new DirectoryIdentity("emailAddress", "svnasha.onmicrosoft.com", "pw@example.com")]);
+        DirectoryUser password = new("pw-1", null, _created, "Member", null, [new DirectoryIdentity("emailAddress", "svnasha.onmicrosoft.com", "pw@example.com")]);
 
         Assert.Equal("code@example.com", UserRules.EmailOf(_code));
         Assert.Equal("pw@example.com", UserRules.EmailOf(password));
@@ -71,7 +72,7 @@ public class UsersEmailFacts
     [Fact]
     public async Task ListShowsTheGoogleAddressNotTheNumericId()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
         await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
 
@@ -94,7 +95,7 @@ public class UsersEmailFacts
     [Fact]
     public async Task ListShowsALoginLiveComAccountAsMicrosoft()
     {
-        var harness = new UsersHarness();
+        UsersHarness harness = new();
         harness.Directory.WithUser(_liveCom);
 
         await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
@@ -107,12 +108,12 @@ public class UsersEmailFacts
     [Fact]
     public async Task TheTenantAdminIsLabelledAdminAndALoginLiveComAccountIsAGuest()
     {
-        var harness = new UsersHarness();
+        UsersHarness harness = new();
         harness.Directory.WithUser(_guest).WithUser(_liveCom);
 
         await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
 
-        var lines = harness.Output.Split('\n');
+        string[] lines = harness.Output.Split('\n');
         Assert.EndsWith("admin (tenant)", lines.First(line => line.StartsWith("Admin ", StringComparison.Ordinal)).TrimEnd(), StringComparison.Ordinal);
         Assert.EndsWith("microsoft  guest", lines.First(line => line.Contains("shannon.sample@outlook.com", StringComparison.Ordinal)).TrimEnd(), StringComparison.Ordinal);
         Assert.True(UserRules.IsTenantAdmin(_guest));
@@ -123,7 +124,7 @@ public class UsersEmailFacts
     [Fact]
     public async Task StatusCountsTheTenantAdminSeparatelyFromGuests()
     {
-        var harness = new UsersHarness();
+        UsersHarness harness = new();
         harness.Directory.WithUser(_guest).WithUser(_liveCom);
 
         await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
@@ -135,11 +136,11 @@ public class UsersEmailFacts
     [Fact]
     public async Task AssignAndRemoveFindAGoogleAccountByItsMail()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var assign = await new UsersAssignCommand(harness.Session, harness.Console)
+        Result assign = await new UsersAssignCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "gabi.sample@gmail.com", "crew", Apply: true, Yes: true), _none);
-        var remove = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result remove = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "gabi.sample@gmail.com", harness.Retirer), _none);
 
         Assert.True(assign.IsSuccess);

@@ -68,12 +68,12 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task AMissingOrWildcardIfMatchIsAConflictAndChangesNothing()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value;
-        var task = (await store.CreateTaskAsync(NewTask(project.Value), None)).Value;
-        var note = (await store.CreateNoteAsync(NewNote(project.Value), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> project = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<ProjectTask> task = (await store.CreateTaskAsync(NewTask(project.Value), None)).Value;
+        Versioned<ProjectNote> note = (await store.CreateNoteAsync(NewNote(project.Value), None)).Value;
 
-        foreach (var ifMatch in new[] { null!, string.Empty, "  ", "*", " * " })
+        foreach (string? ifMatch in new[] { null!, string.Empty, "  ", "*", " * " })
         {
             Assert.Equal(ErrorKind.Conflict, (await store.ReplaceProjectAsync(project.Value with { Title = "Overwritten" }, ifMatch, None)).Error?.Kind);
             Assert.Equal(ErrorKind.Conflict, (await store.ReplaceTaskAsync(task.Value with { Name = "Overwritten" }, ifMatch, None)).Error?.Kind);
@@ -91,19 +91,19 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task EveryFieldReadsBackAsWritten()
     {
-        var store = Store;
+        ILogbookStore store = Store;
         // Not UTC on purpose: the instant must survive, whatever offset it was written with. Whole milliseconds: decision #81 drops finer ticks.
-        var at = new DateTimeOffset(2026, 12, 8, 9, 30, 15, 123, TimeSpan.FromHours(-5));
-        var stamp = new AuditStamp("creator", at, "updater", at.AddHours(2));
-        var project = new Project(LogbookIds.NewId(), Real, "Rig check", "Mast, boom and standing rigging", "Rigging",
+        DateTimeOffset at = new(2026, 12, 8, 9, 30, 15, 123, TimeSpan.FromHours(-5));
+        AuditStamp stamp = new("creator", at, "updater", at.AddHours(2));
+        Project project = new(LogbookIds.NewId(), Real, "Rig check", "Mast, boom and standing rigging", "Rigging",
             ProjectPriority.High, ProjectStatus.Blocked, "Waiting on the rigger", at, at.AddDays(3), at.AddDays(7),
             new ProjectMoney(1234.56m, "EUR"), stamp)
         {
             AssignedTo = "bbbbbbbb-0000-4000-8000-000000000002",
         };
-        var task = new ProjectTask(LogbookIds.NewId(), Real, project.Id, "Order shackles", ProjectTaskStatus.Blocked,
+        ProjectTask task = new(LogbookIds.NewId(), Real, project.Id, "Order shackles", ProjectTaskStatus.Blocked,
             at.AddDays(1), "shannon", "Two 10 mm", stamp);
-        var note = new ProjectNote(LogbookIds.NewId(), Real, project.Id, "Line one.\nLine two, \"quoted\".", at,
+        ProjectNote note = new(LogbookIds.NewId(), Real, project.Id, "Line one.\nLine two, \"quoted\".", at,
             [
                 new NoteAttachment("photo-1", NoteAttachmentKind.Photo, "mast.heic", "image/heic", 3_000_000, false, NoteAttachmentStatus.Pending)
                 {
@@ -139,11 +139,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task CreatedProjectReadsBackWithItsETag()
     {
-        var store = Store;
-        var project = NewProject();
+        ILogbookStore store = Store;
+        Project project = NewProject();
 
-        var created = await store.CreateProjectAsync(project, None);
-        var read = await store.GetProjectAsync(project.VesselId, project.Id, None);
+        Result<Versioned<Project>> created = await store.CreateProjectAsync(project, None);
+        Result<Versioned<Project>> read = await store.GetProjectAsync(project.VesselId, project.Id, None);
 
         Assert.True(created.IsSuccess);
         Assert.Equal(project, read.Value.Value);
@@ -153,11 +153,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task CreatingTheSameIdTwiceIsRefused()
     {
-        var store = Store;
-        var project = NewProject();
+        ILogbookStore store = Store;
+        Project project = NewProject();
         await store.CreateProjectAsync(project, None);
 
-        var again = await store.CreateProjectAsync(project, None);
+        Result<Versioned<Project>> again = await store.CreateProjectAsync(project, None);
 
         Assert.Equal(ErrorKind.Validation, again.Error?.Kind);
     }
@@ -165,10 +165,10 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task ReplaceWithTheReadETagSucceedsAndChangesTheETag()
     {
-        var store = Store;
-        var created = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> created = (await store.CreateProjectAsync(NewProject(), None)).Value;
 
-        var replaced = await store.ReplaceProjectAsync(created.Value with { Status = ProjectStatus.Active }, created.ETag, None);
+        Result<Versioned<Project>> replaced = await store.ReplaceProjectAsync(created.Value with { Status = ProjectStatus.Active }, created.ETag, None);
 
         Assert.True(replaced.IsSuccess);
         Assert.NotEqual(created.ETag, replaced.Value.ETag);
@@ -178,11 +178,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task SecondEditorWithAStaleETagGetsAConflictAndChangesNothing()
     {
-        var store = Store;
-        var created = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> created = (await store.CreateProjectAsync(NewProject(), None)).Value;
         await store.ReplaceProjectAsync(created.Value with { Title = "First edit" }, created.ETag, None);
 
-        var stale = await store.ReplaceProjectAsync(created.Value with { Title = "Second edit" }, created.ETag, None);
+        Result<Versioned<Project>> stale = await store.ReplaceProjectAsync(created.Value with { Title = "Second edit" }, created.ETag, None);
 
         Assert.Equal(ErrorKind.Conflict, stale.Error?.Kind);
         Assert.Equal("First edit", (await store.GetProjectAsync(Real, created.Value.Id, None)).Value.Value.Title);
@@ -191,8 +191,8 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task MissingRecordsAreNotFound()
     {
-        var store = Store;
-        var ghost = NewProject();
+        ILogbookStore store = Store;
+        Project ghost = NewProject();
 
         Assert.Equal(ErrorKind.NotFound, (await store.GetProjectAsync(Real, ghost.Id, None)).Error?.Kind);
         Assert.Equal(ErrorKind.NotFound, (await store.ReplaceProjectAsync(ghost, "\"1\"", None)).Error?.Kind);
@@ -205,13 +205,13 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task DeletingAProjectDeletesItsTasksAndNotOthers()
     {
-        var store = Store;
-        var doomed = (await store.CreateProjectAsync(NewProject(), None)).Value;
-        var kept = (await store.CreateProjectAsync(NewProject(), None)).Value;
-        var doomedTask = (await store.CreateTaskAsync(NewTask(doomed.Value), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> doomed = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<Project> kept = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<ProjectTask> doomedTask = (await store.CreateTaskAsync(NewTask(doomed.Value), None)).Value;
         await store.CreateTaskAsync(NewTask(kept.Value), None);
 
-        var deleted = await store.DeleteProjectAsync(Real, doomed.Value.Id, doomed.ETag, None);
+        Result deleted = await store.DeleteProjectAsync(Real, doomed.Value.Id, doomed.ETag, None);
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(ErrorKind.NotFound, (await store.GetTaskAsync(Real, doomed.Value.Id, doomedTask.Value.Id, None)).Error?.Kind);
@@ -221,11 +221,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task DeleteWithAStaleETagIsAConflictAndKeepsTheProject()
     {
-        var store = Store;
-        var created = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> created = (await store.CreateProjectAsync(NewProject(), None)).Value;
         await store.ReplaceProjectAsync(created.Value with { Title = "Edited" }, created.ETag, None);
 
-        var stale = await store.DeleteProjectAsync(Real, created.Value.Id, created.ETag, None);
+        Result stale = await store.DeleteProjectAsync(Real, created.Value.Id, created.ETag, None);
 
         Assert.Equal(ErrorKind.Conflict, stale.Error?.Kind);
         Assert.True((await store.GetProjectAsync(Real, created.Value.Id, None)).IsSuccess);
@@ -234,14 +234,14 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task TaskEditsUseTheirOwnETags()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        var task = (await store.CreateTaskAsync(NewTask(project), None)).Value;
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        Versioned<ProjectTask> task = (await store.CreateTaskAsync(NewTask(project), None)).Value;
 
-        var done = await store.ReplaceTaskAsync(task.Value with { Status = ProjectTaskStatus.Done }, task.ETag, None);
-        var stale = await store.ReplaceTaskAsync(task.Value with { Name = "Stale" }, task.ETag, None);
-        var staleDelete = await store.DeleteTaskAsync(Real, project.Id, task.Value.Id, task.ETag, None);
-        var delete = await store.DeleteTaskAsync(Real, project.Id, task.Value.Id, done.Value.ETag, None);
+        Result<Versioned<ProjectTask>> done = await store.ReplaceTaskAsync(task.Value with { Status = ProjectTaskStatus.Done }, task.ETag, None);
+        Result<Versioned<ProjectTask>> stale = await store.ReplaceTaskAsync(task.Value with { Name = "Stale" }, task.ETag, None);
+        Result staleDelete = await store.DeleteTaskAsync(Real, project.Id, task.Value.Id, task.ETag, None);
+        Result delete = await store.DeleteTaskAsync(Real, project.Id, task.Value.Id, done.Value.ETag, None);
 
         Assert.True(done.IsSuccess);
         Assert.Equal(ErrorKind.Conflict, stale.Error?.Kind);
@@ -252,9 +252,9 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task VesselsNeverSeeEachOthersRecords()
     {
-        var store = Store;
-        var real = (await store.CreateProjectAsync(NewProject(Real, "same-id"), None)).Value;
-        var simulated = (await store.CreateProjectAsync(NewProject(Simulated, "same-id"), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> real = (await store.CreateProjectAsync(NewProject(Real, "same-id"), None)).Value;
+        Versioned<Project> simulated = (await store.CreateProjectAsync(NewProject(Simulated, "same-id"), None)).Value;
 
         Assert.Equal(Real, Assert.Single(await store.ListProjectsAsync(Real, None)).Value.VesselId);
         Assert.Equal(Simulated, Assert.Single(await store.ListProjectsAsync(Simulated, None)).Value.VesselId);
@@ -265,14 +265,14 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task AProjectHoldsAtMostTheTaskLimit()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        foreach (var taskIdx in Enumerable.Range(0, LogbookLimits.MaxTasksPerProject))
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        foreach (int taskIdx in Enumerable.Range(0, LogbookLimits.MaxTasksPerProject))
         {
             Assert.True((await store.CreateTaskAsync(NewTask(project, $"task-{taskIdx}"), None)).IsSuccess);
         }
 
-        var oneTooMany = await store.CreateTaskAsync(NewTask(project), None);
+        Result<Versioned<ProjectTask>> oneTooMany = await store.CreateTaskAsync(NewTask(project), None);
 
         Assert.Equal(ErrorKind.Validation, oneTooMany.Error?.Kind);
     }
@@ -280,10 +280,10 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task ConcurrentEditsWithTheSameETagLetExactlyOneWin()
     {
-        var store = Store;
-        var created = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> created = (await store.CreateProjectAsync(NewProject(), None)).Value;
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(editIdx =>
+        Result<Versioned<Project>>[] results = await Task.WhenAll(Enumerable.Range(0, 20).Select(editIdx =>
             Task.Run(() => store.ReplaceProjectAsync(created.Value with { Title = $"Edit {editIdx}" }, created.ETag, None))));
 
         Assert.Single(results, result => result.IsSuccess);
@@ -293,12 +293,12 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task CreatedNoteReadsBackWithItsETag()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        var note = NewNote(project);
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        ProjectNote note = NewNote(project);
 
-        var created = await store.CreateNoteAsync(note, None);
-        var read = await store.GetNoteAsync(project.VesselId, project.Id, note.Id, None);
+        Result<Versioned<ProjectNote>> created = await store.CreateNoteAsync(note, None);
+        Result<Versioned<ProjectNote>> read = await store.GetNoteAsync(project.VesselId, project.Id, note.Id, None);
 
         Assert.True(created.IsSuccess);
         AssertSameNote(note, read.Value.Value);
@@ -308,12 +308,12 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task CreatingTheSameNoteIdTwiceIsRefused()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        var note = NewNote(project);
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        ProjectNote note = NewNote(project);
         await store.CreateNoteAsync(note, None);
 
-        var again = await store.CreateNoteAsync(note with { Text = "Again" }, None);
+        Result<Versioned<ProjectNote>> again = await store.CreateNoteAsync(note with { Text = "Again" }, None);
 
         Assert.Equal(ErrorKind.Validation, again.Error?.Kind);
         Assert.Equal(note.Text, (await store.GetNoteAsync(project.VesselId, project.Id, note.Id, None)).Value.Value.Text);
@@ -322,15 +322,15 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task NotesListNewestFirstWithTheLaterIdFirstOnATie()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        var day = new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.Zero);
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        DateTimeOffset day = new(2026, 12, 8, 14, 0, 0, TimeSpan.Zero);
         await store.CreateNoteAsync(NewNote(project, day.AddDays(-2), "note-a"), None);
         await store.CreateNoteAsync(NewNote(project, day, "note-b"), None);
         await store.CreateNoteAsync(NewNote(project, day.AddDays(-1), "note-c"), None);
         await store.CreateNoteAsync(NewNote(project, day, "note-d"), None);
 
-        var listed = await store.ListNotesAsync(project.VesselId, project.Id, None);
+        Result<IReadOnlyList<Versioned<ProjectNote>>> listed = await store.ListNotesAsync(project.VesselId, project.Id, None);
 
         Assert.Equal(["note-d", "note-b", "note-c", "note-a"], listed.Value.Select(note => note.Value.Id));
     }
@@ -338,15 +338,15 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task NoteEditsUseTheirOwnETags()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value;
-        var note = (await store.CreateNoteAsync(NewNote(project.Value), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> project = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<ProjectNote> note = (await store.CreateNoteAsync(NewNote(project.Value), None)).Value;
 
-        var edited = await store.ReplaceNoteAsync(note.Value with { Text = "Membrane mounted; plumbing next." }, note.ETag, None);
-        var stale = await store.ReplaceNoteAsync(note.Value with { Text = "Stale" }, note.ETag, None);
-        var staleDelete = await store.DeleteNoteAsync(Real, project.Value.Id, note.Value.Id, note.ETag, None);
-        var unchangedProject = await store.GetProjectAsync(Real, project.Value.Id, None);
-        var delete = await store.DeleteNoteAsync(Real, project.Value.Id, note.Value.Id, edited.Value.ETag, None);
+        Result<Versioned<ProjectNote>> edited = await store.ReplaceNoteAsync(note.Value with { Text = "Membrane mounted; plumbing next." }, note.ETag, None);
+        Result<Versioned<ProjectNote>> stale = await store.ReplaceNoteAsync(note.Value with { Text = "Stale" }, note.ETag, None);
+        Result staleDelete = await store.DeleteNoteAsync(Real, project.Value.Id, note.Value.Id, note.ETag, None);
+        Result<Versioned<Project>> unchangedProject = await store.GetProjectAsync(Real, project.Value.Id, None);
+        Result delete = await store.DeleteNoteAsync(Real, project.Value.Id, note.Value.Id, edited.Value.ETag, None);
 
         Assert.True(edited.IsSuccess);
         Assert.NotEqual(note.ETag, edited.Value.ETag);
@@ -360,10 +360,10 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task MissingNotesAreNotFound()
     {
-        var store = Store;
-        var ghost = NewProject();
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        var missing = NewNote(project);
+        ILogbookStore store = Store;
+        Project ghost = NewProject();
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        ProjectNote missing = NewNote(project);
 
         Assert.Equal(ErrorKind.NotFound, (await store.ListNotesAsync(Real, ghost.Id, None)).Error?.Kind);
         Assert.Equal(ErrorKind.NotFound, (await store.CreateNoteAsync(NewNote(ghost), None)).Error?.Kind);
@@ -375,14 +375,14 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task DeletingAProjectDeletesItsNotesAndNotOthers()
     {
-        var store = Store;
-        var doomed = (await store.CreateProjectAsync(NewProject(), None)).Value;
-        var kept = (await store.CreateProjectAsync(NewProject(), None)).Value;
-        var doomedNote = (await store.CreateNoteAsync(NewNote(doomed.Value), None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> doomed = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<Project> kept = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<ProjectNote> doomedNote = (await store.CreateNoteAsync(NewNote(doomed.Value), None)).Value;
         await store.CreateNoteAsync(NewNote(kept.Value), None);
 
-        var deleted = await store.DeleteProjectAsync(Real, doomed.Value.Id, doomed.ETag, None);
-        var recreated = await store.CreateProjectAsync(doomed.Value, None);
+        Result deleted = await store.DeleteProjectAsync(Real, doomed.Value.Id, doomed.ETag, None);
+        Result<Versioned<Project>> recreated = await store.CreateProjectAsync(doomed.Value, None);
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(ErrorKind.NotFound, (await store.GetNoteAsync(Real, doomed.Value.Id, doomedNote.Value.Id, None)).Error?.Kind);
@@ -393,11 +393,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task VesselsNeverSeeEachOthersNotes()
     {
-        var store = Store;
-        var real = (await store.CreateProjectAsync(NewProject(Real, "same-project"), None)).Value;
-        var simulated = (await store.CreateProjectAsync(NewProject(Simulated, "same-project"), None)).Value;
-        var realNote = (await store.CreateNoteAsync(NewNote(real.Value, id: "same-note") with { Text = "Real" }, None)).Value;
-        var simNote = (await store.CreateNoteAsync(NewNote(simulated.Value, id: "same-note") with { Text = "Simulated" }, None)).Value;
+        ILogbookStore store = Store;
+        Versioned<Project> real = (await store.CreateProjectAsync(NewProject(Real, "same-project"), None)).Value;
+        Versioned<Project> simulated = (await store.CreateProjectAsync(NewProject(Simulated, "same-project"), None)).Value;
+        Versioned<ProjectNote> realNote = (await store.CreateNoteAsync(NewNote(real.Value, id: "same-note") with { Text = "Real" }, None)).Value;
+        Versioned<ProjectNote> simNote = (await store.CreateNoteAsync(NewNote(simulated.Value, id: "same-note") with { Text = "Simulated" }, None)).Value;
 
         Assert.Equal("Real", Assert.Single((await store.ListNotesAsync(Real, "same-project", None)).Value).Value.Text);
         Assert.Equal("Simulated", Assert.Single((await store.ListNotesAsync(Simulated, "same-project", None)).Value).Value.Text);
@@ -410,14 +410,14 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task AProjectHoldsAtMostTheNoteLimit()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        foreach (var noteIdx in Enumerable.Range(0, LogbookLimits.MaxNotesPerProject))
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        foreach (int noteIdx in Enumerable.Range(0, LogbookLimits.MaxNotesPerProject))
         {
             Assert.True((await store.CreateNoteAsync(NewNote(project, id: $"note-{noteIdx}"), None)).IsSuccess);
         }
 
-        var oneTooMany = await store.CreateNoteAsync(NewNote(project), None);
+        Result<Versioned<ProjectNote>> oneTooMany = await store.CreateNoteAsync(NewNote(project), None);
 
         Assert.Equal(ErrorKind.Validation, oneTooMany.Error?.Kind);
     }
@@ -425,11 +425,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task ConcurrentNoteEditsWithTheSameETagLetExactlyOneWin()
     {
-        var store = Store;
-        var project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        var created = (await store.CreateNoteAsync(NewNote(project), None)).Value;
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        Versioned<ProjectNote> created = (await store.CreateNoteAsync(NewNote(project), None)).Value;
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(editIdx =>
+        Result<Versioned<ProjectNote>>[] results = await Task.WhenAll(Enumerable.Range(0, 20).Select(editIdx =>
             Task.Run(() => store.ReplaceNoteAsync(created.Value with { Text = $"Edit {editIdx}" }, created.ETag, None))));
 
         Assert.Single(results, result => result.IsSuccess);
@@ -448,7 +448,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         string? vesselId = null,
         string? id = null)
     {
-        var project = NewProject(vesselId, id) with
+        Project project = NewProject(vesselId, id) with
         {
             Status = status,
             Priority = priority,
@@ -464,13 +464,13 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     private async Task<(IReadOnlyList<string> Ids, int Total, int Pages)> ReadAllAsync(
         ProjectSection section, int pageSize, string? vesselId = null)
     {
-        var ids = new List<string>();
-        var pages = 0;
+        List<string> ids = new();
+        int pages = 0;
         ProjectPosition? after = null;
-        var total = 0;
+        int total = 0;
         do
         {
-            var page = await Store.QueryProjectsAsync(
+            ProjectPage page = await Store.QueryProjectsAsync(
                 vesselId ?? Real,
                 new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), pageSize) { After = after },
                 None);
@@ -488,19 +488,19 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task EveryProjectIsInExactlyOneSectionAndTheCountsAddUp()
     {
-        foreach (var status in Enum.GetValues<ProjectStatus>())
+        foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
         {
-            foreach (var priority in Enum.GetValues<ProjectPriority>())
+            foreach (ProjectPriority priority in Enum.GetValues<ProjectPriority>())
             {
                 await AddAsync(status, priority);
             }
         }
 
-        var seen = new List<string>();
-        var totals = 0;
-        foreach (var section in ProjectSections.All)
+        List<string> seen = new();
+        int totals = 0;
+        foreach (ProjectSection section in ProjectSections.All)
         {
-            var (ids, total, _) = await ReadAllAsync(section, pageSize: 100);
+            (IReadOnlyList<string>? ids, int total, int _) = await ReadAllAsync(section, pageSize: 100);
             seen.AddRange(ids);
             totals += total;
             Assert.Equal(total, ids.Count);
@@ -517,24 +517,24 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task EveryViewCountsAndPagesExactlyTheProjectsItsFilterMatchesAcrossPages()
     {
-        var dayIdx = 0;
-        foreach (var status in Enum.GetValues<ProjectStatus>())
+        int dayIdx = 0;
+        foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
         {
-            foreach (var priority in Enum.GetValues<ProjectPriority>())
+            foreach (ProjectPriority priority in Enum.GetValues<ProjectPriority>())
             {
                 await AddAsync(status, priority, updatedDay: dayIdx++, completedDay: status is ProjectStatus.Complete or ProjectStatus.Cancelled ? dayIdx : null);
             }
         }
 
-        foreach (var view in ProjectViews.All.Where(view => view != ProjectView.Overdue))
+        foreach (ProjectView view in ProjectViews.All.Where(view => view != ProjectView.Overdue))
         {
-            var filter = ProjectViews.FilterOf(view);
-            var ids = new List<string>();
+            ProjectFilter filter = ProjectViews.FilterOf(view);
+            List<string> ids = new();
             ProjectPosition? after = null;
-            var pages = 0;
+            int pages = 0;
             do
             {
-                var page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectViews.OrderOf(view), 4) { After = after }, None);
+                ProjectPage page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectViews.OrderOf(view), 4) { After = after }, None);
                 Assert.Equal(await Store.CountProjectsAsync(Real, filter, None), page.Total);
                 Assert.All(page.Items, project => Assert.True(filter.Matches(project.Value.Status, project.Value.Priority)));
                 ids.AddRange(page.Items.Select(project => project.Value.Id));
@@ -564,11 +564,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         await AddAsync(ProjectStatus.Active, ProjectPriority.Low, updatedDay: 8, id: "active");
         await AddAsync(ProjectStatus.Blocked, ProjectPriority.Low, updatedDay: 0, id: "blocked");
 
-        var ids = new List<string>();
+        List<string> ids = new();
         ProjectPosition? after = null;
         do
         {
-            var page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(ProjectFilter.Any, ProjectOrder.OpenFirst, 3) { After = after }, None);
+            ProjectPage page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(ProjectFilter.Any, ProjectOrder.OpenFirst, 3) { After = after }, None);
             ids.AddRange(page.Items.Select(project => project.Value.Id));
             after = page.Next;
         }
@@ -580,11 +580,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task ASectionHoldsTheStatusesAndPrioritiesItIsDefinedBy()
     {
-        var blockedHigh = await AddAsync(ProjectStatus.Blocked, ProjectPriority.High);
-        var active = await AddAsync(ProjectStatus.Active);
-        var plannedHigh = await AddAsync(ProjectStatus.Planned, ProjectPriority.High);
-        var plannedLow = await AddAsync(ProjectStatus.Planned, ProjectPriority.Low);
-        var cancelledHigh = await AddAsync(ProjectStatus.Cancelled, ProjectPriority.High);
+        Versioned<Project> blockedHigh = await AddAsync(ProjectStatus.Blocked, ProjectPriority.High);
+        Versioned<Project> active = await AddAsync(ProjectStatus.Active);
+        Versioned<Project> plannedHigh = await AddAsync(ProjectStatus.Planned, ProjectPriority.High);
+        Versioned<Project> plannedLow = await AddAsync(ProjectStatus.Planned, ProjectPriority.Low);
+        Versioned<Project> cancelledHigh = await AddAsync(ProjectStatus.Cancelled, ProjectPriority.High);
 
         Assert.Equal([blockedHigh.Value.Id], (await ReadAllAsync(ProjectSection.Blocked, 10)).Ids);
         Assert.Equal([active.Value.Id], (await ReadAllAsync(ProjectSection.Active, 10)).Ids);
@@ -596,16 +596,16 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task CountsStayAccurateAfterCreateStatusChangeAndDelete()
     {
-        var store = Store;
-        var filter = ProjectSections.FilterOf(ProjectSection.Completed);
-        var first = await AddAsync(ProjectStatus.Complete);
+        ILogbookStore store = Store;
+        ProjectFilter filter = ProjectSections.FilterOf(ProjectSection.Completed);
+        Versioned<Project> first = await AddAsync(ProjectStatus.Complete);
         await AddAsync(ProjectStatus.Complete, completedDay: 3);
-        var planned = await AddAsync(ProjectStatus.Planned);
+        Versioned<Project> planned = await AddAsync(ProjectStatus.Planned);
         Assert.Equal(2, await store.CountProjectsAsync(Real, filter, None));
         Assert.Equal(1, await store.CountProjectsAsync(Real, ProjectSections.FilterOf(ProjectSection.Planned), None));
 
         // Planned to Complete moves it between sections.
-        var done = (await store.ReplaceProjectAsync(planned.Value with { Status = ProjectStatus.Complete }, planned.ETag, None)).Value;
+        Versioned<Project> done = (await store.ReplaceProjectAsync(planned.Value with { Status = ProjectStatus.Complete }, planned.ETag, None)).Value;
         Assert.Equal(3, await store.CountProjectsAsync(Real, filter, None));
         Assert.Equal(0, await store.CountProjectsAsync(Real, ProjectSections.FilterOf(ProjectSection.Planned), None));
 
@@ -623,14 +623,14 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     public async Task CompletedPagesRunNewestCompletedFirstAndMeetNoProjectTwice()
     {
         // 25 projects: completed on days 0..24, the odd ones without a completed date (so their last update stands in).
-        var expected = new List<(DateTimeOffset At, string Id)>();
-        foreach (var day in Enumerable.Range(0, 25))
+        List<(DateTimeOffset At, string Id)> expected = new List<(DateTimeOffset At, string Id)>();
+        foreach (int day in Enumerable.Range(0, 25))
         {
-            var project = await AddAsync(day % 2 == 0 ? ProjectStatus.Complete : ProjectStatus.Cancelled, updatedDay: 100 + (day % 2 == 0 ? 0 : day), completedDay: day % 2 == 0 ? day : null);
+            Versioned<Project> project = await AddAsync(day % 2 == 0 ? ProjectStatus.Complete : ProjectStatus.Cancelled, updatedDay: 100 + (day % 2 == 0 ? 0 : day), completedDay: day % 2 == 0 ? day : null);
             expected.Add((day % 2 == 0 ? Day(day) : Day(100 + day), project.Value.Id));
         }
 
-        var (ids, total, pages) = await ReadAllAsync(ProjectSection.Completed, pageSize: 10);
+        (IReadOnlyList<string>? ids, int total, int pages) = await ReadAllAsync(ProjectSection.Completed, pageSize: 10);
 
         Assert.Equal(25, total);
         Assert.Equal(3, pages);
@@ -640,13 +640,13 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task APageThatEndsExactlyOnTheLastProjectHasNoNextPage()
     {
-        foreach (var day in Enumerable.Range(0, 20))
+        foreach (int day in Enumerable.Range(0, 20))
         {
             await AddAsync(ProjectStatus.Complete, completedDay: day);
         }
 
-        var (ids, total, pages) = await ReadAllAsync(ProjectSection.Completed, pageSize: 10);
-        var countOnly = await Store.QueryProjectsAsync(
+        (IReadOnlyList<string>? ids, int total, int pages) = await ReadAllAsync(ProjectSection.Completed, pageSize: 10);
+        ProjectPage countOnly = await Store.QueryProjectsAsync(
             Real, new ProjectPageRequest(ProjectSections.FilterOf(ProjectSection.Completed), ProjectOrder.CompletedDesc, 0), None);
 
         Assert.Equal((20, 20, 2), (ids.Count, total, pages));
@@ -658,16 +658,16 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task PlannedRunsByPriorityThenLatestUpdateAndTiesBreakByIdWithoutGapsOrRepeats()
     {
-        var created = new List<(ProjectPriority Priority, int Day, string Id)>();
-        foreach (var idx in Enumerable.Range(0, 24))
+        List<(ProjectPriority Priority, int Day, string Id)> created = new List<(ProjectPriority Priority, int Day, string Id)>();
+        foreach (int idx in Enumerable.Range(0, 24))
         {
             // Three priorities and only four distinct update days, so most projects tie on both.
-            var priority = (ProjectPriority)(idx % 2);
-            var project = await AddAsync(ProjectStatus.Planned, priority, updatedDay: idx % 4);
+            ProjectPriority priority = (ProjectPriority)(idx % 2);
+            Versioned<Project> project = await AddAsync(ProjectStatus.Planned, priority, updatedDay: idx % 4);
             created.Add((priority, idx % 4, project.Value.Id));
         }
 
-        var (ids, total, _) = await ReadAllAsync(ProjectSection.Planned, pageSize: 5);
+        (IReadOnlyList<string>? ids, int total, int _) = await ReadAllAsync(ProjectSection.Planned, pageSize: 5);
 
         Assert.Equal(24, total);
         Assert.Equal(
@@ -678,16 +678,16 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task APageSeesProjectsAddedOrRemovedBetweenRequestsWithoutRepeatingAny()
     {
-        var oldest = await AddAsync(ProjectStatus.Complete, completedDay: 1);
+        Versioned<Project> oldest = await AddAsync(ProjectStatus.Complete, completedDay: 1);
         await AddAsync(ProjectStatus.Complete, completedDay: 2);
         await AddAsync(ProjectStatus.Complete, completedDay: 3);
-        var filter = ProjectSections.FilterOf(ProjectSection.Completed);
-        var first = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 2), None);
+        ProjectFilter filter = ProjectSections.FilterOf(ProjectSection.Completed);
+        ProjectPage first = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 2), None);
 
         // A newer one appears and the oldest goes: the next page continues after where the first ended.
         await AddAsync(ProjectStatus.Complete, completedDay: 9);
         await Store.DeleteProjectAsync(Real, oldest.Value.Id, oldest.ETag, None);
-        var second = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 2) { After = first.Next }, None);
+        ProjectPage second = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 2) { After = first.Next }, None);
 
         Assert.Empty(second.Items);
         Assert.Null(second.Next);
@@ -697,13 +697,13 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task OtherVesselsProjectsNeverShowInCountsPagesOrLookups()
     {
-        var mine = await AddAsync(ProjectStatus.Complete);
-        var theirs = await AddAsync(ProjectStatus.Complete, vesselId: Simulated);
-        var filter = ProjectSections.FilterOf(ProjectSection.Completed);
+        Versioned<Project> mine = await AddAsync(ProjectStatus.Complete);
+        Versioned<Project> theirs = await AddAsync(ProjectStatus.Complete, vesselId: Simulated);
+        ProjectFilter filter = ProjectSections.FilterOf(ProjectSection.Completed);
 
-        var page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 10), None);
-        var lookup = await Store.GetProjectsAsync(Real, [mine.Value.Id, theirs.Value.Id], None);
-        var tasks = await Store.ListTasksOfProjectsAsync(Real, [theirs.Value.Id], None);
+        ProjectPage page = await Store.QueryProjectsAsync(Real, new ProjectPageRequest(filter, ProjectOrder.CompletedDesc, 10), None);
+        IReadOnlyList<Versioned<Project>> lookup = await Store.GetProjectsAsync(Real, [mine.Value.Id, theirs.Value.Id], None);
+        IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = await Store.ListTasksOfProjectsAsync(Real, [theirs.Value.Id], None);
 
         Assert.Equal([mine.Value.Id], page.Items.Select(project => project.Value.Id));
         Assert.Equal(1, page.Total);
@@ -715,11 +715,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task AProjectBeingDeletedOrUnknownIsLeftOutOfLookups()
     {
-        var kept = await AddAsync(ProjectStatus.Planned);
-        var gone = await AddAsync(ProjectStatus.Planned);
+        Versioned<Project> kept = await AddAsync(ProjectStatus.Planned);
+        Versioned<Project> gone = await AddAsync(ProjectStatus.Planned);
         await Store.DeleteProjectAsync(Real, gone.Value.Id, gone.ETag, None);
 
-        var found = await Store.GetProjectsAsync(Real, [kept.Value.Id, gone.Value.Id, "nope", "has:colon", "has/slash"], None);
+        IReadOnlyList<Versioned<Project>> found = await Store.GetProjectsAsync(Real, [kept.Value.Id, gone.Value.Id, "nope", "has:colon", "has/slash"], None);
 
         Assert.Equal([kept.Value.Id], found.Select(project => project.Value.Id));
         Assert.Empty(await Store.GetProjectsAsync(Real, [], None));
@@ -728,14 +728,14 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task TasksOfManyProjectsComeInOneReadAndStayAccurateThroughCreateAndDelete()
     {
-        var store = Store;
-        var busy = (await AddAsync(ProjectStatus.Planned)).Value;
-        var idle = (await AddAsync(ProjectStatus.Planned)).Value;
-        var first = (await store.CreateTaskAsync(NewTask(busy, "t-1"), None)).Value;
+        ILogbookStore store = Store;
+        Project busy = (await AddAsync(ProjectStatus.Planned)).Value;
+        Project idle = (await AddAsync(ProjectStatus.Planned)).Value;
+        Versioned<ProjectTask> first = (await store.CreateTaskAsync(NewTask(busy, "t-1"), None)).Value;
         await store.CreateTaskAsync(NewTask(busy, "t-2"), None);
         await store.CreateTaskAsync(NewTask(busy, "t-3"), None);
 
-        var tasks = await store.ListTasksOfProjectsAsync(Real, [busy.Id, idle.Id], None);
+        IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = await store.ListTasksOfProjectsAsync(Real, [busy.Id, idle.Id], None);
 
         Assert.Equal(["t-1", "t-2", "t-3"], tasks[busy.Id].Select(task => task.Value.Id));
         Assert.Empty(tasks[idle.Id]);
@@ -748,12 +748,12 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task NoteTalliesCountNotesAndAttachmentsAndStayAccurateThroughCreateAndDelete()
     {
-        var store = Store;
-        var project = (await AddAsync(ProjectStatus.Planned)).Value;
-        var quiet = (await AddAsync(ProjectStatus.Planned)).Value;
+        ILogbookStore store = Store;
+        Project project = (await AddAsync(ProjectStatus.Planned)).Value;
+        Project quiet = (await AddAsync(ProjectStatus.Planned)).Value;
         NoteAttachment Attachment(string id, NoteAttachmentKind kind, bool money) =>
             new(id, kind, $"{id}.bin", kind == NoteAttachmentKind.Photo ? "image/jpeg" : "application/pdf", 10, money, NoteAttachmentStatus.Ready);
-        var plain = (await store.CreateNoteAsync(NewNote(project, Day(1), "n-1"), None)).Value;
+        Versioned<ProjectNote> plain = (await store.CreateNoteAsync(NewNote(project, Day(1), "n-1"), None)).Value;
         await store.CreateNoteAsync(
             NewNote(project, Day(2), "n-2") with
             {
@@ -765,7 +765,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
             },
             None);
 
-        var tallies = await store.TallyNotesAsync(Real, [project.Id, quiet.Id], None);
+        IReadOnlyDictionary<string, NoteTally> tallies = await store.TallyNotesAsync(Real, [project.Id, quiet.Id], None);
 
         Assert.Equal(new NoteTally(2, 1, 1, 1, 1), tallies[project.Id]);
         Assert.Equal(NoteTally.None, tallies[quiet.Id]);
@@ -777,9 +777,9 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task UnfinishedTasksDueBeforeTheCutoffAreListedPerTaskAndDoneOrLaterOnesAreNot()
     {
-        var store = Store;
-        var project = (await AddAsync(ProjectStatus.Active)).Value;
-        var other = (await AddAsync(ProjectStatus.Active)).Value;
+        ILogbookStore store = Store;
+        Project project = (await AddAsync(ProjectStatus.Active)).Value;
+        Project other = (await AddAsync(ProjectStatus.Active)).Value;
         async Task AddTask(Project owner, string id, ProjectTaskStatus status, DateTimeOffset? due) =>
             await store.CreateTaskAsync(NewTask(owner, id) with { Status = status, DueDate = due }, None);
         await AddTask(project, "late-1", ProjectTaskStatus.ToDo, Day(3));
@@ -789,7 +789,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         await AddTask(project, "no-date", ProjectTaskStatus.ToDo, null);
         await AddTask(other, "late-3", ProjectTaskStatus.InProgress, Day(9));
 
-        var ids = await store.ListProjectIdsOfTasksDueBeforeAsync(Real, Day(10), None);
+        IReadOnlyList<string> ids = await store.ListProjectIdsOfTasksDueBeforeAsync(Real, Day(10), None);
 
         Assert.Equal(new[] { project.Id, project.Id, other.Id }.Order(StringComparer.Ordinal), ids.Order(StringComparer.Ordinal));
         Assert.Empty(await store.ListProjectIdsOfTasksDueBeforeAsync(Simulated, Day(10), None));
@@ -798,12 +798,12 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     [StoreFact]
     public async Task ListingWithAFilterReturnsEveryMatchByIdAndTheOpenFilterLeavesOutClosedOnes()
     {
-        var planned = await AddAsync(ProjectStatus.Planned);
-        var active = await AddAsync(ProjectStatus.Active);
+        Versioned<Project> planned = await AddAsync(ProjectStatus.Planned);
+        Versioned<Project> active = await AddAsync(ProjectStatus.Active);
         await AddAsync(ProjectStatus.Complete);
         await AddAsync(ProjectStatus.Cancelled);
 
-        var open = await Store.ListProjectsAsync(Real, ProjectFilter.Open, None);
+        IReadOnlyList<Versioned<Project>> open = await Store.ListProjectsAsync(Real, ProjectFilter.Open, None);
 
         Assert.Equal(new[] { planned.Value.Id, active.Value.Id }.Order(StringComparer.Ordinal), open.Select(project => project.Value.Id));
         Assert.Equal(4, (await Store.ListProjectsAsync(Real, ProjectFilter.Any, None)).Count);

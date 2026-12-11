@@ -39,7 +39,7 @@ internal sealed class ApiHarness : IDisposable
 
     public ApiHarness(NashaEnvironment environment = NashaEnvironment.Local)
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = environment.ToString() })
             .Build();
 

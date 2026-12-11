@@ -50,7 +50,7 @@ public abstract class LogbookDocumentsContract : IDisposable
 
     private static JsonObject Project(string projectId, string status = "Planned", string priority = "Normal", bool deleting = false)
     {
-        var document = new JsonObject
+        JsonObject document = new()
         {
             ["id"] = $"project:{projectId}",
             ["type"] = "project",
@@ -91,7 +91,7 @@ public abstract class LogbookDocumentsContract : IDisposable
 
     private async Task AddAsync(string vesselId, params JsonObject[] documents)
     {
-        foreach (var document in documents)
+        foreach (JsonObject document in documents)
         {
             Assert.Equal(DocumentStatus.Ok, (await Documents.CreateAsync(vesselId, document, _none)).Status);
         }
@@ -107,9 +107,9 @@ public abstract class LogbookDocumentsContract : IDisposable
     [Fact]
     public async Task ACreatedDocumentReadsBackWithItsETagAndItsBodyIntact()
     {
-        var created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
+        DocumentWrite created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
 
-        var stored = await Documents.ReadAsync(Vessel, "project:p1", _none);
+        StoredDocument? stored = await Documents.ReadAsync(Vessel, "project:p1", _none);
 
         Assert.Equal(DocumentStatus.Ok, created.Status);
         Assert.NotNull(created.ETag);
@@ -124,7 +124,7 @@ public abstract class LogbookDocumentsContract : IDisposable
     {
         await AddAsync(Vessel, Project("p1", priority: "High"));
 
-        var again = await Documents.CreateAsync(Vessel, Project("p1", priority: "Low"), _none);
+        DocumentWrite again = await Documents.CreateAsync(Vessel, Project("p1", priority: "Low"), _none);
 
         Assert.Equal(DocumentStatus.AlreadyExists, again.Status);
         Assert.Equal("High", (string?)(await Documents.ReadAsync(Vessel, "project:p1", _none))!.Body["priority"]);
@@ -133,13 +133,13 @@ public abstract class LogbookDocumentsContract : IDisposable
     [Fact]
     public async Task ReplacingWithTheCurrentETagWritesAndGivesANewETag()
     {
-        var created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
+        DocumentWrite created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
 
-        var replaced = await Documents.ReplaceAsync(Vessel, Project("p1", status: "Complete"), created.ETag!, _none);
+        DocumentWrite replaced = await Documents.ReplaceAsync(Vessel, Project("p1", status: "Complete"), created.ETag!, _none);
 
         Assert.Equal(DocumentStatus.Ok, replaced.Status);
         Assert.NotEqual(created.ETag, replaced.ETag);
-        var stored = await Documents.ReadAsync(Vessel, "project:p1", _none);
+        StoredDocument? stored = await Documents.ReadAsync(Vessel, "project:p1", _none);
         Assert.Equal(replaced.ETag, stored!.ETag);
         Assert.Equal("Complete", (string?)stored.Body["status"]);
     }
@@ -147,10 +147,10 @@ public abstract class LogbookDocumentsContract : IDisposable
     [Fact]
     public async Task ReplacingWithAStaleETagFailsThePreconditionAndChangesNothing()
     {
-        var created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
+        DocumentWrite created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
         await Documents.ReplaceAsync(Vessel, Project("p1", status: "Complete"), created.ETag!, _none);
 
-        var stale = await Documents.ReplaceAsync(Vessel, Project("p1", status: "Blocked"), created.ETag!, _none);
+        DocumentWrite stale = await Documents.ReplaceAsync(Vessel, Project("p1", status: "Blocked"), created.ETag!, _none);
 
         Assert.Equal(DocumentStatus.PreconditionFailed, stale.Status);
         Assert.Equal("Complete", (string?)(await Documents.ReadAsync(Vessel, "project:p1", _none))!.Body["status"]);
@@ -163,7 +163,7 @@ public abstract class LogbookDocumentsContract : IDisposable
     [Fact]
     public async Task DeletingNeedsAMatchingETagWhenOneIsGivenAndOtherwiseDeletesWhateverIsStored()
     {
-        var created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
+        DocumentWrite created = await Documents.CreateAsync(Vessel, Project("p1"), _none);
         await AddAsync(Vessel, Project("p2"));
 
         Assert.Equal(DocumentStatus.PreconditionFailed, (await Documents.DeleteAsync(Vessel, "project:p1", "\"stale\"", _none)).Status);
@@ -179,12 +179,12 @@ public abstract class LogbookDocumentsContract : IDisposable
     {
         await AddAsync(Vessel, Project("p1"), Task("p1", "t1"), Task("p1", "t2"));
 
-        var missing = await Documents.DeleteBatchAsync(Vessel, ["task:p1:t1", "task:p1:gone", "task:p1:t2"], _none);
+        DocumentWrite missing = await Documents.DeleteBatchAsync(Vessel, ["task:p1:t1", "task:p1:gone", "task:p1:t2"], _none);
         Assert.Equal(DocumentStatus.NotFound, missing.Status);
         Assert.NotNull(await Documents.ReadAsync(Vessel, "task:p1:t1", _none));
         Assert.NotNull(await Documents.ReadAsync(Vessel, "task:p1:t2", _none));
 
-        var done = await Documents.DeleteBatchAsync(Vessel, ["task:p1:t1", "task:p1:t2"], _none);
+        DocumentWrite done = await Documents.DeleteBatchAsync(Vessel, ["task:p1:t1", "task:p1:t2"], _none);
         Assert.Equal(DocumentStatus.Ok, done.Status);
         Assert.Null(await Documents.ReadAsync(Vessel, "task:p1:t1", _none));
         Assert.NotNull(await Documents.ReadAsync(Vessel, "project:p1", _none));
@@ -193,7 +193,7 @@ public abstract class LogbookDocumentsContract : IDisposable
     [Fact]
     public async Task ABatchOfTheLimitIsDeletedAndOneOverIsRefused()
     {
-        var ids = Enumerable.Range(0, ILogbookDocuments.MaxBatchOperations + 1).Select(taskIdx => $"t{taskIdx}").ToArray();
+        string[] ids = Enumerable.Range(0, ILogbookDocuments.MaxBatchOperations + 1).Select(taskIdx => $"t{taskIdx}").ToArray();
         await AddAsync(Vessel, [.. ids.Select(taskId => Task("p1", taskId))]);
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
@@ -223,11 +223,11 @@ public abstract class LogbookDocumentsContract : IDisposable
             Project("p3", "Blocked", "High"), Project("p1", "Planned", "Normal"), Project("p2", "Complete", "High"), Project("p4", "Planned", "High", deleting: true));
 
         Assert.Equal(["project:p1", "project:p2", "project:p3"], await IdsAsync(new LogbookQuery(LogbookQueryKind.Projects)));
-        var openHigh = new LogbookQuery(LogbookQueryKind.Projects) { Filter = ProjectFilter.Open with { Only = ProjectPriority.High } };
+        LogbookQuery openHigh = new(LogbookQueryKind.Projects) { Filter = ProjectFilter.Open with { Only = ProjectPriority.High } };
         Assert.Equal(["project:p3"], await IdsAsync(openHigh));
         Assert.Equal(1, await Documents.CountAsync(Vessel, openHigh, _none));
         Assert.Equal(3, await Documents.CountAsync(Vessel, new LogbookQuery(LogbookQueryKind.Projects), _none));
-        var notHigh = new LogbookQuery(LogbookQueryKind.Projects) { Filter = ProjectFilter.Any with { Except = ProjectPriority.High } };
+        LogbookQuery notHigh = new(LogbookQueryKind.Projects) { Filter = ProjectFilter.Any with { Except = ProjectPriority.High } };
         Assert.Equal(["project:p1"], await IdsAsync(notHigh));
     }
 
@@ -236,7 +236,7 @@ public abstract class LogbookDocumentsContract : IDisposable
     {
         await AddAsync(Vessel, Project("p1", "Blocked", "High"));
 
-        var row = Assert.Single(await Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.ProjectRows), _none));
+        StoredDocument row = Assert.Single(await Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.ProjectRows), _none));
 
         Assert.Equal(string.Empty, row.ETag);
         Assert.Equal(["priority", "projectId", "status", "updatedAt"], row.Body.Where(property => property.Value is not null).Select(property => property.Key).Order(StringComparer.Ordinal));
@@ -250,11 +250,11 @@ public abstract class LogbookDocumentsContract : IDisposable
             Project("p1"), Project("p2"), Project("p3", deleting: true),
             Task("p1", "t1"), Task("p2", "t2"), Task("p3", "t3"),
             Note("p1", "n1", "2026-12-01T00:00:00.0000000Z"), Note("p2", "n2", "2026-12-01T00:00:00.0000000Z"));
-        var ids = new LogbookQuery(LogbookQueryKind.ProjectsByIds) { ProjectIds = ["p2", "p1", "p3", "none"] };
+        LogbookQuery ids = new(LogbookQueryKind.ProjectsByIds) { ProjectIds = ["p2", "p1", "p3", "none"] };
 
         Assert.Equal(["project:p1", "project:p2"], await IdsAsync(ids));
         Assert.Equal(["task:p1:t1", "task:p2:t2", "task:p3:t3"], (await IdsAsync(ids with { Kind = LogbookQueryKind.TasksOfProjects })).Order(StringComparer.Ordinal));
-        var tallies = await Documents.QueryAsync(Vessel, ids with { Kind = LogbookQueryKind.NoteTallies }, _none);
+        IReadOnlyList<StoredDocument> tallies = await Documents.QueryAsync(Vessel, ids with { Kind = LogbookQueryKind.NoteTallies }, _none);
         Assert.Equal(2, tallies.Count);
         Assert.All(tallies, tally => Assert.Equal("a.pdf", (string?)tally.Body["attachments"]![0]!["name"]));
         Assert.All(tallies, tally => Assert.Equal(string.Empty, tally.ETag));
@@ -279,7 +279,7 @@ public abstract class LogbookDocumentsContract : IDisposable
     {
         await AddAsync(Vessel, Project("p1"), Task("p1", "t1"), Note("p1", "n1", "2026-12-01T00:00:00.0000000Z"), Task("p2", "t2"));
 
-        var children = await Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.Children, "p1"), _none);
+        IReadOnlyList<StoredDocument> children = await Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.Children, "p1"), _none);
 
         Assert.Equal(["note:p1:n1", "task:p1:t1"], children.Select(child => (string)child.Body["id"]!).Order(StringComparer.Ordinal));
         Assert.All(children, child => Assert.Single(child.Body));
@@ -294,9 +294,9 @@ public abstract class LogbookDocumentsContract : IDisposable
             Task("p3", "onTheCutoff", dueDate: "2026-12-10T00:00:00.0000000Z"),
             Task("p4", "late", dueDate: "2026-12-11T00:00:00.0000000Z"),
             Task("p5", "undated"));
-        var cutoff = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset cutoff = new(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
 
-        var due = await Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = cutoff }, _none);
+        IReadOnlyList<StoredDocument> due = await Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = cutoff }, _none);
 
         Assert.Equal(["p1"], due.Select(row => (string)row.Body["projectId"]!));
     }
@@ -304,13 +304,13 @@ public abstract class LogbookDocumentsContract : IDisposable
     [Fact]
     public async Task DueDatesAreComparedAsInstants()
     {
-        var early = Task("p1", "early");
+        JsonObject early = Task("p1", "early");
         early["dueDate"] = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
-        var late = Task("p2", "late");
+        JsonObject late = Task("p2", "late");
         late["dueDate"] = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
         await AddAsync(Vessel, early, late);
 
-        var due = await Documents.QueryAsync(
+        IReadOnlyList<StoredDocument> due = await Documents.QueryAsync(
             Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero) }, _none);
 
         Assert.Equal(["p1"], due.Select(row => (string)row.Body["projectId"]!));
@@ -320,11 +320,11 @@ public abstract class LogbookDocumentsContract : IDisposable
     [Fact]
     public async Task ADueDateOfIsoTextIsRefusedNamingTheDocument()
     {
-        var text = Task("p3", "textDue");
+        JsonObject text = Task("p3", "textDue");
         text["dueDate"] = "2026-12-02T00:00:00.0000000Z";
         await AddAsync(Vessel, text);
 
-        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => Documents.QueryAsync(
+        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => Documents.QueryAsync(
             Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero) }, _none));
 
         Assert.Contains("dueDate", refused.Message, StringComparison.Ordinal);
@@ -346,7 +346,7 @@ public abstract class LogbookDocumentsContract : IDisposable
     {
         await AddAsync(Vessel, new JsonObject { ["id"] = "note:p1:t", ["type"] = "note", ["projectId"] = "p1", ["noteId"] = "t", ["recordedAt"] = "2026-12-03T00:00:00.0000000Z" });
 
-        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.Notes, "p1"), _none));
+        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => Documents.QueryAsync(Vessel, new LogbookQuery(LogbookQueryKind.Notes, "p1"), _none));
 
         Assert.Contains("note:p1:t", refused.Message, StringComparison.Ordinal);
         Assert.Contains("recordedAt", refused.Message, StringComparison.Ordinal);

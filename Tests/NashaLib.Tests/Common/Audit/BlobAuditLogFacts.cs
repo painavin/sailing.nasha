@@ -53,11 +53,11 @@ public class BlobAuditLogFacts
     {
         await Log.AppendAsync(_entry, CancellationToken.None);
 
-        var blob = _container.Blobs["nasha/2026/12/08.jsonl"];
+        FakeAppendBlob blob = _container.Blobs["nasha/2026/12/08.jsonl"];
         Assert.Equal(1, blob.Creates);
         Assert.Equal(BlobAuditLog.ContentType, blob.ContentType);
-        var line = Assert.Single(blob.Lines);
-        using var json = JsonDocument.Parse(line);
+        string line = Assert.Single(blob.Lines);
+        using JsonDocument json = JsonDocument.Parse(line);
         Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), json.RootElement.GetProperty("at").GetInt64());
         Assert.Equal("project.update", json.RootElement.GetProperty("action").GetString());
         Assert.Equal(["status", "blockedReason"], json.RootElement.GetProperty("changedFields").EnumerateArray().Select(field => field.GetString()));
@@ -69,7 +69,7 @@ public class BlobAuditLogFacts
         await Log.AppendAsync(_entry, CancellationToken.None);
         await Log.AppendAsync(_entry with { Action = AuditActions.TaskCreate }, CancellationToken.None);
 
-        var blob = _container.Blobs["nasha/2026/12/08.jsonl"];
+        FakeAppendBlob blob = _container.Blobs["nasha/2026/12/08.jsonl"];
         Assert.Equal(1, blob.Creates);
         Assert.Equal(2, blob.Lines.Count);
     }
@@ -79,7 +79,7 @@ public class BlobAuditLogFacts
     [InlineData("2026-01-01T00:00:00+00:00", Vessels.Sim, "sim/2026/01/01.jsonl")]
     public void EachVesselHasABlobPerUtcDay(string at, string vesselId, string expected)
     {
-        var entry = _entry with { At = DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture), VesselId = vesselId };
+        AuditEntry entry = _entry with { At = DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture), VesselId = vesselId };
 
         Assert.Equal(expected, BlobAuditLog.BlobNameFor(entry));
     }
@@ -87,7 +87,7 @@ public class BlobAuditLogFacts
     [Fact]
     public void AnEntryIsAlwaysExactlyOneLine()
     {
-        var line = Encoding.UTF8.GetString(BlobAuditLog.LineFor(_entry with { TargetId = "two\nlines" }, "e1"));
+        string line = Encoding.UTF8.GetString(BlobAuditLog.LineFor(_entry with { TargetId = "two\nlines" }, "e1"));
 
         Assert.EndsWith("\n", line, StringComparison.Ordinal);
         Assert.Equal(1, line.Count(character => character == '\n'));
@@ -108,7 +108,7 @@ public class BlobAuditLogFacts
     {
         _container.Blob("nasha/2026/12/08.jsonl").Failure = new RequestFailedException(403, "This request is not authorized.", "AuthorizationPermissionMismatch", null);
 
-        var thrown = await Assert.ThrowsAsync<RequestFailedException>(() => Log.AppendAsync(_entry, CancellationToken.None));
+        RequestFailedException thrown = await Assert.ThrowsAsync<RequestFailedException>(() => Log.AppendAsync(_entry, CancellationToken.None));
 
         Assert.Equal(403, thrown.Status);
     }
@@ -127,7 +127,7 @@ public class BlobAuditLogFacts
         await Log.AppendAsync(_entry, CancellationToken.None);
         await Log.AppendAsync(_entry, CancellationToken.None);
 
-        var ids = _container.Blobs["nasha/2026/12/08.jsonl"].Lines
+        List<string?> ids = _container.Blobs["nasha/2026/12/08.jsonl"].Lines
             .Select(line => JsonDocument.Parse(line).RootElement.GetProperty("entryId").GetString())
             .ToList();
         Assert.Equal(2, ids.Distinct().Count());
@@ -139,7 +139,7 @@ public class BlobAuditLogFacts
     {
         _container.Blob("nasha/2026/12/08.jsonl").Full = true;
         _container.Blob("nasha/2026/12/08.1.jsonl").Full = true;
-        var log = Log;
+        BlobAuditLog log = Log;
 
         await log.AppendAsync(_entry, CancellationToken.None);
         await log.AppendAsync(_entry, CancellationToken.None);
@@ -153,7 +153,7 @@ public class BlobAuditLogFacts
     [Fact]
     public async Task ADayWithEveryPartFullThrows()
     {
-        foreach (var part in Enumerable.Range(0, BlobAuditLog.MaxPartsPerDay))
+        foreach (int part in Enumerable.Range(0, BlobAuditLog.MaxPartsPerDay))
         {
             _container.Blob(BlobAuditLog.BlobNameFor(_entry, part)).Full = true;
         }
@@ -168,7 +168,7 @@ public class BlobAuditLogFacts
     [InlineData(1, 1, 0)]
     public async Task EntriesOverTheLimitsAreBugs(int targetIdLength, int fieldCount, int fieldNameLength)
     {
-        var entry = _entry with
+        AuditEntry entry = _entry with
         {
             TargetId = new string('t', targetIdLength),
             ChangedFields = Enumerable.Repeat(new string('f', fieldNameLength), fieldCount).ToList(),
@@ -182,7 +182,7 @@ public class BlobAuditLogFacts
     [Fact]
     public async Task EntriesAtTheLimitsAreKept()
     {
-        var entry = _entry with
+        AuditEntry entry = _entry with
         {
             TargetId = new string('t', AuditLimits.MaxTargetIdLength),
             ChangedFields = Enumerable.Repeat(new string('f', AuditLimits.MaxFieldNameLength), AuditLimits.MaxChangedFields).ToList(),
@@ -196,7 +196,7 @@ public class BlobAuditLogFacts
     [Fact]
     public async Task TheInMemoryLogRefusesUnknownVesselsToo()
     {
-        var log = new InMemoryAuditLog();
+        InMemoryAuditLog log = new();
 
         await Assert.ThrowsAsync<ArgumentException>(() => log.AppendAsync(_entry with { VesselId = "../nasha" }, CancellationToken.None));
         Assert.Empty(log.Entries);
@@ -215,7 +215,7 @@ public class BlobAuditLogFacts
 
         public FakeAppendBlob Blob(string name)
         {
-            if (!Blobs.TryGetValue(name, out var blob))
+            if (!Blobs.TryGetValue(name, out FakeAppendBlob? blob))
             {
                 blob = new FakeAppendBlob();
                 Blobs[name] = blob;
@@ -267,7 +267,7 @@ public class BlobAuditLogFacts
                 throw new RequestFailedException(404, "The specified blob does not exist.", BlobErrorCode.BlobNotFound.ToString(), null);
             }
 
-            using var reader = new StreamReader(content, Encoding.UTF8);
+            using StreamReader reader = new StreamReader(content, Encoding.UTF8);
             Lines.Add(reader.ReadToEnd());
             return Task.FromResult(Response.FromValue(
                 BlobsModelFactory.BlobAppendInfo(new ETag("\"1\""), DateTimeOffset.UnixEpoch, null, null, null, Lines.Count, false, null, null),

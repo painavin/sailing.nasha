@@ -30,13 +30,13 @@ public static class SiteFiles
 
     public static string ResolveSiteRoot(string? configuredSiteRoot)
     {
-        var siteRoot = string.IsNullOrWhiteSpace(configuredSiteRoot) ? DefaultSiteRoot : configuredSiteRoot;
+        string siteRoot = string.IsNullOrWhiteSpace(configuredSiteRoot) ? DefaultSiteRoot : configuredSiteRoot;
         if (Path.IsPathRooted(siteRoot))
         {
             return Path.GetFullPath(siteRoot);
         }
 
-        var projectDirectory = typeof(SiteFiles).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        string projectDirectory = typeof(SiteFiles).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attribute => attribute.Key == "NashaWebProjectDirectory")?.Value
             ?? throw new InvalidOperationException("NashaWeb was built without its project directory metadata.");
 
@@ -58,7 +58,7 @@ public static class SiteFiles
             return;
         }
 
-        var fileProvider = new PhysicalFileProvider(siteRoot);
+        PhysicalFileProvider fileProvider = new(siteRoot);
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = fileProvider });
         app.UseStaticFiles(new StaticFileOptions
         {

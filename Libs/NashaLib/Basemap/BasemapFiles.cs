@@ -43,7 +43,7 @@ public sealed partial class BasemapFiles(IOptions<BasemapOptions> options)
 
     public Result<BasemapFile> Tiles()
     {
-        var value = options.Value;
+        BasemapOptions value = options.Value;
         return Existing(Path.Combine(value.ResolvedDirectory, value.File), "application/octet-stream");
     }
 
@@ -59,19 +59,19 @@ public sealed partial class BasemapFiles(IOptions<BasemapOptions> options)
 
     public Result<BasemapFile> Sprite(string? name)
     {
-        var match = SpritePattern().Match(name ?? "");
+        Match match = SpritePattern().Match(name ?? "");
         if (!match.Success)
         {
             return Error.NotFound("Not a basemap sprite file.");
         }
 
-        var contentType = match.Groups["ext"].Value == "json" ? "application/json" : "image/png";
+        string contentType = match.Groups["ext"].Value == "json" ? "application/json" : "image/png";
         return Existing(Path.Combine(options.Value.ResolvedDirectory, "sprites", name!), contentType);
     }
 
     private Result<BasemapFile> Existing(string path, string contentType)
     {
-        var root = options.Value.ResolvedDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string root = options.Value.ResolvedDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (!Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal))
         {
             return Error.NotFound("Not a basemap file.");

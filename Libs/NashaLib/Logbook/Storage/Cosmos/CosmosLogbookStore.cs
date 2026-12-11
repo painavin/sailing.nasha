@@ -68,7 +68,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
 
     public async Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(string vesselId, CancellationToken cancellationToken)
     {
-        var stored = await _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
+        IReadOnlyList<StoredDocument> stored = await _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
         return stored.Select(document => new Versioned<Project>(CosmosDocumentMapping.ToProject(document.Body), document.ETag)).ToList();
     }
 
@@ -77,7 +77,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     {
         ArgumentNullException.ThrowIfNull(filter);
 
-        var stored = await _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Projects) { Filter = filter }, cancellationToken);
+        IReadOnlyList<StoredDocument> stored = await _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Projects) { Filter = filter }, cancellationToken);
         return stored.Select(ToVersionedProject).ToList();
     }
 
@@ -94,8 +94,8 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var query = new LogbookQuery(LogbookQueryKind.Projects) { Filter = request.Filter };
-        var total = await _documents.CountAsync(vesselId, query, cancellationToken);
+        LogbookQuery query = new(LogbookQueryKind.Projects) { Filter = request.Filter };
+        int total = await _documents.CountAsync(vesselId, query, cancellationToken);
         if (request.Limit == 0 || total == 0)
         {
             return new ProjectPage([], total, null);
@@ -104,19 +104,19 @@ internal sealed class CosmosLogbookStore : ILogbookStore
         // Everything fits one page and starts at the top: the documents alone give the order, with no row read first.
         if (request.After is null && total <= request.Limit)
         {
-            var all = (await _documents.QueryAsync(vesselId, query, cancellationToken)).Select(ToVersionedProject).ToList();
+            List<Versioned<Project>> all = (await _documents.QueryAsync(vesselId, query, cancellationToken)).Select(ToVersionedProject).ToList();
             if (all.Count <= request.Limit)
             {
-                var slice = ProjectSections.Page(all.Select(ToRow), request.Order, null, request.Limit);
-                var byId = all.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+                ProjectSlice slice = ProjectSections.Page(all.Select(ToRow), request.Order, null, request.Limit);
+                Dictionary<string, Versioned<Project>> byId = all.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
                 return new ProjectPage([.. slice.Ids.Select(id => byId[id])], Math.Max(total, all.Count), slice.Next);
             }
         }
 
-        var rows = (await _documents.QueryAsync(vesselId, query with { Kind = LogbookQueryKind.ProjectRows }, cancellationToken))
+        IEnumerable<ProjectRow> rows = (await _documents.QueryAsync(vesselId, query with { Kind = LogbookQueryKind.ProjectRows }, cancellationToken))
             .Select(row => CosmosDocumentMapping.ToProjectRow(row.Body));
-        var page = ProjectSections.Page(rows, request.Order, request.After, request.Limit);
-        var found = (await GetProjectsAsync(vesselId, page.Ids, cancellationToken)).ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+        ProjectSlice page = ProjectSections.Page(rows, request.Order, request.After, request.Limit);
+        Dictionary<string, Versioned<Project>> found = (await GetProjectsAsync(vesselId, page.Ids, cancellationToken)).ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
 
         // A project deleted since the rows were read is left out.
         return new ProjectPage([.. page.Ids.Where(found.ContainsKey).Select(id => found[id])], total, page.Next);
@@ -127,13 +127,13 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     {
         ArgumentNullException.ThrowIfNull(projectIds);
 
-        var ids = ValidIds(projectIds);
+        List<string> ids = ValidIds(projectIds);
         if (ids.Count == 0)
         {
             return [];
         }
 
-        var stored = await _documents.QueryAsync(
+        IReadOnlyList<StoredDocument> stored = await _documents.QueryAsync(
             vesselId, new LogbookQuery(LogbookQueryKind.ProjectsByIds) { ProjectIds = ids }, cancellationToken);
         return stored.Select(ToVersionedProject).ToList();
     }
@@ -143,21 +143,21 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     {
         ArgumentNullException.ThrowIfNull(projectIds);
 
-        var ids = ValidIds(projectIds);
-        var grouped = new Dictionary<string, List<Versioned<ProjectTask>>>(StringComparer.Ordinal);
-        foreach (var id in projectIds.Distinct(StringComparer.Ordinal))
+        List<string> ids = ValidIds(projectIds);
+        Dictionary<string, List<Versioned<ProjectTask>>> grouped = new(StringComparer.Ordinal);
+        foreach (string? id in projectIds.Distinct(StringComparer.Ordinal))
         {
             grouped[id] = [];
         }
 
         if (ids.Count > 0)
         {
-            var stored = await _documents.QueryAsync(
+            IReadOnlyList<StoredDocument> stored = await _documents.QueryAsync(
                 vesselId, new LogbookQuery(LogbookQueryKind.TasksOfProjects) { ProjectIds = ids }, cancellationToken);
-            foreach (var document in stored)
+            foreach (StoredDocument document in stored)
             {
-                var task = CosmosDocumentMapping.ToTask(document.Body);
-                if (grouped.TryGetValue(task.ProjectId, out var tasks))
+                ProjectTask task = CosmosDocumentMapping.ToTask(document.Body);
+                if (grouped.TryGetValue(task.ProjectId, out List<Versioned<ProjectTask>>? tasks))
                 {
                     tasks.Add(new Versioned<ProjectTask>(task, document.ETag));
                 }
@@ -175,15 +175,15 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     {
         ArgumentNullException.ThrowIfNull(projectIds);
 
-        var ids = ValidIds(projectIds);
-        var notesOf = projectIds.Distinct(StringComparer.Ordinal).ToDictionary(id => id, _ => new List<(IReadOnlyList<NoteAttachment> Attachments, decimal? Cost)>(), StringComparer.Ordinal);
+        List<string> ids = ValidIds(projectIds);
+        Dictionary<string, List<(IReadOnlyList<NoteAttachment> Attachments, decimal? Cost)>> notesOf = projectIds.Distinct(StringComparer.Ordinal).ToDictionary(id => id, _ => new List<(IReadOnlyList<NoteAttachment> Attachments, decimal? Cost)>(), StringComparer.Ordinal);
         if (ids.Count > 0)
         {
-            var stored = await _documents.QueryAsync(
+            IReadOnlyList<StoredDocument> stored = await _documents.QueryAsync(
                 vesselId, new LogbookQuery(LogbookQueryKind.NoteTallies) { ProjectIds = ids }, cancellationToken);
-            foreach (var row in stored)
+            foreach (StoredDocument row in stored)
             {
-                if (notesOf.TryGetValue(CosmosDocumentMapping.ProjectIdOf(row.Body), out var notes))
+                if (notesOf.TryGetValue(CosmosDocumentMapping.ProjectIdOf(row.Body), out List<(IReadOnlyList<NoteAttachment> Attachments, decimal? Cost)>? notes))
                 {
                     notes.Add((CosmosDocumentMapping.AttachmentsOf(row.Body), CosmosDocumentMapping.CostOf(row.Body)));
                 }
@@ -199,14 +199,14 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     public async Task<IReadOnlyList<string>> ListProjectIdsOfTasksDueBeforeAsync(
         string vesselId, DateTimeOffset before, CancellationToken cancellationToken)
     {
-        var stored = await _documents.QueryAsync(
+        IReadOnlyList<StoredDocument> stored = await _documents.QueryAsync(
             vesselId, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = before }, cancellationToken);
         return [.. stored.Select(row => CosmosDocumentMapping.ProjectIdOf(row.Body))];
     }
 
     public async Task<Result<Versioned<Project>>> GetProjectAsync(string vesselId, string projectId, CancellationToken cancellationToken)
     {
-        var stored = await ReadLiveProjectAsync(vesselId, projectId, cancellationToken);
+        StoredDocument? stored = await ReadLiveProjectAsync(vesselId, projectId, cancellationToken);
         return stored is null
             ? LogbookStoreErrors.ProjectNotFound(projectId)
             : new Versioned<Project>(CosmosDocumentMapping.ToProject(stored.Body), stored.ETag);
@@ -221,12 +221,12 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return InvalidId("Project", project.Id);
         }
 
-        var document = CosmosDocumentMapping.ToDocument(project);
-        var created = await _documents.CreateAsync(project.VesselId, document, cancellationToken);
+        JsonObject document = CosmosDocumentMapping.ToDocument(project);
+        DocumentWrite created = await _documents.CreateAsync(project.VesselId, document, cancellationToken);
         if (created.Status == DocumentStatus.AlreadyExists)
         {
             // The id may belong to an interrupted delete: finish it, then the id is free again.
-            var existing = await _documents.ReadAsync(project.VesselId, CosmosDocumentMapping.ProjectDocumentId(project.Id), cancellationToken);
+            StoredDocument? existing = await _documents.ReadAsync(project.VesselId, CosmosDocumentMapping.ProjectDocumentId(project.Id), cancellationToken);
             if (existing is null || CosmosDocumentMapping.IsDeleting(existing.Body))
             {
                 if (existing is not null)
@@ -262,7 +262,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
         }
 
         // A project being deleted has a new _etag from its mark, so no reader's If-Match can replace it.
-        var replaced = await _documents.ReplaceAsync(project.VesselId, CosmosDocumentMapping.ToDocument(project), ifMatch, cancellationToken);
+        DocumentWrite replaced = await _documents.ReplaceAsync(project.VesselId, CosmosDocumentMapping.ToDocument(project), ifMatch, cancellationToken);
         switch (replaced.Status)
         {
             case DocumentStatus.Ok:
@@ -270,7 +270,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             case DocumentStatus.NotFound:
                 return LogbookStoreErrors.ProjectNotFound(project.Id);
             case DocumentStatus.PreconditionFailed:
-                var current = await ReadLiveProjectAsync(project.VesselId, project.Id, cancellationToken);
+                StoredDocument? current = await ReadLiveProjectAsync(project.VesselId, project.Id, cancellationToken);
                 return current is null ? LogbookStoreErrors.ProjectNotFound(project.Id) : LogbookStoreErrors.Changed();
             default:
                 throw Unexpected(replaced, "replace project");
@@ -290,7 +290,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return LogbookStoreErrors.ProjectNotFound(projectId);
         }
 
-        var stored = await _documents.ReadAsync(vesselId, CosmosDocumentMapping.ProjectDocumentId(projectId), cancellationToken);
+        StoredDocument? stored = await _documents.ReadAsync(vesselId, CosmosDocumentMapping.ProjectDocumentId(projectId), cancellationToken);
         if (stored is null)
         {
             return LogbookStoreErrors.ProjectNotFound(projectId);
@@ -311,7 +311,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return LogbookStoreErrors.Changed();
         }
 
-        var marked = await _documents.ReplaceAsync(vesselId, CosmosDocumentMapping.MarkDeleting(stored.Body, ifMatch), ifMatch, cancellationToken);
+        DocumentWrite marked = await _documents.ReplaceAsync(vesselId, CosmosDocumentMapping.MarkDeleting(stored.Body, ifMatch), ifMatch, cancellationToken);
         switch (marked.Status)
         {
             case DocumentStatus.Ok:
@@ -370,7 +370,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return LogbookStoreErrors.ProjectNotFound(projectId);
         }
 
-        var stored = await _documents.QueryAsync(vesselId, new LogbookQuery(kind.Query, projectId), cancellationToken);
+        IReadOnlyList<StoredDocument> stored = await _documents.QueryAsync(vesselId, new LogbookQuery(kind.Query, projectId), cancellationToken);
 
         // A delete may have started its sweep during the query, so the list could be half gone.
         if (await ReadLiveProjectAsync(vesselId, projectId, cancellationToken) is null)
@@ -391,7 +391,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return kind.NotFound(childId);
         }
 
-        var stored = await _documents.ReadAsync(vesselId, kind.DocumentId(projectId, childId), cancellationToken);
+        StoredDocument? stored = await _documents.ReadAsync(vesselId, kind.DocumentId(projectId, childId), cancellationToken);
         return stored is null ? kind.NotFound(childId) : new Versioned<T>(kind.FromDocument(stored.Body), stored.ETag);
     }
 
@@ -399,7 +399,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     {
         ArgumentNullException.ThrowIfNull(child);
 
-        var (vesselId, projectId, childId) = kind.Key(child);
+        (string? vesselId, string? projectId, string? childId) = kind.Key(child);
         if (await ReadLiveProjectAsync(vesselId, projectId, cancellationToken) is null)
         {
             return LogbookStoreErrors.ProjectNotFound(projectId);
@@ -416,7 +416,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return LogbookStoreErrors.TooMany(kind.Plural, kind.Limit);
         }
 
-        var created = await _documents.CreateAsync(vesselId, kind.ToDocument(child), cancellationToken);
+        DocumentWrite created = await _documents.CreateAsync(vesselId, kind.ToDocument(child), cancellationToken);
         if (created.Status == DocumentStatus.AlreadyExists)
         {
             return LogbookStoreErrors.AlreadyExists(kind.Name, childId);
@@ -431,7 +431,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
         // If that fails it throws, and the child stays orphaned (unreachable) until the project's next delete.
         if (await ReadLiveProjectAsync(vesselId, projectId, cancellationToken) is null)
         {
-            var undone = await _documents.DeleteAsync(vesselId, kind.DocumentId(projectId, childId), ifMatch: null, cancellationToken);
+            DocumentWrite undone = await _documents.DeleteAsync(vesselId, kind.DocumentId(projectId, childId), ifMatch: null, cancellationToken);
             if (undone.Status is not (DocumentStatus.Ok or DocumentStatus.NotFound))
             {
                 throw Unexpected(undone, $"take back a {kind.Name.ToLowerInvariant()} created while its project was deleted");
@@ -452,13 +452,13 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return LogbookStoreErrors.Changed();
         }
 
-        var (vesselId, projectId, childId) = kind.Key(child);
+        (string? vesselId, string? projectId, string? childId) = kind.Key(child);
         if (!CosmosDocumentMapping.IsValidId(childId) || await ReadLiveProjectAsync(vesselId, projectId, cancellationToken) is null)
         {
             return kind.NotFound(childId);
         }
 
-        var replaced = await _documents.ReplaceAsync(vesselId, kind.ToDocument(child), ifMatch, cancellationToken);
+        DocumentWrite replaced = await _documents.ReplaceAsync(vesselId, kind.ToDocument(child), ifMatch, cancellationToken);
         return replaced.Status switch
         {
             DocumentStatus.Ok => new Versioned<T>(child, RequireETag(replaced)),
@@ -481,7 +481,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return kind.NotFound(childId);
         }
 
-        var deleted = await _documents.DeleteAsync(vesselId, kind.DocumentId(projectId, childId), ifMatch, cancellationToken);
+        DocumentWrite deleted = await _documents.DeleteAsync(vesselId, kind.DocumentId(projectId, childId), ifMatch, cancellationToken);
         return deleted.Status switch
         {
             DocumentStatus.Ok => Result.Success(),
@@ -499,7 +499,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             return null;
         }
 
-        var stored = await _documents.ReadAsync(vesselId, CosmosDocumentMapping.ProjectDocumentId(projectId), cancellationToken);
+        StoredDocument? stored = await _documents.ReadAsync(vesselId, CosmosDocumentMapping.ProjectDocumentId(projectId), cancellationToken);
         return stored is null || CosmosDocumentMapping.IsDeleting(stored.Body) ? null : stored;
     }
 
@@ -507,27 +507,27 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     // Runs on its own timeout, not the request's; a crash can still leave the mark (architecture §8).
     private async Task FinishDeleteAsync(string vesselId, string projectId, string markedETag)
     {
-        using var finishing = new CancellationTokenSource(FinishTimeout, _time);
-        var cancellationToken = finishing.Token;
-        var projectDocumentId = CosmosDocumentMapping.ProjectDocumentId(projectId);
-        var children = new LogbookQuery(LogbookQueryKind.Children, projectId);
-        for (var roundIdx = 0; roundIdx < MaxSweepRounds; roundIdx++)
+        using CancellationTokenSource finishing = new(FinishTimeout, _time);
+        CancellationToken cancellationToken = finishing.Token;
+        string projectDocumentId = CosmosDocumentMapping.ProjectDocumentId(projectId);
+        LogbookQuery children = new(LogbookQueryKind.Children, projectId);
+        for (int roundIdx = 0; roundIdx < MaxSweepRounds; roundIdx++)
         {
             // Gone, or no longer this mark: another attempt finished it, and the id may belong to someone new.
-            var current = await _documents.ReadAsync(vesselId, projectDocumentId, cancellationToken);
+            StoredDocument? current = await _documents.ReadAsync(vesselId, projectDocumentId, cancellationToken);
             if (current is null || current.ETag != markedETag)
             {
                 return;
             }
 
-            var childIds = (await _documents.QueryAsync(vesselId, children, cancellationToken))
+            List<string> childIds = (await _documents.QueryAsync(vesselId, children, cancellationToken))
                 .Select(child => child.Body[CosmosDocumentMapping.IdProperty]?.GetValue<string>()
                     ?? throw new InvalidOperationException($"A child of project {projectId} has no id."))
                 .ToList();
             if (childIds.Count == 0)
             {
                 // NotFound or PreconditionFailed: another attempt got there first.
-                var removed = await _documents.DeleteAsync(vesselId, projectDocumentId, markedETag, cancellationToken);
+                DocumentWrite removed = await _documents.DeleteAsync(vesselId, projectDocumentId, markedETag, cancellationToken);
                 if (removed.Status is not (DocumentStatus.Ok or DocumentStatus.NotFound or DocumentStatus.PreconditionFailed))
                 {
                     throw Unexpected(removed, $"delete project {projectId}");
@@ -536,10 +536,10 @@ internal sealed class CosmosLogbookStore : ILogbookStore
                 return;
             }
 
-            foreach (var batch in childIds.Chunk(ILogbookDocuments.MaxBatchOperations))
+            foreach (string[] batch in childIds.Chunk(ILogbookDocuments.MaxBatchOperations))
             {
                 // NotFound: another attempt deleted one of these first; the next round's query sees what's left.
-                var deleted = await _documents.DeleteBatchAsync(vesselId, batch, cancellationToken);
+                DocumentWrite deleted = await _documents.DeleteBatchAsync(vesselId, batch, cancellationToken);
                 if (deleted.Status is not (DocumentStatus.Ok or DocumentStatus.NotFound))
                 {
                     throw Unexpected(deleted, $"delete the tasks and notes of project {projectId}");

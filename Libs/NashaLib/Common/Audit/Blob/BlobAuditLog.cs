@@ -55,7 +55,7 @@ internal sealed class BlobAuditLog : IAuditLog
     {
         ArgumentNullException.ThrowIfNull(entry);
 
-        var day = entry.At.ToUniversalTime();
+        DateTimeOffset day = entry.At.ToUniversalTime();
         return part == 0
             ? string.Create(CultureInfo.InvariantCulture, $"{entry.VesselId}/{day:yyyy'/'MM'/'dd}.jsonl")
             : string.Create(CultureInfo.InvariantCulture, $"{entry.VesselId}/{day:yyyy'/'MM'/'dd}.{part}.jsonl");
@@ -64,12 +64,12 @@ internal sealed class BlobAuditLog : IAuditLog
     // The entry id is fixed before the first attempt, so a line written twice by a retry can be told apart from two edits.
     public static byte[] LineFor(AuditEntry entry, string entryId)
     {
-        var json = JsonSerializer.SerializeToNode(entry, StorageJson.Options)?.AsObject()
+        JsonObject json = JsonSerializer.SerializeToNode(entry, StorageJson.Options)?.AsObject()
             ?? throw new InvalidOperationException("An audit entry serialised to nothing.");
         json.Insert(0, "entryId", entryId);
 
         // Compact JSON escapes any newline inside a value, so one entry is always exactly one line.
-        var line = JsonSerializer.SerializeToUtf8Bytes(json, StorageJson.Options);
+        byte[] line = JsonSerializer.SerializeToUtf8Bytes(json, StorageJson.Options);
         Array.Resize(ref line, line.Length + 1);
         line[^1] = (byte)'\n';
         return line;
@@ -80,9 +80,9 @@ internal sealed class BlobAuditLog : IAuditLog
         ArgumentNullException.ThrowIfNull(entry);
         entry.EnsureValid();
 
-        var line = LineFor(entry, LogbookIds.NewId());
-        var day = BlobNameFor(entry);
-        for (var part = _currentParts.TryGetValue(day, out var current) ? current : 0; part < MaxPartsPerDay; part++)
+        byte[] line = LineFor(entry, LogbookIds.NewId());
+        string day = BlobNameFor(entry);
+        for (int part = _currentParts.TryGetValue(day, out int current) ? current : 0; part < MaxPartsPerDay; part++)
         {
             try
             {
@@ -117,7 +117,7 @@ internal sealed class BlobAuditLog : IAuditLog
 
     private static async Task AppendLineAsync(AppendBlobClient blob, byte[] line, CancellationToken cancellationToken)
     {
-        using var content = new MemoryStream(line, writable: false);
+        using MemoryStream content = new(line, writable: false);
         await blob.AppendBlockAsync(content, new AppendBlobAppendBlockOptions(), cancellationToken);
     }
 }

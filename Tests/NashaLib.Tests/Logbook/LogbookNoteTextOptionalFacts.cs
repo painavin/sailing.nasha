@@ -45,10 +45,10 @@ public class LogbookNoteTextOptionalFacts
     [InlineData("   \t ")]
     public async Task ANoteWithOnlyALinkIsCreated(string text)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var created = await fixture.Api.CreateNoteAsync(
+        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(
             F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text) with { Links = [new("https://example.com/a", "Manual")] }), None);
 
         Assert.True(created.IsSuccess, created.ToString());
@@ -60,10 +60,10 @@ public class LogbookNoteTextOptionalFacts
     [InlineData("   ")]
     public async Task ANoteWithNoTextAndNothingAttachedIsRefused(string text)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var created = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text)), None);
+        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text)), None);
 
         Assert.Equal(ErrorKind.Validation, created.Error?.Kind);
         Assert.Contains("text or an attachment", created.Error?.Message, StringComparison.Ordinal);
@@ -72,14 +72,14 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task ATextlessNoteWhoseFilesFollowKeepsItsPendingFile()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
 
-        var requested = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest()), None);
+        Result<UploadAttachmentResponse> requested = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest()), None);
 
         Assert.True(requested.IsSuccess, requested.ToString());
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, created.Id, None)).Value.Value;
+        ProjectNote stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, created.Id, None)).Value.Value;
         Assert.Equal(string.Empty, stored.Text);
         Assert.Equal(NoteAttachmentStatus.Pending, Assert.Single(stored.Attachments).Status);
     }
@@ -87,12 +87,12 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task ADiscardedUploadOnATextlessNoteDeletesTheNoteSoNoEmptyNoteIsLeft()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
-        var requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest()), None)).Value;
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
+        UploadAttachmentResponse requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest()), None)).Value;
 
-        var discarded = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, created.Id, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> discarded = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, created.Id, requested.Attachment.Id), None);
 
         Assert.True(discarded.IsSuccess, discarded.ToString());
         Assert.False(await ExistsAsync(fixture, seed, created.Id));
@@ -102,13 +102,13 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task AFailedCompletionOnATextlessNoteAlsoDeletesTheNote()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
-        var requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest(900)), None)).Value;
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
+        UploadAttachmentResponse requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest(900)), None)).Value;
         fixture.Media.Put(NoteMedia.BlobName(Vessels.Nasha, created.Id, requested.Attachment.Id), F.FileBytes(NoteMedia.PdfType, 900));
 
-        var completed = await fixture.Api.CompleteUploadAsync(F.Editor, FileRef(seed, created.Id, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> completed = await fixture.Api.CompleteUploadAsync(F.Editor, FileRef(seed, created.Id, requested.Attachment.Id), None);
 
         Assert.Equal(ErrorKind.Validation, completed.Error?.Kind);
         Assert.False(await ExistsAsync(fixture, seed, created.Id));
@@ -117,11 +117,11 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task ADiscardedUploadOnANoteWithTextKeepsTheNote()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()), None)).Value;
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()), None)).Value;
 
-        var discarded = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, seed.Note.Value.Id, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> discarded = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, seed.Note.Value.Id, requested.Attachment.Id), None);
 
         Assert.True(discarded.IsSuccess);
         Assert.True(await ExistsAsync(fixture, seed, seed.Note.Value.Id));
@@ -130,11 +130,11 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task EditingCanBlankTheTextWhileAnAttachmentRemains()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var created = await CreateAsync(fixture, seed, F.NoteRequest("Words") with { Links = [new("https://example.com/a", null)] });
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("Words") with { Links = [new("https://example.com/a", null)] });
 
-        var edited = await fixture.Api.UpdateNoteAsync(
+        Result<ProjectNoteResponse> edited = await fixture.Api.UpdateNoteAsync(
             F.Editor, new UpdateNoteCommand(Ref(seed, created.Id), new ProjectNoteUpdateRequest("  "), created.Etag), None);
 
         Assert.True(edited.IsSuccess, edited.ToString());
@@ -144,11 +144,11 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task EditingCannotRemoveTheLastLinkOfATextlessNote()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var created = await CreateAsync(fixture, seed, F.NoteRequest("") with { Links = [new("https://example.com/a", null)] });
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { Links = [new("https://example.com/a", null)] });
 
-        var edited = await fixture.Api.UpdateNoteAsync(
+        Result<ProjectNoteResponse> edited = await fixture.Api.UpdateNoteAsync(
             F.Editor, new UpdateNoteCommand(Ref(seed, created.Id), new ProjectNoteUpdateRequest("") { Links = [] }, created.Etag), None);
 
         Assert.Equal(ErrorKind.Validation, edited.Error?.Kind);
@@ -158,11 +158,11 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task EditingCannotBlankTheTextOfANoteWithNoAttachments()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var created = await CreateAsync(fixture, seed, F.NoteRequest("Words"));
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("Words"));
 
-        var edited = await fixture.Api.UpdateNoteAsync(
+        Result<ProjectNoteResponse> edited = await fixture.Api.UpdateNoteAsync(
             F.Editor, new UpdateNoteCommand(Ref(seed, created.Id), new ProjectNoteUpdateRequest(""), created.Etag), None);
 
         Assert.Equal(ErrorKind.Validation, edited.Error?.Kind);
@@ -171,14 +171,14 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task ARemovedReadyFileCannotLeaveATextlessNoteEmpty()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
-        var fileId = LogbookIds.NewId();
-        var file = new NoteAttachment(fileId, NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Ready);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        string fileId = LogbookIds.NewId();
+        NoteAttachment file = new(fileId, NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Ready);
         await fixture.Store.ReplaceNoteAsync(stored.Value with { Text = "", Attachments = [file] }, stored.ETag, None);
 
-        var removed = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, seed.Note.Value.Id, fileId), None);
+        Result<ProjectNoteResponse> removed = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, seed.Note.Value.Id, fileId), None);
 
         Assert.Equal(ErrorKind.Validation, removed.Error?.Kind);
         Assert.Single((await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value.Value.Attachments);
@@ -187,13 +187,13 @@ public class LogbookNoteTextOptionalFacts
     [Fact]
     public async Task TheListShowsATextlessNoteWithABlankTextAndItsAttachment()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         await CreateAsync(fixture, seed, F.NoteRequest("") with { Links = [new("https://example.com/a", "Manual")] });
 
-        var list = (await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)).Value;
+        ProjectNoteListResponse list = (await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)).Value;
 
-        var textless = list.Notes.Single(note => note.Text.Length == 0);
+        ProjectNoteResponse textless = list.Notes.Single(note => note.Text.Length == 0);
         Assert.Equal("Manual", textless.Attachments.Single().Title);
     }
 }

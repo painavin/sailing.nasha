@@ -38,12 +38,12 @@ public class ProjectSectionsFacts
     [Fact]
     public void EveryStatusAndPriorityIsInExactlyOneSectionAndItsFilterSaysSo()
     {
-        foreach (var status in Enum.GetValues<ProjectStatus>())
+        foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
         {
-            foreach (var priority in Enum.GetValues<ProjectPriority>())
+            foreach (ProjectPriority priority in Enum.GetValues<ProjectPriority>())
             {
-                var project = ProjectOf(status, priority);
-                var matching = ProjectSections.All.Where(section => ProjectSections.FilterOf(section).Matches(status, priority)).ToList();
+                Project project = ProjectOf(status, priority);
+                List<ProjectSection> matching = ProjectSections.All.Where(section => ProjectSections.FilterOf(section).Matches(status, priority)).ToList();
 
                 Assert.Equal([ProjectSections.SectionOf(project)], matching);
             }
@@ -65,17 +65,17 @@ public class ProjectSectionsFacts
     [Fact]
     public void ADashboardPanelsFilterAgreesWithPanelsFor()
     {
-        var filtered = new[]
+        DashboardPanel[] filtered = new[]
         {
             DashboardPanel.Active, DashboardPanel.Planned, DashboardPanel.Blocked, DashboardPanel.HighPriority,
             DashboardPanel.Completed, DashboardPanel.Cancelled, DashboardPanel.RecentlyUpdated,
         };
-        foreach (var status in Enum.GetValues<ProjectStatus>())
+        foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
         {
-            foreach (var priority in Enum.GetValues<ProjectPriority>())
+            foreach (ProjectPriority priority in Enum.GetValues<ProjectPriority>())
             {
-                var panels = LogbookRules.PanelsFor(ProjectOf(status, priority), overdueTasks: 0);
-                foreach (var panel in filtered)
+                IReadOnlySet<DashboardPanel> panels = LogbookRules.PanelsFor(ProjectOf(status, priority), overdueTasks: 0);
+                foreach (DashboardPanel panel in filtered)
                 {
                     Assert.Equal(panels.Contains(panel), ProjectSections.FilterOf(panel).Matches(status, priority));
                 }
@@ -88,9 +88,9 @@ public class ProjectSectionsFacts
     [Fact]
     public void PagingRunsNewestFirstWithTheIdBreakingTies()
     {
-        var rows = new[] { Row("a", 5), Row("c", 5), Row("b", 5), Row("d", 9), Row("e", 1) };
+        ProjectRow[] rows = new[] { Row("a", 5), Row("c", 5), Row("b", 5), Row("d", 9), Row("e", 1) };
 
-        var slice = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, null, 10);
+        ProjectSlice slice = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, null, 10);
 
         Assert.Equal(["d", "c", "b", "a", "e"], slice.Ids);
         Assert.Null(slice.Next);
@@ -99,13 +99,13 @@ public class ProjectSectionsFacts
     [Fact]
     public void PriorityComesBeforeTheUpdateTimeAndCompletedFallsBackToTheUpdate()
     {
-        var rows = new[]
+        ProjectRow[] rows = new[]
         {
             Row("low-new", 9, ProjectPriority.Low),
             Row("high-old", 1, ProjectPriority.High),
             Row("normal", 5),
         };
-        var completed = new[] { Row("by-update", 7), Row("by-completion", 1, completedHour: 8), Row("older", 2, completedHour: 3) };
+        ProjectRow[] completed = new[] { Row("by-update", 7), Row("by-completion", 1, completedHour: 8), Row("older", 2, completedHour: 3) };
 
         Assert.Equal(["high-old", "normal", "low-new"], ProjectSections.Page(rows, ProjectOrder.PriorityThenUpdatedDesc, null, 10).Ids);
         Assert.Equal(["by-completion", "by-update", "older"], ProjectSections.Page(completed, ProjectOrder.CompletedDesc, null, 10).Ids);
@@ -114,12 +114,12 @@ public class ProjectSectionsFacts
     [Fact]
     public void NextPointsAtTheLastRowOfAFullPageOnlyWhenMoreRemain()
     {
-        var rows = Enumerable.Range(0, 5).Select(idx => Row($"p{idx}", idx)).ToList();
+        List<ProjectRow> rows = Enumerable.Range(0, 5).Select(idx => Row($"p{idx}", idx)).ToList();
 
-        var first = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, null, 2);
-        var second = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, first.Next, 2);
-        var third = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, second.Next, 2);
-        var exact = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, null, 5);
+        ProjectSlice first = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, null, 2);
+        ProjectSlice second = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, first.Next, 2);
+        ProjectSlice third = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, second.Next, 2);
+        ProjectSlice exact = ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, null, 5);
 
         Assert.Equal(["p4", "p3"], first.Ids);
         Assert.Equal(["p2", "p1"], second.Ids);
@@ -136,8 +136,8 @@ public class ProjectSectionsFacts
     [Fact]
     public void APositionThatNoLongerExistsStillSplitsTheListAtThatPoint()
     {
-        var rows = new[] { Row("a", 1), Row("b", 2), Row("c", 3), Row("d", 4) };
-        var gone = new ProjectPosition(0, _t0.AddHours(3), "c");
+        ProjectRow[] rows = new[] { Row("a", 1), Row("b", 2), Row("c", 3), Row("d", 4) };
+        ProjectPosition gone = new(0, _t0.AddHours(3), "c");
 
         Assert.Equal(["b", "a"], ProjectSections.Page(rows.Where(row => row.Id != "c"), ProjectOrder.UpdatedDesc, gone, 10).Ids);
         Assert.Empty(ProjectSections.Page(rows, ProjectOrder.UpdatedDesc, new ProjectPosition(0, _t0, "a"), 10).Ids);
@@ -146,7 +146,7 @@ public class ProjectSectionsFacts
     [Fact]
     public void ADefaultOptionsSetHasTheDocumentedSizes()
     {
-        var options = new LogbookOptions();
+        LogbookOptions options = new();
 
         Assert.Equal((10, 10, 200, 100), (options.PlannedPageSize, options.CompletedPageSize, options.OpenSectionLimit, options.MaxPageSize));
         Assert.Equal([200, 200, 200, 10, 10], ProjectSections.All.Select(options.PageSizeFor));
@@ -154,10 +154,10 @@ public class ProjectSectionsFacts
 
     private static LogbookOptions Bind(params (string Key, string Value)[] settings)
     {
-        var values = settings.ToDictionary(setting => $"Nasha:Logbook:{setting.Key}", setting => (string?)setting.Value);
+        Dictionary<string, string?> values = settings.ToDictionary(setting => $"Nasha:Logbook:{setting.Key}", setting => (string?)setting.Value);
         values[NashaOptions.EnvironmentKey] = "Local";
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        using var services = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        using ServiceProvider services = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
         return services.GetRequiredService<IOptions<LogbookOptions>>().Value;
     }
 
@@ -188,11 +188,11 @@ public class ProjectSectionsFacts
     [InlineData("UTC", 2026, 1, 1)]
     public void StartOfTodayIsTheFirstInstantOfTheBoatsDay(string zoneId, int year, int month, int day)
     {
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
-        var noon = TimeZoneInfo.ConvertTimeToUtc(new DateTime(year, month, day, 12, 0, 0, DateTimeKind.Unspecified), zone);
-        var calendar = new BoatCalendar(zone, new DateTimeOffset(noon, TimeSpan.Zero));
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        DateTime noon = TimeZoneInfo.ConvertTimeToUtc(new DateTime(year, month, day, 12, 0, 0, DateTimeKind.Unspecified), zone);
+        BoatCalendar calendar = new(zone, new DateTimeOffset(noon, TimeSpan.Zero));
 
-        var start = calendar.StartOfToday;
+        DateTimeOffset start = calendar.StartOfToday;
 
         Assert.Equal(calendar.Today, calendar.DayOf(start));
         Assert.Equal(calendar.Today.AddDays(-1), calendar.DayOf(start.AddTicks(-1)));

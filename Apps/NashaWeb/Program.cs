@@ -36,14 +36,14 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
-        var built = TryBuild(args);
+        Result<WebApplication> built = TryBuild(args);
         if (built.IsFailure)
         {
             await Console.Error.WriteLineAsync($"NashaWeb refuses to start: {built.Error.Message}");
             return ExitCodeRefused;
         }
 
-        var app = built.Value;
+        WebApplication app = built.Value;
         app.Logger.LogInformation("NashaWeb environment: {Environment}",
             app.Services.GetRequiredService<IOptions<NashaOptions>>().Value.Environment);
         await app.RunAsync();
@@ -54,7 +54,7 @@ internal static class Program
     // configure lets tests swap in a test server before the app is built.
     internal static Result<WebApplication> TryBuild(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = args,
 
@@ -62,7 +62,7 @@ internal static class Program
             ContentRootPath = AppContext.BaseDirectory,
         });
 
-        var guard = EnvironmentGuard.CheckLocalHost(builder.Configuration[NashaOptions.EnvironmentKey]);
+        Result<NashaEnvironment> guard = EnvironmentGuard.CheckLocalHost(builder.Configuration[NashaOptions.EnvironmentKey]);
         if (guard.IsFailure)
         {
             return guard.Error;
@@ -75,7 +75,7 @@ internal static class Program
         }
 
         // Design rule 2: the development sign-in and its sample users exist only for Local data.
-        var isLocal = guard.Value == NashaEnvironment.Local;
+        bool isLocal = guard.Value == NashaEnvironment.Local;
 
         builder.Services.AddNashaApi(builder.Configuration, ServiceIdentity.FromAssembly(typeof(Program).Assembly));
         if (isLocal)
@@ -88,8 +88,8 @@ internal static class Program
         builder.Services.AddNashaBasemap(builder.Configuration);
         configure?.Invoke(builder);
 
-        var app = builder.Build();
-        var options = app.Services.GetRequiredService<IOptions<NashaOptions>>().Value;
+        WebApplication app = builder.Build();
+        NashaOptions options = app.Services.GetRequiredService<IOptions<NashaOptions>>().Value;
 
         // Only Static Web Apps may set the principal, so a header sent by the browser never counts.
         app.Use(async (context, next) =>

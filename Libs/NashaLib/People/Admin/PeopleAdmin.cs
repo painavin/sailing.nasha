@@ -37,7 +37,7 @@ public sealed record PeopleSnapshot(IReadOnlyList<DirectoryUser> Users, WebApp A
 
     public IReadOnlySet<string> OwnerIds()
     {
-        var ownerRoleId = RoleId("owner");
+        string? ownerRoleId = RoleId("owner");
         return Assignments.Where(assignment => assignment.AppRoleId == ownerRoleId).Select(assignment => assignment.PrincipalId).ToHashSet();
     }
 }
@@ -53,34 +53,34 @@ public sealed class PeopleAdmin(IEntraDirectory directory)
 
     public async Task<Result<PeopleSnapshot>> LoadAsync(CancellationToken cancellationToken)
     {
-        var app = await Directory.FindWebAppAsync(UserRules.WebAppName, cancellationToken);
+        WebApp? app = await Directory.FindWebAppAsync(UserRules.WebAppName, cancellationToken);
         if (app is null)
         {
             return Error.NotFound($"The app registration '{UserRules.WebAppName}' was not found in the tenant.");
         }
 
-        var users = await Directory.ListUsersAsync(cancellationToken);
-        var assignments = await Directory.ListAssignmentsAsync(app.ServicePrincipalId, cancellationToken);
+        IReadOnlyList<DirectoryUser> users = await Directory.ListUsersAsync(cancellationToken);
+        IReadOnlyList<RoleAssignment> assignments = await Directory.ListAssignmentsAsync(app.ServicePrincipalId, cancellationToken);
         return new PeopleSnapshot(users, app, assignments);
     }
 
     public async Task<Result<SignUpFlow>> GetFlowAsync(CancellationToken cancellationToken)
     {
-        var flow = await Directory.FindSignUpFlowAsync(UserRules.SignUpFlowName, cancellationToken);
+        SignUpFlow? flow = await Directory.FindSignUpFlowAsync(UserRules.SignUpFlowName, cancellationToken);
         return flow is null ? Error.NotFound($"The user flow '{UserRules.SignUpFlowName}' was not found in the tenant.") : flow;
     }
 
     // Sets the flag, then reads it back: the result says what the tenant now says, never what was asked.
     public async Task<Result<SignUpFlow>> SetWindowAsync(bool open, CancellationToken cancellationToken)
     {
-        var flow = await GetFlowAsync(cancellationToken);
+        Result<SignUpFlow> flow = await GetFlowAsync(cancellationToken);
         if (flow.IsFailure)
         {
             return flow;
         }
 
         await Directory.SetSignUpAllowedAsync(flow.Value.Id, open, cancellationToken);
-        var reread = await GetFlowAsync(cancellationToken);
+        Result<SignUpFlow> reread = await GetFlowAsync(cancellationToken);
         if (reread.IsSuccess && reread.Value.IsSignUpAllowed != open)
         {
             return Error.Conflict($"Sign-up is still {(reread.Value.IsSignUpAllowed ? "ON" : "OFF")} after asking for {(open ? "ON" : "OFF")}.");
@@ -92,7 +92,7 @@ public sealed class PeopleAdmin(IEntraDirectory directory)
     // One person, by email; none or several is an error.
     public static Result<DirectoryUser> FindPerson(IEnumerable<DirectoryUser> users, string email)
     {
-        var matches = users.Where(user => UserRules.HasEmail(user, email)).ToList();
+        List<DirectoryUser> matches = users.Where(user => UserRules.HasEmail(user, email)).ToList();
         return matches.Count switch
         {
             1 => matches[0],
@@ -103,25 +103,25 @@ public sealed class PeopleAdmin(IEntraDirectory directory)
 
     public static Result<RoleChange> PlanAssign(PeopleSnapshot snapshot, DirectoryUser user, string role)
     {
-        var roleId = snapshot.RoleId(role);
+        string? roleId = snapshot.RoleId(role);
         if (roleId is null)
         {
             return Error.NotFound($"'{UserRules.WebAppName}' has no app role '{role}'.");
         }
 
-        var has = snapshot.Assignments.Any(assignment => assignment.PrincipalId == user.Id && assignment.AppRoleId == roleId);
+        bool has = snapshot.Assignments.Any(assignment => assignment.PrincipalId == user.Id && assignment.AppRoleId == roleId);
         return new RoleChange(has ? [] : [role], []);
     }
 
     public static Result<RoleChange> PlanUnassign(PeopleSnapshot snapshot, DirectoryUser user, string role)
     {
-        var roleId = snapshot.RoleId(role);
+        string? roleId = snapshot.RoleId(role);
         if (roleId is null)
         {
             return Error.NotFound($"'{UserRules.WebAppName}' has no app role '{role}'.");
         }
 
-        var mine = snapshot.Assignments.Where(assignment => assignment.PrincipalId == user.Id && assignment.AppRoleId == roleId).ToList();
+        List<RoleAssignment> mine = snapshot.Assignments.Where(assignment => assignment.PrincipalId == user.Id && assignment.AppRoleId == roleId).ToList();
         if (mine.Count == 0)
         {
             return Error.Validation($"That person doesn't have the role '{role}'.");
@@ -132,24 +132,24 @@ public sealed class PeopleAdmin(IEntraDirectory directory)
 
     public static Result<RoleChange> PlanSet(PeopleSnapshot snapshot, DirectoryUser user, string role)
     {
-        var roleId = snapshot.RoleId(role);
+        string? roleId = snapshot.RoleId(role);
         if (roleId is null)
         {
             return Error.NotFound($"'{UserRules.WebAppName}' has no app role '{role}'.");
         }
 
-        var mine = snapshot.Assignments.Where(assignment => assignment.PrincipalId == user.Id).ToList();
-        var hasWanted = mine.Any(assignment => assignment.AppRoleId == roleId);
-        var drop = mine.Where(assignment => assignment.AppRoleId != roleId).ToList();
+        List<RoleAssignment> mine = snapshot.Assignments.Where(assignment => assignment.PrincipalId == user.Id).ToList();
+        bool hasWanted = mine.Any(assignment => assignment.AppRoleId == roleId);
+        List<RoleAssignment> drop = mine.Where(assignment => assignment.AppRoleId != roleId).ToList();
         return GuardLastOwner(snapshot, user, drop) is { } refused ? refused : new RoleChange(hasWanted ? [] : [role], drop);
     }
 
     // Refuses when the assignments being removed include the Owner role of the only Owner; null means fine.
     public static Error? GuardLastOwner(PeopleSnapshot snapshot, DirectoryUser user, IEnumerable<RoleAssignment> removing)
     {
-        var ownerRoleId = snapshot.RoleId("owner");
-        var dropsOwner = ownerRoleId is not null && removing.Any(assignment => assignment.AppRoleId == ownerRoleId);
-        var owners = snapshot.OwnerIds();
+        string? ownerRoleId = snapshot.RoleId("owner");
+        bool dropsOwner = ownerRoleId is not null && removing.Any(assignment => assignment.AppRoleId == ownerRoleId);
+        IReadOnlySet<string> owners = snapshot.OwnerIds();
         return dropsOwner && owners.Contains(user.Id) && owners.Count == 1
             ? Error.Forbidden("That is the last Owner; give another person the Owner role first.")
             : null;
@@ -158,12 +158,12 @@ public sealed class PeopleAdmin(IEntraDirectory directory)
     // Adds before removing, so a failure part-way never leaves the person with no role they had.
     public async Task<Result> ApplyAsync(PeopleSnapshot snapshot, DirectoryUser user, RoleChange change, CancellationToken cancellationToken)
     {
-        foreach (var role in change.Add)
+        foreach (string role in change.Add)
         {
             await Directory.AddAssignmentAsync(snapshot.App.ServicePrincipalId, user.Id, snapshot.RoleId(role)!, cancellationToken);
         }
 
-        foreach (var assignment in change.Remove)
+        foreach (RoleAssignment assignment in change.Remove)
         {
             await Directory.RemoveAssignmentAsync(snapshot.App.ServicePrincipalId, assignment.Id, cancellationToken);
         }

@@ -33,7 +33,7 @@ public static class PublicPassagesEndpoints
     {
         api.MapGet(PublicPassagesRoutes.Passages, async (HttpContext http, PublicPassagesApi publicApi, CancellationToken cancellationToken) =>
         {
-            var result = await publicApi.GetAsync(ClientAddress.From(http.Request), cancellationToken);
+            Result<PublicPassagesResponse> result = await publicApi.GetAsync(ClientAddress.From(http.Request), cancellationToken);
             if (result.IsFailure)
             {
                 // A refusal is never cached, whatever rule sits in front.

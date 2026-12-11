@@ -29,7 +29,7 @@ public class StorageFailureFacts
     [InlineData(HttpStatusCode.TooManyRequests, 3200)]
     public void ACosmosExceptionGivesItsStatusAndSubStatus(HttpStatusCode status, int subStatus)
     {
-        var failure = StorageFailure.Describe(new CosmosException("message", status, subStatus, "activity", 1));
+        StorageFailure failure = StorageFailure.Describe(new CosmosException("message", status, subStatus, "activity", 1));
 
         Assert.Equal(StorageFailureKind.Cosmos, failure.Kind);
         Assert.Equal((int)status, failure.StatusCode);
@@ -46,7 +46,7 @@ public class StorageFailureFacts
     [Fact]
     public void ACosmosExceptionInsideAnotherIsFound()
     {
-        var wrapped = new AggregateException(new InvalidOperationException("x", new CosmosException("m", HttpStatusCode.Conflict, 0, "a", 1)));
+        AggregateException wrapped = new(new InvalidOperationException("x", new CosmosException("m", HttpStatusCode.Conflict, 0, "a", 1)));
 
         Assert.Equal(409, StorageFailure.Describe(wrapped).StatusCode);
     }
@@ -56,7 +56,7 @@ public class StorageFailureFacts
     [InlineData(typeof(TaskCanceledException))]
     public void ACancellationIsNamedAsOne(Type type)
     {
-        var failure = StorageFailure.Describe((Exception)Activator.CreateInstance(type, "message")!);
+        StorageFailure failure = StorageFailure.Describe((Exception)Activator.CreateInstance(type, "message")!);
 
         Assert.Equal(StorageFailureKind.Cancelled, failure.Kind);
         Assert.Equal(type.Name, failure.ExceptionType);
@@ -66,7 +66,7 @@ public class StorageFailureFacts
     [Fact]
     public void AnythingElseGivesItsTypeOnly()
     {
-        var failure = StorageFailure.Describe(new InvalidOperationException("message"));
+        StorageFailure failure = StorageFailure.Describe(new InvalidOperationException("message"));
 
         Assert.Equal(new StorageFailure("InvalidOperationException", StorageFailureKind.Other), failure);
     }

@@ -16,6 +16,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json.Nodes;
 
 using Microsoft.Extensions.Configuration;
@@ -42,12 +43,12 @@ public static class SettingsOptions
     // The settings of one section as configuration, so binding treats a stored value exactly like an appsettings one.
     public static IConfiguration ToConfiguration(IReadOnlyDictionary<string, JsonNode?> stored, string sectionName)
     {
-        var pairs = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in stored)
+        Dictionary<string, string?> pairs = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string? key, JsonNode? value) in stored)
         {
             if (key.StartsWith(sectionName + ":", StringComparison.Ordinal) && value is not null)
             {
-                if (value is JsonArray list && SettingsCatalog.TryGet(key, out var definition) && definition.ListShape is ListShape.Strings or ListShape.Toggles)
+                if (value is JsonArray list && SettingsCatalog.TryGet(key, out SettingDefinition? definition) && definition.ListShape is ListShape.Strings or ListShape.Toggles)
                 {
                     FlattenNames(key, list, definition.ListShape == ListShape.Toggles, pairs);
                 }
@@ -79,8 +80,8 @@ public static class SettingsOptions
     // options validator can refuse it instead of an empty list quietly meaning "the defaults".
     private static void FlattenNames(string path, JsonArray list, bool toggles, Dictionary<string, string?> pairs)
     {
-        var names = new List<string>();
-        foreach (var item in list)
+        List<string> names = new();
+        foreach (JsonNode? item in list)
         {
             if (!toggles && item is JsonValue plain)
             {
@@ -97,7 +98,7 @@ public static class SettingsOptions
             names.Add(string.Empty);
         }
 
-        for (var nameIdx = 0; nameIdx < names.Count; nameIdx++)
+        for (int nameIdx = 0; nameIdx < names.Count; nameIdx++)
         {
             pairs[$"{path}:{nameIdx.ToString(CultureInfo.InvariantCulture)}"] = names[nameIdx];
         }
@@ -108,7 +109,7 @@ public static class SettingsOptions
         switch (node)
         {
             case JsonObject obj:
-                foreach (var (name, child) in obj)
+                foreach ((string? name, JsonNode? child) in obj)
                 {
                     if (child is not null)
                     {
@@ -118,7 +119,7 @@ public static class SettingsOptions
 
                 break;
             case JsonArray array:
-                for (var itemIdx = 0; itemIdx < array.Count; itemIdx++)
+                for (int itemIdx = 0; itemIdx < array.Count; itemIdx++)
                 {
                     if (array[itemIdx] is { } item)
                     {
@@ -143,12 +144,12 @@ public static class SettingsOptions
     {
         public void PostConfigure(string? name, TOptions options)
         {
-            var overlay = ToConfiguration(reader.Current.Stored, sectionName);
+            IConfiguration overlay = ToConfiguration(reader.Current.Stored, sectionName);
 
             // A stored list replaces the appsettings list: the binder would otherwise append to it, and a zone would count twice.
-            foreach (var key in reader.Current.Stored.Keys.Where(key => key.StartsWith(sectionName + ":", StringComparison.Ordinal)))
+            foreach (string? key in reader.Current.Stored.Keys.Where(key => key.StartsWith(sectionName + ":", StringComparison.Ordinal)))
             {
-                var property = typeof(TOptions).GetProperty(key[(sectionName.Length + 1)..]);
+                PropertyInfo? property = typeof(TOptions).GetProperty(key[(sectionName.Length + 1)..]);
                 if (property?.GetValue(options) is System.Collections.IList { IsFixedSize: false, IsReadOnly: false } list)
                 {
                     list.Clear();
@@ -173,10 +174,10 @@ public static class SettingsOptions
 
         public Result Check(IReadOnlyDictionary<string, JsonNode?> candidate)
         {
-            var options = new TOptions();
+            TOptions options = new();
             configuration.GetSection(sectionName).Bind(options);
             ToConfiguration(candidate, sectionName).GetSection(sectionName).Bind(options);
-            var failures = validators.Select(validator => validator.Validate(Options.DefaultName, options)).Where(result => result.Failed).SelectMany(result => result.Failures ?? []).ToList();
+            List<string> failures = validators.Select(validator => validator.Validate(Options.DefaultName, options)).Where(result => result.Failed).SelectMany(result => result.Failures ?? []).ToList();
             return failures.Count == 0 ? Result.Success() : Error.Validation(string.Join(" ", failures));
         }
     }

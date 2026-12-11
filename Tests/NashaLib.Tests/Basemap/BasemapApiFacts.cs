@@ -16,6 +16,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -70,7 +71,7 @@ public sealed class BasemapApiFacts
             DateTimeOffset? startsOn, DateTimeOffset expiresOn, CancellationToken cancellationToken = default)
         {
             KeyRequests.Add((startsOn, expiresOn));
-            var key = BlobsModelFactory.UserDelegationKey(
+            UserDelegationKey key = BlobsModelFactory.UserDelegationKey(
                 "00000000-0000-0000-0000-000000000001",
                 "00000000-0000-0000-0000-000000000002",
                 startsOn ?? expiresOn,
@@ -99,7 +100,7 @@ public sealed class BasemapApiFacts
                 throw new RequestFailedException(404, "missing", "BlobNotFound", null);
             }
 
-            var result = BlobsModelFactory.BlobDownloadResult(BinaryData.FromString(json));
+            BlobDownloadResult result = BlobsModelFactory.BlobDownloadResult(BinaryData.FromString(json));
             return Task.FromResult(Response.FromValue(result, null!));
         }
     }
@@ -120,9 +121,9 @@ public sealed class BasemapApiFacts
         NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null, CapturingLogger<BasemapApi>? logger = null, ISettingsStore? settingsStore = null,
         IOptionsMonitor<BasemapTokenOptions>? monitor = null, ISettingsReader? reader = null)
     {
-        var service = new FakeService();
-        var clock = new FixedTimeProvider(_start);
-        var api = new BasemapApi(
+        FakeService service = new();
+        FixedTimeProvider clock = new(_start);
+        BasemapApi api = new(
             new Lazy<BlobServiceClient>(service),
             monitor ?? new TestOptionsMonitor<BasemapTokenOptions>(tokenOptions ?? new BasemapTokenOptions()),
             Options.Create(new NashaOptions { Environment = environment }),
@@ -137,8 +138,8 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TheOwnersChosenFileWinsOverCurrentJsonAndAnEmptyChoiceFallsBackToIt()
     {
-        var store = new InMemorySettingsStore();
-        var (api, service, _) = Make(settingsStore: store);
+        InMemorySettingsStore store = new();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make(settingsStore: store);
         service.CurrentJson = "{\"tiles\":\"tiles-20261101.pmtiles\"}";
 
         Assert.Equal("tiles-20261101.pmtiles", (await api.GetTokenAsync("203.0.113.9", CancellationToken.None)).Value.TilesFile);
@@ -148,7 +149,7 @@ public sealed class BasemapApiFacts
             body["values"] = new JsonObject { [SettingKeys.BasemapTilesFile] = "tiles-20261209.pmtiles" };
             return Result.Success();
         }, CancellationToken.None);
-        var (chosen, chosenService, _) = Make(settingsStore: store);
+        (BasemapApi? chosen, FakeService? chosenService, FixedTimeProvider _) = Make(settingsStore: store);
         chosenService.CurrentJson = "{\"tiles\":\"tiles-20261101.pmtiles\"}";
 
         Assert.Equal("tiles-20261209.pmtiles", (await chosen.GetTokenAsync("203.0.113.9", CancellationToken.None)).Value.TilesFile);
@@ -158,11 +159,11 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task WarmUpSignsTheFirstTokenAndReadsCurrentSoTheFirstCallIsACacheHit()
     {
-        var (api, service, _) = Make();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make();
         service.CurrentJson = "{\"tiles\":\"tiles-20261209.pmtiles\"}";
 
         await api.WarmUpAsync(CancellationToken.None);
-        var first = await api.GetTokenAsync("203.0.113.9", CancellationToken.None);
+        Result<BasemapTokenResponse> first = await api.GetTokenAsync("203.0.113.9", CancellationToken.None);
 
         Assert.Equal("tiles-20261209.pmtiles", first.Value.TilesFile);
         Assert.Single(service.KeyRequests);
@@ -172,7 +173,7 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task WarmUpInLocalDoesNothing()
     {
-        var (api, service, _) = Make(NashaEnvironment.Local);
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make(NashaEnvironment.Local);
 
         await api.WarmUpAsync(CancellationToken.None);
 
@@ -183,18 +184,18 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TheWarmUpServiceRunsOnceAndLogsAFailureAsAnErrorWithoutThrowing()
     {
-        var logger = new CapturingLogger<BasemapWarmUpService>();
-        var (api, service, _) = Make();
+        CapturingLogger<BasemapWarmUpService> logger = new();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make();
         service.CurrentJson = "not json";
-        using var failing = new BasemapWarmUpService(api, logger);
+        using BasemapWarmUpService failing = new BasemapWarmUpService(api, logger);
 
         await failing.StartAsync(CancellationToken.None);
         await failing.ExecuteTask!;
 
         Assert.Equal(LogLevel.Error, Assert.Single(logger.Entries).Level);
 
-        var (okApi, okService, _) = Make();
-        using var ok = new BasemapWarmUpService(okApi, new CapturingLogger<BasemapWarmUpService>());
+        (BasemapApi? okApi, FakeService? okService, FixedTimeProvider _) = Make();
+        using BasemapWarmUpService ok = new BasemapWarmUpService(okApi, new CapturingLogger<BasemapWarmUpService>());
         await ok.StartAsync(CancellationToken.None);
         await ok.ExecuteTask!;
         Assert.Single(okService.KeyRequests);
@@ -203,7 +204,7 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TilesFileIsTheDefaultWhenCurrentIsAbsent()
     {
-        var (api, _, _) = Make();
+        (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make();
 
         Assert.Equal("tiles.pmtiles", (await api.GetTokenAsync("a", CancellationToken.None)).Value.TilesFile);
     }
@@ -211,15 +212,15 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TilesFileFollowsCurrentAndIsCachedForFiveMinutesWhileTheTokenIsNotResigned()
     {
-        var (api, service, clock) = Make();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider? clock) = Make();
         service.CurrentJson = "{\"tiles\":\"tiles-20261209.pmtiles\"}";
-        var first = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse first = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
 
         service.CurrentJson = "{\"tiles\":\"tiles-20261001.pmtiles\"}";
         clock.Now = _start.AddMinutes(4).AddSeconds(59);
-        var cached = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse cached = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
         clock.Now = _start.AddMinutes(5);
-        var rolledBack = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse rolledBack = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
 
         Assert.Equal("tiles-20261209.pmtiles", first.TilesFile);
         Assert.Equal("tiles-20261209.pmtiles", cached.TilesFile);
@@ -232,7 +233,7 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task AClockJumpBackwardsRereadsCurrent()
     {
-        var (api, service, clock) = Make();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider? clock) = Make();
         await api.GetTokenAsync("a", CancellationToken.None);
 
         clock.Now = _start.AddHours(-1);
@@ -256,11 +257,11 @@ public sealed class BasemapApiFacts
     [InlineData("{\"tiles\":\".pmtiles\"}")]
     public async Task APresentButInvalidCurrentIsLoggedAndRefusedNeverFallenBackFrom(string json)
     {
-        var logger = new CapturingLogger<BasemapApi>();
-        var (api, service, _) = Make(logger: logger);
+        CapturingLogger<BasemapApi> logger = new();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make(logger: logger);
         service.CurrentJson = json;
 
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => api.GetTokenAsync("a", CancellationToken.None));
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => api.GetTokenAsync("a", CancellationToken.None));
 
         Assert.Contains("current.json", failure.Message, StringComparison.Ordinal);
         Assert.Equal(LogLevel.Error, Assert.Single(logger.Entries).Level);
@@ -273,7 +274,7 @@ public sealed class BasemapApiFacts
     [InlineData("Tiles_v2.1.pmtiles")]
     public async Task PlainDatedNamesAreAccepted(string name)
     {
-        var (api, service, _) = Make();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make();
         service.CurrentJson = $"{{\"tiles\":\"{name}\"}}";
 
         Assert.Equal(name, (await api.GetTokenAsync("a", CancellationToken.None)).Value.TilesFile);
@@ -282,10 +283,10 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task LocalTouchesNoBlobAndAnswersTheDefaultTilesFile()
     {
-        var (api, service, _) = Make(NashaEnvironment.Local);
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make(NashaEnvironment.Local);
         service.CurrentJson = "{\"tiles\":\"tiles-20261209.pmtiles\"}";
 
-        var result = await api.GetTokenAsync(null, CancellationToken.None);
+        Result<BasemapTokenResponse> result = await api.GetTokenAsync(null, CancellationToken.None);
 
         Assert.Equal("tiles.pmtiles", result.Value.TilesFile);
         Assert.Equal(0, service.CurrentReads);
@@ -296,13 +297,13 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TheTokenIsAReadOnlyContainerSasForTheBasemapContainer()
     {
-        var (api, service, _) = Make();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make();
 
-        var result = await api.GetTokenAsync("203.0.113.9", CancellationToken.None);
+        Result<BasemapTokenResponse> result = await api.GetTokenAsync("203.0.113.9", CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("https://svnashatest.blob.core.windows.net/basemap", result.Value.BaseUrl);
-        var query = Query(result.Value.Token);
+        NameValueCollection query = Query(result.Value.Token);
         Assert.Equal("c", query["sr"]);
         Assert.Equal("r", query["sp"]);
         Assert.Equal("https", query["spr"]);
@@ -316,12 +317,12 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TheTokenNeverGrantsWriteListDeleteOrCreateAndCarriesNoOtherScope()
     {
-        var (api, _, _) = Make();
+        (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make();
 
-        var token = (await api.GetTokenAsync("203.0.113.9", CancellationToken.None)).Value.Token;
+        string token = (await api.GetTokenAsync("203.0.113.9", CancellationToken.None)).Value.Token;
 
-        var query = Query(token);
-        foreach (var forbidden in "wldacxtfmeoip")
+        NameValueCollection query = Query(token);
+        foreach (char forbidden in "wldacxtfmeoip")
         {
             Assert.DoesNotContain(forbidden, query["sp"]!);
         }
@@ -338,15 +339,15 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TheTokenIsReusedUntilLessThanTheMarginRemainsThenRenewed()
     {
-        var (api, service, clock) = Make();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider? clock) = Make();
 
-        var first = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse first = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
         clock.Now = _start.AddMinutes(44);
-        var reused = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse reused = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
         clock.Now = _start.AddMinutes(45);
-        var onTheMargin = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse onTheMargin = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
         clock.Now = _start.AddMinutes(46);
-        var renewed = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse renewed = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
 
         Assert.Equal(first, reused);
         Assert.Equal(first, onTheMargin);
@@ -358,13 +359,13 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task AClockJumpBackwardsKeepsTheCachedTokenAndAJumpPastExpiryRenews()
     {
-        var (api, service, clock) = Make();
-        var first = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        (BasemapApi? api, FakeService? service, FixedTimeProvider? clock) = Make();
+        BasemapTokenResponse first = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
 
         clock.Now = _start.AddHours(-3);
-        var back = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse back = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
         clock.Now = _start.AddHours(5);
-        var late = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse late = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
 
         Assert.Equal(first, back);
         Assert.NotEqual(first.Token, late.Token);
@@ -374,9 +375,9 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task ConcurrentCallsShareOneKeyRequest()
     {
-        var (api, service, _) = Make();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make();
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(callIdx => api.GetTokenAsync($"10.0.0.{callIdx}", CancellationToken.None)));
+        Result<BasemapTokenResponse>[] results = await Task.WhenAll(Enumerable.Range(0, 20).Select(callIdx => api.GetTokenAsync($"10.0.0.{callIdx}", CancellationToken.None)));
 
         Assert.All(results, result => Assert.True(result.IsSuccess));
         Assert.Single(service.KeyRequests);
@@ -386,9 +387,9 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task LocalReturnsTheSameOriginPathWithAnEmptyTokenAndTouchesNoKey()
     {
-        var (api, service, _) = Make(NashaEnvironment.Local);
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make(NashaEnvironment.Local);
 
-        var result = await api.GetTokenAsync(null, CancellationToken.None);
+        Result<BasemapTokenResponse> result = await api.GetTokenAsync(null, CancellationToken.None);
 
         Assert.Equal(new BasemapTokenResponse("/basemap", string.Empty, _start.AddHours(1), "tiles.pmtiles"), result.Value);
         Assert.Empty(service.KeyRequests);
@@ -397,9 +398,9 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TheLifetimeAndContainerComeFromOptions()
     {
-        var (api, _, _) = Make(tokenOptions: new BasemapTokenOptions { ContainerName = "maps", TokenLifetimeMinutes = 30, RenewalMarginMinutes = 5 });
+        (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make(tokenOptions: new BasemapTokenOptions { ContainerName = "maps", TokenLifetimeMinutes = 30, RenewalMarginMinutes = 5 });
 
-        var result = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
+        BasemapTokenResponse result = (await api.GetTokenAsync("a", CancellationToken.None)).Value;
 
         Assert.EndsWith("/maps", result.BaseUrl, StringComparison.Ordinal);
         Assert.Equal(_start.AddMinutes(30), result.ExpiresAt);
@@ -408,17 +409,17 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task OneCallerOverTheLimitIsRateLimitedAndOthersAreNot()
     {
-        var (api, _, clock) = Make(tokenOptions: new BasemapTokenOptions { RateLimitPerMinute = 3 });
+        (BasemapApi? api, FakeService _, FixedTimeProvider? clock) = Make(tokenOptions: new BasemapTokenOptions { RateLimitPerMinute = 3 });
 
-        for (var callIdx = 0; callIdx < 3; callIdx++)
+        for (int callIdx = 0; callIdx < 3; callIdx++)
         {
             Assert.True((await api.GetTokenAsync("198.51.100.1", CancellationToken.None)).IsSuccess);
         }
 
-        var refused = await api.GetTokenAsync("198.51.100.1", CancellationToken.None);
-        var other = await api.GetTokenAsync("198.51.100.2", CancellationToken.None);
+        Result<BasemapTokenResponse> refused = await api.GetTokenAsync("198.51.100.1", CancellationToken.None);
+        Result<BasemapTokenResponse> other = await api.GetTokenAsync("198.51.100.2", CancellationToken.None);
         clock.Now = _start.AddSeconds(61);
-        var afterWindow = await api.GetTokenAsync("198.51.100.1", CancellationToken.None);
+        Result<BasemapTokenResponse> afterWindow = await api.GetTokenAsync("198.51.100.1", CancellationToken.None);
 
         Assert.Equal(ErrorKind.RateLimited, refused.Error!.Kind);
         Assert.Equal("Too many map token requests; try again in a minute.", refused.Error.Message);
@@ -429,14 +430,14 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task CallersWithNoAddressShareOneBucketAndAFloodDoesNotRefuseTheNextVisitor()
     {
-        var (api, _, _) = Make(tokenOptions: new BasemapTokenOptions { RateLimitPerMinute = 2 });
+        (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make(tokenOptions: new BasemapTokenOptions { RateLimitPerMinute = 2 });
 
         Assert.True((await api.GetTokenAsync(null, CancellationToken.None)).IsSuccess);
         Assert.True((await api.GetTokenAsync("", CancellationToken.None)).IsSuccess);
         Assert.True((await api.GetTokenAsync(null, CancellationToken.None)).IsFailure);
 
-        var (flooded, _, _) = Make();
-        for (var callerIdx = 0; callerIdx < new RateLimiterOptions().MaxTrackedClients + 50; callerIdx++)
+        (BasemapApi? flooded, FakeService _, FixedTimeProvider _) = Make();
+        for (int callerIdx = 0; callerIdx < new RateLimiterOptions().MaxTrackedClients + 50; callerIdx++)
         {
             await flooded.GetTokenAsync($"caller-{callerIdx}", CancellationToken.None);
         }
@@ -447,7 +448,7 @@ public sealed class BasemapApiFacts
     [Fact]
     public void RateLimitedIsA429Problem()
     {
-        var problem = ApiProblems.ToProblemDetails(Error.RateLimited("slow down"), signedIn: false);
+        ProblemDetails problem = ApiProblems.ToProblemDetails(Error.RateLimited("slow down"), signedIn: false);
 
         Assert.Equal(429, problem.Status);
         Assert.Equal("slow down", problem.Detail);
@@ -464,7 +465,7 @@ public sealed class BasemapApiFacts
     [InlineData("basemap", 60, 15, 0, false)]
     public void OptionsAreValidatedAtStartup(string container, int lifetime, int margin, int perMinute, bool valid)
     {
-        var options = new BasemapTokenOptions
+        BasemapTokenOptions options = new()
         {
             ContainerName = container,
             TokenLifetimeMinutes = lifetime,
@@ -488,11 +489,11 @@ public sealed class BasemapApiFacts
     [Fact]
     public void TheLastForwardedEntryIsTheCallerAndAJunkHeaderFallsBackToTheSocket()
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Headers[ClientAddress.ForwardedFor] = "10.0.0.1, 203.0.113.9";
         Assert.Equal("203.0.113.9", ClientAddress.From(context.Request));
 
-        var junk = new DefaultHttpContext();
+        DefaultHttpContext junk = new();
         junk.Request.Headers[ClientAddress.ForwardedFor] = "junk";
         junk.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.7");
         Assert.Equal("192.0.2.7", ClientAddress.From(junk.Request));
@@ -501,16 +502,16 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task NashaWebAnswersAnonymouslyWithNoStoreAndTheSameShapeAsTheTrigger()
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
-        await using var app = built.Value;
+        await using WebApplication app = built.Value;
         await app.StartAsync();
-        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        using HttpClient client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
 
-        using var response = await client.GetAsync("/api/" + BasemapApi.Route);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        using HttpResponseMessage response = await client.GetAsync("/api/" + BasemapApi.Route);
+        JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -522,8 +523,8 @@ public sealed class BasemapApiFacts
     [Fact]
     public void TheTriggerIsAnonymousGetOnTheSameRouteAsNashaWeb()
     {
-        var run = typeof(GetBasemapToken).GetMethod(nameof(GetBasemapToken.Run))!;
-        var trigger = run.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
+        MethodInfo run = typeof(GetBasemapToken).GetMethod(nameof(GetBasemapToken.Run))!;
+        HttpTriggerAttribute trigger = run.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
 
         Assert.Equal(BasemapApi.Route, trigger.Route);
         Assert.Equal(AuthorizationLevel.Anonymous, trigger.AuthLevel);
@@ -534,11 +535,11 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task TheTriggerAnswers200ThenA429ProblemWhenTheCallerIsOverTheLimit()
     {
-        var (api, _, _) = Make(tokenOptions: new BasemapTokenOptions { RateLimitPerMinute = 1 });
-        var trigger = new GetBasemapToken(api);
+        (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make(tokenOptions: new BasemapTokenOptions { RateLimitPerMinute = 1 });
+        GetBasemapToken trigger = new(api);
 
-        var first = await RunTriggerAsync(trigger);
-        var second = await RunTriggerAsync(trigger);
+        (IActionResult Result, HttpContext Context) first = await RunTriggerAsync(trigger);
+        (IActionResult Result, HttpContext Context) second = await RunTriggerAsync(trigger);
 
         Assert.Equal(200, Assert.IsType<OkObjectResult>(first.Result).StatusCode);
         Assert.Equal(429, Assert.IsType<ObjectResult>(second.Result).StatusCode);
@@ -549,12 +550,12 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task AStoredTokenLifetimeSetsWhenTheNextTokenExpires()
     {
-        using var process = new SettingsProcess();
-        var (api, _, _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+        using SettingsProcess process = new SettingsProcess();
+        (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
         Assert.Equal(_start.AddMinutes(60), (await api.GetTokenAsync("a", CancellationToken.None)).Value.ExpiresAt);
 
         await process.SaveAsync("Nasha:Basemap:TokenLifetimeMinutes", System.Text.Json.Nodes.JsonValue.Create(90)!);
-        var (renewed, _, _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+        (BasemapApi? renewed, FakeService _, FixedTimeProvider _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
 
         Assert.Equal(_start.AddMinutes(90), (await renewed.GetTokenAsync("a", CancellationToken.None)).Value.ExpiresAt);
     }
@@ -562,8 +563,8 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task AStoredRenewalMarginMakesTheCachedTokenRenewEarlier()
     {
-        using var process = new SettingsProcess();
-        var (api, service, clock) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+        using SettingsProcess process = new SettingsProcess();
+        (BasemapApi? api, FakeService? service, FixedTimeProvider? clock) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
         await api.GetTokenAsync("a", CancellationToken.None);
         clock.Now = _start.AddMinutes(40);
         await api.GetTokenAsync("a", CancellationToken.None);
@@ -578,11 +579,11 @@ public sealed class BasemapApiFacts
     [Fact]
     public async Task AStoredRateLimitChangesHowManyCallsOneAddressMakes()
     {
-        using var process = new SettingsProcess();
-        var (api, _, _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+        using SettingsProcess process = new SettingsProcess();
+        (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
         await process.SaveAsync("Nasha:Basemap:RateLimitPerMinute", System.Text.Json.Nodes.JsonValue.Create(5)!);
 
-        for (var callIdx = 0; callIdx < 5; callIdx++)
+        for (int callIdx = 0; callIdx < 5; callIdx++)
         {
             Assert.True((await api.GetTokenAsync("a", CancellationToken.None)).IsSuccess);
         }
@@ -592,7 +593,7 @@ public sealed class BasemapApiFacts
 
     private static async Task<(IActionResult Result, HttpContext Context)> RunTriggerAsync(GetBasemapToken trigger)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Headers[ClientAddress.ForwardedFor] = "203.0.113.50";
         return (await trigger.Run(context.Request, CancellationToken.None), context);
     }

@@ -135,7 +135,7 @@ public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
         ArgumentNullException.ThrowIfNull(options);
 
         // NaN fails every range comparison, so it is refused too.
-        var failures = new[]
+        string?[] failures = new[]
         {
             Check(options.StayDiameterM is >= SegmentOptions.MinStayDiameterM and <= SegmentOptions.MaxStayDiameterM, "StayDiameterM", SegmentOptions.MinStayDiameterM, SegmentOptions.MaxStayDiameterM, "metres"),
             Check(options.StayMinMinutes is >= SegmentOptions.MinStayMinutes and <= SegmentOptions.MaxStayMinutes, "StayMinMinutes", SegmentOptions.MinStayMinutes, SegmentOptions.MaxStayMinutes, "minutes"),
@@ -149,13 +149,13 @@ public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
             Check(options.ApiMaxSegments is >= SegmentOptions.MinApiMaxSegments and <= SegmentOptions.MaxApiMaxSegments, "ApiMaxSegments", SegmentOptions.MinApiMaxSegments, SegmentOptions.MaxApiMaxSegments, "segments"),
             ZoneFailure(options.BoatTimeZone),
         };
-        var failed = Array.Find(failures, failure => failure is not null);
+        string? failed = Array.Find(failures, failure => failure is not null);
         return failed is null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failed);
     }
 
     private static string? ZoneFailure(string? zone)
     {
-        var message = $"{SegmentOptions.SectionName}:BoatTimeZone must be a time zone id such as America/New_York.";
+        string message = $"{SegmentOptions.SectionName}:BoatTimeZone must be a time zone id such as America/New_York.";
         if (string.IsNullOrWhiteSpace(zone) || zone.Length > SegmentOptions.MaxBoatTimeZoneLength)
         {
             return message;

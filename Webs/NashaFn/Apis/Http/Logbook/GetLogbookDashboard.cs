@@ -34,7 +34,7 @@ public sealed class GetLogbookDashboard(PrincipalReader reader, LogbookApi logbo
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
+        NashaPrincipal principal = reader.Read(request);
         return LogbookHttp.ToHttp(await logbookApi.GetDashboardAsync(principal, vesselId, cancellationToken), principal);
     }
 }

@@ -32,9 +32,9 @@ public sealed class LocalProcessWorker(
     {
         try
         {
-            await foreach (var message in queue.Reader.ReadAllAsync(stoppingToken))
+            await foreach (DueProcessMessage message in queue.Reader.ReadAllAsync(stoppingToken))
             {
-                var wait = message.DueAt - timeProvider.GetUtcNow();
+                TimeSpan wait = message.DueAt - timeProvider.GetUtcNow();
                 if (wait > TimeSpan.Zero)
                 {
                     await Task.Delay(wait, timeProvider, stoppingToken);

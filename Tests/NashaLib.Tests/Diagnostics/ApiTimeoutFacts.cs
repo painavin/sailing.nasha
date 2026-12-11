@@ -34,7 +34,7 @@ public class ApiTimeoutFacts
     [Fact]
     public void TheCosmosClientCarriesTheExplicitLimits()
     {
-        var options = CosmosClientSettings.CreateOptions();
+        CosmosClientOptions options = CosmosClientSettings.CreateOptions();
 
         Assert.Equal(CosmosClientSettings.RequestTimeout, options.RequestTimeout);
         Assert.Equal(CosmosClientSettings.MaxRetryAttemptsOnRateLimitedRequests, options.MaxRetryAttemptsOnRateLimitedRequests);
@@ -46,7 +46,7 @@ public class ApiTimeoutFacts
     public void TheLimitsStayInsideTheFunctionTimeoutAndTheClientsWait()
     {
         // One stuck attempt, plus the rate-limit wait, must still end before the host's own timeout.
-        var worstCase = CosmosClientSettings.RequestTimeout + CosmosClientSettings.MaxRetryWaitTimeOnRateLimitedRequests;
+        TimeSpan worstCase = CosmosClientSettings.RequestTimeout + CosmosClientSettings.MaxRetryWaitTimeOnRateLimitedRequests;
         Assert.True(worstCase < FunctionTimeout());
         Assert.True(FunctionTimeout() < TimeSpan.FromSeconds(230), "230 s is the platform's HTTP ceiling.");
     }
@@ -54,9 +54,9 @@ public class ApiTimeoutFacts
     [Fact]
     public async Task ACosmosRequestTimeoutIsTheFixed500()
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Response.Body = new MemoryStream();
-        var timeout = new CosmosException("timed out", HttpStatusCode.RequestTimeout, 0, "activity", 0);
+        CosmosException timeout = new("timed out", HttpStatusCode.RequestTimeout, 0, "activity", 0);
 
         await UnhandledFailure.WriteAsync(context, timeout, NullLogger.Instance);
 
@@ -66,9 +66,9 @@ public class ApiTimeoutFacts
     [Fact]
     public async Task ACallerWhoHungUpStaysA499()
     {
-        using var aborted = new CancellationTokenSource();
+        using CancellationTokenSource aborted = new CancellationTokenSource();
         await aborted.CancelAsync();
-        var context = new DefaultHttpContext { RequestAborted = aborted.Token };
+        DefaultHttpContext context = new() { RequestAborted = aborted.Token };
         context.Response.Body = new MemoryStream();
 
         await UnhandledFailure.WriteAsync(context, new OperationCanceledException(aborted.Token), NullLogger.Instance);
@@ -78,14 +78,14 @@ public class ApiTimeoutFacts
 
     private static TimeSpan FunctionTimeout()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Webs", "NashaFn", "host.json")))
         {
             dir = dir.Parent;
         }
 
         Assert.NotNull(dir);
-        using var host = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "Webs", "NashaFn", "host.json")));
+        using JsonDocument host = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "Webs", "NashaFn", "host.json")));
         return TimeSpan.Parse(host.RootElement.GetProperty("functionTimeout").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
     }
 }

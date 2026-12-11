@@ -84,8 +84,8 @@ public static class PeopleListings
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        var builder = new StringBuilder(text.Length);
-        foreach (var character in text.Normalize(NormalizationForm.FormD))
+        StringBuilder builder = new(text.Length);
+        foreach (char character in text.Normalize(NormalizationForm.FormD))
         {
             if (CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
             {
@@ -106,7 +106,7 @@ public static class PeopleListings
             return Error.Validation("take", $"take must be from 1 to {MaxTake}.");
         }
 
-        var search = query.Search?.Trim() ?? string.Empty;
+        string search = query.Search?.Trim() ?? string.Empty;
         if (search.Length > MaxSearchLength)
         {
             return Error.Validation("q", $"The search can be at most {MaxSearchLength} characters.");
@@ -132,27 +132,27 @@ public static class PeopleListings
             }
         }
 
-        var folded = Fold(search);
-        var entries = directory
+        string folded = Fold(search);
+        List<Entry> entries = directory
             .Where(person => person.LeftAt is null)
             .Select(person => Entry.From(person))
             .ToList();
-        var pages = new List<PeopleGroupPage>(_groups.Length);
-        foreach (var group in _groups)
+        List<PeopleGroupPage> pages = new(_groups.Length);
+        foreach (Role group in _groups)
         {
             if (query.Role is { } only && only != group)
             {
                 continue;
             }
 
-            var inGroup = entries.Where(entry => entry.Group == group).ToList();
-            var matching = folded.Length == 0 ? inGroup : inGroup.Where(entry => entry.Key.SortName.Contains(folded, StringComparison.Ordinal)).ToList();
+            List<Entry> inGroup = entries.Where(entry => entry.Group == group).ToList();
+            List<Entry> matching = folded.Length == 0 ? inGroup : inGroup.Where(entry => entry.Key.SortName.Contains(folded, StringComparison.Ordinal)).ToList();
             // Guests are many and rarely wanted: their rows come only when asked for, or when a search is looking for someone.
-            var included = query.Role is not null || group != Role.Guest || folded.Length > 0;
+            bool included = query.Role is not null || group != Role.Guest || folded.Length > 0;
             pages.Add(included ? Page(group, inGroup.Count, matching, query.Take, after) : new PeopleGroupPage(GroupName(group), inGroup.Count, matching.Count, false, [], null));
         }
 
-        var matchingTotal = folded.Length == 0
+        int matchingTotal = folded.Length == 0
             ? entries.Count
             : entries.Count(entry => entry.Key.SortName.Contains(folded, StringComparison.Ordinal));
         return new PeopleList(entries.Count, matchingTotal, pages);
@@ -161,13 +161,13 @@ public static class PeopleListings
     private static PeopleGroupPage Page(Role group, int total, List<Entry> matching, int take, Key? after)
     {
         // Past the cursor on the sort key, not an offset, so a person who signs in meanwhile can't repeat or hide a row.
-        var rest = matching
+        List<Entry> rest = matching
             .Where(entry => after is null || entry.Key.CompareTo(after.Value) > 0)
             .OrderBy(entry => entry.Key)
             .Take(take + 1)
             .ToList();
-        var more = rest.Count > take;
-        var page = rest.Take(take).ToList();
+        bool more = rest.Count > take;
+        List<Entry> page = rest.Take(take).ToList();
         return new PeopleGroupPage(
             GroupName(group),
             total,
@@ -189,10 +189,10 @@ public static class PeopleListings
 
         try
         {
-            var padded = cursor.Replace('-', '+').Replace('_', '/');
+            string padded = cursor.Replace('-', '+').Replace('_', '/');
             padded = padded.PadRight(padded.Length + ((4 - (padded.Length % 4)) % 4), '=');
-            var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(padded));
-            var at = text.LastIndexOf(CursorSeparator);
+            string text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(padded));
+            int at = text.LastIndexOf(CursorSeparator);
             return at < 0 ? null : new Key(text[..at], text[(at + 1)..]);
         }
         catch (FormatException)
@@ -210,7 +210,7 @@ public static class PeopleListings
     {
         public int CompareTo(Key other)
         {
-            var byName = string.CompareOrdinal(SortName, other.SortName);
+            int byName = string.CompareOrdinal(SortName, other.SortName);
             return byName != 0 ? byName : string.CompareOrdinal(IdHash, other.IdHash);
         }
     }
@@ -219,14 +219,14 @@ public static class PeopleListings
     {
         public static Entry From(PortalPerson person)
         {
-            var roles = person.Roles
-                .Select(name => RoleRules.TryParseSiteRoleName(name, out var role) ? role : (Role?)null)
+            List<Role> roles = person.Roles
+                .Select(name => RoleRules.TryParseSiteRoleName(name, out Role role) ? role : (Role?)null)
                 .OfType<Role>()
                 .Distinct()
                 .ToList();
-            var group = _groups.FirstOrDefault(candidate => candidate != Role.Guest && roles.Contains(candidate), Role.Guest);
-            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(person.ObjectId)), 0, 8);
-            var names = _groups.Where(roles.Contains).Select(GroupName).ToList();
+            Role group = _groups.FirstOrDefault(candidate => candidate != Role.Guest && roles.Contains(candidate), Role.Guest);
+            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(person.ObjectId)), 0, 8);
+            List<string> names = _groups.Where(roles.Contains).Select(GroupName).ToList();
             return new Entry(group, new Key(Fold(person.DisplayName), hash), new PersonRow(person.DisplayName, names));
         }
     }

@@ -39,7 +39,7 @@ public sealed class RequiresEnvironmentVariableAttribute(string name) : Attribut
     {
         ArgumentNullException.ThrowIfNull(testClass);
 
-        var name = testClass.GetCustomAttributes(typeof(RequiresEnvironmentVariableAttribute))
+        string? name = testClass.GetCustomAttributes(typeof(RequiresEnvironmentVariableAttribute))
             .Select(attribute => attribute.GetConstructorArguments().Single() as string)
             .FirstOrDefault();
         return name is null || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name))

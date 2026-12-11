@@ -33,7 +33,7 @@ public static class StatsEndpoints
     {
         api.MapGet(StatsRoutes.Lifetime, async (HttpContext http, StatsApi statsApi, CancellationToken cancellationToken) =>
         {
-            var result = await statsApi.GetLifetimeAsync(ClientAddress.From(http.Request), cancellationToken);
+            Result<LifetimeStatsResponse> result = await statsApi.GetLifetimeAsync(ClientAddress.From(http.Request), cancellationToken);
             if (result.IsFailure)
             {
                 return (Results<Ok<LifetimeStatsResponse>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(result.Error, false));

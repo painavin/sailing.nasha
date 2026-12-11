@@ -23,7 +23,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 using NashaApi.Helpers;
-
+using NashaLib.Boat;
 using NashaLib.Common;
 
 
@@ -51,18 +51,18 @@ public sealed partial class BoatTrialApi(BoatTokenValidator validator, ILogger<B
         }
 
         Error? lastError = null;
-        foreach (var header in _tokenHeaders)
+        foreach (string header in _tokenHeaders)
         {
-            var value = request.Headers[header].ToString();
+            string value = request.Headers[header].ToString();
             if (string.IsNullOrEmpty(value))
             {
                 continue;
             }
 
-            var result = await validator.ValidateAsync(value, cancellationToken).ConfigureAwait(false);
+            Result<DeviceIdentity> result = await validator.ValidateAsync(value, cancellationToken).ConfigureAwait(false);
             if (result.IsSuccess)
             {
-                var device = result.Value;
+                DeviceIdentity device = result.Value;
                 LogAccepted(logger, device.ClientId, header);
                 return new BoatTrialEchoResponse(device.ClientId, device.ServicePrincipalId, device.ExpiresAt, header);
             }
@@ -77,8 +77,8 @@ public sealed partial class BoatTrialApi(BoatTokenValidator validator, ILogger<B
 
     private static string DescribeUnverified(string headerValue)
     {
-        var token = headerValue.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? headerValue[7..].Trim() : headerValue;
-        var handler = new JsonWebTokenHandler();
+        string token = headerValue.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? headerValue[7..].Trim() : headerValue;
+        JsonWebTokenHandler handler = new();
         if (!handler.CanReadToken(token))
         {
             return "not a JWT";
@@ -86,7 +86,7 @@ public sealed partial class BoatTrialApi(BoatTokenValidator validator, ILogger<B
 
         try
         {
-            var jwt = handler.ReadJsonWebToken(token);
+            JsonWebToken jwt = handler.ReadJsonWebToken(token);
             return $"iss={UntrustedText.ForLog(jwt.Issuer)} aud={UntrustedText.ForLog(string.Join(',', jwt.Audiences))}";
         }
         catch (Exception ex) when (ex is ArgumentException or SecurityTokenException)

@@ -56,14 +56,14 @@ public sealed class LiveCosmosLogbookStoreContractFacts : LogbookStoreContract, 
 
     protected override ILogbookStore CreateStore()
     {
-        var endpoint = new Uri(Environment.GetEnvironmentVariable(EndpointVariable)!);
+        Uri endpoint = new(Environment.GetEnvironmentVariable(EndpointVariable)!);
         if (IsRefused(endpoint))
         {
             throw new InvalidOperationException($"{EndpointVariable} looks like production ({ProductionAccountPrefix}*); use a test account.");
         }
 
         _client = new CosmosClient(endpoint.AbsoluteUri, new DefaultAzureCredential());
-        var container = _client.GetContainer(
+        Container container = _client.GetContainer(
             Environment.GetEnvironmentVariable(DatabaseVariable) ?? StorageOptions.DefaultCosmosDatabase,
             Environment.GetEnvironmentVariable(ContainerVariable) ?? StorageOptions.LogbookContainer);
         return new CosmosLogbookStore(new CosmosLogbookContainer(container), TimeProvider.System);
@@ -77,9 +77,9 @@ public sealed class LiveCosmosLogbookStoreContractFacts : LogbookStoreContract, 
             return;
         }
 
-        foreach (var vesselId in new[] { Real, Simulated })
+        foreach (string? vesselId in new[] { Real, Simulated })
         {
-            foreach (var project in await Store.ListProjectsAsync(vesselId, CancellationToken.None))
+            foreach (Versioned<Project> project in await Store.ListProjectsAsync(vesselId, CancellationToken.None))
             {
                 await Store.DeleteProjectAsync(vesselId, project.Value.Id, project.ETag, CancellationToken.None);
             }

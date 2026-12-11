@@ -89,24 +89,24 @@ public static partial class ProjectSheetImport
         ArgumentNullException.ThrowIfNull(csvText);
         ArgumentNullException.ThrowIfNull(options);
 
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(options.Logbook.BoatTimeZone);
-        var read = ReadRows(csvText, zone);
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(options.Logbook.BoatTimeZone);
+        Result<ReadSheet> read = ReadRows(csvText, zone);
         if (read.IsFailure)
         {
             return read.Error;
         }
 
-        var flags = new List<ImportFlag>(read.Value.Flags);
-        var projects = new List<PlannedProject>();
-        var groups = read.Value.Rows
+        List<ImportFlag> flags = new(read.Value.Flags);
+        List<PlannedProject> projects = new();
+        IOrderedEnumerable<IGrouping<string, SheetRow>> groups = read.Value.Rows
             .Where(row => !read.Value.SkippedTasks.Contains(NormalizeTask(row.Task)))
             .GroupBy(row => NormalizeTask(row.Task), StringComparer.OrdinalIgnoreCase)
             .OrderBy(group => group.Min(row => row.RowNumber));
-        foreach (var group in groups)
+        foreach (IGrouping<string, SheetRow>? group in groups)
         {
             // Date, then file order: a later row in the file wins a tie.
-            var rows = group.OrderBy(row => row.RecordedAt).ThenBy(row => row.RowNumber).ToList();
-            var planned = PlanProject(group.Key, rows, options, flags);
+            List<SheetRow> rows = group.OrderBy(row => row.RecordedAt).ThenBy(row => row.RowNumber).ToList();
+            PlannedProject? planned = PlanProject(group.Key, rows, options, flags);
             if (planned is not null)
             {
                 projects.Add(planned);
@@ -121,8 +121,8 @@ public static partial class ProjectSheetImport
 
     private static PlannedProject? PlanProject(string task, List<SheetRow> rows, ProjectSheetImportOptions options, List<ImportFlag> flags)
     {
-        var flagged = false;
-        foreach (var row in rows)
+        bool flagged = false;
+        foreach (SheetRow row in rows)
         {
             if (!_statuses.ContainsKey(row.Status))
             {
@@ -142,35 +142,35 @@ public static partial class ProjectSheetImport
             return null;
         }
 
-        var first = rows[0];
-        var latest = rows[^1];
-        var (status, reason) = _statuses[latest.Status];
-        var vesselId = options.VesselId;
-        var projectId = ProjectIdFor(vesselId, task);
-        var project = new Project(
+        SheetRow first = rows[0];
+        SheetRow latest = rows[^1];
+        (ProjectStatus status, string? reason) = _statuses[latest.Status];
+        string vesselId = options.VesselId;
+        string projectId = ProjectIdFor(vesselId, task);
+        Project project = new(
             projectId, vesselId, rows.Select(row => row.Task).First(), null, LogbookOptions.ImportedCategory, _priorities[latest.Priority],
             status, reason, null, null, null, null,
             new AuditStamp(ImportActor.Id, first.RecordedAt, ImportActor.Id, latest.RecordedAt));
 
-        var notes = new List<ProjectNote>();
-        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var row in rows)
+        List<ProjectNote> notes = new();
+        Dictionary<string, int> seen = new(StringComparer.Ordinal);
+        foreach (SheetRow row in rows)
         {
             // Identical rows (same date, status and text) are told apart by their count, so a re-run gives the same ids.
-            var content = $"{projectId}:{row.DateText}:{row.Status}:{row.Notes}";
-            var occurrence = seen.GetValueOrDefault(content);
+            string content = $"{projectId}:{row.DateText}:{row.Status}:{row.Notes}";
+            int occurrence = seen.GetValueOrDefault(content);
             seen[content] = occurrence + 1;
-            var text = NoteText(row, isFirst: ReferenceEquals(row, first), latest.Assigned);
+            string text = NoteText(row, isFirst: ReferenceEquals(row, first), latest.Assigned);
 
             // One second per earlier row on the same date keeps file order when notes list by time.
-            var sameDay = notes.Count(earlier => earlier.RecordedAt.Date == row.RecordedAt.Date);
-            var recordedAt = row.RecordedAt.AddSeconds(sameDay);
+            int sameDay = notes.Count(earlier => earlier.RecordedAt.Date == row.RecordedAt.Date);
+            DateTimeOffset recordedAt = row.RecordedAt.AddSeconds(sameDay);
             notes.Add(new ProjectNote(
                 HashedId($"note:{content}:{occurrence}"), vesselId, projectId, text, recordedAt, [], Role.Editor,
                 new AuditStamp(ImportActor.Id, recordedAt, ImportActor.Id, recordedAt)));
         }
 
-        var problems = Validate(project, notes, options.Logbook);
+        List<string> problems = Validate(project, notes, options.Logbook);
         if (problems.Count > 0)
         {
             flags.AddRange(problems.Select(problem => new ImportFlag(first.RowNumber, problem, first.Task)));
@@ -183,13 +183,13 @@ public static partial class ProjectSheetImport
     // The first note keeps what the sheet knew and the project can't hold: its priority level and who it was assigned to.
     private static string NoteText(SheetRow row, bool isFirst, string assigned)
     {
-        var body = string.IsNullOrWhiteSpace(row.Notes) ? StatusLinePrefix + row.Status : row.Notes.Trim();
+        string body = string.IsNullOrWhiteSpace(row.Notes) ? StatusLinePrefix + row.Status : row.Notes.Trim();
         if (!isFirst)
         {
             return body;
         }
 
-        var header = new StringBuilder(PriorityLinePrefix).Append(row.Priority.ToUpperInvariant());
+        StringBuilder header = new StringBuilder(PriorityLinePrefix).Append(row.Priority.ToUpperInvariant());
         if (!string.IsNullOrWhiteSpace(assigned))
         {
             header.Append('\n').Append(AssignedLinePrefix).Append(assigned);
@@ -201,9 +201,9 @@ public static partial class ProjectSheetImport
     // The same rules the API applies; messages name fields, never text.
     private static List<string> Validate(Project project, List<ProjectNote> notes, LogbookOptions logbook)
     {
-        var problems = new List<string>();
+        List<string> problems = new();
         AddProblems(problems, LogbookRules.ValidateProject(project, logbook), "project");
-        for (var noteIdx = 0; noteIdx < notes.Count; noteIdx++)
+        for (int noteIdx = 0; noteIdx < notes.Count; noteIdx++)
         {
             AddProblems(problems, LogbookRules.ValidateNote(notes[noteIdx]), $"note {noteIdx + 1}");
         }
@@ -220,7 +220,7 @@ public static partial class ProjectSheetImport
     {
         if (result.IsFailure)
         {
-            var fields = result.Error.FieldErrors?.Keys ?? [];
+            IEnumerable<string> fields = result.Error.FieldErrors?.Keys ?? [];
             problems.Add($"{what} is invalid ({string.Join(", ", fields)}); the project is skipped.");
         }
     }
@@ -229,7 +229,7 @@ public static partial class ProjectSheetImport
 
     private static Result<ReadSheet> ReadRows(string csvText, TimeZoneInfo zone)
     {
-        var config = new CsvConfiguration(CultureInfo.InvariantCulture)
+        CsvConfiguration config = new(CultureInfo.InvariantCulture)
         {
             HasHeaderRecord = true,
             PrepareHeaderForMatch = args => args.Header.Trim(),
@@ -238,12 +238,12 @@ public static partial class ProjectSheetImport
         };
 
         // A byte order mark that survived decoding would stick to the first header.
-        using var reader = new StringReader(csvText.TrimStart('\uFEFF'));
-        using var csv = new CsvReader(reader, config);
-        var rows = new List<SheetRow>();
-        var flags = new List<ImportFlag>();
-        var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var rowCount = 0;
+        using StringReader reader = new(csvText.TrimStart('\uFEFF'));
+        using CsvReader csv = new(reader, config);
+        List<SheetRow> rows = new();
+        List<ImportFlag> flags = new();
+        HashSet<string> skipped = new(StringComparer.OrdinalIgnoreCase);
+        int rowCount = 0;
         try
         {
             if (!csv.Read() || !csv.ReadHeader() || _columns.Any(column => !(csv.HeaderRecord ?? []).Contains(column)))
@@ -254,13 +254,13 @@ public static partial class ProjectSheetImport
             while (csv.Read())
             {
                 rowCount++;
-                var task = NormalizeTask(csv.GetField("Task") ?? string.Empty);
-                var dateText = (csv.GetField("Date") ?? string.Empty).Trim();
+                string task = NormalizeTask(csv.GetField("Task") ?? string.Empty);
+                string dateText = (csv.GetField("Date") ?? string.Empty).Trim();
                 if (task.Length == 0)
                 {
                     flags.Add(new ImportFlag(rowCount, "The row has no task name; it is skipped."));
                 }
-                else if (!TryBoatNoon(dateText, zone, out var recordedAt))
+                else if (!TryBoatNoon(dateText, zone, out DateTimeOffset recordedAt))
                 {
                     flags.Add(new ImportFlag(rowCount, $"The date '{Clip(dateText)}' is not {DateFormat}; the row's project is skipped.", task));
                     // The project's history would have a hole in it, so the whole project is left out.
@@ -289,12 +289,12 @@ public static partial class ProjectSheetImport
     private static bool TryBoatNoon(string text, TimeZoneInfo zone, out DateTimeOffset utc)
     {
         utc = default;
-        if (!DateTime.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        if (!DateTime.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime day))
         {
             return false;
         }
 
-        var noon = DateTime.SpecifyKind(day.Date.AddHours(12), DateTimeKind.Unspecified);
+        DateTime noon = DateTime.SpecifyKind(day.Date.AddHours(12), DateTimeKind.Unspecified);
         utc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(noon, zone), TimeSpan.Zero);
         return true;
     }

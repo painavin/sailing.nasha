@@ -88,7 +88,7 @@ public sealed class BoatTokenValidator
             return Error.Forbidden("No Entra tenant is configured for boats.");
         }
 
-        var token = headerValue[BearerPrefix.Length..].Trim();
+        string token = headerValue[BearerPrefix.Length..].Trim();
         if (!_handler.CanReadToken(token))
         {
             return Error.Forbidden("The bearer token is not a JWT.");
@@ -97,13 +97,13 @@ public sealed class BoatTokenValidator
         // Fetched here so an Entra metadata outage surfaces as an exception, not as a refused boat.
         await _metadata.GetBaseConfigurationAsync(cancellationToken).ConfigureAwait(false);
 
-        var result = await _handler.ValidateTokenAsync(token, Parameters()).ConfigureAwait(false);
+        TokenValidationResult result = await _handler.ValidateTokenAsync(token, Parameters()).ConfigureAwait(false);
         if (!result.IsValid)
         {
             return Error.Forbidden($"The bearer token was refused: {result.Exception?.GetType().Name ?? "invalid"}.");
         }
 
-        var jwt = (JsonWebToken)result.SecurityToken;
+        JsonWebToken jwt = (JsonWebToken)result.SecurityToken;
 
         // A boat signs in as itself: any scp (of any type) means a user token, and idtyp must say app
         // (an optional claim svnasha-api requests, Infra/entra/boatIdentity.bicep).
@@ -112,7 +112,7 @@ public sealed class BoatTokenValidator
             return Error.Forbidden("The token was issued to a user, not to a device.");
         }
 
-        if (!jwt.TryGetPayloadValue<string>("idtyp", out var tokenType) || !string.Equals(tokenType, "app", StringComparison.Ordinal))
+        if (!jwt.TryGetPayloadValue<string>("idtyp", out string? tokenType) || !string.Equals(tokenType, "app", StringComparison.Ordinal))
         {
             return Error.Forbidden("The token is not an app-only token (idtyp is not 'app').");
         }
@@ -122,12 +122,12 @@ public sealed class BoatTokenValidator
             return Error.Forbidden($"The token does not carry the {CheckInRole} role.");
         }
 
-        if (!jwt.TryGetPayloadValue<string>("azp", out var clientId) || !_allowedClientIds.Contains(clientId))
+        if (!jwt.TryGetPayloadValue<string>("azp", out string? clientId) || !_allowedClientIds.Contains(clientId))
         {
             return Error.Forbidden($"The client '{UntrustedText.ForLog(clientId)}' is not a registered device.");
         }
 
-        if (!jwt.TryGetPayloadValue<string>("oid", out var objectId) || string.IsNullOrEmpty(objectId))
+        if (!jwt.TryGetPayloadValue<string>("oid", out string? objectId) || string.IsNullOrEmpty(objectId))
         {
             return Error.Forbidden("The token has no service principal object ID.");
         }
@@ -153,7 +153,7 @@ public sealed class BoatTokenValidator
     // The injected clock, so tests can sit on the thresholds and jump; IdentityModel's own check reads the system clock.
     private bool IsWithinLifetime(DateTime? notBefore, DateTime? expires, SecurityToken token, TokenValidationParameters parameters)
     {
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
         if (expires is null || now >= expires.Value.ToUniversalTime() + ClockSkew)
         {
             return false;
@@ -163,5 +163,5 @@ public sealed class BoatTokenValidator
     }
 
     private static string[] RolesOf(JsonWebToken jwt) =>
-        jwt.TryGetPayloadValue<string[]>("roles", out var roles) ? roles : [];
+        jwt.TryGetPayloadValue<string[]>("roles", out string[]? roles) ? roles : [];
 }

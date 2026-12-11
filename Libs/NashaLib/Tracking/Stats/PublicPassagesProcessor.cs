@@ -71,7 +71,7 @@ public sealed class PublicPassagesProcessor(
     public async Task<Result<PublicPassagesRun>> RunAsync(string vesselId, PublicPassagesRunOptions run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
-        var apply = run.Apply;
+        bool apply = run.Apply;
         if (!Vessels.IsKnown(vesselId))
         {
             return Error.NotFound("There is no such vessel.");
@@ -79,18 +79,18 @@ public sealed class PublicPassagesProcessor(
 
         // The owner's zones, hold-back and delay come from the settings store. Reload them now and let a store that can't be read (or
         // that never loaded) stop the run: publishing on the catalog defaults would drop every zone. Nothing is published or stored.
-        var loaded = await settings.RefreshAsync(cancellationToken);
+        SettingsSnapshot loaded = await settings.RefreshAsync(cancellationToken);
         if (!loaded.HasLoaded)
         {
             throw new InvalidOperationException("The owner's settings never loaded; refusing to publish passages without the privacy zones.");
         }
 
-        var now = Trim(timeProvider.GetUtcNow());
-        var since = statsOptions.CurrentValue.Since;
-        var options = publicOptions.CurrentValue;
-        var segmentSettings = segmentOptions.CurrentValue;
-        var splitterVersion = segmentSettings.SplitterVersion;
-        var cutoff = now - options.Delay;
+        DateTimeOffset now = Trim(timeProvider.GetUtcNow());
+        DateTimeOffset since = statsOptions.CurrentValue.Since;
+        PublicTrackingOptions options = publicOptions.CurrentValue;
+        SegmentOptions segmentSettings = segmentOptions.CurrentValue;
+        string splitterVersion = segmentSettings.SplitterVersion;
+        DateTimeOffset cutoff = now - options.Delay;
 
         // F1: an apply with no zone publishes the home berth, so it needs an explicit yes. A dry run only reports it.
         if (apply && !options.RulesOff && options.PrivacyZones.Count == 0 && !run.AllowNoZones)
@@ -98,20 +98,20 @@ public sealed class PublicPassagesProcessor(
             return Error.Validation("zones", NoZonesMessage);
         }
 
-        var listed = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
+        Result<IReadOnlyList<Segment>> listed = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
         if (listed.IsFailure)
         {
             return listed.Error;
         }
 
         // Legs only: a Stay is never published, and the open segment goes to the builder, which never publishes it.
-        var legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
+        List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
         if (legs.Any(leg => leg.SplitterVersion != splitterVersion))
         {
             return Error.Conflict(OtherVersionMessage);
         }
 
-        var lines = await ReadLinesAsync(vesselId, legs, since, segmentSettings, cancellationToken);
+        Result<Lines> lines = await ReadLinesAsync(vesselId, legs, since, segmentSettings, cancellationToken);
         if (lines.IsFailure)
         {
             return lines.Error;
@@ -121,7 +121,7 @@ public sealed class PublicPassagesProcessor(
         List<GpsFix> reference = [];
         if (legs.Count > 0)
         {
-            var newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, cutoff, now, cancellationToken);
+            Result<List<GpsFix>> newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, cutoff, now, cancellationToken);
             if (newest.IsFailure)
             {
                 return newest.Error;
@@ -130,7 +130,7 @@ public sealed class PublicPassagesProcessor(
             reference = newest.Value;
         }
 
-        var built = PublicPassagesBuilder.Build(new PublicPassagesRequest(lines.Value.Legs, reference, since, cutoff)
+        PublicPassagesResult built = PublicPassagesBuilder.Build(new PublicPassagesRequest(lines.Value.Legs, reference, since, cutoff)
         {
             Now = now,
             HoldBackNm = options.HoldBackNm,
@@ -138,15 +138,15 @@ public sealed class PublicPassagesProcessor(
             RulesOff = options.RulesOff,
             NewestSegmentEnd = listed.Value.MaxBy(segment => segment.End)?.EndPosition,
         });
-        var stamp = PublicPassagesStamp.Of(options, splitterVersion, SegmentSetFingerprint.Of(legs));
-        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = stamp };
-        var previous = await store.GetAsync(vesselId, cancellationToken);
+        PublicPassagesStamp stamp = PublicPassagesStamp.Of(options, splitterVersion, SegmentSetFingerprint.Of(legs));
+        PublicPassagesRecord record = new(built.Passages, since, cutoff, now) { Stamp = stamp };
+        Result<PublicPassagesRecord?> previous = await store.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
         {
             return previous.Error;
         }
 
-        var outcome = new PublicPassagesRun(record, previous.Value, built, lines.Value.GpsFixesRead + reference.Count, apply)
+        PublicPassagesRun outcome = new(record, previous.Value, built, lines.Value.GpsFixesRead + reference.Count, apply)
         {
             RecordId = $"{PublicPassagesRecord.DocumentType}:{vesselId}",
             ZonesConfigured = options.PrivacyZones.Count,
@@ -157,7 +157,7 @@ public sealed class PublicPassagesProcessor(
             return outcome;
         }
 
-        var saved = await store.UpsertAsync(vesselId, record, cancellationToken);
+        Result saved = await store.UpsertAsync(vesselId, record, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error;
@@ -176,20 +176,20 @@ public sealed class PublicPassagesProcessor(
     private async Task<Result<Lines>> ReadLinesAsync(
         string vesselId, List<Segment> legs, DateTimeOffset since, SegmentOptions segmentSettings, CancellationToken cancellationToken)
     {
-        var wanted = legs.Where(leg => leg.End >= since).ToList();
+        List<Segment> wanted = legs.Where(leg => leg.End >= since).ToList();
         if (wanted.Count == 0)
         {
             return new Lines([], 0);
         }
 
-        var first = wanted.Min(leg => leg.Start);
-        var read = await GpsFixReads.ReadRangeAsync(gpsFixStore, vesselId, first > since ? first : since, wanted.Max(leg => leg.End).AddMilliseconds(1), cancellationToken);
+        DateTimeOffset first = wanted.Min(leg => leg.Start);
+        Result<List<GpsFix>> read = await GpsFixReads.ReadRangeAsync(gpsFixStore, vesselId, first > since ? first : since, wanted.Max(leg => leg.End).AddMilliseconds(1), cancellationToken);
         if (read.IsFailure)
         {
             return read.Error;
         }
 
-        var accepted = PositionLogCleaner.Clean(read.Value, segmentSettings).Accepted;
+        IReadOnlyList<GpsFix> accepted = PositionLogCleaner.Clean(read.Value, segmentSettings).Accepted;
         return new Lines(
             [.. wanted.Select(leg => new PublicLeg(leg.Start, leg.End, leg.Open, Slice(accepted, leg.Start, leg.End)))],
             read.Value.Count);
@@ -201,7 +201,7 @@ public sealed class PublicPassagesProcessor(
         int low = 0, high = accepted.Count;
         while (low < high)
         {
-            var middle = (low + high) / 2;
+            int middle = (low + high) / 2;
             if (accepted[middle].Time < start)
             {
                 low = middle + 1;
@@ -212,8 +212,8 @@ public sealed class PublicPassagesProcessor(
             }
         }
 
-        var slice = new List<GpsFix>();
-        for (var gpsFixIdx = low; gpsFixIdx < accepted.Count && accepted[gpsFixIdx].Time <= end; gpsFixIdx++)
+        List<GpsFix> slice = new();
+        for (int gpsFixIdx = low; gpsFixIdx < accepted.Count && accepted[gpsFixIdx].Time <= end; gpsFixIdx++)
         {
             slice.Add(accepted[gpsFixIdx]);
         }

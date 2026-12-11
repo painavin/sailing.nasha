@@ -39,7 +39,7 @@ internal sealed class CosmosLifetimeStatsStore(ILogbookDocuments documents) : IL
             return error;
         }
 
-        var stored = await documents.ReadAsync(vesselId, LifetimeStatsDocument.IdOf(vesselId), cancellationToken);
+        StoredDocument? stored = await documents.ReadAsync(vesselId, LifetimeStatsDocument.IdOf(vesselId), cancellationToken);
         return Result.Success<LifetimeStats?>(stored is null ? null : LifetimeStatsDocument.FromDocument(stored.Body));
     }
 
@@ -51,12 +51,12 @@ internal sealed class CosmosLifetimeStatsStore(ILogbookDocuments documents) : IL
             return error;
         }
 
-        var id = LifetimeStatsDocument.IdOf(vesselId);
-        var document = LifetimeStatsDocument.ToDocument(vesselId, stats);
-        for (var attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
+        string id = LifetimeStatsDocument.IdOf(vesselId);
+        JsonObject document = LifetimeStatsDocument.ToDocument(vesselId, stats);
+        for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
-            var stored = await documents.ReadAsync(vesselId, id, cancellationToken);
-            var written = stored is null
+            StoredDocument? stored = await documents.ReadAsync(vesselId, id, cancellationToken);
+            DocumentWrite written = stored is null
                 ? await documents.CreateAsync(vesselId, document, cancellationToken)
                 : await documents.ReplaceAsync(vesselId, document, stored.ETag, cancellationToken);
 
@@ -77,9 +77,9 @@ internal static class LifetimeStatsDocument
 
     public static JsonObject ToDocument(string vesselId, LifetimeStats stats)
     {
-        var body = JsonSerializer.SerializeToNode(stats, StorageJson.Options)?.AsObject()
+        JsonObject body = JsonSerializer.SerializeToNode(stats, StorageJson.Options)?.AsObject()
             ?? throw new InvalidOperationException("The lifetime stats serialised to nothing.");
-        var document = new JsonObject
+        JsonObject document = new()
         {
             [CosmosDocumentMapping.IdProperty] = IdOf(vesselId),
             [CosmosDocumentMapping.TypeProperty] = LifetimeStats.DocumentType,
@@ -87,7 +87,7 @@ internal static class LifetimeStatsDocument
             // The container's partition key is /vesselId.
             [CosmosDocumentMapping.VesselIdProperty] = vesselId,
         };
-        foreach (var (name, value) in body.ToList())
+        foreach ((string? name, JsonNode? value) in body.ToList())
         {
             body.Remove(name);
             document[name] = value;
@@ -100,8 +100,8 @@ internal static class LifetimeStatsDocument
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var body = new JsonObject();
-        foreach (var (name, value) in document)
+        JsonObject body = new();
+        foreach ((string? name, JsonNode? value) in document)
         {
             if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty or CosmosDocumentMapping.VesselIdProperty || name.StartsWith('_'))
             {

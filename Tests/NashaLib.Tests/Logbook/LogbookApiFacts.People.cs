@@ -23,6 +23,7 @@ using Microsoft.Extensions.Logging;
 using NashaApi.Apis;
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.People;
 using Xunit;
 using F = NashaLib.Tests.LogbookApiFixture;
 
@@ -47,11 +48,11 @@ public partial class LogbookApiFacts
     [MemberData(nameof(UnassignableKeys))]
     public async Task AnUnassignableKeyIsA400OnAssignedTo(string assignedTo)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var created = await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(assignedTo)), None);
-        var updated = await fixture.Api.UpdateTaskAsync(F.Editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(assignedTo), seed.Task.ETag), None);
+        Result<ProjectTaskResponse> created = await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(assignedTo)), None);
+        Result<ProjectTaskResponse> updated = await fixture.Api.UpdateTaskAsync(F.Editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(assignedTo), seed.Task.ETag), None);
 
         Assert.Equal(["assignedTo"], created.Error?.FieldErrors?.Keys);
         Assert.Equal(["assignedTo"], updated.Error?.FieldErrors?.Keys);
@@ -62,10 +63,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AnUnknownKeyIsReportedWithTheOtherFieldErrors()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var result = await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest("nobody") with { Name = "" }), None);
+        Result<ProjectTaskResponse> result = await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest("nobody") with { Name = "" }), None);
 
         Assert.Equal(["assignedTo", "name"], result.Error?.FieldErrors?.Keys.Order(StringComparer.Ordinal));
     }
@@ -74,16 +75,16 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task APersonKeyRoundTripsThroughTheStoredObjectId()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var key = F.KeyOf(F.CrewId);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        string key = F.KeyOf(F.CrewId);
 
-        var task = (await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(key)), None)).Value;
+        ProjectTaskResponse task = (await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(key)), None)).Value;
 
-        var stored = (await fixture.Store.GetTaskAsync(Vessels.Nasha, seed.Project.Value.Id, task.Id, None)).Value.Value;
+        ProjectTask stored = (await fixture.Store.GetTaskAsync(Vessels.Nasha, seed.Project.Value.Id, task.Id, None)).Value.Value;
         Assert.Equal(F.CrewId.ToString("D"), stored.AssignedTo);
         Assert.Equal((key, "Alex Crew"), (task.AssignedTo, task.AssignedToName));
-        var detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
         Assert.Equal((key, "Alex Crew"), detail.Tasks.Where(item => item.Id == task.Id).Select(item => (item.AssignedTo, item.AssignedToName)).Single());
         Assert.DoesNotContain(F.CrewId.ToString("D"), JsonSerializer.Serialize(detail, _web), StringComparison.OrdinalIgnoreCase);
     }
@@ -91,7 +92,7 @@ public partial class LogbookApiFacts
     [Fact]
     public void PersonKeysAreStableOpaqueAndDistinct()
     {
-        var owner = F.KeyOf(F.OwnerId);
+        string owner = F.KeyOf(F.OwnerId);
 
         Assert.Equal(owner, PersonKeys.For(IdentityKey.ForObjectId(F.OwnerId)));
         Assert.Equal(16, owner.Length);
@@ -107,16 +108,16 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AFormerMemberIsNamedSoAndTheirTasksStayEditable()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         fixture.Directory.People.RemoveAll(person => person.DisplayName == "Shannon");
-        var shannonsKey = F.KeyOf(F.EditorId);
+        string shannonsKey = F.KeyOf(F.EditorId);
 
-        var detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
-        var list = (await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
-        var renamed = await fixture.Api.UpdateTaskAsync(
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
+        ProjectListResponse list = (await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
+        Result<ProjectTaskResponse> renamed = await fixture.Api.UpdateTaskAsync(
             F.Owner, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(shannonsKey) with { Name = "Book the rigger again" }, seed.Task.ETag), None);
-        var settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
 
         Assert.Equal((shannonsKey, LogbookPeople.FormerMember), (detail.Tasks[0].AssignedTo, detail.Tasks[0].AssignedToName));
         Assert.Equal(LogbookPeople.FormerMember, list.AllItems()[0].Tasks[0].AssignedToName);
@@ -125,7 +126,7 @@ public partial class LogbookApiFacts
         Assert.DoesNotContain(shannonsKey, settings.Assignees.Select(assignee => assignee.Key));
 
         // Assigning a former member to another task is refused.
-        var elsewhere = await fixture.Api.CreateTaskAsync(F.Owner, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(shannonsKey)), None);
+        Result<ProjectTaskResponse> elsewhere = await fixture.Api.CreateTaskAsync(F.Owner, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(shannonsKey)), None);
         Assert.Equal(["assignedTo"], elsewhere.Error?.FieldErrors?.Keys);
     }
 
@@ -133,13 +134,13 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task SomeoneWhoLostTheirRoleIsStillNamed()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var shannon = fixture.Directory.People.Single(person => person.DisplayName == "Shannon");
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        PortalPerson shannon = fixture.Directory.People.Single(person => person.DisplayName == "Shannon");
         fixture.Directory.People[fixture.Directory.People.IndexOf(shannon)] = shannon with { Roles = ["lookout"] };
 
-        var detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
-        var settings = (await fixture.Api.GetSettingsAsync(F.Crew, Vessels.Nasha, None)).Value;
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Crew, Vessels.Nasha, None)).Value;
 
         Assert.Equal("Shannon", detail.Tasks[0].AssignedToName);
         Assert.DoesNotContain("Shannon", settings.Assignees.Select(assignee => assignee.Name));
@@ -148,10 +149,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task TheAssignableRolesComeFromSettings()
     {
-        var fixture = new F();
+        F fixture = new();
         fixture.Settings.AssignableRoles = ["owner", "lookout"];
 
-        var settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
 
         Assert.Equal(["Navin", "Sam Shore"], settings.Assignees.Select(assignee => assignee.Name));
     }
@@ -164,10 +165,10 @@ public partial class LogbookApiFacts
     [MemberData(nameof(CallsThatNeedPeople))]
     public async Task ADirectoryFailureFailsTheCall(string call)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         fixture.Directory.Fails = true;
-        var api = fixture.Api;
+        LogbookApi api = fixture.Api;
         Func<Task> run = call switch
         {
             "GetSettings" => () => api.GetSettingsAsync(F.Crew, Vessels.Nasha, None),
@@ -188,8 +189,8 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task ADirectoryFailureBeforeATaskWriteChangesNothing()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         fixture.Directory.Fails = true;
 
         await Assert.ThrowsAsync<HttpRequestException>(() => fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest()), None));
@@ -202,8 +203,8 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task OnlyCallsThatNamePeopleReadTheDirectory()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         fixture.Directory.Fails = true;
 
         Assert.True((await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)).IsSuccess);
@@ -215,7 +216,7 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task OneDirectoryReadPerCall()
     {
-        var fixture = new F();
+        F fixture = new();
         await fixture.SeedAsync();
         await fixture.SeedAsync();
 
@@ -227,10 +228,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AnEmptyAssigneeMeansNoOne()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var task = (await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(string.Empty)), None)).Value;
+        ProjectTaskResponse task = (await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(string.Empty)), None)).Value;
 
         Assert.Null(task.AssignedTo);
     }
@@ -238,11 +239,11 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task ATaskOnAnotherProjectIsNotFound()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var other = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        LogbookSeed other = await fixture.SeedAsync();
 
-        var result = await fixture.Api.UpdateTaskAsync(
+        Result<ProjectTaskResponse> result = await fixture.Api.UpdateTaskAsync(
             F.Editor, new UpdateTaskCommand(seed.TaskRef with { ProjectId = other.Project.Value.Id }, F.TaskRequest(), seed.Task.ETag), None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);

@@ -33,11 +33,11 @@ internal static class SignUpCloser
     public static async Task<Result> CloseAsync(INashaConsole console, PeopleAdmin people)
     {
         await console.Out.WriteLineAsync("Closing sign-up...");
-        using var limit = new CancellationTokenSource(CloseLimit);
+        using CancellationTokenSource limit = new(CloseLimit);
         Error? failure = null;
         try
         {
-            var closed = await people.SetWindowAsync(false, limit.Token);
+            Result<SignUpFlow> closed = await people.SetWindowAsync(false, limit.Token);
             if (closed.IsSuccess)
             {
                 await console.Out.WriteLineAsync("Sign-up is OFF (checked by reading it back).");
@@ -75,13 +75,13 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
 {
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
-        var email = UsersCommands.EmailOption();
-        var role = UsersCommands.RoleOption();
-        var apply = UsersCommands.ApplyOption();
-        var yes = UsersCommands.YesOption();
-        var keepOpen = new Option<bool>("--keep-open") { Description = "Give the role but leave sign-up ON (for inviting several people)." };
-        var verb = new Command("finish", "After 'users invite': give the person their role and close sign-up (dry run unless --apply).")
+        UsersConnectionOptions connection = new();
+        Option<string> email = UsersCommands.EmailOption();
+        Option<string> role = UsersCommands.RoleOption();
+        Option<bool> apply = UsersCommands.ApplyOption();
+        Option<bool> yes = UsersCommands.YesOption();
+        Option<bool> keepOpen = new("--keep-open") { Description = "Give the role but leave sign-up ON (for inviting several people)." };
+        Command verb = new("finish", "After 'users invite': give the person their role and close sign-up (dry run unless --apply).")
         {
             email,
             role,
@@ -109,7 +109,7 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
 
     public Task<Result> RunAsync(FinishOptions options, CancellationToken cancellationToken)
     {
-        var person = UsersCommands.ParsePerson(options.Email, options.Role);
+        Result<(string Email, string Role)> person = UsersCommands.ParsePerson(options.Email, options.Role);
         if (person.IsFailure)
         {
             return Task.FromResult<Result>(person.Error);
@@ -117,14 +117,14 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
 
         return session.GuardAsync(async () =>
         {
-            var connected = await session.ConnectAsync(options.Connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(options.Connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
-            var flow = await connected.Value.People.GetFlowAsync(cancellationToken);
+            Result<PeopleSnapshot> snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            Result<SignUpFlow> flow = await connected.Value.People.GetFlowAsync(cancellationToken);
             if (snapshot.IsFailure)
             {
                 return snapshot;
@@ -140,7 +140,7 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
                 return Error.NotFound($"'{UserRules.WebAppName}' has no app role '{person.Value.Role}'.");
             }
 
-            var emailText = person.Value.Email;
+            string emailText = person.Value.Email;
             if (!snapshot.Value.Users.Any(candidate => UserRules.HasEmail(candidate, person.Value.Email)))
             {
                 await console.Out.WriteLineAsync($"{emailText} has not signed up yet. Nothing was changed.");
@@ -149,20 +149,20 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
                 return Result.Success();
             }
 
-            var user = PeopleAdmin.FindPerson(snapshot.Value.Users, person.Value.Email);
+            Result<DirectoryUser> user = PeopleAdmin.FindPerson(snapshot.Value.Users, person.Value.Email);
             if (user.IsFailure)
             {
                 return user;
             }
 
-            var change = PeopleAdmin.PlanAssign(snapshot.Value, user.Value, person.Value.Role);
+            Result<RoleChange> change = PeopleAdmin.PlanAssign(snapshot.Value, user.Value, person.Value.Role);
             if (change.IsFailure)
             {
                 return change;
             }
 
-            var held = change.Value.IsEmpty ? $"they already hold '{person.Value.Role}'" : $"give them '{person.Value.Role}'";
-            var closing = options.KeepOpen ? "leave sign-up as it is (--keep-open)" : "close sign-up";
+            string held = change.Value.IsEmpty ? $"they already hold '{person.Value.Role}'" : $"give them '{person.Value.Role}'";
+            string closing = options.KeepOpen ? "leave sign-up as it is (--keep-open)" : "close sign-up";
             await console.Out.WriteLineAsync($"{emailText} has signed up. Plan: {held}, then {closing}.");
             if (!options.Apply)
             {
@@ -181,7 +181,7 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
     {
         if (!plan.Change.IsEmpty)
         {
-            var confirmed = await session.ConfirmAsync($"This will give a role to {person.Email}.", "yes", options.Yes, cancellationToken);
+            Result confirmed = await session.ConfirmAsync($"This will give a role to {person.Email}.", "yes", options.Yes, cancellationToken);
             if (confirmed.IsFailure)
             {
                 await PrintStateAsync(flow.IsSignUpAllowed);
@@ -212,7 +212,7 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
             return Result.Success();
         }
 
-        var closed = await SignUpCloser.CloseAsync(console, connected.People);
+        Result closed = await SignUpCloser.CloseAsync(console, connected.People);
         if (closed.IsFailure)
         {
             return closed;

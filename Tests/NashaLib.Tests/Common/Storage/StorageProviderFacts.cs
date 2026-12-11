@@ -43,7 +43,7 @@ public sealed class StorageProviderFacts : IDisposable
 
     private ServiceProvider Build(string environment, string? provider, string? sqlitePath = null, bool withAzure = false, bool withNashaLib = true)
     {
-        var settings = new Dictionary<string, string?>
+        Dictionary<string, string?> settings = new()
         {
             [NashaOptions.EnvironmentKey] = environment,
             [$"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}"] = provider,
@@ -55,8 +55,8 @@ public sealed class StorageProviderFacts : IDisposable
             settings[$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = BlobEndpoint;
         }
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        var services = new ServiceCollection();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        ServiceCollection services = new();
         if (withNashaLib)
         {
             services.AddNashaLib(configuration);
@@ -77,7 +77,7 @@ public sealed class StorageProviderFacts : IDisposable
     [InlineData("memory")]
     public async Task LocalDefaultsToMemory(string? provider)
     {
-        using var services = Build("Local", provider);
+        using ServiceProvider services = Build("Local", provider);
 
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.IsType<InMemoryLogbookStore>(services.GetRequiredService<ILogbookStore>());
@@ -95,7 +95,7 @@ public sealed class StorageProviderFacts : IDisposable
     [InlineData(" sqlite ")]
     public async Task LocalWithSqliteUsesTheFileForStoresPeopleAndAudit(string provider)
     {
-        using var services = Build("Local", provider);
+        using ServiceProvider services = Build("Local", provider);
 
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.IsType<CosmosLogbookStore>(services.GetRequiredService<ILogbookStore>());
@@ -108,13 +108,13 @@ public sealed class StorageProviderFacts : IDisposable
     [Fact]
     public async Task ASignInRecordedThroughOneHostIsListedByAnother()
     {
-        using var first = Build("Local", "Sqlite");
-        using var second = Build("Local", "Sqlite");
+        using ServiceProvider first = Build("Local", "Sqlite");
+        using ServiceProvider second = Build("Local", "Sqlite");
 
         await first.GetRequiredService<IPeopleRecorder>().RecordAsync(
             new PersonSignIn("cccccccc-0000-4000-8000-000000000001", "Dev Owner", null, ["owner"]), CancellationToken.None);
 
-        var person = Assert.Single(await second.GetRequiredService<IPeopleDirectory>().ListAsync(CancellationToken.None));
+        PortalPerson person = Assert.Single(await second.GetRequiredService<IPeopleDirectory>().ListAsync(CancellationToken.None));
         Assert.Equal("Dev Owner", person.DisplayName);
     }
 
@@ -123,9 +123,9 @@ public sealed class StorageProviderFacts : IDisposable
     [InlineData(NashaEnvironment.Prod)]
     public async Task SqliteIsRefusedInTestAndProdAndNeverRegistered(NashaEnvironment environment)
     {
-        using var services = Build(environment.ToString(), "Sqlite", withAzure: true);
+        using ServiceProvider services = Build(environment.ToString(), "Sqlite", withAzure: true);
 
-        var refused = await StartupFailureAsync(services);
+        OptionsValidationException refused = await StartupFailureAsync(services);
 
         Assert.Contains(refused.Failures, failure => failure.Contains("only for Local", StringComparison.Ordinal));
         Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<ILogbookStore>());
@@ -137,7 +137,7 @@ public sealed class StorageProviderFacts : IDisposable
     [InlineData(NashaEnvironment.Prod, "Memory")]
     public async Task MemoryIsRefusedInTestAndProd(NashaEnvironment environment, string provider)
     {
-        using var services = Build(environment.ToString(), provider, withAzure: true);
+        using ServiceProvider services = Build(environment.ToString(), provider, withAzure: true);
 
         Assert.Contains(
             (await StartupFailureAsync(services)).Failures, failure => failure.Contains("only for Local", StringComparison.Ordinal));
@@ -148,7 +148,7 @@ public sealed class StorageProviderFacts : IDisposable
     [InlineData(NashaEnvironment.Prod)]
     public async Task TestAndProdDefaultToCosmos(NashaEnvironment environment)
     {
-        using var services = Build(environment.ToString(), null, withAzure: true);
+        using ServiceProvider services = Build(environment.ToString(), null, withAzure: true);
 
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.IsType<CosmosLogbookStore>(services.GetRequiredService<ILogbookStore>());
@@ -160,7 +160,7 @@ public sealed class StorageProviderFacts : IDisposable
     [Fact]
     public async Task AnUnparsableEnvironmentIsNotLocalSoSqliteIsRefused()
     {
-        using var services = Build("Staging", "Sqlite", withAzure: true, withNashaLib: false);
+        using ServiceProvider services = Build("Staging", "Sqlite", withAzure: true, withNashaLib: false);
 
         Assert.Contains((await StartupFailureAsync(services)).Failures, failure => failure.Contains("only for Local", StringComparison.Ordinal));
     }
@@ -168,7 +168,7 @@ public sealed class StorageProviderFacts : IDisposable
     [Fact]
     public async Task LocalRefusesCosmosAndTheServicesNeverBuildAnAzureClient()
     {
-        using var services = Build("Local", "Cosmos", withAzure: true);
+        using ServiceProvider services = Build("Local", "Cosmos", withAzure: true);
 
         Assert.Contains((await StartupFailureAsync(services)).Failures, failure => failure.Contains("can't be Cosmos in Local", StringComparison.Ordinal));
         Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<ILogbookStore>());
@@ -181,9 +181,9 @@ public sealed class StorageProviderFacts : IDisposable
     [InlineData("Postgres", NashaEnvironment.Prod)]
     public async Task AnUnknownProviderIsRefusedNamingTheSetting(string provider, NashaEnvironment environment)
     {
-        using var services = Build(environment.ToString(), provider, withAzure: true);
+        using ServiceProvider services = Build(environment.ToString(), provider, withAzure: true);
 
-        var refused = await StartupFailureAsync(services);
+        OptionsValidationException refused = await StartupFailureAsync(services);
 
         Assert.Contains(refused.Failures, failure => failure.Contains("Nasha:Storage:Provider", StringComparison.Ordinal) && failure.Contains("isn't one of", StringComparison.Ordinal));
     }
@@ -191,7 +191,7 @@ public sealed class StorageProviderFacts : IDisposable
     [Fact]
     public async Task LocalSqliteNeedsAPath()
     {
-        using var services = Build("Local", "Sqlite", sqlitePath: " ");
+        using ServiceProvider services = Build("Local", "Sqlite", sqlitePath: " ");
 
         Assert.Contains((await StartupFailureAsync(services)).Failures, failure => failure.Contains(nameof(StorageOptions.SqlitePath), StringComparison.Ordinal));
     }
@@ -199,8 +199,8 @@ public sealed class StorageProviderFacts : IDisposable
     [Fact]
     public void ARelativePathIsUnderTheRepoRootFoundFromTheWorkingFolderAndAnAbsoluteOneIsKept()
     {
-        var root = Path.Combine(_file.Folder, "repo");
-        var nested = System.IO.Directory.CreateDirectory(Path.Combine(root, "Apps", "NashaWeb")).FullName;
+        string root = Path.Combine(_file.Folder, "repo");
+        string nested = System.IO.Directory.CreateDirectory(Path.Combine(root, "Apps", "NashaWeb")).FullName;
         File.WriteAllText(Path.Combine(root, "Nasha.sln"), string.Empty);
 
         Assert.Equal(Path.Combine(root, ".local/nasha.db"), SqliteDatabase.ResolvePath(".local/nasha.db", nested, _file.Folder));
@@ -223,7 +223,7 @@ public sealed class StorageProviderFacts : IDisposable
     [Fact]
     public async Task ImportProjectsWithLocalAndSqliteSeedsTheFileAFreshStoreReads()
     {
-        var csv = Path.Combine(_file.Folder, "projects.csv");
+        string csv = Path.Combine(_file.Folder, "projects.csv");
         System.IO.Directory.CreateDirectory(_file.Folder);
         await File.WriteAllTextAsync(
             csv,
@@ -232,10 +232,10 @@ public sealed class StorageProviderFacts : IDisposable
             + "2025-Nov-24,Replace the test hatch,P1,Pat,In progress,sealed\n"
             + "2025-Nov-20,Check the test faucet,P2,Sam,Investigate,\n",
             CancellationToken.None);
-        var console = new FakeConsole(isInputInteractive: false);
-        var cli = new NashaCli(environment =>
+        FakeConsole console = new(isInputInteractive: false);
+        NashaCli cli = new(environment =>
         {
-            var configuration = new ConfigurationBuilder()
+            IConfigurationRoot configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     [$"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}"] = "Sqlite",
@@ -254,9 +254,9 @@ public sealed class StorageProviderFacts : IDisposable
                 .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         });
 
-        using var help = new StringWriter();
-        using var errors = new StringWriter();
-        var exitCode = await cli.InvokeAsync(
+        using StringWriter help = new StringWriter();
+        using StringWriter errors = new StringWriter();
+        int exitCode = await cli.InvokeAsync(
             ["import", "projects", csv, "--env", "local", "--apply"],
             new InvocationConfiguration { Output = help, Error = errors, ProcessTerminationTimeout = null },
             CancellationToken.None);
@@ -264,11 +264,11 @@ public sealed class StorageProviderFacts : IDisposable
         Assert.True(exitCode == ExitCodes.Success, console.OutWriter + console.ErrorWriter.ToString() + errors + help);
         Assert.Contains("2 projects created", console.OutWriter.ToString(), StringComparison.Ordinal);
         Assert.True(File.Exists(_file.DatabasePath));
-        using var web = Build("Local", "Sqlite");
-        var store = web.GetRequiredService<ILogbookStore>();
-        var projects = await store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None);
+        using ServiceProvider web = Build("Local", "Sqlite");
+        ILogbookStore store = web.GetRequiredService<ILogbookStore>();
+        IReadOnlyList<Versioned<Project>> projects = await store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None);
         Assert.Equal(["Check the test faucet", "Replace the test hatch"], projects.Select(project => project.Value.Title).Order(StringComparer.Ordinal));
-        var hatch = projects.Single(project => project.Value.Title == "Replace the test hatch");
+        Versioned<Project> hatch = projects.Single(project => project.Value.Title == "Replace the test hatch");
         Assert.Equal(2, (await store.ListNotesAsync(Vessels.Nasha, hatch.Value.Id, CancellationToken.None)).Value.Count);
         Assert.Equal(2, (await new SqliteAuditLog(_file.NewDatabase()).ReadAllAsync(CancellationToken.None)).Count);
     }

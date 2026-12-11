@@ -44,8 +44,8 @@ public static class SettingDocuments
 
     private static string[] CreateAreaIds()
     {
-        var ids = new List<string>();
-        foreach (var category in Enum.GetValues<SettingCategory>())
+        List<string> ids = new();
+        foreach (SettingCategory category in Enum.GetValues<SettingCategory>())
         {
             if (category != SettingCategory.About)
             {

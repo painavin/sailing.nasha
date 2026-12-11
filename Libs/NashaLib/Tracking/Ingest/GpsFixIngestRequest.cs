@@ -32,7 +32,7 @@ public sealed record RawPayload(ReadOnlyMemory<byte> Content, string ContentType
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        using var buffer = new MemoryStream();
+        using MemoryStream buffer = new();
         await stream.CopyToAsync(buffer, cancellationToken);
         return new RawPayload(buffer.ToArray(), contentType) { FileName = fileName };
     }

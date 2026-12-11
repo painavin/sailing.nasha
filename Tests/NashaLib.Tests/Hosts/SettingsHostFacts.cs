@@ -1,6 +1,7 @@
 // Host-level facts for the settings API on both hosts (NashaWeb through its test server, NashaFn's triggers called with a
 // DefaultHttpContext): who gets what, the role check before the body, the size limit, If-Match, and a 412 body for the Owner only.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -21,7 +22,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
-
+using NashaFn.Apis.Http;
 using NashaLib.Common;
 using NashaLib.People;
 using NashaLib.Settings;
@@ -51,7 +52,7 @@ public sealed class SettingsHostFacts
 
     private static async Task<WebApplication> StartAsync(PortalPerson[]? people = null)
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder =>
             {
@@ -65,7 +66,7 @@ public sealed class SettingsHostFacts
 
     private static HttpClient ClientFor(WebApplication app, string? devUser)
     {
-        var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
         if (devUser is not null)
         {
             client.DefaultRequestHeaders.Add("Cookie", $"nasha_dev_user={devUser}");
@@ -76,7 +77,7 @@ public sealed class SettingsHostFacts
 
     private static HttpRequestMessage Put(string path, string json, string? ifMatch)
     {
-        var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        HttpRequestMessage request = new(HttpMethod.Put, path) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         if (ifMatch is not null)
         {
             request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
@@ -96,16 +97,16 @@ public sealed class SettingsHostFacts
     [InlineData("owner", HttpStatusCode.OK)]
     public async Task NashaWebTheListIsRoleCheckedNoStoreAndFilteredByRole(string? devUser, HttpStatusCode expected)
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
 
-        using var response = await client.GetAsync("/api/settings");
+        using HttpResponseMessage response = await client.GetAsync("/api/settings");
 
         Assert.Equal(expected, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         if (expected == HttpStatusCode.OK)
         {
-            var body = await response.Content.ReadAsStringAsync();
+            string body = await response.Content.ReadAsStringAsync();
             Assert.Equal(devUser == "owner", body.Contains("Nasha:Public:PrivacyZones", StringComparison.Ordinal));
             Assert.Equal(devUser == "owner", body.Contains("Nasha:Public:DelayMinutes", StringComparison.Ordinal));
             Assert.Contains("Nasha:People:RoleList", body, StringComparison.Ordinal);
@@ -121,37 +122,37 @@ public sealed class SettingsHostFacts
     [InlineData("owner", HttpStatusCode.OK)]
     public async Task NashaWebThePeopleListIsForOwnersAndEditorsOnlyAndIsNeverCached(string? devUser, HttpStatusCode expected)
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
 
         // Garbage in the query must not change which refusal a stranger gets.
-        using var response = await client.GetAsync("/api/settings/people?role=nonsense&take=abc&after=%21");
+        using HttpResponseMessage response = await client.GetAsync("/api/settings/people?role=nonsense&take=abc&after=%21");
 
         Assert.Equal(devUser is "owner" or "editor" ? HttpStatusCode.BadRequest : expected, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
-        using var good = await ClientFor(app, devUser).GetAsync("/api/settings/people");
+        using HttpResponseMessage good = await ClientFor(app, devUser).GetAsync("/api/settings/people");
         Assert.Equal(expected, good.StatusCode);
     }
 
     [Fact]
     public async Task NashaWebTheQueryReturnsAPageOfNamesOnlyFrom150People()
     {
-        await using var app = await StartAsync(Crowd(150));
-        using var client = ClientFor(app, "owner");
+        await using WebApplication app = await StartAsync(Crowd(150));
+        using HttpClient client = ClientFor(app, "owner");
 
-        var first = await client.GetFromJsonAsync<JsonObject>("/api/settings/people");
+        JsonObject? first = await client.GetFromJsonAsync<JsonObject>("/api/settings/people");
         Assert.Equal(150, first!["total"]!.GetValue<int>());
         Assert.Equal(1, ((JsonArray)first["groups"]!).Sum(group => ((JsonArray)group!["people"]!).Count));
 
-        using var page = await client.GetAsync("/api/settings/people?role=guest&take=50&q=VISITOR");
-        var body = await page.Content.ReadAsStringAsync();
-        var guests = Assert.Single((JsonArray)JsonNode.Parse(body)!["groups"]!);
+        using HttpResponseMessage page = await client.GetAsync("/api/settings/people?role=guest&take=50&q=VISITOR");
+        string body = await page.Content.ReadAsStringAsync();
+        JsonNode? guests = Assert.Single((JsonArray)JsonNode.Parse(body)!["groups"]!);
         Assert.Equal(50, ((JsonArray)guests!["people"]!).Count);
         Assert.Equal(149, guests["matching"]!.GetValue<int>());
         Assert.DoesNotContain("example.com", body, StringComparison.Ordinal);
         Assert.DoesNotContain("00000000-0000", body, StringComparison.Ordinal);
 
-        using var tooMany = await client.GetAsync("/api/settings/people?take=51");
+        using HttpResponseMessage tooMany = await client.GetAsync("/api/settings/people?take=51");
         Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
     }
 
@@ -160,10 +161,10 @@ public sealed class SettingsHostFacts
     [InlineData("owner", HttpStatusCode.OK)]
     public async Task NashaWebAnEditorAskingForTheZonesKeyIsRefusedAndTheOwnerGetsThem(string devUser, HttpStatusCode expected)
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
 
-        using var response = await client.GetAsync(Zones);
+        using HttpResponseMessage response = await client.GetAsync(Zones);
 
         Assert.Equal(expected, response.StatusCode);
     }
@@ -171,31 +172,31 @@ public sealed class SettingsHostFacts
     [Fact]
     public async Task NashaWebAMissingIfMatchIsA400AndAnOversizedBodyIsA413()
     {
-        await using var app = await StartAsync();
-        using var owner = ClientFor(app, "owner");
+        await using WebApplication app = await StartAsync();
+        using HttpClient owner = ClientFor(app, "owner");
 
-        using var missing = await owner.SendAsync(Put(Delay, "{\"value\":2160}", ifMatch: null));
+        using HttpResponseMessage missing = await owner.SendAsync(Put(Delay, "{\"value\":2160}", ifMatch: null));
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
 
-        using var tooBig = await owner.SendAsync(Put(Delay, Big(), "\"default\""));
+        using HttpResponseMessage tooBig = await owner.SendAsync(Put(Delay, Big(), "\"default\""));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooBig.StatusCode);
 
-        using var chunked = new HttpRequestMessage(HttpMethod.Put, Delay) { Content = new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes(Big()))) };
+        using HttpRequestMessage chunked = new(HttpMethod.Put, Delay) { Content = new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes(Big()))) };
         chunked.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
         chunked.Headers.TryAddWithoutValidation("If-Match", "\"default\"");
-        using var chunkedResponse = await owner.SendAsync(chunked);
+        using HttpResponseMessage chunkedResponse = await owner.SendAsync(chunked);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, chunkedResponse.StatusCode);
     }
 
     [Fact]
     public async Task NashaWebTheRoleIsCheckedBeforeTheBodyIsRead()
     {
-        await using var app = await StartAsync();
-        using var editor = ClientFor(app, "editor");
-        using var anonymous = ClientFor(app, null);
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        using HttpClient anonymous = ClientFor(app, null);
 
-        using var asEditor = await editor.SendAsync(Put(Delay, Big(), "\"default\""));
-        using var asAnonymous = await anonymous.SendAsync(Put(Delay, Big(), "\"default\""));
+        using HttpResponseMessage asEditor = await editor.SendAsync(Put(Delay, Big(), "\"default\""));
+        using HttpResponseMessage asAnonymous = await anonymous.SendAsync(Put(Delay, Big(), "\"default\""));
 
         Assert.Equal(HttpStatusCode.Forbidden, asEditor.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, asAnonymous.StatusCode);
@@ -204,19 +205,19 @@ public sealed class SettingsHostFacts
     [Fact]
     public async Task NashaWebAStale412CarriesTheCurrentValueForTheOwnerAndNeverReachesAnEditor()
     {
-        await using var app = await StartAsync();
-        using var owner = ClientFor(app, "owner");
-        using var editor = ClientFor(app, "editor");
+        await using WebApplication app = await StartAsync();
+        using HttpClient owner = ClientFor(app, "owner");
+        using HttpClient editor = ClientFor(app, "editor");
 
-        using var saved = await owner.SendAsync(Put(Delay, "{\"value\":2160}", "\"default\""));
+        using HttpResponseMessage saved = await owner.SendAsync(Put(Delay, "{\"value\":2160}", "\"default\""));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
 
-        using var stale = await owner.SendAsync(Put(Delay, "{\"value\":2880}", "\"default\""));
+        using HttpResponseMessage stale = await owner.SendAsync(Put(Delay, "{\"value\":2880}", "\"default\""));
         Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
-        var problem = JsonNode.Parse(await stale.Content.ReadAsStringAsync())!;
+        JsonNode problem = JsonNode.Parse(await stale.Content.ReadAsStringAsync())!;
         Assert.Equal(2160, problem["current"]!["value"]!.GetValue<int>());
 
-        using var asEditor = await editor.SendAsync(Put(Delay, "{\"value\":2880}", "\"default\""));
+        using HttpResponseMessage asEditor = await editor.SendAsync(Put(Delay, "{\"value\":2880}", "\"default\""));
         Assert.Equal(HttpStatusCode.Forbidden, asEditor.StatusCode);
         Assert.DoesNotContain("current", await asEditor.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
@@ -224,14 +225,14 @@ public sealed class SettingsHostFacts
     [Fact]
     public async Task NashaWebRolesAndSignUpHaveNoWritePath()
     {
-        await using var app = await StartAsync();
-        using var owner = ClientFor(app, "owner");
+        await using WebApplication app = await StartAsync();
+        using HttpClient owner = ClientFor(app, "owner");
 
-        foreach (var key in new[] { "Nasha:People:Roles", "Nasha:People:RoleList", "Nasha:People:SignupWindow" })
+        foreach (string key in new[] { "Nasha:People:Roles", "Nasha:People:RoleList", "Nasha:People:SignupWindow" })
         {
-            using var put = await owner.SendAsync(Put($"/api/settings/{key}", "{\"value\":\"x\",\"confirm\":true}", "\"default\""));
+            using HttpResponseMessage put = await owner.SendAsync(Put($"/api/settings/{key}", "{\"value\":\"x\",\"confirm\":true}", "\"default\""));
             Assert.Equal(HttpStatusCode.BadRequest, put.StatusCode);
-            using var delete = await owner.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"/api/settings/{key}?confirm=true") { Headers = { { "If-Match", "\"default\"" } } });
+            using HttpResponseMessage delete = await owner.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"/api/settings/{key}?confirm=true") { Headers = { { "If-Match", "\"default\"" } } });
             Assert.Equal(HttpStatusCode.BadRequest, delete.StatusCode);
         }
     }
@@ -240,10 +241,10 @@ public sealed class SettingsHostFacts
 
     private static DefaultHttpContext Context(string? user, string method, string? body = null, string? ifMatch = null, string? contentType = "application/json")
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         if (user is not null)
         {
-            var roles = user switch
+            Role[] roles = user switch
             {
                 "owner" => new[] { Role.Owner },
                 "editor" => [Role.Editor],
@@ -251,7 +252,7 @@ public sealed class SettingsHostFacts
                 "guest" => [Role.Guest],
                 _ => new[] { Role.Crew },
             };
-            var id = ApiHarness.Key(ApiHarness.OwnerId).Value;
+            string id = ApiHarness.Key(ApiHarness.OwnerId).Value;
             context.Request.Headers[ClientPrincipalHeader.Name] = ClientPrincipalHeader.Encode(SignInProviders.Entra, id, id, roles);
         }
 
@@ -279,16 +280,16 @@ public sealed class SettingsHostFacts
     [InlineData("owner", 200)]
     public async Task NashaFnTheListIsRoleCheckedAndNoStore(string? user, int expected)
     {
-        using var harness = new ApiHarness();
-        var context = Context(user, "GET");
+        using ApiHarness harness = new();
+        DefaultHttpContext context = Context(user, "GET");
 
-        var result = await new NashaFn.Apis.Http.ListSettings(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, CancellationToken.None);
+        IActionResult result = await new NashaFn.Apis.Http.ListSettings(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, CancellationToken.None);
 
         Assert.Equal(expected, StatusOf(result));
         Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
         if (expected == 200 && result is OkObjectResult ok)
         {
-            var keys = ((SettingsResponse)ok.Value!).Settings.Select(view => view.Key).ToList();
+            List<string> keys = ((SettingsResponse)ok.Value!).Settings.Select(view => view.Key).ToList();
             Assert.Equal(user == "owner", keys.Contains(SettingKeys.PublicPrivacyZones));
         }
     }
@@ -302,29 +303,29 @@ public sealed class SettingsHostFacts
     [InlineData("owner", 200)]
     public async Task NashaFnThePeopleListIsForOwnersAndEditorsOnlyAndIsNeverCached(string? user, int expected)
     {
-        using var harness = new ApiHarness();
-        var store = (InMemoryPeopleStore)harness.Get<IPeopleDirectory>();
-        foreach (var person in Crowd(150))
+        using ApiHarness harness = new();
+        InMemoryPeopleStore store = (InMemoryPeopleStore)harness.Get<IPeopleDirectory>();
+        foreach (PortalPerson person in Crowd(150))
         {
             store.Put(new PersonRecord(person.ObjectId, person.DisplayName, person.Email, person.Roles, DateTimeOffset.UnixEpoch));
         }
 
-        var context = Context(user, "GET");
+        DefaultHttpContext context = Context(user, "GET");
         context.Request.QueryString = new QueryString("?role=guest&take=50");
-        var result = await new NashaFn.Apis.Http.ListSettingPeople(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, CancellationToken.None);
+        IActionResult result = await new NashaFn.Apis.Http.ListSettingPeople(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, CancellationToken.None);
 
         Assert.Equal(expected, StatusOf(result));
         Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
         if (expected == 200)
         {
-            var guests = Assert.Single(((PeopleList)((OkObjectResult)result).Value!).Groups);
+            PeopleGroupPage guests = Assert.Single(((PeopleList)((OkObjectResult)result).Value!).Groups);
             Assert.Equal(50, guests.People.Count);
             Assert.Equal(149, guests.Total);
         }
 
-        var garbage = Context(user, "GET");
+        DefaultHttpContext garbage = Context(user, "GET");
         garbage.Request.QueryString = new QueryString("?role=nonsense&take=abc");
-        var refused = await new NashaFn.Apis.Http.ListSettingPeople(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(garbage.Request, CancellationToken.None);
+        IActionResult refused = await new NashaFn.Apis.Http.ListSettingPeople(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(garbage.Request, CancellationToken.None);
         Assert.Equal(user is "owner" or "editor" ? 400 : expected, StatusOf(refused));
     }
 
@@ -334,10 +335,10 @@ public sealed class SettingsHostFacts
     [InlineData("owner", 200)]
     public async Task NashaFnTheTimeZoneListIsForSignedInEditorsAndOwnersAndIsNeverCached(string? user, int expected)
     {
-        using var harness = new ApiHarness();
-        var context = Context(user, "GET");
+        using ApiHarness harness = new();
+        DefaultHttpContext context = Context(user, "GET");
 
-        var result = new NashaFn.Apis.Http.ListTimeZoneChoices(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request);
+        IActionResult result = new NashaFn.Apis.Http.ListTimeZoneChoices(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request);
 
         Assert.Equal(expected, StatusOf(result));
         Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
@@ -352,10 +353,10 @@ public sealed class SettingsHostFacts
     [InlineData("owner", 200)]
     public async Task NashaFnAnEditorAskingForTheZonesKeyIsRefused(string user, int expected)
     {
-        using var harness = new ApiHarness();
-        var context = Context(user, "GET");
+        using ApiHarness harness = new();
+        DefaultHttpContext context = Context(user, "GET");
 
-        var result = await new NashaFn.Apis.Http.GetSetting(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, SettingKeys.PublicPrivacyZones, CancellationToken.None);
+        IActionResult result = await new NashaFn.Apis.Http.GetSetting(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, SettingKeys.PublicPrivacyZones, CancellationToken.None);
 
         Assert.Equal(expected, StatusOf(result));
     }
@@ -363,36 +364,36 @@ public sealed class SettingsHostFacts
     [Fact]
     public async Task NashaFnAMissingIfMatchIsA400AnOversizedBodyIsA413AndTheRoleComesBeforeTheBody()
     {
-        using var harness = new ApiHarness();
-        var save = new NashaFn.Apis.Http.SaveSetting(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>());
+        using ApiHarness harness = new();
+        SaveSetting save = new(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>());
 
-        var missing = await save.Run(Context("owner", "PUT", "{\"value\":2160}").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
+        IActionResult missing = await save.Run(Context("owner", "PUT", "{\"value\":2160}").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(400, StatusOf(missing));
 
-        var tooBig = await save.Run(Context("owner", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
+        IActionResult tooBig = await save.Run(Context("owner", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(413, StatusOf(tooBig));
 
-        var editor = await save.Run(Context("editor", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
+        IActionResult editor = await save.Run(Context("editor", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(403, StatusOf(editor));
-        var anonymous = await save.Run(Context(null, "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
+        IActionResult anonymous = await save.Run(Context(null, "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(401, StatusOf(anonymous));
     }
 
     [Fact]
     public async Task NashaFnAStale412CarriesTheCurrentValueForTheOwnerOnly()
     {
-        using var harness = new ApiHarness();
-        var save = new NashaFn.Apis.Http.SaveSetting(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>());
+        using ApiHarness harness = new();
+        SaveSetting save = new(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>());
 
-        var saved = await save.Run(Context("owner", "PUT", "{\"value\":2160}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
+        IActionResult saved = await save.Run(Context("owner", "PUT", "{\"value\":2160}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(200, StatusOf(saved));
 
-        var stale = await save.Run(Context("owner", "PUT", "{\"value\":2880}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
+        IActionResult stale = await save.Run(Context("owner", "PUT", "{\"value\":2880}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(412, StatusOf(stale));
-        var problem = Assert.IsType<ProblemDetails>(((ObjectResult)stale).Value);
+        ProblemDetails problem = Assert.IsType<ProblemDetails>(((ObjectResult)stale).Value);
         Assert.Equal(2160, ((SettingView)problem.Extensions["current"]!).Value!.GetValue<int>());
 
-        var asEditor = await save.Run(Context("editor", "PUT", "{\"value\":2880}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
+        IActionResult asEditor = await save.Run(Context("editor", "PUT", "{\"value\":2880}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(403, StatusOf(asEditor));
         Assert.DoesNotContain("current", ((ProblemDetails)((ObjectResult)asEditor).Value!).Extensions.Keys);
     }

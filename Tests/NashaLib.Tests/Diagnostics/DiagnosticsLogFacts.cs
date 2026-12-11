@@ -16,6 +16,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -23,6 +24,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using NashaApi.Apis;
@@ -44,17 +46,17 @@ public class DiagnosticsLogFacts
 
     private static (ApiTiming Timing, FakeLogger<ApiTiming> Log) Timing()
     {
-        var clock = new FixedTimeProvider(_processStart.AddMinutes(10));
-        var process = new ProcessInfo(_processStart, "instance-1", clock);
+        FixedTimeProvider clock = new(_processStart.AddMinutes(10));
+        ProcessInfo process = new(_processStart, "instance-1", clock);
         process.TryClaimFirstRequest();
-        var log = new FakeLogger<ApiTiming>();
+        FakeLogger<ApiTiming> log = new();
         return (new ApiTiming(clock, process, log), log);
     }
 
     [Fact]
     public void ASuccessfulCallLogsNoOutcome()
     {
-        var (timing, log) = Timing();
+        (ApiTiming? timing, FakeLogger<ApiTiming>? log) = Timing();
 
         timing.Finish(timing.Begin("ListProjects"), 200);
         timing.Finish(timing.Begin("ListProjects"), 204);
@@ -65,8 +67,8 @@ public class DiagnosticsLogFacts
     [Fact]
     public void AValidationRefusalLogsItsReasonAndFieldNamesAtInformation()
     {
-        var (timing, log) = Timing();
-        var timer = timing.Begin("RequestAttachmentUpload");
+        (ApiTiming? timing, FakeLogger<ApiTiming>? log) = Timing();
+        RequestTimer timer = timing.Begin("RequestAttachmentUpload");
         using (timer.MakeCurrent())
         {
             ApiProblems.ToProblemDetails(Error.Validation("sizeBytes", "A photo can be at most 1000000 bytes."), signedIn: true);
@@ -74,7 +76,7 @@ public class DiagnosticsLogFacts
 
         timing.Finish(timer, 400);
 
-        var record = Assert.Single(log.Collector.GetSnapshot());
+        FakeLogRecord record = Assert.Single(log.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Information, record.Level);
         Assert.Contains("ApiOutcome RequestAttachmentUpload refused status 400 kind Validation fields sizeBytes reason A photo can be at most 1000000 bytes.", record.Message, StringComparison.Ordinal);
         Assert.Equal("sizeBytes", record.StructuredState!.Single(pair => pair.Key == "Fields").Value);
@@ -87,8 +89,8 @@ public class DiagnosticsLogFacts
     [InlineData(ErrorKind.Forbidden, 401, LogLevel.Warning, false)]
     public void EachRefusalKindLogsAtTheLevelThatSuitsIt(ErrorKind kind, int status, LogLevel level, bool signedIn)
     {
-        var (timing, log) = Timing();
-        var timer = timing.Begin("GetProject");
+        (ApiTiming? timing, FakeLogger<ApiTiming>? log) = Timing();
+        RequestTimer timer = timing.Begin("GetProject");
         using (timer.MakeCurrent())
         {
             ApiProblems.ToProblemDetails(new Error(kind, "Nope."), signedIn);
@@ -96,7 +98,7 @@ public class DiagnosticsLogFacts
 
         timing.Finish(timer, status);
 
-        var record = Assert.Single(log.Collector.GetSnapshot());
+        FakeLogRecord record = Assert.Single(log.Collector.GetSnapshot());
         Assert.Equal(level, record.Level);
         Assert.Contains($"kind {kind} ", record.Message, StringComparison.Ordinal);
     }
@@ -104,11 +106,11 @@ public class DiagnosticsLogFacts
     [Fact]
     public void AServerFailureWithNoRefusalLogsAsFailedAtWarning()
     {
-        var (timing, log) = Timing();
+        (ApiTiming? timing, FakeLogger<ApiTiming>? log) = Timing();
 
         timing.Finish(timing.Begin("CompleteAttachmentUpload"), 500);
 
-        var record = Assert.Single(log.Collector.GetSnapshot());
+        FakeLogRecord record = Assert.Single(log.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Warning, record.Level);
         Assert.Contains("ApiOutcome CompleteAttachmentUpload failed status 500 kind None", record.Message, StringComparison.Ordinal);
     }
@@ -116,8 +118,8 @@ public class DiagnosticsLogFacts
     [Fact]
     public void ARefusalReasonIsCleanedOfControlCharactersAndTruncated()
     {
-        var (timing, log) = Timing();
-        var timer = timing.Begin("CreateProjectNote");
+        (ApiTiming? timing, FakeLogger<ApiTiming>? log) = Timing();
+        RequestTimer timer = timing.Begin("CreateProjectNote");
         using (timer.MakeCurrent())
         {
             ApiProblems.ToProblemDetails(Error.Validation("text", "bad\r\nforged line " + new string('x', 500)), signedIn: true);
@@ -125,7 +127,7 @@ public class DiagnosticsLogFacts
 
         timing.Finish(timer, 400);
 
-        var message = Assert.Single(log.Collector.GetSnapshot()).Message;
+        string message = Assert.Single(log.Collector.GetSnapshot()).Message;
         Assert.DoesNotContain('\n', message);
         Assert.DoesNotContain('\r', message);
         Assert.True(message.Length < 400, message.Length.ToString());
@@ -134,8 +136,8 @@ public class DiagnosticsLogFacts
     [Fact]
     public void OnlyTheFirstRefusalOfACallIsKept()
     {
-        var (timing, log) = Timing();
-        var timer = timing.Begin("UpdateProject");
+        (ApiTiming? timing, FakeLogger<ApiTiming>? log) = Timing();
+        RequestTimer timer = timing.Begin("UpdateProject");
         using (timer.MakeCurrent())
         {
             ApiProblems.ToProblemDetails(Error.NotFound("First."), signedIn: true);
@@ -150,7 +152,7 @@ public class DiagnosticsLogFacts
     [Fact]
     public void BuildingAProblemOutsideATimedCallStillWorks()
     {
-        var problem = ApiProblems.ToProblemDetails(Error.NotFound("Gone."), signedIn: true);
+        ProblemDetails problem = ApiProblems.ToProblemDetails(Error.NotFound("Gone."), signedIn: true);
 
         Assert.Equal(404, problem.Status);
     }
@@ -167,16 +169,16 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task TheTraceIdIsOnTheResponseWhenItStartsAndIsTheCurrentActivitysTraceId()
     {
-        var feature = new CapturingResponseFeature();
-        var context = new DefaultHttpContext();
+        CapturingResponseFeature feature = new();
+        DefaultHttpContext context = new();
         context.Features.Set<IHttpResponseFeature>(feature);
-        using var source = new ActivitySource("test");
-        using var listener = new ActivityListener { ShouldListenTo = _ => true, Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData };
+        using ActivitySource source = new ActivitySource("test");
+        using ActivityListener listener = new ActivityListener { ShouldListenTo = _ => true, Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData };
         ActivitySource.AddActivityListener(listener);
-        using var activity = source.StartActivity("request");
+        using Activity? activity = source.StartActivity("request");
 
         TraceReference.Expose(context);
-        foreach (var (callback, state) in feature.Starting)
+        foreach ((Func<object, Task>? callback, object? state) in feature.Starting)
         {
             await callback(state);
         }
@@ -189,7 +191,7 @@ public class DiagnosticsLogFacts
     public void WithoutAnActivityTheAspNetIdentifierIsTheFallback()
     {
         Activity.Current = null;
-        var context = new DefaultHttpContext { TraceIdentifier = "fallback-id" };
+        DefaultHttpContext context = new() { TraceIdentifier = "fallback-id" };
 
         Assert.Equal("fallback-id", TraceReference.Of(context));
     }
@@ -197,13 +199,13 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task TheFixed500CarriesTheSameTraceIdInItsBodyAndTheHeaderValueMatches()
     {
-        var context = new DefaultHttpContext { TraceIdentifier = "t-1" };
+        DefaultHttpContext context = new() { TraceIdentifier = "t-1" };
         context.Response.Body = new MemoryStream();
 
         await UnhandledFailure.WriteAsync(context, new InvalidOperationException("boom"), new FakeLogger<ApiTiming>());
 
         context.Response.Body.Position = 0;
-        var body = await new StreamReader(context.Response.Body).ReadToEndAsync();
+        string body = await new StreamReader(context.Response.Body).ReadToEndAsync();
         Assert.Contains("\"traceId\":\"" + TraceReference.Of(context) + "\"", body, StringComparison.Ordinal);
         Assert.DoesNotContain("boom", body, StringComparison.Ordinal);
     }
@@ -214,7 +216,7 @@ public class DiagnosticsLogFacts
 
     private static Func<string, string?> QueryOf(string url)
     {
-        var query = System.Web.HttpUtility.ParseQueryString(new Uri("http://localhost" + url).Query);
+        NameValueCollection query = System.Web.HttpUtility.ParseQueryString(new Uri("http://localhost" + url).Query);
         return name => query[name];
     }
 
@@ -225,7 +227,7 @@ public class DiagnosticsLogFacts
 
     private static async Task<UploadAttachmentResponse> RequestAsync(F fixture, LogbookSeed seed, long size, string fileName = "winch.jpg", string? caption = null)
     {
-        var request = new UploadAttachmentRequest(NoteAttachmentKind.Photo, fileName, NoteMedia.JpegType, size, false) { Caption = caption };
+        UploadAttachmentRequest request = new(NoteAttachmentKind.Photo, fileName, NoteMedia.JpegType, size, false) { Caption = caption };
         return (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, request), None)).Value;
     }
 
@@ -235,12 +237,12 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task RequestingAnUploadLogsKindTypeSizeBlocksAndTheLinksLifetimeButNeverTheLinkOrTheName()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var requested = await RequestAsync(fixture, seed, 900, "secret-winch.jpg", "Private caption");
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, 900, "secret-winch.jpg", "Private caption");
 
-        var messages = Messages(fixture);
+        IReadOnlyList<string> messages = Messages(fixture);
         Assert.Contains(messages, message =>
             message.Contains($"UploadRequested attachment {requested.Attachment.Id}", StringComparison.Ordinal)
             && message.Contains("kind Photo, image/jpeg, 900 bytes, 1 block(s)", StringComparison.Ordinal));
@@ -252,9 +254,9 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task ACompletedUploadLogsItsVerifiedSize()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, 900);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, 900);
         await PutAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 900));
 
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
@@ -265,14 +267,14 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task ACompleteWithNoBlobLogsTheMissingBlobAtWarning()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, 900);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, 900);
 
-        var result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         Assert.True(result.IsFailure);
-        var record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Message.StartsWith("UploadBlobMissing", StringComparison.Ordinal));
+        FakeLogRecord record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Message.StartsWith("UploadBlobMissing", StringComparison.Ordinal));
         Assert.Equal(LogLevel.Warning, record.Level);
         Assert.Contains("expected 900 bytes", record.Message, StringComparison.Ordinal);
     }
@@ -280,15 +282,15 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task ASizeMismatchLogsExpectedAndActualBytesAndTheRemoval()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, 900);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, 900);
         await PutAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 800));
 
-        var result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         Assert.True(result.IsFailure);
-        var record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Message.StartsWith("UploadVerifyFailed", StringComparison.Ordinal));
+        FakeLogRecord record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Message.StartsWith("UploadVerifyFailed", StringComparison.Ordinal));
         Assert.Equal(LogLevel.Warning, record.Level);
         Assert.Contains("size check failed", record.Message, StringComparison.Ordinal);
         Assert.Contains("expected 900 bytes, actual 800 bytes", record.Message, StringComparison.Ordinal);
@@ -298,9 +300,9 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task ARenamedFileLogsTheSignatureFailure()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, 900);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, 900);
         await PutAsync(fixture, requested.Upload, new byte[900]);
 
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
@@ -311,8 +313,8 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task ACompleteRepeatedAfterReadyLogsThatNothingWasDone()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, F.PhotoId), None);
 
@@ -322,12 +324,12 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task ReadingAFileLogsTheReadLinksLifetimeNotTheLink()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var read = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, F.PhotoId), None);
+        Result<AttachmentReadResponse> read = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, F.PhotoId), None);
 
-        var messages = Messages(fixture);
+        IReadOnlyList<string> messages = Messages(fixture);
         Assert.Contains(messages, message => message.Contains($"SasIssued read for attachment {F.PhotoId}, valid {fixture.MediaSettings.ReadUrlMinutes * 60} s", StringComparison.Ordinal));
         AssertNothingSensitive(messages, read.Value.Url, "chainplate", "Chainplate before");
     }
@@ -335,13 +337,13 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task RenewingAndRemovingAFileEachLogAStep()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
         await fixture.Api.RenewUploadAsync(F.Editor, Ref(seed, F.PendingId), None);
         await fixture.Api.DeleteAttachmentAsync(F.Editor, Ref(seed, F.PendingId), None);
 
-        var messages = Messages(fixture);
+        IReadOnlyList<string> messages = Messages(fixture);
         Assert.Contains(messages, message => message.StartsWith("UploadRenewed", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.StartsWith("AttachmentRemoved", StringComparison.Ordinal) && message.Contains("was Pending", StringComparison.Ordinal));
     }
@@ -349,14 +351,14 @@ public class DiagnosticsLogFacts
     [Fact]
     public async Task WritingANoteLogsCountsAndFlagsButNeverItsText()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         const string text = "The private torque figure is 42 Nm.";
 
         await fixture.Api.CreateNoteAsync(
             F.Editor, new CreateNoteCommand(seed.ProjectRef, new ProjectNoteRequest(text, null) { FilesFollow = true }), None);
 
-        var line = Assert.Single(Messages(fixture), message => message.StartsWith("NoteWritten create", StringComparison.Ordinal));
+        string line = Assert.Single(Messages(fixture), message => message.StartsWith("NoteWritten create", StringComparison.Ordinal));
         Assert.Contains($"text {text.Length} chars", line, StringComparison.Ordinal);
         Assert.Contains("filesFollow True", line, StringComparison.Ordinal);
         AssertNothingSensitive([line], "torque", "42 Nm");
@@ -364,9 +366,9 @@ public class DiagnosticsLogFacts
 
     private static void AssertNothingSensitive(IEnumerable<string> messages, params string[] forbidden)
     {
-        foreach (var message in messages)
+        foreach (string message in messages)
         {
-            foreach (var secret in forbidden)
+            foreach (string secret in forbidden)
             {
                 Assert.DoesNotContain(secret, message, StringComparison.OrdinalIgnoreCase);
             }

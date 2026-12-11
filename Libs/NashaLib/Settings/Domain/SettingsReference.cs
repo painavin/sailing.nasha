@@ -45,14 +45,14 @@ public static partial class SettingsReference
     {
         ArgumentNullException.ThrowIfNull(catalog);
 
-        var anchors = catalog.GroupBy(setting => Anchor(setting.Key), StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
+        IGrouping<string, SettingDefinition>? anchors = catalog.GroupBy(setting => Anchor(setting.Key), StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
         if (anchors is not null)
         {
             throw new InvalidOperationException($"Two settings share the anchor \"{anchors.Key}\".");
         }
 
-        var areas = catalog.GroupBy(setting => setting.Category).OrderBy(group => group.Key).ToList();
-        var text = new StringBuilder();
+        List<IGrouping<SettingCategory, SettingDefinition>> areas = catalog.GroupBy(setting => setting.Category).OrderBy(group => group.Key).ToList();
+        StringBuilder text = new();
 
         text.Append("# Settings reference\n\n");
         text.Append($"> Status: **DRAFT** ({StatusDate}). Source: the catalog, [`SettingsCatalog.cs`](../../Libs/NashaLib/Settings/Domain/SettingsCatalog.cs). How settings work: [admin settings](admin-settings.md).\n\n");
@@ -60,13 +60,13 @@ public static partial class SettingsReference
         text.Append("Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.\n");
         text.Append("An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.\n\n");
 
-        var wired = catalog.Count(setting => setting.Wired);
-        var shown = catalog.Count(setting => IsShownOnly(setting));
+        int wired = catalog.Count(setting => setting.Wired);
+        int shown = catalog.Count(setting => IsShownOnly(setting));
         text.Append($"**{catalog.Count} settings:** {wired} wired, {catalog.Count - wired - shown} coming soon, {shown} shown only (facts and links).\n\n");
 
         text.Append("## Contents\n\n");
         text.Append("| Area | Settings | Wired |\n|---|---|---|\n");
-        foreach (var area in areas)
+        foreach (IGrouping<SettingCategory, SettingDefinition> area in areas)
         {
             text.Append($"| [{area.Key.Label()}](#area-{area.Key.ToSlug()}) | {area.Count()} | {area.Count(setting => setting.Wired)} |\n");
         }
@@ -79,15 +79,15 @@ public static partial class SettingsReference
         text.Append("| Link | A link on the page, shown only. |\n\n");
         text.Append("Status: **Wired** means something reads the stored value today (the Used by column names it). **Coming soon** means the row is shown but a save is refused. **Shown only** is a fact or a link.\n");
 
-        foreach (var area in areas)
+        foreach (IGrouping<SettingCategory, SettingDefinition> area in areas)
         {
             text.Append($"\n<a id=\"area-{area.Key.ToSlug()}\"></a>\n\n## {area.Key.Label()}\n");
-            foreach (var section in area.GroupBy(setting => setting.Section))
+            foreach (IGrouping<string, SettingDefinition> section in area.GroupBy(setting => setting.Section))
             {
                 text.Append($"\n### {Cell(section.Key)}\n\n");
                 text.Append("| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |\n");
                 text.Append("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
-                foreach (var setting in section)
+                foreach (SettingDefinition? setting in section)
                 {
                     text.Append(Row(setting));
                 }
@@ -112,7 +112,7 @@ public static partial class SettingsReference
 
     private static string Notes(SettingDefinition setting)
     {
-        var notes = new List<string>();
+        List<string> notes = new();
         if (setting.Provisional)
         {
             notes.Add("provisional default");
@@ -138,7 +138,7 @@ public static partial class SettingsReference
             notes.Add($"read: {setting.ReadRole}");
         }
 
-        var confirmation = setting.Confirmation switch
+        string? confirmation = setting.Confirmation switch
         {
             SettingConfirmation.Always => "confirm every edit",
             SettingConfirmation.OnRemoveOrShrink => "confirm removing or shrinking",
@@ -156,7 +156,7 @@ public static partial class SettingsReference
 
     private static string DefaultText(SettingDefinition setting)
     {
-        var value = setting.Default;
+        JsonNode? value = setting.Default;
         if (setting.Type == SettingType.List)
         {
             return ListDefault(setting, value as JsonArray);
@@ -184,7 +184,7 @@ public static partial class SettingsReference
 
     private static string TextDefault(JsonNode value)
     {
-        var text = value.GetValue<string>();
+        string text = value.GetValue<string>();
         return text.Length == 0 ? "(empty)" : text;
     }
 
@@ -230,14 +230,14 @@ public static partial class SettingsReference
             case SettingType.List:
                 return ListRange(setting);
             default:
-                var length = setting.AllowEmpty ? $"up to {setting.MaxLength} characters" : $"1 to {setting.MaxLength} characters";
+                string length = setting.AllowEmpty ? $"up to {setting.MaxLength} characters" : $"1 to {setting.MaxLength} characters";
                 return setting.Pattern is null ? length : $"{length}; pattern `{setting.Pattern}`";
         }
     }
 
     private static string ListRange(SettingDefinition setting)
     {
-        var count = setting.MinItems > 0 ? $"{setting.MinItems} to {setting.MaxItems} items" : $"up to {setting.MaxItems} items";
+        string count = setting.MinItems > 0 ? $"{setting.MinItems} to {setting.MaxItems} items" : $"up to {setting.MaxItems} items";
         return setting.ItemPattern is null ? count : $"{count}; each item matches `{setting.ItemPattern}`";
     }
 

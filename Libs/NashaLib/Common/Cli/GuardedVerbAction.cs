@@ -52,22 +52,22 @@ public sealed class GuardedVerbAction : AsynchronousCommandLineAction
     {
         ArgumentNullException.ThrowIfNull(parseResult);
 
-        var environment = parseResult.GetValue(_cli.EnvOption);
-        var services = _cli.BuildServices(environment);
+        NashaEnvironment environment = parseResult.GetValue(_cli.EnvOption);
+        IServiceProvider services = _cli.BuildServices(environment);
         try
         {
             await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(cancellationToken);
 
             // A host that ignored --env would make the guard check the wrong environment.
-            var configured = services.GetRequiredService<IOptions<NashaOptions>>().Value.Environment;
+            NashaEnvironment configured = services.GetRequiredService<IOptions<NashaOptions>>().Value.Environment;
             if (configured != environment)
             {
                 throw new InvalidOperationException(
                     $"The host configured {configured}, but {NashaCli.EnvOptionName} selected {environment}.");
             }
 
-            var console = services.GetRequiredService<INashaConsole>();
-            var confirmed = await services.GetRequiredService<ProductionGuard>().ConfirmAsync(environment, WritesFor(parseResult), cancellationToken);
+            INashaConsole console = services.GetRequiredService<INashaConsole>();
+            Result confirmed = await services.GetRequiredService<ProductionGuard>().ConfirmAsync(environment, WritesFor(parseResult), cancellationToken);
             if (confirmed.IsFailure)
             {
                 await WriteErrorAsync(console, confirmed.Error);
@@ -75,11 +75,11 @@ public sealed class GuardedVerbAction : AsynchronousCommandLineAction
             }
 
             // The clock starts after the prompt, so typing "prod" is not counted; stderr keeps the line out of piped data.
-            var clock = services.GetRequiredService<TimeProvider>();
-            var startedAt = clock.GetTimestamp();
+            TimeProvider clock = services.GetRequiredService<TimeProvider>();
+            long startedAt = clock.GetTimestamp();
             try
             {
-                var result = await _run(services, parseResult, cancellationToken);
+                Result result = await _run(services, parseResult, cancellationToken);
                 if (result.IsFailure)
                 {
                     await WriteErrorAsync(console, result.Error);
@@ -115,7 +115,7 @@ public static class CommandDuration
 {
     public static string Format(TimeSpan elapsed)
     {
-        var ms = (long)Math.Round(Math.Max(elapsed.TotalMilliseconds, 0), MidpointRounding.AwayFromZero);
+        long ms = (long)Math.Round(Math.Max(elapsed.TotalMilliseconds, 0), MidpointRounding.AwayFromZero);
         if (ms < 1000)
         {
             return $"Took {ms} ms.";
@@ -127,10 +127,10 @@ public static class CommandDuration
             return string.Create(CultureInfo.InvariantCulture, $"Took {ms / 1000.0:0.0} s.");
         }
 
-        var totalSeconds = (ms + 500) / 1000;
-        var hours = totalSeconds / 3600;
-        var minutes = totalSeconds % 3600 / 60;
-        var seconds = totalSeconds % 60;
+        long totalSeconds = (ms + 500) / 1000;
+        long hours = totalSeconds / 3600;
+        long minutes = totalSeconds % 3600 / 60;
+        long seconds = totalSeconds % 60;
         return hours > 0
             ? string.Create(CultureInfo.InvariantCulture, $"Took {hours} h {minutes:00} min {seconds:00} s.")
             : string.Create(CultureInfo.InvariantCulture, $"Took {minutes} min {seconds:00} s.");

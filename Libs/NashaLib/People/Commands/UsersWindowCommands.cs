@@ -37,17 +37,17 @@ internal sealed class WindowToggle(UsersSession session, INashaConsole console)
 {
     public async Task<Result> RunAsync(WindowRequest request, CancellationToken cancellationToken)
     {
-        var (connection, open, apply, yes) = (request.Connection, request.Open, request.Apply, request.Yes);
-        var word = open ? "ON" : "OFF";
+        (UsersConnection? connection, bool open, bool apply, bool yes) = (request.Connection, request.Open, request.Apply, request.Yes);
+        string word = open ? "ON" : "OFF";
         return await session.GuardAsync(async () =>
         {
-            var connected = await session.ConnectAsync(connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var flow = await connected.Value.People.GetFlowAsync(cancellationToken);
+            Result<SignUpFlow> flow = await connected.Value.People.GetFlowAsync(cancellationToken);
             if (flow.IsFailure)
             {
                 return flow;
@@ -61,13 +61,13 @@ internal sealed class WindowToggle(UsersSession session, INashaConsole console)
             }
 
             // Closing never asks: leaving it open is the risk.
-            var confirmed = open ? await session.ConfirmAsync($"This opens sign-up to anyone.", "yes", yes, cancellationToken) : Result.Success();
+            Result confirmed = open ? await session.ConfirmAsync($"This opens sign-up to anyone.", "yes", yes, cancellationToken) : Result.Success();
             if (confirmed.IsFailure)
             {
                 return confirmed;
             }
 
-            var changed = await connected.Value.People.SetWindowAsync(open, cancellationToken);
+            Result<SignUpFlow> changed = await connected.Value.People.SetWindowAsync(open, cancellationToken);
             if (changed.IsFailure)
             {
                 return changed;
@@ -88,10 +88,10 @@ internal sealed class UsersOpenWindowCommand(UsersSession session, INashaConsole
 {
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
-        var apply = UsersCommands.ApplyOption();
-        var yes = UsersCommands.YesOption();
-        var verb = new Command("open-window", "Turn sign-up ON in the svnasha-signin user flow (dry run unless --apply).") { apply, yes };
+        UsersConnectionOptions connection = new();
+        Option<bool> apply = UsersCommands.ApplyOption();
+        Option<bool> yes = UsersCommands.YesOption();
+        Command verb = new("open-window", "Turn sign-up ON in the svnasha-signin user flow (dry run unless --apply).") { apply, yes };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersOpenWindowCommand>(
             verb,
@@ -109,9 +109,9 @@ internal sealed class UsersCloseWindowCommand(UsersSession session, INashaConsol
 {
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
-        var apply = UsersCommands.ApplyOption();
-        var verb = new Command("close-window", "Turn sign-up OFF in the svnasha-signin user flow (dry run unless --apply).") { apply };
+        UsersConnectionOptions connection = new();
+        Option<bool> apply = UsersCommands.ApplyOption();
+        Command verb = new("close-window", "Turn sign-up OFF in the svnasha-signin user flow (dry run unless --apply).") { apply };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersCloseWindowCommand>(
             verb,

@@ -34,19 +34,19 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        var access = AuthorizeProject(principal, project, edit: false);
+        Result<IReadOnlySet<Role>> access = AuthorizeProject(principal, project, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var notes = await store.ListNotesAsync(project.VesselId, project.ProjectId, cancellationToken);
+        Result<IReadOnlyList<Versioned<ProjectNote>>> notes = await store.ListNotesAsync(project.VesselId, project.ProjectId, cancellationToken);
         if (notes.IsFailure)
         {
             return notes.Error;
         }
 
-        var people = await PeopleAsync(cancellationToken);
+        LogbookPeople people = await PeopleAsync(cancellationToken);
         return new ProjectNoteListResponse([.. notes.Value.Select(note => ToResponse(note, access.Value, people))]);
     }
 
@@ -56,22 +56,22 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var access = AuthorizeProject(principal, command.Project, edit: true);
+        Result<IReadOnlySet<Role>> access = AuthorizeProject(principal, command.Project, edit: true);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
+        IReadOnlySet<Role> roles = access.Value;
         if (command.Request is null)
         {
             return MissingBody();
         }
 
-        var attachments = command.Request.Attachments ?? [];
+        IReadOnlyList<NoteAttachmentRequest> attachments = command.Request.Attachments ?? [];
 
         // Defence in depth: today every Logbook writer may edit Money; a future role that may not is refused here.
-        var money = LogbookRules.CheckMoneyEdit(attachments.Any(attachment => attachment?.IsMoney == true) || command.Request.Cost is not null, roles);
+        Result money = LogbookRules.CheckMoneyEdit(attachments.Any(attachment => attachment?.IsMoney == true) || command.Request.Cost is not null, roles);
         if (money.IsFailure)
         {
             return money.Error;
@@ -82,28 +82,28 @@ public sealed partial class LogbookApi
             return Error.Validation("attachments", "Add a photo or a PDF with the note's upload route, after the note exists; links can be sent here.");
         }
 
-        var links = NoteLinks.Build(ToInputs(command.Request.Links), otherAttachments: 0);
+        Result<IReadOnlyList<NoteAttachment>> links = NoteLinks.Build(ToInputs(command.Request.Links), otherAttachments: 0);
         if (links.IsFailure)
         {
             return links.Error;
         }
 
-        var now = timeProvider.GetUtcNow();
-        var actor = Actor(principal);
-        var note = new ProjectNote(
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        string actor = Actor(principal);
+        ProjectNote note = new(
             LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, command.Request.Text ?? string.Empty, now, links.Value,
             RoleRules.Satisfies(roles, Role.Owner) ? Role.Owner : Role.Editor,
             new AuditStamp(actor, now, actor, now))
         {
             Cost = command.Request.Cost,
         };
-        var valid = LogbookRules.ValidateNote(note, command.Request.FilesFollow);
+        Result valid = LogbookRules.ValidateNote(note, command.Request.FilesFollow);
         if (valid.IsFailure)
         {
             return valid.Error;
         }
 
-        var created = await store.CreateNoteAsync(note, cancellationToken);
+        Result<Versioned<ProjectNote>> created = await store.CreateNoteAsync(note, cancellationToken);
         if (created.IsFailure)
         {
             return created.Error;
@@ -126,8 +126,8 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var target = command.Note;
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
+        NoteRef target = command.Note;
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
         if (access.IsFailure)
         {
             return access.Error;
@@ -138,13 +138,13 @@ public sealed partial class LogbookApi
             return MissingBody();
         }
 
-        var allowed = CheckIfMatch(command.IfMatch);
+        Result allowed = CheckIfMatch(command.IfMatch);
         if (allowed.IsFailure)
         {
             return allowed.Error;
         }
 
-        var stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
+        Result<Versioned<ProjectNote>> stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
@@ -155,23 +155,23 @@ public sealed partial class LogbookApi
             return Changed();
         }
 
-        var now = timeProvider.GetUtcNow();
-        var actor = Actor(principal);
-        var before = stored.Value.Value;
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        string actor = Actor(principal);
+        ProjectNote before = stored.Value.Value;
 
         // Defence in depth, as for create: changing or clearing a cost is a Money edit.
-        var money = LogbookRules.CheckMoneyEdit(command.Request.Cost != before.Cost, access.Value);
+        Result money = LogbookRules.CheckMoneyEdit(command.Request.Cost != before.Cost, access.Value);
         if (money.IsFailure)
         {
             return money.Error;
         }
 
-        var kept = before.Attachments ?? [];
-        var attachments = kept;
+        IReadOnlyList<NoteAttachment> kept = before.Attachments ?? [];
+        IReadOnlyList<NoteAttachment> attachments = kept;
         if (command.Request.Links is not null)
         {
-            var files = kept.Where(attachment => !NoteLinks.IsLink(attachment.Kind)).ToList();
-            var links = NoteLinks.Build(ToInputs(command.Request.Links), files.Count);
+            List<NoteAttachment> files = kept.Where(attachment => !NoteLinks.IsLink(attachment.Kind)).ToList();
+            Result<IReadOnlyList<NoteAttachment>> links = NoteLinks.Build(ToInputs(command.Request.Links), files.Count);
             if (links.IsFailure)
             {
                 return links.Error;
@@ -180,14 +180,14 @@ public sealed partial class LogbookApi
             attachments = [.. files, .. links.Value];
         }
 
-        var note = before with { Text = command.Request.Text ?? string.Empty, Cost = command.Request.Cost, Attachments = attachments, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
-        var valid = LogbookRules.ValidateNote(note);
+        ProjectNote note = before with { Text = command.Request.Text ?? string.Empty, Cost = command.Request.Cost, Attachments = attachments, Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } };
+        Result valid = LogbookRules.ValidateNote(note);
         if (valid.IsFailure)
         {
             return valid.Error;
         }
 
-        var replaced = await store.ReplaceNoteAsync(note, command.IfMatch, cancellationToken);
+        Result<Versioned<ProjectNote>> replaced = await store.ReplaceNoteAsync(note, command.IfMatch, cancellationToken);
         if (replaced.IsFailure)
         {
             return replaced.Error;
@@ -210,20 +210,20 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var target = command.Note;
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
+        NoteRef target = command.Note;
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var allowed = CheckIfMatch(command.IfMatch);
+        Result allowed = CheckIfMatch(command.IfMatch);
         if (allowed.IsFailure)
         {
             return allowed.Error;
         }
 
-        var deleted = await store.DeleteNoteAsync(target.VesselId, target.ProjectId, target.NoteId, command.IfMatch, cancellationToken);
+        Result deleted = await store.DeleteNoteAsync(target.VesselId, target.ProjectId, target.NoteId, command.IfMatch, cancellationToken);
         if (deleted.IsFailure)
         {
             return deleted.Error;

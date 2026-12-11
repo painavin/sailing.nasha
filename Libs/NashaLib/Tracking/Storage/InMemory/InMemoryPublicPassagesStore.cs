@@ -39,7 +39,7 @@ internal sealed class InMemoryPublicPassagesStore : IPublicPassagesStore
 
         lock (_gate)
         {
-            return Task.FromResult(Result.Success<PublicPassagesRecord?>(_stats.TryGetValue(vesselId, out var stored) ? PublicPassagesChecks.Copy(stored) : null));
+            return Task.FromResult(Result.Success<PublicPassagesRecord?>(_stats.TryGetValue(vesselId, out PublicPassagesRecord? stored) ? PublicPassagesChecks.Copy(stored) : null));
         }
     }
 

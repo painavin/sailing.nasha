@@ -25,7 +25,7 @@ public static class EnvironmentGuard
                 $"{NashaOptions.EnvironmentKey} is not set. NashaWeb runs only with Local or Test data.");
         }
 
-        if (!NashaEnvironments.TryParse(configuredEnvironment, out var environment))
+        if (!NashaEnvironments.TryParse(configuredEnvironment, out NashaEnvironment environment))
         {
             return Error.Validation(
                 $"{NashaOptions.EnvironmentKey} is '{configuredEnvironment}', which is not an environment. Use Local or Test.");

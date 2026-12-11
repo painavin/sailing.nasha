@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
+using NashaLib.Common;
 
 namespace NashaFn.Apis.Http;
 
@@ -31,7 +32,7 @@ public sealed class BoatTrialEcho(BoatTrialApi boatTrialApi)
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = BoatTrialApi.Route)] HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await boatTrialApi.EchoAsync(request, cancellationToken);
+        Result<BoatTrialEchoResponse> result = await boatTrialApi.EchoAsync(request, cancellationToken);
         return result.IsSuccess ? new OkObjectResult(result.Value) : new StatusCodeResult(StatusCodes.Status403Forbidden);
     }
 }

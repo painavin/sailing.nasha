@@ -39,7 +39,7 @@ public static class BasemapEndpoints
 
     public static IEndpointRouteBuilder MapBasemap(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup(BasemapFiles.Prefix);
+        RouteGroupBuilder group = endpoints.MapGroup(BasemapFiles.Prefix);
 
         // MapGet alone would not answer HEAD.
         group.MapMethods("/tiles.pmtiles", _headAndGet, (BasemapFiles files, HttpContext http) =>
@@ -58,11 +58,11 @@ public static class BasemapEndpoints
             return TypedResults.Problem(ApiProblems.ToProblemDetails(file.Error, signedIn: true));
         }
 
-        var info = new FileInfo(file.Value.PhysicalPath);
-        var lastModified = new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero);
+        FileInfo info = new(file.Value.PhysicalPath);
+        DateTimeOffset lastModified = new(info.LastWriteTimeUtc, TimeSpan.Zero);
 
         // Weak-free validator from size and mtime, the same inputs the static file middleware uses.
-        var etag = new EntityTagHeaderValue($"\"{info.Length:x}-{lastModified.ToUnixTimeSeconds():x}\"");
+        EntityTagHeaderValue etag = new($"\"{info.Length:x}-{lastModified.ToUnixTimeSeconds():x}\"");
         http.Response.Headers.CacheControl = cacheControl;
         return Results.File(file.Value.PhysicalPath, file.Value.ContentType, lastModified: lastModified, entityTag: etag, enableRangeProcessing: true);
     }

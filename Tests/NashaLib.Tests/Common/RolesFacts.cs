@@ -46,7 +46,7 @@ public class RolesFacts
     [Fact]
     public void GuestSatisfiesOnlyPublic()
     {
-        var guest = new HashSet<Role> { Role.Guest };
+        HashSet<Role> guest = new() { Role.Guest };
 
         Assert.True(RoleRules.Satisfies(guest, Role.Public));
         Assert.All(_appRoles, role => Assert.False(RoleRules.Satisfies(guest, role)));
@@ -57,7 +57,7 @@ public class RolesFacts
     [InlineData("shorecontact")]
     public void GuestAndTheRetiredNameAreNotAppRoles(string name)
     {
-        Assert.False(RoleRules.TryParseSiteRoleName(name, out var role));
+        Assert.False(RoleRules.TryParseSiteRoleName(name, out Role role));
         Assert.Equal(Role.Public, role);
         Assert.DoesNotContain(name, RoleRules.SiteRoleNames);
     }
@@ -65,7 +65,7 @@ public class RolesFacts
     [Fact]
     public void NoRolesSatisfyOnlyPublic()
     {
-        var none = new HashSet<Role>();
+        HashSet<Role> none = new();
 
         Assert.True(RoleRules.Satisfies(none, Role.Public));
         Assert.All(_appRoles, role => Assert.False(RoleRules.Satisfies(none, role)));
@@ -98,7 +98,7 @@ public class RolesFacts
     [InlineData("EDITOR", false, Role.Public)]
     public void SiteRoleNamesMatchExactlyLikeEntraRoleValues(string? text, bool parsed, Role expected)
     {
-        Assert.Equal(parsed, RoleRules.TryParseSiteRoleName(text, out var role));
+        Assert.Equal(parsed, RoleRules.TryParseSiteRoleName(text, out Role role));
         Assert.Equal(expected, role);
     }
 
@@ -109,7 +109,7 @@ public class RolesFacts
         Assert.Equal(_appRoles.Select(RoleRules.ToSiteRoleName).Order(), RoleRules.SiteRoleNames.Order());
         Assert.All(_appRoles, role =>
         {
-            Assert.True(RoleRules.TryParseSiteRoleName(RoleRules.ToSiteRoleName(role), out var parsed));
+            Assert.True(RoleRules.TryParseSiteRoleName(RoleRules.ToSiteRoleName(role), out Role parsed));
             Assert.Equal(role, parsed);
         });
     }

@@ -51,7 +51,7 @@ public sealed class EntraConnector(
     {
         ArgumentNullException.ThrowIfNull(token);
 
-        var actual = token.TryGetPayloadValue("tid", out string? tid) ? tid : null;
+        string? actual = token.TryGetPayloadValue("tid", out string? tid) ? tid : null;
         return string.Equals(actual, expectedTenant, StringComparison.OrdinalIgnoreCase)
             ? Result.Success()
             : Error.Forbidden("The Azure CLI is signed in to a different tenant than the one asked for; nothing was done. Log in again with the svnasha tenant.");
@@ -61,7 +61,7 @@ public sealed class EntraConnector(
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        var configDir = CliPaths.Expand(string.IsNullOrWhiteSpace(connection.ConfigDir) ? EntraOptions.DefaultConfigDir : connection.ConfigDir);
+        string configDir = CliPaths.Expand(string.IsNullOrWhiteSpace(connection.ConfigDir) ? EntraOptions.DefaultConfigDir : connection.ConfigDir);
         if (!System.IO.Directory.Exists(configDir))
         {
             return Error.Forbidden($"The Azure CLI profile folder '{configDir}' does not exist. {LoginHelp(configDir)}");
@@ -72,10 +72,10 @@ public sealed class EntraConnector(
             return Error.Validation($"Say which tenant: pass --tenant or set {EntraOptions.TenantIdKey} (the svnasha tenant's id). {LoginHelp(configDir)}");
         }
 
-        var tenant = connection.TenantId.Trim();
-        var credential = credentialFactory?.Invoke(tenant, configDir) ?? CreateCredential(tenant, configDir);
+        string tenant = connection.TenantId.Trim();
+        TokenCredential credential = credentialFactory?.Invoke(tenant, configDir) ?? CreateCredential(tenant, configDir);
         AccessToken token;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(SignInTimeout);
         try
         {
@@ -90,21 +90,21 @@ public sealed class EntraConnector(
             return Error.Forbidden($"Could not get a Graph token from the Azure CLI profile '{configDir}'. {LoginHelp(configDir)}");
         }
 
-        var parsed = new JsonWebTokenHandler().ReadJsonWebToken(token.Token);
-        var checkedTenant = CheckTenant(parsed, tenant);
+        JsonWebToken parsed = new JsonWebTokenHandler().ReadJsonWebToken(token.Token);
+        Result checkedTenant = CheckTenant(parsed, tenant);
         if (checkedTenant.IsFailure)
         {
             return checkedTenant.Error;
         }
 
-        var admin = new SignedInAdmin(
+        SignedInAdmin admin = new(
             tenant,
             parsed.TryGetPayloadValue("oid", out string? oid) ? oid ?? string.Empty : string.Empty,
             parsed.TryGetPayloadValue("name", out string? name) ? name ?? string.Empty : string.Empty);
-        var cache = new CachedToken(credential, tenant, timeProvider);
+        CachedToken cache = new(credential, tenant, timeProvider);
 
 #pragma warning disable CA2000 // Lives as long as the process: the verb ends it.
-        var http = new HttpClient { Timeout = SignInTimeout };
+        HttpClient http = new() { Timeout = SignInTimeout };
 #pragma warning restore CA2000
         return Result.Success<IEntraDirectory>(new GraphEntraDirectory(http, cache.GetAsync, admin, pause, timeProvider));
     }

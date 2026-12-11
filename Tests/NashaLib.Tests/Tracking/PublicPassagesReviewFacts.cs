@@ -41,15 +41,15 @@ public class PublicPassagesReviewFacts
 
     private static void AssertNoSegmentTouches(PublicPassagesResult result, PrivacyZoneArea zone)
     {
-        foreach (var passage in result.Passages)
+        foreach (PublicPassage passage in result.Passages)
         {
-            for (var pointIdx = 0; pointIdx < passage.Points.Count; pointIdx++)
+            for (int pointIdx = 0; pointIdx < passage.Points.Count; pointIdx++)
             {
-                var point = passage.Points[pointIdx];
+                PublicPoint point = passage.Points[pointIdx];
                 Assert.True(TrackSimplifier.DistanceMetres(point.Latitude, point.Longitude, zone.Latitude, zone.Longitude) > zone.RadiusNm * 1852);
                 if (pointIdx > 0)
                 {
-                    var previous = passage.Points[pointIdx - 1];
+                    PublicPoint previous = passage.Points[pointIdx - 1];
                     Assert.True(
                         ArcDistance.ToPointMetres(previous.Latitude, previous.Longitude, point.Latitude, point.Longitude, zone.Latitude, zone.Longitude) > zone.RadiusNm * 1852,
                         "a drawn segment touches the zone");
@@ -64,11 +64,11 @@ public class PublicPassagesReviewFacts
     public void AZoneBetweenTwoGpsFixesWithNoneInsideIsNotDrawnThrough()
     {
         // 1 nm zone; GPS fixes 4 nm either side of its centre (0.0667 degrees at the equator), 5 hours apart: under the 6 h gap.
-        var zone = new PrivacyZoneArea(0, -30, 1);
-        var west = Row(_t0, 0, -30.1333, -30.0667);
-        var east = Row(_t0.AddHours(6), 0, -29.9333, -29.8667);
+        PrivacyZoneArea zone = new(0, -30, 1);
+        List<GpsFix> west = Row(_t0, 0, -30.1333, -30.0667);
+        List<GpsFix> east = Row(_t0.AddHours(6), 0, -29.9333, -29.8667);
 
-        var result = Build([.. west, .. east, .. Far(_t0.AddDays(5))], zones: zone);
+        PublicPassagesResult result = Build([.. west, .. east, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.Equal(2, result.Passages.Count);
         Assert.True(result.ZoneSegmentSplits >= 1);
@@ -81,22 +81,22 @@ public class PublicPassagesReviewFacts
     {
         // A 0.1 nm zone, trimmed at 0.3 nm. Points every 10 degrees on a circle 0.303 nm from the centre: no original run reaches
         // 0.3 nm, but dropping points within 20 m of a chord draws chords through it, so the simplified line is split again.
-        var zone = new PrivacyZoneArea(0, -30, 0.1);
+        PrivacyZoneArea zone = new(0, -30, 0.1);
         const double RadiusDeg = 0.303 / 60;
-        var arc = Enumerable.Range(0, 19)
+        List<GpsFix> arc = Enumerable.Range(0, 19)
             .Select(stepIdx => MakeGpsFix(_t0.AddMinutes(stepIdx * 10), RadiusDeg * Math.Sin(stepIdx * 10 * Math.PI / 180), -30 + RadiusDeg * Math.Cos(stepIdx * 10 * Math.PI / 180)))
             .ToList();
 
-        var result = Build([.. arc, .. Far(_t0.AddDays(5))], zones: zone);
+        PublicPassagesResult result = Build([.. arc, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.True(result.ZoneSegmentSplits >= 1);
         AssertNoSegmentTouches(result, zone);
-        foreach (var passage in result.Passages)
+        foreach (PublicPassage passage in result.Passages)
         {
-            for (var pointIdx = 1; pointIdx < passage.Points.Count; pointIdx++)
+            for (int pointIdx = 1; pointIdx < passage.Points.Count; pointIdx++)
             {
-                var start = passage.Points[pointIdx - 1];
-                var end = passage.Points[pointIdx];
+                PublicPoint start = passage.Points[pointIdx - 1];
+                PublicPoint end = passage.Points[pointIdx];
                 Assert.True(ArcDistance.ToPointMetres(start.Latitude, start.Longitude, end.Latitude, end.Longitude, 0, -30) > (0.1 + PublicPassagesBuilder.ZoneSegmentMarginNm) * 1852);
             }
         }
@@ -105,7 +105,7 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void ALegAcrossTheAntimeridianIsCutThereSoNoLineSpansTheMap()
     {
-        var crossing = new List<GpsFix>
+        List<GpsFix> crossing = new()
         {
             MakeGpsFix(_t0, 0, 179.9),
             MakeGpsFix(_t0.AddHours(1), 0, 179.95),
@@ -113,7 +113,7 @@ public class PublicPassagesReviewFacts
             MakeGpsFix(_t0.AddHours(3), 0, -179.9),
         };
 
-        var result = Build([.. crossing, .. Far(_t0.AddDays(5))]);
+        PublicPassagesResult result = Build([.. crossing, .. Far(_t0.AddDays(5))]);
 
         Assert.Equal(2, result.Passages.Count);
         Assert.Equal(1, result.ImplausibleSplits);
@@ -124,9 +124,9 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void AnImpossibleSpeedBetweenTwoGpsFixesCutsTheLegAndDropsTheGlitch()
     {
-        var withGlitch = new List<GpsFix> { MakeGpsFix(_t0, 0, -30), MakeGpsFix(_t0.AddMinutes(10), 0, -29.95), MakeGpsFix(_t0.AddMinutes(20), 40, 100) };
+        List<GpsFix> withGlitch = new() { MakeGpsFix(_t0, 0, -30), MakeGpsFix(_t0.AddMinutes(10), 0, -29.95), MakeGpsFix(_t0.AddMinutes(20), 40, 100) };
 
-        var result = Build([.. withGlitch, .. Far(_t0.AddDays(5))]);
+        PublicPassagesResult result = Build([.. withGlitch, .. Far(_t0.AddDays(5))]);
 
         Assert.Single(result.Passages);
         Assert.Equal(1, result.ImplausibleSplits);
@@ -137,12 +137,12 @@ public class PublicPassagesReviewFacts
     public void ARunJustOutsideAZoneButInsideTheMarginSplitsTheLegAndOneBeyondItDoesNot()
     {
         // 5 nm zone, trimmed at 5.2 nm. A run 5.1 nm north of the centre is outside the zone but inside the margin; 6 nm is beyond it.
-        var zone = new PrivacyZoneArea(0, -30, 5);
-        var near = Row(_t0, 0.085, -30.2, -30.1, -29.9, -29.8);
-        var far = Row(_t0, 0.1, -30.2, -30.1, -29.9, -29.8);
+        PrivacyZoneArea zone = new(0, -30, 5);
+        List<GpsFix> near = Row(_t0, 0.085, -30.2, -30.1, -29.9, -29.8);
+        List<GpsFix> far = Row(_t0, 0.1, -30.2, -30.1, -29.9, -29.8);
 
-        var cut = Build([.. near, .. Far(_t0.AddDays(5))], zones: zone);
-        var kept = Build([.. far, .. Far(_t0.AddDays(5))], zones: zone);
+        PublicPassagesResult cut = Build([.. near, .. Far(_t0.AddDays(5))], zones: zone);
+        PublicPassagesResult kept = Build([.. far, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.Equal(2, cut.Passages.Count);
         Assert.Equal(1, cut.ZoneSegmentSplits);
@@ -168,10 +168,10 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void AZoneAtThePoleSplitsALegPassingOverItAndKeepsBothSides()
     {
-        var zone = new PrivacyZoneArea(90, 0, 10);
-        var legGpsFixes = new List<GpsFix> { MakeGpsFix(_t0, 88, 0), MakeGpsFix(_t0.AddHours(2), 89, 0), MakeGpsFix(_t0.AddHours(7), 89, 180), MakeGpsFix(_t0.AddHours(9), 88, 180) };
+        PrivacyZoneArea zone = new(90, 0, 10);
+        List<GpsFix> legGpsFixes = new() { MakeGpsFix(_t0, 88, 0), MakeGpsFix(_t0.AddHours(2), 89, 0), MakeGpsFix(_t0.AddHours(7), 89, 180), MakeGpsFix(_t0.AddHours(9), 88, 180) };
 
-        var result = Build([.. legGpsFixes, .. Far(_t0.AddDays(5))], zones: zone);
+        PublicPassagesResult result = Build([.. legGpsFixes, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.Equal(2, result.Passages.Count);
         Assert.Equal(1, result.ZoneSegmentSplits);
@@ -182,10 +182,10 @@ public class PublicPassagesReviewFacts
     public void AZoneAcrossTheAntimeridianTrimsGpsFixesOnBothSidesOfIt()
     {
         // Centre 0.05 degrees west of the antimeridian, 10 nm (trimmed at 10.2 nm): the GPS fix at -179.95 is 6 nm away, -179.8 is 15 nm.
-        var zone = new PrivacyZoneArea(0, 179.95, 10);
-        var line = Row(_t0, 0, -179.4, -179.6, -179.8, -179.95, -179.8, -179.6, -179.4);
+        PrivacyZoneArea zone = new(0, 179.95, 10);
+        List<GpsFix> line = Row(_t0, 0, -179.4, -179.6, -179.8, -179.95, -179.8, -179.6, -179.4);
 
-        var result = Build([.. line, .. Far(_t0.AddDays(5))], zones: zone);
+        PublicPassagesResult result = Build([.. line, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.Equal(2, result.Passages.Count);
         Assert.Equal(1, result.ZoneGpsFixesRemoved);
@@ -195,15 +195,15 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void TheSmallestAndLargestZonesWork()
     {
-        var tiny = new PrivacyZoneArea(0, -30, 0.1);
-        var onTheCentre = Row(_t0, 0, -30.2, -30.1, -30.0, -29.9, -29.8);
-        var small = Build([.. onTheCentre, .. Far(_t0.AddDays(5))], zones: tiny);
-        var huge = new PrivacyZoneArea(0, -30, 500);
+        PrivacyZoneArea tiny = new(0, -30, 0.1);
+        List<GpsFix> onTheCentre = Row(_t0, 0, -30.2, -30.1, -30.0, -29.9, -29.8);
+        PublicPassagesResult small = Build([.. onTheCentre, .. Far(_t0.AddDays(5))], zones: tiny);
+        PrivacyZoneArea huge = new(0, -30, 500);
         // Five hours apart: -36 to -24 are inside 500.2 nm of the centre, -39.5 and -20.5 are not.
-        var lons = new[] { -40, -39.5, -36, -33, -30, -27, -24, -20.5, -20 };
-        var wide = lons.Select((lon, stepIdx) => MakeGpsFix(_t0.AddHours(stepIdx * 5), 0, lon)).ToList();
+        double[] lons = new[] { -40, -39.5, -36, -33, -30, -27, -24, -20.5, -20 };
+        List<GpsFix> wide = lons.Select((lon, stepIdx) => MakeGpsFix(_t0.AddHours(stepIdx * 5), 0, lon)).ToList();
 
-        var big = Build([.. wide, .. Far(_t0.AddDays(5))], zones: huge);
+        PublicPassagesResult big = Build([.. wide, .. Far(_t0.AddDays(5))], zones: huge);
 
         // The GPS fix on the centre goes; the two GPS fixes either side stay as two pieces of two real points.
         Assert.Equal(1, small.ZoneGpsFixesRemoved);
@@ -219,11 +219,11 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void AFarFutureDatedGpsFixIsIgnoredAsTimeAndCountedAndDoesNotHoldBackAFarLeg()
     {
-        var old = Row(_t0, 0, -30, -29.95, -29.9);
-        var latest = Far(_t0.AddDays(2));
-        var future = MakeGpsFix(_t0.AddDays(3).AddHours(20), 45, -100);
+        List<GpsFix> old = Row(_t0, 0, -30, -29.95, -29.9);
+        List<GpsFix> latest = Far(_t0.AddDays(2));
+        GpsFix future = MakeGpsFix(_t0.AddDays(3).AddHours(20), 45, -100);
 
-        var result = Build([.. old, .. latest, future], now: _t0.AddDays(3));
+        PublicPassagesResult result = Build([.. old, .. latest, future], now: _t0.AddDays(3));
 
         Assert.Single(result.Passages);
         Assert.Equal(1, result.IgnoredFutureGpsFixes);
@@ -234,13 +234,13 @@ public class PublicPassagesReviewFacts
     {
         // Leg X ended at the spot 30 hours ago, then a later leg ended elsewhere; the tracker clock is 2 hours fast, so every
         // recent GPS fix (at the spot) is dated ahead and ignored as time. Their position still holds X back.
-        var now = _t0.AddDays(5);
-        var x = Row(now.AddHours(-62), 0, -30.1, -30.05, -30.0);
-        var later = Row(now.AddHours(-28), 20, 100, 100.05);
-        var recent = Row(now.AddHours(1), 0, -30.0, -30.0, -30.0);
+        DateTimeOffset now = _t0.AddDays(5);
+        List<GpsFix> x = Row(now.AddHours(-62), 0, -30.1, -30.05, -30.0);
+        List<GpsFix> later = Row(now.AddHours(-28), 20, 100, 100.05);
+        List<GpsFix> recent = Row(now.AddHours(1), 0, -30.0, -30.0, -30.0);
 
-        var ignoring = Build([.. x, .. later, .. recent], cutoff: now.AddHours(-24), now: now);
-        var trusting = Build([.. x, .. later], cutoff: now.AddHours(-24), now: now);
+        PublicPassagesResult ignoring = Build([.. x, .. later, .. recent], cutoff: now.AddHours(-24), now: now);
+        PublicPassagesResult trusting = Build([.. x, .. later], cutoff: now.AddHours(-24), now: now);
 
         Assert.Empty(ignoring.Passages);
         Assert.Equal(3, ignoring.IgnoredFutureGpsFixes);
@@ -251,12 +251,12 @@ public class PublicPassagesReviewFacts
     public void ALongRunPastTheBoatIsHeldBackEvenWhenBothEndsAreFarFromIt()
     {
         // 60 nm in 5 hours (12 kn); the boat sits at the midpoint, 30 nm from each end and over the 25 nm hold-back.
-        var run = new List<GpsFix> { MakeGpsFix(_t0, 0, -30), MakeGpsFix(_t0.AddHours(5), 0, -29) };
-        var atMidpoint = Row(_t0.AddDays(2), 0, -29.5, -29.49);
-        var offToTheSide = Row(_t0.AddDays(2), 0.5, -29.5, -29.49);
+        List<GpsFix> run = new() { MakeGpsFix(_t0, 0, -30), MakeGpsFix(_t0.AddHours(5), 0, -29) };
+        List<GpsFix> atMidpoint = Row(_t0.AddDays(2), 0, -29.5, -29.49);
+        List<GpsFix> offToTheSide = Row(_t0.AddDays(2), 0.5, -29.5, -29.49);
 
-        var held = Build([.. run, .. atMidpoint]);
-        var passed = Build([.. run, .. offToTheSide]);
+        PublicPassagesResult held = Build([.. run, .. atMidpoint]);
+        PublicPassagesResult passed = Build([.. run, .. offToTheSide]);
 
         Assert.Empty(held.Passages);
         Assert.Equal(1, held.WithheldNearLatestGpsFix);
@@ -266,11 +266,11 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void AGpsFixSlightlyAheadOfTheClockIsStillTrusted()
     {
-        var old = Row(_t0, 0, -30, -29.95, -29.9);
-        var near = MakeGpsFix(_t0.AddDays(3).AddMinutes(5), 0, -29.85);
-        var now = _t0.AddDays(3);
+        List<GpsFix> old = Row(_t0, 0, -30, -29.95, -29.9);
+        GpsFix near = MakeGpsFix(_t0.AddDays(3).AddMinutes(5), 0, -29.85);
+        DateTimeOffset now = _t0.AddDays(3);
 
-        var result = Build([.. old, .. Far(_t0.AddDays(2)), near], now: now);
+        PublicPassagesResult result = Build([.. old, .. Far(_t0.AddDays(2)), near], now: now);
 
         Assert.Equal(0, result.IgnoredFutureGpsFixes);
         Assert.Empty(result.Passages);
@@ -280,11 +280,11 @@ public class PublicPassagesReviewFacts
     public void ALoneGlitchAsTheNewestGpsFixDoesNotMoveTheReferenceAwayFromTheLatestLeg()
     {
         // The newest GPS fix is a glitch half a world away; the real latest leg is next to the old leg and still holds it back.
-        var old = Row(_t0, 0, -30, -29.95, -29.9);
-        var latest = Row(_t0.AddDays(2), 0.1, -29.85, -29.8);
-        var glitch = MakeGpsFix(_t0.AddDays(3), 40, 120);
+        List<GpsFix> old = Row(_t0, 0, -30, -29.95, -29.9);
+        List<GpsFix> latest = Row(_t0.AddDays(2), 0.1, -29.85, -29.8);
+        GpsFix glitch = MakeGpsFix(_t0.AddDays(3), 40, 120);
 
-        var result = Build([.. old, .. latest, glitch], now: _t0.AddDays(3).AddHours(1));
+        PublicPassagesResult result = Build([.. old, .. latest, glitch], now: _t0.AddDays(3).AddHours(1));
 
         Assert.Empty(result.Passages);
     }
@@ -293,10 +293,10 @@ public class PublicPassagesReviewFacts
     public void ALegWhoseStartIsNearTheLatestLegIsHeldBack()
     {
         // Leg A starts where the latest leg now is, and sails off; its end is far from everything.
-        var a = Row(_t0, 0, -30, -29, -28, -27);
-        var latest = Row(_t0.AddDays(2), 0.02, -30.05, -30.02);
+        List<GpsFix> a = Row(_t0, 0, -30, -29, -28, -27);
+        List<GpsFix> latest = Row(_t0.AddDays(2), 0.02, -30.05, -30.02);
 
-        var result = Build([.. a, .. latest]);
+        PublicPassagesResult result = Build([.. a, .. latest]);
 
         Assert.Empty(result.Passages);
         Assert.Equal(1, result.WithheldNearLatestGpsFix);
@@ -306,10 +306,10 @@ public class PublicPassagesReviewFacts
     public void ALegWhoseMiddleNearlyTouchesTheLatestLegIsHeldBack()
     {
         // Start and end are far from the latest leg; one GPS fix in the middle is within the hold-back.
-        var a = Row(_t0, 0, -33, -30.02, -27);
-        var latest = Row(_t0.AddDays(2), 0.02, -30.1, -30.0);
+        List<GpsFix> a = Row(_t0, 0, -33, -30.02, -27);
+        List<GpsFix> latest = Row(_t0.AddDays(2), 0.02, -30.1, -30.0);
 
-        var result = Build([.. a, .. latest]);
+        PublicPassagesResult result = Build([.. a, .. latest]);
 
         Assert.Empty(result.Passages);
     }
@@ -317,11 +317,11 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void ALegNearAnyGpsFixNewerThanTheCutoffIsHeldBackEvenInAnotherLeg()
     {
-        var a = Row(_t0, 0, -30, -29.95, -29.9);
-        var recent = Row(_t0.AddDays(1), 0.05, -29.85, -29.8);
-        var latest = Far(_t0.AddDays(3));
+        List<GpsFix> a = Row(_t0, 0, -30, -29.95, -29.9);
+        List<GpsFix> recent = Row(_t0.AddDays(1), 0.05, -29.85, -29.8);
+        List<GpsFix> latest = Far(_t0.AddDays(3));
 
-        var result = Build([.. a, .. recent, .. latest], cutoff: _t0.AddDays(1).AddHours(-1));
+        PublicPassagesResult result = Build([.. a, .. recent, .. latest], cutoff: _t0.AddDays(1).AddHours(-1));
 
         Assert.Empty(result.Passages);
         Assert.Equal(1, result.WithheldTooRecent);
@@ -330,9 +330,9 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void ALegFarFromEveryReferenceStaysPublic()
     {
-        var a = Row(_t0, 0, -30, -29.95, -29.9);
+        List<GpsFix> a = Row(_t0, 0, -30, -29.95, -29.9);
 
-        var result = Build([.. a, .. Far(_t0.AddDays(3))], now: _t0.AddDays(4));
+        PublicPassagesResult result = Build([.. a, .. Far(_t0.AddDays(3))], now: _t0.AddDays(4));
 
         Assert.Single(result.Passages);
     }

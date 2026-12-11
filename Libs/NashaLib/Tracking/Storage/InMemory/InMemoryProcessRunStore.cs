@@ -42,7 +42,7 @@ internal sealed class InMemoryProcessRunStore : IProcessRunStore
         lock (_gate)
         {
             return Task.FromResult(Result.Success<StoredRun?>(
-                _runs.TryGetValue(vesselId, out var stored) ? new StoredRun(stored.Run, ETagOf(stored.Version)) : null));
+                _runs.TryGetValue(vesselId, out (TrackingRun Run, long Version) stored) ? new StoredRun(stored.Run, ETagOf(stored.Version)) : null));
         }
     }
 
@@ -57,7 +57,7 @@ internal sealed class InMemoryProcessRunStore : IProcessRunStore
 
         lock (_gate)
         {
-            var exists = _runs.TryGetValue(vesselId, out var stored);
+            bool exists = _runs.TryGetValue(vesselId, out (TrackingRun Run, long Version) stored);
             if (ifMatch is null ? exists : !exists || ETagOf(stored.Version) != ifMatch)
             {
                 return Task.FromResult(Result.Success(false));

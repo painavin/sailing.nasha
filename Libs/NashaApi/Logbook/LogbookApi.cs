@@ -63,7 +63,7 @@ public sealed partial class LogbookApi(
     // The vessel and area check every operation starts with, so a host can run it before reading a request body.
     public Result CheckAccess(NashaPrincipal principal, string vesselId, bool edit)
     {
-        var access = Authorize(principal, vesselId, edit);
+        Result<IReadOnlySet<Role>> access = Authorize(principal, vesselId, edit);
         return access.IsSuccess ? Result.Success() : access.Error;
     }
 
@@ -77,7 +77,7 @@ public sealed partial class LogbookApi(
             return Error.NotFound("There is no such vessel.");
         }
 
-        var vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
+        Result<IReadOnlySet<Role>> vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (vessel.IsFailure)
         {
             return vessel;
@@ -90,14 +90,14 @@ public sealed partial class LogbookApi(
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        var access = Authorize(principal, project.VesselId, edit);
+        Result<IReadOnlySet<Role>> access = Authorize(principal, project.VesselId, edit);
         return access.IsSuccess && !IsId(project.ProjectId) ? ProjectNotFound() : access;
     }
 
     // Writes to a task or note: editing rights, and ids that could exist.
     private Result<IReadOnlySet<Role>> AuthorizeIds(NashaPrincipal principal, string vesselId, string[] ids, bool edit = true)
     {
-        var access = Authorize(principal, vesselId, edit);
+        Result<IReadOnlySet<Role>> access = Authorize(principal, vesselId, edit);
         return access.IsSuccess && !ids.All(IsId) ? Error.NotFound("It was not found.") : access;
     }
 
@@ -143,18 +143,18 @@ public sealed partial class LogbookApi(
     // Decision #43: the request's person key becomes the object id stored; every bad field is reported together.
     private static Result<ProjectTask> BuildTask(ProjectTask baseline, ProjectTaskRequest request, LogbookPeople people)
     {
-        var assignee = ResolveAssignee(request.AssignedTo, baseline.AssignedTo, people, "task");
-        var task = Apply(baseline, request) with { AssignedTo = assignee.IsSuccess ? assignee.Value : null };
-        var merged = MergeErrors(assignee, LogbookRules.ValidateTask(task));
+        Result<string?> assignee = ResolveAssignee(request.AssignedTo, baseline.AssignedTo, people, "task");
+        ProjectTask task = Apply(baseline, request) with { AssignedTo = assignee.IsSuccess ? assignee.Value : null };
+        Result merged = MergeErrors(assignee, LogbookRules.ValidateTask(task));
         return merged.IsSuccess ? task : merged.Error;
     }
 
     // Decision #49: a project's owner is resolved exactly as a task's assignee is.
     private Result<Project> BuildProject(Project applied, ProjectRequest request, string? currentObjectId, LogbookPeople people)
     {
-        var assignee = ResolveAssignee(request.AssignedTo, currentObjectId, people, "project");
-        var project = applied with { AssignedTo = assignee.IsSuccess ? assignee.Value : null };
-        var merged = MergeErrors(assignee, LogbookRules.ValidateProject(project, Settings));
+        Result<string?> assignee = ResolveAssignee(request.AssignedTo, currentObjectId, people, "project");
+        Project project = applied with { AssignedTo = assignee.IsSuccess ? assignee.Value : null };
+        Result merged = MergeErrors(assignee, LogbookRules.ValidateProject(project, Settings));
         return merged.IsSuccess ? project : merged.Error;
     }
 
@@ -165,10 +165,10 @@ public sealed partial class LogbookApi(
             return valid;
         }
 
-        var fields = new Dictionary<string, string[]>(assignee.Error.FieldErrors!, StringComparer.Ordinal);
-        foreach (var (field, messages) in valid.Error?.FieldErrors ?? new Dictionary<string, string[]>())
+        Dictionary<string, string[]> fields = new(assignee.Error.FieldErrors!, StringComparer.Ordinal);
+        foreach ((string? field, string[]? messages) in valid.Error?.FieldErrors ?? new Dictionary<string, string[]>())
         {
-            fields[field] = fields.TryGetValue(field, out var earlier) ? [.. earlier, .. messages] : messages;
+            fields[field] = fields.TryGetValue(field, out string[]? earlier) ? [.. earlier, .. messages] : messages;
         }
 
         return Error.Validation(fields);
@@ -182,7 +182,7 @@ public sealed partial class LogbookApi(
             return Result.Success<string?>(null);
         }
 
-        if (IdentityKey.TryParse(currentObjectId, out var current) && PersonKeys.For(current) == key)
+        if (IdentityKey.TryParse(currentObjectId, out IdentityKey? current) && PersonKeys.For(current) == key)
         {
             return current.Value;
         }
@@ -235,13 +235,13 @@ public sealed partial class LogbookApi(
     // Decision #52: `spent` is the sum of the notes' costs (null: none, or Crew); nothing stored stands in for it.
     private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney, LogbookPeople? people, decimal? spent)
     {
-        var project = stored.Value;
-        var money = canSeeMoney && (project.Money is not null || spent is not null)
+        Project project = stored.Value;
+        ProjectMoneyResponse? money = canSeeMoney && (project.Money is not null || spent is not null)
             ? new ProjectMoneyResponse(project.Money?.Budget, spent, project.Money?.Currency ?? ProjectMoney.DefaultCurrency)
             : null;
-        var (assignee, assigneeName) = people is not null
+        (string? assignee, string? assigneeName) = people is not null
             ? LogbookRules.AssigneeOf(project, people)
-            : (IdentityKey.TryParse(project.AssignedTo, out var owner) ? PersonKeys.For(owner) : null, (string?)null);
+            : (IdentityKey.TryParse(project.AssignedTo, out IdentityKey? owner) ? PersonKeys.For(owner) : null, (string?)null);
         return new ProjectResponse(
             project.Id, project.VesselId, project.Title, project.Description, project.Category, project.Priority, project.Status,
             project.BlockedReason, project.StartDate, project.CompletedDate, project.DueDate, money, assignee, assigneeName,
@@ -253,14 +253,14 @@ public sealed partial class LogbookApi(
 
     private static ProjectTaskSummaryResponse ToSummary(ProjectTask task, LogbookPeople people)
     {
-        var (key, name) = LogbookRules.AssigneeOf(task, people);
+        (string? key, string? name) = LogbookRules.AssigneeOf(task, people);
         return new(task.Id, task.Name, task.Status, key, name, task.DueDate) { AssignedToFormer = LogbookRules.FormerFlag(task.AssignedTo, people) };
     }
 
     private static ProjectTaskResponse ToResponse(Versioned<ProjectTask> stored, LogbookPeople people)
     {
-        var task = stored.Value;
-        var (key, name) = LogbookRules.AssigneeOf(task, people);
+        ProjectTask task = stored.Value;
+        (string? key, string? name) = LogbookRules.AssigneeOf(task, people);
         return new ProjectTaskResponse(
             task.Id, task.ProjectId, task.Name, task.Status, task.DueDate, key, name, task.Notes, task.Stamp.UpdatedAt, stored.ETag)
         {
@@ -276,8 +276,8 @@ public sealed partial class LogbookApi(
 
     private static ProjectNoteResponse ToResponse(Versioned<ProjectNote> stored, IReadOnlySet<Role> roles, LogbookPeople people)
     {
-        var note = stored.Value;
-        var attachments = LogbookRules.VisibleAttachments(note, roles).Select(attachment => ToResponse(attachment, roles)).ToList();
+        ProjectNote note = stored.Value;
+        List<NoteAttachmentResponse> attachments = LogbookRules.VisibleAttachments(note, roles).Select(attachment => ToResponse(attachment, roles)).ToList();
         return new ProjectNoteResponse(
             note.Id, note.ProjectId, note.Text, note.RecordedAt, LogbookRules.AuthorName(note, people), attachments, note.Stamp.UpdatedAt, stored.ETag)
         {
@@ -301,7 +301,7 @@ public sealed partial class LogbookApi(
     // Not the request's token: a caller who disconnects now must not leave the write unaudited.
     private async Task AppendAuditAsync(AuditEntry entry)
     {
-        using var timeout = new CancellationTokenSource(AuditAppendTimeout, timeProvider);
+        using CancellationTokenSource timeout = new(AuditAppendTimeout, timeProvider);
         try
         {
             await auditLog.AppendAsync(entry, timeout.Token);

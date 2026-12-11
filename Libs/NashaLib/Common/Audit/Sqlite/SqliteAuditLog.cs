@@ -19,7 +19,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-
+using Microsoft.Data.Sqlite;
 using NashaLib.Logbook;
 
 
@@ -39,8 +39,8 @@ internal sealed class SqliteAuditLog : IAuditLog
         ArgumentNullException.ThrowIfNull(entry);
         entry.EnsureValid();
 
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO audit_log (entry_id, at, actor, vessel_id, action, target_type, target_id, changed_fields)
             VALUES (@entryId, @at, @actor, @vessel, @action, @targetType, @targetId, @fields)
@@ -59,11 +59,11 @@ internal sealed class SqliteAuditLog : IAuditLog
     // In append order; for tests and a look at the file, since nothing in the app reads the log back.
     internal async Task<IReadOnlyList<(string EntryId, AuditEntry Entry)>> ReadAllAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT entry_id, at, actor, vessel_id, action, target_type, target_id, changed_fields FROM audit_log ORDER BY seq";
-        var entries = new List<(string, AuditEntry)>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        List<(string, AuditEntry)> entries = new();
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             entries.Add((

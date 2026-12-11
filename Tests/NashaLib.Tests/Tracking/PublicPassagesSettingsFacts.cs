@@ -48,13 +48,13 @@ public sealed class PublicPassagesSettingsFacts
     // Three legs a few days apart in open ocean at lon -30, -27 and -24; the third is the latest. Made-up places.
     private async Task SeedAsync()
     {
-        var gpsFixes = new List<GpsFix>();
-        var legs = new List<Segment>();
-        for (var legIdx = 0; legIdx < 3; legIdx++)
+        List<GpsFix> gpsFixes = new();
+        List<Segment> legs = new();
+        for (int legIdx = 0; legIdx < 3; legIdx++)
         {
-            var start = _now.AddDays(-20 + legIdx * 3);
+            DateTimeOffset start = _now.AddDays(-20 + legIdx * 3);
             legs.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000) with { SplitterVersion = new SegmentOptions().SplitterVersion });
-            for (var stepIdx = 0; stepIdx < 4; stepIdx++)
+            for (int stepIdx = 0; stepIdx < 4; stepIdx++)
             {
                 gpsFixes.Add(MakeGpsFix($"l{legIdx}s{stepIdx}", _now.AddDays(-20 + legIdx * 3).AddHours(stepIdx), stepIdx * 0.05, -30 + legIdx * 3));
             }
@@ -67,14 +67,14 @@ public sealed class PublicPassagesSettingsFacts
     // A new process: its own provider and its own reader, over the same stores. Nothing has been loaded when it starts.
     private ServiceProvider Process(ISettingsStore? settings = null, IDictionary<string, string?>? appsettings = null)
     {
-        var values = new Dictionary<string, string?> { ["Nasha:Environment"] = "Local" };
-        foreach (var (key, value) in appsettings ?? new Dictionary<string, string?>())
+        Dictionary<string, string?> values = new() { ["Nasha:Environment"] = "Local" };
+        foreach ((string key, string? value) in appsettings ?? new Dictionary<string, string?>())
         {
             values[key] = value;
         }
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        var services = new ServiceCollection();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        ServiceCollection services = new();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
         services.AddSingleton<IGpsFixStore>(_gpsFixes);
@@ -90,9 +90,9 @@ public sealed class PublicPassagesSettingsFacts
 
     private static async Task SaveAsync(ServiceProvider owner, string key, JsonNode value, bool confirm = false)
     {
-        var service = owner.GetRequiredService<SettingsService>();
-        var etag = (await service.GetAsync(_owner, key, None)).Value.ETag;
-        var saved = await service.SaveAsync(new SettingsEdit("owner", _owner, key, etag) { Confirm = confirm }, value, None);
+        SettingsService service = owner.GetRequiredService<SettingsService>();
+        string etag = (await service.GetAsync(_owner, key, None)).Value.ETag;
+        Result<SettingState> saved = await service.SaveAsync(new SettingsEdit("owner", _owner, key, etag) { Confirm = confirm }, value, None);
         Assert.True(saved.IsSuccess, saved.ToString());
     }
 
@@ -105,9 +105,9 @@ public sealed class PublicPassagesSettingsFacts
     public async Task WithNothingStoredTheDefaultsApplyAndTwoPassagesArePublic()
     {
         await SeedAsync();
-        using var process = Process();
+        using ServiceProvider process = Process();
 
-        var run = await PublishAsync(process);
+        PublicPassagesRun run = await PublishAsync(process);
 
         Assert.Equal(2, run.Record.Passages.Count);
         Assert.Equal(0, run.ZonesConfigured);
@@ -117,11 +117,11 @@ public sealed class PublicPassagesSettingsFacts
     public async Task AStoredZoneChangesTheOutputOfAFreshProcess()
     {
         await SeedAsync();
-        using var owner = Process();
+        using ServiceProvider owner = Process();
         await SaveAsync(owner, SettingKeys.PublicPrivacyZones, new JsonArray(new JsonObject { ["name"] = "Test zone", ["lat"] = 0.07, ["lon"] = -30.0, ["radiusNm"] = 50m }));
 
-        using var cli = Process();
-        var run = await PublishAsync(cli);
+        using ServiceProvider cli = Process();
+        PublicPassagesRun run = await PublishAsync(cli);
 
         Assert.Equal(1, run.ZonesConfigured);
         Assert.True(run.Counts.ZoneGpsFixesRemoved > 0);
@@ -132,11 +132,11 @@ public sealed class PublicPassagesSettingsFacts
     public async Task AStoredHoldBackChangesTheOutputOfAFreshProcess()
     {
         await SeedAsync();
-        using var owner = Process();
+        using ServiceProvider owner = Process();
         await SaveAsync(owner, SettingKeys.PublicHoldBackNm, JsonValue.Create(500m));
 
-        using var cli = Process();
-        var run = await PublishAsync(cli);
+        using ServiceProvider cli = Process();
+        PublicPassagesRun run = await PublishAsync(cli);
 
         Assert.Empty(run.Record.Passages);
         Assert.True(run.Counts.WithheldNearLatestGpsFix > 0);
@@ -147,11 +147,11 @@ public sealed class PublicPassagesSettingsFacts
     public async Task AStoredDelayChangesTheOutputOfAFreshProcess()
     {
         await SeedAsync();
-        using var owner = Process();
+        using ServiceProvider owner = Process();
         await SaveAsync(owner, SettingKeys.PublicDelayMinutes, JsonValue.Create(0), confirm: true);
 
-        using var cli = Process();
-        var run = await PublishAsync(cli);
+        using ServiceProvider cli = Process();
+        PublicPassagesRun run = await PublishAsync(cli);
 
         // Rules off: all three legs are public, the newest too, and no zone is needed to publish.
         Assert.Equal(3, run.Record.Passages.Count);
@@ -162,18 +162,18 @@ public sealed class PublicPassagesSettingsFacts
     public async Task AStoredZoneReplacesAnAppsettingsZoneInsteadOfJoiningIt()
     {
         await SeedAsync();
-        var configured = new Dictionary<string, string?>
+        Dictionary<string, string?> configured = new()
         {
             ["Nasha:Public:PrivacyZones:0:Name"] = "Configured zone",
             ["Nasha:Public:PrivacyZones:0:Lat"] = "40",
             ["Nasha:Public:PrivacyZones:0:Lon"] = "40",
             ["Nasha:Public:PrivacyZones:0:RadiusNm"] = "10",
         };
-        using var owner = Process(appsettings: configured);
+        using ServiceProvider owner = Process(appsettings: configured);
         await SaveAsync(owner, SettingKeys.PublicPrivacyZones, new JsonArray(new JsonObject { ["name"] = "Stored zone", ["lat"] = 0.07, ["lon"] = -30.0, ["radiusNm"] = 50m }));
 
-        using var cli = Process(appsettings: configured);
-        var run = await PublishAsync(cli);
+        using ServiceProvider cli = Process(appsettings: configured);
+        PublicPassagesRun run = await PublishAsync(cli);
 
         Assert.Equal(1, run.ZonesConfigured);
     }
@@ -191,7 +191,7 @@ public sealed class PublicPassagesSettingsFacts
     public async Task AnUnreadableSettingsStoreMeansNothingIsPublishedOrStored()
     {
         await SeedAsync();
-        using var cli = Process(new UnreadableStore());
+        using ServiceProvider cli = Process(new UnreadableStore());
 
         await Assert.ThrowsAsync<IOException>(() => PublishAsync(cli, apply: true));
 
@@ -203,7 +203,7 @@ public sealed class PublicPassagesSettingsFacts
     public async Task AnUnreadableSettingsStoreMeansNoStatsAreStoredEither()
     {
         await SeedAsync();
-        using var cli = Process(new UnreadableStore());
+        using ServiceProvider cli = Process(new UnreadableStore());
 
         await Assert.ThrowsAsync<IOException>(() => cli.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: true, "tester", None));
 
@@ -215,23 +215,23 @@ public sealed class PublicPassagesSettingsFacts
     public async Task AStoredStartDateAndDelayChangeTheStatsOfAFreshProcess()
     {
         await SeedAsync();
-        using var baseline = Process();
+        using ServiceProvider baseline = Process();
         await PublishAsync(baseline, apply: true);
-        var plain = (await baseline.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+        LifetimeStatsRun plain = (await baseline.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
         Assert.True(plain.Stats.MilesSailedNm > 0);
 
-        using var owner = Process();
+        using ServiceProvider owner = Process();
         await SaveAsync(owner, SettingKeys.StatsSince, JsonValue.Create("2026-12-10T00:00:00Z"));
-        using var later = Process();
-        var sinceLater = (await later.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+        using ServiceProvider later = Process();
+        LifetimeStatsRun sinceLater = (await later.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
         Assert.Equal(0, sinceLater.Stats.MilesSailedNm);
         Assert.Equal(new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero), sinceLater.Stats.Since);
 
-        using var delayOwner = Process();
+        using ServiceProvider delayOwner = Process();
         await SaveAsync(delayOwner, SettingKeys.StatsSince, JsonValue.Create("2025-01-01T00:00:00Z"));
         await SaveAsync(delayOwner, SettingKeys.PublicDelayMinutes, JsonValue.Create(4320), confirm: true);
-        using var delayed = Process();
-        var withDelay = (await delayed.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+        using ServiceProvider delayed = Process();
+        LifetimeStatsRun withDelay = (await delayed.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
         // The stats do not read the delay (decision #98): the same miles at any delay.
         Assert.Equal(plain.Stats.MilesSailedNm, withDelay.Stats.MilesSailedNm);

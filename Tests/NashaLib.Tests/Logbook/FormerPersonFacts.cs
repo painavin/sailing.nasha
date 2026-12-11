@@ -39,7 +39,7 @@ public class FormerPersonApiFacts
 
     private static void Retire(F fixture, Guid objectId)
     {
-        var index = fixture.Directory.People.FindIndex(person => person.ObjectId.Equals(objectId.ToString("D"), StringComparison.OrdinalIgnoreCase));
+        int index = fixture.Directory.People.FindIndex(person => person.ObjectId.Equals(objectId.ToString("D"), StringComparison.OrdinalIgnoreCase));
         fixture.Directory.People[index] = fixture.Directory.People[index] with { Email = ShannonEmail, LeftAt = F.Now.AddDays(-1) };
     }
 
@@ -47,10 +47,10 @@ public class FormerPersonApiFacts
     public async Task NamesSurviveWhenNothingTouchesThePeopleList()
     {
         // An Entra removal never reaches the people list, so the records stay and every name still resolves.
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var detail = (await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)).Value;
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)).Value;
 
         Assert.Equal("Shannon", Assert.Single(detail.Tasks).AssignedToName);
         Assert.Equal("Navin", Assert.Single(detail.LatestNotes).AuthorName);
@@ -61,20 +61,20 @@ public class FormerPersonApiFacts
     [Fact]
     public async Task AFormerPersonKeepsTheirNameIsFlaggedAndNeverSendsAnEmail()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         Retire(fixture, F.EditorId);
         Retire(fixture, F.OwnerId);
 
-        var detail = (await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)).Value;
-        var list = (await fixture.Api.ListProjectsAsync(F.Owner, new ListProjectsQuery(Vessels.Nasha), None)).Value;
-        var settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)).Value;
+        ProjectListResponse list = (await fixture.Api.ListProjectsAsync(F.Owner, new ListProjectsQuery(Vessels.Nasha), None)).Value;
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
 
         Assert.Equal(("Shannon", true), (detail.Tasks[0].AssignedToName, detail.Tasks[0].AssignedToFormer));
         Assert.Equal(("Navin", true), (detail.LatestNotes[0].AuthorName, detail.LatestNotes[0].AuthorFormer));
-        var summary = list.AllItems().SelectMany(item => item.Tasks).Single();
+        ProjectTaskSummaryResponse summary = list.AllItems().SelectMany(item => item.Tasks).Single();
         Assert.Equal(("Shannon", true), (summary.AssignedToName, summary.AssignedToFormer));
-        var everything = JsonSerializer.Serialize(new object[] { detail, list, settings }, _web);
+        string everything = JsonSerializer.Serialize(new object[] { detail, list, settings }, _web);
         Assert.DoesNotContain(ShannonEmail, everything, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(ShannonEmail, string.Join('\n', fixture.Logger.Collector.GetSnapshot().Select(record => record.Message)), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(F.EditorId.ToString("D"), everything, StringComparison.OrdinalIgnoreCase);
@@ -83,10 +83,10 @@ public class FormerPersonApiFacts
     [Fact]
     public async Task ThePickerLeavesOutFormerPeopleButKeepsEveryoneElse()
     {
-        var fixture = new F();
+        F fixture = new();
         Retire(fixture, F.EditorId);
 
-        var settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
 
         Assert.DoesNotContain(settings.Assignees, person => person.Name == "Shannon");
         Assert.Equal(["Alex Crew", "Navin"], settings.Assignees.Select(person => person.Name).Order());
@@ -95,22 +95,22 @@ public class FormerPersonApiFacts
     [Fact]
     public async Task AssigningATaskOrProjectToAFormerPersonIsRefused()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var task = (await fixture.Api.CreateTaskAsync(F.Owner, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest()), None)).Value;
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectTaskResponse task = (await fixture.Api.CreateTaskAsync(F.Owner, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest()), None)).Value;
         Retire(fixture, F.EditorId);
-        var former = F.KeyOf(F.EditorId);
-        var before = fixture.Audit.Entries.Count;
+        string former = F.KeyOf(F.EditorId);
+        int before = fixture.Audit.Entries.Count;
 
-        var created = await fixture.Api.CreateTaskAsync(F.Owner, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(former)), None);
-        var changed = await fixture.Api.UpdateTaskAsync(
+        Result<ProjectTaskResponse> created = await fixture.Api.CreateTaskAsync(F.Owner, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(former)), None);
+        Result<ProjectTaskResponse> changed = await fixture.Api.UpdateTaskAsync(
             F.Owner, new UpdateTaskCommand(new TaskRef(Vessels.Nasha, seed.ProjectRef.ProjectId, task.Id), F.TaskRequest(former), task.Etag), None);
-        var project = await fixture.Api.CreateProjectAsync(
+        Result<ProjectResponse> project = await fixture.Api.CreateProjectAsync(
             F.Owner, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest() with { AssignedTo = former }), None);
-        var projectChange = await fixture.Api.UpdateProjectAsync(
+        Result<ProjectResponse> projectChange = await fixture.Api.UpdateProjectAsync(
             F.Owner, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest() with { AssignedTo = former }, seed.Project.ETag), None);
 
-        foreach (var refused in new[] { created.Error, changed.Error, project.Error, projectChange.Error })
+        foreach (Error? refused in new[] { created.Error, changed.Error, project.Error, projectChange.Error })
         {
             Assert.Equal(ErrorKind.Validation, refused?.Kind);
             Assert.Equal(["assignedTo"], refused?.FieldErrors?.Keys);
@@ -123,16 +123,16 @@ public class FormerPersonApiFacts
     [Fact]
     public async Task EditingOtherFieldsOfItemsAlreadyAssignedToAFormerPersonStillWorks()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var former = F.KeyOf(F.EditorId);
-        var project = (await fixture.Api.CreateProjectAsync(
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        string former = F.KeyOf(F.EditorId);
+        ProjectResponse project = (await fixture.Api.CreateProjectAsync(
             F.Owner, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest() with { AssignedTo = former }), None)).Value;
         Retire(fixture, F.EditorId);
 
-        var renamedTask = await fixture.Api.UpdateTaskAsync(
+        Result<ProjectTaskResponse> renamedTask = await fixture.Api.UpdateTaskAsync(
             F.Owner, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(former) with { Name = "Book the rigger again" }, seed.Task.ETag), None);
-        var retitled = await fixture.Api.UpdateProjectAsync(
+        Result<ProjectResponse> retitled = await fixture.Api.UpdateProjectAsync(
             F.Owner, new UpdateProjectCommand(new ProjectRef(Vessels.Nasha, project.Id), F.ProjectRequest(null) with { Title = "New title", AssignedTo = former }, project.Etag), None);
 
         Assert.True(renamedTask.IsSuccess, renamedTask.Error?.Message);
@@ -144,11 +144,11 @@ public class FormerPersonApiFacts
     [Fact]
     public async Task AFormerAssigneeCanBeReplacedByACurrentPerson()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         Retire(fixture, F.EditorId);
 
-        var moved = await fixture.Api.UpdateTaskAsync(
+        Result<ProjectTaskResponse> moved = await fixture.Api.UpdateTaskAsync(
             F.Owner, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(F.KeyOf(F.CrewId)), seed.Task.ETag), None);
 
         Assert.True(moved.IsSuccess, moved.Error?.Message);
@@ -158,9 +158,9 @@ public class FormerPersonApiFacts
     [Fact]
     public void ARecordWithoutLeftAtReadsAsNotLeftAndASignInClearsIt()
     {
-        var signIn = new PersonSignIn(F.CrewId.ToString("D"), "Alex Crew", "alex@example.com", ["crew"]);
-        var record = PersonRecord.From(signIn, F.Now);
-        var left = record with { LeftAt = F.Now.AddDays(-3) };
+        PersonSignIn signIn = new(F.CrewId.ToString("D"), "Alex Crew", "alex@example.com", ["crew"]);
+        PersonRecord record = PersonRecord.From(signIn, F.Now);
+        PersonRecord left = record with { LeftAt = F.Now.AddDays(-3) };
 
         Assert.Null(record.LeftAt);
         Assert.True(left.NeedsWrite(PersonRecord.From(signIn, F.Now)));
@@ -171,13 +171,13 @@ public class FormerPersonApiFacts
     [Fact]
     public async Task ASignInOnTheInMemoryStoreClearsLeftAt()
     {
-        var store = new InMemoryPeopleStore(new FixedTimeProvider(F.Now));
-        var signIn = new PersonSignIn(F.CrewId.ToString("D"), "Alex Crew", "alex@example.com", ["crew"]);
+        InMemoryPeopleStore store = new(new FixedTimeProvider(F.Now));
+        PersonSignIn signIn = new(F.CrewId.ToString("D"), "Alex Crew", "alex@example.com", ["crew"]);
         await store.RecordAsync(signIn, None);
         store.Put(PersonRecord.From(signIn, F.Now) with { LeftAt = F.Now.AddDays(-1) });
         Assert.NotNull(Assert.Single(await store.ListAsync(None)).LeftAt);
 
-        var recording = await store.RecordAsync(signIn, None);
+        SignInRecording recording = await store.RecordAsync(signIn, None);
 
         Assert.Equal(SignInRecording.Updated, recording);
         Assert.Null(Assert.Single(await store.ListAsync(None)).LeftAt);
@@ -225,16 +225,16 @@ public abstract class FormerPersonCommandContract
     {
         await SignInAsync(AlexId, "Alex Crew", AlexEmail);
         await SignInAsync(SamId, "Sam Shore", "sam@example.com", "shorecontact");
-        foreach (var vesselId in new[] { Vessels.Nasha, Vessels.Sim })
+        foreach (string? vesselId in new[] { Vessels.Nasha, Vessels.Sim })
         {
-            var stamp = new AuditStamp(AlexId, _joined, AlexId, _joined);
-            var project = new Project(
+            AuditStamp stamp = new(AlexId, _joined, AlexId, _joined);
+            Project project = new(
                 LogbookIds.NewId(), vesselId, "Rigging", null, "Rigging", ProjectPriority.Normal, ProjectStatus.Active, null, null, null, null, null, stamp)
             { AssignedTo = AlexId };
             Assert.True((await Store.CreateProjectAsync(project, _none)).IsSuccess);
-            var task = new ProjectTask(LogbookIds.NewId(), vesselId, project.Id, "Splice", ProjectTaskStatus.ToDo, null, AlexId, null, stamp);
+            ProjectTask task = new(LogbookIds.NewId(), vesselId, project.Id, "Splice", ProjectTaskStatus.ToDo, null, AlexId, null, stamp);
             Assert.True((await Store.CreateTaskAsync(task, _none)).IsSuccess);
-            var note = new ProjectNote(LogbookIds.NewId(), vesselId, project.Id, "Spliced.", _joined, [], Role.Crew, stamp);
+            ProjectNote note = new(LogbookIds.NewId(), vesselId, project.Id, "Spliced.", _joined, [], Role.Crew, stamp);
             Assert.True((await Store.CreateNoteAsync(note, _none)).IsSuccess);
         }
     }
@@ -249,15 +249,15 @@ public abstract class FormerPersonCommandContract
     public async Task ADryRunWritesNothingAndShowsTheEmailInFullButNotTheId()
     {
         await SeedAsync();
-        var before = await SnapshotAsync(Vessels.Nasha);
-        var console = Quiet();
+        string before = await SnapshotAsync(Vessels.Nasha);
+        FakeConsole console = Quiet();
 
-        var result = await Retire(console).RunAsync(new RetirePersonOptions(AlexEmail), _none);
+        Result result = await Retire(console).RunAsync(new RetirePersonOptions(AlexEmail), _none);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(before, await SnapshotAsync(Vessels.Nasha));
         Assert.Empty(_audit.Entries);
-        var output = console.OutWriter.ToString();
+        string output = console.OutWriter.ToString();
         Assert.Contains(AlexEmail, output, StringComparison.Ordinal);
         Assert.Contains(Short(AlexId), output, StringComparison.Ordinal);
         Assert.DoesNotContain(AlexId, output, StringComparison.Ordinal);
@@ -269,26 +269,26 @@ public abstract class FormerPersonCommandContract
     public async Task RetiringSetsLeftAtAndChangesNoAssignmentOrAuthorship()
     {
         await SeedAsync();
-        var work = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none))
+        List<string> work = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none))
             .Where(document => (string?)document.Body["type"] != CosmosDocumentMapping.PersonType).Select(document => document.Body.ToJsonString()).Order().ToList();
-        var otherVessel = await SnapshotAsync(Vessels.Sim);
-        var console = Quiet();
-        var leftAt = _run.AddDays(-5);
+        string otherVessel = await SnapshotAsync(Vessels.Sim);
+        FakeConsole console = Quiet();
+        DateTimeOffset leftAt = _run.AddDays(-5);
 
-        var result = await Retire(console).RunAsync(new RetirePersonOptions(AlexId) { Apply = true, LeftAt = leftAt }, _none);
+        Result result = await Retire(console).RunAsync(new RetirePersonOptions(AlexId) { Apply = true, LeftAt = leftAt }, _none);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(leftAt, (await AlexAsync()).LeftAt);
         Assert.Null(CosmosDocumentMapping.ToPerson((await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(SamId), _none))!.Body).LeftAt);
-        var after = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none))
+        List<string> after = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none))
             .Where(document => (string?)document.Body["type"] != CosmosDocumentMapping.PersonType).Select(document => document.Body.ToJsonString()).Order().ToList();
         Assert.Equal(work, after);
         Assert.Equal(otherVessel, await SnapshotAsync(Vessels.Sim));
-        var entry = Assert.Single(_audit.Entries);
-        Assert.True(IdentityKey.TryParse(AlexId, out var id));
+        AuditEntry entry = Assert.Single(_audit.Entries);
+        Assert.True(IdentityKey.TryParse(AlexId, out IdentityKey? id));
         Assert.Equal((AuditActions.PersonRetire, PersonKeys.For(id)), (entry.Action, entry.TargetId));
         Assert.Equal(["leftAt"], entry.ChangedFields);
-        var logged = JsonSerializer.Serialize(entry) + console.OutWriter + console.ErrorWriter;
+        string logged = JsonSerializer.Serialize(entry) + console.OutWriter + console.ErrorWriter;
         Assert.DoesNotContain(AlexId, logged, StringComparison.Ordinal);
         Assert.DoesNotContain(AlexEmail, JsonSerializer.Serialize(entry), StringComparison.Ordinal);
     }
@@ -298,10 +298,10 @@ public abstract class FormerPersonCommandContract
     {
         await SeedAsync();
         await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail) { Apply = true }, _none);
-        var before = await SnapshotAsync(Vessels.Nasha);
-        var console = Quiet();
+        string before = await SnapshotAsync(Vessels.Nasha);
+        FakeConsole console = Quiet();
 
-        var again = await Retire(console).RunAsync(new RetirePersonOptions(AlexEmail) { Apply = true, LeftAt = _run.AddDays(-30) }, _none);
+        Result again = await Retire(console).RunAsync(new RetirePersonOptions(AlexEmail) { Apply = true, LeftAt = _run.AddDays(-30) }, _none);
 
         Assert.True(again.IsSuccess);
         Assert.Equal(before, await SnapshotAsync(Vessels.Nasha));
@@ -316,7 +316,7 @@ public abstract class FormerPersonCommandContract
         await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail) { Apply = true }, _none);
         Assert.NotNull((await AlexAsync()).LeftAt);
 
-        var recording = await People.RecordAsync(new PersonSignIn(AlexId, "Alex Crew", AlexEmail, ["crew"]), _none);
+        SignInRecording recording = await People.RecordAsync(new PersonSignIn(AlexId, "Alex Crew", AlexEmail, ["crew"]), _none);
 
         Assert.Equal(SignInRecording.Updated, recording);
         Assert.Null((await AlexAsync()).LeftAt);
@@ -326,7 +326,7 @@ public abstract class FormerPersonCommandContract
     public async Task AnOldDocumentWithoutLeftAtReadsAsNotLeft()
     {
         await SeedAsync();
-        var raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(AlexId), _none))!;
+        StoredDocument raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(AlexId), _none))!;
         raw.Body.Remove("leftAt");
         await Documents.ReplaceAsync(Vessels.Nasha, raw.Body, raw.ETag, _none);
 
@@ -338,35 +338,35 @@ public abstract class FormerPersonCommandContract
     public async Task ErasingNeedsTheTypedWordAndKeepsIdAssignmentsAuthorshipAndLeftAt()
     {
         await SeedAsync();
-        var work = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none))
+        List<string> work = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none))
             .Where(document => (string?)document.Body["type"] != CosmosDocumentMapping.PersonType).Select(document => document.Body.ToJsonString()).Order().ToList();
-        var dryConsole = Quiet();
+        FakeConsole dryConsole = Quiet();
         await Retire(dryConsole).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true }, _none);
         Assert.Contains("can't be undone", dryConsole.OutWriter.ToString(), StringComparison.Ordinal);
         Assert.Null((await AlexAsync()).LeftAt);
 
-        var wrong = await Retire(new FakeConsole(true, "yes")).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
-        var piped = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
+        Result wrong = await Retire(new FakeConsole(true, "yes")).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
+        Result piped = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
         Assert.Equal((ErrorKind.Forbidden, ErrorKind.Forbidden), (wrong.Error?.Kind, piped.Error?.Kind));
         Assert.Null((await AlexAsync()).LeftAt);
         Assert.Empty(_audit.Entries);
 
-        var typed = new FakeConsole(true, $"erase {Short(AlexId)}");
-        var erased = await Retire(typed).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
+        FakeConsole typed = new(true, $"erase {Short(AlexId)}");
+        Result erased = await Retire(typed).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
 
         Assert.True(erased.IsSuccess, erased.Error?.Message);
-        var alex = await AlexAsync();
+        PersonRecord alex = await AlexAsync();
         Assert.Equal((AlexId, PersonNames.ErasedName, null), (alex.Id, alex.DisplayName, alex.Email));
         Assert.NotNull(alex.LeftAt);
-        var raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(AlexId), _none))!.Body.ToJsonString();
+        string raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(AlexId), _none))!.Body.ToJsonString();
         Assert.DoesNotContain("alex.crew", raw, StringComparison.Ordinal);
         Assert.Equal(work, (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none))
             .Where(document => (string?)document.Body["type"] != CosmosDocumentMapping.PersonType).Select(document => document.Body.ToJsonString()).Order().ToList());
         Assert.Equal(["leftAt", "displayName", "email"], Assert.Single(_audit.Entries).ChangedFields);
 
         // A rerun by id finds it already erased; by the old email there is no record left to find.
-        var again = await Retire(new FakeConsole(true)).RunAsync(new RetirePersonOptions(AlexId) { Erase = true, Apply = true }, _none);
-        var byEmail = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail), _none);
+        Result again = await Retire(new FakeConsole(true)).RunAsync(new RetirePersonOptions(AlexId) { Erase = true, Apply = true }, _none);
+        Result byEmail = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail), _none);
         Assert.True(again.IsSuccess);
         Assert.Single(_audit.Entries);
         Assert.Equal(ErrorKind.NotFound, byEmail.Error?.Kind);
@@ -378,7 +378,7 @@ public abstract class FormerPersonCommandContract
         await SeedAsync();
         await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail) { Apply = true, LeftAt = _run.AddDays(-9) }, _none);
 
-        var erased = await Retire(new FakeConsole(true, $"erase {Short(AlexId)}")).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
+        Result erased = await Retire(new FakeConsole(true, $"erase {Short(AlexId)}")).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
 
         Assert.True(erased.IsSuccess);
         Assert.Equal(_run.AddDays(-9), (await AlexAsync()).LeftAt);
@@ -391,12 +391,12 @@ public abstract class FormerPersonCommandContract
         await SeedAsync();
         await SignInAsync("cccccccc-0000-4000-8000-000000000003", "Alex Again", AlexEmail);
 
-        var ambiguous = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail), _none);
-        var unknown = await Retire(Quiet()).RunAsync(new RetirePersonOptions("nobody@example.com"), _none);
-        var nonsense = await Retire(Quiet()).RunAsync(new RetirePersonOptions("not an email"), _none);
-        var future = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexId) { LeftAt = _run.AddDays(1) }, _none);
-        var noVessel = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexId) { VesselId = "nope" }, _none);
-        var noStore = await new RetirePersonCommand(_audit, Quiet(), TimeProvider.System).RunAsync(new RetirePersonOptions(AlexId), _none);
+        Result ambiguous = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail), _none);
+        Result unknown = await Retire(Quiet()).RunAsync(new RetirePersonOptions("nobody@example.com"), _none);
+        Result nonsense = await Retire(Quiet()).RunAsync(new RetirePersonOptions("not an email"), _none);
+        Result future = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexId) { LeftAt = _run.AddDays(1) }, _none);
+        Result noVessel = await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexId) { VesselId = "nope" }, _none);
+        Result noStore = await new RetirePersonCommand(_audit, Quiet(), TimeProvider.System).RunAsync(new RetirePersonOptions(AlexId), _none);
 
         Assert.Equal(
             [ErrorKind.Conflict, ErrorKind.NotFound, ErrorKind.Validation, ErrorKind.Validation, ErrorKind.NotFound, ErrorKind.Validation],
@@ -410,19 +410,19 @@ public abstract class FormerPersonCommandContract
     {
         await SeedAsync();
         await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail) { Apply = true }, _none);
-        var console = Quiet();
+        FakeConsole console = Quiet();
 
-        var result = await new LogbookPeopleCommand(console, Documents).RunAsync(new LogbookPeopleOptions(), _none);
+        Result result = await new LogbookPeopleCommand(console, Documents).RunAsync(new LogbookPeopleOptions(), _none);
 
         Assert.True(result.IsSuccess);
-        var lines = console.OutWriter.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        var alex = Assert.Single(lines, line => line.Contains("Alex Crew", StringComparison.Ordinal));
+        string[] lines = console.OutWriter.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        string alex = Assert.Single(lines, line => line.Contains("Alex Crew", StringComparison.Ordinal));
         Assert.Contains(AlexEmail, alex, StringComparison.Ordinal);
         Assert.Contains(Short(AlexId), alex, StringComparison.Ordinal);
         Assert.Contains("former since 2026-12-09", alex, StringComparison.Ordinal);
         Assert.Contains("projects 1, tasks 1, notes 1", alex, StringComparison.Ordinal);
         Assert.Contains("roles crew", alex, StringComparison.Ordinal);
-        var sam = Assert.Single(lines, line => line.Contains("Sam Shore", StringComparison.Ordinal));
+        string sam = Assert.Single(lines, line => line.Contains("Sam Shore", StringComparison.Ordinal));
         Assert.Contains("current", sam, StringComparison.Ordinal);
         Assert.Contains("projects 0, tasks 0, notes 0", sam, StringComparison.Ordinal);
         Assert.DoesNotContain(AlexId, console.OutWriter.ToString(), StringComparison.Ordinal);
@@ -433,10 +433,10 @@ public abstract class FormerPersonCommandContract
     public async Task PeopleCountsAreScopedToTheVesselAndTheVerbRefusesWithoutDocuments()
     {
         await SeedAsync();
-        var sim = Quiet();
+        FakeConsole sim = Quiet();
         await new LogbookPeopleCommand(sim, Documents).RunAsync(new LogbookPeopleOptions { VesselId = Vessels.Sim }, _none);
-        var without = await new LogbookPeopleCommand(Quiet()).RunAsync(new LogbookPeopleOptions(), _none);
-        var unknown = await new LogbookPeopleCommand(Quiet(), Documents).RunAsync(new LogbookPeopleOptions { VesselId = "nope" }, _none);
+        Result without = await new LogbookPeopleCommand(Quiet()).RunAsync(new LogbookPeopleOptions(), _none);
+        Result unknown = await new LogbookPeopleCommand(Quiet(), Documents).RunAsync(new LogbookPeopleOptions { VesselId = "nope" }, _none);
 
         Assert.Contains("vessel sim", sim.OutWriter.ToString(), StringComparison.Ordinal);
         Assert.Equal((ErrorKind.Validation, ErrorKind.NotFound), (without.Error?.Kind, unknown.Error?.Kind));

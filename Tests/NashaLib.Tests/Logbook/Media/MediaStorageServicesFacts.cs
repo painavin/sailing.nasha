@@ -30,27 +30,27 @@ public class MediaStorageServicesFacts
 {
     private static ServiceProvider Build(string environment, params (string Key, string Value)[] settings)
     {
-        var values = new Dictionary<string, string?>
+        Dictionary<string, string?> values = new()
         {
             [NashaOptions.EnvironmentKey] = environment,
             [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = "https://svnasha-cosmos-test.documents.azure.com:443/",
             [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://svnashastoragetest.blob.core.windows.net/",
         };
-        foreach (var (key, value) in settings)
+        foreach ((string? key, string? value) in settings)
         {
             values[key] = value;
         }
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         return new ServiceCollection().AddNashaLib(configuration).AddNashaStorage(configuration).BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
     }
 
     [Fact]
     public void LocalDefaultsToMemoryAndTheEndpointIsTheSameObject()
     {
-        using var services = Build("Local");
+        using ServiceProvider services = Build("Local");
 
-        var store = services.GetRequiredService<IMediaStore>();
+        IMediaStore store = services.GetRequiredService<IMediaStore>();
 
         Assert.IsType<InMemoryMediaStore>(store);
         Assert.Same(store, services.GetRequiredService<ILocalMediaEndpoint>());
@@ -59,8 +59,8 @@ public class MediaStorageServicesFacts
     [Fact]
     public void LocalWithSqliteKeepsFilesInTheMediaFolder()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "nasha-media-" + Guid.NewGuid().ToString("N"));
-        using var services = Build(
+        string folder = Path.Combine(Path.GetTempPath(), "nasha-media-" + Guid.NewGuid().ToString("N"));
+        using ServiceProvider services = Build(
             "Local",
             ($"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}", "Sqlite"),
             ($"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)}", Path.Combine(folder, "n.db")),
@@ -74,7 +74,7 @@ public class MediaStorageServicesFacts
     [InlineData("Prod")]
     public void TestAndProdUseTheBlobStoreAndHaveNoLocalEndpoint(string environment)
     {
-        using var services = Build(environment);
+        using ServiceProvider services = Build(environment);
 
         Assert.IsType<BlobMediaStore>(services.GetRequiredService<IMediaStore>());
         Assert.Null(services.GetService<ILocalMediaEndpoint>());
@@ -87,7 +87,7 @@ public class MediaStorageServicesFacts
     [Fact]
     public void TheMediaSettingsHaveSensibleDefaults()
     {
-        var options = new MediaOptions();
+        MediaOptions options = new();
 
         Assert.Equal(TimeSpan.FromMinutes(30), options.UploadUrlLifetime);
         Assert.Equal(TimeSpan.FromMinutes(3), options.ReadUrlLifetime);
@@ -106,10 +106,10 @@ public class MediaStorageServicesFacts
     [InlineData(nameof(MediaOptions.StalePendingHours), 0)]
     public void ABadMediaSettingStopsStartup(string name, int value)
     {
-        var settings = ($"{MediaOptions.SectionName}:{name}", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        using var services = Build("Local", settings);
+        (string, string) settings = ($"{MediaOptions.SectionName}:{name}", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using ServiceProvider services = Build("Local", settings);
 
-        var failure = Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<IOptions<MediaOptions>>().Value);
+        OptionsValidationException failure = Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<IOptions<MediaOptions>>().Value);
 
         Assert.Contains(name, failure.Message, StringComparison.Ordinal);
     }
@@ -117,9 +117,9 @@ public class MediaStorageServicesFacts
     [Fact]
     public void ABlankLocalMediaFolderIsRefusedForSqlite()
     {
-        var options = new StorageOptions { Provider = "Sqlite", MediaPath = " " };
+        StorageOptions options = new() { Provider = "Sqlite", MediaPath = " " };
 
-        var result = new StorageOptionsValidator(NashaEnvironment.Local).Validate(null, options);
+        ValidateOptionsResult result = new StorageOptionsValidator(NashaEnvironment.Local).Validate(null, options);
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(StorageOptions.MediaPath), string.Join(' ', result.Failures!), StringComparison.Ordinal);

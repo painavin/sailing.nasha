@@ -75,9 +75,9 @@ public sealed class ProcessRunner(
             return Error.Validation("A rebuild can't be requested from the queue.");
         }
 
-        var settingsOptions = options.CurrentValue;
-        var startedAt = Trim(timeProvider.GetUtcNow());
-        var lease = await AcquireAsync(vesselId, request, settingsOptions, startedAt, cancellationToken);
+        ProcessOptions settingsOptions = options.CurrentValue;
+        DateTimeOffset startedAt = Trim(timeProvider.GetUtcNow());
+        Result lease = await AcquireAsync(vesselId, request, settingsOptions, startedAt, cancellationToken);
         if (lease.IsFailure)
         {
             return lease.Error;
@@ -115,22 +115,22 @@ public sealed class ProcessRunner(
     private async Task<Result> AcquireAsync(
         string vesselId, ProcessRunRequest request, ProcessOptions settingsOptions, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        for (var attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
+        for (int attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
         {
-            var read = await store.GetAsync(vesselId, cancellationToken);
+            Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
             if (read.IsFailure)
             {
                 return read.Error;
             }
 
-            var run = read.Value?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle);
+            TrackingRun run = read.Value?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle);
             if (run.State == ProcessRunState.Running && run.LeaseUntil is { } until && until > now)
             {
                 return Error.Conflict("Processing is already running for this vessel. Try again in a few minutes.");
             }
 
-            var takeover = run.State == ProcessRunState.Running;
-            var taken = run with
+            bool takeover = run.State == ProcessRunState.Running;
+            TrackingRun taken = run with
             {
                 State = ProcessRunState.Running,
                 StartedAt = now,
@@ -141,7 +141,7 @@ public sealed class ProcessRunner(
                 Requested = !request.ClearRequested && run.Requested,
                 RequestedAt = request.ClearRequested ? null : run.RequestedAt,
             };
-            var written = await store.TryWriteAsync(vesselId, taken, read.Value?.ETag, cancellationToken);
+            Result<bool> written = await store.TryWriteAsync(vesselId, taken, read.Value?.ETag, cancellationToken);
             if (written.IsFailure)
             {
                 return written.Error;
@@ -184,24 +184,24 @@ public sealed class ProcessRunner(
     private async Task<ProcessRunSummary> RunStepsAsync(
         string vesselId, ProcessRunRequest request, DateTimeOffset startedAt, TimeSpan budget, CancellationToken cancellationToken)
     {
-        var deadline = startedAt + budget;
-        var steps = new List<ProcessStepSummary>();
+        DateTimeOffset deadline = startedAt + budget;
+        List<ProcessStepSummary> steps = new();
 
         // Step 1
-        var first = await StepAsync(
+        (ProcessStepSummary Step, bool Stopped) first = await StepAsync(
             PassageLogStep,
             deadline,
             cancellationToken,
             async stepToken =>
             {
-                var ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild }, stepToken);
+                Result<SegmentsRun> ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild }, stepToken);
                 if (ran.IsFailure)
                 {
                     return Failed(PassageLogStep, ran.Error.Message);
                 }
 
-                var split = ran.Value.Split;
-                var counts = Counts(
+                LegStaySplit split = ran.Value.Split;
+                IReadOnlyDictionary<string, int> counts = Counts(
                     ("gpsFixesRead", split.GpsFixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
                     ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed));
                 return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
@@ -225,7 +225,7 @@ public sealed class ProcessRunner(
         }
 
         // Step 2
-        var second = await StepAsync(
+        (ProcessStepSummary Step, bool Stopped) second = await StepAsync(
             PublicPassagesStep,
             deadline,
             cancellationToken,
@@ -238,14 +238,14 @@ public sealed class ProcessRunner(
                     return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Skipped, NoZonesMessage, Counts());
                 }
 
-                var ran = await publicPassages.RunAsync(vesselId, new PublicPassagesRunOptions { Apply = true, AllowNoZones = false }, stepToken);
+                Result<PublicPassagesRun> ran = await publicPassages.RunAsync(vesselId, new PublicPassagesRunOptions { Apply = true, AllowNoZones = false }, stepToken);
                 if (ran.IsFailure)
                 {
                     return Failed(PublicPassagesStep, ran.Error.Message);
                 }
 
-                var found = ran.Value.Counts;
-                var counts = Counts(
+                PublicPassagesResult found = ran.Value.Counts;
+                IReadOnlyDictionary<string, int> counts = Counts(
                     ("gpsFixesRead", ran.Value.GpsFixesRead),
                     ("published", found.Passages.Count),
                     ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestGpsFix));
@@ -258,19 +258,19 @@ public sealed class ProcessRunner(
         }
 
         // Step 3 reads only the stored segments, so a skipped or failed public step does not stop it; Finish still reports the failure.
-        var third = await StepAsync(
+        (ProcessStepSummary Step, bool Stopped) third = await StepAsync(
             LifetimeStatsStep,
             deadline,
             cancellationToken,
             async stepToken =>
             {
-                var ran = await lifetimeStats.RunAsync(vesselId, apply: true, request.Actor, stepToken);
+                Result<LifetimeStatsRun> ran = await lifetimeStats.RunAsync(vesselId, apply: true, request.Actor, stepToken);
                 if (ran.IsFailure)
                 {
                     return Failed(LifetimeStatsStep, ran.Error.Message);
                 }
 
-                var counts = Counts(("legsRead", ran.Value.LegsRead), ("written", 1), ("changed", ran.Value.Changed ? 1 : 0));
+                IReadOnlyDictionary<string, int> counts = Counts(("legsRead", ran.Value.LegsRead), ("written", 1), ("changed", ran.Value.Changed ? 1 : 0));
                 return new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.Done, "Lifetime stats are up to date.", counts);
             });
         steps.Add(third.Step);
@@ -281,14 +281,14 @@ public sealed class ProcessRunner(
     private async Task<(ProcessStepSummary Step, bool Stopped)> StepAsync(
         string name, DateTimeOffset deadline, CancellationToken cancellationToken, Func<CancellationToken, Task<ProcessStepSummary>> step)
     {
-        var remaining = deadline - timeProvider.GetUtcNow();
+        TimeSpan remaining = deadline - timeProvider.GetUtcNow();
         if (remaining <= TimeSpan.Zero)
         {
             return (new ProcessStepSummary(name, ProcessStepStatus.NotRun, "Not started: the time budget was used up.", Counts()), true);
         }
 
-        using var timer = new CancellationTokenSource(remaining, timeProvider);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
+        using CancellationTokenSource timer = new(remaining, timeProvider);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
         try
         {
             return (await step(linked.Token), false);
@@ -301,8 +301,8 @@ public sealed class ProcessRunner(
 
     private ProcessRunSummary Finish(DateTimeOffset startedAt, List<ProcessStepSummary> steps, bool stopped)
     {
-        var finishedAt = Trim(timeProvider.GetUtcNow());
-        var failed = steps.FindIndex(step => step.Status == ProcessStepStatus.Failed);
+        DateTimeOffset finishedAt = Trim(timeProvider.GetUtcNow());
+        int failed = steps.FindIndex(step => step.Status == ProcessStepStatus.Failed);
         if (failed >= 0)
         {
             return new ProcessRunSummary(
@@ -311,7 +311,7 @@ public sealed class ProcessRunner(
 
         if (stopped)
         {
-            var done = steps.Count(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped);
+            int done = steps.Count(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped);
             return new ProcessRunSummary(
                 ProcessRunStatus.Stopped,
                 startedAt,
@@ -320,7 +320,7 @@ public sealed class ProcessRunner(
                 PadSteps(steps));
         }
 
-        var skipped = steps.Find(step => step.Status == ProcessStepStatus.Skipped);
+        ProcessStepSummary? skipped = steps.Find(step => step.Status == ProcessStepStatus.Skipped);
         return new ProcessRunSummary(
             ProcessRunStatus.Done, startedAt, finishedAt, skipped is null ? "All three steps are done." : $"Done. {skipped.Name}: {skipped.Message}", steps);
     }
@@ -328,8 +328,8 @@ public sealed class ProcessRunner(
     private static List<ProcessStepSummary> PadSteps(List<ProcessStepSummary> steps)
     {
         string[] names = [PassageLogStep, PublicPassagesStep, LifetimeStatsStep];
-        var padded = new List<ProcessStepSummary>(steps);
-        for (var stepIdx = padded.Count; stepIdx < names.Length; stepIdx++)
+        List<ProcessStepSummary> padded = new(steps);
+        for (int stepIdx = padded.Count; stepIdx < names.Length; stepIdx++)
         {
             padded.Add(new ProcessStepSummary(names[stepIdx], ProcessStepStatus.NotRun, "Not started.", Counts()));
         }
@@ -343,9 +343,9 @@ public sealed class ProcessRunner(
     // Re-reads so a flag set by arriving GPS fixes during the run is kept; if the lease was taken over meanwhile it isn't ours to release.
     private async Task ReleaseAsync(string vesselId, DateTimeOffset startedAt, ProcessRunSummary summary, CancellationToken cancellationToken)
     {
-        for (var attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
+        for (int attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
         {
-            var read = await store.GetAsync(vesselId, cancellationToken);
+            Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
             if (read.IsFailure || read.Value is not { } stored)
             {
                 _logger.LogError("The run record of {Vessel} couldn't be read to release the lock", vesselId);
@@ -358,14 +358,14 @@ public sealed class ProcessRunner(
                 return;
             }
 
-            var idle = stored.Run with
+            TrackingRun idle = stored.Run with
             {
                 State = ProcessRunState.Idle,
                 FinishedAt = Trim(timeProvider.GetUtcNow()),
                 LeaseUntil = null,
                 LastSummary = summary,
             };
-            var written = await store.TryWriteAsync(vesselId, idle, stored.ETag, cancellationToken);
+            Result<bool> written = await store.TryWriteAsync(vesselId, idle, stored.ETag, cancellationToken);
             if (written.IsSuccess && written.Value)
             {
                 return;
@@ -379,8 +379,8 @@ public sealed class ProcessRunner(
 
     private static IReadOnlyDictionary<string, int> Counts(params (string Name, int Value)[] counts)
     {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (name, value) in counts)
+        Dictionary<string, int> map = new(StringComparer.Ordinal);
+        foreach ((string? name, int value) in counts)
         {
             map[name] = value;
         }

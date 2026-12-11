@@ -53,12 +53,12 @@ public sealed class SettingsSnapshot
     // Throws for a key that isn't in the catalog (a typo is a bug), and for a setting that must be set (MinItems) but isn't.
     public JsonNode? Effective(string key)
     {
-        if (!SettingsCatalog.TryGet(key, out var definition))
+        if (!SettingsCatalog.TryGet(key, out SettingDefinition? definition))
         {
             throw new KeyNotFoundException($"There is no setting '{key}'.");
         }
 
-        var value = Stored.TryGetValue(key, out var stored) ? stored : definition.Default;
+        JsonNode? value = Stored.TryGetValue(key, out JsonNode? stored) ? stored : definition.Default;
         if (definition.MinItems > 0 && (value is not JsonArray list || list.Count < definition.MinItems))
         {
             // Never an empty list or a zero: nobody would be alerted (the settings guide, alarms).
@@ -109,10 +109,10 @@ public sealed class SettingsReader(ISettingsStore store, TimeProvider timeProvid
 
     public async Task<SettingsSnapshot> GetAsync(CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
+        DateTimeOffset now = timeProvider.GetUtcNow();
 
         // A clock that jumped back counts as stale, so a bad clock can't pin an old answer.
-        var snapshot = Current.HasLoaded && now >= _loadedAt && now - _loadedAt < CacheLifetime ? Current : await RefreshAsync(cancellationToken);
+        SettingsSnapshot snapshot = Current.HasLoaded && now >= _loadedAt && now - _loadedAt < CacheLifetime ? Current : await RefreshAsync(cancellationToken);
         return snapshot.HasLoaded ? snapshot : throw new InvalidOperationException("The owner's settings have never loaded; refusing to use the catalog defaults.");
     }
 
@@ -121,8 +121,8 @@ public sealed class SettingsReader(ISettingsStore store, TimeProvider timeProvid
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var loaded = await LoadAsync(cancellationToken);
-            var changed = loaded.Fingerprint() != Current.Fingerprint();
+            SettingsSnapshot loaded = await LoadAsync(cancellationToken);
+            bool changed = loaded.Fingerprint() != Current.Fingerprint();
             Volatile.Write(ref _current, loaded);
             _loadedAt = timeProvider.GetUtcNow();
             if (changed)
@@ -148,10 +148,10 @@ public sealed class SettingsReader(ISettingsStore store, TimeProvider timeProvid
 
     private async Task<SettingsSnapshot> LoadAsync(CancellationToken cancellationToken)
     {
-        var stored = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
-        foreach (var documentId in SettingDocuments.AreaIds)
+        Dictionary<string, JsonNode?> stored = new(StringComparer.Ordinal);
+        foreach (string documentId in SettingDocuments.AreaIds)
         {
-            var read = await store.ReadAsync(Vessels.Nasha, documentId, cancellationToken);
+            Result<JsonObject?> read = await store.ReadAsync(Vessels.Nasha, documentId, cancellationToken);
             if (read.IsFailure)
             {
                 throw new InvalidOperationException($"Reading settings document {documentId} failed: {read.Error.Message}");
@@ -162,10 +162,10 @@ public sealed class SettingsReader(ISettingsStore store, TimeProvider timeProvid
                 continue;
             }
 
-            foreach (var (key, value) in values)
+            foreach ((string? key, JsonNode? value) in values)
             {
                 // A key this build doesn't know (written by a newer one) is left alone, never an error.
-                if (!SettingsCatalog.TryGet(key, out var definition) || definition.Kind != SettingKind.Value || value is null)
+                if (!SettingsCatalog.TryGet(key, out SettingDefinition? definition) || definition.Kind != SettingKind.Value || value is null)
                 {
                     continue;
                 }
@@ -187,10 +187,10 @@ public sealed class SettingsReader(ISettingsStore store, TimeProvider timeProvid
     {
         try
         {
-            var wire = SettingsCodec.Decode(definition, value);
+            JsonNode? wire = SettingsCodec.Decode(definition, value);
 
             // A run-time choice list can't be known here; the API checks it on save and its readers check the shape.
-            var checkedValue = definition.ChoiceSource is null ? SettingValidator.Validate(definition, wire) : Result.Success(wire);
+            Result<JsonNode?> checkedValue = definition.ChoiceSource is null ? SettingValidator.Validate(definition, wire) : Result.Success(wire);
             if (checkedValue.IsSuccess && (definition.MinItems == 0 || checkedValue.Value is JsonArray { Count: > 0 }))
             {
                 return checkedValue.Value;

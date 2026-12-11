@@ -57,7 +57,7 @@ public class DomainPurityFacts
 
     private static string RepoRoot()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "global.json")))
         {
             dir = dir.Parent;
@@ -81,8 +81,8 @@ public class DomainPurityFacts
     [Fact]
     public void DomainFoldersAreFoundAndHoldCode()
     {
-        var libRoot = Path.Combine(RepoRoot(), "Libs", "NashaLib");
-        var domainFiles = LibFiles(libRoot).Select(file => Path.GetRelativePath(libRoot, file).Replace('\\', '/')).Where(rel => IsUnder(rel, "Domain")).ToList();
+        string libRoot = Path.Combine(RepoRoot(), "Libs", "NashaLib");
+        List<string> domainFiles = LibFiles(libRoot).Select(file => Path.GetRelativePath(libRoot, file).Replace('\\', '/')).Where(rel => IsUnder(rel, "Domain")).ToList();
 
         Assert.True(domainFiles.Count >= 20, $"Only {domainFiles.Count} Domain files found; did the layout change?");
     }
@@ -90,22 +90,22 @@ public class DomainPurityFacts
     [Fact]
     public void DomainCodeDoesNoIoReadsNoClockAndKnowsNothingOfStorageOrSources()
     {
-        var libRoot = Path.Combine(RepoRoot(), "Libs", "NashaLib");
-        var files = LibFiles(libRoot).ToDictionary(file => Path.GetRelativePath(libRoot, file).Replace('\\', '/'));
+        string libRoot = Path.Combine(RepoRoot(), "Libs", "NashaLib");
+        Dictionary<string, string> files = LibFiles(libRoot).ToDictionary(file => Path.GetRelativePath(libRoot, file).Replace('\\', '/'));
 
         // Top-level type names declared in Storage/ and Sources/ folders: Domain code may not name them.
-        var declaration = new Regex(@"^(?:public |internal )?(?:(?:sealed|static|abstract|partial|readonly) )*(?:class|record struct|record|struct|interface|enum) (\w+)", RegexOptions.Multiline);
-        var forbiddenTypes = files
+        Regex declaration = new(@"^(?:public |internal )?(?:(?:sealed|static|abstract|partial|readonly) )*(?:class|record struct|record|struct|interface|enum) (\w+)", RegexOptions.Multiline);
+        List<string> forbiddenTypes = files
             .Where(pair => IsUnder(pair.Key, "Storage") || IsUnder(pair.Key, "Sources"))
             .SelectMany(pair => declaration.Matches(File.ReadAllText(pair.Value)).Select(match => match.Groups[1].Value))
             .Distinct()
             .ToList();
 
-        var found = new List<string>();
-        foreach (var (relative, path) in files.Where(pair => IsUnder(pair.Key, "Domain")).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        List<string> found = new();
+        foreach ((string? relative, string? path) in files.Where(pair => IsUnder(pair.Key, "Domain")).OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            var code = CodeOf(File.ReadAllText(path));
-            foreach (var (rule, pattern) in _rules)
+            string code = CodeOf(File.ReadAllText(path));
+            foreach ((string? rule, Regex? pattern) in _rules)
             {
                 if (pattern.IsMatch(code))
                 {
@@ -113,14 +113,14 @@ public class DomainPurityFacts
                 }
             }
 
-            foreach (var typeName in forbiddenTypes.Where(name => Regex.IsMatch(code, $@"\b{Regex.Escape(name)}\b")))
+            foreach (string? typeName in forbiddenTypes.Where(name => Regex.IsMatch(code, $@"\b{Regex.Escape(name)}\b")))
             {
                 found.Add($"{relative}|uses Storage/Sources type {typeName}");
             }
         }
 
-        var unexpected = found.Where(entry => !_allowedExceptions.ContainsKey(entry)).ToList();
-        var stale = _allowedExceptions.Keys.Where(entry => !found.Contains(entry)).ToList();
+        List<string> unexpected = found.Where(entry => !_allowedExceptions.ContainsKey(entry)).ToList();
+        List<string> stale = _allowedExceptions.Keys.Where(entry => !found.Contains(entry)).ToList();
 
         Assert.True(unexpected.Count == 0, "Domain code that does I/O, reads the clock or knows Storage/Sources:\n" + string.Join("\n", unexpected));
         Assert.True(stale.Count == 0, "Allowed exceptions that no longer apply, remove them:\n" + string.Join("\n", stale));

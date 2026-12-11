@@ -47,12 +47,12 @@ public sealed class GraphEntraDirectory(
 
     public async Task<TenantContext> GetContextAsync(CancellationToken cancellationToken)
     {
-        var organization = await GetAsync($"{V1}/organization?$select=id,displayName,verifiedDomains", cancellationToken);
-        var org = organization?["value"]?.AsArray().FirstOrDefault() ?? throw new EntraDirectoryException("Graph returned no organization.");
-        var domain = org["verifiedDomains"]?.AsArray().FirstOrDefault(entry => entry?["isDefault"]?.GetValue<bool>() == true)?["name"]?.GetValue<string>() ?? string.Empty;
-        var me = await GetAsync($"{V1}/me?$select=displayName,mail,userPrincipalName", cancellationToken);
-        var name = me?["displayName"]?.GetValue<string>();
-        var address = me?["mail"]?.GetValue<string>() is { Length: > 0 } mail ? mail : me?["userPrincipalName"]?.GetValue<string>();
+        JsonNode? organization = await GetAsync($"{V1}/organization?$select=id,displayName,verifiedDomains", cancellationToken);
+        JsonNode org = organization?["value"]?.AsArray().FirstOrDefault() ?? throw new EntraDirectoryException("Graph returned no organization.");
+        string domain = org["verifiedDomains"]?.AsArray().FirstOrDefault(entry => entry?["isDefault"]?.GetValue<bool>() == true)?["name"]?.GetValue<string>() ?? string.Empty;
+        JsonNode? me = await GetAsync($"{V1}/me?$select=displayName,mail,userPrincipalName", cancellationToken);
+        string? name = me?["displayName"]?.GetValue<string>();
+        string? address = me?["mail"]?.GetValue<string>() is { Length: > 0 } mail ? mail : me?["userPrincipalName"]?.GetValue<string>();
         return new TenantContext(
             org["id"]?.GetValue<string>() ?? string.Empty,
             org["displayName"]?.GetValue<string>() ?? string.Empty,
@@ -66,8 +66,8 @@ public sealed class GraphEntraDirectory(
 
     public async Task<SignUpFlow?> FindSignUpFlowAsync(string displayName, CancellationToken cancellationToken)
     {
-        var flows = await GetAllAsync($"{Beta}/identity/authenticationEventsFlows", cancellationToken);
-        var matches = flows.Where(flow => string.Equals(flow["displayName"]?.GetValue<string>(), displayName, StringComparison.Ordinal)).ToList();
+        List<JsonNode> flows = await GetAllAsync($"{Beta}/identity/authenticationEventsFlows", cancellationToken);
+        List<JsonNode> matches = flows.Where(flow => string.Equals(flow["displayName"]?.GetValue<string>(), displayName, StringComparison.Ordinal)).ToList();
         if (matches.Count > 1)
         {
             throw new EntraDirectoryException($"{matches.Count} user flows are called '{displayName}'; expected one.");
@@ -79,16 +79,16 @@ public sealed class GraphEntraDirectory(
         }
 
         // The list may leave out the flow's own settings, so read it by id.
-        var id = matches[0]["id"]?.GetValue<string>() ?? throw new EntraDirectoryException("A user flow has no id.");
-        var flow = await GetAsync($"{Beta}/identity/authenticationEventsFlows/{id}", cancellationToken);
-        var allowed = flow?["onInteractiveAuthFlowStart"]?["isSignUpAllowed"]
+        string id = matches[0]["id"]?.GetValue<string>() ?? throw new EntraDirectoryException("A user flow has no id.");
+        JsonNode? flow = await GetAsync($"{Beta}/identity/authenticationEventsFlows/{id}", cancellationToken);
+        JsonNode allowed = flow?["onInteractiveAuthFlowStart"]?["isSignUpAllowed"]
             ?? throw new EntraDirectoryException($"User flow '{displayName}' does not report isSignUpAllowed.");
         return new SignUpFlow(id, displayName, allowed.GetValue<bool>());
     }
 
     public Task SetSignUpAllowedAsync(string flowId, bool allowed, CancellationToken cancellationToken)
     {
-        var body = new JsonObject
+        JsonObject body = new()
         {
             ["@odata.type"] = "#microsoft.graph.externalUsersSelfServiceSignUpEventsFlow",
             ["onInteractiveAuthFlowStart"] = new JsonObject
@@ -102,14 +102,14 @@ public sealed class GraphEntraDirectory(
 
     public async Task<IReadOnlyList<DirectoryUser>> ListUsersAsync(CancellationToken cancellationToken)
     {
-        var users = await GetAllAsync($"{V1}/users?$select=id,displayName,createdDateTime,userType,mail,identities&$top=999", cancellationToken);
+        List<JsonNode> users = await GetAllAsync($"{V1}/users?$select=id,displayName,createdDateTime,userType,mail,identities&$top=999", cancellationToken);
         return users.Select(MapUser).ToList();
     }
 
     public async Task<DirectoryUser> CreateUserAsync(NewMember member, CancellationToken cancellationToken)
     {
         // The shape of a person who signed up by code: no passwordProfile.
-        var body = new JsonObject
+        JsonObject body = new()
         {
             ["accountEnabled"] = true,
             ["displayName"] = member.DisplayName,
@@ -123,7 +123,7 @@ public sealed class GraphEntraDirectory(
                 })
                 .ToArray()),
         };
-        var created = await SendAsync(HttpMethod.Post, $"{V1}/users", body, cancellationToken);
+        JsonNode? created = await SendAsync(HttpMethod.Post, $"{V1}/users", body, cancellationToken);
         return MapUser(created ?? throw new EntraDirectoryException("Graph returned no user after creating one."));
     }
 
@@ -135,8 +135,8 @@ public sealed class GraphEntraDirectory(
 
     public async Task<WebApp?> FindWebAppAsync(string displayName, CancellationToken cancellationToken)
     {
-        var filter = Uri.EscapeDataString($"displayName eq '{displayName.Replace("'", "''", StringComparison.Ordinal)}'");
-        var principals = await GetAllAsync($"{V1}/servicePrincipals?$filter={filter}&$select=id,displayName,appRoles", cancellationToken);
+        string filter = Uri.EscapeDataString($"displayName eq '{displayName.Replace("'", "''", StringComparison.Ordinal)}'");
+        List<JsonNode> principals = await GetAllAsync($"{V1}/servicePrincipals?$filter={filter}&$select=id,displayName,appRoles", cancellationToken);
         if (principals.Count > 1)
         {
             throw new EntraDirectoryException($"{principals.Count} enterprise apps are called '{displayName}'; expected one.");
@@ -147,7 +147,7 @@ public sealed class GraphEntraDirectory(
             return null;
         }
 
-        var roles = (principals[0]["appRoles"]?.AsArray() ?? [])
+        List<AppRoleInfo> roles = (principals[0]["appRoles"]?.AsArray() ?? [])
             .Where(role => role?["isEnabled"]?.GetValue<bool>() != false && !string.IsNullOrEmpty(role?["value"]?.GetValue<string>()))
             .Select(role => new AppRoleInfo(role!["id"]!.GetValue<string>(), role["value"]!.GetValue<string>()))
             .ToList();
@@ -156,7 +156,7 @@ public sealed class GraphEntraDirectory(
 
     public async Task<IReadOnlyList<RoleAssignment>> ListAssignmentsAsync(string servicePrincipalId, CancellationToken cancellationToken)
     {
-        var assigned = await GetAllAsync($"{V1}/servicePrincipals/{Uri.EscapeDataString(servicePrincipalId)}/appRoleAssignedTo?$top=999", cancellationToken);
+        List<JsonNode> assigned = await GetAllAsync($"{V1}/servicePrincipals/{Uri.EscapeDataString(servicePrincipalId)}/appRoleAssignedTo?$top=999", cancellationToken);
         return assigned
             .Select(entry => new RoleAssignment(
                 entry["id"]!.GetValue<string>(), entry["principalId"]!.GetValue<string>(), entry["appRoleId"]!.GetValue<string>()))
@@ -165,8 +165,8 @@ public sealed class GraphEntraDirectory(
 
     public async Task<RoleAssignment> AddAssignmentAsync(string servicePrincipalId, string userId, string appRoleId, CancellationToken cancellationToken)
     {
-        var body = new JsonObject { ["principalId"] = userId, ["resourceId"] = servicePrincipalId, ["appRoleId"] = appRoleId };
-        var created = await SendAsync(HttpMethod.Post, $"{V1}/servicePrincipals/{Uri.EscapeDataString(servicePrincipalId)}/appRoleAssignedTo", body, cancellationToken);
+        JsonObject body = new() { ["principalId"] = userId, ["resourceId"] = servicePrincipalId, ["appRoleId"] = appRoleId };
+        JsonNode? created = await SendAsync(HttpMethod.Post, $"{V1}/servicePrincipals/{Uri.EscapeDataString(servicePrincipalId)}/appRoleAssignedTo", body, cancellationToken);
         return new RoleAssignment(
             created?["id"]?.GetValue<string>() ?? throw new EntraDirectoryException("Graph returned no assignment id."), userId, appRoleId);
     }
@@ -176,15 +176,15 @@ public sealed class GraphEntraDirectory(
 
     private static DirectoryUser MapUser(JsonNode? node)
     {
-        var user = node ?? throw new EntraDirectoryException("Graph returned an empty user.");
-        var identities = (user["identities"]?.AsArray() ?? [])
+        JsonNode user = node ?? throw new EntraDirectoryException("Graph returned an empty user.");
+        List<DirectoryIdentity> identities = (user["identities"]?.AsArray() ?? [])
             .Select(identity => new DirectoryIdentity(
                 identity?["signInType"]?.GetValue<string>() ?? string.Empty,
                 identity?["issuer"]?.GetValue<string>() ?? string.Empty,
                 identity?["issuerAssignedId"]?.GetValue<string>() ?? string.Empty))
             .ToList();
         DateTimeOffset? created = DateTimeOffset.TryParse(
-            user["createdDateTime"]?.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+            user["createdDateTime"]?.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset parsed)
             ? parsed.ToUniversalTime()
             : null;
         return new DirectoryUser(
@@ -202,12 +202,12 @@ public sealed class GraphEntraDirectory(
     // Follows @odata.nextLink until it runs out.
     private async Task<List<JsonNode>> GetAllAsync(string url, CancellationToken cancellationToken)
     {
-        var all = new List<JsonNode>();
+        List<JsonNode> all = new();
         string? next = url;
         while (next is not null)
         {
-            var page = await GetAsync(next, cancellationToken);
-            foreach (var item in page?["value"]?.AsArray() ?? [])
+            JsonNode? page = await GetAsync(next, cancellationToken);
+            foreach (JsonNode? item in page?["value"]?.AsArray() ?? [])
             {
                 if (item is not null)
                 {
@@ -223,17 +223,17 @@ public sealed class GraphEntraDirectory(
 
     private async Task<JsonNode?> SendAsync(HttpMethod method, string url, JsonNode? body, CancellationToken cancellationToken)
     {
-        for (var attemptIdx = 1; ; attemptIdx++)
+        for (int attemptIdx = 1; ; attemptIdx++)
         {
-            using var request = new HttpRequestMessage(method, url);
+            using HttpRequestMessage request = new(method, url);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await getToken(cancellationToken));
             if (body is not null)
             {
                 request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             }
 
-            using var response = await http.SendAsync(request, cancellationToken);
-            var text = await response.Content.ReadAsStringAsync(cancellationToken);
+            using HttpResponseMessage response = await http.SendAsync(request, cancellationToken);
+            string text = await response.Content.ReadAsStringAsync(cancellationToken);
             if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable && attemptIdx < MaxTries)
             {
                 await pause.PauseAsync(RetryWait(response, attemptIdx), cancellationToken);
@@ -252,8 +252,8 @@ public sealed class GraphEntraDirectory(
     // Retry-After wins (capped); otherwise 1, 2, 4 seconds.
     private TimeSpan RetryWait(HttpResponseMessage response, int attemptIdx)
     {
-        var header = response.Headers.RetryAfter;
-        var wait = header?.Delta
+        RetryConditionHeaderValue? header = response.Headers.RetryAfter;
+        TimeSpan wait = header?.Delta
             ?? (header?.Date is { } date ? date - timeProvider.GetUtcNow() : TimeSpan.FromSeconds(Math.Pow(2, attemptIdx - 1)));
         return wait < TimeSpan.Zero ? TimeSpan.Zero : wait > _longestRetryWait ? _longestRetryWait : wait;
     }
@@ -264,7 +264,7 @@ public sealed class GraphEntraDirectory(
         string? message = null;
         try
         {
-            var error = JsonNode.Parse(text)?["error"];
+            JsonNode? error = JsonNode.Parse(text)?["error"];
             code = error?["code"]?.GetValue<string>();
             message = error?["message"]?.GetValue<string>();
         }
@@ -273,7 +273,7 @@ public sealed class GraphEntraDirectory(
             // Not JSON: the status alone will do.
         }
 
-        var detail = string.Join(": ", new[] { code, message }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        string detail = string.Join(": ", new[] { code, message }.Where(part => !string.IsNullOrWhiteSpace(part)));
         if (detail.Length > 300)
         {
             detail = detail[..300];

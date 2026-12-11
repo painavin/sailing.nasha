@@ -39,7 +39,7 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void MilesAreTheSumOfTheLegsInNauticalMiles()
     {
-        var stats = Calculate(Leg(_since.AddDays(1), 1852), Leg(_since.AddDays(3), 1852 * 2.04));
+        LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852), Leg(_since.AddDays(3), 1852 * 2.04));
 
         Assert.Equal(3.0, stats.MilesSailedNm);
     }
@@ -47,7 +47,7 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void TheSameSegmentsGiveTheSameNumbers()
     {
-        var segments = new[] { Leg(_since.AddDays(1), 777), Leg(_since.AddDays(2), 5555) };
+        Segment[] segments = new[] { Leg(_since.AddDays(1), 777), Leg(_since.AddDays(2), 5555) };
 
         Assert.Equal(Calculate(segments), Calculate(segments), new LifetimeStatsComparer());
     }
@@ -55,7 +55,7 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void ThePlainValuesAreSetOnTheRecord()
     {
-        var stats = Calculate();
+        LifetimeStats stats = Calculate();
 
         Assert.Equal((_since, _computedAt, LifetimeStatsCalculator.DetectorVersion), (stats.Since, stats.ComputedAt, stats.DetectorVersion));
         Assert.Equal("stored-legs-2", stats.DetectorVersion);
@@ -64,8 +64,8 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void ALegStartingExactlyOnSinceCountsAndOneStartingBeforeItDoesNot()
     {
-        var on = Leg(_since, 1852);
-        var before = Leg(_since.AddMilliseconds(-1), 1852 * 5);
+        Segment on = Leg(_since, 1852);
+        Segment before = Leg(_since.AddMilliseconds(-1), 1852 * 5);
 
         Assert.Equal(1.0, Calculate(on, before).MilesSailedNm);
     }
@@ -73,8 +73,8 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void AnOpenLegCountsAndAStayNeverDoes()
     {
-        var open = Leg(_since.AddDays(2), 1852 * 3, open: true);
-        var stay = Seg(_since.AddDays(1), _since.AddDays(2), 1852 * 9, SegmentKind.Stay);
+        Segment open = Leg(_since.AddDays(2), 1852 * 3, open: true);
+        Segment stay = Seg(_since.AddDays(1), _since.AddDays(2), 1852 * 9, SegmentKind.Stay);
 
         Assert.Equal(4.0, Calculate(Leg(_since.AddDays(1), 1852), open, stay).MilesSailedNm);
     }
@@ -88,7 +88,7 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void TheFiveUndetectedCountersAreZeroAndMarkedPending()
     {
-        var stats = Calculate(Leg(_since.AddDays(1), 1852));
+        LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852));
 
         Assert.Equal([0, 0, 0, 0, 0], [stats.Passages, stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina, stats.CountriesVisited]);
         Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.MilesSailed]);
@@ -101,7 +101,7 @@ public class LifetimeStatsCalculatorFacts
     [Fact]
     public void ResultsAreEqualIgnoringOnlyTheComputedTimes()
     {
-        var stats = Calculate(Leg(_since.AddDays(1), 1852));
+        LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852));
 
         Assert.True(stats.SameResultAs(stats with { ComputedAt = _computedAt.AddHours(1) }));
         Assert.False(stats.SameResultAs(stats with { MilesSailedNm = stats.MilesSailedNm + 0.1 }));

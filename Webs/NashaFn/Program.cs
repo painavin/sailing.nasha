@@ -31,7 +31,7 @@ internal static class Program
 {
     private static void Main(string[] args)
     {
-        var builder = FunctionsApplication.CreateBuilder(args);
+        FunctionsApplicationBuilder builder = FunctionsApplication.CreateBuilder(args);
         builder.ConfigureFunctionsWebApplication();
         builder.UseMiddleware<ApiTimingMiddleware>();
         builder.UseMiddleware<UnhandledFailureMiddleware>();
@@ -43,7 +43,7 @@ internal static class Program
         // The SDK adds a default Warning-and-above filter that would hide our Information lines (HostStart, ApiColdStart).
         builder.Services.Configure<LoggerFilterOptions>(options =>
         {
-            var defaultRule = options.Rules.FirstOrDefault(rule =>
+            LoggerFilterRule? defaultRule = options.Rules.FirstOrDefault(rule =>
                 rule.ProviderName == "Microsoft.Extensions.Logging.ApplicationInsights.ApplicationInsightsLoggerProvider");
             if (defaultRule is not null)
             {

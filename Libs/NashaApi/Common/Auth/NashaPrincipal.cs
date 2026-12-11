@@ -22,7 +22,7 @@ using System.Text.Json;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
-
+using Microsoft.Extensions.Primitives;
 using NashaLib.Common;
 
 
@@ -74,8 +74,8 @@ public static class ClientPrincipalHeader
             return NashaPrincipal.Anonymous;
         }
 
-        var buffer = new byte[encoded.Length];
-        if (!Convert.TryFromBase64String(encoded, buffer, out var length))
+        byte[] buffer = new byte[encoded.Length];
+        if (!Convert.TryFromBase64String(encoded, buffer, out int length))
         {
             return NashaPrincipal.Anonymous;
         }
@@ -93,7 +93,7 @@ public static class ClientPrincipalHeader
 
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
             return FromJson(document.RootElement, environment);
         }
         catch (JsonException)
@@ -107,7 +107,7 @@ public static class ClientPrincipalHeader
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        var json = JsonSerializer.Serialize(new
+        string json = JsonSerializer.Serialize(new
         {
             identityProvider,
             userId,
@@ -120,19 +120,19 @@ public static class ClientPrincipalHeader
     private static NashaPrincipal FromJson(JsonElement root, NashaEnvironment environment)
     {
         if (root.ValueKind != JsonValueKind.Object
-            || !TryGetString(root, "identityProvider", out var provider)
+            || !TryGetString(root, "identityProvider", out string? provider)
             || !TryGetString(root, "userId", out _)
-            || !TryGetString(root, "userDetails", out var userDetails))
+            || !TryGetString(root, "userDetails", out string? userDetails))
         {
             return NashaPrincipal.Anonymous;
         }
 
-        if (!SignInProviders.IsAccepted(provider, environment) || !IdentityKey.TryParse(userDetails, out var user))
+        if (!SignInProviders.IsAccepted(provider, environment) || !IdentityKey.TryParse(userDetails, out IdentityKey? user))
         {
             return NashaPrincipal.Anonymous;
         }
 
-        if (!TryReadRoles(root, out var roles))
+        if (!TryReadRoles(root, out IReadOnlySet<Role>? roles))
         {
             return NashaPrincipal.Anonymous;
         }
@@ -144,9 +144,9 @@ public static class ClientPrincipalHeader
     // A malformed userRoles marks the header as not from Static Web Apps. Names we don't know are not roles here.
     private static bool TryReadRoles(JsonElement root, out IReadOnlySet<Role> roles)
     {
-        var known = new HashSet<Role>();
+        HashSet<Role> known = new();
         roles = known;
-        if (!root.TryGetProperty("userRoles", out var element))
+        if (!root.TryGetProperty("userRoles", out JsonElement element))
         {
             return true;
         }
@@ -156,14 +156,14 @@ public static class ClientPrincipalHeader
             return false;
         }
 
-        foreach (var name in element.EnumerateArray())
+        foreach (JsonElement name in element.EnumerateArray())
         {
             if (name.ValueKind != JsonValueKind.String)
             {
                 return false;
             }
 
-            if (RoleRules.TryParseSiteRoleName(name.GetString(), out var role))
+            if (RoleRules.TryParseSiteRoleName(name.GetString(), out Role role))
             {
                 known.Add(role);
             }
@@ -175,7 +175,7 @@ public static class ClientPrincipalHeader
     private static bool TryGetString(JsonElement element, string name, out string value)
     {
         value = string.Empty;
-        if (!element.TryGetProperty(name, out var property) || property.ValueKind != JsonValueKind.String)
+        if (!element.TryGetProperty(name, out JsonElement property) || property.ValueKind != JsonValueKind.String)
         {
             return false;
         }
@@ -192,7 +192,7 @@ public sealed class PrincipalReader(IOptions<NashaOptions> options)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var values = request.Headers[ClientPrincipalHeader.Name];
+        StringValues values = request.Headers[ClientPrincipalHeader.Name];
         return values.Count == 1
             ? ClientPrincipalHeader.Parse(values[0], options.Value.Environment)
             : NashaPrincipal.Anonymous;

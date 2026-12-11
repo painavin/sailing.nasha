@@ -56,7 +56,7 @@ public sealed class InMemoryRawPayloadStore : RawPayloadStoreBase
     {
         lock (_gate)
         {
-            return Task.FromResult<Stream?>(_blobs.TryGetValue(name, out var bytes) ? new MemoryStream(bytes, writable: false) : null);
+            return Task.FromResult<Stream?>(_blobs.TryGetValue(name, out byte[]? bytes) ? new MemoryStream(bytes, writable: false) : null);
         }
     }
 }

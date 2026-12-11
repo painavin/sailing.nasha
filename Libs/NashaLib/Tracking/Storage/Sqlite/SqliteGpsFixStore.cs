@@ -37,7 +37,7 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
 
     public async Task<Result> CheckReadyAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
         return Result.Success();
     }
 
@@ -48,13 +48,13 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
             return error;
         }
 
-        var written = 0;
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-        foreach (var gpsFix in gpsFixes)
+        int written = 0;
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        foreach (GpsFix gpsFix in gpsFixes)
         {
-            var document = GpsFixDocument.From(gpsFix);
-            await using var command = connection.CreateCommand();
+            GpsFixDocument document = GpsFixDocument.From(gpsFix);
+            await using SqliteCommand command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
                 INSERT OR IGNORE INTO gps_fixes (vessel_id, day, id, source, time_ms, body)
@@ -77,8 +77,8 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT body FROM gps_fixes
             WHERE vessel_id = @vessel AND time_ms >= @from AND time_ms < @to AND (@source IS NULL OR source = @source)
@@ -89,8 +89,8 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
         command.Parameters.AddWithValue("@to", query.To.ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("@source", (object?)query.Source ?? DBNull.Value);
 
-        var found = new List<GpsFix>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        List<GpsFix> found = new();
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             found.Add(GpsFixDocument.FromJson(reader.GetString(0)).ToGpsFix());
@@ -101,8 +101,8 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
 
     public async Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken)
     {
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT source, day, COUNT(*) FROM gps_fixes
             WHERE vessel_id = @vessel AND (@source IS NULL OR source = @source)
@@ -111,8 +111,8 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
         command.Parameters.AddWithValue("@vessel", vesselId);
         command.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
 
-        var counts = new List<GpsFixCount>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        List<GpsFixCount> counts = new();
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             counts.Add(new GpsFixCount(vesselId, reader.GetString(0), reader.GetString(1), Convert.ToInt32(reader.GetInt64(2), CultureInfo.InvariantCulture)));
@@ -128,8 +128,8 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
             return error;
         }
 
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM gps_fixes WHERE vessel_id = @vessel";
         command.Parameters.AddWithValue("@vessel", vesselId);
         return await command.ExecuteNonQueryAsync(cancellationToken);

@@ -34,17 +34,17 @@ public static class LocalMediaEndpoints
 {
     public static RouteGroupBuilder MapLocalMediaApis(this RouteGroupBuilder api)
     {
-        var route = $"{ILocalMediaEndpoint.Route}/{{**blobName}}";
+        string route = $"{ILocalMediaEndpoint.Route}/{{**blobName}}";
 
         api.MapPut(route, async (string blobName, HttpContext http, ILocalMediaEndpoint endpoint, CancellationToken cancellationToken) =>
         {
-            var result = await endpoint.PutAsync(blobName, name => http.Request.Query[name].ToString() is { Length: > 0 } value ? value : null, http.Request.Body, cancellationToken);
+            Result result = await endpoint.PutAsync(blobName, name => http.Request.Query[name].ToString() is { Length: > 0 } value ? value : null, http.Request.Body, cancellationToken);
             return result.IsSuccess ? Results.StatusCode(StatusCodes.Status201Created) : Refused(result.Error!);
         }).WithMetadata(new RequestSizeLimitAttribute(LogbookLimits.MaxAttachmentBytes)).ExcludeFromDescription();
 
         api.MapGet(route, async (string blobName, HttpContext http, ILocalMediaEndpoint endpoint, CancellationToken cancellationToken) =>
         {
-            var result = await endpoint.GetAsync(blobName, name => http.Request.Query[name].ToString() is { Length: > 0 } value ? value : null, cancellationToken);
+            Result<LocalMediaFile> result = await endpoint.GetAsync(blobName, name => http.Request.Query[name].ToString() is { Length: > 0 } value ? value : null, cancellationToken);
             if (result.IsFailure)
             {
                 return Refused(result.Error!);

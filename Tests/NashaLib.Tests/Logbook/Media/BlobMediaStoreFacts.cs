@@ -15,6 +15,7 @@
  *
  */
 using System;
+using System.Collections.Specialized;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
@@ -50,11 +51,11 @@ public class BlobMediaStoreFacts
     [Fact]
     public async Task AnUploadLinkCanOnlyCreateAndWriteOneBlobOverHttpsForTheConfiguredTime()
     {
-        var name = Blob();
+        string name = Blob();
 
-        var grant = await Store.GrantUploadAsync(name, CancellationToken.None);
+        MediaGrant grant = await Store.GrantUploadAsync(name, CancellationToken.None);
 
-        var query = QueryOf(grant);
+        NameValueCollection query = QueryOf(grant);
         Assert.StartsWith($"https://{Account}.blob.core.windows.net/media/{name}?", grant.Url, StringComparison.Ordinal);
         Assert.Equal("cw", query["sp"]);
         Assert.Equal("b", query["sr"]);
@@ -64,7 +65,7 @@ public class BlobMediaStoreFacts
         Assert.NotNull(query["sig"]);
         Assert.NotNull(query["skoid"]);
         Assert.Null(query["sip"]);
-        foreach (var forbidden in new[] { 'r', 'd', 'l', 'a', 'x', 't', 'm', 'e', 'i' })
+        foreach (char forbidden in new[] { 'r', 'd', 'l', 'a', 'x', 't', 'm', 'e', 'i' })
         {
             Assert.DoesNotContain(forbidden, query["sp"]!);
         }
@@ -73,11 +74,11 @@ public class BlobMediaStoreFacts
     [Fact]
     public async Task AReadLinkCanOnlyReadOneBlobAndCarriesTheTypeNameAndNoStore()
     {
-        var name = Blob();
+        string name = Blob();
 
-        var grant = await Store.GrantReadAsync(new MediaReadRequest(name, "application/pdf", "Rigger quote £1.pdf"), CancellationToken.None);
+        MediaGrant grant = await Store.GrantReadAsync(new MediaReadRequest(name, "application/pdf", "Rigger quote £1.pdf"), CancellationToken.None);
 
-        var query = QueryOf(grant);
+        NameValueCollection query = QueryOf(grant);
         Assert.Equal("r", query["sp"]);
         Assert.Equal("b", query["sr"]);
         Assert.Equal("https", query["spr"]);
@@ -90,8 +91,8 @@ public class BlobMediaStoreFacts
     [Fact]
     public async Task TheLinksAreShortLived()
     {
-        var upload = await Store.GrantUploadAsync(Blob(), CancellationToken.None);
-        var read = await Store.GrantReadAsync(new MediaReadRequest(Blob(), "image/jpeg", "a.jpg"), CancellationToken.None);
+        MediaGrant upload = await Store.GrantUploadAsync(Blob(), CancellationToken.None);
+        MediaGrant read = await Store.GrantReadAsync(new MediaReadRequest(Blob(), "image/jpeg", "a.jpg"), CancellationToken.None);
 
         Assert.True(upload.ExpiresAt - _start <= TimeSpan.FromHours(2));
         Assert.True(read.ExpiresAt - _start <= TimeSpan.FromHours(1));
@@ -101,7 +102,7 @@ public class BlobMediaStoreFacts
     [Fact]
     public async Task OneKeySignsManyLinksAndANewOneIsFetchedBeforeItWouldNotOutliveTheLink()
     {
-        var store = Store;
+        BlobMediaStore store = Store;
 
         await store.GrantUploadAsync(Blob(), CancellationToken.None);
         await store.GrantReadAsync(new MediaReadRequest(Blob(), "image/jpeg", "a.jpg"), CancellationToken.None);
@@ -154,7 +155,7 @@ public class BlobMediaStoreFacts
 
             KeyRequests++;
             LastKeyExpiry = expiresOn;
-            var key = BlobsModelFactory.UserDelegationKey(
+            UserDelegationKey key = BlobsModelFactory.UserDelegationKey(
                 "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", startsOn ?? DateTimeOffset.UtcNow, expiresOn,
                 "b", "2023-11-03", Convert.ToBase64String(new byte[32]));
             return Task.FromResult(Response.FromValue(key, null!));

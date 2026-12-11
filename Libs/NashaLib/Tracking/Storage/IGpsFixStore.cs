@@ -76,7 +76,7 @@ internal static class GpsFixStoreChecks
     {
         ArgumentNullException.ThrowIfNull(gpsFixes);
 
-        foreach (var gpsFix in gpsFixes)
+        foreach (GpsFix gpsFix in gpsFixes)
         {
             if (gpsFix.Check() is { } error)
             {
@@ -93,7 +93,7 @@ internal static class GpsFixStoreChecks
     // Equal times fall back to the id so every store orders the same way.
     public static int Compare(GpsFix left, GpsFix right)
     {
-        var byTime = left.Time.CompareTo(right.Time);
+        int byTime = left.Time.CompareTo(right.Time);
         return byTime != 0 ? byTime : string.CompareOrdinal(left.Id, right.Id);
     }
 }

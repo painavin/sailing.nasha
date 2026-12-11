@@ -37,17 +37,17 @@ public static partial class RawPayloadName
     {
         ArgumentNullException.ThrowIfNull(upload);
 
-        var hash = Convert.ToHexStringLower(SHA256.HashData(upload.Payload.Content.Span))[..HashLength];
-        var date = upload.Date.ToUniversalTime();
-        var name = string.Create(
+        string hash = Convert.ToHexStringLower(SHA256.HashData(upload.Payload.Content.Span))[..HashLength];
+        DateTimeOffset date = upload.Date.ToUniversalTime();
+        string name = string.Create(
             CultureInfo.InvariantCulture, $"raw/{upload.Source}/{date.Year:0000}/{date.Month:00}/{hash}.{ExtensionOf(upload.Payload)}.gz");
         return IsValid(name) ? name : throw new ArgumentException("The source is not a valid raw payload source name.", nameof(upload));
     }
 
     public static byte[] Compress(ReadOnlyMemory<byte> content)
     {
-        using var output = new MemoryStream();
-        using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        using MemoryStream output = new();
+        using (GZipStream gzip = new(output, CompressionLevel.Optimal, leaveOpen: true))
         {
             gzip.Write(content.Span);
         }
@@ -58,13 +58,13 @@ public static partial class RawPayloadName
     // The extension of the original file name when it is a short plain one, else from the content type, else `bin`.
     private static string ExtensionOf(RawPayload payload)
     {
-        var fromFile = Path.GetExtension(payload.FileName ?? string.Empty).TrimStart('.').ToLowerInvariant();
+        string fromFile = Path.GetExtension(payload.FileName ?? string.Empty).TrimStart('.').ToLowerInvariant();
         if (fromFile.Length is >= 1 and <= 8 && fromFile.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character)))
         {
             return fromFile;
         }
 
-        var type = (payload.ContentType ?? string.Empty).Split(';')[0].Trim().ToLowerInvariant();
+        string type = (payload.ContentType ?? string.Empty).Split(';')[0].Trim().ToLowerInvariant();
         return type switch
         {
             "application/json" => "json",

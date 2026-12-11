@@ -94,7 +94,7 @@ public class CommandDurationFacts
             ProbeVerb.Behaviour = behaviour ?? (_ => Task.FromResult(Result.Success()));
             Console = new TimedConsole(_clock, interactive, input);
             Cli = new NashaCli(BuildServices);
-            var probe = new Command("probe");
+            Command probe = new("probe");
             Cli.SetVerbAction<ProbeVerb>(probe, (verb, _, _) => verb.RunAsync());
             Cli.RootCommand.Subcommands.Add(probe);
         }
@@ -109,7 +109,7 @@ public class CommandDurationFacts
 
         private ServiceProvider BuildServices(NashaEnvironment environment)
         {
-            var configuration = new ConfigurationBuilder()
+            IConfigurationRoot configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     [NashaOptions.EnvironmentKey] = environment.ToString(),
@@ -144,9 +144,9 @@ public class CommandDurationFacts
     [Fact]
     public async Task ASuccessfulVerbPrintsItOnceAfterItsOutput()
     {
-        var harness = new Harness(interactive: false, TwoSeconds);
+        Harness harness = new(interactive: false, TwoSeconds);
 
-        var exitCode = await harness.RunAsync("probe");
+        int exitCode = await harness.RunAsync("probe");
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal("verb output" + Environment.NewLine, harness.Console.AllOut);
@@ -156,13 +156,13 @@ public class CommandDurationFacts
     [Fact]
     public async Task AFailedVerbPrintsItAfterTheErrorAndKeepsItsExitCode()
     {
-        var harness = new Harness(interactive: false, clock =>
+        Harness harness = new(interactive: false, clock =>
         {
             clock.Advance(TimeSpan.FromMilliseconds(240));
             return Task.FromResult<Result>(Error.NotFound("nothing there"));
         });
 
-        var exitCode = await harness.RunAsync("probe");
+        int exitCode = await harness.RunAsync("probe");
 
         Assert.Equal(ExitCodes.Failed, exitCode);
         Assert.Equal(
@@ -173,14 +173,14 @@ public class CommandDurationFacts
     [Fact]
     public async Task AThrowingVerbPrintsItAndTheDefaultExceptionHandlerStillReportsIt()
     {
-        var harness = new Harness(interactive: false, clock =>
+        Harness harness = new(interactive: false, clock =>
         {
             clock.Advance(TimeSpan.FromSeconds(1));
             throw new InvalidOperationException("boom");
         });
 
         // System.CommandLine's default handler catches it, prints it and returns a non-zero exit code, as without the time line.
-        var exitCode = await harness.RunAsync("probe");
+        int exitCode = await harness.RunAsync("probe");
 
         Assert.NotEqual(ExitCodes.Success, exitCode);
         Assert.Contains("boom", harness.HelpError.ToString());
@@ -190,9 +190,9 @@ public class CommandDurationFacts
     [Fact]
     public async Task TheProdConfirmationWaitIsNotCounted()
     {
-        var harness = new Harness(interactive: true, TwoSeconds, "prod");
+        Harness harness = new(interactive: true, TwoSeconds, "prod");
 
-        var exitCode = await harness.RunAsync("probe", "--env", "prod");
+        int exitCode = await harness.RunAsync("probe", "--env", "prod");
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal("Took 2.0 s." + Environment.NewLine, harness.Console.AllError);
@@ -201,9 +201,9 @@ public class CommandDurationFacts
     [Fact]
     public async Task ARefusedConfirmationPrintsNoTime()
     {
-        var harness = new Harness(interactive: true, null, "no");
+        Harness harness = new(interactive: true, null, "no");
 
-        var exitCode = await harness.RunAsync("probe", "--env", "prod");
+        int exitCode = await harness.RunAsync("probe", "--env", "prod");
 
         Assert.Equal(ExitCodes.Failed, exitCode);
         Assert.DoesNotContain("Took", harness.Console.AllError);
@@ -217,7 +217,7 @@ public class CommandDurationFacts
     [InlineData("probe --env bad")]
     public async Task HelpAndParseErrorsPrintNoTime(string commandLine)
     {
-        var harness = new Harness(interactive: false);
+        Harness harness = new(interactive: false);
 
         await harness.RunAsync(commandLine.Split(' '));
 

@@ -125,7 +125,7 @@ internal sealed class FakeEntraDirectory : IEntraDirectory
     public Task<DirectoryUser> CreateUserAsync(NewMember member, CancellationToken cancellationToken)
     {
         Calls.Add("create-user");
-        var user = new DirectoryUser($"user-{Users.Count + 1}", member.DisplayName, DateTimeOffset.UnixEpoch, "Member", null, member.Identities);
+        DirectoryUser user = new($"user-{Users.Count + 1}", member.DisplayName, DateTimeOffset.UnixEpoch, "Member", null, member.Identities);
         Users.Add(user);
         return Task.FromResult(user);
     }
@@ -165,7 +165,7 @@ internal sealed class FakeEntraDirectory : IEntraDirectory
         }
 
         Calls.Add($"add-assignment:{userId}:{appRoleId}");
-        var assignment = new RoleAssignment($"assign-{userId}-{appRoleId}", userId, appRoleId);
+        RoleAssignment assignment = new($"assign-{userId}-{appRoleId}", userId, appRoleId);
         Assignments.Add(assignment);
         return Task.FromResult(assignment);
     }

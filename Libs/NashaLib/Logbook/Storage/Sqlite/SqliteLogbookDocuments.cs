@@ -46,12 +46,12 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
     public async Task<StoredDocument?> ReadAsync(string vesselId, string id, CancellationToken cancellationToken)
     {
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT body, etag, updated_at FROM documents WHERE vessel_id = @vessel AND id = @id";
         command.Parameters.AddWithValue("@vessel", vesselId);
         command.Parameters.AddWithValue("@id", id);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ToStored(reader) : null;
     }
 
@@ -59,9 +59,9 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var etag = NewETag();
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        string etag = NewETag();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO documents (vessel_id, id, type, project_id, etag, updated_at, body)
             VALUES (@vessel, @id, @type, @project, @etag, @at, @body)
@@ -78,9 +78,9 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(ifMatch);
 
-        var etag = NewETag();
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        string etag = NewETag();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             UPDATE documents SET type = @type, project_id = @project, etag = @etag, updated_at = @at, body = @body
             WHERE vessel_id = @vessel AND id = @id AND etag = @ifMatch
@@ -94,8 +94,8 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
     public async Task<DocumentWrite> DeleteAsync(string vesselId, string id, string? ifMatch, CancellationToken cancellationToken)
     {
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM documents WHERE vessel_id = @vessel AND id = @id AND (@ifMatch IS NULL OR etag = @ifMatch)";
         command.Parameters.AddWithValue("@vessel", vesselId);
         command.Parameters.AddWithValue("@id", id);
@@ -110,14 +110,14 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         ArgumentNullException.ThrowIfNull(ids);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ids.Count, ILogbookDocuments.MaxBatchOperations);
 
-        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
         // IMMEDIATE takes the write lock now, so the existence check and the deletes can't be split by another writer.
         await ExecuteAsync(connection, "BEGIN IMMEDIATE", cancellationToken);
         try
         {
-            foreach (var id in ids)
+            foreach (string id in ids)
             {
-                await using var exists = connection.CreateCommand();
+                await using SqliteCommand exists = connection.CreateCommand();
                 exists.CommandText = "SELECT 1 FROM documents WHERE vessel_id = @vessel AND id = @id";
                 exists.Parameters.AddWithValue("@vessel", vesselId);
                 exists.Parameters.AddWithValue("@id", id);
@@ -128,9 +128,9 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
                 }
             }
 
-            foreach (var id in ids)
+            foreach (string id in ids)
             {
-                await using var delete = connection.CreateCommand();
+                await using SqliteCommand delete = connection.CreateCommand();
                 delete.CommandText = "DELETE FROM documents WHERE vessel_id = @vessel AND id = @id";
                 delete.Parameters.AddWithValue("@vessel", vesselId);
                 delete.Parameters.AddWithValue("@id", id);
@@ -152,7 +152,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var matches = await MatchingAsync(vesselId, query, cancellationToken);
+        List<StoredDocument> matches = await MatchingAsync(vesselId, query, cancellationToken);
         IEnumerable<StoredDocument> ordered = query.Kind switch
         {
             LogbookQueryKind.Notes => matches
@@ -208,7 +208,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             LogbookQueryKind.Segments => [NashaLib.Tracking.Segment.DocumentType],
             _ => throw new ArgumentOutOfRangeException(nameof(query), query.Kind, "Unknown logbook query."),
         };
-        var byProject = query.Kind is LogbookQueryKind.Tasks or LogbookQueryKind.Notes or LogbookQueryKind.Children;
+        bool byProject = query.Kind is LogbookQueryKind.Tasks or LogbookQueryKind.Notes or LogbookQueryKind.Children;
         if (byProject && query.ProjectId is null)
         {
             throw new ArgumentException($"A {query.Kind} query needs a project id.", nameof(query));
@@ -224,13 +224,13 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             throw new ArgumentException("A TasksDueBefore query needs a cutoff.", nameof(query));
         }
 
-        await using var connection = await _database.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _database.OpenAsync(cancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT body, etag, updated_at FROM documents WHERE vessel_id = @vessel"
             + (types.Length == 0 ? string.Empty : " AND type IN (" + string.Join(", ", types.Select((_, typeIdx) => $"@t{typeIdx}")) + ")")
             + (byProject ? " AND project_id = @project" : string.Empty);
         command.Parameters.AddWithValue("@vessel", vesselId);
-        for (var typeIdx = 0; typeIdx < types.Length; typeIdx++)
+        for (int typeIdx = 0; typeIdx < types.Length; typeIdx++)
         {
             command.Parameters.AddWithValue($"@t{typeIdx}", types[typeIdx]);
         }
@@ -240,11 +240,11 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             command.Parameters.AddWithValue("@project", query.ProjectId);
         }
 
-        var matches = new List<StoredDocument>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        List<StoredDocument> matches = new();
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var stored = ToStored(reader);
+            StoredDocument stored = ToStored(reader);
             if (Matches(stored.Body, query))
             {
                 matches.Add(stored);
@@ -288,9 +288,9 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
     // As Cosmos does: system properties are added on the way out, never stored with the body.
     private static StoredDocument ToStored(SqliteDataReader reader)
     {
-        var body = JsonNode.Parse(reader.GetString(0)) as JsonObject
+        JsonObject body = JsonNode.Parse(reader.GetString(0)) as JsonObject
             ?? throw new InvalidDataException("A stored logbook document isn't a JSON object.");
-        var etag = reader.GetString(1);
+        string etag = reader.GetString(1);
         body["_etag"] = etag;
         body["_ts"] = StoredInstant.ParseColumn(reader.GetString(2), $"documents.updated_at of {IdOf(body)}").ToUnixTimeSeconds();
         return new StoredDocument(body, etag);
@@ -298,7 +298,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
     private void AddDocumentParameters(SqliteCommand command, string vesselId, JsonObject document, string etag)
     {
-        var stored = (JsonObject)document.DeepClone();
+        JsonObject stored = (JsonObject)document.DeepClone();
         stored.Remove("_etag");
         stored.Remove("_ts");
         command.Parameters.AddWithValue("@vessel", vesselId);
@@ -312,7 +312,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
     private static async Task<DocumentWrite> WhyNotWrittenAsync(SqliteConnection connection, string vesselId, string id, CancellationToken cancellationToken)
     {
-        await using var command = connection.CreateCommand();
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT 1 FROM documents WHERE vessel_id = @vessel AND id = @id";
         command.Parameters.AddWithValue("@vessel", vesselId);
         command.Parameters.AddWithValue("@id", id);
@@ -323,7 +323,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
     private static async Task ExecuteAsync(SqliteConnection connection, string sql, CancellationToken cancellationToken)
     {
-        await using var command = connection.CreateCommand();
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = sql;
         await command.ExecuteNonQueryAsync(cancellationToken);
     }

@@ -44,24 +44,24 @@ internal static class StoredInstant
             return false;
         }
 
-        if (json.TryGetValue<long>(out var milliseconds))
+        if (json.TryGetValue<long>(out long milliseconds))
         {
             return TryFromMilliseconds(milliseconds, out value);
         }
 
-        return json.TryGetValue<int>(out var small) && TryFromMilliseconds(small, out value);
+        return json.TryGetValue<int>(out int small) && TryFromMilliseconds(small, out value);
     }
 
     // For SQLite columns, which hold the epoch number as text.
     public static bool TryParseColumn(string? text, out DateTimeOffset value)
     {
         value = default;
-        return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var milliseconds)
+        return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long milliseconds)
             && TryFromMilliseconds(milliseconds, out value);
     }
 
     public static DateTimeOffset ParseColumn(string text, string what) =>
-        TryParseColumn(text, out var value) ? value : throw NotEpoch(what, text, column: true);
+        TryParseColumn(text, out DateTimeOffset value) ? value : throw NotEpoch(what, text, column: true);
 
     // A date field of a document: absent or null is null; epoch milliseconds read; anything else throws, naming the document and field.
     public static DateTimeOffset? ReadField(JsonNode? node, string documentId, string field)
@@ -71,7 +71,7 @@ internal static class StoredInstant
             return null;
         }
 
-        return TryRead(node, out var value) ? value : throw NotEpoch($"document {documentId}, field {field}", node.ToJsonString());
+        return TryRead(node, out DateTimeOffset value) ? value : throw NotEpoch($"document {documentId}, field {field}", node.ToJsonString());
     }
 
     // Only for migrate-dates, which reads the old text.

@@ -65,7 +65,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     {
         ArgumentNullException.ThrowIfNull(body);
 
-        var signIn = await ReadRequestAsync(body, cancellationToken);
+        SignIn? signIn = await ReadRequestAsync(body, cancellationToken);
         if (signIn is null)
         {
             LogUnreadable(logger);
@@ -82,15 +82,15 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     private async Task RecordAsync(SignIn signIn, CancellationToken cancellationToken)
     {
         // Decision #47: logs may name the person. Sanitised, since the claims are the caller's text.
-        var name = PersonNames.Derive(signIn.NameClaim, signIn.EmailClaim, signIn.Roles);
-        var who = new Who(
+        string name = PersonNames.Derive(signIn.NameClaim, signIn.EmailClaim, signIn.Roles);
+        Who who = new(
             UntrustedText.ForLog(signIn.ObjectId.Value),
             UntrustedText.ForLog(name),
             UntrustedText.ForLog(signIn.EmailClaim),
             string.Join(",", signIn.Roles.Order().Select(RoleRules.ToSiteRoleName)));
         try
         {
-            var recording = await recorder.RecordAsync(
+            SignInRecording recording = await recorder.RecordAsync(
                 new PersonSignIn(
                     signIn.ObjectId.Value, name, signIn.EmailClaim, [.. signIn.Roles.Order().Select(RoleRules.ToSiteRoleName)]),
                 cancellationToken);
@@ -101,7 +101,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
         catch (Exception exception)
         {
             // Never the exception's message: it can carry the document. Type and status fields only.
-            var failure = StorageFailure.Describe(exception);
+            StorageFailure failure = StorageFailure.Describe(exception);
             switch (failure.Kind)
             {
                 case StorageFailureKind.Cosmos:
@@ -126,8 +126,8 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
 
     private async Task<SignIn?> ReadRequestAsync(Stream body, CancellationToken cancellationToken)
     {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8 * 1024];
+        using MemoryStream buffer = new();
+        byte[] chunk = new byte[8 * 1024];
         int read;
         while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
         {
@@ -141,7 +141,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
 
         try
         {
-            using var document = JsonDocument.Parse(
+            using JsonDocument document = JsonDocument.Parse(
                 buffer.ToArray(), new JsonDocumentOptions { AllowDuplicateProperties = false });
             return ParseRequest(document.RootElement);
         }
@@ -154,34 +154,34 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     private SignIn? ParseRequest(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("identityProvider", out var providerElement)
+            || !root.TryGetProperty("identityProvider", out JsonElement providerElement)
             || providerElement.ValueKind != JsonValueKind.String
             || !SignInProviders.IsAccepted(providerElement.GetString(), options.Value.Environment))
         {
             return null;
         }
 
-        var claims = ReadClaims(root);
+        List<(string Type, string Value)>? claims = ReadClaims(root);
         if (claims is null)
         {
             return null;
         }
 
         // Trial 2: the claim names Static Web Apps sends aren't documented for custom OIDC, so record them (names only).
-        var hasUserDetails = root.TryGetProperty("userDetails", out var detailsElement)
+        bool hasUserDetails = root.TryGetProperty("userDetails", out JsonElement detailsElement)
             && detailsElement.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(detailsElement.GetString());
-        var claimTypes = string.Join(",", claims.Select(claim => UntrustedText.ForLog(claim.Type)).Distinct().Order());
-        if (!TryGetIdentity(root, claims, out var objectId))
+        string claimTypes = string.Join(",", claims.Select(claim => UntrustedText.ForLog(claim.Type)).Distinct().Order());
+        if (!TryGetIdentity(root, claims, out IdentityKey? objectId))
         {
             LogSignInShape(logger, claimTypes, hasUserDetails, identityConsistent: false, roleClaims: 0);
             return null;
         }
 
         // Unknown role names (and "guest") are dropped, so only the four app roles can reach the site's route rules.
-        var roles = new HashSet<Role>();
-        foreach (var claim in claims.Where(claim => _roleClaimTypes.Contains(claim.Type)))
+        HashSet<Role> roles = new();
+        foreach ((string Type, string Value) claim in claims.Where(claim => _roleClaimTypes.Contains(claim.Type)))
         {
-            if (RoleRules.TryParseSiteRoleName(claim.Value, out var role))
+            if (RoleRules.TryParseSiteRoleName(claim.Value, out Role role))
             {
                 roles.Add(role);
             }
@@ -200,7 +200,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     {
         identity = null;
         // Two different object ids in one sign-in is not something Entra sends.
-        var objectIds = claims.Where(claim => _objectIdClaimTypes.Contains(claim.Type)).Select(claim => claim.Value).Distinct().ToList();
+        List<string> objectIds = claims.Where(claim => _objectIdClaimTypes.Contains(claim.Type)).Select(claim => claim.Value).Distinct().ToList();
         if (objectIds.Count > 1)
         {
             return false;
@@ -208,7 +208,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
 
         // IdentityKey takes object ids only, so an email-shaped userDetails names no account.
         IdentityKey? fromDetails = null;
-        if (root.TryGetProperty("userDetails", out var details)
+        if (root.TryGetProperty("userDetails", out JsonElement details)
             && (details.ValueKind != JsonValueKind.String || !IdentityKey.TryParse(details.GetString(), out fromDetails)))
         {
             fromDetails = null;
@@ -233,15 +233,15 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     // More than one value for the claim means we can't tell which is right, so none is used.
     private static string? FirstClaim(List<(string Type, string Value)> claims, string[] types)
     {
-        var values = claims.Where(claim => types.Contains(claim.Type)).Select(claim => claim.Value).Distinct().ToList();
+        List<string> values = claims.Where(claim => types.Contains(claim.Type)).Select(claim => claim.Value).Distinct().ToList();
         return values.Count == 1 ? values[0] : null;
     }
 
     // Missing claims is fine (no roles); claims of the wrong shape means the request isn't from Static Web Apps.
     private static List<(string Type, string Value)>? ReadClaims(JsonElement root)
     {
-        var claims = new List<(string Type, string Value)>();
-        if (!root.TryGetProperty("claims", out var claimsElement))
+        List<(string Type, string Value)> claims = new();
+        if (!root.TryGetProperty("claims", out JsonElement claimsElement))
         {
             return claims;
         }
@@ -251,11 +251,11 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
             return null;
         }
 
-        foreach (var claim in claimsElement.EnumerateArray())
+        foreach (JsonElement claim in claimsElement.EnumerateArray())
         {
             if (claim.ValueKind != JsonValueKind.Object
-                || !claim.TryGetProperty("typ", out var type) || type.ValueKind != JsonValueKind.String
-                || !claim.TryGetProperty("val", out var value) || value.ValueKind != JsonValueKind.String)
+                || !claim.TryGetProperty("typ", out JsonElement type) || type.ValueKind != JsonValueKind.String
+                || !claim.TryGetProperty("val", out JsonElement value) || value.ValueKind != JsonValueKind.String)
             {
                 return null;
             }

@@ -53,10 +53,10 @@ public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, I
     public Task<SignInRecording> RecordAsync(PersonSignIn signIn, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var signedIn = PersonRecord.From(signIn, time.GetUtcNow());
+        PersonRecord signedIn = PersonRecord.From(signIn, time.GetUtcNow());
         lock (_gate)
         {
-            var found = _people.TryGetValue(signedIn.Id, out var stored);
+            bool found = _people.TryGetValue(signedIn.Id, out PersonRecord? stored);
             if (found && !stored!.NeedsWrite(signedIn))
             {
                 return Task.FromResult(SignInRecording.Unchanged);

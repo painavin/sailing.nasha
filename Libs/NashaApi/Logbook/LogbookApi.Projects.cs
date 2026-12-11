@@ -36,47 +36,47 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var access = Authorize(principal, query.VesselId, edit: false);
+        Result<IReadOnlySet<Role>> access = Authorize(principal, query.VesselId, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var parsed = ParseListQuery(query);
+        Result<ListPlan> parsed = ParseListQuery(query);
         if (parsed.IsFailure)
         {
             return parsed.Error;
         }
 
-        var roles = access.Value;
-        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
-        var plan = parsed.Value;
+        IReadOnlySet<Role> roles = access.Value;
+        bool canSeeMoney = AreaRules.CanRead(roles, Area.Money);
+        ListPlan plan = parsed.Value;
         if (plan.View is { } view)
         {
             return await ListViewAsync(query.VesselId, view, plan, canSeeMoney, cancellationToken);
         }
 
         // Sections are independent reads: run together.
-        var reads = plan.Sections.Select(section => (Section: section, Page: store.QueryProjectsAsync(
+        List<(ProjectSection Section, Task<ProjectPage> Page)> reads = plan.Sections.Select(section => (Section: section, Page: store.QueryProjectsAsync(
             query.VesselId,
             new ProjectPageRequest(ProjectSections.FilterOf(section), ProjectSections.OrderOf(section), plan.Limit ?? Settings.PageSizeFor(section))
             {
                 After = plan.After,
             },
             cancellationToken))).ToList();
-        var pages = new List<(ProjectSection Section, ProjectPage Page)>(reads.Count);
-        foreach (var read in reads)
+        List<(ProjectSection Section, ProjectPage Page)> pages = new(reads.Count);
+        foreach ((ProjectSection Section, Task<ProjectPage> Page) read in reads)
         {
             pages.Add((read.Section, await read.Page));
         }
 
-        var shown = pages.SelectMany(entry => entry.Page.Items.Select(project => project.Value.Id)).ToList();
-        var tasksRead = store.ListTasksOfProjectsAsync(query.VesselId, shown, cancellationToken);
-        var talliesRead = store.TallyNotesAsync(query.VesselId, shown, cancellationToken);
-        var peopleRead = PeopleAsync(cancellationToken);
-        var tasks = await tasksRead;
-        var tallies = await talliesRead;
-        var people = await peopleRead;
+        List<string> shown = pages.SelectMany(entry => entry.Page.Items.Select(project => project.Value.Id)).ToList();
+        Task<IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>>> tasksRead = store.ListTasksOfProjectsAsync(query.VesselId, shown, cancellationToken);
+        Task<IReadOnlyDictionary<string, NoteTally>> talliesRead = store.TallyNotesAsync(query.VesselId, shown, cancellationToken);
+        Task<LogbookPeople> peopleRead = PeopleAsync(cancellationToken);
+        IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = await tasksRead;
+        IReadOnlyDictionary<string, NoteTally> tallies = await talliesRead;
+        LogbookPeople people = await peopleRead;
         return new ProjectListResponse(
         [
             .. pages.Select(entry => new ProjectSectionResponse(
@@ -92,20 +92,20 @@ public sealed partial class LogbookApi
     private async Task<Result<ProjectListResponse>> ListViewAsync(
         string vesselId, ProjectView view, ListPlan plan, bool canSeeMoney, CancellationToken cancellationToken)
     {
-        var order = ProjectViews.OrderOf(view);
-        var limit = plan.Limit ?? (plan.After is null ? await FirstPageSizeAsync(vesselId, view, cancellationToken) : Settings.PageSizeFor(view));
+        ProjectOrder order = ProjectViews.OrderOf(view);
+        int limit = plan.Limit ?? (plan.After is null ? await FirstPageSizeAsync(vesselId, view, cancellationToken) : Settings.PageSizeFor(view));
         ProjectPage page;
         if (view == ProjectView.Overdue)
         {
-            var calendar = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
-            var overdue = (await OverdueAsync(vesselId, calendar, cancellationToken)).Projects;
-            var slice = ProjectSections.Page(
+            BoatCalendar calendar = new(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
+            List<Versioned<Project>> overdue = (await OverdueAsync(vesselId, calendar, cancellationToken)).Projects;
+            ProjectSlice slice = ProjectSections.Page(
                 overdue.Select(project => new ProjectRow(
                     project.Value.Id, project.Value.Status, project.Value.Priority, project.Value.Stamp.UpdatedAt, project.Value.CompletedDate)),
                 order,
                 plan.After,
                 limit);
-            var byId = overdue.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+            Dictionary<string, Versioned<Project>> byId = overdue.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
             page = new ProjectPage([.. slice.Ids.Select(id => byId[id])], overdue.Count, slice.Next);
         }
         else
@@ -114,10 +114,10 @@ public sealed partial class LogbookApi
                 vesselId, new ProjectPageRequest(ProjectViews.FilterOf(view), order, limit) { After = plan.After }, cancellationToken);
         }
 
-        var shown = page.Items.Select(project => project.Value.Id).ToList();
-        var tasks = await store.ListTasksOfProjectsAsync(vesselId, shown, cancellationToken);
-        var tallies = await store.TallyNotesAsync(vesselId, shown, cancellationToken);
-        var people = await PeopleAsync(cancellationToken);
+        List<string> shown = page.Items.Select(project => project.Value.Id).ToList();
+        IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = await store.ListTasksOfProjectsAsync(vesselId, shown, cancellationToken);
+        IReadOnlyDictionary<string, NoteTally> tallies = await store.TallyNotesAsync(vesselId, shown, cancellationToken);
+        LogbookPeople people = await PeopleAsync(cancellationToken);
         return new ProjectListResponse(
             [],
             new ProjectPaneResponse(
@@ -136,8 +136,8 @@ public sealed partial class LogbookApi
             return Settings.PageSizeFor(view);
         }
 
-        var leading = 0;
-        foreach (var section in new[] { ProjectSection.Blocked, ProjectSection.Active, ProjectSection.HighPriority })
+        int leading = 0;
+        foreach (ProjectSection section in new[] { ProjectSection.Blocked, ProjectSection.Active, ProjectSection.HighPriority })
         {
             leading += await store.CountProjectsAsync(vesselId, ProjectSections.FilterOf(section), cancellationToken);
         }
@@ -149,8 +149,8 @@ public sealed partial class LogbookApi
 
     private Result<ListPlan> ParseListQuery(ListProjectsQuery query)
     {
-        var hasSection = !string.IsNullOrEmpty(query.Section);
-        var hasView = !string.IsNullOrEmpty(query.View);
+        bool hasSection = !string.IsNullOrEmpty(query.Section);
+        bool hasView = !string.IsNullOrEmpty(query.View);
         if (hasSection && hasView)
         {
             return Error.Validation(LogbookRoutes.ViewParameter, "Ask for a 'section' or a 'view', not both.");
@@ -158,7 +158,7 @@ public sealed partial class LogbookApi
 
         if (!hasSection && !hasView)
         {
-            var stray = !string.IsNullOrEmpty(query.Cursor) ? LogbookRoutes.CursorParameter : !string.IsNullOrEmpty(query.Limit) ? LogbookRoutes.LimitParameter : null;
+            string? stray = !string.IsNullOrEmpty(query.Cursor) ? LogbookRoutes.CursorParameter : !string.IsNullOrEmpty(query.Limit) ? LogbookRoutes.LimitParameter : null;
             return stray is null
                 ? new ListPlan(ProjectSections.All, null, null, null)
                 : Error.Validation(stray, $"'{stray}' needs a 'section' or a 'view'.");
@@ -190,7 +190,7 @@ public sealed partial class LogbookApi
         int? limit = null;
         if (!string.IsNullOrEmpty(query.Limit))
         {
-            if (!int.TryParse(query.Limit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asked) || asked < 1)
+            if (!int.TryParse(query.Limit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int asked) || asked < 1)
             {
                 return Error.Validation(LogbookRoutes.LimitParameter, "The limit must be a whole number of 1 or more.");
             }
@@ -201,7 +201,7 @@ public sealed partial class LogbookApi
         ProjectPosition? after = null;
         if (!string.IsNullOrEmpty(query.Cursor))
         {
-            var decoded = named is { } section
+            Result<ProjectPosition> decoded = named is { } section
                 ? ProjectCursor.Decode(query.Cursor, query.VesselId, section)
                 : ProjectCursor.Decode(query.Cursor, query.VesselId, chosen!.Value);
             if (decoded.IsFailure)
@@ -222,8 +222,8 @@ public sealed partial class LogbookApi
         LogbookPeople people,
         bool canSeeMoney)
     {
-        var projectTasks = tasks.TryGetValue(project.Value.Id, out var found) ? found : [];
-        var tally = tallies.TryGetValue(project.Value.Id, out var counted) ? counted : NoteTally.None;
+        IReadOnlyList<Versioned<ProjectTask>> projectTasks = tasks.TryGetValue(project.Value.Id, out IReadOnlyList<Versioned<ProjectTask>>? found) ? found : [];
+        NoteTally tally = tallies.TryGetValue(project.Value.Id, out NoteTally? counted) ? counted : NoteTally.None;
         return new ProjectListItemResponse(
             ToResponse(project, canSeeMoney, people, canSeeMoney ? tally.Cost : null),
             [.. projectTasks.Take(LogbookLimits.TasksOnProjectList).Select(task => ToSummary(task.Value, people))],
@@ -238,33 +238,33 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        var access = AuthorizeProject(principal, project, edit: false);
+        Result<IReadOnlySet<Role>> access = AuthorizeProject(principal, project, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
-        var stored = await store.GetProjectAsync(project.VesselId, project.ProjectId, cancellationToken);
+        IReadOnlySet<Role> roles = access.Value;
+        Result<Versioned<Project>> stored = await store.GetProjectAsync(project.VesselId, project.ProjectId, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
         }
 
-        var tasks = await store.ListTasksAsync(project.VesselId, project.ProjectId, cancellationToken);
+        Result<IReadOnlyList<Versioned<ProjectTask>>> tasks = await store.ListTasksAsync(project.VesselId, project.ProjectId, cancellationToken);
         if (tasks.IsFailure)
         {
             return tasks.Error;
         }
 
-        var notes = await store.ListNotesAsync(project.VesselId, project.ProjectId, cancellationToken);
+        Result<IReadOnlyList<Versioned<ProjectNote>>> notes = await store.ListNotesAsync(project.VesselId, project.ProjectId, cancellationToken);
         if (notes.IsFailure)
         {
             return notes.Error;
         }
 
-        var people = await PeopleAsync(cancellationToken);
-        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
+        LogbookPeople people = await PeopleAsync(cancellationToken);
+        bool canSeeMoney = AreaRules.CanRead(roles, Area.Money);
         return new ProjectDetailResponse(
             ToResponse(stored.Value, canSeeMoney, people, await SpentAsync(project.VesselId, project.ProjectId, canSeeMoney, cancellationToken)),
             [.. tasks.Value.Select(task => ToResponse(task, people))],
@@ -277,35 +277,35 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var access = Authorize(principal, command.VesselId, edit: true);
+        Result<IReadOnlySet<Role>> access = Authorize(principal, command.VesselId, edit: true);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
-        var request = command.Request;
-        var allowed = CheckProjectRequest(roles, request);
+        IReadOnlySet<Role> roles = access.Value;
+        ProjectRequest request = command.Request;
+        Result allowed = CheckProjectRequest(roles, request);
         if (allowed.IsFailure)
         {
             return allowed.Error;
         }
 
-        var people = await PeopleAsync(cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var actor = Actor(principal);
-        var blank = new Project(
+        LogbookPeople people = await PeopleAsync(cancellationToken);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        string actor = Actor(principal);
+        Project blank = new(
             LogbookIds.NewId(), command.VesselId, string.Empty, null, string.Empty, ProjectPriority.Normal, ProjectStatus.Planned,
             null, null, null, null, null, new AuditStamp(actor, now, actor, now));
-        var built = BuildProject(Apply(blank, request, AreaRules.CanEdit(roles, Area.Money)), request, blank.AssignedTo, people);
+        Result<Project> built = BuildProject(Apply(blank, request, AreaRules.CanEdit(roles, Area.Money)), request, blank.AssignedTo, people);
         if (built.IsFailure)
         {
             return built.Error;
         }
 
-        var project = built.Value;
+        Project project = built.Value;
 
-        var created = await store.CreateProjectAsync(project, cancellationToken);
+        Result<Versioned<Project>> created = await store.CreateProjectAsync(project, cancellationToken);
         if (created.IsFailure)
         {
             return created.Error;
@@ -321,14 +321,14 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var access = AuthorizeProject(principal, command.Project, edit: true);
+        Result<IReadOnlySet<Role>> access = AuthorizeProject(principal, command.Project, edit: true);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
-        var allowed = CheckIfMatch(command.IfMatch);
+        IReadOnlySet<Role> roles = access.Value;
+        Result allowed = CheckIfMatch(command.IfMatch);
         if (allowed.IsSuccess)
         {
             allowed = CheckProjectRequest(roles, command.Request);
@@ -339,7 +339,7 @@ public sealed partial class LogbookApi
             return allowed.Error;
         }
 
-        var stored = await store.GetProjectAsync(command.Project.VesselId, command.Project.ProjectId, cancellationToken);
+        Result<Versioned<Project>> stored = await store.GetProjectAsync(command.Project.VesselId, command.Project.ProjectId, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
@@ -350,23 +350,23 @@ public sealed partial class LogbookApi
             return Changed();
         }
 
-        var people = await PeopleAsync(cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var actor = Actor(principal);
-        var before = stored.Value.Value;
-        var applied = Apply(before, command.Request, AreaRules.CanEdit(roles, Area.Money)) with
+        LogbookPeople people = await PeopleAsync(cancellationToken);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        string actor = Actor(principal);
+        Project before = stored.Value.Value;
+        Project applied = Apply(before, command.Request, AreaRules.CanEdit(roles, Area.Money)) with
         {
             Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now },
         };
-        var built = BuildProject(applied, command.Request, before.AssignedTo, people);
+        Result<Project> built = BuildProject(applied, command.Request, before.AssignedTo, people);
         if (built.IsFailure)
         {
             return built.Error;
         }
 
-        var project = built.Value;
+        Project project = built.Value;
 
-        var replaced = await store.ReplaceProjectAsync(project, command.IfMatch, cancellationToken);
+        Result<Versioned<Project>> replaced = await store.ReplaceProjectAsync(project, command.IfMatch, cancellationToken);
         if (replaced.IsFailure)
         {
             return replaced.Error;
@@ -374,7 +374,7 @@ public sealed partial class LogbookApi
 
         await AppendAuditAsync(
             new AuditEntry(now, actor, project.VesselId, AuditActions.ProjectUpdate, ProjectTarget, project.Id, ProjectChanges(before, project)));
-        var canSeeMoney = AreaRules.CanRead(roles, Area.Money);
+        bool canSeeMoney = AreaRules.CanRead(roles, Area.Money);
         return ToResponse(replaced.Value, canSeeMoney, people, await SpentAsync(project.VesselId, project.Id, canSeeMoney, cancellationToken));
     }
 
@@ -384,21 +384,21 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var access = AuthorizeProject(principal, command.Project, edit: true);
+        Result<IReadOnlySet<Role>> access = AuthorizeProject(principal, command.Project, edit: true);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var allowed = CheckIfMatch(command.IfMatch);
+        Result allowed = CheckIfMatch(command.IfMatch);
         if (allowed.IsFailure)
         {
             return allowed.Error;
         }
 
         // Their files go once the project does; a project that can't be listed is still deleted below and then answers its own 404.
-        var fileNotes = await store.ListNotesAsync(command.Project.VesselId, command.Project.ProjectId, cancellationToken);
-        var deleted = await store.DeleteProjectAsync(command.Project.VesselId, command.Project.ProjectId, command.IfMatch, cancellationToken);
+        Result<IReadOnlyList<Versioned<ProjectNote>>> fileNotes = await store.ListNotesAsync(command.Project.VesselId, command.Project.ProjectId, cancellationToken);
+        Result deleted = await store.DeleteProjectAsync(command.Project.VesselId, command.Project.ProjectId, command.IfMatch, cancellationToken);
         if (deleted.IsFailure)
         {
             return deleted.Error;
@@ -406,7 +406,7 @@ public sealed partial class LogbookApi
 
         if (fileNotes.IsSuccess)
         {
-            foreach (var note in fileNotes.Value.Where(note => (note.Value.Attachments ?? []).Any(attachment => !NoteLinks.IsLink(attachment.Kind))))
+            foreach (Versioned<ProjectNote>? note in fileNotes.Value.Where(note => (note.Value.Attachments ?? []).Any(attachment => !NoteLinks.IsLink(attachment.Kind))))
             {
                 await DeleteFilesAsync(command.Project.VesselId, note.Value.Id);
             }

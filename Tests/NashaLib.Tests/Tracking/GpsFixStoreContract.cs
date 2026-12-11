@@ -15,9 +15,11 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using NashaLib.Common;
 using NashaLib.Tracking;
 using Xunit;
@@ -46,7 +48,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task WritingNewGpsFixesCountsThemAsWritten()
     {
-        var counts = (await Store.WriteAsync([MakeGpsFix("1", _noon), MakeGpsFix("2", _noon.AddMinutes(1))], None)).Value;
+        GpsFixWriteCounts counts = (await Store.WriteAsync([MakeGpsFix("1", _noon), MakeGpsFix("2", _noon.AddMinutes(1))], None)).Value;
 
         Assert.Equal(new GpsFixWriteCounts(2, 0), counts);
         Assert.Equal(2, (await ReadAllAsync()).Length);
@@ -63,7 +65,7 @@ public abstract class GpsFixStoreContract
     {
         await Store.WriteAsync([MakeGpsFix("1", _noon, latitude: -41.5)], None);
 
-        var again = (await Store.WriteAsync([MakeGpsFix("1", _noon, latitude: -10.0), MakeGpsFix("2", _noon.AddMinutes(1))], None)).Value;
+        GpsFixWriteCounts again = (await Store.WriteAsync([MakeGpsFix("1", _noon, latitude: -10.0), MakeGpsFix("2", _noon.AddMinutes(1))], None)).Value;
 
         Assert.Equal(new GpsFixWriteCounts(1, 1), again);
         Assert.Equal(-41.5, (await ReadAllAsync())[0].Latitude);
@@ -72,7 +74,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task TheSameGpsFixTwiceInOneBatchIsWrittenOnce()
     {
-        var counts = (await Store.WriteAsync([MakeGpsFix("1", _noon), MakeGpsFix("1", _noon)], None)).Value;
+        GpsFixWriteCounts counts = (await Store.WriteAsync([MakeGpsFix("1", _noon), MakeGpsFix("1", _noon)], None)).Value;
 
         Assert.Equal(new GpsFixWriteCounts(1, 1), counts);
     }
@@ -80,7 +82,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task ARerunOfTheSameBatchWritesNothingNew()
     {
-        var batch = new[] { MakeGpsFix("1", _noon), MakeGpsFix("2", _noon.AddHours(13)), MakeGpsFix("3", _noon.AddDays(2)) };
+        GpsFix[] batch = new[] { MakeGpsFix("1", _noon), MakeGpsFix("2", _noon.AddHours(13)), MakeGpsFix("3", _noon.AddDays(2)) };
         await Store.WriteAsync(batch, None);
 
         Assert.Equal(new GpsFixWriteCounts(0, 3), (await Store.WriteAsync(batch, None)).Value);
@@ -89,7 +91,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task TwoSourcesWithTheSameGpsFixIdDoNotCollide()
     {
-        var counts = (await Store.WriteAsync([MakeGpsFix("42", _noon, source: "inreach-1"), MakeGpsFix("42", _noon, source: "inreach-2")], None)).Value;
+        GpsFixWriteCounts counts = (await Store.WriteAsync([MakeGpsFix("42", _noon, source: "inreach-1"), MakeGpsFix("42", _noon, source: "inreach-2")], None)).Value;
 
         Assert.Equal(new GpsFixWriteCounts(2, 0), counts);
         Assert.Single(await ReadAllAsync(source: "inreach-2"));
@@ -98,7 +100,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task TheSameGpsFixIdOnTheTwoVesselsDoesNotCollide()
     {
-        var counts = (await Store.WriteAsync([MakeGpsFix("42", _noon), MakeGpsFix("42", _noon, vessel: Vessels.Sim)], None)).Value;
+        GpsFixWriteCounts counts = (await Store.WriteAsync([MakeGpsFix("42", _noon), MakeGpsFix("42", _noon, vessel: Vessels.Sim)], None)).Value;
 
         Assert.Equal(new GpsFixWriteCounts(2, 0), counts);
         Assert.Single(await ReadAllAsync(Vessels.Nasha));
@@ -126,7 +128,7 @@ public abstract class GpsFixStoreContract
     {
         await Store.WriteAsync([MakeGpsFix("a", _noon), MakeGpsFix("b", _noon.AddMinutes(1)), MakeGpsFix("c", _noon.AddMinutes(2))], None);
 
-        var found = (await Store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, _noon, _noon.AddMinutes(2)), None)).Value;
+        IReadOnlyList<GpsFix> found = (await Store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, _noon, _noon.AddMinutes(2)), None)).Value;
 
         Assert.Equal(["a", "b"], found.Select(gpsFix => gpsFix.SourceGpsFixId));
     }
@@ -134,10 +136,10 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task ATimeRangeReachesAcrossDays()
     {
-        var late = new DateTimeOffset(2025, 6, 15, 23, 59, 59, TimeSpan.Zero);
+        DateTimeOffset late = new(2025, 6, 15, 23, 59, 59, TimeSpan.Zero);
         await Store.WriteAsync([MakeGpsFix("a", late), MakeGpsFix("b", late.AddSeconds(1)), MakeGpsFix("c", late.AddDays(1))], None);
 
-        var found = (await Store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, late, late.AddDays(1)), None)).Value;
+        IReadOnlyList<GpsFix> found = (await Store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, late, late.AddDays(1)), None)).Value;
 
         Assert.Equal(["a", "b"], found.Select(gpsFix => gpsFix.SourceGpsFixId));
     }
@@ -154,7 +156,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task EveryFieldComesBackAsItWentIn()
     {
-        var gpsFix = MakeGpsFix("1", new DateTimeOffset(2025, 6, 15, 22, 8, 45, 123, TimeSpan.Zero));
+        GpsFix gpsFix = MakeGpsFix("1", new DateTimeOffset(2025, 6, 15, 22, 8, 45, 123, TimeSpan.Zero));
         await Store.WriteAsync([gpsFix], None);
 
         Assert.Equal(gpsFix, Assert.Single(await ReadAllAsync()));
@@ -163,7 +165,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task CountsAreBySourceAndUtcDay()
     {
-        var lastSecond = new DateTimeOffset(2025, 6, 15, 23, 59, 59, TimeSpan.Zero);
+        DateTimeOffset lastSecond = new(2025, 6, 15, 23, 59, 59, TimeSpan.Zero);
         await Store.WriteAsync(
             [
                 MakeGpsFix("1", lastSecond),
@@ -174,7 +176,7 @@ public abstract class GpsFixStoreContract
             ],
             None);
 
-        var counts = (await Store.CountAsync(Vessels.Nasha, null, None)).Value;
+        IReadOnlyList<GpsFixCount> counts = (await Store.CountAsync(Vessels.Nasha, null, None)).Value;
 
         Assert.Equal(
             [
@@ -192,7 +194,7 @@ public abstract class GpsFixStoreContract
     {
         await Store.WriteAsync([MakeGpsFix("1", _noon, vessel: Vessels.Sim), MakeGpsFix("2", _noon.AddDays(3), vessel: Vessels.Sim), MakeGpsFix("3", _noon)], None);
 
-        var deleted = (await Store.DeleteVesselAsync(Vessels.Sim, None)).Value;
+        int deleted = (await Store.DeleteVesselAsync(Vessels.Sim, None)).Value;
 
         Assert.Equal(2, deleted);
         Assert.Empty(await ReadAllAsync(Vessels.Sim));
@@ -203,7 +205,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task DeletingAnUnknownVesselIsNotFound()
     {
-        var result = await Store.DeleteVesselAsync("pirate", None);
+        Result<int> result = await Store.DeleteVesselAsync("pirate", None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
     }
@@ -211,9 +213,9 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task ABadGpsFixRefusesTheWholeBatchAndWritesNothing()
     {
-        var bad = MakeGpsFix("2", _noon.AddMinutes(1)) with { Latitude = 91 };
+        GpsFix bad = MakeGpsFix("2", _noon.AddMinutes(1)) with { Latitude = 91 };
 
-        var result = await Store.WriteAsync([MakeGpsFix("1", _noon), bad], None);
+        Result<GpsFixWriteCounts> result = await Store.WriteAsync([MakeGpsFix("1", _noon), bad], None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Empty(await ReadAllAsync());
@@ -222,7 +224,7 @@ public abstract class GpsFixStoreContract
     [Fact]
     public async Task AGpsFixFromBefore1970IsRefused()
     {
-        var result = await Store.WriteAsync([MakeGpsFix("1", new DateTimeOffset(1969, 6, 1, 0, 0, 0, TimeSpan.Zero))], None);
+        Result<GpsFixWriteCounts> result = await Store.WriteAsync([MakeGpsFix("1", new DateTimeOffset(1969, 6, 1, 0, 0, 0, TimeSpan.Zero))], None);
 
         Assert.True(result.IsFailure);
     }
@@ -259,7 +261,7 @@ public sealed class SqliteGpsFixStoreFacts : IDisposable
     {
         await new SqliteGpsFixStore(_file.NewDatabase()).WriteAsync([GpsFixFacts.MakeGpsFix("1")], CancellationToken.None);
 
-        var second = new SqliteGpsFixStore(_file.NewDatabase());
+        SqliteGpsFixStore second = new(_file.NewDatabase());
 
         Assert.Equal(new GpsFixWriteCounts(0, 1), (await second.WriteAsync([GpsFixFacts.MakeGpsFix("1")], CancellationToken.None)).Value);
         Assert.Single((await second.CountAsync(Vessels.Nasha, null, CancellationToken.None)).Value);
@@ -268,14 +270,14 @@ public sealed class SqliteGpsFixStoreFacts : IDisposable
     [Fact]
     public async Task TheLogbookTablesAreUntouchedByTheGpsFixesTable()
     {
-        var database = _file.NewDatabase();
+        SqliteDatabase database = _file.NewDatabase();
         await new SqliteGpsFixStore(database).WriteAsync([GpsFixFacts.MakeGpsFix("1")], CancellationToken.None);
 
-        await using var connection = await database.OpenAsync(CancellationToken.None);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await database.OpenAsync(CancellationToken.None);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name";
-        await using var reader = await command.ExecuteReaderAsync();
-        var tables = new System.Collections.Generic.List<string>();
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        List<string> tables = new();
         while (await reader.ReadAsync())
         {
             tables.Add(reader.GetString(0));

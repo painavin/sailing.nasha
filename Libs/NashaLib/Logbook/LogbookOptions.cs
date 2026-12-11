@@ -107,14 +107,14 @@ public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var failures = new List<string>();
-        var categories = options.EffectiveCategories;
+        List<string> failures = new();
+        IReadOnlyList<string> categories = options.EffectiveCategories;
         if (categories.Any(string.IsNullOrWhiteSpace) || categories.Distinct(StringComparer.OrdinalIgnoreCase).Count() != categories.Count)
         {
             failures.Add($"{LogbookOptions.SectionName}:Categories must be non-empty and unique.");
         }
 
-        var roles = options.EffectiveAssignableRoles;
+        IReadOnlyList<string> roles = options.EffectiveAssignableRoles;
         if (roles.Any(string.IsNullOrEmpty))
         {
             failures.Add("Pick at least one role who can be assigned tasks.");

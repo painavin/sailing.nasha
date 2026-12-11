@@ -26,21 +26,21 @@ public class VersionCommandFacts
     [Fact]
     public async Task PrintsVersionBuildDateAndEnvironment()
     {
-        var console = new FakeConsole(isInputInteractive: false);
-        var identity = new ServiceIdentity("NashaApp", "0.26.1207.1530")
+        FakeConsole console = new(isInputInteractive: false);
+        ServiceIdentity identity = new("NashaApp", "0.26.1207.1530")
         {
             // A non-UTC offset proves the line is always printed in UTC.
             BuildDate = new DateTimeOffset(2026, 12, 7, 10, 30, 5, TimeSpan.FromHours(-5)),
         };
-        var command = new VersionCommand(
+        VersionCommand command = new(
             identity,
             Options.Create(new NashaOptions { Environment = NashaEnvironment.Test }),
             console);
 
-        var result = await command.RunAsync(CancellationToken.None);
+        Result result = await command.RunAsync(CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        var output = console.OutWriter.ToString();
+        string output = console.OutWriter.ToString();
         Assert.Contains("NashaApp 0.26.1207.1530", output);
         Assert.Contains("Built: 2026-12-07 15:30:05 UTC", output);
         Assert.Contains("Environment: Test", output);
@@ -49,8 +49,8 @@ public class VersionCommandFacts
     [Fact]
     public async Task SaysWhenTheBuildDateIsUnknown()
     {
-        var console = new FakeConsole(isInputInteractive: false);
-        var command = new VersionCommand(
+        FakeConsole console = new(isInputInteractive: false);
+        VersionCommand command = new(
             new ServiceIdentity("NashaApp", "1"),
             Options.Create(new NashaOptions { Environment = NashaEnvironment.Local }),
             console);

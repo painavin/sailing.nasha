@@ -42,7 +42,7 @@ public sealed class NashaWebSqliteFacts : IDisposable
 
     private async Task SeedAsync()
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [NashaOptions.EnvironmentKey] = "Local",
@@ -50,14 +50,14 @@ public sealed class NashaWebSqliteFacts : IDisposable
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)}"] = _file.DatabasePath,
             })
             .Build();
-        await using var services = new ServiceCollection()
+        await using ServiceProvider services = new ServiceCollection()
             .AddSingleton<INashaConsole>(new FakeConsole(isInputInteractive: false))
             .AddNashaLib(configuration)
             .AddNashaStorage(configuration)
             .AddNashaCommands()
             .BuildServiceProvider();
 
-        var result = await services.GetRequiredService<ImportProjectsCommand>().RunTextAsync(
+        Result result = await services.GetRequiredService<ImportProjectsCommand>().RunTextAsync(
             "Date,Task,Priority,Assigned,Status,Notes\n2025-Nov-18,Replace the demo hatch,P1,Pat,In progress,started\n2025-Nov-20,Check the demo faucet,P2,Sam,Investigate,\n",
             new ImportProjectsOptions("demo.csv") { Apply = true },
             CancellationToken.None);
@@ -68,7 +68,7 @@ public sealed class NashaWebSqliteFacts : IDisposable
     public async Task NashaWebListsTheImportedProjectsAndRecordsTheDevSignIn()
     {
         await SeedAsync();
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             [
                 "--Nasha:Environment=Local",
                 "--Nasha:SiteRoot=/nonexistent-nasha-site",
@@ -77,23 +77,23 @@ public sealed class NashaWebSqliteFacts : IDisposable
             ],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
-        await using var app = built.Value;
+        await using WebApplication app = built.Value;
         await app.StartAsync();
-        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
 
-        using var login = await client.GetAsync("/.auth/login/dev?user=owner&name=Pat");
-        var cookie = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(set => set.Split(';')[0]).Where(set => !set.EndsWith('=')));
+        using HttpResponseMessage login = await client.GetAsync("/.auth/login/dev?user=owner&name=Pat");
+        string cookie = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(set => set.Split(';')[0]).Where(set => !set.EndsWith('=')));
         // The sign-in goes through the real roles function code, as the site's does.
-        using var me = await Send(client, "/.auth/me", cookie);
-        using var projects = await Send(client, "/api/vessels/nasha/projects?view=All", cookie);
+        using HttpResponseMessage me = await Send(client, "/.auth/me", cookie);
+        using HttpResponseMessage projects = await Send(client, "/api/vessels/nasha/projects?view=All", cookie);
 
         Assert.Equal(HttpStatusCode.OK, projects.StatusCode);
-        var body = JsonDocument.Parse(await projects.Content.ReadAsStringAsync()).RootElement.GetProperty("pane");
+        JsonElement body = JsonDocument.Parse(await projects.Content.ReadAsStringAsync()).RootElement.GetProperty("pane");
         Assert.Equal(2, body.GetProperty("total").GetInt32());
         Assert.Equal(
             ["Check the demo faucet", "Replace the demo hatch"],
             body.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("project").GetProperty("title").GetString()).Order(StringComparer.Ordinal));
-        var person = Assert.Single(await app.Services.GetRequiredService<IPeopleDirectory>().ListAsync(CancellationToken.None));
+        PortalPerson person = Assert.Single(await app.Services.GetRequiredService<IPeopleDirectory>().ListAsync(CancellationToken.None));
         Assert.Equal("Pat", person.DisplayName);
     }
 
@@ -101,7 +101,7 @@ public sealed class NashaWebSqliteFacts : IDisposable
     public async Task TheStatusMigrationRunsLocallyAgainstTheSqliteFile()
     {
         await SeedAsync();
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [NashaOptions.EnvironmentKey] = "Local",
@@ -109,15 +109,15 @@ public sealed class NashaWebSqliteFacts : IDisposable
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)}"] = _file.DatabasePath,
             })
             .Build();
-        var console = new FakeConsole(isInputInteractive: false);
-        await using var services = new ServiceCollection()
+        FakeConsole console = new(isInputInteractive: false);
+        await using ServiceProvider services = new ServiceCollection()
             .AddSingleton<INashaConsole>(console)
             .AddNashaLib(configuration)
             .AddNashaStorage(configuration)
             .AddNashaCommands()
             .BuildServiceProvider();
 
-        var result = await services.GetRequiredService<MigrateStatusesCommand>().RunAsync(new MigrateStatusesOptions { Apply = true }, CancellationToken.None);
+        Result result = await services.GetRequiredService<MigrateStatusesCommand>().RunAsync(new MigrateStatusesOptions { Apply = true }, CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Contains("Already Active: 1", console.OutWriter.ToString(), StringComparison.Ordinal);
@@ -128,7 +128,7 @@ public sealed class NashaWebSqliteFacts : IDisposable
     [InlineData("InProgress")]
     public async Task TheRetiredStatusNamesAreRefusedWith400ButActiveIsAccepted(string retired)
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             [
                 "--Nasha:Environment=Local",
                 "--Nasha:SiteRoot=/nonexistent-nasha-site",
@@ -137,37 +137,37 @@ public sealed class NashaWebSqliteFacts : IDisposable
             ],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
-        await using var app = built.Value;
+        await using WebApplication app = built.Value;
         await app.StartAsync();
-        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
-        using var login = await client.GetAsync("/.auth/login/dev?user=owner&name=Pat");
-        var cookie = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(set => set.Split(';')[0]).Where(set => !set.EndsWith('=')));
-        using var me = await Send(client, "/.auth/me", cookie);
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        using HttpResponseMessage login = await client.GetAsync("/.auth/login/dev?user=owner&name=Pat");
+        string cookie = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(set => set.Split(';')[0]).Where(set => !set.EndsWith('=')));
+        using HttpResponseMessage me = await Send(client, "/.auth/me", cookie);
 
         async Task<HttpStatusCode> PostAsync(string status)
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, "/api/vessels/nasha/projects")
+            HttpRequestMessage request = new(HttpMethod.Post, "/api/vessels/nasha/projects")
             {
                 Content = new StringContent(
                     $$"""{"title":"Mast check","description":null,"category":"Rigging","priority":"Normal","status":"{{status}}","blockedReason":null}""",
                     System.Text.Encoding.UTF8, "application/json"),
             };
             request.Headers.Add("Cookie", cookie);
-            using var response = await client.SendAsync(request);
+            using HttpResponseMessage response = await client.SendAsync(request);
             return response.StatusCode;
         }
 
         Assert.Equal(HttpStatusCode.BadRequest, await PostAsync(retired));
         Assert.Equal(HttpStatusCode.OK, await PostAsync("Active"));
-        using var oldView = await Send(client, $"/api/vessels/nasha/projects?view={retired}", cookie);
-        using var activeView = await Send(client, "/api/vessels/nasha/projects?view=Active", cookie);
+        using HttpResponseMessage oldView = await Send(client, $"/api/vessels/nasha/projects?view={retired}", cookie);
+        using HttpResponseMessage activeView = await Send(client, "/api/vessels/nasha/projects?view=Active", cookie);
         Assert.Equal(HttpStatusCode.BadRequest, oldView.StatusCode);
         Assert.Equal(HttpStatusCode.OK, activeView.StatusCode);
     }
 
     private static Task<HttpResponseMessage> Send(HttpClient client, string path, string cookie)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        HttpRequestMessage request = new(HttpMethod.Get, path);
         request.Headers.Add("Cookie", cookie);
         return client.SendAsync(request);
     }

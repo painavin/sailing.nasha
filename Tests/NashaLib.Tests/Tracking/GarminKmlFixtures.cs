@@ -53,7 +53,7 @@ internal static class GarminKmlFixtures
 
     public static string Placemark(Mark mark)
     {
-        var builder = new StringBuilder("<Placemark><visibility>1</visibility>");
+        StringBuilder builder = new("<Placemark><visibility>1</visibility>");
         if (mark.When is not null)
         {
             builder.Append($"<TimeStamp><when>{mark.When}</when></TimeStamp>");

@@ -86,7 +86,7 @@ public class LogbookRulesFacts
     [Fact]
     public void ConfiguredCategoriesReplaceTheDefaults()
     {
-        var options = new LogbookOptions { Categories = ["Sails"] };
+        LogbookOptions options = new() { Categories = ["Sails"] };
 
         Assert.True(LogbookRules.ValidateProject(ValidProject() with { Category = "Sails" }, options).IsSuccess);
         AssertInvalid(LogbookRules.ValidateProject(ValidProject(), options));
@@ -112,7 +112,7 @@ public class LogbookRulesFacts
     [InlineData(LogbookLimits.MaxBlockedReasonLength + 1, false)]
     public void TheBlockedReasonIsLimitedExactly(int length, bool valid)
     {
-        var project = ValidProject() with { Status = ProjectStatus.Blocked, BlockedReason = new string('r', length) };
+        Project project = ValidProject() with { Status = ProjectStatus.Blocked, BlockedReason = new string('r', length) };
 
         Assert.Equal(valid, LogbookRules.ValidateProject(project, _options).IsSuccess);
     }
@@ -133,8 +133,8 @@ public class LogbookRulesFacts
     [Fact]
     public void CompletedAndDueDatesMayEqualTheStartButNotPrecedeIt()
     {
-        var start = _now;
-        var project = ValidProject() with { StartDate = start };
+        DateTimeOffset start = _now;
+        Project project = ValidProject() with { StartDate = start };
 
         Assert.True(LogbookRules.ValidateProject(project with { CompletedDate = start, DueDate = start }, _options).IsSuccess);
         AssertInvalid(LogbookRules.ValidateProject(project with { CompletedDate = start.AddTicks(-1) }, _options));
@@ -144,7 +144,7 @@ public class LogbookRulesFacts
     [Fact]
     public void DatesWithoutAStartAreNotOrdered()
     {
-        var project = ValidProject() with { CompletedDate = _now, DueDate = _now.AddYears(-1) };
+        Project project = ValidProject() with { CompletedDate = _now, DueDate = _now.AddYears(-1) };
 
         Assert.True(LogbookRules.ValidateProject(project, _options).IsSuccess);
     }
@@ -152,7 +152,7 @@ public class LogbookRulesFacts
     [Fact]
     public void ProjectDatesMustBeUtc()
     {
-        var eastern = new DateTimeOffset(2026, 12, 8, 7, 0, 0, TimeSpan.FromHours(-5));
+        DateTimeOffset eastern = new(2026, 12, 8, 7, 0, 0, TimeSpan.FromHours(-5));
 
         AssertInvalid(LogbookRules.ValidateProject(ValidProject() with { StartDate = eastern }, _options));
         AssertInvalid(LogbookRules.ValidateProject(ValidProject() with { CompletedDate = eastern }, _options));
@@ -243,7 +243,7 @@ public class LogbookRulesFacts
     [Fact]
     public void ANoteWithoutTextOrAttachmentsIsRefusedUnlessFilesFollow()
     {
-        var empty = ValidNote() with { Text = "  " };
+        ProjectNote empty = ValidNote() with { Text = "  " };
 
         AssertInvalid(LogbookRules.ValidateNote(empty));
         Assert.True(LogbookRules.ValidateNote(empty, filesFollow: true).IsSuccess);
@@ -368,12 +368,12 @@ public class LogbookRulesFacts
     [Fact]
     public void BadOrRepeatedDirectoryEntriesAreSkippedAndBlankNamesStandIn()
     {
-        var people = People(
+        LogbookPeople people = People(
             new("navin@example.com", "Email Person", ["owner"]),
             new(_navinId.ToString("D"), " ", ["owner"]),
             new(_navinId.ToString("N"), "Second Navin", ["owner"]));
 
-        var only = Assert.Single(people.Assignable);
+        LogbookAssignable only = Assert.Single(people.Assignable);
         Assert.Equal(LogbookPeople.UnnamedMember, only.Name);
         Assert.Equal(LogbookPeople.UnnamedMember, people.NameOf(_navinId.ToString("D")));
     }
@@ -385,7 +385,7 @@ public class LogbookRulesFacts
 
         Assert.Equal((PersonKeys.For(IdentityKey.ForObjectId(_navinId)), "Navin"), LogbookRules.AssigneeOf(Assigned(_navinId.ToString("D")), _people));
         Assert.Equal((null, null), LogbookRules.AssigneeOf(Assigned(null), _people));
-        var gone = Guid.NewGuid();
+        Guid gone = Guid.NewGuid();
         Assert.Equal((PersonKeys.For(IdentityKey.ForObjectId(gone)), LogbookPeople.FormerMember), LogbookRules.AssigneeOf(Assigned(gone.ToString("D")), _people));
         Assert.Equal((null, LogbookPeople.FormerMember), LogbookRules.AssigneeOf(Assigned("legacy-key"), _people));
     }
@@ -401,13 +401,13 @@ public class LogbookRulesFacts
     [InlineData(new[] { Role.Crew, Role.Editor }, true)]
     public void MoneyAttachmentsOnlyForThoseWhoCanReadMoney(Role[] roles, bool seesMoney)
     {
-        var receipt = Pdf(isMoney: true);
-        var before = Photo();
-        var manual = Pdf();
-        var after = Photo();
-        var note = ValidNote(before, receipt, manual, after);
+        NoteAttachment receipt = Pdf(isMoney: true);
+        NoteAttachment before = Photo();
+        NoteAttachment manual = Pdf();
+        NoteAttachment after = Photo();
+        ProjectNote note = ValidNote(before, receipt, manual, after);
 
-        var visible = LogbookRules.VisibleAttachments(note, roles.ToHashSet());
+        IReadOnlyList<NoteAttachment> visible = LogbookRules.VisibleAttachments(note, roles.ToHashSet());
 
         NoteAttachment[] expected = seesMoney ? [before, receipt, manual, after] : [before, manual, after];
         Assert.Equal(expected, visible);
@@ -427,7 +427,7 @@ public class LogbookRulesFacts
     [InlineData(new[] { Role.Crew }, false, true)]
     public void MoneyIsRefusedFromAnyoneWhoCantEditIt(Role[] roles, bool carriesMoney, bool allowed)
     {
-        var result = LogbookRules.CheckMoneyEdit(carriesMoney, roles.ToHashSet());
+        Result result = LogbookRules.CheckMoneyEdit(carriesMoney, roles.ToHashSet());
 
         Assert.Equal(allowed, result.IsSuccess);
         if (!allowed)
@@ -489,7 +489,7 @@ public class LogbookRulesFacts
     [Fact]
     public void DueTodayOnTheBoatIsNotOverdueEvenAfterUtcMidnight()
     {
-        var dueThisMorningOnBoat = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
+        DateTimeOffset dueThisMorningOnBoat = new(2026, 12, 7, 14, 0, 0, TimeSpan.Zero);
 
         Assert.False(LogbookRules.IsOverdue(DueAt(dueThisMorningOnBoat), ProjectWith(ProjectStatus.Active), _lateEvening));
     }
@@ -498,8 +498,8 @@ public class LogbookRulesFacts
     public void DueYesterdayOnTheBoatIsOverdueByAMinute()
     {
         // 23:59 on 6 December, boat time.
-        var lastMinuteOfYesterday = new DateTimeOffset(2026, 12, 7, 4, 59, 0, TimeSpan.Zero);
-        var firstMinuteOfToday = new DateTimeOffset(2026, 12, 7, 5, 0, 0, TimeSpan.Zero);
+        DateTimeOffset lastMinuteOfYesterday = new(2026, 12, 7, 4, 59, 0, TimeSpan.Zero);
+        DateTimeOffset firstMinuteOfToday = new(2026, 12, 7, 5, 0, 0, TimeSpan.Zero);
 
         Assert.True(LogbookRules.IsOverdue(DueAt(lastMinuteOfYesterday), ProjectWith(ProjectStatus.Active), _lateEvening));
         Assert.False(LogbookRules.IsOverdue(DueAt(firstMinuteOfToday), ProjectWith(ProjectStatus.Active), _lateEvening));
@@ -508,7 +508,7 @@ public class LogbookRulesFacts
     [Fact]
     public void DoneTasksTasksWithoutADueDateAndClosedProjectsAreNeverOverdue()
     {
-        var longAgo = _lateEvening.Now.AddYears(-1);
+        DateTimeOffset longAgo = _lateEvening.Now.AddYears(-1);
 
         Assert.False(LogbookRules.IsOverdue(DueAt(longAgo, ProjectTaskStatus.Done), ProjectWith(ProjectStatus.Active), _lateEvening));
         Assert.False(LogbookRules.IsOverdue(DueAt(null), ProjectWith(ProjectStatus.Active), _lateEvening));
@@ -525,7 +525,7 @@ public class LogbookRulesFacts
     [Fact]
     public void EveryProjectProblemIsReportedUnderItsField()
     {
-        var project = ValidProject() with
+        Project project = ValidProject() with
         {
             Title = "",
             Description = new string('d', LogbookLimits.MaxDescriptionLength + 1),
@@ -538,7 +538,7 @@ public class LogbookRulesFacts
             Money = new ProjectMoney(-1m, "usd"),
         };
 
-        var fields = FieldsOf(LogbookRules.ValidateProject(project, _options));
+        IReadOnlyDictionary<string, string[]> fields = FieldsOf(LogbookRules.ValidateProject(project, _options));
 
         Assert.Equal(
             ["title", "description", "category", "blockedReason", "dueDate", "completedDate", "money.budget", "money.currency"],
@@ -550,7 +550,7 @@ public class LogbookRulesFacts
     [Fact]
     public void EveryTaskProblemIsReportedUnderItsField()
     {
-        var task = ValidTask() with
+        ProjectTask task = ValidTask() with
         {
             Name = " ",
             Status = (ProjectTaskStatus)9,
@@ -565,7 +565,7 @@ public class LogbookRulesFacts
     [Fact]
     public void AttachmentProblemsNameTheirIndex()
     {
-        var note = ValidNote(Photo(), Photo(size: 0), Pdf() with { ContentType = "image/png" }) with { Text = "" };
+        ProjectNote note = ValidNote(Photo(), Photo(size: 0), Pdf() with { ContentType = "image/png" }) with { Text = "" };
 
         Assert.Equal(["attachments[1]", "attachments[2]"], FieldsOf(LogbookRules.ValidateNote(note)).Keys);
     }

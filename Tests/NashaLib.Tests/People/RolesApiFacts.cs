@@ -21,6 +21,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using NashaApi.Apis;
@@ -64,7 +65,7 @@ public class RolesApiFacts
     [InlineData("lookout")]
     public async Task EachAppRoleIsPassedOn(string role)
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
         Assert.Equal([role], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
     }
@@ -72,7 +73,7 @@ public class RolesApiFacts
     [Fact]
     public async Task SomeoneWithNoAppRoleIsAGuest()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
         Assert.Equal(["guest"], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.CrewId))).Roles);
     }
@@ -83,7 +84,7 @@ public class RolesApiFacts
     [InlineData("shorecontact")]
     public async Task ARetiredOrGuestRoleValueInATokenIsIgnored(string role)
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
         Assert.Equal(["guest"], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
     }
@@ -91,9 +92,9 @@ public class RolesApiFacts
     [Fact]
     public async Task AnAppRoleReplacesGuestAndGuestIsNotRecordedAsARole()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "guest", "crew"));
+        GetRolesResponse response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "guest", "crew"));
 
         Assert.Equal(["crew"], response.Roles);
     }
@@ -101,9 +102,9 @@ public class RolesApiFacts
     [Fact]
     public async Task SeveralRolesComeBackOnceEachInAFixedOrder()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "owner", "crew", "lookout", "owner"));
+        GetRolesResponse response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "owner", "crew", "lookout", "owner"));
 
         Assert.Equal(["crew", "lookout", "owner"], response.Roles);
     }
@@ -111,9 +112,9 @@ public class RolesApiFacts
     [Fact]
     public async Task TheLongRoleClaimNameWorksToo()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, SignInWith(SignInProviders.Entra, ApiHarness.CrewId, (LongRoleClaim, "crew")));
+        GetRolesResponse response = await GetRolesAsync(harness, SignInWith(SignInProviders.Entra, ApiHarness.CrewId, (LongRoleClaim, "crew")));
 
         Assert.Equal(["crew"], response.Roles);
     }
@@ -131,7 +132,7 @@ public class RolesApiFacts
     [InlineData("")]
     public async Task AnythingButAnExactAppRoleNameIsDropped(string role)
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
         Assert.Equal(["guest"], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, role))).Roles);
     }
@@ -139,9 +140,9 @@ public class RolesApiFacts
     [Fact]
     public async Task UnknownRolesAreDroppedAndKnownOnesKept()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "admin", "editor", "Owner"));
+        GetRolesResponse response = await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.OwnerId, "admin", "editor", "Owner"));
 
         Assert.Equal(["editor"], response.Roles);
     }
@@ -153,9 +154,9 @@ public class RolesApiFacts
     [InlineData("scp")]
     public async Task OnlyTheRolesClaimCarriesRoles(string claimType)
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, SignInWith(SignInProviders.Entra, ApiHarness.OwnerId, (claimType, "owner")));
+        GetRolesResponse response = await GetRolesAsync(harness, SignInWith(SignInProviders.Entra, ApiHarness.OwnerId, (claimType, "owner")));
 
         Assert.Equal(["guest"], response.Roles);
     }
@@ -165,9 +166,9 @@ public class RolesApiFacts
     [InlineData("Skipper@Example.com")]
     public async Task AnEmailShapedUserDetailsWithoutAnObjectIdGetsNoRoles(string userDetails)
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, Body(
+        GetRolesResponse response = await GetRolesAsync(harness, Body(
             $$"""{"identityProvider":"entra","userDetails":"{{userDetails}}","claims":[{"typ":"roles","val":"owner"}]}"""));
 
         Assert.Empty(response.Roles);
@@ -176,9 +177,9 @@ public class RolesApiFacts
     [Fact]
     public async Task AnObjectIdThatDisagreesWithUserDetailsGetsNoRoles()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, Body(
+        GetRolesResponse response = await GetRolesAsync(harness, Body(
             $$"""{"identityProvider":"entra","userDetails":"{{ApiHarness.CrewId}}","claims":[{"typ":"oid","val":"{{ApiHarness.OwnerId}}"},{"typ":"roles","val":"owner"}]}"""));
 
         Assert.Empty(response.Roles);
@@ -187,7 +188,7 @@ public class RolesApiFacts
     [Fact]
     public async Task AnUnknownProviderGetsNoRoles()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
         Assert.Empty((await GetRolesAsync(harness, SignIn("github", ApiHarness.OwnerId, "owner"))).Roles);
         Assert.Empty((await GetRolesAsync(harness, SignIn("aad", ApiHarness.OwnerId, "owner"))).Roles);
@@ -196,8 +197,8 @@ public class RolesApiFacts
     [Fact]
     public async Task TheDevelopmentProviderGetsNoRolesOutsideLocal()
     {
-        using var test = new ApiHarness(NashaEnvironment.Test);
-        using var prod = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness test = new(NashaEnvironment.Test);
+        using ApiHarness prod = new(NashaEnvironment.Prod);
 
         Assert.Empty((await GetRolesAsync(test, SignIn(SignInProviders.Dev, ApiHarness.OwnerId, "owner"))).Roles);
         Assert.Empty((await GetRolesAsync(prod, SignIn(SignInProviders.Dev, ApiHarness.OwnerId, "owner"))).Roles);
@@ -206,7 +207,7 @@ public class RolesApiFacts
     [Fact]
     public async Task TheDevelopmentProviderWorksInLocal()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Local);
+        using ApiHarness harness = new(NashaEnvironment.Local);
 
         Assert.Equal(["owner"], (await GetRolesAsync(harness, SignIn(SignInProviders.Dev, ApiHarness.OwnerId, "owner"))).Roles);
     }
@@ -226,7 +227,7 @@ public class RolesApiFacts
     [InlineData("""{"identityProvider":"entra","claims":[{"typ":"oid","val":"aaaaaaaa-0000-4000-8000-000000000001"},{"typ":"oid","val":"aaaaaaaa-0000-4000-8000-000000000002"},{"typ":"roles","val":"owner"}]}""")]
     public async Task UnreadableOrUnattributedRequestsGetNoRoles(string json)
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
         Assert.Empty((await GetRolesAsync(harness, Body(json))).Roles);
     }
@@ -234,9 +235,9 @@ public class RolesApiFacts
     [Fact]
     public async Task WithoutAnObjectIdClaimUserDetailsNamesTheAccount()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new(NashaEnvironment.Prod);
 
-        var response = await GetRolesAsync(harness, Body(
+        GetRolesResponse response = await GetRolesAsync(harness, Body(
             $$"""{"identityProvider":"entra","userDetails":"{{ApiHarness.CrewId}}","claims":[{"typ":"roles","val":"crew"}]}"""));
 
         Assert.Equal(["crew"], response.Roles);
@@ -245,8 +246,8 @@ public class RolesApiFacts
     [Fact]
     public async Task AnOversizedRequestGetsNoRoles()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
-        var json = $$"""{"identityProvider":"entra","userDetails":"{{ApiHarness.OwnerId}}","claims":[{"typ":"roles","val":"owner"}],"accessToken":"{{new string('a', RolesApi.MaxRequestBytes)}}"}""";
+        using ApiHarness harness = new(NashaEnvironment.Prod);
+        string json = $$"""{"identityProvider":"entra","userDetails":"{{ApiHarness.OwnerId}}","claims":[{"typ":"roles","val":"owner"}],"accessToken":"{{new string('a', RolesApi.MaxRequestBytes)}}"}""";
 
         Assert.Empty((await GetRolesAsync(harness, Body(json))).Roles);
     }
@@ -254,7 +255,7 @@ public class RolesApiFacts
     [Fact]
     public void TheResponseHasTheShapeStaticWebAppsRequires()
     {
-        var json = JsonSerializer.Serialize(new GetRolesResponse(["crew", "owner"]), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        string json = JsonSerializer.Serialize(new GetRolesResponse(["crew", "owner"]), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         Assert.Equal("""{"roles":["crew","owner"]}""", json);
     }
@@ -263,16 +264,16 @@ public class RolesApiFacts
     [Fact]
     public async Task SignInShapeLogsClaimNamesButNoValues()
     {
-        var objectId = Guid.NewGuid();
-        var logger = new FakeLogger<RolesApi>();
-        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), new InMemoryPeopleStore(TimeProvider.System), logger);
+        Guid objectId = Guid.NewGuid();
+        FakeLogger<RolesApi> logger = new();
+        RolesApi api = new(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), new InMemoryPeopleStore(TimeProvider.System), logger);
 
-        var result = await api.GetRolesAsync(
+        GetRolesResponse result = await api.GetRolesAsync(
             SignInWith("entra", objectId, ("http://schemas.microsoft.com/identity/claims/objectidentifier", objectId.ToString("D")), ("roles", "owner")),
             CancellationToken.None);
 
         Assert.Equal(["owner"], result.Roles);
-        var line = Assert.Single(logger.Collector.GetSnapshot(), record => record.Message.Contains("claim types", StringComparison.Ordinal)).Message;
+        string line = Assert.Single(logger.Collector.GetSnapshot(), record => record.Message.Contains("claim types", StringComparison.Ordinal)).Message;
         Assert.Contains("http://schemas.microsoft.com/identity/claims/objectidentifier", line);
         Assert.Contains("roles", line);
         Assert.DoesNotContain(objectId.ToString("D"), line, StringComparison.OrdinalIgnoreCase);
@@ -292,13 +293,13 @@ public class RolesApiFacts
 
     private static async Task<(GetRolesResponse Result, string Lines)> SignInWithFailureAsync(Exception failure, Guid objectId, CancellationTokenSource? cancelFirst = null)
     {
-        var logger = new FakeLogger<RolesApi>();
-        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), new ThrowingRecorder(failure, cancelFirst), logger);
+        FakeLogger<RolesApi> logger = new();
+        RolesApi api = new(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), new ThrowingRecorder(failure, cancelFirst), logger);
 
-        var result = await api.GetRolesAsync(
+        GetRolesResponse result = await api.GetRolesAsync(
             SignInWith("entra", objectId, ("name", "Sam Secret"), ("email", "sam@example.invalid"), ("roles", "owner")), cancelFirst?.Token ?? CancellationToken.None);
 
-        var lines = string.Join("\n", logger.Collector.GetSnapshot().Where(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning).Select(record => record.Message));
+        string lines = string.Join("\n", logger.Collector.GetSnapshot().Where(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning).Select(record => record.Message));
         // Decision #47: the person is named in the log; the exception's message never is.
         Assert.DoesNotContain(SecretMessage, lines, StringComparison.Ordinal);
         Assert.Contains(objectId.ToString("D"), lines, StringComparison.OrdinalIgnoreCase);
@@ -311,9 +312,9 @@ public class RolesApiFacts
     [Fact]
     public async Task ACosmosFailureLogsItsStatusAndSubStatusOnly()
     {
-        var failure = new Microsoft.Azure.Cosmos.CosmosException(SecretMessage, System.Net.HttpStatusCode.BadRequest, 1001, "activity", 1);
+        CosmosException failure = new(SecretMessage, System.Net.HttpStatusCode.BadRequest, 1001, "activity", 1);
 
-        var (result, lines) = await SignInWithFailureAsync(failure, Guid.NewGuid());
+        (GetRolesResponse result, string lines) = await SignInWithFailureAsync(failure, Guid.NewGuid());
 
         Assert.Equal(["owner"], result.Roles);
         Assert.Contains("CosmosException", lines);
@@ -324,9 +325,9 @@ public class RolesApiFacts
     [Fact]
     public async Task AWrappedCosmosFailureIsStillDescribed()
     {
-        var inner = new Microsoft.Azure.Cosmos.CosmosException(SecretMessage, System.Net.HttpStatusCode.Forbidden, 5300, "activity", 1);
+        CosmosException inner = new(SecretMessage, System.Net.HttpStatusCode.Forbidden, 5300, "activity", 1);
 
-        var (_, lines) = await SignInWithFailureAsync(new InvalidOperationException(SecretMessage, inner), Guid.NewGuid());
+        (GetRolesResponse _, string lines) = await SignInWithFailureAsync(new InvalidOperationException(SecretMessage, inner), Guid.NewGuid());
 
         Assert.Contains("status 403", lines);
     }
@@ -334,9 +335,9 @@ public class RolesApiFacts
     [Fact]
     public async Task ACancellationLogsWhetherTheRequestWasCancelled()
     {
-        using var source = new CancellationTokenSource();
-        var (_, timedOut) = await SignInWithFailureAsync(new TaskCanceledException(SecretMessage), Guid.NewGuid());
-        var (result, cut) = await SignInWithFailureAsync(new OperationCanceledException(SecretMessage), Guid.NewGuid(), source);
+        using CancellationTokenSource source = new();
+        (GetRolesResponse _, string timedOut) = await SignInWithFailureAsync(new TaskCanceledException(SecretMessage), Guid.NewGuid());
+        (GetRolesResponse result, string cut) = await SignInWithFailureAsync(new OperationCanceledException(SecretMessage), Guid.NewGuid(), source);
 
         Assert.Contains("request cancelled False", timedOut);
         Assert.Contains("TaskCanceledException", timedOut);
@@ -347,7 +348,7 @@ public class RolesApiFacts
     [Fact]
     public async Task AnotherFailureLogsItsTypeOnly()
     {
-        var (result, lines) = await SignInWithFailureAsync(new InvalidOperationException(SecretMessage), Guid.NewGuid());
+        (GetRolesResponse result, string lines) = await SignInWithFailureAsync(new InvalidOperationException(SecretMessage), Guid.NewGuid());
 
         Assert.Equal(["owner"], result.Roles);
         Assert.Contains("(InvalidOperationException)", lines);
@@ -357,16 +358,16 @@ public class RolesApiFacts
     [Fact]
     public async Task ASuccessfulSignInLogsWhoItWasAndWhetherItWasRecorded()
     {
-        var objectId = Guid.NewGuid();
-        var logger = new FakeLogger<RolesApi>();
-        var store = new InMemoryPeopleStore(TimeProvider.System);
-        var api = new RolesApi(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), store, logger);
+        Guid objectId = Guid.NewGuid();
+        FakeLogger<RolesApi> logger = new();
+        InMemoryPeopleStore store = new(TimeProvider.System);
+        RolesApi api = new(Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }), store, logger);
         Stream Body() => SignInWith("entra", objectId, ("name", "Pat\nForged"), ("email", "pat@example.invalid"), ("roles", "editor"));
 
         await api.GetRolesAsync(Body(), CancellationToken.None);
         await api.GetRolesAsync(Body(), CancellationToken.None);
 
-        var lines = logger.Collector.GetSnapshot().Select(record => record.Message).Where(message => message.StartsWith("Signed in:", StringComparison.Ordinal)).ToList();
+        List<string> lines = logger.Collector.GetSnapshot().Select(record => record.Message).Where(message => message.StartsWith("Signed in:", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, lines.Count);
         Assert.Contains("pat@example.invalid", lines[0], StringComparison.Ordinal);
         Assert.Contains(objectId.ToString("D"), lines[0], StringComparison.OrdinalIgnoreCase);

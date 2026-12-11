@@ -22,23 +22,23 @@ public sealed class PeopleListingsFacts
     // 150 made-up people: 1 owner, 2 editors, 12 crew, 5 lookouts and the rest guests.
     private static List<PortalPerson> Crowd()
     {
-        var people = new List<PortalPerson> { Person(0, "Owen Owner", "owner") };
-        for (var editorIdx = 1; editorIdx <= 2; editorIdx++)
+        List<PortalPerson> people = new() { Person(0, "Owen Owner", "owner") };
+        for (int editorIdx = 1; editorIdx <= 2; editorIdx++)
         {
             people.Add(Person(editorIdx, $"Edie Editor {editorIdx:D2}", "editor"));
         }
 
-        for (var crewIdx = 10; crewIdx < 22; crewIdx++)
+        for (int crewIdx = 10; crewIdx < 22; crewIdx++)
         {
             people.Add(Person(crewIdx, $"Cass Crew {crewIdx:D3}", "crew"));
         }
 
-        for (var lookoutIdx = 30; lookoutIdx < 35; lookoutIdx++)
+        for (int lookoutIdx = 30; lookoutIdx < 35; lookoutIdx++)
         {
             people.Add(Person(lookoutIdx, $"Lou Lookout {lookoutIdx:D3}", "lookout"));
         }
 
-        for (var guestIdx = 100; people.Count < 150; guestIdx++)
+        for (int guestIdx = 100; people.Count < 150; guestIdx++)
         {
             people.Add(Person(guestIdx, $"Guest Visitor {guestIdx:D3}"));
         }
@@ -49,7 +49,7 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void ThePeopleSitInTheirHighestRoleAndAnUnknownOrMissingRoleIsAGuest()
     {
-        var list = Build(
+        PeopleList list = Build(
         [
             Person(1, "Both Roles", "lookout", "crew"),
             Person(2, "Boss", "owner", "crew"),
@@ -59,7 +59,7 @@ public sealed class PeopleListingsFacts
 
         Assert.Equal(["owner", "editor", "crew", "lookout", "guest"], list.Groups.Select(group => group.Role));
         Assert.Equal([1, 0, 1, 0, 2], list.Groups.Select(group => group.Total));
-        var crew = list.Groups.Single(group => group.Role == "crew").People.Single();
+        PersonRow crew = list.Groups.Single(group => group.Role == "crew").People.Single();
         Assert.Equal("Both Roles", crew.Name);
         Assert.Equal(["crew", "lookout"], crew.Roles);
         Assert.Equal(4, list.Total);
@@ -68,9 +68,9 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void FormerPeopleAreLeftOutOfEveryCount()
     {
-        var former = Person(9, "Gone Person", "crew") with { LeftAt = DateTimeOffset.UnixEpoch };
+        PortalPerson former = Person(9, "Gone Person", "crew") with { LeftAt = DateTimeOffset.UnixEpoch };
 
-        var list = Build([Person(1, "Here Person", "crew"), former]);
+        PeopleList list = Build([Person(1, "Here Person", "crew"), former]);
 
         Assert.Equal(1, list.Total);
         Assert.Equal(1, list.Groups.Single(group => group.Role == "crew").Total);
@@ -79,16 +79,16 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void TheFirstLoadHasEveryWorkingGroupsFirstTenAndTheGuestCountButNoGuestRows()
     {
-        var list = Build(Crowd());
+        PeopleList list = Build(Crowd());
 
         Assert.Equal(150, list.Total);
         Assert.Equal(150, list.Matching);
         Assert.Equal([1, 2, 10, 5], list.Groups.Take(4).Select(group => group.People.Count));
-        var crew = list.Groups.Single(group => group.Role == "crew");
+        PeopleGroupPage crew = list.Groups.Single(group => group.Role == "crew");
         Assert.Equal(12, crew.Total);
         Assert.Equal(10, crew.People.Count);
         Assert.NotNull(crew.Next);
-        var guests = list.Groups.Single(group => group.Role == "guest");
+        PeopleGroupPage guests = list.Groups.Single(group => group.Role == "guest");
         Assert.Equal(130, guests.Total);
         Assert.False(guests.Included);
         Assert.Empty(guests.People);
@@ -100,9 +100,9 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void AskingForGuestsReturnsOnlyThatGroupInPagesOfTheRequestedSize()
     {
-        var list = Build(Crowd(), new PeopleQuery { Role = Role.Guest, Take = 50 });
+        PeopleList list = Build(Crowd(), new PeopleQuery { Role = Role.Guest, Take = 50 });
 
-        var guests = Assert.Single(list.Groups);
+        PeopleGroupPage guests = Assert.Single(list.Groups);
         Assert.True(guests.Included);
         Assert.Equal(50, guests.People.Count);
         Assert.NotNull(guests.Next);
@@ -111,13 +111,13 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void PagingWalksEveryRowOnceInNameOrderAndTheLastPageHasNoCursor()
     {
-        var everyone = Crowd();
+        List<PortalPerson> everyone = Crowd();
         string? after = null;
-        var seen = new List<string>();
+        List<string> seen = new();
         int pages = 0;
         do
         {
-            var group = Assert.Single(Build(everyone, new PeopleQuery { Role = Role.Guest, Take = 7, After = after }).Groups);
+            PeopleGroupPage group = Assert.Single(Build(everyone, new PeopleQuery { Role = Role.Guest, Take = 7, After = after }).Groups);
             seen.AddRange(group.People.Select(row => row.Name));
             after = group.Next;
             pages++;
@@ -133,13 +133,13 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void APersonWhoSignsInWhileYouPageNeitherRepeatsNorHidesARow()
     {
-        var everyone = Crowd();
-        var first = Assert.Single(Build(everyone, new PeopleQuery { Role = Role.Guest, Take = 10 }).Groups);
+        List<PortalPerson> everyone = Crowd();
+        PeopleGroupPage first = Assert.Single(Build(everyone, new PeopleQuery { Role = Role.Guest, Take = 10 }).Groups);
 
         // One person sorts before the cursor and one after it: the next page starts right after the last row seen.
         everyone.Add(Person(500, "Aaron Early"));
         everyone.Add(Person(501, "Guest Visitor 1100"));
-        var second = Assert.Single(Build(everyone, new PeopleQuery { Role = Role.Guest, Take = 10, After = first.Next }).Groups);
+        PeopleGroupPage second = Assert.Single(Build(everyone, new PeopleQuery { Role = Role.Guest, Take = 10, After = first.Next }).Groups);
 
         Assert.Empty(second.People.Select(row => row.Name).Intersect(first.People.Select(row => row.Name)));
         Assert.Equal("Guest Visitor 110", second.People[0].Name);
@@ -150,11 +150,11 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void PeopleWithTheSameNameAreOrderedAndPagedByAStableTieBreak()
     {
-        var twins = Enumerable.Range(1, 5).Select(number => Person(number, "Pat Twin", "crew")).ToList();
+        List<PortalPerson> twins = Enumerable.Range(1, 5).Select(number => Person(number, "Pat Twin", "crew")).ToList();
 
-        var first = Assert.Single(Build(twins, new PeopleQuery { Role = Role.Crew, Take = 2 }).Groups);
-        var second = Assert.Single(Build(twins, new PeopleQuery { Role = Role.Crew, Take = 2, After = first.Next }).Groups);
-        var third = Assert.Single(Build(twins, new PeopleQuery { Role = Role.Crew, Take = 2, After = second.Next }).Groups);
+        PeopleGroupPage first = Assert.Single(Build(twins, new PeopleQuery { Role = Role.Crew, Take = 2 }).Groups);
+        PeopleGroupPage second = Assert.Single(Build(twins, new PeopleQuery { Role = Role.Crew, Take = 2, After = first.Next }).Groups);
+        PeopleGroupPage third = Assert.Single(Build(twins, new PeopleQuery { Role = Role.Crew, Take = 2, After = second.Next }).Groups);
 
         Assert.Equal([2, 2, 1], [first.People.Count, second.People.Count, third.People.Count]);
         Assert.Null(third.Next);
@@ -172,9 +172,9 @@ public sealed class PeopleListingsFacts
     [InlineData("zzz", 0)]
     public void TheSearchIgnoresCaseAccentsAndSurroundingSpaces(string search, int expected)
     {
-        var people = new[] { Person(1, "José García", "crew"), Person(2, "Ann Lee", "owner"), Person(3, "Bob Ray") };
+        PortalPerson[] people = new[] { Person(1, "José García", "crew"), Person(2, "Ann Lee", "owner"), Person(3, "Bob Ray") };
 
-        var list = Build(people, new PeopleQuery { Search = search });
+        PeopleList list = Build(people, new PeopleQuery { Search = search });
 
         Assert.Equal(expected, list.Matching);
         Assert.Equal(3, list.Total);
@@ -183,9 +183,9 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void ASearchOpensTheGuestGroupAndCountsMatchesPerGroup()
     {
-        var list = Build(Crowd(), new PeopleQuery { Search = "visitor 10" });
+        PeopleList list = Build(Crowd(), new PeopleQuery { Search = "visitor 10" });
 
-        var guests = list.Groups.Single(group => group.Role == "guest");
+        PeopleGroupPage guests = list.Groups.Single(group => group.Role == "guest");
         Assert.True(guests.Included);
         Assert.Equal(10, guests.Matching);
         Assert.Equal(130, guests.Total);
@@ -197,9 +197,9 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void TheLimitsAreBoundedAndReportedAsValidationErrors()
     {
-        var people = Crowd();
+        List<PortalPerson> people = Crowd();
 
-        foreach (var take in new[] { 0, -1, PeopleListings.MaxTake + 1 })
+        foreach (int take in new[] { 0, -1, PeopleListings.MaxTake + 1 })
         {
             Assert.Equal(ErrorKind.Validation, PeopleListings.Build(people, new PeopleQuery { Take = take }).Error!.Kind);
         }
@@ -217,7 +217,7 @@ public sealed class PeopleListingsFacts
     [InlineData("")]
     public void AMadeUpPageMarkerIsRefused(string after)
     {
-        var result = PeopleListings.Build(Crowd(), new PeopleQuery { Role = Role.Guest, After = after });
+        Result<PeopleList> result = PeopleListings.Build(Crowd(), new PeopleQuery { Role = Role.Guest, After = after });
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
     }
@@ -225,7 +225,7 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void APageMarkerNeedsARoleAndIsNotAnOversizedString()
     {
-        var first = Assert.Single(Build(Crowd(), new PeopleQuery { Role = Role.Guest, Take = 5 }).Groups);
+        PeopleGroupPage first = Assert.Single(Build(Crowd(), new PeopleQuery { Role = Role.Guest, Take = 5 }).Groups);
 
         Assert.Equal(ErrorKind.Validation, PeopleListings.Build(Crowd(), new PeopleQuery { After = first.Next }).Error!.Kind);
         Assert.Equal(ErrorKind.Validation, PeopleListings.Build(Crowd(), new PeopleQuery { Role = Role.Guest, After = new string('A', 5000) }).Error!.Kind);
@@ -234,7 +234,7 @@ public sealed class PeopleListingsFacts
     [Fact]
     public void TheAnswerHoldsNamesAndRoleNamesOnlyNeverAnEmailAnIdOrATime()
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(Build(Crowd(), new PeopleQuery { Role = Role.Guest, Take = 50 }), System.Text.Json.JsonSerializerOptions.Web);
+        string json = System.Text.Json.JsonSerializer.Serialize(Build(Crowd(), new PeopleQuery { Role = Role.Guest, Take = 50 }), System.Text.Json.JsonSerializerOptions.Web);
 
         Assert.DoesNotContain("example.com", json, StringComparison.Ordinal);
         Assert.DoesNotContain("00000000-0000", json, StringComparison.Ordinal);
@@ -253,7 +253,7 @@ public sealed class PeopleListingsFacts
     [InlineData(null, false, Role.Public)]
     public void OnlyTheFiveGroupNamesParse(string? text, bool expected, Role role)
     {
-        Assert.Equal(expected, PeopleListings.TryParseGroup(text, out var parsed));
+        Assert.Equal(expected, PeopleListings.TryParseGroup(text, out Role parsed));
         Assert.Equal(role, parsed);
     }
 }

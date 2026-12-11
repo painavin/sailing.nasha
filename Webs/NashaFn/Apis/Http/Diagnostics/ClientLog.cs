@@ -22,6 +22,7 @@ using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 
 namespace NashaFn.Apis.Http;
@@ -34,22 +35,22 @@ public sealed class ClientLog(PrincipalReader reader, ClientLogApi clientLogApi)
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
+        NashaPrincipal principal = reader.Read(request);
 
         // Role first, so a caller without one never has its body read.
-        var access = clientLogApi.CheckAccess(principal);
+        Result access = clientLogApi.CheckAccess(principal);
         if (access.IsFailure)
         {
             return LogbookHttp.Problem(access.Error, principal);
         }
 
-        var read = await LogbookHttp.ReadBodyAsync<ClientLogRequest>(request, principal, cancellationToken, ClientLogApi.MaxRequestBytes);
+        BodyRead<ClientLogRequest> read = await LogbookHttp.ReadBodyAsync<ClientLogRequest>(request, principal, cancellationToken, ClientLogApi.MaxRequestBytes);
         if (read.Body is not { } body)
         {
             return read.Refusal!;
         }
 
-        var recorded = clientLogApi.Record(principal, body);
+        Result<ClientLogOutcome> recorded = clientLogApi.Record(principal, body);
         if (recorded.IsFailure)
         {
             return LogbookHttp.Problem(recorded.Error, principal);

@@ -18,6 +18,7 @@ using System;
 using System.CommandLine;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -34,10 +35,10 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, INashaConsol
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var apply = new Option<bool>("--apply") { Description = "Store the segments. Without it nothing is written." };
-        var rebuild = new Option<bool>("--rebuild") { Description = "Remove segments of other splitter versions first (needed after a threshold change)." };
-        var verb = new Command(VerbName, "Cut the stored GPS fixes into legs and stays (dry run unless --apply).")
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Option<bool> apply = new("--apply") { Description = "Store the segments. Without it nothing is written." };
+        Option<bool> rebuild = new("--rebuild") { Description = "Remove segments of other splitter versions first (needed after a threshold change)." };
+        Command verb = new(VerbName, "Cut the stored GPS fixes into legs and stays (dry run unless --apply).")
         {
             vessel,
             apply,
@@ -54,17 +55,17 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, INashaConsol
 
     public async Task<Result> RunAsync(SegmentRunRequest request, CancellationToken cancellationToken)
     {
-        var watch = Stopwatch.StartNew();
-        var ran = await processor.RunAsync(request, cancellationToken);
+        Stopwatch watch = Stopwatch.StartNew();
+        Result<SegmentsRun> ran = await processor.RunAsync(request, cancellationToken);
         if (ran.IsFailure)
         {
             return ran.Error;
         }
 
-        var run = ran.Value;
-        var split = run.Split;
-        var number = CultureInfo.InvariantCulture;
-        var output = console.Out;
+        SegmentsRun run = ran.Value;
+        LegStaySplit split = run.Split;
+        CultureInfo number = CultureInfo.InvariantCulture;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(request.Apply ? "Segments" : "Dry run: segments");
         await output.WriteLineAsync(string.Create(number, $"  Splitter version: {run.SplitterVersion}"));
         await output.WriteLineAsync(string.Create(number, $"  GPS fixes read: {split.GpsFixesRead} ({split.Accepted} accepted, {split.Outliers} dropped as outliers, {split.Invalid} invalid, {split.Duplicates} duplicate)"));

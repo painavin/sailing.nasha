@@ -40,8 +40,8 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var target = command.Note;
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
+        NoteRef target = command.Note;
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId]);
         if (access.IsFailure)
         {
             return access.Error;
@@ -52,22 +52,22 @@ public sealed partial class LogbookApi
             return MissingBody();
         }
 
-        var roles = access.Value;
-        var money = LogbookRules.CheckMoneyEdit(request.IsMoney, roles);
+        IReadOnlySet<Role> roles = access.Value;
+        Result money = LogbookRules.CheckMoneyEdit(request.IsMoney, roles);
         if (money.IsFailure)
         {
             return money.Error;
         }
 
         // S2: defence in depth; today only Editor and Owner reach this far.
-        var capture = NoteMedia.Normalise(request.Capture);
+        AttachmentCapture? capture = NoteMedia.Normalise(request.Capture);
         if (capture is not null && !NoteMedia.CanSeeCapture(roles))
         {
             return Error.Validation("capture", "Only an Editor or the Owner can record where and when a photo was taken.");
         }
 
-        var caption = EmptyToNull(request.Caption?.Trim());
-        var valid = NoteMedia.ValidateUpload(new NoteUploadInput(request.Kind, request.FileName?.Trim(), request.ContentType, request.SizeBytes)
+        string? caption = EmptyToNull(request.Caption?.Trim());
+        Result valid = NoteMedia.ValidateUpload(new NoteUploadInput(request.Kind, request.FileName?.Trim(), request.ContentType, request.SizeBytes)
         {
             Caption = caption,
             Capture = capture,
@@ -77,22 +77,22 @@ public sealed partial class LogbookApi
             return valid.Error;
         }
 
-        var now = timeProvider.GetUtcNow();
-        var attachment = new NoteAttachment(
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        NoteAttachment attachment = new(
             LogbookIds.NewId(), request.Kind, request.FileName!.Trim(), request.ContentType.ToLowerInvariant(), request.SizeBytes, request.IsMoney, NoteAttachmentStatus.Pending)
         {
             Caption = caption,
             Capture = capture,
             RequestedAt = now,
         };
-        var added = await MutateNoteAsync(target, note => WithAttachments(note, [.. note.Attachments ?? [], attachment]), cancellationToken);
+        Result<Versioned<ProjectNote>> added = await MutateNoteAsync(target, note => WithAttachments(note, [.. note.Attachments ?? [], attachment]), cancellationToken);
         if (added.IsFailure)
         {
             return added.Error;
         }
 
-        var stored = added.Value;
-        var grant = await media.GrantUploadAsync(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, attachment.Id), cancellationToken);
+        Versioned<ProjectNote> stored = added.Value;
+        MediaGrant grant = await media.GrantUploadAsync(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, attachment.Id), cancellationToken);
         LogUploadRequested(logger, attachment.Id, stored.Value.Id, attachment.Kind, attachment.ContentType, attachment.SizeBytes, BlockCountOf(attachment.SizeBytes), attachment.IsMoney, stored.Value.Attachments.Count);
         LogGrantIssued(logger, "write", attachment.Id, grant.ExpiresAt - now);
         await AppendAuditAsync(new AuditEntry(
@@ -107,25 +107,25 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId]);
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId]);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var now = timeProvider.GetUtcNow();
-        var renewed = await MutateNoteAsync(target.Note, note => ReplaceFile(note, target.AttachmentId, access.Value, current =>
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        Result<Versioned<ProjectNote>> renewed = await MutateNoteAsync(target.Note, note => ReplaceFile(note, target.AttachmentId, access.Value, current =>
             current.Status == NoteAttachmentStatus.Pending ? current with { RequestedAt = now } : Error.Conflict("The file is already uploaded.")), cancellationToken);
         if (renewed.IsFailure)
         {
             return renewed.Error;
         }
 
-        var stored = renewed.Value;
+        Versioned<ProjectNote> stored = renewed.Value;
         await AppendAuditAsync(new AuditEntry(
             now, Actor(principal), target.VesselId, AuditActions.NoteAttachmentRenew, NoteTarget, target.NoteId, ["attachments"]));
-        var file = stored.Value.Attachments.First(candidate => candidate.Id == target.AttachmentId);
-        var grant = await media.GrantUploadAsync(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id), cancellationToken);
+        NoteAttachment file = stored.Value.Attachments.First(candidate => candidate.Id == target.AttachmentId);
+        MediaGrant grant = await media.GrantUploadAsync(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id), cancellationToken);
         LogUploadRenewed(logger, file.Id, stored.Value.Id);
         LogGrantIssued(logger, "write", file.Id, grant.ExpiresAt - now);
         return new UploadAttachmentResponse(ToResponse(file, access.Value), ToResponse(grant, file), stored.ETag);
@@ -138,41 +138,41 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId]);
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId]);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
-        var found = await FindFileAsync(target, roles, cancellationToken);
+        IReadOnlySet<Role> roles = access.Value;
+        Result<(Versioned<ProjectNote> Note, NoteAttachment File)> found = await FindFileAsync(target, roles, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var (stored, file) = found.Value;
+        (Versioned<ProjectNote>? stored, NoteAttachment? file) = found.Value;
         if (file.Status == NoteAttachmentStatus.Ready)
         {
             LogUploadAlreadyReady(logger, file.Id, stored.Value.Id);
             return ToResponse(stored, roles, await PeopleAsync(cancellationToken));
         }
 
-        var blobName = NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id);
-        var info = await media.GetInfoAsync(blobName, cancellationToken);
+        string blobName = NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id);
+        MediaBlobInfo? info = await media.GetInfoAsync(blobName, cancellationToken);
         if (info is null)
         {
             LogBlobMissing(logger, file.Id, stored.Value.Id, file.Kind, file.SizeBytes);
             return Error.Validation("attachments", "The file hasn't been uploaded yet.");
         }
 
-        var problem = await CheckUploadedAsync(blobName, file, info, cancellationToken);
-        var now = timeProvider.GetUtcNow();
+        UploadProblem? problem = await CheckUploadedAsync(blobName, file, info, cancellationToken);
+        DateTimeOffset now = timeProvider.GetUtcNow();
         if (problem is not null)
         {
             LogVerifyFailed(logger, file.Id, stored.Value.Id, file.Kind, file.ContentType, file.SizeBytes, info.SizeBytes, problem.Reason);
             await media.DeleteAsync(blobName, cancellationToken);
-            var removed = await RemoveFileAsync(principal, target.Note, file, cancellationToken);
+            Result<Versioned<ProjectNote>> removed = await RemoveFileAsync(principal, target.Note, file, cancellationToken);
             if (removed.IsFailure && removed.Error.Kind != ErrorKind.NotFound)
             {
                 return removed.Error;
@@ -183,7 +183,7 @@ public sealed partial class LogbookApi
             return Error.Validation("attachments", problem.Message);
         }
 
-        var ready = await MutateNoteAsync(target.Note, note => ReplaceFile(note, file.Id, roles, current => current with { Status = NoteAttachmentStatus.Ready }), cancellationToken);
+        Result<Versioned<ProjectNote>> ready = await MutateNoteAsync(target.Note, note => ReplaceFile(note, file.Id, roles, current => current with { Status = NoteAttachmentStatus.Ready }), cancellationToken);
         if (ready.IsFailure)
         {
             return ready.Error;
@@ -201,25 +201,25 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId], edit: false);
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId], edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var found = await FindFileAsync(target, access.Value, cancellationToken);
+        Result<(Versioned<ProjectNote> Note, NoteAttachment File)> found = await FindFileAsync(target, access.Value, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var (stored, file) = found.Value;
+        (Versioned<ProjectNote>? stored, NoteAttachment? file) = found.Value;
         if (file.Status != NoteAttachmentStatus.Ready)
         {
             return AttachmentNotFound();
         }
 
-        var grant = await media.GrantReadAsync(
+        MediaGrant grant = await media.GrantReadAsync(
             new MediaReadRequest(NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id), file.ContentType, file.FileName), cancellationToken);
         LogGrantIssued(logger, "read", file.Id, grant.ExpiresAt - timeProvider.GetUtcNow());
         return new AttachmentReadResponse(grant.Url, grant.ExpiresAt);
@@ -230,21 +230,21 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId]);
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.NoteId, target.AttachmentId]);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
-        var found = await FindFileAsync(target, roles, cancellationToken);
+        IReadOnlySet<Role> roles = access.Value;
+        Result<(Versioned<ProjectNote> Note, NoteAttachment File)> found = await FindFileAsync(target, roles, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var (stored, file) = found.Value;
-        var removed = await RemoveFileAsync(principal, target.Note, file, cancellationToken);
+        (Versioned<ProjectNote>? stored, NoteAttachment? file) = found.Value;
+        Result<Versioned<ProjectNote>> removed = await RemoveFileAsync(principal, target.Note, file, cancellationToken);
         if (removed.IsFailure)
         {
             return removed.Error;
@@ -265,7 +265,7 @@ public sealed partial class LogbookApi
             return new UploadProblem("size", "The uploaded file isn't the size it was announced as.");
         }
 
-        var head = await media.ReadHeadAsync(blobName, NoteMedia.HeadBytes, cancellationToken);
+        byte[] head = await media.ReadHeadAsync(blobName, NoteMedia.HeadBytes, cancellationToken);
         return NoteMedia.SignatureMatches(file.ContentType, head)
             ? null
             : new UploadProblem("signature", file.Kind == NoteAttachmentKind.Photo ? "The file isn't a genuine JPEG or WebP photo." : "The file isn't a genuine PDF.");
@@ -280,13 +280,13 @@ public sealed partial class LogbookApi
     private async Task<Result<(Versioned<ProjectNote> Note, NoteAttachment File)>> FindFileAsync(
         AttachmentRef target, IReadOnlySet<Role> roles, CancellationToken cancellationToken)
     {
-        var stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
+        Result<Versioned<ProjectNote>> stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
         }
 
-        var file = LogbookRules.VisibleAttachments(stored.Value.Value, roles)
+        NoteAttachment? file = LogbookRules.VisibleAttachments(stored.Value.Value, roles)
             .FirstOrDefault(attachment => attachment.Id == target.AttachmentId && !NoteLinks.IsLink(attachment.Kind));
         return file is null ? AttachmentNotFound() : (stored.Value, file);
     }
@@ -295,21 +295,21 @@ public sealed partial class LogbookApi
     private async Task<Result<Versioned<ProjectNote>>> MutateNoteAsync(
         NoteRef target, Func<ProjectNote, Result<ProjectNote>> change, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        for (int attempt = 1; ; attempt++)
         {
-            var stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
+            Result<Versioned<ProjectNote>> stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
             if (stored.IsFailure)
             {
                 return stored.Error;
             }
 
-            var changed = change(stored.Value.Value);
+            Result<ProjectNote> changed = change(stored.Value.Value);
             if (changed.IsFailure)
             {
                 return changed.Error;
             }
 
-            var replaced = await store.ReplaceNoteAsync(changed.Value, stored.Value.ETag, cancellationToken);
+            Result<Versioned<ProjectNote>> replaced = await store.ReplaceNoteAsync(changed.Value, stored.Value.ETag, cancellationToken);
             if (replaced.IsSuccess || replaced.Error.Kind != ErrorKind.Conflict || attempt == MutationAttempts)
             {
                 return replaced;
@@ -320,25 +320,25 @@ public sealed partial class LogbookApi
     // Decision #68: a Ready file can't be the last thing on a text-less note (400), but a Pending one that never arrived takes the empty note with it.
     private async Task<Result<Versioned<ProjectNote>>> RemoveFileAsync(NashaPrincipal principal, NoteRef target, NoteAttachment file, CancellationToken cancellationToken)
     {
-        var removed = await MutateNoteAsync(target, note => WithoutFile(note, file.Id), cancellationToken);
+        Result<Versioned<ProjectNote>> removed = await MutateNoteAsync(target, note => WithoutFile(note, file.Id), cancellationToken);
         if (removed.IsSuccess || file.Status != NoteAttachmentStatus.Pending || removed.Error.Kind != ErrorKind.Validation)
         {
             return removed;
         }
 
-        var stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
+        Result<Versioned<ProjectNote>> stored = await store.GetNoteAsync(target.VesselId, target.ProjectId, target.NoteId, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
         }
 
-        var left = stored.Value.Value with { Attachments = [.. (stored.Value.Value.Attachments ?? []).Where(attachment => attachment.Id != file.Id)] };
+        ProjectNote left = stored.Value.Value with { Attachments = [.. (stored.Value.Value.Attachments ?? []).Where(attachment => attachment.Id != file.Id)] };
         if (!LogbookRules.IsEmpty(left))
         {
             return removed;
         }
 
-        var deleted = await store.DeleteNoteAsync(target.VesselId, target.ProjectId, target.NoteId, stored.Value.ETag, cancellationToken);
+        Result deleted = await store.DeleteNoteAsync(target.VesselId, target.ProjectId, target.NoteId, stored.Value.ETag, cancellationToken);
         if (deleted.IsFailure)
         {
             return deleted.Error;
@@ -352,8 +352,8 @@ public sealed partial class LogbookApi
     // The note's stamp is left alone: adding a photo isn't editing the text, so the note doesn't read "edited".
     private static Result<ProjectNote> WithAttachments(ProjectNote note, IReadOnlyList<NoteAttachment> attachments)
     {
-        var changed = note with { Attachments = attachments };
-        var valid = LogbookRules.ValidateNote(changed);
+        ProjectNote changed = note with { Attachments = attachments };
+        Result valid = LogbookRules.ValidateNote(changed);
         return valid.IsFailure ? valid.Error : changed;
     }
 
@@ -365,14 +365,14 @@ public sealed partial class LogbookApi
     private static Result<ProjectNote> ReplaceFile(
         ProjectNote note, string attachmentId, IReadOnlySet<Role> roles, Func<NoteAttachment, Result<NoteAttachment>> change)
     {
-        var current = LogbookRules.VisibleAttachments(note, roles)
+        NoteAttachment? current = LogbookRules.VisibleAttachments(note, roles)
             .FirstOrDefault(attachment => attachment.Id == attachmentId && !NoteLinks.IsLink(attachment.Kind));
         if (current is null)
         {
             return AttachmentNotFound();
         }
 
-        var changed = change(current);
+        Result<NoteAttachment> changed = change(current);
         return changed.IsFailure
             ? changed.Error
             : WithAttachments(note, [.. note.Attachments!.Select(attachment => attachment.Id == attachmentId ? changed.Value : attachment)]);
@@ -390,7 +390,7 @@ public sealed partial class LogbookApi
     // A note's files go with the note. The data is already gone, so a failure here is logged for the clean-up, not turned into an error.
     private async Task DeleteFilesAsync(string vesselId, string noteId)
     {
-        using var timeout = new CancellationTokenSource(AuditAppendTimeout, timeProvider);
+        using CancellationTokenSource timeout = new(AuditAppendTimeout, timeProvider);
         try
         {
             await media.DeletePrefixAsync(NoteMedia.NotePrefix(vesselId, noteId), timeout.Token);

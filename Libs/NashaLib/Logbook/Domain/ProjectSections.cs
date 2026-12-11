@@ -164,13 +164,13 @@ public static class ProjectSections
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
 
-        var byRank = b.Rank.CompareTo(a.Rank);
+        int byRank = b.Rank.CompareTo(a.Rank);
         if (byRank != 0)
         {
             return byRank;
         }
 
-        var byTime = b.At.UtcTicks.CompareTo(a.At.UtcTicks);
+        int byTime = b.At.UtcTicks.CompareTo(a.At.UtcTicks);
         return byTime != 0 ? byTime : string.CompareOrdinal(b.Id, a.Id);
     }
 
@@ -180,12 +180,12 @@ public static class ProjectSections
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
 
-        var remaining = rows
+        List<(ProjectRow Row, ProjectPosition Position)> remaining = rows
             .Select(row => (Row: row, Position: PositionOf(row, order)))
             .Where(entry => after is null || Compare(entry.Position, after) > 0)
             .OrderBy(entry => entry.Position, Comparer<ProjectPosition>.Create(Compare))
             .ToList();
-        var page = remaining.Take(limit).ToList();
+        List<(ProjectRow Row, ProjectPosition Position)> page = remaining.Take(limit).ToList();
         return new ProjectSlice(
             [.. page.Select(entry => entry.Row.Id)],
             remaining.Count > page.Count && page.Count > 0 ? page[^1].Position : null);

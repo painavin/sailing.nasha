@@ -57,8 +57,8 @@ public class GpsFixFacts
     [Fact]
     public void ALocalOffsetTimeIsConvertedToTheUtcDay()
     {
-        var late = new DateTimeOffset(2025, 6, 15, 23, 30, 0, TimeSpan.FromHours(-5));
-        var early = new DateTimeOffset(2025, 6, 16, 0, 30, 0, TimeSpan.FromHours(5));
+        DateTimeOffset late = new(2025, 6, 15, 23, 30, 0, TimeSpan.FromHours(-5));
+        DateTimeOffset early = new(2025, 6, 16, 0, 30, 0, TimeSpan.FromHours(5));
 
         Assert.Equal("2025-06-16", MakeGpsFix(time: late).Day);
         Assert.Equal("2025-06-15", MakeGpsFix(time: early).Day);
@@ -67,7 +67,7 @@ public class GpsFixFacts
     [Fact]
     public void TheDayComesFromTheGpsFixTimeNotTheClock()
     {
-        var old = MakeGpsFix(time: new DateTimeOffset(2018, 11, 17, 0, 52, 15, TimeSpan.Zero));
+        GpsFix old = MakeGpsFix(time: new DateTimeOffset(2018, 11, 17, 0, 52, 15, TimeSpan.Zero));
 
         Assert.Equal("2018-11-17", GpsFixDocument.From(old).Day);
         Assert.NotEqual(DateTimeOffset.UtcNow.ToString("yyyy-MM-dd"), old.Day);
@@ -76,9 +76,9 @@ public class GpsFixFacts
     [Fact]
     public void TheTimeIsStoredAsAnIntegerOfEpochMilliseconds()
     {
-        var document = GpsFixDocument.From(MakeGpsFix(time: new DateTimeOffset(2025, 6, 15, 22, 8, 45, 250, TimeSpan.Zero)));
+        GpsFixDocument document = GpsFixDocument.From(MakeGpsFix(time: new DateTimeOffset(2025, 6, 15, 22, 8, 45, 250, TimeSpan.Zero)));
 
-        var node = JsonNode.Parse(document.ToJson())!.AsObject();
+        JsonObject node = JsonNode.Parse(document.ToJson())!.AsObject();
 
         Assert.Equal(JsonValueKind.Number, node["time"]!.GetValueKind());
         Assert.Equal(1750025325250L, node["time"]!.GetValue<long>());
@@ -88,7 +88,7 @@ public class GpsFixFacts
     [Fact]
     public void TheDocumentHasTheAgreedCamelCaseShapeAndNothingAboutTheDevice()
     {
-        var node = JsonNode.Parse(GpsFixDocument.From(MakeGpsFix()).ToJson())!.AsObject();
+        JsonObject node = JsonNode.Parse(GpsFixDocument.From(MakeGpsFix()).ToJson())!.AsObject();
 
         Assert.Equal(
             ["altM", "cogDegTrue", "day", "id", "lat", "lon", "rawRef", "sogMps", "source", "sourceGpsFixId", "sourceKind", "time", "type", "valid", "vesselId"],
@@ -102,9 +102,9 @@ public class GpsFixFacts
     [Fact]
     public void ADocumentRoundTripsToTheSameGpsFixToTheMillisecond()
     {
-        var gpsFix = MakeGpsFix(time: new DateTimeOffset(2025, 6, 15, 22, 8, 45, 123, TimeSpan.Zero));
+        GpsFix gpsFix = MakeGpsFix(time: new DateTimeOffset(2025, 6, 15, 22, 8, 45, 123, TimeSpan.Zero));
 
-        var back = GpsFixDocument.FromJson(GpsFixDocument.From(gpsFix).ToJson()).ToGpsFix();
+        GpsFix back = GpsFixDocument.FromJson(GpsFixDocument.From(gpsFix).ToJson()).ToGpsFix();
 
         Assert.Equal(gpsFix, back);
     }
@@ -112,9 +112,9 @@ public class GpsFixFacts
     [Fact]
     public void AGpsFixWithNoOptionalMeasurementsRoundTripsWithNulls()
     {
-        var gpsFix = new GpsFix(Vessels.Sim, "sim-boat", GpsFixSourceKind.Push, "a:b", _time, 0, 0, Valid: false);
+        GpsFix gpsFix = new(Vessels.Sim, "sim-boat", GpsFixSourceKind.Push, "a:b", _time, 0, 0, Valid: false);
 
-        var back = GpsFixDocument.FromJson(GpsFixDocument.From(gpsFix).ToJson()).ToGpsFix();
+        GpsFix back = GpsFixDocument.FromJson(GpsFixDocument.From(gpsFix).ToJson()).ToGpsFix();
 
         Assert.Equal(gpsFix, back);
         Assert.Null(back.AltitudeM);
@@ -124,7 +124,7 @@ public class GpsFixFacts
     [Fact]
     public void TheEpochItselfIsValidAndEarlierIsNot()
     {
-        var epoch = MakeGpsFix(time: DateTimeOffset.UnixEpoch);
+        GpsFix epoch = MakeGpsFix(time: DateTimeOffset.UnixEpoch);
 
         Assert.Null(epoch.Check());
         Assert.Equal("1970-01-01", epoch.Day);
@@ -136,7 +136,7 @@ public class GpsFixFacts
     [Fact]
     public void AGpsFixMoreThanADayAheadOfTheClockIsInTheFuture()
     {
-        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        DateTimeOffset now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
         Assert.False(MakeGpsFix(time: now.AddHours(23)).IsInFuture(now));
         Assert.False(MakeGpsFix(time: now + GpsFix.MaxFutureSkew).IsInFuture(now));
@@ -153,7 +153,7 @@ public class GpsFixFacts
     [InlineData(0, double.PositiveInfinity, false)]
     public void CoordinatesMustBeFiniteAndInRange(double latitude, double longitude, bool valid)
     {
-        var gpsFix = MakeGpsFix() with { Latitude = latitude, Longitude = longitude };
+        GpsFix gpsFix = MakeGpsFix() with { Latitude = latitude, Longitude = longitude };
 
         Assert.Equal(valid, gpsFix.Check() is null);
     }
@@ -189,7 +189,7 @@ public class GpsFixFacts
     [InlineData(null, null, double.NaN)]
     public void SpeedCourseAndAltitudeMustBeSensible(double? sog, double? cog, double? altitude)
     {
-        var gpsFix = MakeGpsFix() with { SogMps = sog, CogDegTrue = cog, AltitudeM = altitude };
+        GpsFix gpsFix = MakeGpsFix() with { SogMps = sog, CogDegTrue = cog, AltitudeM = altitude };
 
         Assert.NotNull(gpsFix.Check());
     }

@@ -31,14 +31,14 @@ public sealed partial class LogbookApi
     public async Task<Result<LogbookSettingsResponse>> GetSettingsAsync(
         NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
     {
-        var access = Authorize(principal, vesselId, edit: false);
+        Result<IReadOnlySet<Role>> access = Authorize(principal, vesselId, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var roles = access.Value;
-        var people = await PeopleAsync(cancellationToken);
+        IReadOnlySet<Role> roles = access.Value;
+        LogbookPeople people = await PeopleAsync(cancellationToken);
 
         // Decision #43: person keys and display names only; object ids never leave the server.
         return new LogbookSettingsResponse(
@@ -61,7 +61,7 @@ public sealed partial class LogbookApi
             return null;
         }
 
-        var key = PersonKeys.For(user);
+        string key = PersonKeys.For(user);
         return people.Assignable.FirstOrDefault(person => person.Key == key) is { } found ? new LogbookAssigneeResponse(found.Key, found.Name) : null;
     }
 
@@ -73,27 +73,27 @@ public sealed partial class LogbookApi
     public async Task<Result<DashboardResponse>> GetDashboardAsync(
         NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
     {
-        var access = Authorize(principal, vesselId, edit: false);
+        Result<IReadOnlySet<Role>> access = Authorize(principal, vesselId, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
-        var calendar = new BoatCalendar(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
+        bool canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
+        BoatCalendar calendar = new(TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone), timeProvider.GetUtcNow());
         // The panels, the overdue list and the open list are independent reads: run together (one round trip, not ~25 in a row).
-        var overdueRead = OverdueAsync(vesselId, calendar, cancellationToken);
-        var openRead = canSeeMoney ? store.ListProjectsAsync(vesselId, ProjectFilter.Open, cancellationToken) : null;
-        var panelReads = Enum.GetValues<DashboardPanel>()
+        Task<(List<Versioned<Project>> Projects, int TaskCount)> overdueRead = OverdueAsync(vesselId, calendar, cancellationToken);
+        Task<IReadOnlyList<Versioned<Project>>>? openRead = canSeeMoney ? store.ListProjectsAsync(vesselId, ProjectFilter.Open, cancellationToken) : null;
+        Dictionary<DashboardPanel, Task<ProjectPage>> panelReads = Enum.GetValues<DashboardPanel>()
             .Where(panel => panel != DashboardPanel.OverdueTasks)
             .ToDictionary(panel => panel, panel => store.QueryProjectsAsync(
                 vesselId,
                 // Cancelled is a count only (Limit 0), the same COUNT the Cancelled view's total is.
                 new ProjectPageRequest(ProjectSections.FilterOf(panel), ProjectSections.OrderOf(panel), panel == DashboardPanel.Cancelled ? 0 : LogbookLimits.DashboardPanelSize),
                 cancellationToken));
-        var overdue = await overdueRead;
-        var panelProjects = new List<(DashboardPanel Panel, int Total, List<Versioned<Project>> Projects)>();
-        foreach (var panel in Enum.GetValues<DashboardPanel>())
+        (List<Versioned<Project>> Projects, int TaskCount) overdue = await overdueRead;
+        List<(DashboardPanel Panel, int Total, List<Versioned<Project>> Projects)> panelProjects = new();
+        foreach (DashboardPanel panel in Enum.GetValues<DashboardPanel>())
         {
             if (panel == DashboardPanel.OverdueTasks)
             {
@@ -101,7 +101,7 @@ public sealed partial class LogbookApi
                 continue;
             }
 
-            var page = await panelReads[panel];
+            ProjectPage page = await panelReads[panel];
             panelProjects.Add((panel, page.Total, [.. page.Items]));
         }
 
@@ -111,12 +111,12 @@ public sealed partial class LogbookApi
         if (openRead is not null)
         {
             open = [.. (await openRead).Select(project => project.Value)];
-            var ids = open.Select(project => project.Id).Concat(panelProjects.SelectMany(entry => entry.Projects.Select(project => project.Value.Id)))
+            List<string> ids = open.Select(project => project.Id).Concat(panelProjects.SelectMany(entry => entry.Projects.Select(project => project.Value.Id)))
                 .Distinct(StringComparer.Ordinal).ToList();
             tallies = await store.TallyNotesAsync(vesselId, ids, cancellationToken);
         }
 
-        var panels = panelProjects
+        List<DashboardPanelResponse> panels = panelProjects
             .Select(entry => new DashboardPanelResponse(
                 entry.Panel, entry.Total, [.. entry.Projects.Select(project => ToResponse(project, canSeeMoney, null, SpentOf(tallies, project.Value.Id)))]))
             .ToList();
@@ -127,14 +127,14 @@ public sealed partial class LogbookApi
     private async Task<(List<Versioned<Project>> Projects, int TaskCount)> OverdueAsync(
         string vesselId, BoatCalendar calendar, CancellationToken cancellationToken)
     {
-        var projectIds = await store.ListProjectIdsOfTasksDueBeforeAsync(vesselId, calendar.StartOfToday, cancellationToken);
+        IReadOnlyList<string> projectIds = await store.ListProjectIdsOfTasksDueBeforeAsync(vesselId, calendar.StartOfToday, cancellationToken);
         if (projectIds.Count == 0)
         {
             return ([], 0);
         }
 
-        var perProject = projectIds.GroupBy(id => id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-        var open = (await store.GetProjectsAsync(vesselId, [.. perProject.Keys], cancellationToken))
+        Dictionary<string, int> perProject = projectIds.GroupBy(id => id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        List<Versioned<Project>> open = (await store.GetProjectsAsync(vesselId, [.. perProject.Keys], cancellationToken))
             .Where(project => LogbookRules.IsOpen(project.Value.Status))
             .OrderByDescending(project => project.Value.Priority)
             .ThenByDescending(project => project.Value.Stamp.UpdatedAt)
@@ -159,7 +159,7 @@ public sealed partial class LogbookApi
     ];
 
     private static decimal? SpentOf(IReadOnlyDictionary<string, NoteTally> tallies, string projectId) =>
-        tallies.TryGetValue(projectId, out var tally) ? tally.Cost : null;
+        tallies.TryGetValue(projectId, out NoteTally? tally) ? tally.Cost : null;
 
     // One notes projection for the one project, and none for Crew, who never get a total.
     private async Task<decimal?> SpentAsync(string vesselId, string projectId, bool canSeeMoney, CancellationToken cancellationToken) =>

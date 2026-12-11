@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Microsoft.Azure.Cosmos;
 using NashaLib.Logbook;
 using Xunit;
 
@@ -28,7 +29,7 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void ADocumentWithoutAnETagIsRefusedOutsideTheSweep()
     {
-        var withoutETag = new JsonObject { ["id"] = "task:p1:t1", ["type"] = "task" };
+        JsonObject withoutETag = new() { ["id"] = "task:p1:t1", ["type"] = "task" };
 
         Assert.Throws<InvalidDataException>(() => CosmosLogbookContainer.ToStoredDocument(withoutETag, LogbookQueryKind.Tasks));
         Assert.Throws<InvalidDataException>(
@@ -49,7 +50,7 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void NotesAreQueriedNewestFirstWithTheLaterIdFirstOnATie()
     {
-        var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.Notes, "p1"));
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.Notes, "p1"));
 
         Assert.EndsWith("ORDER BY c.recordedAt DESC, c.id DESC", query.QueryText, StringComparison.Ordinal);
         Assert.Contains(query.GetQueryParameters(), parameter => parameter.Name == "@projectId" && (string)parameter.Value == "p1");
@@ -59,7 +60,7 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void ProjectsBeingDeletedAreNeverListed()
     {
-        var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.Projects));
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.Projects));
 
         Assert.Contains("NOT IS_DEFINED(c.deleting)", query.QueryText, StringComparison.Ordinal);
     }
@@ -67,7 +68,7 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void TheAllQueryReadsOnePartitionWithNoParameters()
     {
-        var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.All));
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.All));
 
         Assert.Equal("SELECT * FROM c ORDER BY c.id", query.QueryText);
         Assert.Empty(query.GetQueryParameters());
@@ -78,9 +79,9 @@ public class CosmosLogbookContainerFacts
     {
         const string Hostile = "p1' OR 1=1 --";
 
-        foreach (var kind in new[] { LogbookQueryKind.Tasks, LogbookQueryKind.Notes, LogbookQueryKind.Children })
+        foreach (LogbookQueryKind kind in new[] { LogbookQueryKind.Tasks, LogbookQueryKind.Notes, LogbookQueryKind.Children })
         {
-            var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(kind, Hostile));
+            QueryDefinition query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(kind, Hostile));
             Assert.DoesNotContain(Hostile, query.QueryText, StringComparison.Ordinal);
             Assert.Contains(query.GetQueryParameters(), parameter => (string)parameter.Value == Hostile);
         }
@@ -98,7 +99,7 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void TheSweepAsksOnlyForIds()
     {
-        var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.Children, "p1"));
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.Children, "p1"));
 
         Assert.StartsWith("SELECT c.id FROM c", query.QueryText, StringComparison.Ordinal);
         Assert.Equal(["@task", "@note", "@projectId"], query.GetQueryParameters().Select(parameter => parameter.Name));
@@ -108,8 +109,8 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void NoSectionQueryNeedsACompositeIndex()
     {
-        var filter = ProjectSections.FilterOf(ProjectSection.Planned);
-        var queries = new[]
+        ProjectFilter filter = ProjectSections.FilterOf(ProjectSection.Planned);
+        LogbookQuery[] queries = new[]
         {
             new LogbookQuery(LogbookQueryKind.Projects) { Filter = filter },
             new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = filter },
@@ -119,9 +120,9 @@ public class CosmosLogbookContainerFacts
             new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = DateTimeOffset.UnixEpoch },
         };
 
-        foreach (var query in queries.Select(CosmosLogbookContainer.BuildQuery))
+        foreach (QueryDefinition? query in queries.Select(CosmosLogbookContainer.BuildQuery))
         {
-            var orderBy = query.QueryText.IndexOf("ORDER BY", StringComparison.Ordinal);
+            int orderBy = query.QueryText.IndexOf("ORDER BY", StringComparison.Ordinal);
             Assert.True(orderBy < 0 || !query.QueryText[orderBy..].Contains(',', StringComparison.Ordinal), query.QueryText);
         }
     }
@@ -129,7 +130,7 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void AStatusFilterMatchesOnlyTheNamedStatuses()
     {
-        var query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = new ProjectFilter([ProjectStatus.Active, ProjectStatus.Blocked]) });
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = new ProjectFilter([ProjectStatus.Active, ProjectStatus.Blocked]) });
 
         Assert.Contains("c.status IN (@s0, @s1)", query.QueryText, StringComparison.Ordinal);
         Assert.Equal(
@@ -140,12 +141,12 @@ public class CosmosLogbookContainerFacts
     [Fact]
     public void TheFilterAndTheIdsArriveAsParametersNeverAsText()
     {
-        var hostile = new[] { "p1' OR 1=1 --", "p2" };
-        var filter = new ProjectFilter([ProjectStatus.Planned, ProjectStatus.Blocked]) { Only = ProjectPriority.High };
+        string[] hostile = new[] { "p1' OR 1=1 --", "p2" };
+        ProjectFilter filter = new([ProjectStatus.Planned, ProjectStatus.Blocked]) { Only = ProjectPriority.High };
 
-        var rows = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = filter });
-        var byIds = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectsByIds) { ProjectIds = hostile });
-        var count = CosmosLogbookContainer.BuildCountQuery(new LogbookQuery(LogbookQueryKind.Projects) { Filter = new ProjectFilter([]) { Except = ProjectPriority.High } });
+        QueryDefinition rows = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectRows) { Filter = filter });
+        QueryDefinition byIds = CosmosLogbookContainer.BuildQuery(new LogbookQuery(LogbookQueryKind.ProjectsByIds) { ProjectIds = hostile });
+        QueryDefinition count = CosmosLogbookContainer.BuildCountQuery(new LogbookQuery(LogbookQueryKind.Projects) { Filter = new ProjectFilter([]) { Except = ProjectPriority.High } });
 
         Assert.Contains("c.status IN (@s0, @s1) AND c.priority = @only", rows.QueryText, StringComparison.Ordinal);
         Assert.True(rows.GetQueryParameters().Select(parameter => parameter.Name).ToHashSet().SetEquals(["@type", "@s0", "@s1", "@only"]));

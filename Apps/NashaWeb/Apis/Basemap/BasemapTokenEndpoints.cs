@@ -34,7 +34,7 @@ public static class BasemapTokenEndpoints
         api.MapGet(BasemapApi.Route, async (HttpContext http, BasemapApi basemapApi, CancellationToken cancellationToken) =>
         {
             PerUserResponse.MarkNoStore(http.Response);
-            var result = await basemapApi.GetTokenAsync(ClientAddress.From(http.Request), cancellationToken);
+            Result<BasemapTokenResponse> result = await basemapApi.GetTokenAsync(ClientAddress.From(http.Request), cancellationToken);
             return result.IsSuccess
                 ? (Results<Ok<BasemapTokenResponse>, ProblemHttpResult>)TypedResults.Ok(result.Value)
                 : TypedResults.Problem(ApiProblems.ToProblemDetails(result.Error, signedIn: false));

@@ -34,7 +34,7 @@ internal sealed class CosmosSettingsStore(ILogbookDocuments documents) : ISettin
             return error;
         }
 
-        var stored = await documents.ReadAsync(vesselId, documentId, cancellationToken);
+        StoredDocument? stored = await documents.ReadAsync(vesselId, documentId, cancellationToken);
         return Result.Success<JsonObject?>(stored is null ? null : ToBody(stored.Body));
     }
 
@@ -46,18 +46,18 @@ internal sealed class CosmosSettingsStore(ILogbookDocuments documents) : ISettin
             return error;
         }
 
-        for (var attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
+        for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
-            var stored = await documents.ReadAsync(vesselId, documentId, cancellationToken);
-            var body = stored is null ? new JsonObject() : ToBody(stored.Body);
-            var changed = mutate(body);
+            StoredDocument? stored = await documents.ReadAsync(vesselId, documentId, cancellationToken);
+            JsonObject body = stored is null ? new JsonObject() : ToBody(stored.Body);
+            Result changed = mutate(body);
             if (changed.IsFailure)
             {
                 return changed;
             }
 
-            var document = ToDocument(vesselId, documentId, body);
-            var written = stored is null
+            JsonObject document = ToDocument(vesselId, documentId, body);
+            DocumentWrite written = stored is null
                 ? await documents.CreateAsync(vesselId, document, cancellationToken)
                 : await documents.ReplaceAsync(vesselId, document, stored.ETag, cancellationToken);
 
@@ -73,7 +73,7 @@ internal sealed class CosmosSettingsStore(ILogbookDocuments documents) : ISettin
 
     private static JsonObject ToDocument(string vesselId, string documentId, JsonObject body)
     {
-        var document = new JsonObject
+        JsonObject document = new()
         {
             [CosmosDocumentMapping.IdProperty] = documentId,
             [CosmosDocumentMapping.TypeProperty] = SettingDocuments.DocumentType,
@@ -81,7 +81,7 @@ internal sealed class CosmosSettingsStore(ILogbookDocuments documents) : ISettin
             // The container's partition key is /vesselId.
             [CosmosDocumentMapping.VesselIdProperty] = vesselId,
         };
-        foreach (var (name, value) in body.ToList())
+        foreach ((string? name, JsonNode? value) in body.ToList())
         {
             document[name] = value?.DeepClone();
         }
@@ -91,8 +91,8 @@ internal sealed class CosmosSettingsStore(ILogbookDocuments documents) : ISettin
 
     private static JsonObject ToBody(JsonObject document)
     {
-        var body = new JsonObject();
-        foreach (var (name, value) in document)
+        JsonObject body = new();
+        foreach ((string? name, JsonNode? value) in document)
         {
             if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty or CosmosDocumentMapping.VesselIdProperty || name.StartsWith('_'))
             {

@@ -34,8 +34,8 @@ public class RateLimiterFacts
 
     private static int Allowed(RateLimiter limiter, RateLimitPolicy policy, string? client, int limit, int calls, DateTimeOffset now)
     {
-        var allowed = 0;
-        for (var callIdx = 0; callIdx < calls; callIdx++)
+        int allowed = 0;
+        for (int callIdx = 0; callIdx < calls; callIdx++)
         {
             allowed += limiter.TryAcquire(policy, client, limit, now) ? 1 : 0;
         }
@@ -46,7 +46,7 @@ public class RateLimiterFacts
     [Fact]
     public void TheLimitAllowsNCallsAndRefusesTheNextOne()
     {
-        var limiter = TestRateLimiter.New();
+        RateLimiter limiter = TestRateLimiter.New();
 
         Assert.Equal(3, Allowed(limiter, _policy, "198.51.100.1", 3, 3, _start));
         Assert.False(limiter.TryAcquire(_policy, "198.51.100.1", 3, _start));
@@ -56,7 +56,7 @@ public class RateLimiterFacts
     [Fact]
     public void TheWindowResetsExactlyWhenItPasses()
     {
-        var limiter = TestRateLimiter.New();
+        RateLimiter limiter = TestRateLimiter.New();
         Allowed(limiter, _policy, "a", 2, 2, _start);
 
         Assert.False(limiter.TryAcquire(_policy, "a", 2, _start + _policy.Window - TimeSpan.FromMilliseconds(1)));
@@ -66,8 +66,8 @@ public class RateLimiterFacts
     [Fact]
     public void SeparateClientsAndSeparatePoliciesHaveSeparateCounts()
     {
-        var limiter = TestRateLimiter.New();
-        var other = new RateLimitPolicy("other", TimeSpan.FromMinutes(1));
+        RateLimiter limiter = TestRateLimiter.New();
+        RateLimitPolicy other = new("other", TimeSpan.FromMinutes(1));
         Allowed(limiter, _policy, "a", 1, 1, _start);
 
         Assert.False(limiter.TryAcquire(_policy, "a", 1, _start));
@@ -80,7 +80,7 @@ public class RateLimiterFacts
     [InlineData("")]
     public void ClientsWithNoKeyShareOneBucket(string? missing)
     {
-        var limiter = TestRateLimiter.New();
+        RateLimiter limiter = TestRateLimiter.New();
 
         Assert.True(limiter.TryAcquire(_policy, null, 2, _start));
         Assert.True(limiter.TryAcquire(_policy, "", 2, _start));
@@ -91,7 +91,7 @@ public class RateLimiterFacts
     [Fact]
     public void AClockThatMovesBackStartsAFreshWindow()
     {
-        var limiter = TestRateLimiter.New();
+        RateLimiter limiter = TestRateLimiter.New();
         Allowed(limiter, _policy, "a", 1, 1, _start);
         Assert.False(limiter.TryAcquire(_policy, "a", 1, _start.AddSeconds(10)));
 
@@ -102,9 +102,9 @@ public class RateLimiterFacts
     [Fact]
     public void AClockThatJumpsFarForwardOpensAFreshWindowOnce()
     {
-        var limiter = TestRateLimiter.New();
+        RateLimiter limiter = TestRateLimiter.New();
         Allowed(limiter, _policy, "a", 1, 1, _start);
-        var later = _start.AddDays(3);
+        DateTimeOffset later = _start.AddDays(3);
 
         Assert.True(limiter.TryAcquire(_policy, "a", 1, later));
         Assert.False(limiter.TryAcquire(_policy, "a", 1, later));
@@ -114,10 +114,10 @@ public class RateLimiterFacts
     public void AFloodOfMadeUpKeysIsBoundedAndNeverRefusesTheNextVisitor()
     {
         const int max = 100;
-        var limiter = TestRateLimiter.New(max);
+        RateLimiter limiter = TestRateLimiter.New(max);
         Allowed(limiter, _policy, "first", 1, 1, _start);
 
-        for (var floodIdx = 0; floodIdx < max * 10; floodIdx++)
+        for (int floodIdx = 0; floodIdx < max * 10; floodIdx++)
         {
             Assert.True(limiter.TryAcquire(_policy, $"fake-{floodIdx}", 1, _start));
         }
@@ -131,13 +131,13 @@ public class RateLimiterFacts
     [Fact]
     public void TheTableIsEmptiedWhenTheWindowPasses()
     {
-        var limiter = TestRateLimiter.New(10);
-        for (var keyIdx = 0; keyIdx < 10; keyIdx++)
+        RateLimiter limiter = TestRateLimiter.New(10);
+        for (int keyIdx = 0; keyIdx < 10; keyIdx++)
         {
             limiter.TryAcquire(_policy, $"k{keyIdx}", 1, _start);
         }
 
-        var later = _start + _policy.Window;
+        DateTimeOffset later = _start + _policy.Window;
 
         Assert.Equal(10, Allowed(limiter, _policy, "newer", 100, 10, later));
         Assert.True(limiter.TryAcquire(_policy, "k9", 1, later));
@@ -146,8 +146,8 @@ public class RateLimiterFacts
     [Fact]
     public void ATotalLimitCapsEveryoneTogetherAndRefusedCallsAreNotCounted()
     {
-        var limiter = TestRateLimiter.New();
-        var capped = new RateLimitPolicy("capped", TimeSpan.FromMinutes(1)) { TotalLimit = 5 };
+        RateLimiter limiter = TestRateLimiter.New();
+        RateLimitPolicy capped = new("capped", TimeSpan.FromMinutes(1)) { TotalLimit = 5 };
 
         Assert.Equal(2, Allowed(limiter, capped, "a", 2, 10, _start));
         Assert.Equal(2, Allowed(limiter, capped, "b", 2, 10, _start));
@@ -178,7 +178,7 @@ public class RateLimiterFacts
     [Fact]
     public void EveryRoutePolicyHasItsOwnName()
     {
-        var names = new[] { RateLimitPolicies.Basemap, RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog };
+        RateLimitPolicy[] names = new[] { RateLimitPolicies.Basemap, RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog };
 
         Assert.Equal(names.Length, names.Select(policy => policy.Name).Distinct(StringComparer.Ordinal).Count());
     }

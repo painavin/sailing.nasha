@@ -41,7 +41,7 @@ public class ClientPrincipalFacts
     [Fact]
     public void AnEntraPrincipalIsSignedIn()
     {
-        var principal = ClientPrincipalHeader.Parse(Header(), NashaEnvironment.Prod);
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(Header(), NashaEnvironment.Prod);
 
         Assert.True(principal.IsAuthenticated);
         Assert.Equal(OwnerOid, principal.User?.Value);
@@ -84,7 +84,7 @@ public class ClientPrincipalFacts
     [Fact]
     public void InvalidUtf8IsAnonymous()
     {
-        var encoded = Convert.ToBase64String([0x7b, 0x22, 0xff, 0xfe, 0x22, 0x7d]);
+        string encoded = Convert.ToBase64String([0x7b, 0x22, 0xff, 0xfe, 0x22, 0x7d]);
 
         Assert.False(ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Local).IsAuthenticated);
     }
@@ -92,7 +92,7 @@ public class ClientPrincipalFacts
     [Fact]
     public void AnOversizedHeaderIsRefusedUnread()
     {
-        var huge = ApiHarness.EncodeHeader(new
+        string huge = ApiHarness.EncodeHeader(new
         {
             identityProvider = SignInProviders.Entra,
             userId = "x",
@@ -133,7 +133,7 @@ public class ClientPrincipalFacts
     [InlineData("""{"identityProvider":"entra","userId":"x","userDetails":"aaaaaaaa-0000-4000-8000-000000000001","userRoles":"owner"}""")]
     public void MissingOrMistypedFieldsAreAnonymous(string json)
     {
-        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
 
         Assert.False(ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod).IsAuthenticated);
     }
@@ -142,7 +142,7 @@ public class ClientPrincipalFacts
     public void DuplicatePropertiesAreTamperingAndAnonymous()
     {
         const string json = """{"identityProvider":"entra","identityProvider":"dev","userId":"x","userDetails":"aaaaaaaa-0000-4000-8000-000000000001"}""";
-        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
 
         Assert.False(ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod).IsAuthenticated);
     }
@@ -151,7 +151,7 @@ public class ClientPrincipalFacts
     [Fact]
     public void TheAppRolesInUserRolesCount()
     {
-        var principal = ClientPrincipalHeader.Parse(
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(
             Header(userRoles: new[] { "anonymous", "authenticated", "owner", "crew" }), NashaEnvironment.Prod);
 
         Assert.Equal(new HashSet<Role> { Role.Owner, Role.Crew }, principal.Roles);
@@ -160,7 +160,7 @@ public class ClientPrincipalFacts
     [Fact]
     public void UnknownOrMiscasedRoleNamesDontCount()
     {
-        var principal = ClientPrincipalHeader.Parse(
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(
             Header(userRoles: new[] { "anonymous", "authenticated", "Owner", "admin", "public", "owner ", "shorecontact" }), NashaEnvironment.Prod);
 
         Assert.True(principal.IsAuthenticated);
@@ -171,8 +171,8 @@ public class ClientPrincipalFacts
     [Fact]
     public void GuestIsDerivedAndAnAppRoleReplacesIt()
     {
-        var guest = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "anonymous", "authenticated", "guest" }), NashaEnvironment.Prod);
-        var crew = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "authenticated", "guest", "crew" }), NashaEnvironment.Prod);
+        NashaPrincipal guest = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "anonymous", "authenticated", "guest" }), NashaEnvironment.Prod);
+        NashaPrincipal crew = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "authenticated", "guest", "crew" }), NashaEnvironment.Prod);
 
         Assert.Equal(new HashSet<Role> { Role.Guest }, guest.Roles);
         Assert.Equal(new HashSet<Role> { Role.Crew }, crew.Roles);
@@ -182,8 +182,8 @@ public class ClientPrincipalFacts
     [Fact]
     public void NoUserRolesMeansSignedInWithNoRoles()
     {
-        var encoded = ApiHarness.EncodeHeader(new { identityProvider = SignInProviders.Entra, userId = "x", userDetails = OwnerOid });
-        var principal = ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod);
+        string encoded = ApiHarness.EncodeHeader(new { identityProvider = SignInProviders.Entra, userId = "x", userDetails = OwnerOid });
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod);
 
         Assert.True(principal.IsAuthenticated);
         Assert.Equal(new HashSet<Role> { Role.Guest }, principal.Roles);
@@ -195,7 +195,7 @@ public class ClientPrincipalFacts
     [InlineData("""{"identityProvider":"entra","userId":"x","userDetails":"aaaaaaaa-0000-4000-8000-000000000001","userRoles":{"owner":true}}""")]
     public void MalformedUserRolesMakeTheWholeHeaderAnonymous(string json)
     {
-        var principal = ClientPrincipalHeader.Parse(Convert.ToBase64String(Encoding.UTF8.GetBytes(json)), NashaEnvironment.Prod);
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(Convert.ToBase64String(Encoding.UTF8.GetBytes(json)), NashaEnvironment.Prod);
 
         Assert.Same(NashaPrincipal.Anonymous, principal);
     }
@@ -203,7 +203,7 @@ public class ClientPrincipalFacts
     [Fact]
     public void TooManyUserRolesIsAnonymous()
     {
-        var roles = Enumerable.Repeat("crew", ClientPrincipalHeader.MaxRoles + 1).Prepend("owner").ToArray();
+        string[] roles = Enumerable.Repeat("crew", ClientPrincipalHeader.MaxRoles + 1).Prepend("owner").ToArray();
 
         Assert.False(ClientPrincipalHeader.Parse(Header(userRoles: roles), NashaEnvironment.Prod).IsAuthenticated);
     }
@@ -212,7 +212,7 @@ public class ClientPrincipalFacts
     public void RolesNeverCountWithoutAnAccount()
     {
         // Same roles, but userDetails isn't an object id: no account, so no roles either.
-        var principal = ClientPrincipalHeader.Parse(
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(
             Header(userDetails: "someone@example.com", userRoles: new[] { "authenticated", "owner" }), NashaEnvironment.Prod);
 
         Assert.Same(NashaPrincipal.Anonymous, principal);
@@ -222,7 +222,7 @@ public class ClientPrincipalFacts
     [Fact]
     public void TheDevelopmentProvidersRolesCountOnlyInLocal()
     {
-        var header = Header(SignInProviders.Dev, userRoles: new[] { "authenticated", "owner" });
+        string header = Header(SignInProviders.Dev, userRoles: new[] { "authenticated", "owner" });
 
         Assert.Contains(Role.Owner, ClientPrincipalHeader.Parse(header, NashaEnvironment.Local).Roles);
         Assert.Empty(ClientPrincipalHeader.Parse(header, NashaEnvironment.Test).Roles);
@@ -232,10 +232,10 @@ public class ClientPrincipalFacts
     [Fact]
     public void MeReportsTheHeadersRoles()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
-        var principal = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "authenticated", "editor" }), NashaEnvironment.Prod);
+        using ApiHarness harness = new ApiHarness(NashaEnvironment.Prod);
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(Header(userRoles: new[] { "authenticated", "editor" }), NashaEnvironment.Prod);
 
-        var me = harness.Get<MeApi>().Get(principal);
+        MeResponse me = harness.Get<MeApi>().Get(principal);
 
         Assert.True(me.SignedIn);
         Assert.Equal(OwnerOid, me.Id);
@@ -245,9 +245,9 @@ public class ClientPrincipalFacts
     [Fact]
     public void MeForAnAnonymousCallerHasNoIdAndNoRoles()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
+        using ApiHarness harness = new ApiHarness(NashaEnvironment.Prod);
 
-        var me = harness.Get<MeApi>().Get(NashaPrincipal.Anonymous);
+        MeResponse me = harness.Get<MeApi>().Get(NashaPrincipal.Anonymous);
 
         Assert.False(me.SignedIn);
         Assert.Null(me.Id);
@@ -257,9 +257,9 @@ public class ClientPrincipalFacts
     [Fact]
     public void TheReaderRefusesRepeatedHeaders()
     {
-        using var harness = new ApiHarness(NashaEnvironment.Prod);
-        var reader = harness.Get<PrincipalReader>();
-        var context = new DefaultHttpContext();
+        using ApiHarness harness = new ApiHarness(NashaEnvironment.Prod);
+        PrincipalReader reader = harness.Get<PrincipalReader>();
+        DefaultHttpContext context = new();
 
         context.Request.Headers[ClientPrincipalHeader.Name] = Header();
         Assert.True(reader.Read(context.Request).IsAuthenticated);
@@ -274,8 +274,8 @@ public class ClientPrincipalFacts
     [Fact]
     public void EncodeProducesWhatParseAccepts()
     {
-        var encoded = ClientPrincipalHeader.Encode(SignInProviders.Entra, "x", OwnerOid, [Role.Owner, Role.Crew, Role.Owner]);
-        var principal = ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod);
+        string encoded = ClientPrincipalHeader.Encode(SignInProviders.Entra, "x", OwnerOid, [Role.Owner, Role.Crew, Role.Owner]);
+        NashaPrincipal principal = ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod);
 
         Assert.Equal(OwnerOid, principal.User?.Value);
         Assert.Equal(new HashSet<Role> { Role.Owner, Role.Crew }, principal.Roles);

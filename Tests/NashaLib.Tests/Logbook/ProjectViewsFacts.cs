@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NashaLib.Logbook;
 using Xunit;
@@ -30,12 +31,12 @@ public class ProjectViewsFacts
     [Fact]
     public void EveryTileViewUsesTheDashboardPanelsFilterSoACountAndItsListAgree()
     {
-        foreach (var view in ProjectViews.All.Where(view => ProjectViews.PanelOf(view) is not null && view != ProjectView.Overdue))
+        foreach (ProjectView view in ProjectViews.All.Where(view => ProjectViews.PanelOf(view) is not null && view != ProjectView.Overdue))
         {
-            var panel = ProjectSections.FilterOf(ProjectViews.PanelOf(view)!.Value);
-            foreach (var status in Enum.GetValues<ProjectStatus>())
+            ProjectFilter panel = ProjectSections.FilterOf(ProjectViews.PanelOf(view)!.Value);
+            foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
             {
-                foreach (var priority in Enum.GetValues<ProjectPriority>())
+                foreach (ProjectPriority priority in Enum.GetValues<ProjectPriority>())
                 {
                     Assert.Equal(panel.Matches(status, priority), ProjectViews.FilterOf(view).Matches(status, priority));
                 }
@@ -65,7 +66,7 @@ public class ProjectViewsFacts
     [Fact]
     public void OpenFirstListsBlockedThenActiveThenPlannedByPriorityThenClosedWorkNewestCompletionFirst()
     {
-        var rows = new[]
+        ProjectRow[] rows = new[]
         {
             Row("done-old", ProjectStatus.Complete, ProjectPriority.High, updatedHour: 99, completedHour: 1),
             Row("low", ProjectStatus.Planned, ProjectPriority.Low, 50),
@@ -77,7 +78,7 @@ public class ProjectViewsFacts
             Row("done-new", ProjectStatus.Cancelled, ProjectPriority.Low, 2, completedHour: 8),
         };
 
-        var slice = ProjectSections.Page(rows, ProjectOrder.OpenFirst, null, 100);
+        ProjectSlice slice = ProjectSections.Page(rows, ProjectOrder.OpenFirst, null, 100);
 
         Assert.Equal(["blocked", "active-new", "active-old", "high", "normal", "low", "done-new", "done-old"], slice.Ids);
         Assert.Null(slice.Next);
@@ -86,7 +87,7 @@ public class ProjectViewsFacts
     [Fact]
     public void OpenFirstPagesWithoutGapsOrRepeatsAcrossEveryGroupBoundary()
     {
-        var rows = new[]
+        ProjectRow[] rows = new[]
         {
             Row("b", ProjectStatus.Blocked, ProjectPriority.Normal, 1),
             Row("a", ProjectStatus.Active, ProjectPriority.Normal, 1),
@@ -97,11 +98,11 @@ public class ProjectViewsFacts
             Row("c", ProjectStatus.Complete, ProjectPriority.Normal, 1),
         };
 
-        var seen = new System.Collections.Generic.List<string>();
+        List<string> seen = new System.Collections.Generic.List<string>();
         ProjectPosition? after = null;
         do
         {
-            var slice = ProjectSections.Page(rows, ProjectOrder.OpenFirst, after, 2);
+            ProjectSlice slice = ProjectSections.Page(rows, ProjectOrder.OpenFirst, after, 2);
             seen.AddRange(slice.Ids);
             after = slice.Next;
         }
@@ -114,11 +115,11 @@ public class ProjectViewsFacts
     [Fact]
     public void NoRankIsAboveTheMaximumTheCursorAccepts()
     {
-        foreach (var status in Enum.GetValues<ProjectStatus>())
+        foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
         {
-            foreach (var priority in Enum.GetValues<ProjectPriority>())
+            foreach (ProjectPriority priority in Enum.GetValues<ProjectPriority>())
             {
-                var rank = ProjectSections.PositionOf(Row("x", status, priority, 1), ProjectOrder.OpenFirst).Rank;
+                int rank = ProjectSections.PositionOf(Row("x", status, priority, 1), ProjectOrder.OpenFirst).Rank;
 
                 Assert.InRange(rank, 0, ProjectSections.MaxRank);
             }

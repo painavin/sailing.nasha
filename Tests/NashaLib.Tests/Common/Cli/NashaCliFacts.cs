@@ -70,7 +70,7 @@ public class NashaCliFacts
 
     private static ServiceProvider BuildServices(INashaConsole console, NashaEnvironment environment)
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [NashaOptions.EnvironmentKey] = environment.ToString(),
@@ -100,9 +100,9 @@ public class NashaCliFacts
     [Fact]
     public async Task DefaultsToLocal()
     {
-        var harness = new Harness(isInputInteractive: false);
+        Harness harness = new(isInputInteractive: false);
 
-        var exitCode = await harness.RunAsync("version");
+        int exitCode = await harness.RunAsync("version");
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal([NashaEnvironment.Local], harness.BuiltFor);
@@ -118,9 +118,9 @@ public class NashaCliFacts
     [InlineData("version --env TEST")]
     public async Task ReadsEnvBeforeOrAfterTheVerb(string commandLine)
     {
-        var harness = new Harness(isInputInteractive: false);
+        Harness harness = new(isInputInteractive: false);
 
-        var exitCode = await harness.RunAsync(Split(commandLine));
+        int exitCode = await harness.RunAsync(Split(commandLine));
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal([NashaEnvironment.Test], harness.BuiltFor);
@@ -135,9 +135,9 @@ public class NashaCliFacts
     [InlineData("version --env Prod")]
     public async Task ProdRunsOnlyAfterConfirmation(string commandLine)
     {
-        var harness = new Harness(isInputInteractive: true, "prod");
+        Harness harness = new(isInputInteractive: true, "prod");
 
-        var exitCode = await harness.RunAsync(Split(commandLine));
+        int exitCode = await harness.RunAsync(Split(commandLine));
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal(1, harness.Console.LinesRead);
@@ -152,9 +152,9 @@ public class NashaCliFacts
     [InlineData(null)]
     public async Task ProdIsRefusedOnAnyOtherAnswer(string? answer)
     {
-        var harness = new Harness(isInputInteractive: true, answer);
+        Harness harness = new(isInputInteractive: true, answer);
 
-        var exitCode = await harness.RunAsync("version", "--env", "prod");
+        int exitCode = await harness.RunAsync("version", "--env", "prod");
 
         Assert.Equal(ExitCodes.Failed, exitCode);
         Assert.False(harness.VersionRan);
@@ -164,9 +164,9 @@ public class NashaCliFacts
     [Fact]
     public async Task ProdIsRefusedWhenInputIsRedirected()
     {
-        var harness = new Harness(isInputInteractive: false, "prod");
+        Harness harness = new(isInputInteractive: false, "prod");
 
-        var exitCode = await harness.RunAsync("version", "--env", "prod");
+        int exitCode = await harness.RunAsync("version", "--env", "prod");
 
         Assert.Equal(ExitCodes.Failed, exitCode);
         Assert.False(harness.VersionRan);
@@ -176,11 +176,11 @@ public class NashaCliFacts
     [Fact]
     public async Task CancellationAtTheConfirmationDoesNotRunTheVerb()
     {
-        var harness = new Harness(isInputInteractive: true, "prod");
-        using var cancellation = new CancellationTokenSource();
+        Harness harness = new(isInputInteractive: true, "prod");
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
-        var exitCode = await harness.RunAsync(cancellation.Token, "version", "--env", "prod");
+        int exitCode = await harness.RunAsync(cancellation.Token, "version", "--env", "prod");
 
         Assert.NotEqual(ExitCodes.Success, exitCode);
         Assert.False(harness.VersionRan);
@@ -199,9 +199,9 @@ public class NashaCliFacts
     [InlineData("version --ENV PROD")]
     public async Task RejectsBadEnvAsUsageWithoutRunningAnything(string commandLine)
     {
-        var harness = new Harness(isInputInteractive: true, "prod");
+        Harness harness = new(isInputInteractive: true, "prod");
 
-        var exitCode = await harness.RunAsync(Split(commandLine));
+        int exitCode = await harness.RunAsync(Split(commandLine));
 
         Assert.Equal(ExitCodes.Usage, exitCode);
         Assert.Empty(harness.BuiltFor);
@@ -212,9 +212,9 @@ public class NashaCliFacts
     [Fact]
     public async Task RejectsAnExplicitlyEmptyEnv()
     {
-        var harness = new Harness(isInputInteractive: true, "prod");
+        Harness harness = new(isInputInteractive: true, "prod");
 
-        var exitCode = await harness.RunAsync("version", "--env", " ");
+        int exitCode = await harness.RunAsync("version", "--env", " ");
 
         Assert.Equal(ExitCodes.Usage, exitCode);
         Assert.Empty(harness.BuiltFor);
@@ -228,9 +228,9 @@ public class NashaCliFacts
     [InlineData("--version")]
     public async Task RejectsUnknownVerbsAndArgumentsBeforeAskingForConfirmation(string commandLine)
     {
-        var harness = new Harness(isInputInteractive: true, "prod");
+        Harness harness = new(isInputInteractive: true, "prod");
 
-        var exitCode = await harness.RunAsync(Split(commandLine));
+        int exitCode = await harness.RunAsync(Split(commandLine));
 
         Assert.Equal(ExitCodes.Usage, exitCode);
         Assert.Empty(harness.BuiltFor);
@@ -240,9 +240,9 @@ public class NashaCliFacts
     [Fact]
     public async Task NoVerbPrintsUsageAndIsAUsageError()
     {
-        var harness = new Harness(isInputInteractive: false);
+        Harness harness = new(isInputInteractive: false);
 
-        var exitCode = await harness.RunAsync();
+        int exitCode = await harness.RunAsync();
 
         Assert.Equal(ExitCodes.Usage, exitCode);
         Assert.Contains("Usage:", harness.HelpOut.ToString());
@@ -257,9 +257,9 @@ public class NashaCliFacts
     [InlineData("--env prod -h")]
     public async Task HelpPrintsUsageAndRunsNothing(string commandLine)
     {
-        var harness = new Harness(isInputInteractive: true, "prod");
+        Harness harness = new(isInputInteractive: true, "prod");
 
-        var exitCode = await harness.RunAsync(Split(commandLine));
+        int exitCode = await harness.RunAsync(Split(commandLine));
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Contains("Usage:", harness.HelpOut.ToString());
@@ -274,13 +274,13 @@ public class NashaCliFacts
     [InlineData(true, "prod", ExitCodes.Success, true)]
     public async Task ProdInAResponseFileStillNeedsConfirmation(bool isInputInteractive, string? answer, int expectedExitCode, bool expectRun)
     {
-        var responseFile = Path.Combine(Path.GetTempPath(), $"nasha-{Guid.NewGuid():N}.rsp");
+        string responseFile = Path.Combine(Path.GetTempPath(), $"nasha-{Guid.NewGuid():N}.rsp");
         await File.WriteAllTextAsync(responseFile, "--env prod\n");
         try
         {
-            var harness = new Harness(isInputInteractive, answer);
+            Harness harness = new(isInputInteractive, answer);
 
-            var exitCode = await harness.RunAsync("@" + responseFile, "version");
+            int exitCode = await harness.RunAsync("@" + responseFile, "version");
 
             Assert.Equal(expectedExitCode, exitCode);
             Assert.Equal([NashaEnvironment.Prod], harness.BuiltFor);
@@ -295,13 +295,13 @@ public class NashaCliFacts
     [Fact]
     public async Task EnvInAResponseFileAndOnTheCommandLineIsRepeated()
     {
-        var responseFile = Path.Combine(Path.GetTempPath(), $"nasha-{Guid.NewGuid():N}.rsp");
+        string responseFile = Path.Combine(Path.GetTempPath(), $"nasha-{Guid.NewGuid():N}.rsp");
         await File.WriteAllTextAsync(responseFile, "--env local\n");
         try
         {
-            var harness = new Harness(isInputInteractive: true, "prod");
+            Harness harness = new(isInputInteractive: true, "prod");
 
-            var exitCode = await harness.RunAsync("@" + responseFile, "version", "--env", "prod");
+            int exitCode = await harness.RunAsync("@" + responseFile, "version", "--env", "prod");
 
             Assert.Equal(ExitCodes.Usage, exitCode);
             Assert.Empty(harness.BuiltFor);
@@ -315,9 +315,9 @@ public class NashaCliFacts
     [Fact]
     public async Task AHostThatIgnoresEnvIsABugAndRunsNothing()
     {
-        var harness = new Harness(isInputInteractive: true, "prod") { ConfiguredEnvironment = NashaEnvironment.Prod };
+        Harness harness = new(isInputInteractive: true, "prod") { ConfiguredEnvironment = NashaEnvironment.Prod };
 
-        var exitCode = await harness.RunAsync("version", "--env", "local");
+        int exitCode = await harness.RunAsync("version", "--env", "local");
 
         Assert.NotEqual(ExitCodes.Success, exitCode);
         Assert.False(harness.VersionRan);
@@ -327,11 +327,11 @@ public class NashaCliFacts
     [Fact]
     public void EveryCommandActionGoesThroughTheGuard()
     {
-        var cli = new Harness(isInputInteractive: false).Cli;
-        var commands = AllCommands(cli.RootCommand).ToList();
+        NashaCli cli = new Harness(isInputInteractive: false).Cli;
+        List<Command> commands = AllCommands(cli.RootCommand).ToList();
 
         Assert.Contains(commands, command => command.Name == VersionCommand.Name);
-        foreach (var command in commands)
+        foreach (Command? command in commands)
         {
             Assert.True(
                 command.Action is null || command.Action is GuardedVerbAction,
@@ -344,7 +344,7 @@ public class NashaCliFacts
             }
 
             // Help only prints; any other option action could run code without the guard.
-            foreach (var option in command.Options)
+            foreach (Option option in command.Options)
             {
                 Assert.True(
                     option.Action is null || option.Action is HelpAction,
@@ -361,10 +361,10 @@ public class NashaCliFacts
     [Fact]
     public void EveryVerbResolvesFromDependencyInjection()
     {
-        using var services = BuildServices(new FakeConsole(isInputInteractive: false), NashaEnvironment.Local);
-        var cli = new Harness(isInputInteractive: false).Cli;
+        using ServiceProvider services = BuildServices(new FakeConsole(isInputInteractive: false), NashaEnvironment.Local);
+        NashaCli cli = new Harness(isInputInteractive: false).Cli;
 
-        foreach (var action in AllCommands(cli.RootCommand).Select(command => command.Action).OfType<GuardedVerbAction>())
+        foreach (GuardedVerbAction action in AllCommands(cli.RootCommand).Select(command => command.Action).OfType<GuardedVerbAction>())
         {
             Assert.NotNull(services.GetRequiredService(action.VerbType));
         }
@@ -373,11 +373,11 @@ public class NashaCliFacts
     [Fact]
     public void ImportProjectsOnlyCountsAsWritingWithApply()
     {
-        var cli = new Harness(isInputInteractive: false).Cli;
+        NashaCli cli = new Harness(isInputInteractive: false).Cli;
 
         bool Writes(params string[] args)
         {
-            var parse = cli.RootCommand.Parse(args);
+            ParseResult parse = cli.RootCommand.Parse(args);
             return ((GuardedVerbAction)parse.CommandResult.Command.Action!).WritesFor(parse);
         }
 
@@ -399,8 +399,8 @@ public class NashaCliFacts
     [Fact]
     public async Task AnUnguardedActionIsRefusedAtRuntime()
     {
-        var harness = new Harness(isInputInteractive: false);
-        var rogue = new Command("rogue");
+        Harness harness = new(isInputInteractive: false);
+        Command rogue = new("rogue");
         rogue.SetAction(_ => ExitCodes.Success);
         harness.Cli.RootCommand.Subcommands.Add(rogue);
 

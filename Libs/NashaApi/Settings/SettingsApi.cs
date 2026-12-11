@@ -117,25 +117,25 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
 
     public async Task<Result<SettingsResponse>> ListAsync(NashaPrincipal principal, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal, edit: false);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var listed = await service.ListAsync(access.Value, cancellationToken);
+        Result<IReadOnlyList<SettingState>> listed = await service.ListAsync(access.Value, cancellationToken);
         if (listed.IsFailure)
         {
             return listed.Error;
         }
 
-        var views = new List<SettingView>(listed.Value.Count);
-        foreach (var state in listed.Value)
+        List<SettingView> views = new(listed.Value.Count);
+        foreach (SettingState state in listed.Value)
         {
             views.Add(await ViewAsync(state, cancellationToken));
         }
 
-        var categories = Enum.GetValues<SettingCategory>()
+        List<SettingCategoryView> categories = Enum.GetValues<SettingCategory>()
             .Where(category => views.Any(view => view.Category == category.ToSlug()))
             .Select(category => new SettingCategoryView(category.ToSlug(), category.Label(), category.Group(), _blurbs[category]))
             .ToList();
@@ -144,19 +144,19 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
 
     public async Task<Result<SettingView>> GetAsync(NashaPrincipal principal, string key, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal, edit: false);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var got = await service.GetAsync(access.Value, key, cancellationToken);
+        Result<SettingState> got = await service.GetAsync(access.Value, key, cancellationToken);
         return got.IsFailure ? got.Error : await ViewAsync(got.Value, cancellationToken);
     }
 
     public async Task<Result<SettingView>> SaveAsync(NashaPrincipal principal, string key, SaveSettingRequest? request, string? ifMatch, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal, edit: true);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: true);
         if (access.IsFailure)
         {
             return access.Error;
@@ -167,31 +167,31 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             return Error.Validation("The request needs a JSON body.");
         }
 
-        var edit = new SettingsEdit(Actor(principal), access.Value, key, ifMatch) { Confirm = request.Confirm };
+        SettingsEdit edit = new(Actor(principal), access.Value, key, ifMatch) { Confirm = request.Confirm };
         return await ToViewAsync(await service.SaveAsync(edit, request.Value, cancellationToken), cancellationToken);
     }
 
     public async Task<Result<SettingView>> ResetAsync(NashaPrincipal principal, string key, string? ifMatch, bool confirm, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal, edit: true);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: true);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var edit = new SettingsEdit(Actor(principal), access.Value, key, ifMatch) { Confirm = confirm };
+        SettingsEdit edit = new(Actor(principal), access.Value, key, ifMatch) { Confirm = confirm };
         return await ToViewAsync(await service.ResetAsync(edit, cancellationToken), cancellationToken);
     }
 
     public async Task<Result<SettingChangesResponse>> ChangesAsync(NashaPrincipal principal, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal, edit: false);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var changes = await service.ChangesAsync(access.Value, cancellationToken);
+        Result<IReadOnlyList<SettingChange>> changes = await service.ChangesAsync(access.Value, cancellationToken);
         return changes.IsFailure
             ? changes.Error
             : new SettingChangesResponse([.. changes.Value.Select(change => new SettingChangeView(change.Key, change.Label, change.At, change.Kind, change.Summary))]);
@@ -200,23 +200,23 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
     // The fixed list behind every time zone setting, sent once instead of with each row (about 8 KB).
     public Result<TimeZoneChoicesResponse> TimeZoneChoices(NashaPrincipal principal)
     {
-        var access = CheckAccess(principal, edit: false);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: false);
         return access.IsFailure ? access.Error : new TimeZoneChoicesResponse(TimeZones.Ids);
     }
 
     // The role check runs before any query text is read, and every parameter arrives as text so a bad number can't answer first.
     public async Task<Result<PeopleList>> PeopleAsync(NashaPrincipal principal, string? role, string? search, string? take, string? after, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal, edit: false);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var query = new PeopleQuery { Search = search, After = after };
+        PeopleQuery query = new() { Search = search, After = after };
         if (!string.IsNullOrEmpty(role))
         {
-            if (!PeopleListings.TryParseGroup(role, out var group))
+            if (!PeopleListings.TryParseGroup(role, out Role group))
             {
                 return Error.Validation("role", "role must be owner, editor, crew, lookout or guest.");
             }
@@ -226,7 +226,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
 
         if (!string.IsNullOrEmpty(take))
         {
-            if (!int.TryParse(take, NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+            if (!int.TryParse(take, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
             {
                 return Error.Validation("take", $"take must be a whole number from 1 to {PeopleListings.MaxTake}.");
             }
@@ -255,9 +255,9 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
 
     private async Task<SettingView> ViewAsync(SettingState state, CancellationToken cancellationToken)
     {
-        var definition = state.Definition;
-        var choices = definition.Type == SettingType.Choice && definition.ChoiceList is null ? await service.ChoicesAsync(definition, cancellationToken) : null;
-        var value = state.Value;
+        SettingDefinition definition = state.Definition;
+        IReadOnlyList<string>? choices = definition.Type == SettingType.Choice && definition.ChoiceList is null ? await service.ChoicesAsync(definition, cancellationToken) : null;
+        JsonNode? value = state.Value;
         if (definition.Category == SettingCategory.About)
         {
             value = AboutFact(definition.Key) is { } fact ? JsonValue.Create(fact) : value;
@@ -266,7 +266,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
         if (definition.Key == SettingKeys.PeopleRoleList)
         {
             // From the sign-in records (decision #43): the counts and the first page of each working role, names only. A5: the role gate has run.
-            var first = PeopleListings.Build(await people.ListAsync(cancellationToken), new PeopleQuery()).Value;
+            PeopleList first = PeopleListings.Build(await people.ListAsync(cancellationToken), new PeopleQuery()).Value;
             value = JsonSerializer.SerializeToNode(first, JsonSerializerOptions.Web);
         }
 

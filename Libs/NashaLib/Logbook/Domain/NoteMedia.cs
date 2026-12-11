@@ -61,8 +61,8 @@ public static class NoteMedia
     // The shape BlobName makes; Local stores check it so a path can never leave their folder.
     public static bool IsValidBlobName(string? name)
     {
-        var parts = name?.Split('/');
-        return parts is [var vessel, var note, var attachment]
+        string[]? parts = name?.Split('/');
+        return parts is [string vessel, string note, string attachment]
             && Vessels.IsKnown(vessel)
             && IsId(note)
             && IsId(attachment);
@@ -77,7 +77,7 @@ public static class NoteMedia
             return false;
         }
 
-        var parts = name!.Split('/');
+        string[] parts = name!.Split('/');
         (noteId, attachmentId) = (parts[1], parts[2]);
         return true;
     }
@@ -100,7 +100,7 @@ public static class NoteMedia
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Dictionary<string, string[]> errors = new(StringComparer.Ordinal);
         if (input.Kind is not (NoteAttachmentKind.Photo or NoteAttachmentKind.Document))
         {
             errors["kind"] = ["A file is a Photo or a Document."];
@@ -110,7 +110,7 @@ public static class NoteMedia
         AddProblem(errors, "contentType", ContentTypeProblem(input.Kind, input.ContentType));
         AddProblem(errors, "sizeBytes", SizeProblem(input.Kind, input.SizeBytes));
         AddProblem(errors, "caption", CaptionProblem(input.Caption));
-        foreach (var (field, message) in CaptureProblems(input.Capture))
+        foreach ((string? field, string? message) in CaptureProblems(input.Capture))
         {
             AddProblem(errors, field, message);
         }
@@ -171,7 +171,7 @@ public static class NoteMedia
     // Both coordinates or neither, within range and finite; a time must be UTC (Q3). The messages never repeat the values.
     public static IReadOnlyList<(string Field, string Message)> CaptureProblems(AttachmentCapture? capture)
     {
-        var problems = new List<(string, string)>();
+        List<(string, string)> problems = new();
         if (capture is null)
         {
             return problems;
@@ -239,7 +239,7 @@ public static class NoteMedia
     {
         if (message is not null)
         {
-            errors[field] = errors.TryGetValue(field, out var earlier) ? [.. earlier, message] : [message];
+            errors[field] = errors.TryGetValue(field, out string[]? earlier) ? [.. earlier, message] : [message];
         }
     }
 }

@@ -21,6 +21,7 @@ using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 namespace NashaFn.Apis.Http;
 
@@ -31,7 +32,7 @@ public sealed class GetLifetimeStats(StatsApi statsApi)
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = StatsRoutes.Lifetime)] HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await statsApi.GetLifetimeAsync(ClientAddress.From(request), cancellationToken);
+        Result<LifetimeStatsResponse> result = await statsApi.GetLifetimeAsync(ClientAddress.From(request), cancellationToken);
         if (result.IsSuccess)
         {
             StatsApi.MarkPublicCache(request.HttpContext.Response);

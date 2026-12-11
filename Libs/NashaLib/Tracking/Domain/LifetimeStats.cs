@@ -74,5 +74,5 @@ public sealed record LifetimeStats(
         && Since == other.Since
         && DetectorVersion == other.DetectorVersion
         && Sources.Count == other.Sources.Count
-        && Sources.All(source => other.Sources.TryGetValue(source.Key, out var value) && value == source.Value);
+        && Sources.All(source => other.Sources.TryGetValue(source.Key, out string? value) && value == source.Value);
 }

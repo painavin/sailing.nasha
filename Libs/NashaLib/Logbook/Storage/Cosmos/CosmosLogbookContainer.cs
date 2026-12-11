@@ -41,22 +41,22 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
 
     public async Task<StoredDocument?> ReadAsync(string vesselId, string id, CancellationToken cancellationToken)
     {
-        using var response = await _container.ReadItemStreamAsync(id, new PartitionKey(vesselId), cancellationToken: cancellationToken);
+        using ResponseMessage response = await _container.ReadItemStreamAsync(id, new PartitionKey(vesselId), cancellationToken: cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
         }
 
         response.EnsureSuccessStatusCode();
-        var body = await JsonNode.ParseAsync(response.Content, cancellationToken: cancellationToken) as JsonObject
+        JsonObject body = await JsonNode.ParseAsync(response.Content, cancellationToken: cancellationToken) as JsonObject
             ?? throw new InvalidDataException($"Logbook document {id} isn't a JSON object.");
         return new StoredDocument(body, response.Headers.ETag ?? throw new InvalidDataException($"Logbook document {id} came back without an ETag."));
     }
 
     public async Task<DocumentWrite> CreateAsync(string vesselId, JsonObject document, CancellationToken cancellationToken)
     {
-        using var content = ToStream(document);
-        using var response = await _container.CreateItemStreamAsync(
+        using MemoryStream content = ToStream(document);
+        using ResponseMessage response = await _container.CreateItemStreamAsync(
             content, new PartitionKey(vesselId), WriteOptions(ifMatch: null), cancellationToken);
         return response.StatusCode switch
         {
@@ -69,17 +69,17 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var id = document[CosmosDocumentMapping.IdProperty]?.GetValue<string>()
+        string id = document[CosmosDocumentMapping.IdProperty]?.GetValue<string>()
             ?? throw new ArgumentException("A logbook document needs an id.", nameof(document));
-        using var content = ToStream(document);
-        using var response = await _container.ReplaceItemStreamAsync(
+        using MemoryStream content = ToStream(document);
+        using ResponseMessage response = await _container.ReplaceItemStreamAsync(
             content, id, new PartitionKey(vesselId), WriteOptions(ifMatch), cancellationToken);
         return Written(response);
     }
 
     public async Task<DocumentWrite> DeleteAsync(string vesselId, string id, string? ifMatch, CancellationToken cancellationToken)
     {
-        using var response = await _container.DeleteItemStreamAsync(
+        using ResponseMessage response = await _container.DeleteItemStreamAsync(
             id, new PartitionKey(vesselId), WriteOptions(ifMatch), cancellationToken);
         return Written(response);
     }
@@ -89,13 +89,13 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
         ArgumentNullException.ThrowIfNull(ids);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ids.Count, ILogbookDocuments.MaxBatchOperations);
 
-        var batch = _container.CreateTransactionalBatch(new PartitionKey(vesselId));
-        foreach (var id in ids)
+        TransactionalBatch batch = _container.CreateTransactionalBatch(new PartitionKey(vesselId));
+        foreach (string id in ids)
         {
             batch.DeleteItem(id);
         }
 
-        using var response = await batch.ExecuteAsync(cancellationToken);
+        using TransactionalBatchResponse response = await batch.ExecuteAsync(cancellationToken);
         if (response.IsSuccessStatusCode)
         {
             return new DocumentWrite(DocumentStatus.Ok);
@@ -110,8 +110,8 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
 
     public async Task<IReadOnlyList<StoredDocument>> QueryAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken)
     {
-        var documents = new List<StoredDocument>();
-        foreach (var item in await QueryPagesAsync(vesselId, BuildQuery(query), cancellationToken))
+        List<StoredDocument> documents = new();
+        foreach (JsonNode? item in await QueryPagesAsync(vesselId, BuildQuery(query), cancellationToken))
         {
             documents.Add(ToStoredDocument(item, query.Kind));
         }
@@ -122,8 +122,8 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     // Only the sweep's id-only query has no _etag; anywhere else a missing one would be a broken If-Match later.
     internal static StoredDocument ToStoredDocument(JsonNode? item, LogbookQueryKind kind)
     {
-        var body = item as JsonObject ?? throw new InvalidDataException("A logbook query returned something other than a document.");
-        var etag = body["_etag"] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text)
+        JsonObject body = item as JsonObject ?? throw new InvalidDataException("A logbook query returned something other than a document.");
+        string etag = body["_etag"] is JsonValue value && value.TryGetValue<string>(out string? text) && !string.IsNullOrEmpty(text)
             ? text
             : IsProjection(kind)
                 ? string.Empty
@@ -137,8 +137,8 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
 
     public async Task<int> CountAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken)
     {
-        var count = 0;
-        foreach (var item in await QueryPagesAsync(vesselId, BuildCountQuery(query), cancellationToken))
+        int count = 0;
+        foreach (JsonNode? item in await QueryPagesAsync(vesselId, BuildCountQuery(query), cancellationToken))
         {
             count += item?.GetValue<int>() ?? throw new InvalidDataException("A logbook count returned nothing.");
         }
@@ -200,7 +200,7 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     // Segments overlapping the range, by start; the clauses are fixed text and the times are parameters.
     private static QueryDefinition BuildSegmentQuery(LogbookQuery query)
     {
-        var text = new StringBuilder("SELECT * FROM c WHERE c.type = @type");
+        StringBuilder text = new("SELECT * FROM c WHERE c.type = @type");
         if (query.From is not null)
         {
             text.Append(" AND c[\"end\"] >= @fromMs");
@@ -211,7 +211,7 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
             text.Append(" AND c[\"start\"] < @untilMs");
         }
 
-        var definition = new QueryDefinition(text.Append(" ORDER BY c[\"start\"]").ToString())
+        QueryDefinition definition = new QueryDefinition(text.Append(" ORDER BY c[\"start\"]").ToString())
             .WithParameter("@type", NashaLib.Tracking.Segment.DocumentType);
         if (query.From is { } from)
         {
@@ -231,7 +231,7 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 .WithParameter("@type", CosmosDocumentMapping.ProjectType);
         }
 
-        var type = query.Kind switch
+        string type = query.Kind switch
         {
             LogbookQueryKind.Tasks => CosmosDocumentMapping.TaskType,
             LogbookQueryKind.Notes => CosmosDocumentMapping.NoteType,
@@ -245,9 +245,9 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     // The clauses are fixed text chosen by the filter's shape; every value is a parameter (@s0, @only, @except).
     private static QueryDefinition WithFilter(string select, string orderBy, LogbookQuery query)
     {
-        var filter = query.Filter ?? ProjectFilter.Any;
-        var text = new StringBuilder(select);
-        var statuses = filter.Statuses.Select(status => status.ToString()).ToList();
+        ProjectFilter filter = query.Filter ?? ProjectFilter.Any;
+        StringBuilder text = new(select);
+        List<string> statuses = filter.Statuses.Select(status => status.ToString()).ToList();
         if (statuses.Count > 0)
         {
             text.Append(" AND c.status IN (")
@@ -265,8 +265,8 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
             text.Append(" AND c.priority != @except");
         }
 
-        var definition = new QueryDefinition(text.Append(orderBy).ToString());
-        for (var statusIdx = 0; statusIdx < statuses.Count; statusIdx++)
+        QueryDefinition definition = new(text.Append(orderBy).ToString());
+        for (int statusIdx = 0; statusIdx < statuses.Count; statusIdx++)
         {
             definition = definition.WithParameter($"@s{statusIdx}", statuses[statusIdx]);
         }
@@ -282,10 +282,10 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     // `column` ends where the IN list goes: "... AND c.projectId" becomes "... AND c.projectId IN (@p0, @p1)".
     private static QueryDefinition WithIds(string select, string orderBy, LogbookQuery query)
     {
-        var ids = query.ProjectIds ?? throw new ArgumentException($"A {query.Kind} query needs project ids.", nameof(query));
-        var definition = new QueryDefinition(
+        IReadOnlyList<string> ids = query.ProjectIds ?? throw new ArgumentException($"A {query.Kind} query needs project ids.", nameof(query));
+        QueryDefinition definition = new(
             $"{select} IN ({string.Join(", ", ids.Select((_, idIdx) => $"@p{idIdx}"))}){orderBy}");
-        for (var idIdx = 0; idIdx < ids.Count; idIdx++)
+        for (int idIdx = 0; idIdx < ids.Count; idIdx++)
         {
             definition = definition.WithParameter($"@p{idIdx}", ids[idIdx]);
         }
@@ -295,17 +295,17 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
 
     private async Task<List<JsonNode?>> QueryPagesAsync(string vesselId, QueryDefinition query, CancellationToken cancellationToken)
     {
-        var items = new List<JsonNode?>();
-        using var iterator = _container.GetItemQueryStreamIterator(
+        List<JsonNode?> items = new();
+        using FeedIterator iterator = _container.GetItemQueryStreamIterator(
             query, requestOptions: new QueryRequestOptions { PartitionKey = new PartitionKey(vesselId) });
         while (iterator.HasMoreResults)
         {
-            using var page = await iterator.ReadNextAsync(cancellationToken);
+            using ResponseMessage page = await iterator.ReadNextAsync(cancellationToken);
             page.EnsureSuccessStatusCode();
-            var parsed = await JsonNode.ParseAsync(page.Content, cancellationToken: cancellationToken);
-            var documents = parsed?["Documents"] as JsonArray
+            JsonNode? parsed = await JsonNode.ParseAsync(page.Content, cancellationToken: cancellationToken);
+            JsonArray documents = parsed?["Documents"] as JsonArray
                 ?? throw new InvalidDataException("A logbook query page had no Documents.");
-            foreach (var item in documents)
+            foreach (JsonNode? item in documents)
             {
                 items.Add(item?.DeepClone());
             }

@@ -40,10 +40,10 @@ public sealed record PublicPassagesStamp(
         ArgumentException.ThrowIfNullOrEmpty(segmentsHash);
 
         // Position and radius only, in a fixed order, so the zone names and their order do not matter.
-        var zones = options.PrivacyZones
+        IOrderedEnumerable<string> zones = options.PrivacyZones
             .Select(zone => string.Create(CultureInfo.InvariantCulture, $"{zone.Lat:R}|{zone.Lon:R}|{zone.RadiusNm:R}"))
             .Order(StringComparer.Ordinal);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', zones)));
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', zones)));
         return new PublicPassagesStamp(options.DelayMinutes, options.HoldBackNm, Convert.ToHexString(hash), splitterVersion, segmentsHash, PublicPassagesBuilder.RuleVersion);
     }
 }

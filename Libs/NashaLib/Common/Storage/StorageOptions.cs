@@ -92,7 +92,7 @@ public static class StorageProviders
             return environment == NashaEnvironment.Local ? StorageProvider.Memory : StorageProvider.Cosmos;
         }
 
-        foreach (var candidate in Enum.GetValues<StorageProvider>())
+        foreach (StorageProvider candidate in Enum.GetValues<StorageProvider>())
         {
             if (string.Equals(candidate.ToString(), text.Trim(), StringComparison.OrdinalIgnoreCase))
             {
@@ -126,9 +126,9 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var failures = new List<string>();
-        var providerKey = $"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}";
-        var provider = StorageProviders.Resolve(options.Provider, _environment);
+        List<string> failures = new();
+        string providerKey = $"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}";
+        StorageProvider? provider = StorageProviders.Resolve(options.Provider, _environment);
         if (provider is null)
         {
             failures.Add($"{providerKey} '{options.Provider}' isn't one of Memory, Sqlite or Cosmos.");
@@ -195,13 +195,13 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
     {
         ArgumentNullException.ThrowIfNull(endpoint);
 
-        var account = AccountOf(endpoint);
+        string account = AccountOf(endpoint);
         if (account == ProductionCosmosAccount)
         {
             return true;
         }
 
-        var region = account.StartsWith(ProductionCosmosAccount + "-", StringComparison.Ordinal)
+        string? region = account.StartsWith(ProductionCosmosAccount + "-", StringComparison.Ordinal)
             ? account[(ProductionCosmosAccount.Length + 1)..]
             : null;
         // A region is one token of letters and digits (eastus2), so svnasha-cosmos-test-eastus2 isn't one.
@@ -215,7 +215,7 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
     {
         ArgumentNullException.ThrowIfNull(endpoint);
 
-        var account = AccountOf(endpoint);
+        string account = AccountOf(endpoint);
         return account == ProductionStorageAccount || account == ProductionStorageAccount + "-secondary";
     }
 

@@ -25,7 +25,7 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void EveryCategoryHasSettingsAndKeysAreUnique()
     {
-        var all = SettingsCatalog.All;
+        IReadOnlyList<SettingDefinition> all = SettingsCatalog.All;
         Assert.Equal(all.Count, all.Select(setting => setting.Key).Distinct(StringComparer.Ordinal).Count());
         Assert.All(_categorySlugs, slug => Assert.Contains(all, setting => setting.Area == slug));
         Assert.True(all.Count >= 105, $"The catalog should hold the whole inventory; it has {all.Count}.");
@@ -34,10 +34,10 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void EveryValueDefaultPassesItsOwnValidation()
     {
-        foreach (var setting in SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Value && setting.MinItems == 0))
+        foreach (SettingDefinition setting in SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Value && setting.MinItems == 0))
         {
-            var choices = setting.ChoiceSource is null ? null : Array.Empty<string>();
-            var result = SettingValidator.Validate(setting, setting.Default, choices);
+            string[]? choices = setting.ChoiceSource is null ? null : Array.Empty<string>();
+            Result<JsonNode?> result = SettingValidator.Validate(setting, setting.Default, choices);
             Assert.True(result.IsSuccess, $"{setting.Key}: {result}");
         }
     }
@@ -87,7 +87,7 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void EveryWiredSettingHasAConsumerAndNothingElseIsWired()
     {
-        var wired = SettingsCatalog.All.Where(setting => setting.Wired).Select(setting => setting.Key).Order().ToArray();
+        string[] wired = SettingsCatalog.All.Where(setting => setting.Wired).Select(setting => setting.Key).Order().ToArray();
         Assert.Equal(_consumers.Keys.Order().ToArray(), wired);
         Assert.All(_consumers, pair => Assert.Equal(pair.Value.Name, SettingsCatalog.All.Single(setting => setting.Key == pair.Key).Consumer));
         Assert.All(SettingsCatalog.All.Where(setting => !setting.Wired), setting => Assert.Null(setting.Consumer));
@@ -102,10 +102,10 @@ public sealed class SettingsCatalogFacts
         string[] alarms = [SettingKeys.AlertRecipients, SettingKeys.AlertEscalateMinutes, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
         Assert.All(alarms, key =>
         {
-            Assert.True(SettingsCatalog.TryGet(key, out var setting));
+            Assert.True(SettingsCatalog.TryGet(key, out SettingDefinition? setting));
             Assert.False(setting.Wired, $"{key} must stay Coming soon until a consumer reads it");
         });
-        Assert.True(SettingsCatalog.TryGet(SettingKeys.AlertRecipients, out var recipients));
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.AlertRecipients, out SettingDefinition? recipients));
         Assert.Equal(1, recipients.MinItems);
     }
 
@@ -123,11 +123,11 @@ public sealed class SettingsCatalogFacts
         string[] alarms = [SettingKeys.AlertRecipients, SettingKeys.AlertEscalateMinutes, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
         Assert.All(alarms, key =>
         {
-            Assert.True(SettingsCatalog.TryGet(key, out var setting));
+            Assert.True(SettingsCatalog.TryGet(key, out SettingDefinition? setting));
             Assert.Equal(SettingConfirmation.Always, setting.Confirmation);
             Assert.True(setting.Sensitive);
         });
-        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out var zones));
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out SettingDefinition? zones));
         Assert.Equal(SettingConfirmation.OnRemoveOrShrink, zones.Confirmation);
         Assert.Equal(Role(), zones.ReadRole);
         Assert.Equal(Role(), zones.EditRole);
@@ -141,16 +141,16 @@ public sealed class SettingsCatalogFacts
         Assert.Equal("Nasha:Public:DelayMinutes", SettingKeys.PublicDelayMinutes);
         Assert.Equal("Nasha:Public:HoldBackNm", SettingKeys.PublicHoldBackNm);
         Assert.Equal("Nasha:Public:PrivacyZones", SettingKeys.PublicPrivacyZones);
-        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicHoldBackNm, out var holdBack));
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicHoldBackNm, out SettingDefinition? holdBack));
         Assert.Equal(SettingType.Decimal, holdBack.Type);
         Assert.Equal(25m, holdBack.Default!.GetValue<decimal>());
         Assert.Equal(0m, holdBack.Min);
         Assert.Equal(500m, holdBack.Max);
-        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicDelayMinutes, out var delay));
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicDelayMinutes, out SettingDefinition? delay));
         Assert.Equal(SettingType.ClockDuration, delay.Type);
         Assert.Equal(1440, delay.Default!.GetValue<int>());
         Assert.Equal(0m, delay.Min);
-        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out var zones));
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out SettingDefinition? zones));
         Assert.Equal(SettingType.List, zones.Type);
         Assert.Equal(ListShape.Zones, zones.ListShape);
     }
@@ -159,14 +159,14 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void CatalogDefaultsMatchTheOptionsDefaults()
     {
-        var logbook = new LogbookOptions();
-        var media = new MediaOptions();
-        var token = new BasemapTokenOptions();
-        var stats = new LifetimeStatsOptions();
-        var publicOptions = new PublicTrackingOptions();
-        var segments = new SegmentOptions();
-        var processing = new ProcessOptions();
-        var expected = new Dictionary<string, object>
+        LogbookOptions logbook = new();
+        MediaOptions media = new();
+        BasemapTokenOptions token = new();
+        LifetimeStatsOptions stats = new();
+        PublicTrackingOptions publicOptions = new();
+        SegmentOptions segments = new();
+        ProcessOptions processing = new();
+        Dictionary<string, object> expected = new()
         {
             [LogbookOptions.SectionName + ":BoatTimeZone"] = logbook.BoatTimeZone,
             [LogbookOptions.SectionName + ":Categories"] = logbook.EffectiveCategories.ToArray(),
@@ -202,10 +202,10 @@ public sealed class SettingsCatalogFacts
             [SegmentOptions.SectionName + ":ApiMaxSegments"] = segments.ApiMaxSegments,
         };
 
-        foreach (var (key, value) in expected)
+        foreach ((string key, object value) in expected)
         {
-            Assert.True(SettingsCatalog.TryGet(key, out var setting), $"{key} is missing from the catalog.");
-            var catalogDefault = setting.Default;
+            Assert.True(SettingsCatalog.TryGet(key, out SettingDefinition? setting), $"{key} is missing from the catalog.");
+            JsonNode? catalogDefault = setting.Default;
             switch (value)
             {
                 case string[] names:
@@ -228,53 +228,53 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void TheCatalogRangesAgreeWithTheOptionsValidators()
     {
-        var delay = Range(SettingKeys.PublicDelayMinutes);
+        (int Min, int Max) delay = Range(SettingKeys.PublicDelayMinutes);
         Assert.Equal(0, delay.Min);
         Assert.Equal(PublicTrackingOptions.MaxDelayMinutes, delay.Max);
         Assert.Equal(PublicTrackingOptions.DefaultDelayMinutes, new PublicTrackingOptions().DelayMinutes);
 
         // Any whole minute from 0 (rules off) to 72:00 is valid in both; nothing else is.
-        var definition = SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayMinutes);
-        foreach (var minutes in new[] { -1, 0, 1, 59, 60, 1380, 1439, 1440, 4319, 4320, 4321 })
+        SettingDefinition definition = SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayMinutes);
+        foreach (int minutes in new[] { -1, 0, 1, 59, 60, 1380, 1439, 1440, 4319, 4320, 4321 })
         {
             Assert.Equal(minutes is >= 0 and <= 4320, Delay(minutes));
             Assert.Equal(Delay(minutes), SettingValidator.Validate(definition, JsonValue.Create(minutes)).IsSuccess);
         }
 
-        var upload = Range(MediaOptions.SectionName + ":UploadUrlMinutes");
+        (int Min, int Max) upload = Range(MediaOptions.SectionName + ":UploadUrlMinutes");
         Assert.All([upload.Min, upload.Max], minutes => Assert.True(Media(new MediaOptions { UploadUrlMinutes = minutes })));
         Assert.False(Media(new MediaOptions { UploadUrlMinutes = upload.Min - 1 }));
         Assert.False(Media(new MediaOptions { UploadUrlMinutes = upload.Max + 1 }));
 
-        var block = Range(MediaOptions.SectionName + ":BlockSizeBytes");
+        (int Min, int Max) block = Range(MediaOptions.SectionName + ":BlockSizeBytes");
         Assert.All([block.Min, block.Max], bytes => Assert.True(Media(new MediaOptions { BlockSizeBytes = bytes })));
         Assert.False(Media(new MediaOptions { BlockSizeBytes = block.Min - 1 }));
         Assert.False(Media(new MediaOptions { BlockSizeBytes = block.Max + 1 }));
 
-        var stale = Range(MediaOptions.SectionName + ":StalePendingHours");
+        (int Min, int Max) stale = Range(MediaOptions.SectionName + ":StalePendingHours");
         Assert.All([stale.Min, stale.Max], hours => Assert.True(Media(new MediaOptions { StalePendingHours = hours })));
         Assert.False(Media(new MediaOptions { StalePendingHours = stale.Min - 1 }));
         Assert.False(Media(new MediaOptions { StalePendingHours = stale.Max + 1 }));
 
-        var read = Range(MediaOptions.SectionName + ":ReadUrlMinutes");
+        (int Min, int Max) read = Range(MediaOptions.SectionName + ":ReadUrlMinutes");
         Assert.All([read.Min, read.Max], minutes => Assert.True(Media(new MediaOptions { ReadUrlMinutes = minutes })));
         Assert.False(Media(new MediaOptions { ReadUrlMinutes = read.Min - 1 }));
         Assert.False(Media(new MediaOptions { ReadUrlMinutes = read.Max + 1 }));
 
-        foreach (var name in new[] { "PlannedPageSize", "CompletedPageSize", "OpenSectionLimit", "MaxPageSize", "LatestNotes" })
+        foreach (string name in new[] { "PlannedPageSize", "CompletedPageSize", "OpenSectionLimit", "MaxPageSize", "LatestNotes" })
         {
-            var range = Range(LogbookOptions.SectionName + ":" + name);
+            (int Min, int Max) range = Range(LogbookOptions.SectionName + ":" + name);
             Assert.All([range.Min, range.Max], size => Assert.True(Logbook(name, size), $"{name} {size}"));
             Assert.False(Logbook(name, range.Min - 1), $"{name} below");
             Assert.False(Logbook(name, range.Max + 1), $"{name} above");
         }
 
-        var site = Range(SiteOptions.SectionName + ":PublicRateLimitPerMinute");
+        (int Min, int Max) site = Range(SiteOptions.SectionName + ":PublicRateLimitPerMinute");
         Assert.All([site.Min, site.Max], limit => Assert.True(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = limit }).Succeeded));
         Assert.False(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = site.Min - 1 }).Succeeded);
         Assert.False(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = site.Max + 1 }).Succeeded);
 
-        var life = Range(BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes");
+        (int Min, int Max) life = Range(BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes");
         Assert.All([life.Min, life.Max], minutes => Assert.True(Token(new BasemapTokenOptions { TokenLifetimeMinutes = minutes, RenewalMarginMinutes = 1 })));
         Assert.False(Token(new BasemapTokenOptions { TokenLifetimeMinutes = life.Min - 1, RenewalMarginMinutes = 1 }));
         Assert.False(Token(new BasemapTokenOptions { TokenLifetimeMinutes = life.Max + 1, RenewalMarginMinutes = 1 }));
@@ -282,7 +282,7 @@ public sealed class SettingsCatalogFacts
 
     private static (int Min, int Max) Range(string key)
     {
-        Assert.True(SettingsCatalog.TryGet(key, out var setting));
+        Assert.True(SettingsCatalog.TryGet(key, out SettingDefinition? setting));
         return ((int)setting.Min!.Value, (int)setting.Max!.Value);
     }
 
@@ -291,7 +291,7 @@ public sealed class SettingsCatalogFacts
     // A page size sits under the largest page, so the others are set to their own floor first.
     private static bool Logbook(string name, int value)
     {
-        var options = new LogbookOptions { PlannedPageSize = 1, CompletedPageSize = 1, OpenSectionLimit = 10, MaxPageSize = 10 };
+        LogbookOptions options = new() { PlannedPageSize = 1, CompletedPageSize = 1, OpenSectionLimit = 10, MaxPageSize = 10 };
         typeof(LogbookOptions).GetProperty(name)!.SetValue(options, value);
         if (name == "PlannedPageSize")
         {

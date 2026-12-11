@@ -30,7 +30,7 @@ public class BoatTrialApiFacts
 
     private static HttpRequest Request(string? authorization = null, string? boatAuthorization = null)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Method = HttpMethods.Post;
         if (authorization is not null)
         {
@@ -48,7 +48,7 @@ public class BoatTrialApiFacts
     [Fact]
     public async Task EchoesTheDeviceFromTheAuthorizationHeader()
     {
-        var result = await CreateApi().EchoAsync(Request(authorization: TestBoatTokens.Bearer()), CancellationToken.None);
+        Result<BoatTrialEchoResponse> result = await CreateApi().EchoAsync(Request(authorization: TestBoatTokens.Bearer()), CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.ToString());
         Assert.Equal(TestBoatTokens.DeviceClientId, result.Value.ClientId);
@@ -59,13 +59,13 @@ public class BoatTrialApiFacts
     public async Task FallsBackToTheBoatHeaderWhenTheProxyReplacedAuthorization()
     {
         // Stands in for the token Static Web Apps may put in Authorization for its linked backend.
-        var proxyToken = TestBoatTokens.Bearer(new BoatTokenRequest
+        string proxyToken = TestBoatTokens.Bearer(new BoatTokenRequest
         {
             Issuer = "https://swa.example/",
             SigningKey = TestBoatTokens.NewKey("swa-key"),
         });
 
-        var result = await CreateApi().EchoAsync(
+        Result<BoatTrialEchoResponse> result = await CreateApi().EchoAsync(
             Request(authorization: proxyToken, boatAuthorization: TestBoatTokens.Bearer()), CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.ToString());
@@ -75,13 +75,13 @@ public class BoatTrialApiFacts
     [Fact]
     public async Task RefusesWhenNeitherHeaderHoldsADeviceToken()
     {
-        var expired = TestBoatTokens.Bearer(new BoatTokenRequest
+        string expired = TestBoatTokens.Bearer(new BoatTokenRequest
         {
             NotBefore = TestBoatTokens.Now.AddHours(-3),
             Expires = TestBoatTokens.Now.AddHours(-2),
         });
 
-        var result = await CreateApi().EchoAsync(Request(authorization: "Basic eA==", boatAuthorization: expired), CancellationToken.None);
+        Result<BoatTrialEchoResponse> result = await CreateApi().EchoAsync(Request(authorization: "Basic eA==", boatAuthorization: expired), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Forbidden, result.Error.Kind);
@@ -90,7 +90,7 @@ public class BoatTrialApiFacts
     [Fact]
     public async Task RefusesARequestWithNoToken()
     {
-        var result = await CreateApi().EchoAsync(Request(), CancellationToken.None);
+        Result<BoatTrialEchoResponse> result = await CreateApi().EchoAsync(Request(), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Forbidden, result.Error.Kind);

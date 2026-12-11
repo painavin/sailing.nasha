@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
@@ -53,12 +54,12 @@ public sealed class SqliteStoreFacts : IDisposable
     [Fact]
     public async Task WhatOneStoreWroteANewOneReadsBack()
     {
-        var writer = new CosmosLogbookStore(Documents(), TimeProvider.System);
-        var created = await writer.CreateProjectAsync(NewProject("p1"), _none);
+        CosmosLogbookStore writer = new(Documents(), TimeProvider.System);
+        Result<Versioned<Project>> created = await writer.CreateProjectAsync(NewProject("p1"), _none);
         Assert.True(created.IsSuccess);
 
-        var reader = new CosmosLogbookStore(Documents(), TimeProvider.System);
-        var read = await reader.GetProjectAsync(Vessels.Nasha, "p1", _none);
+        CosmosLogbookStore reader = new(Documents(), TimeProvider.System);
+        Result<Versioned<Project>> read = await reader.GetProjectAsync(Vessels.Nasha, "p1", _none);
 
         Assert.Equal("Watermaker install", read.Value.Value.Title);
         Assert.Equal(created.Value.ETag, read.Value.ETag);
@@ -69,8 +70,8 @@ public sealed class SqliteStoreFacts : IDisposable
     {
         await Documents().CreateAsync(Vessels.Nasha, new System.Text.Json.Nodes.JsonObject { ["id"] = "project:p1", ["type"] = "project" }, _none);
 
-        await using var connection = await _file.NewDatabase().OpenAsync(_none);
-        await using var command = connection.CreateCommand();
+        await using SqliteConnection connection = await _file.NewDatabase().OpenAsync(_none);
+        await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "PRAGMA journal_mode";
         Assert.Equal("wal", (string?)await command.ExecuteScalarAsync(_none));
     }
@@ -79,14 +80,14 @@ public sealed class SqliteStoreFacts : IDisposable
     public async Task TwoConnectionsWritingAtOnceLoseNothing()
     {
         // Two databases on one file, as NashaWeb and NashaApp are.
-        var first = Documents();
-        var second = Documents();
+        SqliteLogbookDocuments first = Documents();
+        SqliteLogbookDocuments second = Documents();
 
         static async Task WriteAsync(SqliteLogbookDocuments documents, string prefix)
         {
-            for (var writeIdx = 0; writeIdx < 40; writeIdx++)
+            for (int writeIdx = 0; writeIdx < 40; writeIdx++)
             {
-                var written = await documents.CreateAsync(
+                DocumentWrite written = await documents.CreateAsync(
                     Vessels.Nasha,
                     new System.Text.Json.Nodes.JsonObject { ["id"] = $"task:p1:{prefix}{writeIdx}", ["type"] = "task", ["projectId"] = "p1" },
                     _none);
@@ -102,7 +103,7 @@ public sealed class SqliteStoreFacts : IDisposable
     [Fact]
     public async Task TwoConnectionsCreatingTheSameIdGetOneWinnerAndOneConflict()
     {
-        var results = await Task.WhenAll(
+        DocumentWrite[] results = await Task.WhenAll(
             Enumerable.Range(0, 2).Select(_ => Task.Run(() => Documents().CreateAsync(
                 Vessels.Nasha, new System.Text.Json.Nodes.JsonObject { ["id"] = "project:p1", ["type"] = "project" }, _none))));
 
@@ -112,9 +113,9 @@ public sealed class SqliteStoreFacts : IDisposable
     [Fact]
     public async Task TwoConnectionsReplacingWithTheSameETagGetOneWinnerAndOneFailedPrecondition()
     {
-        var created = await Documents().CreateAsync(Vessels.Nasha, new System.Text.Json.Nodes.JsonObject { ["id"] = "project:p1", ["type"] = "project" }, _none);
+        DocumentWrite created = await Documents().CreateAsync(Vessels.Nasha, new System.Text.Json.Nodes.JsonObject { ["id"] = "project:p1", ["type"] = "project" }, _none);
 
-        var results = await Task.WhenAll(
+        DocumentWrite[] results = await Task.WhenAll(
             Enumerable.Range(0, 2).Select(_ => Task.Run(() => Documents().ReplaceAsync(
                 Vessels.Nasha, new System.Text.Json.Nodes.JsonObject { ["id"] = "project:p1", ["type"] = "project" }, created.ETag!, _none))));
 
@@ -131,16 +132,16 @@ public sealed class SqliteStoreFacts : IDisposable
     [Fact]
     public async Task APeopleStoreOnTheFileRecordsListsAndKeepsPeopleAcrossInstances()
     {
-        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
+        FixedTimeProvider clock = new(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
         const string Id = "cccccccc-0000-4000-8000-000000000001";
-        var signIn = new PersonSignIn(Id, "Sam", "Sam@Example.invalid", ["crew"]);
-        var writer = new CosmosPeopleStore(Documents(), clock);
+        PersonSignIn signIn = new(Id, "Sam", "Sam@Example.invalid", ["crew"]);
+        CosmosPeopleStore writer = new(Documents(), clock);
 
         Assert.Equal(SignInRecording.Created, await writer.RecordAsync(signIn, _none));
         Assert.Equal(SignInRecording.Unchanged, await writer.RecordAsync(signIn, _none));
         Assert.Equal(SignInRecording.Updated, await writer.RecordAsync(signIn with { DisplayName = "Sam R" }, _none));
 
-        var person = Assert.Single(await new CosmosPeopleStore(Documents(), clock).ListAsync(_none));
+        PortalPerson person = Assert.Single(await new CosmosPeopleStore(Documents(), clock).ListAsync(_none));
         Assert.Equal((Id, "Sam R", "sam@example.invalid"), (person.ObjectId, person.DisplayName, person.Email));
     }
 }
@@ -167,11 +168,11 @@ public sealed class SqliteAuditLogFacts : IDisposable
     [Fact]
     public async Task EntriesAreKeptInOrderWithAllTheirFieldsAndAnIdEach()
     {
-        var log = Log();
+        SqliteAuditLog log = Log();
         await log.AppendAsync(_entry, _none);
         await log.AppendAsync(_entry with { Action = AuditActions.TaskCreate, At = _entry.At.ToOffset(TimeSpan.FromHours(-5)) }, _none);
 
-        var entries = await Log().ReadAllAsync(_none);
+        IReadOnlyList<(string EntryId, AuditEntry Entry)> entries = await Log().ReadAllAsync(_none);
 
         Assert.Equal(2, entries.Count);
         Assert.Equal(_entry.Action, entries[0].Entry.Action);
@@ -187,11 +188,11 @@ public sealed class SqliteAuditLogFacts : IDisposable
     [Fact]
     public async Task TheSameEntryAppendedTwiceIsTwoRowsWithTwoIds()
     {
-        var log = Log();
+        SqliteAuditLog log = Log();
         await log.AppendAsync(_entry, _none);
         await log.AppendAsync(_entry, _none);
 
-        var entries = await log.ReadAllAsync(_none);
+        IReadOnlyList<(string EntryId, AuditEntry Entry)> entries = await log.ReadAllAsync(_none);
 
         Assert.Equal(2, entries.Select(row => row.EntryId).Distinct().Count());
     }
@@ -210,7 +211,7 @@ public sealed class SqliteAuditLogFacts : IDisposable
     [InlineData(1, 1, 0)]
     public async Task EntriesOverTheLimitsAreBugsAndAreNotWritten(int targetIdLength, int fieldCount, int fieldNameLength)
     {
-        var entry = _entry with
+        AuditEntry entry = _entry with
         {
             TargetId = new string('t', targetIdLength),
             ChangedFields = [.. Enumerable.Range(0, fieldCount).Select(_ => new string('f', fieldNameLength))],
@@ -223,7 +224,7 @@ public sealed class SqliteAuditLogFacts : IDisposable
     [Fact]
     public async Task EntriesAtTheLimitsAreKept()
     {
-        var entry = _entry with
+        AuditEntry entry = _entry with
         {
             TargetId = new string('t', AuditLimits.MaxTargetIdLength),
             ChangedFields = [.. Enumerable.Range(0, AuditLimits.MaxChangedFields).Select(_ => new string('f', AuditLimits.MaxFieldNameLength))],
@@ -231,19 +232,19 @@ public sealed class SqliteAuditLogFacts : IDisposable
 
         await Log().AppendAsync(entry, _none);
 
-        var kept = Assert.Single(await Log().ReadAllAsync(_none));
+        (string EntryId, AuditEntry Entry) kept = Assert.Single(await Log().ReadAllAsync(_none));
         Assert.Equal(AuditLimits.MaxChangedFields, kept.Entry.ChangedFields.Count);
     }
 
     [Fact]
     public async Task AppendsFromTwoConnectionsAreAllKept()
     {
-        var first = Log();
-        var second = Log();
+        SqliteAuditLog first = Log();
+        SqliteAuditLog second = Log();
 
         static async Task AppendAsync(SqliteAuditLog log, string target)
         {
-            for (var entryIdx = 0; entryIdx < 40; entryIdx++)
+            for (int entryIdx = 0; entryIdx < 40; entryIdx++)
             {
                 await log.AppendAsync(_entry with { TargetId = $"{target}{entryIdx}" }, _none);
             }
@@ -251,7 +252,7 @@ public sealed class SqliteAuditLogFacts : IDisposable
 
         await Task.WhenAll(Task.Run(() => AppendAsync(first, "a")), Task.Run(() => AppendAsync(second, "b")));
 
-        var entries = await Log().ReadAllAsync(_none);
+        IReadOnlyList<(string EntryId, AuditEntry Entry)> entries = await Log().ReadAllAsync(_none);
         Assert.Equal(80, entries.Count);
         Assert.Equal(80, entries.Select(row => row.EntryId).Distinct().Count());
         // Each connection's own entries are in the order it appended them.
@@ -261,7 +262,7 @@ public sealed class SqliteAuditLogFacts : IDisposable
     [Fact]
     public async Task ACancelledAppendThrowsAndWritesNothing()
     {
-        using var cancelled = new CancellationTokenSource();
+        using CancellationTokenSource cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Log().AppendAsync(_entry, cancelled.Token));

@@ -21,6 +21,7 @@ using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 namespace NashaFn.Apis.Http;
 
@@ -32,7 +33,7 @@ public sealed class GetBasemapToken(BasemapApi basemapApi)
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var result = await basemapApi.GetTokenAsync(ClientAddress.From(request), cancellationToken);
+        Result<BasemapTokenResponse> result = await basemapApi.GetTokenAsync(ClientAddress.From(request), cancellationToken);
         return LogbookHttp.ToHttp(result, NashaPrincipal.Anonymous);
     }
 }

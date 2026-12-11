@@ -33,11 +33,11 @@ internal static class GpsFixReads
     public static async Task<Result<List<GpsFix>>> ReadRangeAsync(
         IGpsFixStore store, string vesselId, DateTimeOffset from, DateTimeOffset until, CancellationToken cancellationToken)
     {
-        var all = new List<GpsFix>();
-        for (var windowStart = from; windowStart < until; windowStart += Window)
+        List<GpsFix> all = new();
+        for (DateTimeOffset windowStart = from; windowStart < until; windowStart += Window)
         {
-            var windowEnd = windowStart + Window < until ? windowStart + Window : until;
-            var read = await store.ReadAsync(new GpsFixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
+            DateTimeOffset windowEnd = windowStart + Window < until ? windowStart + Window : until;
+            Result<IReadOnlyList<GpsFix>> read = await store.ReadAsync(new GpsFixRangeQuery(vesselId, windowStart, windowEnd), cancellationToken);
             if (read.IsFailure)
             {
                 return read.Error;
@@ -54,7 +54,7 @@ internal static class GpsFixReads
     public static async Task<Result<List<GpsFix>>> ReadNewestAsync(
         IGpsFixStore store, string vesselId, DateTimeOffset notBefore, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var counts = await store.CountAsync(vesselId, null, cancellationToken);
+        Result<IReadOnlyList<GpsFixCount>> counts = await store.CountAsync(vesselId, null, cancellationToken);
         if (counts.IsFailure)
         {
             return counts.Error;
@@ -65,11 +65,11 @@ internal static class GpsFixReads
             return new List<GpsFix>();
         }
 
-        var days = counts.Value.Select(count => ParseDay(count.Day)).ToList();
-        var newestDay = days.Max();
-        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
-        var earlierDay = days.Where(day => day < today).DefaultIfEmpty(newestDay).Max();
-        var from = new[] { notBefore, earlierDay }.Min();
+        List<DateTimeOffset> days = counts.Value.Select(count => ParseDay(count.Day)).ToList();
+        DateTimeOffset newestDay = days.Max();
+        DateTimeOffset today = new(now.UtcDateTime.Date, TimeSpan.Zero);
+        DateTimeOffset earlierDay = days.Where(day => day < today).DefaultIfEmpty(newestDay).Max();
+        DateTimeOffset from = new[] { notBefore, earlierDay }.Min();
         return await ReadRangeAsync(store, vesselId, from, newestDay.AddDays(1), cancellationToken);
     }
 

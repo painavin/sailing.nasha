@@ -34,7 +34,7 @@ public sealed class GetLogbookSettings(PrincipalReader reader, LogbookApi logboo
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
+        NashaPrincipal principal = reader.Read(request);
         return LogbookHttp.ToHttp(await logbookApi.GetSettingsAsync(principal, vesselId, cancellationToken), principal);
     }
 }

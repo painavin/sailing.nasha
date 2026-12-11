@@ -21,6 +21,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using Xunit;
 using F = NashaLib.Tests.LogbookApiFixture;
@@ -33,8 +34,8 @@ public partial class LogbookApiFacts
 
     public static TheoryData<string, string> TaskAndNoteWritesThroughTheWrongParent()
     {
-        var data = new TheoryData<string, string>();
-        foreach (var write in new[] { "UpdateTask", "DeleteTask", "UpdateNote", "DeleteNote" })
+        TheoryData<string, string> data = new();
+        foreach (string? write in new[] { "UpdateTask", "DeleteTask", "UpdateNote", "DeleteNote" })
         {
             data.Add(write, "project");
             data.Add(write, "vessel");
@@ -48,12 +49,12 @@ public partial class LogbookApiFacts
     [MemberData(nameof(TaskAndNoteWritesThroughTheWrongParent))]
     public async Task TasksAndNotesCantBeReachedThroughTheWrongParent(string write, string wrong)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var other = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        LogbookSeed other = await fixture.SeedAsync();
         await fixture.SeedAsync(Vessels.Sim);
-        var api = fixture.Api;
-        var owner = F.Owner;
+        LogbookApi api = fixture.Api;
+        NashaPrincipal owner = F.Owner;
         TaskRef ViaWrongParent(TaskRef task) => wrong == "project" ? task with { ProjectId = other.Project.Value.Id } : task with { VesselId = Vessels.Sim };
         NoteRef ViaWrongNoteParent(NoteRef note) => wrong == "project" ? note with { ProjectId = other.Project.Value.Id } : note with { VesselId = Vessels.Sim };
 
@@ -76,15 +77,15 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task TasksAndNotesAreOnlyReadThroughTheirOwnProjectAndVessel()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var other = await fixture.SeedAsync();
-        var sim = await fixture.SeedAsync(Vessels.Sim);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        LogbookSeed other = await fixture.SeedAsync();
+        LogbookSeed sim = await fixture.SeedAsync(Vessels.Sim);
 
-        var otherDetail = (await fixture.Api.GetProjectAsync(F.Owner, other.ProjectRef, None)).Value;
-        var otherNotes = (await fixture.Api.ListNotesAsync(F.Owner, other.ProjectRef, None)).Value;
-        var simDetail = (await fixture.Api.GetProjectAsync(F.Owner, sim.ProjectRef, None)).Value;
-        var crossVesselNotes = await fixture.Api.ListNotesAsync(F.Owner, seed.ProjectRef with { VesselId = Vessels.Sim }, None);
+        ProjectDetailResponse otherDetail = (await fixture.Api.GetProjectAsync(F.Owner, other.ProjectRef, None)).Value;
+        ProjectNoteListResponse otherNotes = (await fixture.Api.ListNotesAsync(F.Owner, other.ProjectRef, None)).Value;
+        ProjectDetailResponse simDetail = (await fixture.Api.GetProjectAsync(F.Owner, sim.ProjectRef, None)).Value;
+        Result<ProjectNoteListResponse> crossVesselNotes = await fixture.Api.ListNotesAsync(F.Owner, seed.ProjectRef with { VesselId = Vessels.Sim }, None);
 
         Assert.Equal([other.Task.Value.Id], otherDetail.Tasks.Select(task => task.Id));
         Assert.Equal([other.Note.Value.Id], otherNotes.Notes.Select(note => note.Id));
@@ -98,11 +99,11 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task ATaskBelongsToItsProjectAndIsShownInTheDetail()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var task = (await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest()), None)).Value;
-        var detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
+        ProjectTaskResponse task = (await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest()), None)).Value;
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
 
         Assert.Equal(seed.Project.Value.Id, task.ProjectId);
         Assert.Equal(F.Now, task.UpdatedAt);

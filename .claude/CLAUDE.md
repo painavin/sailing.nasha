@@ -62,6 +62,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - A `<summary>` that just paraphrases the method name adds nothing, so delete it.
   - Keep the standard file header (Module Name / Abstract / Author) short.
   - Cite requirement IDs where they explain why, for example `// S2: snap to region, never jitter`.
+- **Write the type, not `var`** (Navin's rule, 2026-12-11). Use `var` only where it is necessary: anonymous types, types that cannot be written (a lambda or a tuple projection with no clear name), or `await using`/`using` forms that need it. Everywhere else name the type (`List<Segment> segments = ...`, `string name = ...`; use target-typed `new()` where the type is on the left). `.editorconfig` enforces it.
 - **Never use `i` or `j` as loop variables.** Name them for what they index: `gpsFixIdx`, `passageIdx`, `alarmIdx`.
 - **Say "GPS fix" for a position report, never a bare "fix"** (Navin's rule, 2026-12-11), so it is never confused with a bug fix. Code: `GpsFix`, `gpsFix`, `gpsFixes`; files and URLs: `gps-fix`; prose and text shown to people: "GPS fix". The stored sequence stays the "position log". Stored and wire names that already say `fix` stay until a rename is approved.
 - Use **dependency injection** (`Microsoft.Extensions.DependencyInjection`) in every host. Don't create services by hand inside the logic.

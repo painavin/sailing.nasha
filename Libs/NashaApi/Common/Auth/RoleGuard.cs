@@ -38,13 +38,13 @@ public sealed class RoleGuard
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        var crew = RequireRole(principal, Role.Crew);
+        Result<IReadOnlySet<Role>> crew = RequireRole(principal, Role.Crew);
         if (crew.IsSuccess)
         {
             return crew;
         }
 
-        var lookout = RequireRole(principal, Role.Lookout);
+        Result<IReadOnlySet<Role>> lookout = RequireRole(principal, Role.Lookout);
         return lookout.IsSuccess ? lookout : crew;
     }
 
@@ -53,7 +53,7 @@ public sealed class RoleGuard
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        var effective = GetEffectiveRoles(principal);
+        IReadOnlySet<Role> effective = GetEffectiveRoles(principal);
         if (required == Role.Public)
         {
             return Result.Success(effective);

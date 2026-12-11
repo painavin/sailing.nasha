@@ -52,7 +52,7 @@ internal static class SegmentChecks
     {
         ArgumentNullException.ThrowIfNull(segments);
 
-        foreach (var segment in segments)
+        foreach (Segment segment in segments)
         {
             if (segment.VesselId != vesselId)
             {

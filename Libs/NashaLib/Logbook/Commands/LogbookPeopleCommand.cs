@@ -22,6 +22,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Common;
+using NashaLib.People;
 
 
 namespace NashaLib.Logbook;
@@ -42,8 +43,8 @@ internal sealed class LogbookPeopleCommand(INashaConsole console, ILogbookDocume
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var vessel = new Option<string>("--vessel") { Description = "The vessel whose projects, tasks and notes are counted.", DefaultValueFactory = _ => Vessels.Nasha };
-        var verb = new Command(VerbName, "List the recorded people with what points at them (read-only).") { vessel };
+        Option<string> vessel = new("--vessel") { Description = "The vessel whose projects, tasks and notes are counted.", DefaultValueFactory = _ => Vessels.Nasha };
+        Command verb = new(VerbName, "List the recorded people with what points at them (read-only).") { vessel };
         cli.SetVerbAction<LogbookPeopleCommand>(
             verb,
             (command, parseResult, cancellationToken) => command.RunAsync(
@@ -68,21 +69,21 @@ internal sealed class LogbookPeopleCommand(INashaConsole console, ILogbookDocume
             return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
         }
 
-        var stored = await documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken);
-        var people = stored
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken);
+        List<PersonRecord> people = stored
             .Select(document => CosmosDocumentMapping.ToPerson(document.Body))
             .OrderBy(person => person.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(person => person.Id, StringComparer.Ordinal)
             .ToList();
-        var references = await PersonReferences.CountAsync(documents, options.VesselId, cancellationToken);
+        IReadOnlyDictionary<string, PersonReferences> references = await PersonReferences.CountAsync(documents, options.VesselId, cancellationToken);
 
         await console.Out.WriteLineAsync($"People recorded: {people.Count} (counts are for vessel {options.VesselId})");
-        foreach (var person in people)
+        foreach (PersonRecord person in people)
         {
-            var counts = references.GetValueOrDefault(person.Id, PersonReferences.None);
-            var email = person.Email is null ? "(no email)" : person.Email;
-            var roles = person.Roles.Count == 0 ? "none" : string.Join(",", person.Roles);
-            var state = person.LeftAt is { } left ? $"former since {Day(left)}" : "current";
+            PersonReferences counts = references.GetValueOrDefault(person.Id, PersonReferences.None);
+            string email = person.Email is null ? "(no email)" : person.Email;
+            string roles = person.Roles.Count == 0 ? "none" : string.Join(",", person.Roles);
+            string state = person.LeftAt is { } left ? $"former since {Day(left)}" : "current";
             await console.Out.WriteLineAsync(
                 $"  {ShortId(person.Id)}  {person.DisplayName}  {email}  roles {roles}  last seen {Day(person.LastSeen)}  {state}  "
                 + $"projects {counts.Projects}, tasks {counts.Tasks}, notes {counts.Notes}");

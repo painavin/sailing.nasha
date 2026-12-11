@@ -16,6 +16,7 @@
 using System;
 using System.CommandLine;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -38,9 +39,9 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConso
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var apply = new Option<bool>("--apply") { Description = "Store the result. Without it nothing is written." };
-        var verb = new Command(VerbName, "Recompute the public lifetime stats from the stored GPS fixes (dry run unless --apply).")
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Option<bool> apply = new("--apply") { Description = "Store the result. Without it nothing is written." };
+        Command verb = new(VerbName, "Recompute the public lifetime stats from the stored GPS fixes (dry run unless --apply).")
         {
             vessel,
             apply,
@@ -55,22 +56,22 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConso
 
     public async Task<Result> RunAsync(string vesselId, bool apply, CancellationToken cancellationToken)
     {
-        var actor = ActorForAudit(apply);
+        Result<string> actor = ActorForAudit(apply);
         if (actor.IsFailure)
         {
             return actor.Error;
         }
 
-        var ran = await processor.RunAsync(vesselId, apply, actor.Value, cancellationToken);
+        Result<LifetimeStatsRun> ran = await processor.RunAsync(vesselId, apply, actor.Value, cancellationToken);
         if (ran.IsFailure)
         {
             return ran.Error;
         }
 
-        var run = ran.Value;
-        var stats = run.Stats;
-        var number = CultureInfo.InvariantCulture;
-        var output = console.Out;
+        LifetimeStatsRun run = ran.Value;
+        LifetimeStats stats = run.Stats;
+        CultureInfo number = CultureInfo.InvariantCulture;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(apply ? "Lifetime stats" : "Dry run: lifetime stats");
         await output.WriteLineAsync(string.Create(number, $"  Miles sailed: {stats.MilesSailedNm:0.0} nm ({stats.Sources[LifetimeCounters.MilesSailed]})"));
         await output.WriteLineAsync(string.Create(number, $"  Passages: {stats.Passages} ({stats.Sources[LifetimeCounters.Passages]})"));
@@ -80,7 +81,7 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConso
         await output.WriteLineAsync(string.Create(number, $"  Countries visited: {stats.CountriesVisited} ({stats.Sources[LifetimeCounters.CountriesVisited]})"));
         await output.WriteLineAsync(string.Create(
             number, $"  Counted from {stats.Since:yyyy-MM-dd'T'HH:mm:ss'Z'} (live, no delay); {run.LegsRead} stored leg(s) read."));
-        foreach (var line in run.Freshness.Lines())
+        foreach (string line in run.Freshness.Lines())
         {
             await output.WriteLineAsync(line);
         }

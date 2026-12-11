@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -42,7 +43,7 @@ public class CosmosDocumentMappingFacts
     // What Cosmos adds to every document it returns.
     private static JsonObject AsReturnedByCosmos(JsonObject document)
     {
-        var returned = (JsonObject)document.DeepClone();
+        JsonObject returned = (JsonObject)document.DeepClone();
         returned["_rid"] = "abc==";
         returned["_self"] = "dbs/abc==/colls/def==/docs/ghi==/";
         returned["_etag"] = "\"00000000-0000-0000-0000-000000000000\"";
@@ -54,7 +55,7 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void AProjectIsItsOwnJsonUnderAnEnvelope()
     {
-        var document = CosmosDocumentMapping.ToDocument(_project);
+        JsonObject document = CosmosDocumentMapping.ToDocument(_project);
 
         Assert.Equal(["id", "type", "projectId"], document.Select(property => property.Key).Take(3));
         Assert.Equal("project:p1", (string?)document["id"]);
@@ -72,8 +73,8 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void TasksAndNotesAreKeyedByTheirProject()
     {
-        var task = CosmosDocumentMapping.ToDocument(_task);
-        var note = CosmosDocumentMapping.ToDocument(_note);
+        JsonObject task = CosmosDocumentMapping.ToDocument(_task);
+        JsonObject note = CosmosDocumentMapping.ToDocument(_note);
 
         Assert.Equal("task:p1:t1", (string?)task["id"]);
         Assert.Equal("t1", (string?)task["taskId"]);
@@ -92,7 +93,7 @@ public class CosmosDocumentMappingFacts
         Assert.Equal(_project, CosmosDocumentMapping.ToProject(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_project))));
         Assert.Equal(_task, CosmosDocumentMapping.ToTask(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_task))));
 
-        var note = CosmosDocumentMapping.ToNote(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_note)));
+        ProjectNote note = CosmosDocumentMapping.ToNote(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_note)));
         Assert.Equal(_note with { Attachments = [] }, note with { Attachments = [] });
         Assert.Equal(_note.Attachments, note.Attachments);
     }
@@ -100,7 +101,7 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void ADocumentOfAnotherTypeIsRefused()
     {
-        var task = CosmosDocumentMapping.ToDocument(_task);
+        JsonObject task = CosmosDocumentMapping.ToDocument(_task);
 
         Assert.Throws<InvalidDataException>(() => CosmosDocumentMapping.ToNote(task));
     }
@@ -109,7 +110,7 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void DatesAreEpochMillisecondsSoTheyOrderAsNumbers()
     {
-        var instants = new[]
+        DateTimeOffset[] instants = new[]
         {
             new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.Zero),
             new DateTimeOffset(2026, 12, 8, 14, 0, 0, 1, TimeSpan.Zero),
@@ -117,7 +118,7 @@ public class CosmosDocumentMappingFacts
             new DateTimeOffset(2026, 12, 9, 1, 0, 0, TimeSpan.FromHours(10)),
         };
 
-        var written = instants.Select(instant => (long)CosmosDocumentMapping.ToDocument(_note with { RecordedAt = instant })["recordedAt"]!).ToList();
+        List<long> written = instants.Select(instant => (long)CosmosDocumentMapping.ToDocument(_note with { RecordedAt = instant })["recordedAt"]!).ToList();
 
         Assert.Equal(instants.Select(instant => instant.ToUnixTimeMilliseconds()), written);
         Assert.Equal(
@@ -129,8 +130,8 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void AnOlderProjectDocumentWithoutAnOwnerReadsAsUnassigned()
     {
-        var owned = _project with { AssignedTo = "bbbbbbbb-0000-4000-8000-000000000001" };
-        var document = AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(owned));
+        Project owned = _project with { AssignedTo = "bbbbbbbb-0000-4000-8000-000000000001" };
+        JsonObject document = AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(owned));
 
         Assert.Equal(owned, CosmosDocumentMapping.ToProject(document));
         document.Remove("assignedTo");
@@ -140,7 +141,7 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void TheDeleteMarkKeepsTheProjectAndWhoseDeleteItIs()
     {
-        var marked = CosmosDocumentMapping.MarkDeleting(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_project)), "\"v1\"");
+        JsonObject marked = CosmosDocumentMapping.MarkDeleting(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_project)), "\"v1\"");
 
         Assert.True(CosmosDocumentMapping.IsDeleting(marked));
         Assert.Equal("\"v1\"", CosmosDocumentMapping.DeleteAuthorisedBy(marked));

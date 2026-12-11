@@ -84,7 +84,7 @@ public class NoteMediaFacts
         Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: " "))));
         Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: "a\nb.jpg"))));
 
-        var maxCaption = new string('c', LogbookLimits.MaxCaptionLength);
+        string maxCaption = new('c', LogbookLimits.MaxCaptionLength);
         Assert.True(NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = maxCaption }).IsSuccess);
         Assert.Contains("caption", FieldsOf(NoteMedia.ValidateUpload(
             new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = maxCaption + "c" })));
@@ -104,7 +104,7 @@ public class NoteMediaFacts
     [InlineData(0.0, double.PositiveInfinity, false)]
     public void CaptureCoordinatesAreRangeChecked(double latitude, double longitude, bool valid)
     {
-        var result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
+        Result result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
         {
             Capture = new AttachmentCapture(F.Now, latitude, longitude),
         });
@@ -128,12 +128,12 @@ public class NoteMediaFacts
     [Fact]
     public void ValidationErrorsNeverRepeatTheCoordinates()
     {
-        var result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
+        Result result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
         {
             Capture = new AttachmentCapture(F.Now, 123.456789, 26.7777),
         });
 
-        var text = string.Join(' ', result.Error!.FieldErrors!.Values.SelectMany(messages => messages)) + result.Error.Message;
+        string text = string.Join(' ', result.Error!.FieldErrors!.Values.SelectMany(messages => messages)) + result.Error.Message;
         Assert.DoesNotContain("123.456789", text, StringComparison.Ordinal);
         Assert.DoesNotContain("26.7777", text, StringComparison.Ordinal);
     }
@@ -163,10 +163,10 @@ public class NoteMediaFacts
     [Fact]
     public void TheServerNamesTheBlobAndOnlyThatShapeIsAccepted()
     {
-        var noteId = LogbookIds.NewId();
-        var attachmentId = LogbookIds.NewId();
+        string noteId = LogbookIds.NewId();
+        string attachmentId = LogbookIds.NewId();
 
-        var name = NoteMedia.BlobName(Vessels.Nasha, noteId, attachmentId);
+        string name = NoteMedia.BlobName(Vessels.Nasha, noteId, attachmentId);
 
         Assert.Equal($"nasha/{noteId}/{attachmentId}", name);
         Assert.True(NoteMedia.IsValidBlobName(name));
@@ -186,9 +186,9 @@ public class NoteMediaFacts
     [Fact]
     public void OnlyOwnerAndEditorsMaySeeCapture()
     {
-        foreach (var caller in Enum.GetValues<LogbookCaller>())
+        foreach (LogbookCaller caller in Enum.GetValues<LogbookCaller>())
         {
-            var expected = caller is LogbookCaller.Editor or LogbookCaller.Owner;
+            bool expected = caller is LogbookCaller.Editor or LogbookCaller.Owner;
             Assert.Equal(expected, NoteMedia.CanSeeCapture(F.As(caller).Roles));
         }
     }
@@ -196,7 +196,7 @@ public class NoteMediaFacts
     [Fact]
     public void TheDispositionCannotInjectAHeader()
     {
-        var header = NoteMedia.ContentDisposition("a\"; x=y\r\nSet-Cookie: z.jpg");
+        string header = NoteMedia.ContentDisposition("a\"; x=y\r\nSet-Cookie: z.jpg");
 
         Assert.DoesNotContain('\r', header);
         Assert.DoesNotContain('\n', header);
@@ -220,8 +220,8 @@ public class NoteMediaFacts
     [Fact]
     public void ANoteWithTheMostAttachmentsAtTheirLongestStaysSafelyUnderCosmossItemLimit()
     {
-        var attachments = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote).Select(fileIdx => MaxFile(fileIdx, 'x')).ToList();
-        var note = NoteOf(attachments, 't');
+        List<NoteAttachment> attachments = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote).Select(fileIdx => MaxFile(fileIdx, 'x')).ToList();
+        ProjectNote note = NoteOf(attachments, 't');
 
         Assert.True(LogbookRules.ValidateNote(note).IsSuccess);
         Assert.Equal(LogbookLimits.MaxAttachmentsPerNote, note.Attachments.Count);
@@ -232,10 +232,10 @@ public class NoteMediaFacts
     public void WideCharactersAreBudgetedByTheirBytesSoNoNoteCanReachTheLimit()
     {
         // Three UTF-8 bytes a character in every name, caption and the note text: the worst these fields can cost.
-        var all = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote).Select(fileIdx => MaxFile(fileIdx, '中')).ToList();
+        List<NoteAttachment> all = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote).Select(fileIdx => MaxFile(fileIdx, '中')).ToList();
 
-        var tooMany = LogbookRules.ValidateNote(NoteOf(all, '中'));
-        var fits = NoteOf([.. all.Take(700)], '中');
+        Result tooMany = LogbookRules.ValidateNote(NoteOf(all, '中'));
+        ProjectNote fits = NoteOf([.. all.Take(700)], '中');
 
         Assert.Contains("attachments", tooMany.Error!.FieldErrors!.Keys);
         Assert.True(LogbookRules.ValidateNote(fits).IsSuccess);

@@ -33,8 +33,8 @@ public static class UntrustedText
             return string.Empty;
         }
 
-        var builder = new StringBuilder(Math.Min(text.Length, MaxLogLength) + Ellipsis.Length);
-        foreach (var rune in text.EnumerateRunes())
+        StringBuilder builder = new(Math.Min(text.Length, MaxLogLength) + Ellipsis.Length);
+        foreach (Rune rune in text.EnumerateRunes())
         {
             if (builder.Length + rune.Utf16SequenceLength > MaxLogLength)
             {

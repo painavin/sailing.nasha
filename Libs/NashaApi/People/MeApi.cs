@@ -35,7 +35,7 @@ public sealed class MeApi(RoleGuard roleGuard)
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        var roles = roleGuard.GetEffectiveRoles(principal);
+        IReadOnlySet<Role> roles = roleGuard.GetEffectiveRoles(principal);
         return new MeResponse(principal.IsAuthenticated, principal.User?.Value, roles.Order().Select(RoleRules.ToSiteRoleName).ToList());
     }
 }

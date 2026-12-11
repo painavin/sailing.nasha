@@ -36,8 +36,8 @@ public sealed class DeleteProject(PrincipalReader reader, LogbookApi logbookApi)
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var command = new DeleteProjectCommand(new ProjectRef(vesselId, projectId), LogbookHttp.IfMatch(request));
+        NashaPrincipal principal = reader.Read(request);
+        DeleteProjectCommand command = new(new ProjectRef(vesselId, projectId), LogbookHttp.IfMatch(request));
         return LogbookHttp.ToHttp(await logbookApi.DeleteProjectAsync(principal, command, cancellationToken), principal);
     }
 }

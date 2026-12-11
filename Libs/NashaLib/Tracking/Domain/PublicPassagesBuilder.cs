@@ -116,13 +116,13 @@ public static class PublicPassagesBuilder
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var holdBackM = request.HoldBackNm * LifetimeStatsCalculator.MetresPerNauticalMile;
-        var trusted = request.Now is { } clock ? clock + FutureTolerance : DateTimeOffset.MaxValue;
+        double holdBackM = request.HoldBackNm * LifetimeStatsCalculator.MetresPerNauticalMile;
+        DateTimeOffset trusted = request.Now is { } clock ? clock + FutureTolerance : DateTimeOffset.MaxValue;
 
         // The reference GPS fixes: where the boat may be. A GPS fix dated ahead has an untrusted time but its position still counts.
-        var recent = request.ReferenceGpsFixes.Where(gpsFix => gpsFix.Valid).OrderBy(gpsFix => gpsFix.Time).ToList();
-        var ignoredFuture = recent.Count(gpsFix => gpsFix.Time > trusted);
-        var references = new List<GpsFix>(recent.Where(gpsFix => gpsFix.Time > request.Cutoff));
+        List<GpsFix> recent = request.ReferenceGpsFixes.Where(gpsFix => gpsFix.Valid).OrderBy(gpsFix => gpsFix.Time).ToList();
+        int ignoredFuture = recent.Count(gpsFix => gpsFix.Time > trusted);
+        List<GpsFix> references = new(recent.Where(gpsFix => gpsFix.Time > request.Cutoff));
         if (recent.LastOrDefault(gpsFix => gpsFix.Time <= trusted) is { } newest)
         {
             references.Add(newest);
@@ -134,15 +134,15 @@ public static class PublicPassagesBuilder
         }
 
         // Rules off: a GPS fix dated ahead of the clock has an untrusted time, so it is not drawn either.
-        var legs = request.Legs
+        List<LegLine> legs = request.Legs
             .Select(leg => new LegLine(leg, [.. leg.Line.Where(gpsFix => gpsFix.Valid && gpsFix.Time >= request.Since && (!request.RulesOff || gpsFix.Time <= trusted)).OrderBy(gpsFix => gpsFix.Time)]))
             .ToList();
-        var real = legs.Where(item => item.Line.Count >= 2).ToList();
-        var droppedShort = legs.Count - real.Count;
+        List<LegLine> real = legs.Where(item => item.Line.Count >= 2).ToList();
+        int droppedShort = legs.Count - real.Count;
 
         // The leg that ends last (with a trusted time) is the one the boat is on or has just finished.
-        var latest = real.Where(item => item.End <= trusted).MaxBy(item => item.End);
-        foreach (var item in real)
+        LegLine? latest = real.Where(item => item.End <= trusted).MaxBy(item => item.End);
+        foreach (LegLine item in real)
         {
             // The leg the boat is on, a leg that is still growing and a leg with an untrusted time all say where it may be.
             if (ReferenceEquals(item, latest) || item.Leg.Open || item.End > trusted)
@@ -151,9 +151,9 @@ public static class PublicPassagesBuilder
             }
         }
 
-        var candidates = new List<List<GpsFix>>();
+        List<List<GpsFix>> candidates = new();
         int tooRecent = 0, latestLeg = 0, nearLatest = 0;
-        foreach (var item in real)
+        foreach (LegLine item in real)
         {
             if (request.RulesOff)
             {
@@ -177,22 +177,22 @@ public static class PublicPassagesBuilder
             }
         }
 
-        var zones = request.RulesOff ? [] : request.Zones;
-        var passages = new List<PublicPassage>();
-        var counts = new ZoneTrimCounts();
+        IReadOnlyList<PrivacyZoneArea> zones = request.RulesOff ? [] : request.Zones;
+        List<PublicPassage> passages = new();
+        ZoneTrimCounts counts = new();
         int jumpSplits = 0;
-        foreach (var candidate in candidates)
+        foreach (List<GpsFix> candidate in candidates)
         {
-            foreach (var leg in SplitImplausible(candidate, ref jumpSplits))
+            foreach (IReadOnlyList<GpsFix> leg in SplitImplausible(candidate, ref jumpSplits))
             {
-                foreach (var piece in ZoneTrimmer.Trim(leg, zones, counts))
+                foreach (List<GpsFix> piece in ZoneTrimmer.Trim(leg, zones, counts))
                 {
                     passages.AddRange(ToPassages(piece, zones, counts));
                 }
             }
         }
 
-        var droppedOldest = Math.Max(0, passages.Count - MaxPassages);
+        int droppedOldest = Math.Max(0, passages.Count - MaxPassages);
         return new PublicPassagesResult(
             [.. passages.Skip(droppedOldest)], legs.Count, tooRecent, latestLeg, nearLatest, droppedShort, droppedOldest, counts.Removed, counts.Dropped)
         {
@@ -212,9 +212,9 @@ public static class PublicPassagesBuilder
     // long run (a silent gap) can pass a boat that is far from both of its ends.
     private static bool NearAny(IReadOnlyList<GpsFix> leg, List<GpsFix> references, double holdBackM)
     {
-        for (var pointIdx = 0; pointIdx < leg.Count; pointIdx++)
+        for (int pointIdx = 0; pointIdx < leg.Count; pointIdx++)
         {
-            foreach (var reference in references)
+            foreach (GpsFix reference in references)
             {
                 if (TrackSimplifier.DistanceMetres(leg[pointIdx], reference) <= holdBackM)
                 {
@@ -236,9 +236,9 @@ public static class PublicPassagesBuilder
     // would be drawn across the whole map). Pieces of fewer than two points are dropped.
     private static List<IReadOnlyList<GpsFix>> SplitImplausible(IReadOnlyList<GpsFix> leg, ref int splits)
     {
-        var pieces = new List<IReadOnlyList<GpsFix>>();
-        var current = new List<GpsFix>();
-        foreach (var gpsFix in leg)
+        List<IReadOnlyList<GpsFix>> pieces = new();
+        List<GpsFix> current = new();
+        foreach (GpsFix gpsFix in leg)
         {
             if (current.Count > 0 && Implausible(current[^1], gpsFix))
             {
@@ -269,8 +269,8 @@ public static class PublicPassagesBuilder
             return true;
         }
 
-        var metres = TrackSimplifier.DistanceMetres(from, to);
-        var hours = (to.Time - from.Time).TotalHours;
+        double metres = TrackSimplifier.DistanceMetres(from, to);
+        double hours = (to.Time - from.Time).TotalHours;
         return hours <= 0
             ? metres > MinStepMetres
             : metres / LifetimeStatsCalculator.MetresPerNauticalMile / hours > MaxPlausibleSpeedKnots;
@@ -282,7 +282,7 @@ public static class PublicPassagesBuilder
     {
         List<List<GpsFix>> parts;
         ZoneTrimCounts again;
-        for (var toleranceM = StartToleranceM; ; toleranceM *= 2)
+        for (double toleranceM = StartToleranceM; ; toleranceM *= 2)
         {
             again = new ZoneTrimCounts();
             parts = ZoneTrimmer.Trim(TrackSimplifier.Simplify(piece, toleranceM), zones, again);
@@ -300,7 +300,7 @@ public static class PublicPassagesBuilder
         [
             .. parts.Select(part =>
             {
-                var points = part.Select(gpsFix => new PublicPoint(ToSeconds(gpsFix.Time), Math.Round(gpsFix.Latitude, OutputDecimals), Math.Round(gpsFix.Longitude, OutputDecimals))).ToList();
+                List<PublicPoint> points = part.Select(gpsFix => new PublicPoint(ToSeconds(gpsFix.Time), Math.Round(gpsFix.Latitude, OutputDecimals), Math.Round(gpsFix.Longitude, OutputDecimals))).ToList();
                 return new PublicPassage(points[0].Time, points[^1].Time, Math.Round(TrackSimplifier.LengthMetres(part)), points);
             }),
         ];
@@ -308,7 +308,7 @@ public static class PublicPassagesBuilder
 
     private static DateTimeOffset ToSeconds(DateTimeOffset time)
     {
-        var utc = time.ToUniversalTime();
+        DateTimeOffset utc = time.ToUniversalTime();
         return new DateTimeOffset(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, utc.Second, TimeSpan.Zero);
     }
 }

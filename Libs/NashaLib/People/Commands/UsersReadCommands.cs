@@ -65,7 +65,7 @@ internal static class UsersCommands
     // Validates --email and --role once for every verb that takes them.
     public static Result<(string Email, string Role)> ParsePerson(string? email, string? role)
     {
-        if (!UserRules.TryNormaliseEmail(email, out var normalised))
+        if (!UserRules.TryNormaliseEmail(email, out string? normalised))
         {
             return Error.Validation("--email must be a plain address such as name@example.com.");
         }
@@ -75,7 +75,7 @@ internal static class UsersCommands
             return Error.Validation(refusal);
         }
 
-        return UserRules.TryParseRole(role, out var parsedRole)
+        return UserRules.TryParseRole(role, out string? parsedRole)
             ? (normalised, parsedRole)
             : Error.Validation($"--role must be one of {string.Join(", ", UserRules.SiteRoles.Select(candidate => candidate.Name))}.");
     }
@@ -85,8 +85,8 @@ internal sealed class UsersStatusCommand(UsersSession session, INashaConsole con
 {
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
-        var verb = new Command("status", "Check the tenant, whether sign-up is open, and how many people hold each role.");
+        UsersConnectionOptions connection = new();
+        Command verb = new("status", "Check the tenant, whether sign-up is open, and how many people hold each role.");
         connection.AddTo(verb);
         cli.SetVerbAction<UsersStatusCommand>(
             verb,
@@ -98,14 +98,14 @@ internal sealed class UsersStatusCommand(UsersSession session, INashaConsole con
     public Task<Result> RunAsync(UsersConnection connection, CancellationToken cancellationToken) =>
         session.GuardAsync(async () =>
         {
-            var connected = await session.ConnectAsync(connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var flow = await connected.Value.People.GetFlowAsync(cancellationToken);
-            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            Result<SignUpFlow> flow = await connected.Value.People.GetFlowAsync(cancellationToken);
+            Result<PeopleSnapshot> snapshot = await connected.Value.People.LoadAsync(cancellationToken);
             if (flow.IsFailure)
             {
                 return flow;
@@ -128,13 +128,13 @@ internal sealed class UsersStatusCommand(UsersSession session, INashaConsole con
             }
 
             await console.Out.WriteLineAsync($"People: {snapshot.Value.Users.Count}");
-            foreach (var role in UserRules.SiteRoles)
+            foreach (SiteRoleInfo role in UserRules.SiteRoles)
             {
-                var count = snapshot.Value.Users.Count(user => snapshot.Value.RolesOf(user.Id).Contains(role.Name));
+                int count = snapshot.Value.Users.Count(user => snapshot.Value.RolesOf(user.Id).Contains(role.Name));
                 await console.Out.WriteLineAsync($"  {role.Name,-13}{count}");
             }
 
-            var roleless = snapshot.Value.Users.Where(user => snapshot.Value.RolesOf(user.Id).Count == 0).ToList();
+            List<DirectoryUser> roleless = snapshot.Value.Users.Where(user => snapshot.Value.RolesOf(user.Id).Count == 0).ToList();
             await console.Out.WriteLineAsync($"  {UserRules.GuestInfo.Name,-13}{roleless.Count(user => !UserRules.IsTenantAdmin(user))}");
             await console.Out.WriteLineAsync($"  {UserRules.TenantAdminName,-13}{roleless.Count(UserRules.IsTenantAdmin)}");
             return Result.Success();
@@ -145,10 +145,10 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
 {
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
+        UsersConnectionOptions connection = new();
         // Always full now; the flag stays so existing scripts keep working.
-        var showEmail = new Option<bool>("--show-email") { Description = "No effect: whole email addresses are always shown (kept so existing scripts work)." };
-        var verb = new Command("list", "List the people: name, created, type, how they sign in, roles.") { showEmail };
+        Option<bool> showEmail = new("--show-email") { Description = "No effect: whole email addresses are always shown (kept so existing scripts work)." };
+        Command verb = new("list", "List the people: name, created, type, how they sign in, roles.") { showEmail };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersListCommand>(
             verb,
@@ -160,24 +160,24 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
     public Task<Result> RunAsync(UsersConnection connection, CancellationToken cancellationToken) =>
         session.GuardAsync(async () =>
         {
-            var connected = await session.ConnectAsync(connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            Result<PeopleSnapshot> snapshot = await connected.Value.People.LoadAsync(cancellationToken);
             if (snapshot.IsFailure)
             {
                 return snapshot;
             }
 
-            var rows = snapshot.Value.Users
+            List<string[]> rows = snapshot.Value.Users
                 .OrderBy(user => user.CreatedAt)
                 .Select(user =>
                 {
-                    var email = UserRules.EmailOf(user);
-                    var roles = snapshot.Value.RolesOf(user.Id);
+                    string? email = UserRules.EmailOf(user);
+                    IReadOnlyList<string> roles = snapshot.Value.RolesOf(user.Id);
                     return new[]
                     {
                         user.DisplayName ?? "(none)",
@@ -190,9 +190,9 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
                 })
                 .ToList();
             string[] header = ["Name", "Email", "Created", "Type", "Sign-in", "Roles"];
-            var widths = header.Select((title, columnIdx) => Math.Max(title.Length, rows.Select(row => row[columnIdx].Length).DefaultIfEmpty(0).Max())).ToArray();
+            int[] widths = header.Select((title, columnIdx) => Math.Max(title.Length, rows.Select(row => row[columnIdx].Length).DefaultIfEmpty(0).Max())).ToArray();
             await console.Out.WriteLineAsync(Line(header, widths));
-            foreach (var row in rows)
+            foreach (string[]? row in rows)
             {
                 await console.Out.WriteLineAsync(Line(row, widths));
             }
@@ -210,7 +210,7 @@ internal sealed class UsersRolesCommand(INashaConsole console)
 {
     public static Command Build(NashaCli cli)
     {
-        var verb = new Command("roles", "Show the roles a person can be given and what each one means (no sign-in needed).");
+        Command verb = new("roles", "Show the roles a person can be given and what each one means (no sign-in needed).");
         cli.SetVerbAction<UsersRolesCommand>(
             verb,
             (command, parseResult, cancellationToken) => UsersCommands.Unless(cli, parseResult, () => command.RunAsync(cancellationToken)));
@@ -219,7 +219,7 @@ internal sealed class UsersRolesCommand(INashaConsole console)
 
     public async Task<Result> RunAsync(CancellationToken cancellationToken)
     {
-        foreach (var role in UserRules.SiteRoles)
+        foreach (SiteRoleInfo role in UserRules.SiteRoles)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await console.Out.WriteLineAsync($"{role.Name,-13}{role.Meaning}");

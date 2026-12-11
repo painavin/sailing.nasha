@@ -1,5 +1,6 @@
 // Facts about docs/guides/settings-reference.md: it is exactly what the catalog renders, every setting is in it once, and the verb checks it.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -23,7 +24,7 @@ public sealed partial class SettingsReferenceFacts
 
     private static string RepoRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "global.json")) && Directory.Exists(Path.Combine(directory.FullName, "docs")))
             {
@@ -41,7 +42,7 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public async Task TheCommittedFileIsWhatTheCatalogRenders()
     {
-        var path = ReferencePath();
+        string path = ReferencePath();
         if (Environment.GetEnvironmentVariable(UpdateVariable) == "1")
         {
             await File.WriteAllTextAsync(path, Rendered(), None);
@@ -57,14 +58,14 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public void EverySettingAppearsExactlyOnceWithItsOwnAnchor()
     {
-        var text = Rendered();
-        foreach (var setting in SettingsCatalog.All)
+        string text = Rendered();
+        foreach (SettingDefinition setting in SettingsCatalog.All)
         {
             Assert.Single(Regex.Matches(text, $"`{Regex.Escape(setting.Key)}`"));
             Assert.Single(Regex.Matches(text, $"<a id=\"{Regex.Escape(SettingsReference.Anchor(setting.Key))}\"></a>"));
         }
 
-        var anchors = SettingsCatalog.All.Select(setting => SettingsReference.Anchor(setting.Key)).ToList();
+        List<string> anchors = SettingsCatalog.All.Select(setting => SettingsReference.Anchor(setting.Key)).ToList();
         Assert.Equal(anchors.Count, anchors.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal("nasha-public-holdbacknm", SettingsReference.Anchor(SettingKeys.PublicHoldBackNm));
         Assert.Equal(SettingsCatalog.All.Count, AnchorTag().Matches(text).Count(match => !match.Value.StartsWith("<a id=\"area-", StringComparison.Ordinal)));
@@ -73,7 +74,7 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public void TheClockDelayShowsAsHoursAndMinutes()
     {
-        var row = Rendered().Split('\n').Single(line => line.Contains("`Nasha:Public:DelayMinutes`", StringComparison.Ordinal));
+        string row = Rendered().Split('\n').Single(line => line.Contains("`Nasha:Public:DelayMinutes`", StringComparison.Ordinal));
         Assert.Contains("24:00 (1440 minutes)", row, StringComparison.Ordinal);
         Assert.Contains("00:00 to 72:00", row, StringComparison.Ordinal);
     }
@@ -81,15 +82,15 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public void TwoKeysWithTheSameAnchorAreRefused()
     {
-        var first = SettingsCatalog.All[0] with { Key = "Nasha:A:B" };
-        var second = first with { Key = "Nasha:A-B" };
+        SettingDefinition first = SettingsCatalog.All[0] with { Key = "Nasha:A:B" };
+        SettingDefinition second = first with { Key = "Nasha:A-B" };
         Assert.Throws<InvalidOperationException>(() => SettingsReference.Render([first, second]));
     }
 
     [Fact]
     public void TheFileHasNoTrailingSpacesTabsOrCarriageReturns()
     {
-        var text = Rendered();
+        string text = Rendered();
         Assert.DoesNotContain('\r', text);
         Assert.DoesNotContain('\t', text);
         Assert.All(text.Split('\n'), line => Assert.Equal(line.TrimEnd(), line));
@@ -106,8 +107,8 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public void APipeInATextStaysInsideItsCell()
     {
-        var setting = SettingsCatalog.All[0] with { Key = "Nasha:Test:Pipe", Label = "A | B", Help = "one | two" };
-        var row = SettingsReference.Render([setting]).Split('\n').Single(line => line.Contains("Nasha:Test:Pipe", StringComparison.Ordinal));
+        SettingDefinition setting = SettingsCatalog.All[0] with { Key = "Nasha:Test:Pipe", Label = "A | B", Help = "one | two" };
+        string row = SettingsReference.Render([setting]).Split('\n').Single(line => line.Contains("Nasha:Test:Pipe", StringComparison.Ordinal));
 
         Assert.Contains("A \\| B", row, StringComparison.Ordinal);
         Assert.Contains("one \\| two", row, StringComparison.Ordinal);
@@ -117,12 +118,12 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public void NoDefaultIsAPlaceOrASecret()
     {
-        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out var zones));
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out SettingDefinition? zones));
         Assert.Empty(Assert.IsType<JsonArray>(zones.Default));
         Assert.Contains("none (set on the settings page)", Rendered(), StringComparison.Ordinal);
 
         // A sensitive list with an entry would put it in the file: the renderer refuses instead.
-        var filled = zones with { Default = new JsonArray(new JsonObject { ["name"] = "x", ["lat"] = 1, ["lon"] = 2, ["radiusNm"] = 3 }) };
+        SettingDefinition filled = zones with { Default = new JsonArray(new JsonObject { ["name"] = "x", ["lat"] = 1, ["lon"] = 2, ["radiusNm"] = 3 }) };
         Assert.Throws<InvalidOperationException>(() => SettingsReference.Render([filled]));
 
         Assert.DoesNotMatch(@"-?\d{1,3}\.\d{3,}", Rendered());
@@ -135,7 +136,7 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public void ADefaultIsShownTheWayTheCatalogHoldsIt()
     {
-        var text = Rendered();
+        string text = Rendered();
         Assert.Contains("| 25 nm |", text, StringComparison.Ordinal);
         Assert.Contains("| on |", text, StringComparison.Ordinal);
         Assert.Contains("| off |", text, StringComparison.Ordinal);
@@ -143,20 +144,20 @@ public sealed partial class SettingsReferenceFacts
         Assert.Contains("| 30 knots |", text, StringComparison.Ordinal);
 
         // A sensitive text default (an address) would be hidden, never printed.
-        var address = SettingsCatalog.All.Single(setting => setting.Key == "Nasha:General:ContactForwardTo") with { Default = JsonValue.Create("someone@example.test") };
+        SettingDefinition address = SettingsCatalog.All.Single(setting => setting.Key == "Nasha:General:ContactForwardTo") with { Default = JsonValue.Create("someone@example.test") };
         Assert.DoesNotContain("someone@example.test", SettingsReference.Render([address]), StringComparison.Ordinal);
     }
 
     [Fact]
     public void EveryLinkToTheReferenceInTheDocsPointsAtARealAnchor()
     {
-        var anchors = SettingsCatalog.All.Select(setting => SettingsReference.Anchor(setting.Key)).ToHashSet(StringComparer.Ordinal);
-        var docs = Path.Combine(RepoRoot(), "docs");
-        foreach (var file in Directory.EnumerateFiles(docs, "*.md", SearchOption.AllDirectories))
+        HashSet<string> anchors = SettingsCatalog.All.Select(setting => SettingsReference.Anchor(setting.Key)).ToHashSet(StringComparer.Ordinal);
+        string docs = Path.Combine(RepoRoot(), "docs");
+        foreach (string file in Directory.EnumerateFiles(docs, "*.md", SearchOption.AllDirectories))
         {
-            foreach (var link in ReferenceLink().Matches(File.ReadAllText(file)).Cast<Match>())
+            foreach (Match link in ReferenceLink().Matches(File.ReadAllText(file)).Cast<Match>())
             {
-                var anchor = link.Groups[1].Value;
+                string anchor = link.Groups[1].Value;
                 Assert.True(anchor.StartsWith("area-", StringComparison.Ordinal) || anchors.Contains(anchor), $"{file} links to settings-reference.md#{anchor}, which does not exist.");
             }
         }
@@ -165,13 +166,13 @@ public sealed partial class SettingsReferenceFacts
     [Fact]
     public async Task TheCheckVerbFailsOnAStaleOrMissingFileAndPassesOnACurrentOne()
     {
-        var directory = Directory.CreateTempSubdirectory("settings-docs");
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("settings-docs");
         try
         {
-            var file = new FileInfo(Path.Combine(directory.FullName, "reference.md"));
-            var verb = new SettingsDocsCommand(new FakeConsole(false));
+            FileInfo file = new(Path.Combine(directory.FullName, "reference.md"));
+            SettingsDocsCommand verb = new(new FakeConsole(false));
 
-            var missing = await verb.RunAsync(check: true, file, None);
+            Result missing = await verb.RunAsync(check: true, file, None);
             Assert.Equal(ErrorKind.Conflict, missing.Error!.Kind);
             Assert.False(File.Exists(file.FullName));
 
@@ -180,7 +181,7 @@ public sealed partial class SettingsReferenceFacts
             Assert.True((await verb.RunAsync(check: true, file, None)).IsSuccess);
 
             await File.AppendAllTextAsync(file.FullName, "drift\n", None);
-            var stale = await verb.RunAsync(check: true, file, None);
+            Result stale = await verb.RunAsync(check: true, file, None);
             Assert.Equal(ErrorKind.Conflict, stale.Error!.Kind);
             Assert.Contains("NashaApp settings docs", stale.Error.Message, StringComparison.Ordinal);
             Assert.EndsWith("drift\n", await File.ReadAllTextAsync(file.FullName, None), StringComparison.Ordinal);

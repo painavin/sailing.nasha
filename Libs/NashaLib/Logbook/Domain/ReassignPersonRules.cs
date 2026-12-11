@@ -47,14 +47,14 @@ public static class ReassignPersonRules
     {
         ArgumentNullException.ThrowIfNull(documents);
 
-        var changes = new List<PlannedReassignment>();
-        var moved = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var left = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var document in documents)
+        List<PlannedReassignment> changes = new();
+        SortedDictionary<string, int> moved = new(StringComparer.Ordinal);
+        SortedDictionary<string, int> left = new(StringComparer.Ordinal);
+        foreach (JsonObject document in documents)
         {
-            var type = Text(document, "type") ?? string.Empty;
-            var body = (JsonObject)document.DeepClone();
-            var fields = new List<string>();
+            string type = Text(document, "type") ?? string.Empty;
+            JsonObject body = (JsonObject)document.DeepClone();
+            List<string> fields = new();
             if (_assigned.Contains(type, StringComparer.Ordinal) && Is(Text(body, AssignedTo), fromId))
             {
                 body[AssignedTo] = toId;
@@ -64,7 +64,7 @@ public static class ReassignPersonRules
 
             if (_stamped.Contains(type, StringComparer.Ordinal) && body["stamp"] is JsonObject stamp)
             {
-                foreach (var field in new[] { CreatedBy, UpdatedBy }.Where(field => Is(Text(stamp, field), fromId)))
+                foreach (string? field in new[] { CreatedBy, UpdatedBy }.Where(field => Is(Text(stamp, field), fromId)))
                 {
                     if (includeAuthors)
                     {
@@ -81,7 +81,7 @@ public static class ReassignPersonRules
 
             if (fields.Count > 0)
             {
-                var recordId = Text(document, type + "Id") ?? string.Empty;
+                string recordId = Text(document, type + "Id") ?? string.Empty;
                 changes.Add(new PlannedReassignment(Text(document, "id") ?? string.Empty, type, recordId, body, fields));
             }
         }
@@ -93,20 +93,20 @@ public static class ReassignPersonRules
     public static int References(IEnumerable<JsonObject> documents, string personId) =>
         documents.Sum(document =>
         {
-            var type = Text(document, "type") ?? string.Empty;
-            var assigned = _assigned.Contains(type, StringComparer.Ordinal) && Is(Text(document, AssignedTo), personId) ? 1 : 0;
-            var stamp = _stamped.Contains(type, StringComparer.Ordinal) ? document["stamp"] as JsonObject : null;
+            string type = Text(document, "type") ?? string.Empty;
+            int assigned = _assigned.Contains(type, StringComparer.Ordinal) && Is(Text(document, AssignedTo), personId) ? 1 : 0;
+            JsonObject? stamp = _stamped.Contains(type, StringComparer.Ordinal) ? document["stamp"] as JsonObject : null;
             return assigned + new[] { CreatedBy, UpdatedBy }.Count(field => Is(Text(stamp, field), personId));
         });
 
     private static void Count(SortedDictionary<string, int> counts, string type, string field)
     {
-        var key = $"{type}.{field}";
+        string key = $"{type}.{field}";
         counts[key] = counts.GetValueOrDefault(key) + 1;
     }
 
     private static bool Is(string? stored, string personId) => string.Equals(stored, personId, StringComparison.OrdinalIgnoreCase);
 
     private static string? Text(JsonObject? document, string name) =>
-        document?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+        document?[name] is JsonValue value && value.TryGetValue<string>(out string? text) ? text : null;
 }

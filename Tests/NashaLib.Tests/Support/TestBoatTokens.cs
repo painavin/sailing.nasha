@@ -84,7 +84,7 @@ internal static class TestBoatTokens
 
     public static StaticConfigurationManager<OpenIdConnectConfiguration> Metadata()
     {
-        var configuration = new OpenIdConnectConfiguration { Issuer = Issuer() };
+        OpenIdConnectConfiguration configuration = new() { Issuer = Issuer() };
         configuration.SigningKeys.Add(EntraKey);
         return new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
     }
@@ -95,7 +95,7 @@ internal static class TestBoatTokens
     public static string Create(BoatTokenRequest? request = null)
     {
         request ??= new BoatTokenRequest();
-        var claims = new Dictionary<string, object>
+        Dictionary<string, object> claims = new()
         {
             ["azp"] = request.ClientId,
             ["tid"] = TenantId,
@@ -122,7 +122,7 @@ internal static class TestBoatTokens
             claims["idtyp"] = request.TokenType;
         }
 
-        var descriptor = new SecurityTokenDescriptor
+        SecurityTokenDescriptor descriptor = new()
         {
             Issuer = request.Issuer ?? Issuer(),
             Audience = request.Audience,

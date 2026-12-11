@@ -21,6 +21,7 @@ using System.Threading.Tasks;
 
 using Azure;
 using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 using Azure.Storage.Sas;
 
 using Microsoft.Extensions.Logging;
@@ -77,8 +78,8 @@ public sealed partial class BasemapApi(
 
     public async Task<Result<BasemapTokenResponse>> GetTokenAsync(string? callerAddress, CancellationToken cancellationToken)
     {
-        var settings = options.CurrentValue;
-        var now = timeProvider.GetUtcNow();
+        BasemapTokenOptions settings = options.CurrentValue;
+        DateTimeOffset now = timeProvider.GetUtcNow();
         if (nasha.Value.Environment == NashaEnvironment.Local)
         {
             return new BasemapTokenResponse(LocalBaseUrl, string.Empty, now + settings.TokenLifetime, DefaultTilesFile);
@@ -90,8 +91,8 @@ public sealed partial class BasemapApi(
         }
 
         // Decision #88: the owner's choice wins; current.json stays as the fallback for one release.
-        var chosen = (await ownerSettings.GetAsync(cancellationToken)).Get<string>(SettingKeys.BasemapTilesFile);
-        var tilesFile = string.IsNullOrEmpty(chosen) ? await GetTilesFileAsync(settings, now, cancellationToken) : chosen;
+        string? chosen = (await ownerSettings.GetAsync(cancellationToken)).Get<string>(SettingKeys.BasemapTilesFile);
+        string tilesFile = string.IsNullOrEmpty(chosen) ? await GetTilesFileAsync(settings, now, cancellationToken) : chosen;
         if (_cached is { } fresh && fresh.ExpiresAt - now >= settings.RenewalMargin)
         {
             return fresh with { TilesFile = tilesFile };
@@ -118,21 +119,21 @@ public sealed partial class BasemapApi(
 
     private async Task<BasemapTokenResponse> SignAsync(BasemapTokenOptions settings, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var service = lazyService.Value;
-        var starts = now - ClockSkew;
-        var expires = now + settings.TokenLifetime;
-        var key = await service.GetUserDelegationKeyAsync(starts, expires, cancellationToken);
-        var container = service.GetBlobContainerClient(settings.ContainerName);
+        BlobServiceClient service = lazyService.Value;
+        DateTimeOffset starts = now - ClockSkew;
+        DateTimeOffset expires = now + settings.TokenLifetime;
+        Response<UserDelegationKey> key = await service.GetUserDelegationKeyAsync(starts, expires, cancellationToken);
+        BlobContainerClient container = service.GetBlobContainerClient(settings.ContainerName);
 
         // Read only: no list, write, create or delete, so the container's contents can't be enumerated or changed with it.
-        var sas = new BlobSasBuilder(BlobContainerSasPermissions.Read, expires)
+        BlobSasBuilder sas = new(BlobContainerSasPermissions.Read, expires)
         {
             BlobContainerName = container.Name,
             Resource = "c",
             Protocol = SasProtocol.Https,
             StartsOn = starts,
         };
-        var token = sas.ToSasQueryParameters(key.Value, service.AccountName).ToString();
+        string token = sas.ToSasQueryParameters(key.Value, service.AccountName).ToString();
         return new BasemapTokenResponse(container.Uri.AbsoluteUri.TrimEnd('/'), token, expires, DefaultTilesFile);
     }
 
@@ -144,7 +145,7 @@ public sealed partial class BasemapApi(
             return;
         }
 
-        var result = await GetTokenAsync("warm-up", cancellationToken);
+        Result<BasemapTokenResponse> result = await GetTokenAsync("warm-up", cancellationToken);
         if (result.IsFailure)
         {
             throw new InvalidOperationException($"Basemap warm-up refused: {result.Error.Message}");
@@ -167,7 +168,7 @@ public sealed partial class BasemapApi(
                 return raced;
             }
 
-            var name = await ReadCurrentAsync(settings, cancellationToken);
+            string name = await ReadCurrentAsync(settings, cancellationToken);
             _tilesFile = name;
             _tilesFileReadAt = now;
             return name;
@@ -184,11 +185,11 @@ public sealed partial class BasemapApi(
     // Only a missing current.json falls back; a present but invalid one throws (and is logged), never guessed around.
     private async Task<string> ReadCurrentAsync(BasemapTokenOptions settings, CancellationToken cancellationToken)
     {
-        var blob = lazyService.Value.GetBlobContainerClient(settings.ContainerName).GetBlobClient(CurrentBlobName);
+        BlobClient blob = lazyService.Value.GetBlobContainerClient(settings.ContainerName).GetBlobClient(CurrentBlobName);
         string json;
         try
         {
-            var download = await blob.DownloadContentAsync(cancellationToken);
+            Response<BlobDownloadResult> download = await blob.DownloadContentAsync(cancellationToken);
             json = download.Value.Content.ToString();
         }
         catch (RequestFailedException missing) when (missing.Status == 404)
@@ -199,9 +200,9 @@ public sealed partial class BasemapApi(
         string? name = null;
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using JsonDocument document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("tiles", out var tiles)
+                && document.RootElement.TryGetProperty("tiles", out JsonElement tiles)
                 && tiles.ValueKind == JsonValueKind.String)
             {
                 name = tiles.GetString();
@@ -214,7 +215,7 @@ public sealed partial class BasemapApi(
 
         if (name is null || !TilesFilePattern().IsMatch(name) || name.Contains("..", StringComparison.Ordinal))
         {
-            var message = $"{CurrentBlobName} in the '{settings.ContainerName}' container is invalid: it must be a JSON object with \"tiles\" set to a plain <name>.pmtiles file name.";
+            string message = $"{CurrentBlobName} in the '{settings.ContainerName}' container is invalid: it must be a JSON object with \"tiles\" set to a plain <name>.pmtiles file name.";
             logger.LogError("{Message}", message);
             throw new InvalidOperationException(message);
         }

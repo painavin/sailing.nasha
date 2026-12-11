@@ -65,7 +65,7 @@ public sealed class ProcessOptionsValidator : IValidateOptions<ProcessOptions>
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var failed = Check(options.DelayMinutes, nameof(ProcessOptions.DelayMinutes), ProcessOptions.MinDelayMinutes, ProcessOptions.MaxDelayMinutes, "minutes")
+        string? failed = Check(options.DelayMinutes, nameof(ProcessOptions.DelayMinutes), ProcessOptions.MinDelayMinutes, ProcessOptions.MaxDelayMinutes, "minutes")
             ?? Check(options.RunLeaseMinutes, nameof(ProcessOptions.RunLeaseMinutes), ProcessOptions.MinRunLeaseMinutes, ProcessOptions.MaxRunLeaseMinutes, "minutes")
             ?? Check(options.RunBudgetSeconds, nameof(ProcessOptions.RunBudgetSeconds), ProcessOptions.MinRunBudgetSeconds, ProcessOptions.MaxRunBudgetSeconds, "seconds");
         return failed is null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failed);

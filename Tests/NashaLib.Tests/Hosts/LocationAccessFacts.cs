@@ -13,6 +13,7 @@
  *      Navin Pai
  *
  */
+using System.Collections.Generic;
 using NashaApi.Helpers;
 using NashaLib.Common;
 using Xunit;
@@ -30,7 +31,7 @@ public class LocationAccessFacts
     [InlineData(LogbookCaller.Owner, true)]
     public void OnlyCrewLookoutEditorAndOwnerSeeTheExactPosition(LogbookCaller caller, bool allowed)
     {
-        var result = new RoleGuard().RequireLocationAccess(LogbookApiFixture.As(caller));
+        Result<IReadOnlySet<Role>> result = new RoleGuard().RequireLocationAccess(LogbookApiFixture.As(caller));
 
         Assert.Equal(allowed, result.IsSuccess);
         if (!allowed)
@@ -42,7 +43,7 @@ public class LocationAccessFacts
     [Fact]
     public void LookoutStillHasNoLogbookAccess()
     {
-        var result = new RoleGuard().RequireRole(LogbookApiFixture.As(LogbookCaller.Lookout), AreaRules.ReadRole(Area.Logbook));
+        Result<IReadOnlySet<Role>> result = new RoleGuard().RequireRole(LogbookApiFixture.As(LogbookCaller.Lookout), AreaRules.ReadRole(Area.Logbook));
 
         Assert.True(result.IsFailure);
     }

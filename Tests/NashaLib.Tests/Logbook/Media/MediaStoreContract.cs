@@ -14,6 +14,8 @@
  *
  */
 using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,7 +42,7 @@ public abstract class MediaStoreContract
 
     private static Func<string, string?> QueryOf(string url)
     {
-        var query = HttpUtility.ParseQueryString(new Uri("http://localhost" + url).Query);
+        NameValueCollection query = HttpUtility.ParseQueryString(new Uri("http://localhost" + url).Query);
         return name => query[name];
     }
 
@@ -48,8 +50,8 @@ public abstract class MediaStoreContract
 
     private static async Task<(LocalMediaStoreBase Store, string Name)> UploadedAsync(LocalMediaStoreBase store, params byte[] bytes)
     {
-        var name = Blob();
-        var grant = await store.GrantUploadAsync(name, CancellationToken.None);
+        string name = Blob();
+        MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
         Assert.True((await store.PutAsync(name, QueryOf(grant.Url), Body(bytes), CancellationToken.None)).IsSuccess);
         return (store, name);
     }
@@ -57,10 +59,10 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task AnUploadLinkIsRelativeSignedAndExpiresAtTheConfiguredTime()
     {
-        var store = Create();
-        var name = Blob();
+        LocalMediaStoreBase store = Create();
+        string name = Blob();
 
-        var grant = await store.GrantUploadAsync(name, CancellationToken.None);
+        MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
 
         Assert.StartsWith($"/api/local-media/{name}?", grant.Url, StringComparison.Ordinal);
         Assert.Equal(Start.AddMinutes(Options.UploadUrlMinutes), grant.ExpiresAt);
@@ -71,7 +73,7 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task APutThroughTheLinkStoresTheFileAndTheServerCanSeeItsSizeAndFirstBytes()
     {
-        var (store, name) = await UploadedAsync(Create(), 0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4);
+        (LocalMediaStoreBase? store, string? name) = await UploadedAsync(Create(), 0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4);
 
         Assert.Equal(8, (await store.GetInfoAsync(name, CancellationToken.None))!.SizeBytes);
         Assert.Equal([0xFF, 0xD8, 0xFF], await store.ReadHeadAsync(name, 3, CancellationToken.None));
@@ -81,7 +83,7 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task ANameNobodyUploadedHasNoInfo()
     {
-        var store = Create();
+        LocalMediaStoreBase store = Create();
 
         Assert.Null(await store.GetInfoAsync(Blob(), CancellationToken.None));
         Assert.False(await store.DeleteAsync(Blob(), CancellationToken.None));
@@ -90,10 +92,10 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task AReadLinkReturnsTheFileWithTheTypeAndNameTheServerChose()
     {
-        var (store, name) = await UploadedAsync(Create(), 1, 2, 3);
+        (LocalMediaStoreBase? store, string? name) = await UploadedAsync(Create(), 1, 2, 3);
 
-        var grant = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "winch & more.jpg"), CancellationToken.None);
-        var file = await store.GetAsync(name, QueryOf(grant.Url), CancellationToken.None);
+        MediaGrant grant = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "winch & more.jpg"), CancellationToken.None);
+        Result<LocalMediaFile> file = await store.GetAsync(name, QueryOf(grant.Url), CancellationToken.None);
 
         Assert.Equal("r", QueryOf(grant.Url)("sp"));
         Assert.Equal(Start.AddMinutes(Options.ReadUrlMinutes), grant.ExpiresAt);
@@ -105,12 +107,12 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task AnUploadLinkCannotReadAndAReadLinkCannotWrite()
     {
-        var (store, name) = await UploadedAsync(Create(), 1, 2, 3);
-        var upload = await store.GrantUploadAsync(name, CancellationToken.None);
-        var read = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "a.jpg"), CancellationToken.None);
+        (LocalMediaStoreBase? store, string? name) = await UploadedAsync(Create(), 1, 2, 3);
+        MediaGrant upload = await store.GrantUploadAsync(name, CancellationToken.None);
+        MediaGrant read = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "a.jpg"), CancellationToken.None);
 
-        var readWithUpload = await store.GetAsync(name, QueryOf(upload.Url), CancellationToken.None);
-        var writeWithRead = await store.PutAsync(name, QueryOf(read.Url), Body(9), CancellationToken.None);
+        Result<LocalMediaFile> readWithUpload = await store.GetAsync(name, QueryOf(upload.Url), CancellationToken.None);
+        Result writeWithRead = await store.PutAsync(name, QueryOf(read.Url), Body(9), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, readWithUpload.Error?.Kind);
         Assert.Equal(ErrorKind.Forbidden, writeWithRead.Error?.Kind);
@@ -120,12 +122,12 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task ALinkIsForOneBlobOnly()
     {
-        var store = Create();
-        var mine = Blob();
-        var other = Blob();
-        var grant = await store.GrantUploadAsync(mine, CancellationToken.None);
+        LocalMediaStoreBase store = Create();
+        string mine = Blob();
+        string other = Blob();
+        MediaGrant grant = await store.GrantUploadAsync(mine, CancellationToken.None);
 
-        var result = await store.PutAsync(other, QueryOf(grant.Url), Body(1), CancellationToken.None);
+        Result result = await store.PutAsync(other, QueryOf(grant.Url), Body(1), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
         Assert.Null(await store.GetInfoAsync(other, CancellationToken.None));
@@ -134,14 +136,14 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task ALinkStopsWorkingAtItsExpiry()
     {
-        var store = Create();
-        var name = Blob();
-        var grant = await store.GrantUploadAsync(name, CancellationToken.None);
+        LocalMediaStoreBase store = Create();
+        string name = Blob();
+        MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
 
         Clock.Now = grant.ExpiresAt.AddSeconds(-1);
-        var before = await store.PutAsync(name, QueryOf(grant.Url), Body(1), CancellationToken.None);
+        Result before = await store.PutAsync(name, QueryOf(grant.Url), Body(1), CancellationToken.None);
         Clock.Now = grant.ExpiresAt;
-        var at = await store.PutAsync(name, QueryOf(grant.Url), Body(2), CancellationToken.None);
+        Result at = await store.PutAsync(name, QueryOf(grant.Url), Body(2), CancellationToken.None);
 
         Assert.True(before.IsSuccess);
         Assert.Equal(ErrorKind.Forbidden, at.Error?.Kind);
@@ -154,12 +156,12 @@ public abstract class MediaStoreContract
     [InlineData("ct", "text/html")]
     public async Task ChangingAnyPartOfALinkBreaksItsSignature(string part, string value)
     {
-        var store = Create();
-        var (_, name) = await UploadedAsync(store, 1);
-        var grant = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "a.jpg"), CancellationToken.None);
-        var original = QueryOf(grant.Url);
+        LocalMediaStoreBase store = Create();
+        (LocalMediaStoreBase _, string? name) = await UploadedAsync(store, 1);
+        MediaGrant grant = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "a.jpg"), CancellationToken.None);
+        Func<string, string?> original = QueryOf(grant.Url);
 
-        var result = await store.GetAsync(name, key => key == part ? value : original(key), CancellationToken.None);
+        Result<LocalMediaFile> result = await store.GetAsync(name, key => key == part ? value : original(key), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
     }
@@ -167,12 +169,12 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task ALinkFromAnotherProcessDoesNotWork()
     {
-        var first = Create();
-        var second = Create();
-        var name = Blob();
-        var grant = await first.GrantUploadAsync(name, CancellationToken.None);
+        LocalMediaStoreBase first = Create();
+        LocalMediaStoreBase second = Create();
+        string name = Blob();
+        MediaGrant grant = await first.GrantUploadAsync(name, CancellationToken.None);
 
-        var result = await second.PutAsync(name, QueryOf(grant.Url), Body(1), CancellationToken.None);
+        Result result = await second.PutAsync(name, QueryOf(grant.Url), Body(1), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
     }
@@ -180,11 +182,11 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task AFileLargerThanAnyAttachmentIsRefused()
     {
-        var store = Create();
-        var name = Blob();
-        var grant = await store.GrantUploadAsync(name, CancellationToken.None);
+        LocalMediaStoreBase store = Create();
+        string name = Blob();
+        MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
 
-        var result = await store.PutAsync(name, QueryOf(grant.Url), new MemoryStream(new byte[LogbookLimits.MaxAttachmentBytes + 1]), CancellationToken.None);
+        Result result = await store.PutAsync(name, QueryOf(grant.Url), new MemoryStream(new byte[LogbookLimits.MaxAttachmentBytes + 1]), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
         Assert.Null(await store.GetInfoAsync(name, CancellationToken.None));
@@ -193,9 +195,9 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task APutReplacesAnEarlierFile()
     {
-        var store = Create();
-        var (_, name) = await UploadedAsync(store, 1, 2, 3);
-        var grant = await store.GrantUploadAsync(name, CancellationToken.None);
+        LocalMediaStoreBase store = Create();
+        (LocalMediaStoreBase _, string? name) = await UploadedAsync(store, 1, 2, 3);
+        MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
 
         await store.PutAsync(name, QueryOf(grant.Url), Body(7), CancellationToken.None);
 
@@ -205,15 +207,15 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task DeleteRemovesTheFileAndAPrefixDeleteRemovesEveryFileOfTheNoteOnly()
     {
-        var store = Create();
-        var noteA = LogbookIds.NewId();
-        var noteB = LogbookIds.NewId();
-        var a1 = NoteMedia.BlobName(Vessels.Nasha, noteA, LogbookIds.NewId());
-        var a2 = NoteMedia.BlobName(Vessels.Nasha, noteA, LogbookIds.NewId());
-        var b1 = NoteMedia.BlobName(Vessels.Nasha, noteB, LogbookIds.NewId());
-        foreach (var name in new[] { a1, a2, b1 })
+        LocalMediaStoreBase store = Create();
+        string noteA = LogbookIds.NewId();
+        string noteB = LogbookIds.NewId();
+        string a1 = NoteMedia.BlobName(Vessels.Nasha, noteA, LogbookIds.NewId());
+        string a2 = NoteMedia.BlobName(Vessels.Nasha, noteA, LogbookIds.NewId());
+        string b1 = NoteMedia.BlobName(Vessels.Nasha, noteB, LogbookIds.NewId());
+        foreach (string? name in new[] { a1, a2, b1 })
         {
-            var grant = await store.GrantUploadAsync(name, CancellationToken.None);
+            MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
             await store.PutAsync(name, QueryOf(grant.Url), Body(1), CancellationToken.None);
         }
 
@@ -231,19 +233,19 @@ public abstract class MediaStoreContract
     [Fact]
     public async Task ListingGivesNamesAndSizesUnderThePrefixOnly()
     {
-        var store = Create();
-        var (_, mine) = await UploadedAsync(store, 1, 2, 3);
-        var other = NoteMedia.BlobName(Vessels.Sim, _noteId, LogbookIds.NewId());
-        var grant = await store.GrantUploadAsync(other, CancellationToken.None);
+        LocalMediaStoreBase store = Create();
+        (LocalMediaStoreBase _, string? mine) = await UploadedAsync(store, 1, 2, 3);
+        string other = NoteMedia.BlobName(Vessels.Sim, _noteId, LogbookIds.NewId());
+        MediaGrant grant = await store.GrantUploadAsync(other, CancellationToken.None);
         await store.PutAsync(other, QueryOf(grant.Url), Body(9), CancellationToken.None);
 
-        var listed = new System.Collections.Generic.List<MediaBlobEntry>();
-        await foreach (var entry in store.ListAsync(Vessels.Nasha + "/", CancellationToken.None))
+        List<MediaBlobEntry> listed = new System.Collections.Generic.List<MediaBlobEntry>();
+        await foreach (MediaBlobEntry entry in store.ListAsync(Vessels.Nasha + "/", CancellationToken.None))
         {
             listed.Add(entry);
         }
 
-        var found = Assert.Single(listed);
+        MediaBlobEntry found = Assert.Single(listed);
         Assert.Equal((mine, 3L), (found.Name, found.SizeBytes));
     }
 
@@ -254,12 +256,12 @@ public abstract class MediaStoreContract
     [InlineData("")]
     public async Task ANameThatIsNotOneTheServerMakesNeverReachesTheStore(string name)
     {
-        var store = Create();
+        LocalMediaStoreBase store = Create();
 
         await Assert.ThrowsAsync<ArgumentException>(() => store.GrantUploadAsync(name, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => store.GetInfoAsync(name, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => store.DeleteAsync(name, CancellationToken.None));
-        var put = await store.PutAsync(name, _ => null, Body(1), CancellationToken.None);
+        Result put = await store.PutAsync(name, _ => null, Body(1), CancellationToken.None);
         Assert.Equal(ErrorKind.Forbidden, put.Error?.Kind);
     }
 
@@ -285,9 +287,9 @@ public sealed class LocalMediaStoreFacts : MediaStoreContract, IDisposable
     [Fact]
     public async Task FilesAreOnDiskUnderTheRootAndNothingIsLeftHalfWritten()
     {
-        var store = Create();
-        var name = NoteMedia.BlobName(Vessels.Nasha, LogbookIds.NewId(), LogbookIds.NewId());
-        var grant = await store.GrantUploadAsync(name, CancellationToken.None);
+        LocalMediaStoreBase store = Create();
+        string name = NoteMedia.BlobName(Vessels.Nasha, LogbookIds.NewId(), LogbookIds.NewId());
+        MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
 
         await store.PutAsync(name, key => System.Web.HttpUtility.ParseQueryString(new Uri("http://x" + grant.Url).Query)[key], new MemoryStream([1, 2]), CancellationToken.None);
 

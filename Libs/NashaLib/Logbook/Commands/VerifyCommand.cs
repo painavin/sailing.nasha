@@ -14,7 +14,9 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.CommandLine;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,8 +39,8 @@ internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? do
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var verb = new Command(VerbName, "Check the logbook for inconsistencies and print a report (read-only).") { vessel };
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Command verb = new(VerbName, "Check the logbook for inconsistencies and print a report (read-only).") { vessel };
         cli.SetVerbAction<VerifyCommand>(
             verb,
             (command, parseResult, cancellationToken) => command.RunAsync(
@@ -61,30 +63,30 @@ internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? do
             return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
         }
 
-        var stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
 
         // People are portal-wide and live in the Nasha partition (decision #43), so another vessel's owners resolve there.
-        var otherPeople = options.VesselId == Vessels.Nasha
+        List<string> otherPeople = options.VesselId == Vessels.Nasha
             ? []
             : (await documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken))
                 .Select(person => (string?)person.Body["objectId"] ?? string.Empty).ToList();
-        var report = VerifyRules.Verify(options.VesselId, [.. stored.Select(document => document.Body)], otherPeople);
+        VerifyReport report = VerifyRules.Verify(options.VesselId, [.. stored.Select(document => document.Body)], otherPeople);
 
-        var output = console.Out;
+        TextWriter output = console.Out;
         await output.WriteLineAsync($"Logbook verification, vessel {options.VesselId}");
-        foreach (var check in report.Checks)
+        foreach (VerifyCheck check in report.Checks)
         {
             await output.WriteLineAsync(check.Problems == 0
                 ? $"  [OK]      {check.Number}. {check.Name}"
                 : $"  [PROBLEM] {check.Number}. {check.Name}: {check.Problems} (e.g. {string.Join(", ", check.Examples)})");
-            foreach (var note in check.Notes)
+            foreach (string note in check.Notes)
             {
                 await output.WriteLineAsync($"            {note}");
             }
         }
 
-        var unreadable = await WriteOrphansAsync(options.VesselId, cancellationToken);
-        var clean = report.Problems == 0 && !unreadable;
+        bool unreadable = await WriteOrphansAsync(options.VesselId, cancellationToken);
+        bool clean = report.Problems == 0 && !unreadable;
         await output.WriteLineAsync(clean ? "All checks passed" : $"{report.Problems} problems found");
         return clean ? Result.Success() : Error.Validation("The logbook has inconsistencies; see the report above.");
     }

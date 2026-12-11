@@ -38,7 +38,7 @@ public class NashaStorageServicesFacts
 
     private static ServiceProvider Build(NashaEnvironment environment, string? cosmosEndpoint = CosmosEndpoint, string? blobEndpoint = BlobEndpoint)
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [NashaOptions.EnvironmentKey] = environment.ToString(),
@@ -59,7 +59,7 @@ public class NashaStorageServicesFacts
     [InlineData("LOCAL")]
     public async Task LocalIsInMemoryAndNeverRegistersAnAzureClient(string local)
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [NashaOptions.EnvironmentKey] = local,
@@ -68,11 +68,11 @@ public class NashaStorageServicesFacts
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = BlobEndpoint,
             })
             .Build();
-        var services = new ServiceCollection().AddNashaLib(configuration).AddNashaStorage(configuration);
+        IServiceCollection services = new ServiceCollection().AddNashaLib(configuration).AddNashaStorage(configuration);
 
         Assert.DoesNotContain(services, descriptor => _azureClients.Contains(descriptor.ServiceType));
 
-        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+        using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
         Assert.IsType<InMemoryLogbookStore>(provider.GetRequiredService<ILogbookStore>());
         Assert.IsType<InMemoryAuditLog>(provider.GetRequiredService<IAuditLog>());
         await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
@@ -83,7 +83,7 @@ public class NashaStorageServicesFacts
     [InlineData(NashaEnvironment.Prod)]
     public async Task TestAndProdUseCosmosAndTheWriteOnceAuditContainer(NashaEnvironment environment)
     {
-        using var provider = Build(environment);
+        using ServiceProvider provider = Build(environment);
 
         await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.IsType<CosmosLogbookStore>(provider.GetRequiredService<ILogbookStore>());
@@ -97,9 +97,9 @@ public class NashaStorageServicesFacts
     [InlineData(NashaEnvironment.Prod)]
     public async Task TestAndProdRefuseToStartWithoutTheirEndpoints(NashaEnvironment environment)
     {
-        using var provider = Build(environment, cosmosEndpoint: null, blobEndpoint: null);
+        using ServiceProvider provider = Build(environment, cosmosEndpoint: null, blobEndpoint: null);
 
-        var refused = await Assert.ThrowsAsync<OptionsValidationException>(() => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
+        OptionsValidationException refused = await Assert.ThrowsAsync<OptionsValidationException>(() => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
 
         Assert.Contains(refused.Failures, failure => failure.Contains(nameof(StorageOptions.CosmosEndpoint), StringComparison.Ordinal));
         Assert.Contains(refused.Failures, failure => failure.Contains(nameof(StorageOptions.BlobEndpoint), StringComparison.Ordinal));
@@ -112,7 +112,7 @@ public class NashaStorageServicesFacts
     [InlineData("svnashastorage.blob.core.windows.net")]
     public async Task OnlyAPlainHttpsAccountEndpointIsAccepted(string blobEndpoint)
     {
-        using var provider = Build(NashaEnvironment.Prod, blobEndpoint: blobEndpoint);
+        using ServiceProvider provider = Build(NashaEnvironment.Prod, blobEndpoint: blobEndpoint);
 
         await Assert.ThrowsAsync<OptionsValidationException>(() => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
     }
@@ -126,10 +126,10 @@ public class NashaStorageServicesFacts
     [InlineData(CosmosEndpoint, "https://svnashastorage-secondary.blob.core.windows.net/")]
     public async Task OnlyProdMayUseTheProductionAccounts(string cosmosEndpoint, string blobEndpoint)
     {
-        using var test = Build(NashaEnvironment.Test, cosmosEndpoint, blobEndpoint);
-        using var prod = Build(NashaEnvironment.Prod, cosmosEndpoint, blobEndpoint);
+        using ServiceProvider test = Build(NashaEnvironment.Test, cosmosEndpoint, blobEndpoint);
+        using ServiceProvider prod = Build(NashaEnvironment.Prod, cosmosEndpoint, blobEndpoint);
 
-        var refused = await Assert.ThrowsAsync<OptionsValidationException>(
+        OptionsValidationException refused = await Assert.ThrowsAsync<OptionsValidationException>(
             () => test.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
         Assert.Contains(refused.Failures, failure => failure.Contains("only Prod", StringComparison.Ordinal));
         await prod.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
@@ -150,7 +150,7 @@ public class NashaStorageServicesFacts
     [Fact]
     public void AnEnvironmentThatDoesntParseIsNeverTreatedAsProd()
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [NashaOptions.EnvironmentKey] = "Production",
@@ -158,9 +158,9 @@ public class NashaStorageServicesFacts
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://svnashastorage.blob.core.windows.net/",
             })
             .Build();
-        using var provider = new ServiceCollection().AddNashaStorage(configuration).BuildServiceProvider();
+        using ServiceProvider provider = new ServiceCollection().AddNashaStorage(configuration).BuildServiceProvider();
 
-        var refused = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<StorageOptions>>().Value);
+        OptionsValidationException refused = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<StorageOptions>>().Value);
 
         Assert.Equal(2, refused.Failures.Count(failure => failure.Contains("only Prod", StringComparison.Ordinal)));
     }
@@ -168,7 +168,7 @@ public class NashaStorageServicesFacts
     [Fact]
     public void TheDatabaseDefaultsToNasha()
     {
-        using var provider = Build(NashaEnvironment.Prod);
+        using ServiceProvider provider = Build(NashaEnvironment.Prod);
 
         Assert.Equal("nasha", provider.GetRequiredService<IOptions<StorageOptions>>().Value.CosmosDatabase);
     }

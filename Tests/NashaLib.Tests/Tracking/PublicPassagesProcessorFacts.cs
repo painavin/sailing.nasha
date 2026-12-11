@@ -72,16 +72,16 @@ public sealed class PublicPassagesProcessorFacts
     // Four GPS fixes an hour apart drifting north by 0.05 degrees, and the segment that covers them.
     private async Task SeedLegAsync(string id, DateTimeOffset start, double lat, double lon, bool open = false, string? version = null, SegmentKind kind = SegmentKind.Leg)
     {
-        var gpsFixes = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix($"{id}{stepIdx}", start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
+        List<GpsFix> gpsFixes = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix($"{id}{stepIdx}", start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
         Assert.True((await _gpsFixes.WriteAsync(gpsFixes, None)).IsSuccess);
-        var segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000, kind, open) with { SplitterVersion = version ?? _version };
+        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000, kind, open) with { SplitterVersion = version ?? _version };
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
     }
 
     // Three legs a few days apart in the open ocean: the latest is the third.
     private async Task SeedAsync()
     {
-        for (var legIdx = 0; legIdx < 3; legIdx++)
+        for (int legIdx = 0; legIdx < 3; legIdx++)
         {
             await SeedLegAsync($"l{legIdx}s", _now.AddDays(-20 + legIdx * 3), 0, -30 + legIdx * 3);
         }
@@ -92,7 +92,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal((2, false, "public-passages:nasha"), (run.Record.Passages.Count, run.Applied, run.RecordId));
         Assert.Null((await _store.GetAsync(Vessels.Nasha, None)).Value);
@@ -104,10 +104,10 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.Equal(2, (await _store.GetAsync(Vessels.Nasha, None)).Value!.Passages.Count);
-        var entry = Assert.Single(_audit.Entries);
+        AuditEntry entry = Assert.Single(_audit.Entries);
         Assert.Equal((AuditActions.PublicPassagesCompute, "public-passages:nasha", Vessels.Nasha), (entry.Action, entry.TargetId, entry.VesselId));
         Assert.Equal(["passages"], entry.ChangedFields);
         Assert.True(run.Changed);
@@ -120,7 +120,7 @@ public sealed class PublicPassagesProcessorFacts
         await Processor().RunAsync(Vessels.Nasha, _apply, None);
 
         _time.Advance(TimeSpan.FromMinutes(5));
-        var second = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+        PublicPassagesRun second = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.False(second.Changed);
         Assert.Empty(_audit.Entries.Last().ChangedFields);
@@ -133,7 +133,7 @@ public sealed class PublicPassagesProcessorFacts
         // The feed went quiet 17 months ago: the clock is far ahead, the newest GPS fix is still the reference.
         _time.Advance(TimeSpan.FromDays(500));
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(2, run.Record.Passages.Count);
         Assert.Equal(1, run.Counts.WithheldLatest);
@@ -147,7 +147,7 @@ public sealed class PublicPassagesProcessorFacts
         await SeedAsync();
         await _gpsFixes.WriteAsync([MakeGpsFix("now1", _now.AddHours(-30), 0.16, -30), MakeGpsFix("now2", _now.AddHours(-29), 0.16, -29.99)], None);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Single(run.Record.Passages);
@@ -164,7 +164,7 @@ public sealed class PublicPassagesProcessorFacts
         await SeedLegAsync("b", _now.AddDays(-17), 0, -10);
         await _gpsFixes.WriteAsync([MakeGpsFix("near", _now.AddHours(-20), 0.16, -30), MakeGpsFix("newest", _now.AddHours(-1), 30, 40)], None);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Empty(run.Record.Passages);
@@ -179,7 +179,7 @@ public sealed class PublicPassagesProcessorFacts
         await SeedLegAsync("b", _now.AddDays(-68), 0, -10);
         await _gpsFixes.WriteAsync([MakeGpsFix("real", _now.AddDays(-60), 0.16, -30), MakeGpsFix("glitch", _now.AddHours(20), 30, 40)], None);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Empty(run.Record.Passages);
@@ -191,13 +191,13 @@ public sealed class PublicPassagesProcessorFacts
     {
         // 01:00 UTC; the feed went quiet 60 days ago next to old leg A (0.6 nm from its end); one glitch is dated 10 h ahead, the same
         // UTC day, far away. The real newest GPS fix must still be a reference, so A stays withheld.
-        var earlyToday = new DateTimeOffset(2026, 12, 11, 1, 0, 0, TimeSpan.Zero);
+        DateTimeOffset earlyToday = new(2026, 12, 11, 1, 0, 0, TimeSpan.Zero);
         _time.SetUtcNow(earlyToday);
         await SeedLegAsync("a", earlyToday.AddDays(-70), 10, 20);
         await SeedLegAsync("b", earlyToday.AddDays(-68), 10, 40);
         await _gpsFixes.WriteAsync([MakeGpsFix("real", earlyToday.AddDays(-60), 10.16, 20), MakeGpsFix("glitch", earlyToday.AddHours(10), 30, 40)], None);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Empty(run.Record.Passages);
@@ -212,7 +212,7 @@ public sealed class PublicPassagesProcessorFacts
         await _gpsFixes.WriteAsync([MakeGpsFix("glitch", _now.AddHours(-1), 30, 60)], None);
         if (newest is { } kind)
         {
-            var segment = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-10), _now.AddDays(-9), 0, kind, open) with { SplitterVersion = _version, EndPosition = new GeoPoint(lat, 20) };
+            Segment segment = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-10), _now.AddDays(-9), 0, kind, open) with { SplitterVersion = _version, EndPosition = new GeoPoint(lat, 20) };
             Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
         }
     }
@@ -222,7 +222,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedGlitchAsync(null);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(0, run.Counts.WithheldNearLatestGpsFix);
         Assert.Single(run.Record.Passages);
@@ -236,7 +236,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedGlitchAsync(kind, open);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Empty(run.Record.Passages);
@@ -247,7 +247,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedGlitchAsync(SegmentKind.Stay, lat: 12);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(0, run.Counts.WithheldNearLatestGpsFix);
         Assert.Single(run.Record.Passages);
@@ -258,9 +258,9 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedGlitchAsync(SegmentKind.Stay);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
 
-        var text = JsonSerializer.Serialize(new object[] { run.Record, run.Counts })
+        string text = JsonSerializer.Serialize(new object[] { run.Record, run.Counts })
             + string.Join('\n', run.Freshness.Lines())
             + JsonSerializer.Serialize(_audit.Entries);
         Assert.DoesNotContain("10.1612", text, StringComparison.Ordinal);
@@ -281,13 +281,13 @@ public sealed class PublicPassagesProcessorFacts
         // Three legs, the third the latest; a GPS fix near the end of the first; a zone across the second.
         await SeedAsync();
         await _gpsFixes.WriteAsync([MakeGpsFix("near", _now.AddHours(-30), 0.16, -30)], None);
-        var options = new PublicTrackingOptions
+        PublicTrackingOptions options = new()
         {
             DelayMinutes = delayMinutes,
             PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.075, Lon = -27, RadiusNm = 1 }],
         };
 
-        var run = (await Processor(options).RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor(options).RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(rulesOn, !options.RulesOff);
         Assert.Equal(rulesOn, run.Counts.WithheldLatest == 1);
@@ -302,9 +302,9 @@ public sealed class PublicPassagesProcessorFacts
         // The leg's last GPS fix is an hour ahead of the clock (past the 15 minute tolerance), read from the store like any other.
         await SeedLegAsync("a", _now.AddHours(-2), 10, 20);
 
-        var run = (await Processor(new PublicTrackingOptions { DelayMinutes = 0 }).RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor(new PublicTrackingOptions { DelayMinutes = 0 }).RunAsync(Vessels.Nasha, _dry, None)).Value;
 
-        var piece = Assert.Single(run.Record.Passages);
+        PublicPassage piece = Assert.Single(run.Record.Passages);
         Assert.Equal(_now, piece.EndedAt);
         Assert.DoesNotContain(piece.Points, point => point.Time > _now);
         Assert.Contains(piece.Points, point => point.Time == _now);
@@ -318,11 +318,11 @@ public sealed class PublicPassagesProcessorFacts
         await SeedLegAsync("b", _now.AddDays(-14), 0, -20);
         await SeedLegAsync("open", _now.AddDays(-11), 0, -15, open: true);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(1, run.Counts.WithheldLatest);
         Assert.Equal(2, run.Record.Passages.Count);
-        var longitudes = run.Record.Passages.SelectMany(passage => passage.Points).Select(point => point.Longitude).Distinct().Order().ToList();
+        List<double> longitudes = run.Record.Passages.SelectMany(passage => passage.Points).Select(point => point.Longitude).Distinct().Order().ToList();
         Assert.Equal([-30.0, -20.0], longitudes);
     }
 
@@ -334,7 +334,7 @@ public sealed class PublicPassagesProcessorFacts
         await SeedLegAsync("b", _now.AddDays(-18), 0, -20);
         await SeedLegAsync("c", _now.AddDays(-5), 0, -10);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.DoesNotContain(run.Record.Passages.SelectMany(passage => passage.Points), point => point.Latitude == 5);
         Assert.Equal(2, run.Record.Passages.Count);
@@ -345,7 +345,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await _gpsFixes.WriteAsync([MakeGpsFix("a", _now.AddDays(-20), 0, -30), MakeGpsFix("b", _now.AddDays(-20).AddHours(1), 0.05, -30)], None);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.Empty(run.Record.Passages);
         Assert.NotNull((await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp);
@@ -358,7 +358,7 @@ public sealed class PublicPassagesProcessorFacts
         await SeedAsync();
         await SeedLegAsync("old", _now.AddDays(-30), 0, -40, version: "0;old");
 
-        var run = await Processor().RunAsync(Vessels.Nasha, _apply, None);
+        Result<PublicPassagesRun> run = await Processor().RunAsync(Vessels.Nasha, _apply, None);
 
         Assert.Equal(ErrorKind.Conflict, run.Error!.Kind);
         Assert.Null((await _store.GetAsync(Vessels.Nasha, None)).Value);
@@ -369,9 +369,9 @@ public sealed class PublicPassagesProcessorFacts
     public async Task APrivacyZoneFromConfigurationTrimsTheStoredPassages()
     {
         await SeedAsync();
-        var zoned = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
+        PublicTrackingOptions zoned = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
 
-        var run = (await Processor(zoned).RunAsync(Vessels.Nasha, _apply, None)).Value;
+        PublicPassagesRun run = (await Processor(zoned).RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.Single(run.Record.Passages);
         Assert.True(run.Counts.ZoneGpsFixesRemoved > 0);
@@ -385,7 +385,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        var run = await Processor().RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+        Result<PublicPassagesRun> run = await Processor().RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
 
         Assert.Equal(ErrorKind.Validation, run.Error!.Kind);
         Assert.Contains("--allow-no-zones", run.Error.Message, StringComparison.Ordinal);
@@ -399,8 +399,8 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        var withZone = await Processor(OneZone()).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
-        var withFlag = await Processor().RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true, AllowNoZones = true }, None);
+        Result<PublicPassagesRun> withZone = await Processor(OneZone()).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+        Result<PublicPassagesRun> withFlag = await Processor().RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true, AllowNoZones = true }, None);
 
         Assert.True(withZone.IsSuccess);
         Assert.True(withFlag.IsSuccess);
@@ -411,11 +411,11 @@ public sealed class PublicPassagesProcessorFacts
     public async Task ADryRunWorksWithNoZonesAndTheVerbWarnsInCountsOnly()
     {
         await SeedAsync();
-        var command = new PublicCommand(Processor(), _console);
+        PublicCommand command = new(Processor(), _console);
 
-        var result = await command.RunAsync(Vessels.Nasha, _dry, None);
+        Result result = await command.RunAsync(Vessels.Nasha, _dry, None);
 
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
         Assert.Contains("Warning: no privacy zones are configured", output, StringComparison.Ordinal);
         Assert.DoesNotContain("2026-12-10", output, StringComparison.Ordinal);
@@ -426,8 +426,8 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        var refused = await new PublicCommand(Processor(), _console).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
-        var quiet = new FakeConsole(isInputInteractive: false);
+        Result refused = await new PublicCommand(Processor(), _console).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+        FakeConsole quiet = new(isInputInteractive: false);
         await new PublicCommand(Processor(OneZone()), quiet).RunAsync(Vessels.Nasha, _dry, None);
 
         Assert.True(refused.IsFailure);
@@ -441,7 +441,7 @@ public sealed class PublicPassagesProcessorFacts
         // 20 hours ahead of the clock, at the spot where the first seeded leg ended: a fast tracker clock.
         await _gpsFixes.WriteAsync([MakeGpsFix("future", _now.AddHours(20), 0.15, -30)], None);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         // Without Now in the request the builder would count it as the newest GPS fix instead.
         Assert.Equal(1, run.Counts.IgnoredFutureGpsFixes);
@@ -453,13 +453,13 @@ public sealed class PublicPassagesProcessorFacts
     public async Task TheStoredRecordCarriesTheStampOfTheSettingsAndTheSegmentsItWasBuiltWith()
     {
         await SeedAsync();
-        var options = OneZone();
+        PublicTrackingOptions options = OneZone();
         options.HoldBackNm = 40;
 
         await Processor(options).RunAsync(Vessels.Nasha, _apply, None);
 
-        var stored = (await _store.GetAsync(Vessels.Nasha, None)).Value!;
-        var legs = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        PublicPassagesRecord stored = (await _store.GetAsync(Vessels.Nasha, None)).Value!;
+        IReadOnlyList<Segment> legs = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
         Assert.Equal(PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of(legs)), stored.Stamp);
         Assert.Equal((1440, 40, _version), (stored.Stamp!.DelayMinutes, stored.Stamp.HoldBackNm, stored.Stamp.SplitterVersion));
     }
@@ -470,18 +470,18 @@ public sealed class PublicPassagesProcessorFacts
         await SeedAsync();
         await SeedLegAsync("open", _now.AddDays(-5), 0, -10, open: true);
         await Processor().RunAsync(Vessels.Nasha, _apply, None);
-        var before = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
+        PublicPassagesStamp before = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
 
         // The open segment's end moves with every GPS fix: not a change. A closed leg whose end moved is a rebuilt log.
-        var all = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
-        var open = all.Single(segment => segment.Open);
+        IReadOnlyList<Segment> all = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        Segment open = all.Single(segment => segment.Open);
         await _segments.UpsertAsync(Vessels.Nasha, [open with { End = open.End.AddMinutes(30) }], None);
         await Processor().RunAsync(Vessels.Nasha, _apply, None);
-        var growing = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
-        var closed = all.First(segment => !segment.Open);
+        PublicPassagesStamp growing = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
+        Segment closed = all.First(segment => !segment.Open);
         await _segments.UpsertAsync(Vessels.Nasha, [closed with { End = closed.End.AddMinutes(30) }], None);
         await Processor().RunAsync(Vessels.Nasha, _apply, None);
-        var rebuilt = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
+        PublicPassagesStamp rebuilt = (await _store.GetAsync(Vessels.Nasha, None)).Value!.Stamp!;
 
         Assert.Equal(before, growing);
         Assert.NotEqual(before.SegmentsHash, rebuilt.SegmentsHash);
@@ -490,7 +490,7 @@ public sealed class PublicPassagesProcessorFacts
     [Fact]
     public async Task AnUnknownVesselIsNotFoundAndNothingIsWritten()
     {
-        var run = await Processor().RunAsync("atlantis", _apply, None);
+        Result<PublicPassagesRun> run = await Processor().RunAsync("atlantis", _apply, None);
 
         Assert.Equal(ErrorKind.NotFound, run.Error!.Kind);
         Assert.Empty(_audit.Entries);
@@ -499,7 +499,7 @@ public sealed class PublicPassagesProcessorFacts
     [Fact]
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
-        var processor = new PublicPassagesProcessor(
+        PublicPassagesProcessor processor = new(
             _gpsFixes, _segments, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, _apply, None));
@@ -509,12 +509,12 @@ public sealed class PublicPassagesProcessorFacts
     public async Task TheVerbPrintsCountsOnlyNoPositionNoTimeAndNoZoneName()
     {
         await SeedAsync();
-        var zoned = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret place", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
-        var command = new PublicCommand(Processor(zoned), _console);
+        PublicTrackingOptions zoned = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret place", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
+        PublicCommand command = new(Processor(zoned), _console);
 
-        var result = await command.RunAsync(Vessels.Nasha, _apply, None);
+        Result result = await command.RunAsync(Vessels.Nasha, _apply, None);
 
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
         Assert.Contains("Public passages: 1", output, StringComparison.Ordinal);
         Assert.Contains("Withheld: 1 latest leg", output, StringComparison.Ordinal);
@@ -529,11 +529,11 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
         await _gpsFixes.WriteAsync([MakeGpsFix("late", _now.AddDays(-1), 9, 9)], None);
-        var command = new PublicCommand(Processor(), _console);
+        PublicCommand command = new(Processor(), _console);
 
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.Contains("Segments last built through 2026-11-26 15:00 UTC.", output, StringComparison.Ordinal);
         Assert.Contains("Warning: the segments are older than the newest GPS fix. Run NashaApp tracking process first", output, StringComparison.Ordinal);
     }
@@ -542,7 +542,7 @@ public sealed class PublicPassagesProcessorFacts
     public async Task TheVerbDoesNotWarnWhenTheSegmentsReachTheNewestGpsFix()
     {
         await SeedAsync();
-        var command = new PublicCommand(Processor(), _console);
+        PublicCommand command = new(Processor(), _console);
 
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
@@ -553,7 +553,7 @@ public sealed class PublicPassagesProcessorFacts
     [Fact]
     public async Task TheVerbDryRunSaysNothingWasWritten()
     {
-        var command = new PublicCommand(Processor(), _console);
+        PublicCommand command = new(Processor(), _console);
 
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
@@ -614,9 +614,9 @@ public sealed class PublicPassagesOptionsFacts
     [Fact]
     public void TheStampDiffersWhenTheDelayGoesToOrFromZeroSoTheRecordIsEmptiedUntilRebuilt()
     {
-        var on = PublicPassagesStamp.Of(new PublicTrackingOptions(), new SegmentOptions().SplitterVersion, "hash");
-        var off = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 0 }, new SegmentOptions().SplitterVersion, "hash");
-        var oneMinute = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 1 }, new SegmentOptions().SplitterVersion, "hash");
+        PublicPassagesStamp on = PublicPassagesStamp.Of(new PublicTrackingOptions(), new SegmentOptions().SplitterVersion, "hash");
+        PublicPassagesStamp off = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 0 }, new SegmentOptions().SplitterVersion, "hash");
+        PublicPassagesStamp oneMinute = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 1 }, new SegmentOptions().SplitterVersion, "hash");
 
         Assert.NotEqual(on, off);
         Assert.NotEqual(off, oneMinute);
@@ -626,7 +626,7 @@ public sealed class PublicPassagesOptionsFacts
     [Fact]
     public void TheDefaultsAre25NmAndNoZones()
     {
-        var options = new PublicTrackingOptions();
+        PublicTrackingOptions options = new();
 
         Assert.Equal((25, 0), (options.HoldBackNm, options.PrivacyZones.Count));
         Assert.Equal(25, new PrivacyZoneOptions().RadiusNm);
@@ -655,7 +655,7 @@ public sealed class PublicPassagesOptionsFacts
         Assert.False(Valid(new PublicTrackingOptions { PrivacyZones = [Zone(" ")] }));
         Assert.False(Valid(new PublicTrackingOptions { PrivacyZones = [Zone("A"), Zone("a ")] }));
         Assert.True(Valid(new PublicTrackingOptions { PrivacyZones = [Zone("A"), Zone("B")] }));
-        var many = Enumerable.Range(0, PublicTrackingOptions.MaxPrivacyZones + 1).Select(zoneIdx => Zone($"z{zoneIdx}")).ToList();
+        List<PrivacyZoneOptions> many = Enumerable.Range(0, PublicTrackingOptions.MaxPrivacyZones + 1).Select(zoneIdx => Zone($"z{zoneIdx}")).ToList();
         Assert.False(Valid(new PublicTrackingOptions { PrivacyZones = many }));
         Assert.True(Valid(new PublicTrackingOptions { PrivacyZones = [.. many.Take(PublicTrackingOptions.MaxPrivacyZones)] }));
     }
@@ -663,9 +663,9 @@ public sealed class PublicPassagesOptionsFacts
     [Fact]
     public void ValidationMessagesNameTheIndexNeverTheZoneNameOrPosition()
     {
-        var result = new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { PrivacyZones = [Zone("Secret place", lat: 95)] });
+        ValidateOptionsResult result = new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { PrivacyZones = [Zone("Secret place", lat: 95)] });
 
-        var message = string.Join(' ', result.Failures!);
+        string message = string.Join(' ', result.Failures!);
         Assert.Contains("PrivacyZones:0:Lat", message, StringComparison.Ordinal);
         Assert.DoesNotContain("Secret", message, StringComparison.Ordinal);
         Assert.DoesNotContain("95", message, StringComparison.Ordinal);
@@ -674,19 +674,19 @@ public sealed class PublicPassagesOptionsFacts
     [Fact]
     public void ZonesAndTheHoldBackAreBoundFromConfigurationAndABadOneStopsStartup()
     {
-        var good = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        IConfigurationRoot good = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Nasha:Public:HoldBackNm"] = "40",
             ["Nasha:Public:PrivacyZones:0:Name"] = "Sample zone",
             ["Nasha:Public:PrivacyZones:0:Lat"] = "1.5",
             ["Nasha:Public:PrivacyZones:0:Lon"] = "-2.5",
         }).Build();
-        var bad = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:HoldBackNm"] = "900" }).Build();
+        IConfigurationRoot bad = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:HoldBackNm"] = "900" }).Build();
 
-        var options = new ServiceCollection().AddNashaLib(good).BuildServiceProvider().GetRequiredService<IOptions<PublicTrackingOptions>>().Value;
+        PublicTrackingOptions options = new ServiceCollection().AddNashaLib(good).BuildServiceProvider().GetRequiredService<IOptions<PublicTrackingOptions>>().Value;
 
         Assert.Equal(40, options.HoldBackNm);
-        var zone = Assert.Single(options.PrivacyZones);
+        PrivacyZoneOptions zone = Assert.Single(options.PrivacyZones);
         Assert.Equal((1.5, -2.5, 25), (zone.Lat, zone.Lon, zone.RadiusNm));
         Assert.Throws<OptionsValidationException>(() => new ServiceCollection().AddNashaLib(bad).BuildServiceProvider().GetRequiredService<IOptions<PublicTrackingOptions>>().Value);
     }

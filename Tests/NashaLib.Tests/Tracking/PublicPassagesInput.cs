@@ -27,10 +27,10 @@ internal static class PublicPassagesInput
 
     public static (List<PublicLeg> Legs, List<GpsFix> References) Split(IReadOnlyList<GpsFix> gpsFixes, DateTimeOffset? now = null)
     {
-        var valid = gpsFixes.Where(gpsFix => gpsFix.Valid).OrderBy(gpsFix => gpsFix.Time).ToList();
-        var trusted = now is { } clock ? valid.Where(gpsFix => gpsFix.Time <= clock + PublicPassagesBuilder.FutureTolerance).ToList() : valid;
-        var legs = new List<PublicLeg>();
-        var current = new List<GpsFix>();
+        List<GpsFix> valid = gpsFixes.Where(gpsFix => gpsFix.Valid).OrderBy(gpsFix => gpsFix.Time).ToList();
+        List<GpsFix> trusted = now is { } clock ? valid.Where(gpsFix => gpsFix.Time <= clock + PublicPassagesBuilder.FutureTolerance).ToList() : valid;
+        List<PublicLeg> legs = new();
+        List<GpsFix> current = new();
         void Close()
         {
             if (current.Count > 0)
@@ -41,7 +41,7 @@ internal static class PublicPassagesInput
             current = [];
         }
 
-        foreach (var gpsFix in trusted)
+        foreach (GpsFix gpsFix in trusted)
         {
             if (current.Count > 0 && gpsFix.Time - current[^1].Time > Gap)
             {
@@ -58,7 +58,7 @@ internal static class PublicPassagesInput
     public static PublicPassagesRequest Request(
         IReadOnlyList<GpsFix> gpsFixes, DateTimeOffset since, DateTimeOffset cutoff, DateTimeOffset? now = null, double holdBackNm = 25, IReadOnlyList<PrivacyZoneArea>? zones = null, bool rulesOff = false, bool openLast = false)
     {
-        var (legs, references) = Split(gpsFixes, now);
+        (List<PublicLeg> legs, List<GpsFix> references) = Split(gpsFixes, now);
         if (openLast && legs.Count > 0)
         {
             legs[^1] = legs[^1] with { Open = true };

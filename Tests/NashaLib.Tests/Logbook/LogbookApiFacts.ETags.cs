@@ -39,11 +39,11 @@ public partial class LogbookApiFacts
     [InlineData(null)]
     public async Task WritesWithoutAnETagAreA400(string? ifMatch)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var api = fixture.Api;
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        LogbookApi api = fixture.Api;
 
-        var results = new List<Result>
+        List<Result> results = new()
         {
             await api.UpdateProjectAsync(F.Editor, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(), ifMatch!), None),
             await api.DeleteProjectAsync(F.Editor, new DeleteProjectCommand(seed.ProjectRef, ifMatch!), None),
@@ -60,12 +60,12 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AStaleETagIsA412AndChangesNothing()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var api = fixture.Api;
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        LogbookApi api = fixture.Api;
         const string Stale = "\"999\"";
 
-        var results = new List<Result>
+        List<Result> results = new()
         {
             await api.UpdateProjectAsync(F.Editor, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(), Stale), None),
             await api.DeleteProjectAsync(F.Editor, new DeleteProjectCommand(seed.ProjectRef, Stale), None),
@@ -87,10 +87,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AStaleETagWinsOverAnInvalidBody()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var result = await fixture.Api.UpdateProjectAsync(
+        Result<ProjectResponse> result = await fixture.Api.UpdateProjectAsync(
             F.Editor, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest() with { Title = "" }, "\"999\""), None);
 
         Assert.Equal(ErrorKind.Conflict, result.Error?.Kind);
@@ -99,13 +99,13 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task TheETagFromOneWriteIsTheOneForTheNext()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var first = (await fixture.Api.UpdateTaskAsync(F.Editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(), seed.Task.ETag), None)).Value;
-        var second = await fixture.Api.UpdateTaskAsync(
+        ProjectTaskResponse first = (await fixture.Api.UpdateTaskAsync(F.Editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(), seed.Task.ETag), None)).Value;
+        Result<ProjectTaskResponse> second = await fixture.Api.UpdateTaskAsync(
             F.Editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest() with { Status = ProjectTaskStatus.Done }, first.Etag), None);
-        var replayed = await fixture.Api.UpdateTaskAsync(F.Editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(), first.Etag), None);
+        Result<ProjectTaskResponse> replayed = await fixture.Api.UpdateTaskAsync(F.Editor, new UpdateTaskCommand(seed.TaskRef, F.TaskRequest(), first.Etag), None);
 
         Assert.True(second.IsSuccess);
         Assert.Equal(ErrorKind.Conflict, replayed.Error?.Kind);
@@ -116,11 +116,11 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task OfTwoEditsFromTheSameReadOnlyOneWins()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var command = new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(), seed.Project.ETag);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UpdateProjectCommand command = new(seed.ProjectRef, F.ProjectRequest(), seed.Project.ETag);
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => fixture.Api.UpdateProjectAsync(F.Editor, command, None))));
+        Result<ProjectResponse>[] results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => fixture.Api.UpdateProjectAsync(F.Editor, command, None))));
 
         Assert.Single(results, result => result.IsSuccess);
         Assert.All(results.Where(result => result.IsFailure), result => Assert.Equal(ErrorKind.Conflict, result.Error?.Kind));
@@ -130,10 +130,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task ConcurrentCreatesEachGetTheirOwnIdAndAuditEntry()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var notes = await Task.WhenAll(Enumerable.Range(0, 25).Select(noteIdx =>
+        Result<ProjectNoteResponse>[] notes = await Task.WhenAll(Enumerable.Range(0, 25).Select(noteIdx =>
             Task.Run(() => fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest($"Entry {noteIdx}")), None))));
 
         Assert.All(notes, note => Assert.True(note.IsSuccess));

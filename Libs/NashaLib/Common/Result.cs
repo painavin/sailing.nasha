@@ -55,7 +55,7 @@ public sealed record Error(ErrorKind Kind, string Message)
     {
         ArgumentNullException.ThrowIfNull(fieldErrors);
 
-        var first = fieldErrors.Values.SelectMany(messages => messages).FirstOrDefault()
+        string first = fieldErrors.Values.SelectMany(messages => messages).FirstOrDefault()
             ?? throw new ArgumentException("A validation error needs at least one message.", nameof(fieldErrors));
         return new(ErrorKind.Validation, first) { FieldErrors = fieldErrors };
     }
