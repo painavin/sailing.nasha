@@ -84,6 +84,7 @@ The owner's settings page lists every setting; those below still show "Coming so
   4. `NashaApp tracking import-garmin --apply --env prod` (Navin's own sign-in and typed `prod` confirmation).
   5. `tracking process --rebuild --env prod`, then the public passages and stats steps (the Process positions button).
   6. Delete the local `.local/nasha.db` and reimport it too.
+- **Azure so far (2026-12-11):** `telemetry` deleted and recreated from Bicep; 6,120 GPS fixes imported. The process step failed because production still holds segment documents in the old shape, which cannot be read. Fixed in code (an applied rebuild removes every stored segment unread); it needs a push and deploy, then the script again with `-SkipDelete` (the import repeats safely: already-stored GPS fixes are left as they are).
 - **Local lesson:** the Local environment defaults to the in-memory store, so a separate import and process lose the data; the script sets `Nasha__Storage__Provider=Sqlite` for Local and fails if the process step reads 0 GPS fixes. The first local run wrote 6,120 GPS fixes into memory.
 - **Waits on:** the push (Navin's go), then Claude runs steps 2 and 3 with the what-if shown first, and Navin runs steps 4 and 5 himself.
 
@@ -105,4 +106,4 @@ The owner's settings page lists every setting; those below still show "Coming so
 | | "Segments last built through" stays as the end of the newest stored segment | 2026-12-11 |
 | | Decisions #94 to #97 written | 2026-12-11 |
 | | Delay change built and committed locally (`0cf58d6`) | 2026-12-11 |
-| Lifetime stats read the stored segments only and are live (decision #98); hold-back reference from the newest segment (#29); own log line for an unreadable stamp (#30); CI format fix `7c8837c` pushed (#32); `scripts/check.sh` already runs `dotnet test` with `-m:1` (#35 needed nothing) | 2026-12-11 |
+|  | Lifetime stats read the stored segments only and are live (decision #98); hold-back reference from the newest segment (#29); own log line for an unreadable stamp (#30); CI format fix `7c8837c` pushed (#32); `scripts/check.sh` already runs `dotnet test` with `-m:1` (#35 needed nothing)                                                                                                                                                                                                                                                                                              |  2026-12-11        |

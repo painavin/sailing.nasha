@@ -304,7 +304,7 @@ Limits: a boat moving faster than the moving speed for the moving time is a Leg 
 
 - `PassageLogProcessor.RunAsync`: read, split, list stored Segments, plan created, updated and unchanged, then with `Apply`: upsert, remove stale, audit (`tracking.segments.compute`, field names `created`, `updated`, `removed`).
 - Segments of the **same** version that the GPS fixes no longer produce are removed on apply.
-- Segments of **another** version are removed only with `Rebuild`; an apply with such segments fails with a Conflict that says so (a dry run lists them).
+- Segments of **another** version are removed only with `Rebuild`; an apply with such segments fails with a Conflict that says so (a dry run lists them). **An applied `Rebuild` first removes every stored segment of the vessel without reading it** (`ISegmentStore.DeleteAllAsync`), so a document in an old stored shape, which cannot be read, goes too; the run then writes the new ones, and a crash in between leaves a gap that the next run fills.
 - `ISegmentStore`: `UpsertAsync` writes by id and leaves an identical document alone; `ListAsync` returns Segments overlapping a range, oldest first; `DeleteAsync` removes by id.
 - A corrupt document throws `InvalidDataException` naming the document and field.
 - Output (CLI) is counts, the longest and shortest duration and a `Took` line, never a position.

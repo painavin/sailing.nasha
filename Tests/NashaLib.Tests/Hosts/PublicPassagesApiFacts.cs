@@ -636,6 +636,9 @@ public class PublicPassagesApiFacts
 
         public Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("the public API never deletes segments");
+
+        public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("the public API never deletes segments");
     }
 
     [Fact]
