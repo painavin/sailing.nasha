@@ -229,7 +229,11 @@ test.describe('settings page, desktop', () => {
     await expect(page.locator('body > footer')).toBeAttached();
 
     // Scrolling inside the pane moves the pane, not the document or the sidebar, even past its end (overscroll is contained).
+    // The stubbed category is short, so a spacer makes the pane overflow whatever the font and window; the layout is under test, not the rows.
     await page.locator('#settings-pane').evaluate((pane) => {
+      const spacer = document.createElement('div');
+      spacer.style.height = '2000px';
+      pane.append(spacer);
       pane.scrollTop = 200;
     });
     const inside = await box();
