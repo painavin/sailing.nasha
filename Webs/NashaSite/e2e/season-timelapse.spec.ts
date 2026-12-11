@@ -295,3 +295,148 @@ test.describe('Stats: the season timelapse zones', () => {
     });
   });
 });
+
+// The camera: Play follows the playhead and Pause zooms out. The page's decision is on the map frame (data-camera and
+// data-fit-requests), so it can be asserted without a map; the zoom level itself is the map component's follow zoom.
+test.describe('Stats: the season timelapse camera', () => {
+  test.use({ timezoneId: 'UTC' });
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubNoBasemap(page);
+  });
+
+  async function open(page: Page, years: number[] = [2026]): Promise<void> {
+    await stubTimelapse(page, years, 'public', 'UTC');
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/stats/');
+    await waitForAccount(page, 'signedOut');
+    await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
+  }
+
+  function frame(page: Page) {
+    return card(page).locator('[data-camera]');
+  }
+
+  function follow(page: Page) {
+    return card(page).getByRole('button', { name: 'Follow', exact: true });
+  }
+
+  test('it starts as an overview of the year, not following', async ({ page }) => {
+    await open(page);
+
+    await expect(frame(page)).toHaveAttribute('data-camera', 'overview');
+    await expect(follow(page)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('Play turns Follow on and Pause turns it off and zooms out to the year', async ({
+    page,
+  }) => {
+    await open(page);
+
+    await card(page).getByRole('button', { name: 'Play', exact: true }).click();
+
+    await expect(frame(page)).toHaveAttribute('data-camera', 'following');
+    await expect(follow(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(frame(page)).toHaveAttribute('data-fit-requests', '0');
+
+    await card(page).getByRole('button', { name: 'Pause playback' }).click();
+
+    await expect(frame(page)).toHaveAttribute('data-camera', 'overview');
+    await expect(follow(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(frame(page)).toHaveAttribute('data-fit-requests', '1');
+  });
+
+  test('Follow is a toggle and does not zoom out when it is switched off', async ({ page }) => {
+    await open(page);
+
+    await follow(page).click();
+    await expect(follow(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(frame(page)).toHaveAttribute('data-camera', 'following');
+
+    await follow(page).click();
+    await expect(follow(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(frame(page)).toHaveAttribute('data-fit-requests', '0');
+  });
+
+  test('dragging the thumb while paused does not follow', async ({ page }) => {
+    await open(page);
+
+    await card(page)
+      .getByRole('slider', { name: 'Voyage time' })
+      .fill(String(LEG_HOURS * HOUR_MS));
+
+    await expect(frame(page)).toHaveAttribute('data-camera', 'overview');
+    await expect(frame(page)).toHaveAttribute('data-fit-requests', '0');
+  });
+
+  test('a new year switches Follow off and fits the new year', async ({ page }) => {
+    await open(page, [2026, 2025]);
+    await follow(page).click();
+    await expect(frame(page)).toHaveAttribute('data-camera', 'following');
+
+    await card(page).getByLabel('Year').selectOption('2025');
+
+    await expect(card(page).getByText('1 leg ·')).toBeVisible();
+    await expect(frame(page)).toHaveAttribute('data-camera', 'overview');
+    await expect(follow(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(frame(page)).not.toHaveAttribute('data-fit-requests', '0');
+  });
+
+  test('Follow works from the keyboard', async ({ page }) => {
+    await open(page);
+
+    await follow(page).focus();
+    await page.keyboard.press('Enter');
+
+    await expect(follow(page)).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+// Needs a real map (WebGL); it skips where the browser cannot make one. The basemap token is answered, the tiles are not.
+test.describe('Stats: the season timelapse, a map the visitor moves', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test('a pan by hand switches Follow off and does not zoom out', async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.route('**/api/basemap/token', (route) =>
+      route.fulfill({
+        json: {
+          baseUrl: '/basemap',
+          token: '',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          tilesFile: 'tiles.pmtiles',
+        },
+      }),
+    );
+    await stubTimelapse(page, [2026], 'public', 'UTC');
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/stats/');
+    await waitForAccount(page, 'signedOut');
+    const canvas = card(page).locator('canvas.maplibregl-canvas');
+    const drawn = await canvas
+      .waitFor({ state: 'visible', timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    test.skip(!drawn, 'this browser cannot draw the map');
+    const follow = card(page).getByRole('button', { name: 'Follow', exact: true });
+    await follow.click();
+    await expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    if (box === null) {
+      test.skip(true, 'the map has no box');
+      return;
+    }
+
+    // Off the centre: the followed marker sits there and would take the drag.
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7 - 120, box.y + box.height * 0.7 - 60, {
+      steps: 8,
+    });
+    await page.mouse.up();
+
+    await expect(follow).toHaveAttribute('aria-pressed', 'false');
+    await expect(card(page).locator('[data-camera]')).toHaveAttribute('data-fit-requests', '0');
+  });
+});

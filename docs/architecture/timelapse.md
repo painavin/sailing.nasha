@@ -53,3 +53,18 @@ A single-passage replay, every track ever sailed, journal entries and photos on 
 ## 6. Switching years
 
 The voyage on screen stays (dimmed, `aria-busy`) while the next year loads, with the status "Loading <year>…" in the card; the dropdown stays mounted and keeps focus. A failed year shows "That year could not be loaded. Try again in a moment." in the same frame, with the dropdown still usable and no voyage.
+
+## 7. Camera: Follow, Play and Pause
+
+The zoom is the map component's follow zoom (`FOLLOW_ZOOM` in [`MapLibreTrackMap.tsx`](../../Webs/NashaSite/src/components/map/MapLibreTrackMap.tsx), stated in the [map component guide](../guides/map-component.md)); the card has no zoom number of its own. The decisions are pure steps in [`camera.ts`](../../Webs/NashaSite/src/components/timelapse/camera.ts); the map frame carries `data-camera` (`following` or `overview`) and `data-fit-requests` so a spec can see them without a map.
+
+| Action | Follow | Camera |
+|---|---|---|
+| Play | on | eases in to the follow zoom on the playhead, then keeps it centred (a jump per update, so the step from one Leg to the next never flies across the map) |
+| Pause, or playback reaching the end of the last Leg | off | zooms out to the whole year's track |
+| Follow button (a toggle: `aria-pressed`) | flips | on: eases in as above, also while paused; off: the map stays where it is |
+| Dragging the scrubber while paused | unchanged | moves the Live panel and the marker; the camera moves only if Follow is on |
+| Pan, zoom or keys on the map by hand | off | stays where the visitor put it |
+| A new year | off | fits the new year |
+
+With reduced motion the camera jumps instead of easing.

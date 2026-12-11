@@ -40,6 +40,8 @@ Added for the Where we are page (all optional, none of them a library type):
 | `markers` | `MapMarker[]`: `id`, `kind` (`boat` arrow for the last known GPS fix, `playhead` dot), `lon`, `lat`, `headingDeg`. DOM markers, hidden from assistive technology (the page's text carries the same facts); coloured by the theme tokens in `map.css`. |
 | `colorBy` | `none` or `speed`. `speed` colours the picked leg (every leg when none is picked) from the speed of each step (see the notes below the table). |
 | `follow` | `{ markerId, requestId }`: each time `requestId` changes the view eases to that marker (zoom 11, no animation under reduced motion). |
+| `tracking` | `{ markerId, on, onUserMove }`: while `on` the view eases in to the marker at the same follow zoom as `follow` (no animation under reduced motion), then keeps it centred with a jump per update (never a fly across the map); a drag, wheel, pinch or key move by the visitor calls `onUserMove`, and the page turns `on` off. Used by the season timelapse. |
+| `fitRequestId` | Each time it changes the view fits every leg again (zoom out). 0 means no request yet. |
 | `padding` | Pixels kept clear on each side for every fit (first fit, new range, picked leg); the view is fitted again when it changes. The page uses it to keep the track out from under the Live card. |
 | `popups` | Default true. The page turns the leg popup off because its Passage card names the leg. |
 | `fill`, `bare` | `fill` takes the parent's height with no border of its own; `bare` (on `TrackMap`) leaves out the leg list and keyboard hint because the page supplies them. |

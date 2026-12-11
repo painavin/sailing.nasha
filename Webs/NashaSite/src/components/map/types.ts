@@ -78,6 +78,14 @@ export interface FollowRequest {
   requestId: number;
 }
 
+// Keeps a marker centred at the follow zoom while `on` (the season timelapse); a pan, zoom or key move by the visitor
+// calls onUserMove, and the page then turns `on` off. The one-shot `follow` above is unchanged.
+export interface TrackingRequest {
+  markerId: string;
+  on: boolean;
+  onUserMove: () => void;
+}
+
 export interface TrackMapProps {
   tracks: TrackCollection;
   stays?: readonly StayPoint[];
@@ -101,6 +109,9 @@ export interface TrackMapProps {
   markers?: readonly MapMarker[];
   colorBy?: ColorBy;
   follow?: FollowRequest;
+  tracking?: TrackingRequest;
+  // Each time this changes the view fits every leg again (zoom out); 0 means no request yet.
+  fitRequestId?: number;
   // Applied to every fit (the first, a new range, a picked leg); the view is fitted again when it changes.
   padding?: MapPadding;
   // The popup over a picked leg; default true. A page that lists the legs itself turns it off.

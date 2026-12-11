@@ -25,6 +25,8 @@ interface Props {
   emptyText: string;
   // The season timelapse shows the GPS fix at the played point, not the last known one: no age, and the labels say so.
   replay?: boolean;
+  // A toggle (aria-pressed) when given: the season timelapse's Follow keeps the map on the played point. Absent: a plain button.
+  following?: boolean;
 }
 
 function Readout({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
@@ -49,6 +51,7 @@ export function LiveCard({
   timeZone,
   emptyText,
   replay = false,
+  following,
 }: Props) {
   const label = replay ? 'GPS fix at the played point' : 'Last known GPS fix';
   const base =
@@ -116,7 +119,8 @@ export function LiveCard({
             <button
               type="button"
               onClick={onFollow}
-              className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-nasha-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
+              {...(following === undefined ? {} : { 'aria-pressed': following })}
+              className={`rounded-full px-3 py-1 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white ${following === true ? 'border border-white bg-transparent text-white' : 'bg-white text-nasha-navy'}`}
             >
               Follow
             </button>

@@ -16,6 +16,13 @@ import { MapErrorBoundary } from '../where/MapErrorBoundary';
 import { PlayCard } from '../where/PlayCard';
 import { boatTime, formatDuration, formatNm } from '../where/playback';
 import { usePlayer } from '../where/use-player';
+import {
+  INITIAL_CAMERA,
+  onFollowToggle,
+  onPlayingChange,
+  onUserMove,
+  onYearChange,
+} from './camera';
 import { buildTimeline, joinsOf, locate, visitorTimeZone } from './timeline';
 import { fetchTimelapseYear, fetchTimelapseYears, type TimelapseYear } from './timelapse-api';
 import { useNarrow, useTheme } from './use-environment';
@@ -119,10 +126,24 @@ function Voyage({ data, basemap: first }: VoyageProps) {
   const located = locate(timeline, player.timeMs);
   const motion = located?.motion ?? null;
   const [colourBySpeed, setColourBySpeed] = useState(false);
-  const [followRequest, setFollowRequest] = useState(0);
+  const [camera, setCamera] = useState(INITIAL_CAMERA);
+  // Camera decisions follow the player and the year while rendering, so no frame shows the old view.
+  const [wasPlaying, setWasPlaying] = useState(player.playing);
+  if (wasPlaying !== player.playing) {
+    setWasPlaying(player.playing);
+    setCamera(onPlayingChange(camera, wasPlaying, player.playing));
+  }
+  const [shownYear, setShownYear] = useState(data.year);
+  if (shownYear !== data.year) {
+    setShownYear(data.year);
+    setCamera(onYearChange(camera));
+  }
   // Phones and tablets start with the one-line strip; a wide screen starts open.
   const [chosen, setChosen] = useState<{ narrow: boolean; open: boolean } | null>(null);
   const liveOpen = chosen?.narrow === narrow ? chosen.open : !narrow;
+  const handleUserMove = () => {
+    setCamera((current) => onUserMove(current));
+  };
   const padding: MapPadding = {
     top: liveOpen ? OVERLAY_TOP_OPEN : OVERLAY_TOP_STRIP,
     right: 50,
@@ -138,7 +159,11 @@ function Voyage({ data, basemap: first }: VoyageProps) {
 
   return (
     <>
-      <div className={`${FRAME.map} mt-4`}>
+      <div
+        className={`${FRAME.map} mt-4`}
+        data-camera={camera.following ? 'following' : 'overview'}
+        data-fit-requests={camera.fitRequest}
+      >
         {basemap !== null && (
           <MapErrorBoundary>
             <TrackMap
@@ -154,7 +179,8 @@ function Voyage({ data, basemap: first }: VoyageProps) {
               timeZone={zone}
               markers={markers}
               colorBy={colourBySpeed ? 'speed' : 'none'}
-              follow={{ markerId: 'playhead', requestId: followRequest }}
+              tracking={{ markerId: 'playhead', on: camera.following, onUserMove: handleUserMove }}
+              fitRequestId={camera.fitRequest}
               padding={padding}
               label={`Map of the ${data.year.toString()} season: every passage of the year, drawn as separate lines. The Play bar below replays them one after another.`}
             />
@@ -177,8 +203,9 @@ function Voyage({ data, basemap: first }: VoyageProps) {
           onOpenChange={(open) => {
             setChosen({ narrow, open });
           }}
+          following={camera.following}
           onFollow={() => {
-            setFollowRequest((count) => count + 1);
+            setCamera(onFollowToggle(camera));
           }}
           narrow={narrow}
           timeZone={zone}
