@@ -68,7 +68,7 @@ async function stubSettings(page: Page, options: { conflictOnce?: string } = {})
 async function open(page: Page, stubOptions: { conflictOnce?: string } = {}): Promise<Stub> {
   await stubSignIn(page, 'owner');
   const stub = await stubSettings(page, stubOptions);
-  await page.goto('/admin/settings/');
+  await page.goto('/admin/');
   await waitForAccount(page, 'owner');
   // A phone starts on the list of categories, and Home is a page you drill into; a desktop shows Home at once.
   const phone = (page.viewportSize()?.width ?? 1280) < 768;
@@ -201,33 +201,52 @@ test.describe('settings page, desktop', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible();
   });
 
-  test('only the right pane scrolls: the sidebar stays and the page does not', async ({ page }) => {
+  test('the pane and the sidebar scroll inside the box and never move the page; the page scrolls to the site footer', async ({
+    page,
+  }) => {
     await open(page);
     await nav(page).getByRole('button', { name: 'Public and privacy', exact: true }).click();
-    const layout = await page.evaluate(() => {
-      const pane = document.getElementById('settings-pane');
-      const nav = document.querySelector('nav[aria-label="Settings categories"]');
-      if (!pane || !nav) {
-        throw new Error('The settings layout is missing.');
-      }
-      return {
-        documentOverflow: document.documentElement.scrollHeight - window.innerHeight,
-        paneScrolls: getComputedStyle(pane).overflowY === 'auto',
-        navTop: Math.round(nav.getBoundingClientRect().top),
-      };
-    });
-    expect(layout.documentOverflow).toBeLessThanOrEqual(1);
-    expect(layout.paneScrolls).toBe(true);
+    const box = async () =>
+      page.evaluate(() => {
+        const pane = document.getElementById('settings-pane');
+        const sidebar = document.querySelector('nav[aria-label="Settings categories"]');
+        if (!pane || !sidebar) {
+          throw new Error('The settings layout is missing.');
+        }
+        return {
+          scrollY: Math.round(window.scrollY),
+          documentOverflow: document.documentElement.scrollHeight - window.innerHeight,
+          paneScrollTop: Math.round(pane.scrollTop),
+          paneScrolls: getComputedStyle(pane).overflowY === 'auto',
+          sidebarTop: Math.round(sidebar.getBoundingClientRect().top),
+        };
+      });
+
+    // The site footer sits below the box, so the document is taller than the window.
+    const before = await box();
+    expect(before.documentOverflow).toBeGreaterThan(0);
+    expect(before.paneScrolls).toBe(true);
+    await expect(page.locator('body > footer')).toBeAttached();
+
+    // Scrolling inside the pane moves the pane, not the document or the sidebar, even past its end (overscroll is contained).
     await page.locator('#settings-pane').evaluate((pane) => {
       pane.scrollTop = 200;
     });
-    const navAfter = await page.evaluate(() =>
-      Math.round(
-        document.querySelector('nav[aria-label="Settings categories"]')?.getBoundingClientRect()
-          .top ?? -1,
-      ),
-    );
-    expect(navAfter).toBe(layout.navTop);
+    const inside = await box();
+    expect(inside.paneScrollTop).toBeGreaterThan(0);
+    expect(inside.scrollY).toBe(0);
+    expect(inside.sidebarTop).toBe(before.sidebarTop);
+    await page.mouse.move(700, 400);
+    await page.mouse.wheel(0, 5000);
+    const afterWheel = await box();
+    expect(afterWheel.scrollY).toBe(0);
+
+    // The page itself scrolls to reveal the footer, and the box keeps its own scroll positions.
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    await expect(page.locator('body > footer')).toBeInViewport();
+    expect((await box()).paneScrollTop).toBe(afterWheel.paneScrollTop);
   });
 
   test('switching category returns the pane to the top', async ({ page }) => {
@@ -309,7 +328,7 @@ test('the privacy zone editor asks before removing a zone', async ({ page }) => 
     return route.fulfill({ json: { ...zones, value: body.value, eTag: '"zones2"' } });
   });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/admin/settings/');
+  await page.goto('/admin/');
   await waitForAccount(page, 'owner');
   await nav(page).getByRole('button', { name: 'Public and privacy', exact: true }).click();
 

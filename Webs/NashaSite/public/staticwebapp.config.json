@@ -26,6 +26,15 @@
   },
   "routes": [
     {
+      "route": "/admin/settings*",
+      "allowedRoles": ["owner"],
+      "redirect": "/admin/",
+      "statusCode": 301,
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/admin*",
       "allowedRoles": ["owner"],
       "headers": {

@@ -66,7 +66,7 @@ The stored record carries a **stamp**: the delay, the hold-back and a SHA-256 ha
 
 ## Settings (validated at startup)
 
-These are listed once, here. Each is in the settings catalog, area "Public and privacy", and is edited on `/admin/settings` ([settings guide](settings.md)); a stored value replaces the appsettings one, and `tracking public` reloads them at the start of every run.
+These are listed once, here. Each is in the settings catalog, area "Public and privacy", and is edited on `/admin/` ([settings guide](settings.md)); a stored value replaces the appsettings one, and `tracking public` reloads them at the start of every run.
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |

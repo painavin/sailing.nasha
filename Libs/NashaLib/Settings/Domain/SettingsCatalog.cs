@@ -49,7 +49,7 @@ public static class SettingsCatalog
 
     private const SettingCategory About = SettingCategory.About;
 
-    private const string EntraHelp = "Change this in the Entra admin center or with NashaApp users (decision #55).";
+    private const string EntraHelp = "Change this in the Entra admin center or with NashaApp users.";
 
     private const string Email = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
 

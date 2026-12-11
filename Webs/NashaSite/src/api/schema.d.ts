@@ -861,7 +861,6 @@ export interface components {
             provisional: boolean;
             publishes: boolean;
             confirmation: string;
-            source: string;
             keywords: string[];
         };
         TrackCollectionResponse: {

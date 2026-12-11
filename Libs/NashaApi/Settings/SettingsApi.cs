@@ -40,7 +40,8 @@ public static class SettingsRoutes
 
 public sealed record SettingCategoryView(string Id, string Label, string Group, string Blurb);
 
-// Everything the page needs to draw a row: the catalog fields plus the effective value and its ETag.
+// Everything the page needs to draw a row: the catalog fields plus the effective value and its ETag. The catalog's developer-only
+// reference field (requirement ids, decision numbers) is deliberately not here: nothing the page can show carries one.
 public sealed record SettingView(
     string Key,
     string Category,
@@ -66,7 +67,6 @@ public sealed record SettingView(
     bool Provisional,
     bool Publishes,
     string Confirmation,
-    string Source,
     IReadOnlyList<string> Keywords);
 
 public sealed record SettingsResponse(IReadOnlyList<SettingCategoryView> Categories, IReadOnlyList<SettingView> Settings);
@@ -252,7 +252,6 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             definition.Provisional,
             definition.Publishes,
             definition.Confirmation.ToString().ToLowerInvariant(),
-            definition.Source,
             definition.Keywords);
     }
 

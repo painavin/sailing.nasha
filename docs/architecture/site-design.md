@@ -124,7 +124,7 @@ Sticky, with the same two rows at every width. `BaseLayout` sets `--header-h` to
 | The boat | `/the-boat/` | everyone | `pages/the-boat/index.astro` |
 | Our story | `/our-story/` | everyone | `pages/our-story/index.astro` |
 | Logbook (lock icon) | `/logbook/` | Crew, Editor, Owner | Stream C2's pages under `pages/logbook/` |
-| Admin (lock icon) | `/admin/` | Owner | `pages/admin/index.astro` |
+| Admin (lock icon) | `/admin/` | Owner | `pages/admin/index.astro` (the settings page, [settings guide](../guides/settings.md); `/admin/settings/` redirects here) |
 
 - **Real links**, and the current one has `aria-current="page"`. `BaseLayout` works out the current tab from the page's path with `activeTabFor()` (`/logbook/project/` is under Logbook); a page can pass `tab="…"` to override it. Pages outside the tabs (`/account/`, `/privacy/`, the 404) mark none.
 - **Logbook and Admin are built `hidden`**, with a `data-show-for` attribute listing the roles, the same lists as their route rules (`LOGBOOK_ROLES`, `ADMIN_ROLES`; `swa-config.test.ts` checks they match). The account island reveals them once it knows the roles. On a Logbook or Admin page that tab is built visible, since only people with the role can open those pages. **Hiding a tab is cosmetic**: the route rules gate the pages and NashaApi checks the area on every request (A5, decision #36). Any element can use `data-show-for` the same way, as the "live position" box on Where we are does.

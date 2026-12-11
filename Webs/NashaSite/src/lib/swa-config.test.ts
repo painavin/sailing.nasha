@@ -8,6 +8,8 @@ import { ADMIN_ROLES, LOGBOOK_ROLES } from './site-tabs';
 interface Route {
   route: string;
   allowedRoles?: string[];
+  redirect?: string;
+  statusCode?: number;
   headers?: Record<string, string>;
 }
 
@@ -36,6 +38,21 @@ describe('staticwebapp.config.json', () => {
     const logbook = config.routes.find((route) => route.route === '/logbook*');
     expect(logbook?.headers?.['Cache-Control']).toBe('private, no-cache');
     expect(logbook?.allowedRoles).toEqual(['crew', 'editor', 'owner']);
+  });
+
+  // The settings page used to be /admin/settings/ (decision #88); the one address is /admin/. The redirect keeps the owner gate and
+  // sits before /admin* so it is the rule that matches.
+  it('sends the old /admin/settings address to /admin/, owner only', () => {
+    const old = config.routes.findIndex((route) => route.route === '/admin/settings*');
+    const admin = config.routes.findIndex((route) => route.route === '/admin*');
+    expect(old).toBeGreaterThanOrEqual(0);
+    expect(old).toBeLessThan(admin);
+    expect(config.routes[old]).toMatchObject({
+      allowedRoles: ['owner'],
+      redirect: '/admin/',
+      statusCode: 301,
+    });
+    expect(config.routes[admin]?.allowedRoles).toEqual(['owner']);
   });
 
   it('marks every API response no-store, since they can be per user', () => {
