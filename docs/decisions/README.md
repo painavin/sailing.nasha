@@ -105,6 +105,7 @@
 | 98 | 2026-12-11 | [The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live: no delay, the open Leg counts; supersedes the published-miles point of #94 and the whole-day cutoff of #89.](#decision-98) | Decided |
 | 99 | 2026-12-11 | [The lifetime Passages counter counts Legs: a passage is one Leg.](#decision-99) | Decided |
 | 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.](#decision-100) | Decided |
+| 101 | 2026-12-11 | [Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.](#decision-101) | Decided |
 | 103 | 2026-12-11 | [Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.](#decision-103) | Decided; supersedes the last line of [#93](#decision-93) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
@@ -1957,6 +1958,20 @@ The segments answer tells the Owner, and no one else, which Legs are hidden; it 
 - **Rejected options:** A separate `passage-visibility` document hidden by time span (the first version: more moving parts, a sibling Leg could be published when one was shown again, an open Leg's span was a snapshot, a malformed entry failed open); a catalog setting holding a list (a setting is for a value); publishing straight after a toggle by running step 2 in the request (the existing queue and lock own processing).
 - **Fail closed:** a stored `publicVisible` that is not a boolean is refused by the segment read, so the public path fails instead of publishing; the tolerant id-and-flag read for a rebuild counts it as hidden.
 - **Known cost:** a rebuild that moves a hidden Leg's start loses the choice (visible again, needs hiding again); this is the warned and confirmed case. A crash between the purge and the write of the new segments loses the flags too (open item #44).
+- **Status:** Decided
+
+<a id="decision-101"></a>
+
+### 101. Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.
+
+*2026-12-11*
+
+Navin approved `NashaApp settings export` and `settings import` (open item 46). The file is one JSON document of every wired, editable setting, in the order of the settings reference ([admin settings §11](../guides/admin-settings.md#11-export-and-import-decision-101)).
+Import is a dry run unless `--apply`; it refuses the whole file if any entry is invalid; every change keeps the `set` rules (ETag, confirmation, audit); `--replace` resets absent settings to their defaults with `--confirm`, but never an alarm or privacy setting (any setting with a confirmation rule, and the alerts and public-and-privacy areas; they change only when the file names them).
+The file holds personal data, so the verbs refuse a path that resolves into the repository (links followed) and create an export owner-only. On prod, export and the dry run need the owner sign-in like an apply. A file exported from another environment needs `--confirm` to apply. Tightening privacy changes are written before loosening ones.
+
+- **Why:** A new site (or a restore) needs dozens of settings set in one reviewed step, not one `set` at a time. A dry run with a diff lets Navin read what will change, and refusing the whole file on one error means a typo never half-applies. Alarm and privacy settings are never reset as a side effect (CLAUDE.md); the first review found `--replace` removing zones and the delay for a key the file never mentioned.
+- **Rejected options:** A file of defaults kept in the repository (it would drift from the catalog, which is the only source of defaults, and could end up holding personal data); an import with no dry run; skipping bad entries and applying the rest.
 - **Status:** Decided
 
 <a id="decision-103"></a>

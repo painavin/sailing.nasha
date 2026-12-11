@@ -329,6 +329,27 @@ The token only exists once that PUT has started, so it takes two deployments ([`
 2. Publish the API and the site: push to `main`, or run `scripts/publish.sh` ([dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api)).
 3. Check: `https://www.sailingnasha.com/` answers 200 and `https://www.sailingnasha.com/api/health` returns `"status":"ok"`.
 
+### 5.6 Configure the site for first use, or restore the settings
+
+Uses `NashaApp settings export` and `import` ([admin settings §11](../guides/admin-settings.md#11-export-and-import-decision-101)). **Nothing is applied without `--apply`.** The file holds personal data (privacy zones, emails): keep it in `~/.nasha-data/`, never in the repository (the verbs refuse a path inside it), and never commit or share it.
+
+1. **Get a file to edit.** For a new site, a template of the defaults; to restore or tidy, the current values:
+   ```bash
+   dotnet run --project Apps/NashaApp -- settings export --template --file ~/.nasha-data/settings-template.json
+   dotnet run --project Apps/NashaApp -- settings export --env prod --file ~/.nasha-data/settings-prod.json   # type prod; your Azure sign-in is checked too
+   ```
+2. **Edit it.** Change only the `value` of the settings you want; delete the entries you don't care about, or keep them (an unchanged value writes nothing).
+3. **Dry run on prod** (type `prod`; your Azure sign-in is checked; prints a diff, writes nothing, shows what needs `--confirm`). If the file came from another environment (`exportedFrom`), it warns and `--apply` will need `--confirm`:
+   ```bash
+   dotnet run --project Apps/NashaApp -- settings import --env prod --file ~/.nasha-data/settings-prod.json
+   ```
+4. **Read the diff.** Correct any "invalid" line first: one invalid entry refuses the whole file. `--replace` is for a restore: it also resets every setting not in the file to its default, except alarm and privacy settings (zones, delay, hold-back), which stay unless the file names them; it needs `--confirm`.
+5. **Apply** (type `prod`; your Azure sign-in is checked):
+   ```bash
+   dotnet run --project Apps/NashaApp -- settings import --env prod --file ~/.nasha-data/settings-prod.json --apply [--confirm]
+   ```
+6. **Check**: run the dry run again; it should say `0 changed`.
+
 ## 6. CI's Azure identity (`svnasha-id-github`)
 
 Created by [`githubIdentity.bicep`](../../Infra/modules/githubIdentity.bicep).
