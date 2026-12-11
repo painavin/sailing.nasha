@@ -105,7 +105,8 @@ public class PublicPassagesBuilderFacts
     {
         var near = Leg(_t0, 0, -30);
         var latest = Leg(_t0.AddDays(1), 0.3, -30);
-        var metres = TrackSimplifier.DistanceMetres(near[^1], latest[^1]);
+        // The nearest point of the latest leg to the end of the near leg: its first fix.
+        var metres = TrackSimplifier.DistanceMetres(near[^1], latest[0]);
         var fixes = near.Concat(latest).ToList();
 
         var exactly = Build(fixes, holdBackNm: metres / 1852 * (1 + 1e-12));

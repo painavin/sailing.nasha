@@ -30,7 +30,17 @@ public sealed record PublicPassagesRun(PublicPassagesRecord Record, PublicPassag
 {
     public string RecordId { get; init; } = string.Empty;
 
+    public int ZonesConfigured { get; init; }
+
     public bool Changed => !Record.SameResultAs(Previous);
+}
+
+// Apply stores the result; AllowNoZones is the explicit "yes, publish with no privacy zone configured" (S4).
+public sealed record PublicPassagesRunOptions
+{
+    public bool Apply { get; init; }
+
+    public bool AllowNoZones { get; init; }
 }
 
 public sealed class PublicPassagesProcessor(
@@ -45,8 +55,14 @@ public sealed class PublicPassagesProcessor(
 
     public static readonly TimeSpan ReadWindow = TimeSpan.FromDays(31);
 
-    public async Task<Result<PublicPassagesRun>> RunAsync(string vesselId, bool apply, CancellationToken cancellationToken)
+    public const string NoZonesMessage =
+        "No privacy zone is configured (Nasha:Public:PrivacyZones is empty), so every public passage would start and end exactly where the boat was, "
+        + "including its home berth. Configure a zone, or pass --allow-no-zones to publish anyway.";
+
+    public async Task<Result<PublicPassagesRun>> RunAsync(string vesselId, PublicPassagesRunOptions run, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(run);
+        var apply = run.Apply;
         if (!Vessels.IsKnown(vesselId))
         {
             return Error.NotFound("There is no such vessel.");
@@ -57,11 +73,17 @@ public sealed class PublicPassagesProcessor(
         var options = publicOptions.Value;
         var cutoff = now - options.Delay;
 
+        // F1: an apply with no zone publishes the home berth, so it needs an explicit yes. A dry run only reports it.
+        if (apply && options.PrivacyZones.Count == 0 && !run.AllowNoZones)
+        {
+            return Error.Validation("zones", NoZonesMessage);
+        }
+
         // Every fix up to the newest the store may hold (a device clock can be a day ahead): the newest fix, not the clock, is
         // the reference for the hold-back, and a leg still going on must be seen whole to be withheld.
         var fixes = new List<PositionFix>();
         var windowStart = since;
-        var readEnd = now + PositionFix.MaxFutureSkew;
+        var readEnd = now + PublicPassagesBuilder.FutureTolerance;
         while (windowStart < readEnd)
         {
             var windowEnd = windowStart + ReadWindow < readEnd ? windowStart + ReadWindow : readEnd;
@@ -77,6 +99,7 @@ public sealed class PublicPassagesProcessor(
 
         var built = PublicPassagesBuilder.Build(new PublicPassagesRequest(fixes, since, cutoff)
         {
+            Now = now,
             HoldBackNm = options.HoldBackNm,
             Zones = options.ZoneAreas(),
         });
@@ -87,10 +110,10 @@ public sealed class PublicPassagesProcessor(
             return previous.Error;
         }
 
-        var run = new PublicPassagesRun(record, previous.Value, built, fixes.Count, apply) { RecordId = $"{PublicPassagesRecord.DocumentType}:{vesselId}" };
+        var outcome = new PublicPassagesRun(record, previous.Value, built, fixes.Count, apply) { RecordId = $"{PublicPassagesRecord.DocumentType}:{vesselId}", ZonesConfigured = options.PrivacyZones.Count };
         if (!apply)
         {
-            return run;
+            return outcome;
         }
 
         var saved = await store.UpsertAsync(vesselId, record, cancellationToken);
@@ -101,9 +124,9 @@ public sealed class PublicPassagesProcessor(
 
         // X4: field names only, no counts of what was withheld and no position. A failed append throws.
         await auditLog.AppendAsync(
-            new AuditEntry(now, Actor, vesselId, AuditActions.PublicPassagesCompute, PublicPassagesRecord.DocumentType, run.RecordId, run.Changed ? ["passages"] : []),
+            new AuditEntry(now, Actor, vesselId, AuditActions.PublicPassagesCompute, PublicPassagesRecord.DocumentType, outcome.RecordId, outcome.Changed ? ["passages"] : []),
             cancellationToken);
-        return run;
+        return outcome;
     }
 
     private static DateTimeOffset Trim(DateTimeOffset value) => StoredInstant.FromEpochMilliseconds(StoredInstant.ToEpochMilliseconds(value));

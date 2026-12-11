@@ -21,6 +21,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 
 using NashaLib.Common;
 using NashaLib.Tracking;
@@ -48,7 +49,7 @@ public sealed record PublicPassagePropertiesResponse(
     IReadOnlyList<DateTimeOffset> Times,
     double DistanceNm);
 
-public sealed class PublicPassagesApi(IPublicPassagesStore store)
+public sealed partial class PublicPassagesApi(IPublicPassagesStore store, TimeProvider timeProvider, ILogger<PublicPassagesApi> logger)
 {
     // Five minutes: the record changes only when the processor runs, and the delay already blurs it.
     public const string CacheControl = "public, max-age=300";
@@ -57,17 +58,104 @@ public sealed class PublicPassagesApi(IPublicPassagesStore store)
 
     public const int CoordinateDecimals = 4;
 
-    public async Task<Result<PublicPassagesResponse>> GetAsync(CancellationToken cancellationToken)
+    // The stored record changes only when the processor runs, so one read serves everyone for this long. The query string
+    // is never part of the key: a random one cannot cause another read.
+    public static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(60);
+
+    // Per caller address and window, the same pattern as the basemap token; an anonymous route must not be able to burn
+    // the database's request units.
+    public const int RateLimitPerMinute = 60;
+
+    public const int MaxTrackedCallers = 10_000;
+
+    public static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+
+    private readonly SemaphoreSlim _readGate = new(1, 1);
+
+    private readonly Lock _rateGate = new();
+
+    private readonly Dictionary<string, int> _calls = new(StringComparer.Ordinal);
+
+    private DateTimeOffset _windowStart;
+
+    private (PublicPassagesResponse Response, DateTimeOffset ReadAt)? _cached;
+
+    public async Task<Result<PublicPassagesResponse>> GetAsync(string? callerAddress, CancellationToken cancellationToken)
     {
-        var stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
-        if (stored.IsFailure)
+        var now = timeProvider.GetUtcNow();
+        if (!TryCountCall(callerAddress, now))
         {
-            return stored.Error;
+            return Error.RateLimited("Too many requests; try again in a minute.");
         }
 
-        // No record yet is an empty list, never an error.
-        var passages = stored.Value?.Passages ?? [];
-        return new PublicPassagesResponse(
+        if (Fresh(now) is { } known)
+        {
+            return known;
+        }
+
+        await _readGate.WaitAsync(cancellationToken);
+        try
+        {
+            now = timeProvider.GetUtcNow();
+            if (Fresh(now) is { } raced)
+            {
+                return raced;
+            }
+
+            // A corrupt record throws InvalidDataException: it is infrastructure, not a refusal, so it is not caught here and
+            // the host answers its fixed 500 with a trace reference and no detail.
+            var stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
+            if (stored.IsFailure)
+            {
+                return stored.Error;
+            }
+
+            // No record is an empty list, never an error, but a warning so a missing run or a wrong store is visible.
+            if (stored.Value is null)
+            {
+                LogNoRecord(logger);
+            }
+
+            var response = ToResponse(stored.Value?.Passages ?? []);
+            _cached = (response, now);
+            return response;
+        }
+        finally
+        {
+            _readGate.Release();
+        }
+    }
+
+    // A clock that moved back counts as stale, so a bad clock can't pin an old answer.
+    private PublicPassagesResponse? Fresh(DateTimeOffset now) =>
+        _cached is { } cached && now >= cached.ReadAt && now - cached.ReadAt < CacheLifetime ? cached.Response : null;
+
+    private bool TryCountCall(string? callerAddress, DateTimeOffset now)
+    {
+        lock (_rateGate)
+        {
+            if (now - _windowStart >= RateWindow || now < _windowStart)
+            {
+                _windowStart = now;
+                _calls.Clear();
+            }
+
+            var caller = string.IsNullOrEmpty(callerAddress) ? "unknown" : callerAddress;
+            if (!_calls.TryGetValue(caller, out var count) && _calls.Count >= MaxTrackedCallers)
+            {
+                return false;
+            }
+
+            _calls[caller] = count + 1;
+            return count < RateLimitPerMinute;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No public passages record is stored; serving an empty list. Has tracking public been run?")]
+    private static partial void LogNoRecord(ILogger logger);
+
+    private static PublicPassagesResponse ToResponse(IReadOnlyList<PublicPassage> passages) =>
+        new(
             FeatureCollectionType,
             [.. passages.Select((passage, passageIdx) => new PublicPassageFeatureResponse(
                 "Feature",
@@ -80,7 +168,6 @@ public sealed class PublicPassagesApi(IPublicPassagesStore store)
                     ToSeconds(passage.EndedAt),
                     [.. passage.Points.Select(point => ToSeconds(point.Time))],
                     Math.Round(passage.DistanceM / 1852, 1))))]);
-    }
 
     // Only a good answer is cacheable; a failure must be asked again.
     public static void MarkPublicCache(HttpResponse response)

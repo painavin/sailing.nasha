@@ -5,10 +5,12 @@
  *
  * Abstract
  *
- *      Picks the legs the public may see (S3, S9), safety-critical for privacy: a leg is public only if it ended by the
- *      cutoff, is not the latest leg, and did not end within the hold-back distance of the NEWEST FIX (the feed may be
- *      stale, so the clock is no reference). Each public leg is simplified to a capped number of points. Nothing about any
- *      other fix leaves this class. Pure: no I/O, no clock. Rules and limits: docs/guides/public-passages.md.
+ *      Picks the legs the public may see (S3, S4, S9), safety-critical for privacy. A leg is public only if it ended by the
+ *      cutoff, is not the latest leg, and no point of it is within the hold-back distance of the latest leg, of any fix
+ *      newer than the cutoff, or of the newest fix (the feed may be stale, so the clock is no reference; fixes dated in the
+ *      future are ignored). Privacy zones are trimmed out of the raw fixes, and neither a drawn segment nor a simplified
+ *      chord may cross one. Each public leg is capped in points. Nothing about any other fix leaves this class. Pure: no
+ *      I/O, no clock. Rules and limits: docs/guides/public-passages.md.
  *
  * Author
  *
@@ -32,6 +34,10 @@ public sealed class PublicPassagesRequest(IReadOnlyList<PositionFix> fixes, Date
     // Now minus the public delay. A leg is public only if it ended at or before this.
     public DateTimeOffset Cutoff { get; } = cutoff;
 
+    // The clock. A fix dated more than PublicPassagesBuilder.FutureTolerance after it is a device glitch and is ignored.
+    // Null means there is no clock to check against (tests, a replay).
+    public DateTimeOffset? Now { get; init; }
+
     public double HoldBackNm { get; init; } = PublicTrackingOptions.DefaultHoldBackNm;
 
     public LegSplitter LegSplitter { get; init; } = LifetimeStatsCalculator.PlaceholderSplit;
@@ -53,7 +59,13 @@ public sealed record PublicPassagesResult(
     int DroppedTooShort,
     int DroppedOldest,
     int ZoneFixesRemoved,
-    int ZonePiecesDropped);
+    int ZonePiecesDropped)
+{
+    // A drawn segment or a simplified chord that would have crossed a zone, so the piece was cut there.
+    public int ZoneSegmentSplits { get; init; }
+
+    public int IgnoredFutureFixes { get; init; }
+}
 
 public static class PublicPassagesBuilder
 {
@@ -65,15 +77,19 @@ public static class PublicPassagesBuilder
 
     public const double StartToleranceM = 20;
 
+    // A fix dated further ahead of the clock than this is ignored: a real device clock is a little off, a glitch is not.
+    public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
+
     public static PublicPassagesResult Build(PublicPassagesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var inRange = request.Fixes.Where(fix => fix.Valid && fix.Time >= request.Since).OrderBy(fix => fix.Time).ToList();
-        var newest = inRange.Count == 0 ? null : inRange[^1];
-        if (newest is null)
+        var valid = request.Fixes.Where(fix => fix.Valid && fix.Time >= request.Since).OrderBy(fix => fix.Time).ToList();
+        var inRange = request.Now is { } now ? valid.Where(fix => fix.Time <= now + FutureTolerance).ToList() : valid;
+        var ignoredFuture = valid.Count - inRange.Count;
+        if (inRange.Count == 0)
         {
-            return Empty;
+            return Empty with { IgnoredFutureFixes = ignoredFuture };
         }
 
         var legs = request.LegSplitter(inRange);
@@ -83,6 +99,13 @@ public static class PublicPassagesBuilder
         // The leg that ends last among the real ones is the one the boat is on or has just finished.
         var latest = real.Count == 0 ? null : real.MaxBy(leg => leg[^1].Time);
         var holdBackM = request.HoldBackNm * LifetimeStatsCalculator.MetresPerNauticalMile;
+
+        // Where the boat is or may be: the latest leg, every fix newer than the cutoff, and the newest fix whatever it is
+        // (a lone ping, or a glitch, can be the newest). A leg is held back if any point of it is near any of these.
+        var references = new List<PositionFix>(latest ?? []);
+        references.AddRange(inRange.Where(fix => fix.Time > request.Cutoff));
+        references.Add(inRange[^1]);
+
         var candidates = new List<IReadOnlyList<PositionFix>>();
         int tooRecent = 0, latestLeg = 0, nearLatest = 0;
         foreach (var leg in real)
@@ -95,7 +118,7 @@ public static class PublicPassagesBuilder
             {
                 tooRecent++;
             }
-            else if (NearNewest(leg[^1], newest, holdBackM))
+            else if (NearAny(leg, references, holdBackM))
             {
                 nearLatest++;
             }
@@ -107,35 +130,47 @@ public static class PublicPassagesBuilder
 
         // S4: trim the zones out of the raw fixes first, so a simplified vertex can never land inside one.
         var passages = new List<PublicPassage>();
-        int zoneRemoved = 0, zoneDropped = 0;
+        int zoneRemoved = 0, zoneDropped = 0, zoneSplits = 0;
         foreach (var leg in candidates)
         {
-            foreach (var piece in TrimZones(leg, request.Zones, ref zoneRemoved, ref zoneDropped))
+            foreach (var piece in TrimZones(leg, request.Zones, ref zoneRemoved, ref zoneDropped, ref zoneSplits))
             {
-                // A piece that now ends where the leg entered a zone can be close to the newest fix even if the leg's end was not.
-                if (NearNewest(piece[^1], newest, holdBackM))
-                {
-                    nearLatest++;
-                }
-                else
-                {
-                    passages.Add(ToPassage(piece));
-                }
+                passages.AddRange(ToPassages(piece, request.Zones, ref zoneSplits, ref zoneDropped));
             }
         }
 
         var droppedOldest = Math.Max(0, passages.Count - MaxPassages);
         return new PublicPassagesResult(
-            [.. passages.Skip(droppedOldest)], legs.Count, tooRecent, latestLeg, nearLatest, droppedShort, droppedOldest, zoneRemoved, zoneDropped);
+            [.. passages.Skip(droppedOldest)], legs.Count, tooRecent, latestLeg, nearLatest, droppedShort, droppedOldest, zoneRemoved, zoneDropped)
+        {
+            ZoneSegmentSplits = zoneSplits,
+            IgnoredFutureFixes = ignoredFuture,
+        };
     }
 
-    private static bool NearNewest(PositionFix end, PositionFix newest, double holdBackM) =>
-        TrackSimplifier.DistanceMetres(end, newest) <= holdBackM;
+    private static PublicPassagesResult Empty { get; } = new([], 0, 0, 0, 0, 0, 0, 0, 0);
 
-    // Drops each fix inside a zone and splits the leg where fixes were dropped: the pieces are never joined across a zone,
-    // because a straight line would draw the boat through it. A piece of fewer than two points is not a track.
+    private static bool NearAny(IReadOnlyList<PositionFix> leg, List<PositionFix> references, double holdBackM)
+    {
+        foreach (var point in leg)
+        {
+            foreach (var reference in references)
+            {
+                if (TrackSimplifier.DistanceMetres(point, reference) <= holdBackM)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Drops each fix inside a zone and cuts the leg there; also cuts between two fixes whose straight line passes through a
+    // zone with none of them inside. The pieces are never joined: a straight line would draw the boat through the zone. A
+    // piece of fewer than two points is not a track.
     private static List<IReadOnlyList<PositionFix>> TrimZones(
-        IReadOnlyList<PositionFix> leg, IReadOnlyList<PrivacyZoneArea> zones, ref int removed, ref int droppedPieces)
+        IReadOnlyList<PositionFix> leg, IReadOnlyList<PrivacyZoneArea> zones, ref int removed, ref int droppedPieces, ref int segmentSplits)
     {
         if (zones.Count == 0)
         {
@@ -144,7 +179,8 @@ public static class PublicPassagesBuilder
 
         var pieces = new List<IReadOnlyList<PositionFix>>();
         var current = new List<PositionFix>();
-        void Close(ref int dropped)
+        var dropped = 0;
+        void Close()
         {
             if (current.Count >= 2)
             {
@@ -158,20 +194,30 @@ public static class PublicPassagesBuilder
             current.Clear();
         }
 
+        var removedHere = 0;
+        var splitsHere = 0;
         foreach (var fix in leg)
         {
             if (InsideAny(fix, zones))
             {
-                removed++;
-                Close(ref droppedPieces);
+                removedHere++;
+                Close();
+                continue;
             }
-            else
+
+            if (current.Count > 0 && Crosses(current[^1], fix, zones))
             {
-                current.Add(fix);
+                splitsHere++;
+                Close();
             }
+
+            current.Add(fix);
         }
 
-        Close(ref droppedPieces);
+        Close();
+        removed += removedHere;
+        droppedPieces += dropped;
+        segmentSplits += splitsHere;
         return pieces;
     }
 
@@ -179,25 +225,63 @@ public static class PublicPassagesBuilder
         zones.Any(zone => TrackSimplifier.DistanceMetres(fix.Latitude, fix.Longitude, zone.Latitude, zone.Longitude)
             <= zone.RadiusNm * LifetimeStatsCalculator.MetresPerNauticalMile);
 
-    private static PublicPassagesResult Empty { get; } = new([], 0, 0, 0, 0, 0, 0, 0, 0);
+    // True when the straight run from one fix to the next touches any zone.
+    private static bool Crosses(PositionFix from, PositionFix to, IReadOnlyList<PrivacyZoneArea> zones) =>
+        zones.Any(zone => ArcDistance.ToPointMetres(from.Latitude, from.Longitude, to.Latitude, to.Longitude, zone.Latitude, zone.Longitude)
+            <= zone.RadiusNm * LifetimeStatsCalculator.MetresPerNauticalMile);
 
-    private static PublicPassage ToPassage(IReadOnlyList<PositionFix> leg)
+    // Simplifies a piece to the cap, then cuts it wherever a simplified chord would cross a zone (Douglas-Peucker can draw a
+    // chord across the edge of a track that hugs it). A cut piece's length is the sum of its chords.
+    private static List<PublicPassage> ToPassages(IReadOnlyList<PositionFix> piece, IReadOnlyList<PrivacyZoneArea> zones, ref int segmentSplits, ref int droppedPieces)
     {
-        var kept = leg;
+        var kept = piece;
         for (var toleranceM = StartToleranceM; ; toleranceM *= 2)
         {
-            kept = TrackSimplifier.Simplify(leg, toleranceM);
+            kept = TrackSimplifier.Simplify(piece, toleranceM);
             if (kept.Count <= MaxPointsPerPassage || toleranceM > 1_000_000)
             {
                 break;
             }
         }
 
+        var parts = new List<IReadOnlyList<PositionFix>>();
+        var current = new List<PositionFix>();
+        var splits = 0;
+        var dropped = 0;
+        void Close()
+        {
+            if (current.Count >= 2)
+            {
+                parts.Add([.. current]);
+            }
+            else if (current.Count == 1)
+            {
+                dropped++;
+            }
+
+            current.Clear();
+        }
+
+        foreach (var fix in kept)
+        {
+            if (current.Count > 0 && zones.Count > 0 && Crosses(current[^1], fix, zones))
+            {
+                splits++;
+                Close();
+            }
+
+            current.Add(fix);
+        }
+
+        Close();
+        segmentSplits += splits;
+        droppedPieces += dropped;
+
         // Only a time and a position leave: no fix id, source or altitude.
-        return new PublicPassage(
-            leg[0].Time.ToUniversalTime(),
-            leg[^1].Time.ToUniversalTime(),
-            Math.Round(TrackSimplifier.LengthMetres(leg)),
-            [.. kept.Select(fix => new PublicPoint(fix.Time.ToUniversalTime(), fix.Latitude, fix.Longitude))]);
+        return [.. parts.Select(part => new PublicPassage(
+            part[0].Time.ToUniversalTime(),
+            part[^1].Time.ToUniversalTime(),
+            Math.Round(TrackSimplifier.LengthMetres(splits == 0 ? piece : part)),
+            [.. part.Select(fix => new PublicPoint(fix.Time.ToUniversalTime(), fix.Latitude, fix.Longitude))]))];
     }
 }

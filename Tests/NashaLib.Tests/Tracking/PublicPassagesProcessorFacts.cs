@@ -35,6 +35,10 @@ public sealed class PublicPassagesProcessorFacts
 
     private static CancellationToken None => CancellationToken.None;
 
+    private static readonly PublicPassagesRunOptions _dry = new();
+
+    private static readonly PublicPassagesRunOptions _apply = new() { Apply = true, AllowNoZones = true };
+
     private readonly InMemoryFixStore _fixes = new();
 
     private readonly InMemoryPublicPassagesStore _store = new();
@@ -76,7 +80,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, None)).Value;
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal((2, false, "public-passages:nasha"), (run.Record.Passages.Count, run.Applied, run.RecordId));
         Assert.Null((await _store.GetAsync(Vessels.Nasha, None)).Value);
@@ -88,7 +92,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: true, None)).Value;
+        var run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.Equal(2, (await _store.GetAsync(Vessels.Nasha, None)).Value!.Passages.Count);
         var entry = Assert.Single(_audit.Entries);
@@ -101,10 +105,10 @@ public sealed class PublicPassagesProcessorFacts
     public async Task RunningTwiceWithTheSameFixesChangesNothingButTheComputedTimes()
     {
         await SeedAsync();
-        await Processor().RunAsync(Vessels.Nasha, apply: true, None);
+        await Processor().RunAsync(Vessels.Nasha, _apply, None);
 
         _time.Advance(TimeSpan.FromMinutes(5));
-        var second = (await Processor().RunAsync(Vessels.Nasha, apply: true, None)).Value;
+        var second = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.False(second.Changed);
         Assert.Empty(_audit.Entries.Last().ChangedFields);
@@ -117,7 +121,7 @@ public sealed class PublicPassagesProcessorFacts
         // The feed went quiet 17 months ago: the clock is far ahead, the newest fix is still the reference.
         _time.Advance(TimeSpan.FromDays(500));
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, None)).Value;
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
 
         Assert.Equal(2, run.Record.Passages.Count);
         Assert.Equal(1, run.Counts.WithheldLatest);
@@ -129,16 +133,73 @@ public sealed class PublicPassagesProcessorFacts
         await SeedAsync();
         var zoned = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
 
-        var run = (await Processor(zoned).RunAsync(Vessels.Nasha, apply: true, None)).Value;
+        var run = (await Processor(zoned).RunAsync(Vessels.Nasha, _apply, None)).Value;
 
         Assert.Single(run.Record.Passages);
         Assert.True(run.Counts.ZoneFixesRemoved > 0);
     }
 
+    private static PublicTrackingOptions OneZone() =>
+        new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 40, Lon = 40, RadiusNm = 5 }] };
+
+    [Fact]
+    public async Task ApplyIsRefusedWithNoZonesAndNothingIsWritten()
+    {
+        await SeedAsync();
+
+        var run = await Processor().RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+
+        Assert.Equal(ErrorKind.Validation, run.Error!.Kind);
+        Assert.Contains("--allow-no-zones", run.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("home berth", run.Error.Message, StringComparison.Ordinal);
+        Assert.Null((await _store.GetAsync(Vessels.Nasha, None)).Value);
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task ApplyIsAllowedWithAZoneAndWithTheFlag()
+    {
+        await SeedAsync();
+
+        var withZone = await Processor(OneZone()).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+        var withFlag = await Processor().RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true, AllowNoZones = true }, None);
+
+        Assert.True(withZone.IsSuccess);
+        Assert.True(withFlag.IsSuccess);
+        Assert.Equal(2, _audit.Entries.Count);
+    }
+
+    [Fact]
+    public async Task ADryRunWorksWithNoZonesAndTheVerbWarnsInCountsOnly()
+    {
+        await SeedAsync();
+        var command = new PublicCommand(Processor(), _console);
+
+        var result = await command.RunAsync(Vessels.Nasha, _dry, None);
+
+        var output = _console.OutWriter.ToString();
+        Assert.True(result.IsSuccess);
+        Assert.Contains("Warning: no privacy zones are configured", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026-", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheVerbRefusesAnApplyWithNoZonesWithoutTheFlagAndNeverWarnsWhenAZoneIsSet()
+    {
+        await SeedAsync();
+
+        var refused = await new PublicCommand(Processor(), _console).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+        var quiet = new FakeConsole(isInputInteractive: false);
+        await new PublicCommand(Processor(OneZone()), quiet).RunAsync(Vessels.Nasha, _dry, None);
+
+        Assert.True(refused.IsFailure);
+        Assert.DoesNotContain("Warning", quiet.OutWriter.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AnUnknownVesselIsNotFoundAndNothingIsWritten()
     {
-        var run = await Processor().RunAsync("atlantis", apply: true, None);
+        var run = await Processor().RunAsync("atlantis", _apply, None);
 
         Assert.Equal(ErrorKind.NotFound, run.Error!.Kind);
         Assert.Empty(_audit.Entries);
@@ -150,7 +211,7 @@ public sealed class PublicPassagesProcessorFacts
         var processor = new PublicPassagesProcessor(
             _fixes, _store, new ThrowingAudit(), Options.Create(new PublicTrackingOptions()), Options.Create(new LifetimeStatsOptions()), _time);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, _apply, None));
     }
 
     [Fact]
@@ -160,7 +221,7 @@ public sealed class PublicPassagesProcessorFacts
         var zoned = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret place", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
         var command = new PublicCommand(Processor(zoned), _console);
 
-        var result = await command.RunAsync(Vessels.Nasha, apply: true, None);
+        var result = await command.RunAsync(Vessels.Nasha, _apply, None);
 
         var output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
@@ -178,7 +239,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         var command = new PublicCommand(Processor(), _console);
 
-        await command.RunAsync(Vessels.Nasha, apply: false, None);
+        await command.RunAsync(Vessels.Nasha, _dry, None);
 
         Assert.Contains("Dry run: nothing was written", _console.OutWriter.ToString(), StringComparison.Ordinal);
         Assert.Null((await _store.GetAsync(Vessels.Nasha, None)).Value);
@@ -207,6 +268,17 @@ public sealed class PublicPassagesOptionsFacts
     public void TheHoldBackIsValidatedAtTheEdges(double nm, bool valid)
     {
         Assert.Equal(valid, Valid(new PublicTrackingOptions { HoldBackNm = nm }));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(23, false)]
+    [InlineData(24, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayHours, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayHours + 1, false)]
+    public void TheDelayFloorIs24Hours(int hours, bool valid)
+    {
+        Assert.Equal(valid, Valid(new PublicTrackingOptions { DelayHours = hours }));
     }
 
     [Fact]

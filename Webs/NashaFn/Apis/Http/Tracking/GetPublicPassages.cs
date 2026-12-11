@@ -31,7 +31,7 @@ public sealed class GetPublicPassages(PublicPassagesApi publicApi)
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = PublicPassagesRoutes.Passages)] HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await publicApi.GetAsync(cancellationToken);
+        var result = await publicApi.GetAsync(ClientAddress.From(request), cancellationToken);
         if (result.IsSuccess)
         {
             PublicPassagesApi.MarkPublicCache(request.HttpContext.Response);

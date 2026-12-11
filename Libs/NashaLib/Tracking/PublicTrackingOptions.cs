@@ -32,6 +32,9 @@ public sealed class PublicTrackingOptions
 
     public const int MaxDelayHours = 24 * 30;
 
+    // The floor: a shorter delay would publish legs while the boat is still near them (S3). docs/guides/public-passages.md.
+    public const int MinDelayHours = 24;
+
     // The public passages keep this far from the newest fix (docs/guides/public-passages.md owns the value).
     public const double DefaultHoldBackNm = 25;
 
@@ -75,9 +78,9 @@ public sealed class PublicTrackingOptionsValidator : IValidateOptions<PublicTrac
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        if (options.DelayHours is < 0 or > PublicTrackingOptions.MaxDelayHours)
+        if (options.DelayHours is < PublicTrackingOptions.MinDelayHours or > PublicTrackingOptions.MaxDelayHours)
         {
-            return ValidateOptionsResult.Fail($"{PublicTrackingOptions.SectionName}:DelayHours must be from 0 to {PublicTrackingOptions.MaxDelayHours} hours.");
+            return ValidateOptionsResult.Fail($"{PublicTrackingOptions.SectionName}:DelayHours must be from {PublicTrackingOptions.MinDelayHours} to {PublicTrackingOptions.MaxDelayHours} hours.");
         }
 
         // NaN fails every range comparison below, so it is refused too.
