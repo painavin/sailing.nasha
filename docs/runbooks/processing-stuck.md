@@ -1,16 +1,17 @@
 # Processing stuck or poisoned
 
-> Status: **DRAFT** (2026-12-10). How processing works: [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8). Run the commands below with `--env prod` only after the production guard (owner sign-in, typed `prod`).
+> Status: **DRAFT** (2026-12-10). How processing works: [fix processing §3](../architecture/fix-processing.md#3-the-pipeline-end-to-end) (the Process button and its answers: [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8)). Run the commands below with `--env prod` only after the production guard (owner sign-in, typed `prod`).
 
 ## 1. What "stuck" can mean
 
 | Sign | Likely cause | What to do |
 |---|---|---|
 | New positions stored, the legs are old, nothing runs | The `requested` flag is set but its message is gone (a lost queue message), or the function app is not running | Section 3 |
-| The Process button or a run says "already running" for more than the lease | A run crashed with the lock held | Wait for the lease (`RunLeaseMinutes`, default 5): the next run takes over and audits `tracking.process.takeover` |
-| An alert "svnasha-process-poison-alert" | A request failed 3 times and sits in `process-requests-poison` | Section 2 |
+| The Process button or a run says "already running" for more than the lease | A run crashed with the lock held | Wait for the lease (the run-lease setting, [fix processing §9](../architecture/fix-processing.md#9-settings)): the next run takes over and audits `tracking.process.takeover` |
+| An alert "svnasha-process-poison-alert" | A request failed all its attempts and sits in `process-requests-poison` | Section 2 |
 | The last summary says "Stopped after step N" | The time budget ran out | Run the rest by hand (section 4) |
 | The last summary says "Skipped: no privacy zone is set" | No zone in the settings, so nothing is published | Add a zone in the settings; this is by design |
+| The public page is empty after a deploy or a setting change | The stored public record no longer matches its stamp ([why](../architecture/fix-processing.md#65-the-stamp-and-what-empties-the-record)) | Run steps 2 and 3 (section 4) |
 
 ## 2. A poisoned request
 

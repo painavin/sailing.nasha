@@ -81,16 +81,10 @@ Do not remove it.
 
 The map is fed by `GET /api/tracking/segments` ([passage log §7](passage-log.md#7-api)): each Leg carries its simplified line as a GeoJSON Feature of a LineString with one time per coordinate.
 The old `GET /api/tracking/tracks` and its gap-based leg placeholder were removed on 2026-12-11; legs now come from the stored segments only.
-Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`; the shared limits are constants on `TrackingApi` (which now serves only `GET /api/tracking/latest`).
+Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`; the shared limits are constants on `TrackingApi` (which now serves only `GET /api/tracking/latest`), listed in [fix processing §10](../architecture/fix-processing.md#10-constants-in-code).
 
-- Roles: Crew, Lookout, Editor and Owner.
-  Guest and signed-out callers are refused (403 or 401).
-  Checked in `SegmentsApi`, not the UI.
-- Limits (this doc owns them; the constants are on `TrackingApi`):
-  - over 100,000 fixes in the range is a 400 ("narrow it");
-  - at most 5,000 points across all Legs in the answer (the simplify tolerance starts at 20 m and doubles until it fits).
-
-  The range limits are the segments settings ([passage log §2](passage-log.md#2-the-settings-this-doc-owns-the-values)).
+- Roles: who may call it and where the check is are in [fix processing §8](../architecture/fix-processing.md#8-who-sees-what); checked in `SegmentsApi`, not the UI.
+- Limits: too many fixes in the range is a 400 ("narrow it"), and the number of points across all Legs in the answer is capped by simplifying with a doubling tolerance; the values are in [fix processing §10](../architecture/fix-processing.md#10-constants-in-code). The range limits are the segments settings ([fix processing §9](../architecture/fix-processing.md#9-settings)).
   A time with no offset counts as UTC.
 - Simplifying: our own Douglas-Peucker (`TrackSimplifier`, pure, in `Tracking/Domain`).
   NetTopologySuite (gps-tracking §3.3a) simplifies bare geometry and would drop each vertex's time, which playback needs, so it was not used; the function is about 40 lines with tests.
@@ -101,7 +95,7 @@ Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`; the shared limits are constants o
 
 `GET /api/tracking/latest` (optional `vessel`): the newest valid fix as `{ time, latitude, longitude }`, 404 when there is none.
 Guarded by `RoleGuard.RequireLocationAccess` (Crew, Lookout, Editor or Owner, A8, S6) plus the vessel's read role, `no-store`, nothing logged but the fact.
-`TrackingApi.GetLatestAsync` finds the newest day with `IFixStore.CountAsync`, then reads that day (it tries the newest 7 days with fixes, in case the newest hold only invalid ones); there is no new store method.
+`TrackingApi.GetLatestAsync` finds the newest day with `IFixStore.CountAsync`, then reads that day (it tries a few of the newest days with fixes, in case the newest hold only invalid ones; the count is in [fix processing §10](../architecture/fix-processing.md#10-constants-in-code)); there is no new store method.
 
 The page uses it for the Live card and to choose its default window.
 Hosts: `TrackingEndpoints.cs`, `GetLatestFix.cs`.

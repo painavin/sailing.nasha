@@ -286,10 +286,10 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
 
   Blog and journal drafts are Editor and Owner only until published.
   The Lookout sees only its own pages (A8: emergency information, float plans) and the exact position, always.
-  `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both).
+  `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [fix processing §8](fix-processing.md#8-who-sees-what).
   The crew cards on Where we are are shown to the Lookout.
   It has no logbook, money, documents or settings.
-- **Location privacy** (S2–S6, S11) is applied in NashaLib before anything reaches a public response: regions only, hysteresis at borders, release after departure plus the delay, privacy zones trimmed, owner override.
+- **Location privacy** (S2–S6, S11) is applied in NashaLib before anything reaches a public response; the rules that are built (delay, hold-back, privacy zones, the stored public record) are in [fix processing §6](fix-processing.md#6-step-2-the-public-passages) and what is not built (regions, hysteresis, owner override) in its [§14](fix-processing.md#requirements-that-disagree-with-the-code).
 - **Azure access:** managed identity everywhere.
   - `svnasha-fn`'s identity has:
     - Storage Blob/Queue/Table roles
@@ -418,9 +418,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, and `boatTimeZone` |
 | GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | P3 as prototype D draws it: a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
 | GET | `basemap/token` (not under `vessels/`) | anyone, signed in or not (the public Map card needs it) | `{ baseUrl, token, expiresAt, tilesFile }`, `no-store` (see the route notes below) |
-| GET | `tracking/segments?from=&until=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs and Stays overlapping the range with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions (S6), never anonymous. See [passage log](../guides/passage-log.md#7-api) |
+| GET | `tracking/segments?from=&until=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs and Stays overlapping the range with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions (S6), never anonymous. See [passage log](../guides/passage-log.md#7-api), [fix processing §5.6](fix-processing.md#56-the-segments-api) |
 | GET | `tracking/latest` (optional `vessel`) | Crew, Lookout, Editor, Owner | The newest valid fix (time and position) for the Where we are Live card and default window; 404 when none; exact position (S6). See [map component](../guides/map-component.md#latest-fix-crew-lookout-editor-owner) |
-| GET | `public/passages` | Anonymous | The stored public passages (delayed, latest leg and legs near the newest fix withheld, privacy zones trimmed) as GeoJSON lines plus `privacyRulesOff` (true only when the record was built with the delay at 0, see [public passages](../guides/public-passages.md#switching-the-rules-off)); reads only the stored record; `public, max-age=300` on success only. See [public passages](../guides/public-passages.md) |
+| GET | `public/passages` | Anonymous | The stored public passages as GeoJSON lines plus `privacyRulesOff` (true only when the record was built with the rules off); reads only the stored record; success-only public cache. Rules, stamp and caches: [fix processing §6](fix-processing.md#6-step-2-the-public-passages); shape: [public passages](../guides/public-passages.md) |
 | GET | `stats/lifetime` | anyone, signed in or not | The six public lifetime counters, `since` and per-counter `sources`, read from one stored derived record (see the route notes below) |
 | GET | `settings` (not under `vessels/`) | Editor, Owner (each row by its own read role) | The categories and every setting the caller may read, with effective value, default, per-setting ETag and the catalog fields; `no-store`. [Settings guide](../guides/admin-settings.md) |
 | GET | `settings/{key}` | as above | One setting |
@@ -458,11 +458,8 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - 429 when one address asks too often (best effort, per instance).
   - Details and what it protects: [basemap guide](../guides/basemap.md#in-azure-production).
 - `stats/lifetime`:
-  - All zeros (pending) before the first run.
-  - Query string ignored, per-address rate limit (429, [rate limiting](rate-limiting.md)).
-  - `Cache-Control: public, max-age=3600`.
-  - No positions or times finer than the start date.
-  - See [lifetime stats](../guides/lifetime-stats.md).
+  - All zeros (pending) before the first run; no positions or times finer than the start date.
+  - The query string, the rate limit ([rate limiting](rate-limiting.md)), the cache and the delay check are in [fix processing §7.3](fix-processing.md#73-the-record-and-the-endpoint); definitions in [lifetime stats](../guides/lifetime-stats.md).
 - `client-log`:
   - The record is `ClientLogRequest`: an allow-listed event and step, bounded numbers, short tokens, the page path without query.
   - Body at most `ClientLogApi.MaxRequestBytes`.

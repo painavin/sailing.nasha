@@ -1,6 +1,6 @@
 # Admin settings: how the settings system works
 
-> Status: **DRAFT** (2026-12-11). This is the guide: how the settings store, API and page work. Plan: [admin settings plan](../plan/admin-settings.md) (the build order); every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
+> Status: **DRAFT** (2026-12-11). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
 
 ## 1. What it is
 
@@ -157,7 +157,7 @@ A list setting of `{name, lat, lon, radiusNm}`. The radius, latitude and longitu
 
 **Owner only to read and write**; the API never returns zones to another role.
 Removing a zone, moving it or making its radius smaller needs `confirm`, because it can make positions public.
-The builder of the public passages reads the zones, the hold-back and the delay ([public passages](public-passages.md)).
+The builder of the public passages reads the zones, the hold-back and the delay (what each does: [fix processing §9](../architecture/fix-processing.md#9-settings)).
 Tests use made-up coordinates; the real zone is entered through the page.
 
 **The zone dialog (`ZonesEditor.tsx`, `ZoneDialog.tsx`).** The list shows each zone as name, latitude, longitude and radius, with Edit and Remove.
@@ -213,9 +213,44 @@ Read-only, as in section 8; roles are changed in Entra and there is no write pat
 
 ## 10. The page (`/admin/`)
 
-Built to Prototype C ([plan](../plan/admin-settings.md)); Owner only (the `/admin*` route rule, then the API again).
+Owner only (the `/admin*` route rule, then the API again).
 Code: `Webs/NashaSite/src/components/admin/settings/`, the page `src/pages/admin/index.astro`.
 **`/admin/` is the settings page** (there is no separate intro page); the old address `/admin/settings/` answers 301 to `/admin/` through a role-gated rule in `staticwebapp.config.json` (before `/admin*`, owner only).
+
+
+### The page: design choices and categories
+
+What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and what it means for the page:
+
+- **The look.** The page works like the macOS System Settings and Windows 11 Settings apps: a sidebar of categories with a search box, grouped rows (label, one-line description, control), and a save per row.
+- **Every setting we have thought of is on the page, even when the backend is not built.** An unwired setting is greyed out with a "Coming soon" badge, and search finds all of them.
+- **Saves are immediate, per row.** Public text (cruising region, general plans) publishes the moment it is saved; there is no Publish step.
+- **Prototype C was chosen** after layout prototypes A (macOS style) and B (Windows style) were built and compared. The real page is built to C and the prototype pages are deleted. C means:
+  - A's left navigation and search.
+  - A **Home** entry at the top of the navigation, with B's category tiles and recently changed list.
+  - Windows-style scrolling: the navigation stays in view and only the right pane scrolls.
+  - On a phone, an iOS-style drill-in list with a sticky Back.
+  - A's inset grouped rows. An edit conflict offers "Reload their version" or "Overwrite with mine".
+- **Display preferences are per browser**, not boat settings: they live in the browser, not the settings store.
+- **All settings live in one store**, including the basemap file name that used to sit only in `current.json` ([basemap guide](basemap.md); section 6).
+- **Roles and sign-up stay in Entra** (section 8).
+- **Secrets and Bicep values are never stored** in the settings store; the About category only shows read-only facts about the Azure setup.
+
+**The categories.** The group and category names come from [`SettingDefinition.cs`](../../Libs/NashaLib/Settings/Domain/SettingDefinition.cs) (`SettingCategory` and its `Group`); the counts per category are in the [settings reference](settings-reference.md).
+
+| Group | Category | Holds |
+|---|---|---|
+| The boat | General | Boat name, hailing port, boat time zone, default units, cruising region and general plans (the season card), and site switches: default theme, visitor analytics, the contact form address, email sign-up and RSS, holding posts until after departure, the recipes section |
+| | Public and privacy | The public delay (S3), keeping clear of the boat's current position, the public location override (S5), privacy zones (S4), the public passages list (per-passage visibility), the AIS reminder (S11), share-link defaults (S10), public camera rules, and the fact that photo locations are always removed |
+| | Map and tracking | The basemap file in use and its refresh, the default map view, the passage detector (legs, stays, tracks), position processing and its timing, the lifetime stats start, and timelapse overlays |
+| The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |
+| | Media | Upload and read link lifetimes, upload block size, the stale-upload age, the photo and PDF size limits and the photo long edge |
+| People and alerts | People and access | Read-only: roles and the sign-up window (links to Entra) and who has which role. Coming soon: invitations, crew access by dates aboard, and the audit log link |
+| | Alerts and devices | Alarm recipients and escalation, the weekly test alarm, quiet hours, alarm thresholds, float-plan and offline rules, and the boat devices allowed to check in |
+| System | Advanced | Tunable limits (basemap token lifetime and rate limit, the public rate limit, page maxima, newest notes), the simulated-vessel switch, export and reset |
+| | About | Version, build, environment and read-only facts about the Azure setup |
+
+### How the page works
 
 Nothing about the boat is in the built page: everything loads from `GET /api/settings` after sign-in (the changes list follows once that has answered, so the page load stays within three calls in flight).
 Settings the site holds its own copy of (the boat name, hailing port, cruising region and similar) stay "Coming soon" until the site reads them from an anonymous endpoint with a fixed list of keys, never `GET /api/settings`.

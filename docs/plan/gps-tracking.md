@@ -42,8 +42,8 @@ Imports (KML/GPX)     by source:fixId       raw payloads in blob     marina), pl
 | Maps sit behind one narrow `TrackMap` interface (GeoJSON and our own types in, no MapLibre types out); MapLibre is the only implementation for now, Azure Maps or Google can be added later | **Decided** (2026-12-10) | Only one provider is live in production; privacy trimming stays on the server. |
 | Where we are page layout: **Prototype C** (2026-12-10): the real site header and tabs, the **Season card** and **Privacy card** kept from today's page, the **Live card** and **Passage cards** from prototype B, the **Map card** and **Play the voyage card** from prototype A. Crew view: Live card on top, then the Map and Play cards beside the Passage cards, the Season and Privacy cards with less emphasis. Public view: Season card first, then the Privacy card and the Map card (region and delayed passages only), with the Passage and Play cards. Phones are one column. | **Decided** (Navin, recommended options) | Settled: the public view keeps the Passage and Play cards over delayed, trimmed passages; the Season card stays in the crew view; "Follow on map" stays on the Live card and the demo button does not; the page heading stays the same for crew and public. Prototype code is throwaway and is deleted once the real build merges. |
 | A small public basemap for the public view, with the full file for crew only | **Rejected** (Navin, 2026-12-10) | One basemap file for everyone. Egress is covered by the alert and the monthly budget (§3.9 notes the hosting). Revisit only if abuse shows up. |
-| **Lifetime stats on Home and Stats (L9, S8):** computed on the server and stored (one derived record), served by a public endpoint, fetched by the browser (not built into the page), counting only data older than the public delay; "lifetime" starts 1 Jan 2025 (the first real Nasha data, no backfill); all six counters show at once, and those without a detector yet show 0 until it is built | **Decided** (Navin, 2026-12-10) | Definitions: **a night is a local midnight** (boat time zone) spent in a stay; **a passage is a journey between two places with no night in between**, so a lunch stop at anchor is a stay but does not split a passage. Manual correction of stays and kinds belongs to the later editing work. Countries: not decided (see §3.4). |
-| Public delay after departure (Q-2, S3) | **Decided**: 24 h, **configurable** | Named cruising areas, grid squares elsewhere, still open. The value is a setting, not a constant (§3.9). |
+| **Lifetime stats on Home and Stats (L9, S8):** computed on the server and stored (one derived record), served by a public endpoint, fetched by the browser (not built into the page), counting only data older than the public delay; "lifetime" starts at the first real Nasha data (the start date is a setting, no backfill); all six counters show at once, and those without a detector yet show 0 until it is built | **Decided** (Navin, 2026-12-10) | Definitions: **a night is a local midnight** (boat time zone) spent in a stay; **a passage is a journey between two places with no night in between**, so a lunch stop at anchor is a stay but does not split a passage. Manual correction of stays and kinds belongs to the later editing work. Countries: not decided (see §3.4). |
+| Public delay after departure (Q-2, S3) | **Decided**: **configurable** (the default is in the [settings reference](../guides/settings-reference.md)) | Named cruising areas, grid squares elsewhere, still open. The value is a setting, not a constant (§3.9). |
 | Public passages: every past passage is public by default (after the delay, privacy zones trimmed); the Owner can set each passage's visibility from the admin page, which comes later | **Decided** (Navin, 2026-12-10) | A track in progress is cut at the last point older than the delay and outside any current stay, so its end never shows where we are (S2, S3). |
 | Retention of raw payloads | **Open** | Garmin's feed is about 2.3 KB of XML per fix, so keep only new placemarks, or a short window of whole responses. |
 | Merging Signal K position, speed and course into one fix | **Open** | They arrive as separate paths with slightly different timestamps. |
@@ -108,6 +108,8 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [ ] Deleting a whole simulated vessel in one go
 
 ### 3.3 Detection and derived data (state machines in `NashaLib/Domain`, injected clock, xUnit tests)
+
+**What is built is described, rule by rule, in [fix processing](../architecture/fix-processing.md); this plan keeps the ladder and what is not built.**
 
 **The idea.** Raw fixes go through a fixed pipeline, and every later feature is a new stage or a new detector version added on top, never a rewrite.
 
@@ -216,6 +218,8 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 - [ ] Timelapse (S9)
 
 ### 3.7 Public display and privacy (safety-critical: separate agent review, tests that prove nothing leaks)
+
+The minimal projection that is built (delay, hold-back, zones, stamp) is in [fix processing §6](../architecture/fix-processing.md#6-step-2-the-public-passages); the boxes below are the full projection.
 - [ ] Region model and the public delay decided (Q-2)
 - [ ] Public projection, computed separately from private data, region only (S2), hysteresis at borders
 - [ ] Release after departure plus the delay (S3)
@@ -232,7 +236,7 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 - [ ] Runbook: how to import, rebuild, and what to do when a source stops
 
 ### 3.9 Admin page settings (later)
-- [ ] Settings screen for values that are tunable at run time, starting with the public delay after departure (default 24 h, S3)
+- [ ] Settings screen for values that are tunable at run time, starting with the public delay after departure (S3; the default is in the [settings reference](../guides/settings-reference.md))
 - [ ] Per-passage public visibility, set by the Owner (every past passage is public until changed)
 - [ ] Basemap refresh from the admin page (the server downloads and extracts a region and replaces the file)
   - In addition to the Cloud Shell copy in [basemap-refresh.md](../runbooks/basemap-refresh.md) (and uploading a file from the dev box)
@@ -249,11 +253,11 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 |---|---|
 | 2026-12-11 | D8 Process positions button built: Settings, Map and tracking, Owner only; `POST /api/tracking/process` (rebuild needs a confirm, 409 while a run is live) and `GET /api/tracking/process/last`; replaces the "Recalculate stats" placeholder. [Passage log guide §9](../guides/passage-log.md#9-processing-new-positions-d8). |
 | 2026-12-10 | D8 trigger built: a queue message after new fixes (delay setting, run lock with a lease, time budget), the run service `ProcessRunner`, a queue-triggered function, an in-process worker locally, Bicep for the queue and a poison alert (written, not deployed). [Passage log guide §9](../guides/passage-log.md#9-processing-new-positions-d8). |
-| 2026-12-10 | Stay rule changed (Navin): a Stay needs a local midnight in the boat time zone (otherwise the stop is a pause inside the Leg); a silent gap is a Stay only when the boat was slower than the moving speed across it, else a Leg that was not tracked; the stay limit is a 400 m diameter between any two fixes (was a 200 m radius from the first fix). All remaining behaviour thresholds are settings. [Passage log guide](../guides/passage-log.md). |
-| 2026-12-10 | D0 and D1 built (leg and stay splitter, store, `tracking process`, private segments API, six thresholds as settings: stay 30 min within 200 m, moving above 0.5 kn for 10 min, gap over 1 h, speed gate 20 kn). [Passage log guide](../guides/passage-log.md). |
+| 2026-12-10 | Stay rule changed (Navin): a Stay needs a local midnight in the boat time zone (otherwise the stop is a pause inside the Leg); a silent gap is a Stay only when the boat was slower than the moving speed across it, else a Leg that was not tracked; the stay limit is a diameter between any two fixes (was a radius from the first fix). All remaining behaviour thresholds are settings. [Passage log guide](../guides/passage-log.md). |
+| 2026-12-10 | D0 and D1 built (leg and stay splitter, store, `tracking process`, private segments API, six thresholds as settings, values in the [settings reference](../guides/settings-reference.md)). [Passage log guide](../guides/passage-log.md). |
 | 2026-12-10 | Telemetry store, Garmin parser and import built and tried locally (6,120 fixes). Dates as epoch milliseconds live, data migrated. |
 | 2026-12-10 | Detection and derived data discussed: vocabulary (Passage, Segment, Leg, Stay), the D0 to D8 ladder, metrics, libraries investigated (§3.3a). |
 | 2026-12-10 | Lifetime stats design agreed: stored derived record, public endpoint, browser fetch, public delay, from 2025, definitions of night and passage. |
 | 2026-12-10 | Prototypes A, B and C built (throwaway); Prototype C layout chosen. Live feed deferred: the Live card shows the last known fix until a feed exists. |
-| 2026-12-10 | Map decisions made: MapLibre with PMTiles in a private container with tokens, Florida and the Bahamas first, 24 h delay (configurable), every past passage public by default, admin page for settings, visibility and basemap refresh to come (§3.9). First iteration: a basic map of the BVI to Fort Lauderdale passage. |
+| 2026-12-10 | Map decisions made: MapLibre with PMTiles in a private container with tokens, Florida and the Bahamas first, a configurable delay, every past passage public by default, admin page for settings, visibility and basemap refresh to come (§3.9). First iteration: a basic map of the BVI to Fort Lauderdale passage. |
 | 2026-12-10 | Document created. Feed reached, history saved, formats and sizing worked out, storage rule for dates decided, anchor watch decided in outline. |
