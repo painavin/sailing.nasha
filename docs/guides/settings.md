@@ -131,6 +131,24 @@ A list setting of `{name, lat, lon, radiusNm}`:
 **Owner only to read and write**; the API never returns zones to another role.
 Removing a zone, moving it or making its radius smaller needs `confirm`, because it can make positions public.
 
+### The zone dialog (`ZonesEditor.tsx`, `ZoneDialog.tsx`)
+
+The list shows each zone as name, latitude, longitude and radius, with Edit and Remove.
+**Add zone** and **Edit** open a native modal `<dialog>` ("Add privacy zone" or "Edit privacy zone"):
+
+1. A map sits at the top. Click it to place the centre; click again to move it. A circle shows the radius to scale and follows the radius as it changes (a GeoJSON polygon on the map, so it scales with zoom). Editing a zone opens the map fitted to its circle.
+2. Under the map are **Name**, **Latitude**, **Longitude** and **Radius (nautical miles)** with a slider. A click fills latitude and longitude (rounded to 4 decimals, about 11 m; a click on a repeated copy of the world is wrapped into -180 to 180). Typing in the fields moves the marker, and the map pans only if the marker has left the view.
+3. The radius field and the slider stay in sync. The slider is logarithmic (100 steps from 0.1 to 500 nm, each about 9 per cent), so a 25 nm zone is not squeezed to one edge; type for an exact value. Its spoken value is "25 nautical miles".
+4. **Save zone** checks the same rules as before (name 1 to 60 characters and unique, latitude, longitude, radius range) and shows the message in an alert inside the dialog. A good zone goes through the usual save path (`model.save`: ETag, audit-first, `confirm` for a move or shrink); nothing about saving changed.
+5. **Cancel** or Escape discards the draft and returns focus to the button that opened the dialog. Tab stays inside the dialog.
+6. On a phone the dialog fills the screen. Light and dark themes, reduced motion and the keyboard are covered like the other maps ([map component](map-component.md)).
+
+- **The radius limits and default** live in `model.ts` (`ZONE_MIN_RADIUS_NM`, `ZONE_MAX_RADIUS_NM`, `ZONE_DEFAULT_RADIUS_NM`); the dialog, the list check and the slider all read them.
+- **The map is lazy.** `MapLibreZonePicker` is loaded only when a dialog opens, and the basemap token is asked for then, never when the page loads. The map only fetches tiles; the zone is never sent anywhere else.
+- **If the map cannot load** (token refused, no WebGL, the library fails to start) the dialog says "The map could not load; enter the position as numbers." and the number fields still work. A tile or style piece that fails after the map starts shows "The map could not load all of its pieces. You can still enter the position as numbers."
+- **Privacy.** The position is shown only to the signed-in Owner on this page. It is not logged, not in a URL, title or storage, and not in any error text. With no zone yet the map shows the whole world; no position is assumed.
+- **The draft logic** is plain functions in `zone-draft.ts` (click, typing, slider mapping, validation) and the circle geometry is `map/zone-geo.ts`, both unit tested.
+
 The builder of the public passages reads `Nasha:Public:PrivacyZones`, `Nasha:Public:HoldBackNm` and `Nasha:Public:DelayHours`.
 Tests use made-up coordinates; the real zone is entered through the page.
 
@@ -244,5 +262,5 @@ Nothing about the boat is in the built page: everything loads from `GET /api/set
 - **Display preferences are per browser**, not boat settings: `localStorage` key `nasha-admin-prefs`, never sent to the server (`prefs.ts`). Today: "Remember my place in each category" (default off).
 - **Words on the page.** Nothing the page can show carries a decision number, a requirement id or a "see the guide" pointer: the API response has no source field (the catalog keeps a developer-only `Source` per entry, dropped by the mapping), and `SettingsTextFacts` and `no-references.test.ts` fail if a reference reaches a label, help text, choice, fact, message or fixture.
   - **This guide keeps its decision references: docs are for developers.**
-- **Tests.** `model.test.ts` and `prefs.test.ts` (unit), `no-references.test.ts`, `e2e/admin-settings.spec.ts` (stubs `/api/settings`, axe in light and dark, desktop and phone) and the built-page rules in `dist-tests`.
+- **Tests.** `model.test.ts` and `prefs.test.ts` (unit), `zone-draft.test.ts`, `ZoneDialog.test.tsx`, `map/zone-geo.test.ts`, `map/zone-style.test.ts`, `no-references.test.ts`, `e2e/admin-settings.spec.ts` (stubs `/api/settings`, axe in light and dark, desktop and phone), `e2e/zone-dialog.spec.ts` (the zone dialog: opening from Add and Edit, Escape and focus, slider and field in sync, validation, save and cancel, a real click on the map, the map-failure fallback, axe in both themes at 1280, 1024 and 390 px; the basemap files answer 404, so it proves the dialog and the click, not the tiles) and the built-page rules in `dist-tests`.
   - The e2e specs were written but **not run** in the agent sandbox; the page was exercised in a browser against stubbed responses.
