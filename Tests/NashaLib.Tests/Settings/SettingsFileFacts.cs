@@ -34,6 +34,15 @@ public sealed class SettingsFileFacts
 
     private static CancellationToken None => CancellationToken.None;
 
+    // Appends to the real log, but throws on the entries the test names, like an audit store that fails mid-edit.
+    private sealed class FlakyAudit(InMemoryAuditLog inner) : IAuditLog
+    {
+        public Func<AuditEntry, bool> FailOn { get; set; } = _ => false;
+
+        public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken) =>
+            FailOn(entry) ? throw new InvalidOperationException("audit store down") : inner.AppendAsync(entry, cancellationToken);
+    }
+
     private sealed class Rig
     {
         public Rig(bool alarmsWired = true, NashaEnvironment environment = NashaEnvironment.Local, string? owner = null)
@@ -43,7 +52,7 @@ public sealed class SettingsFileFacts
                 ? [.. SettingsCatalog.All.Select(setting => setting.Category == SettingCategory.AlertsAndDevices && setting.Kind == SettingKind.Value ? setting with { Wired = true } : setting)]
                 : SettingsCatalog.All;
             FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
-            Service = new SettingsService(Store, new SettingsReader(Store, time), Audit, [], [], time, Catalog);
+            Service = new SettingsService(Store, new SettingsReader(Store, time), Flaky, [], [], time, Catalog);
             Transfer = new SettingsTransfer(Service, Catalog);
             NashaOptions = Options.Create(new NashaOptions { Environment = environment });
             Guard = Options.Create(new ProductionGuardOptions { OwnerObjectId = owner });
@@ -52,6 +61,10 @@ public sealed class SettingsFileFacts
         public InMemorySettingsStore Store { get; } = new();
 
         public InMemoryAuditLog Audit { get; } = new();
+
+        public FlakyAudit Flaky => _flaky ??= new FlakyAudit(Audit);
+
+        private FlakyAudit? _flaky;
 
         public FakeConsole Console { get; } = new(false);
 
@@ -652,6 +665,60 @@ public sealed class SettingsFileFacts
         Assert.True(SettingsTransfer.IsTightening((await rig.PlanAsync(grown)).Entries.Single(entry => entry.Action == ImportAction.Change)));
         Assert.False(SettingsTransfer.IsTightening((await rig.PlanAsync(alarm)).Entries.Single(entry => entry.Action == ImportAction.Change)));
         Assert.False(SettingsTransfer.IsTightening((await rig.PlanAsync(With(Skeleton, Page, JsonValue.Create(55)))).Entries.Single(entry => entry.Action == ImportAction.Change)));
+    }
+
+    [Fact]
+    public async Task ANonZeroHoldBackDecreaseIsLooseningAndIsWrittenAfterAnAddedZone()
+    {
+        Rig rig = await PrivacyRigAsync();
+        string text = With(Skeleton, SettingKeys.PublicHoldBackNm, JsonValue.Create(10));
+        text = With(text, SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":25},{\"name\":\"Other\",\"lat\":11.0,\"lon\":21.0,\"radiusNm\":5}]"));
+        SettingsImportPlan plan = await rig.PlanAsync(text);
+        PlannedEntry holdBack = plan.Entries.Single(entry => entry.Definition.Key == SettingKeys.PublicHoldBackNm);
+        Assert.False(holdBack.NeedsConfirmation);
+        Assert.False(SettingsTransfer.IsTightening(holdBack));
+        rig.Mark();
+
+        Assert.True((await rig.ApplyAsync(plan, confirm: false)).IsSuccess);
+
+        List<string> order = [.. rig.NewEntries.Where(entry => entry.Action == AuditActions.SettingIntent).Select(entry => entry.TargetId)];
+        Assert.EndsWith(SettingKeys.PublicPrivacyZones, order[0], StringComparison.Ordinal);
+        Assert.EndsWith(SettingKeys.PublicHoldBackNm, order[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AHoldBackIncreaseIsTighteningAndAnEqualValueIsNotWritten()
+    {
+        Rig rig = await PrivacyRigAsync();
+
+        SettingsImportPlan up = await rig.PlanAsync(With(Skeleton, SettingKeys.PublicHoldBackNm, JsonValue.Create(60)));
+        SettingsImportPlan same = await rig.PlanAsync(With(Skeleton, SettingKeys.PublicHoldBackNm, JsonValue.Create(40)));
+
+        Assert.True(SettingsTransfer.IsTightening(up.Entries.Single(entry => entry.Action == ImportAction.Change)));
+        Assert.Equal(0, same.Changed);
+    }
+
+    // ---- A failure after the store write
+
+    [Fact]
+    public async Task AnAuditFailureAfterTheStoreWriteIsReportedAsWrittenWithTheFailureNeverAsNotWritten()
+    {
+        Rig rig = new();
+        string text = With(With(Skeleton, Page, JsonValue.Create(55)), OtherKey, JsonValue.Create(5));
+        SettingsImportPlan plan = await rig.PlanAsync(text);
+        rig.Flaky.FailOn = entry => entry.Action == AuditActions.SettingUpdate;
+
+        Result<SettingsApplyOutcome> applied = await rig.ApplyAsync(plan, confirm: false);
+
+        Assert.True(applied.IsSuccess);
+        SettingsApplyOutcome outcome = applied.Value;
+        Assert.NotNull(outcome.Failure);
+        Assert.Single(outcome.Written);
+        Assert.Contains("IS stored", outcome.Failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(outcome.Written[0], outcome.NotWritten);
+        Assert.Single(outcome.NotWritten);
+        PlannedEntry written = plan.Entries.Single(entry => entry.Definition.Key == outcome.Written[0]);
+        Assert.True(SettingsCodec.SameValue(written.After, (await rig.Service.ReadStoredAsync(written.Definition, None)).Value));
     }
 
     // ---- Environment mismatch (#53 item 2)

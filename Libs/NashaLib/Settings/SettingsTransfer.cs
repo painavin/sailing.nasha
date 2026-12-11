@@ -175,6 +175,7 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
             PlannedEntry entry = todo[entryIdx];
             SettingsEdit edit = new(options.Actor, SettingsCommands.OwnerRoles, entry.Definition.Key, entry.ETag) { Confirm = options.Confirm };
             Error? failure;
+            bool stored = false;
             try
             {
                 Result<SettingState> saved = entry.Action == ImportAction.Reset ? await service.ResetAsync(edit, cancellationToken) : await service.SaveAsync(edit, entry.After, cancellationToken);
@@ -182,20 +183,41 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
             }
             catch (Exception problem) when (problem is not OperationCanceledException)
             {
-                // Infrastructure failure (the audit log, the store): report the partial state, naming only the exception type.
-                failure = new Error(ErrorKind.Busy, $"Writing stopped on an unexpected {problem.GetType().Name}.");
+                // Infrastructure failure, perhaps after the store write (the audit entry, the refresh): look before saying "not written".
+                stored = await IsStoredAsync(entry, cancellationToken);
+                string state = stored ? "the value IS stored but a later step failed; check the audit log" : "the value may not be stored";
+                failure = new Error(ErrorKind.Busy, $"Writing stopped on an unexpected {problem.GetType().Name}; {state}.");
             }
 
             if (failure is not null)
             {
                 string reason = failure.Kind == ErrorKind.Conflict ? "It changed since the plan; run the dry run again." : failure.Message;
-                return new SettingsApplyOutcome(written, todo.Skip(entryIdx).Select(left => left.Definition.Key).ToList(), failure with { Message = $"{entry.Definition.Key}: {reason}" });
+                if (stored)
+                {
+                    written.Add(entry.Definition.Key);
+                }
+
+                return new SettingsApplyOutcome(written, todo.Skip(stored ? entryIdx + 1 : entryIdx).Select(left => left.Definition.Key).ToList(), failure with { Message = $"{entry.Definition.Key}: {reason}" });
             }
 
             written.Add(entry.Definition.Key);
         }
 
         return new SettingsApplyOutcome(written, [], null);
+    }
+
+    // A read that fails too counts as "not stored": the message still says the value may not be stored, never that it is certain.
+    private async Task<bool> IsStoredAsync(PlannedEntry entry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            Result<JsonNode?> now = await service.ReadStoredAsync(entry.Definition, cancellationToken);
+            return now.IsSuccess && SettingsCodec.SameValue(now.Value ?? entry.Definition.Default, entry.Action == ImportAction.Reset ? entry.Definition.Default : entry.After);
+        }
+        catch (Exception problem) when (problem is not OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     // The one rule for what --replace never resets (CLAUDE.md: alarm and privacy settings never change as a side effect): any
@@ -205,9 +227,25 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
 
     // The one definition of "tightening": a privacy setting that gets stricter (longer delay, bigger hold-back, zones only added or grown).
     // Anything not decidable here (alarms, other settings, unreadable zones) counts as loosening and is written last.
-    internal static bool IsTightening(PlannedEntry entry) =>
-        entry.Definition.Confirmation is SettingConfirmation.OnDecrease or SettingConfirmation.OnZero or SettingConfirmation.OnRemoveOrShrink
-        && !SettingsService.NeedsConfirmation(entry.Definition, entry.Before, entry.After);
+    internal static bool IsTightening(PlannedEntry entry) => entry.Definition.Confirmation switch
+    {
+        // The confirmation rule only fires at 0, so compare the numbers: only after >= before is stricter.
+        SettingConfirmation.OnDecrease or SettingConfirmation.OnZero => TryNumber(entry.Before ?? entry.Definition.Default, out decimal before) && TryNumber(entry.After, out decimal after) && after >= before,
+        SettingConfirmation.OnRemoveOrShrink => !SettingsService.NeedsConfirmation(entry.Definition, entry.Before, entry.After),
+        _ => false,
+    };
+
+    private static bool TryNumber(JsonNode? node, out decimal number)
+    {
+        number = 0m;
+        if (node is not JsonValue)
+        {
+            return false;
+        }
+
+        System.Text.Json.JsonElement element = System.Text.Json.JsonSerializer.SerializeToElement(node);
+        return element.ValueKind == System.Text.Json.JsonValueKind.Number && element.TryGetDecimal(out number);
+    }
 
     private static PlannedEntry? PlanAbsent(SettingState state)
     {

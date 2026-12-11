@@ -99,6 +99,15 @@ public sealed class SettingsService(
     public Task<Result<SettingState>> ResetAsync(SettingsEdit edit, CancellationToken cancellationToken) =>
         ChangeAsync(edit, null, reset: true, cancellationToken);
 
+    // The stored value read straight from the store (not the reader's cache), for checking what a failed save left behind.
+    public async Task<Result<JsonNode?>> ReadStoredAsync(SettingDefinition definition, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+
+        Result<JsonObject?> read = await store.ReadAsync(Vessels.Nasha, SettingDocuments.IdOf(definition.Area), cancellationToken);
+        return read.IsFailure ? read.Error : StoredValue(definition, read.Value);
+    }
+
     // Everything a save checks except the ETag and the confirmation, so a CLI dry run can say what would happen.
     public async Task<Result<JsonNode?>> ValidateAsync(IReadOnlySet<Role> roles, string key, JsonNode? proposed, CancellationToken cancellationToken)
     {
