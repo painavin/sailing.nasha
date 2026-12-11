@@ -65,7 +65,7 @@ function legSegment(feature: ReturnType<typeof passage>) {
     end: feature.properties.endedAt,
     startPosition: { latitude: 1, longitude: -30 },
     endPosition: { latitude: 1.1, longitude: -29.9 },
-    fixCount: 3,
+    gpsFixCount: 3,
     distanceNm: feature.properties.distanceNm,
     straightLineNm: 14,
     movingSeconds: 14400,

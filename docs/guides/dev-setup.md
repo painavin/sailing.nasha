@@ -138,6 +138,8 @@ Nasha__Environment=Local Nasha__Storage__Provider=Sqlite dotnet run --project Ap
 Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --env local --apply
 rm -f .local/nasha.db*       # wipe
 ```
+A database made before the GPS fix rename (2026-12-11) keeps an unused old `fixes` table and its old GPS fixes are not read: wipe it as above and reimport with `NashaApp tracking import-garmin --apply`.
+
 
 **PowerShell** (`VAR=value command` is bash-only; in PowerShell set `$env:` variables first, and they last for that session):
 

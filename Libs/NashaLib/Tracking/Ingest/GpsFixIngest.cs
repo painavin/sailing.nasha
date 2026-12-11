@@ -265,7 +265,7 @@ public sealed partial class GpsFixIngest(
                 request.RequestedBy,
                 request.Source.VesselId,
                 request.Source.Kind == GpsFixSourceKind.Import ? AuditActions.TelemetryImport : AuditActions.TelemetryIngest,
-                "fixes",
+                "gpsFixes",
                 request.Source.Source,
                 [$"written:{written.ToString(CultureInfo.InvariantCulture)}"]),
             cancellationToken);

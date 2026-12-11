@@ -43,7 +43,7 @@ public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, I
     // How many of the newest days with GPS fixes are tried when the newest ones hold only invalid GPS fixes.
     public const int LatestDaysToTry = 7;
 
-    public async Task<Result<LatestFixResponse>> GetLatestAsync(NashaPrincipal principal, string? vessel, CancellationToken cancellationToken)
+    public async Task<Result<LatestGpsFixResponse>> GetLatestAsync(NashaPrincipal principal, string? vessel, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(principal);
 
@@ -91,7 +91,7 @@ public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, I
             if (newest is not null)
             {
                 logger.LogInformation("Latest GPS fix read");
-                return new LatestFixResponse(newest.Time.ToUniversalTime(), newest.Latitude, newest.Longitude);
+                return new LatestGpsFixResponse(newest.Time.ToUniversalTime(), newest.Latitude, newest.Longitude);
             }
         }
 

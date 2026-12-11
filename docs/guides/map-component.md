@@ -98,7 +98,7 @@ Guarded by `RoleGuard.RequireLocationAccess` (Crew, Lookout, Editor or Owner, A8
 `TrackingApi.GetLatestAsync` finds the newest day with `IGpsFixStore.CountAsync`, then reads that day (it tries a few of the newest days with GPS fixes, in case the newest hold only invalid ones; the count is in [GPS fix processing §10](../architecture/gps-fix-processing.md#10-constants-in-code)); there is no new store method.
 
 The page uses it for the Live card and to choose its default window.
-Hosts: `TrackingEndpoints.cs`, `GetLatestFix.cs`.
+Hosts: `TrackingEndpoints.cs`, `GetLatestGpsFix.cs`.
 
 ## Zone picker (Owner, settings page)
 

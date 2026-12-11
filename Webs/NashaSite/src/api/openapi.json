@@ -1921,7 +1921,7 @@
         "tags": [
           "Tracking"
         ],
-        "operationId": "GetLatestFix",
+        "operationId": "GetLatestGpsFix",
         "parameters": [
           {
             "name": "vessel",
@@ -1937,7 +1937,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LatestFixResponse"
+                  "$ref": "#/components/schemas/LatestGpsFixResponse"
                 }
               }
             }
@@ -3157,7 +3157,7 @@
         }
       },
       "JsonNode": {},
-      "LatestFixResponse": {
+      "LatestGpsFixResponse": {
         "required": [
           "time",
           "latitude",
@@ -4678,7 +4678,7 @@
           "end",
           "startPosition",
           "endPosition",
-          "fixCount",
+          "gpsFixCount",
           "distanceNm",
           "straightLineNm",
           "movingSeconds",
@@ -4716,7 +4716,7 @@
           "endPosition": {
             "$ref": "#/components/schemas/SegmentPointResponse"
           },
-          "fixCount": {
+          "gpsFixCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",

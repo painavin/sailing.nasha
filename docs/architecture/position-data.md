@@ -43,10 +43,10 @@ Synthetic example (invented position in the open South Indian Ocean):
   "id": "inreach-1:1001",
   "vesselId": "nasha",
   "day": "2025-06-15",
-  "type": "fix",
+  "type": "gpsFix",
   "source": "inreach-1",
   "sourceKind": "import",
-  "sourceFixId": "1001",
+  "sourceGpsFixId": "1001",
   "time": 1750025325000,
   "lat": -41.5,
   "lon": 83.25,
@@ -58,15 +58,21 @@ Synthetic example (invented position in the open South Indian Ocean):
 }
 ```
 
-`rawRef` is `{raw payload name}#{sourceFixId}` on GPS fixes written with a raw payload (§9), else `null`.
+`rawRef` is `{raw payload name}#{sourceGpsFixId}` on GPS fixes written with a raw payload (§9), else `null`.
 It is set only on GPS fixes newly written; existing GPS fixes are never rewritten.
 
-**Naming:** the noun for a position report is "GPS fix" in code, comments and prose (`GpsFix`, `IGpsFixStore`, `gps-fix-processing.md`), so it is never confused with a bug fix.
-Stored and wire names keep the old word because renaming them needs a data migration or breaks clients: the document `type` value `fix`, the stored `sourceFixId` (`GpsFixDocument.SourceGpsFixId` maps to it), the stored Segment property `fixes`, the Sqlite `fixes` table, the audit target type `fixes`, the segments contract's `fixCount`, the `GetLatestFix` operation and `LatestFixResponse` schema, the process-run count `fixesRead`, and the setting key `MinLegFixes`.
+**Names and the 2026-12-11 rename (a clean break, no migration):** the noun for a position report is "GPS fix" everywhere, so it is never confused with a bug fix. The stored and wire names were renamed with it: the document `type` value is `gpsFix`, the stored property is `sourceGpsFixId`, a stored Segment holds `gpsFixes`, the audit target type is `gpsFixes`, a process-run count is `gpsFixesRead`, the Sqlite table is `gps_fixes` with index `gps_fixes_by_time`, the segments answer has `gpsFixCount`, the operation is `GetLatestGpsFix` with schema `LatestGpsFixResponse`, and the setting key is `Nasha:Tracking:Segments:MinLegGpsFixes`. Nothing reads the old names.
+
+What that means in practice:
+- **Stored GPS fixes under the old names are not read any more.** Reimport them with `NashaApp tracking import-garmin --apply` (it writes the new names and is safe to repeat). In Azure, any document already in the `telemetry` container under the old names stays unread until it is deleted; whether the container holds any in production could not be checked from the repository, so Navin decides: delete the old documents and reimport.
+- **A stored custom value for the old setting key is ignored**, so `MinLegGpsFixes` is at its default until it is set again.
+- **Stored Segments and the stored public record** are rebuilt with `NashaApp tracking process --rebuild` (then the public step); the stamp changes anyway.
+- **Old audit rows keep the old target value** (`fixes`): history, never migrated. Nothing reads the target type back.
+- **A local `.local/nasha.db` from before the rename** keeps an unused `fixes` table; it still opens, because the new table is created when missing. Delete the file and reimport (see [dev setup](../guides/dev-setup.md)).
 
 ## 3. Id, partition and the day
 
-- **`id` = `{source}:{sourceFixId}`**, deterministic.
+- **`id` = `{source}:{sourceGpsFixId}`**, deterministic.
   - It is the dedupe key: writing the same GPS fix again is a conflict that is counted and ignored (a 409 in Cosmos).
   - There is **no unique-key policy**, because the id already is unique within a partition.
 - **Partition key: hierarchical `/vesselId` + `/day`** (Bicep `kind: 'MultiHash'`, version 2).
@@ -141,7 +147,7 @@ A bad GPS fix refuses its whole batch with a validation error.
 | Store | Where | Notes |
 |---|---|---|
 | `InMemoryGpsFixStore` | Local with `Provider=Memory`, tests | |
-| `SqliteGpsFixStore` | Local with `Provider=Sqlite` | A `fixes` table in the same file as the logbook (`.local/nasha.db` by default); the existing tables are untouched. |
+| `SqliteGpsFixStore` | Local with `Provider=Sqlite` | A `gps_fixes` table in the same file as the logbook (`.local/nasha.db` by default); the existing tables are untouched. |
 | `CosmosGpsFixStore` | Test and Prod | Container `telemetry` in the `nasha` database (`StorageOptions.TelemetryContainer`). Never creates the container: `CheckReadyAsync` returns NotFound if it is missing. |
 
 They are registered in `NashaStorageServices` and follow `Nasha:Storage:Provider` like the logbook stores.
@@ -290,7 +296,7 @@ The name is `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`:
 - the year and month are the **UTC date of the earliest GPS fix handed to the request** (counted before `NotBefore` leaves any out, so `--since` does not rename the file), or of **receipt** when the request has no GPS fixes;
 - `{ext}` is the file name's extension when it is 1 to 8 lower-case letters or digits, else from the content type (`json`, `xml`, `txt`, `csv`), else `bin`.
 
-`rawRef` on each newly written GPS fix is `{name}#{sourceFixId}`.
+`rawRef` on each newly written GPS fix is `{name}#{sourceGpsFixId}`.
 
 | Store | Where |
 |---|---|

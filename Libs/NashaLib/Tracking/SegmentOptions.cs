@@ -69,11 +69,11 @@ public sealed class SegmentOptions
 
     public const int MaxBoatTimeZoneLength = 64;
 
-    public const int DefaultMinLegFixes = 2;
+    public const int DefaultMinLegGpsFixes = 2;
 
-    public const int MinMinLegFixes = 2;
+    public const int MinMinLegGpsFixes = 2;
 
-    public const int MaxMinLegFixes = 20;
+    public const int MaxMinLegGpsFixes = 20;
 
     public const int DefaultApiRangeDays = 30;
 
@@ -104,7 +104,7 @@ public sealed class SegmentOptions
     public double MaxPlausibleSpeedKn { get; set; } = DefaultMaxPlausibleSpeedKn;
 
     // A leg of fewer GPS fixes is dropped and counted (2 is the least that makes a line).
-    public int MinLegFixes { get; set; } = DefaultMinLegFixes;
+    public int MinLegGpsFixes { get; set; } = DefaultMinLegGpsFixes;
 
     // An IANA id. A Stay must span a local midnight in this zone; one zone for the whole log (no per-position lookup yet).
     public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
@@ -125,7 +125,7 @@ public sealed class SegmentOptions
     // The rules' number plus every value that changes results, so a changed threshold is a different version and replaces cleanly.
     public string SplitterVersion => string.Create(
         CultureInfo.InvariantCulture,
-        $"{LegStaySplitter.RulesVersion};stay={StayDiameterM:G}m/{StayMinMinutes}min;move={MovingSpeedKn:G}kn/{MovingMinutes}min;gap={GapHours:G}h;gate={MaxPlausibleSpeedKn:G}kn;minleg={MinLegFixes};tz={BoatTimeZone}");
+        $"{LegStaySplitter.RulesVersion};stay={StayDiameterM:G}m/{StayMinMinutes}min;move={MovingSpeedKn:G}kn/{MovingMinutes}min;gap={GapHours:G}h;gate={MaxPlausibleSpeedKn:G}kn;minleg={MinLegGpsFixes};tz={BoatTimeZone}");
 }
 
 public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
@@ -143,7 +143,7 @@ public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
             Check(options.MovingMinutes is >= SegmentOptions.MinMovingMinutes and <= SegmentOptions.MaxMovingMinutes, "MovingMinutes", SegmentOptions.MinMovingMinutes, SegmentOptions.MaxMovingMinutes, "minutes"),
             Check(options.GapHours is >= SegmentOptions.MinGapHours and <= SegmentOptions.MaxGapHours, "GapHours", SegmentOptions.MinGapHours, SegmentOptions.MaxGapHours, "hours"),
             Check(options.MaxPlausibleSpeedKn is >= SegmentOptions.MinPlausibleSpeedKn and <= SegmentOptions.MaxPlausibleSpeedKnLimit, "MaxPlausibleSpeedKn", SegmentOptions.MinPlausibleSpeedKn, SegmentOptions.MaxPlausibleSpeedKnLimit, "knots"),
-            Check(options.MinLegFixes is >= SegmentOptions.MinMinLegFixes and <= SegmentOptions.MaxMinLegFixes, "MinLegFixes", SegmentOptions.MinMinLegFixes, SegmentOptions.MaxMinLegFixes, "GPS fixes"),
+            Check(options.MinLegGpsFixes is >= SegmentOptions.MinMinLegGpsFixes and <= SegmentOptions.MaxMinLegGpsFixes, "MinLegGpsFixes", SegmentOptions.MinMinLegGpsFixes, SegmentOptions.MaxMinLegGpsFixes, "GPS fixes"),
             Check(options.ApiRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays, "ApiRangeDays", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "days"),
             Check(options.ApiMaxRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays && options.ApiMaxRangeDays >= options.ApiRangeDays, "ApiMaxRangeDays", Math.Max(SegmentOptions.MinApiRangeDays, options.ApiRangeDays), SegmentOptions.MaxApiRangeDays, "days (at least ApiRangeDays)"),
             Check(options.ApiMaxSegments is >= SegmentOptions.MinApiMaxSegments and <= SegmentOptions.MaxApiMaxSegments, "ApiMaxSegments", SegmentOptions.MinApiMaxSegments, SegmentOptions.MaxApiMaxSegments, "segments"),

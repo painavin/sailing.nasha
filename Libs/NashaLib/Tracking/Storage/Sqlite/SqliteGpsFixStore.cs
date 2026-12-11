@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      IGpsFixStore on Local's SQLite file (decision #48): the `fixes` table, one row per GPS fix with the document as its body.
+ *      IGpsFixStore on Local's SQLite file (decision #48): the `gps_fixes` table, one row per GPS fix with the document as its body.
  *      The primary key is vessel, day and id, matching the Cosmos partition and item id.
  *
  * Author
@@ -57,7 +57,7 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                INSERT OR IGNORE INTO fixes (vessel_id, day, id, source, time_ms, body)
+                INSERT OR IGNORE INTO gps_fixes (vessel_id, day, id, source, time_ms, body)
                 VALUES (@vessel, @day, @id, @source, @time, @body)
                 """;
             command.Parameters.AddWithValue("@vessel", document.VesselId);
@@ -80,7 +80,7 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT body FROM fixes
+            SELECT body FROM gps_fixes
             WHERE vessel_id = @vessel AND time_ms >= @from AND time_ms < @to AND (@source IS NULL OR source = @source)
             ORDER BY time_ms, id
             """;
@@ -104,7 +104,7 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT source, day, COUNT(*) FROM fixes
+            SELECT source, day, COUNT(*) FROM gps_fixes
             WHERE vessel_id = @vessel AND (@source IS NULL OR source = @source)
             GROUP BY source, day ORDER BY source, day
             """;
@@ -130,7 +130,7 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
 
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM fixes WHERE vessel_id = @vessel";
+        command.CommandText = "DELETE FROM gps_fixes WHERE vessel_id = @vessel";
         command.Parameters.AddWithValue("@vessel", vesselId);
         return await command.ExecuteNonQueryAsync(cancellationToken);
     }

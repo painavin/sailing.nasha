@@ -68,7 +68,7 @@ The two anonymous endpoints are given only their own store.
 1. Every source builds `GpsFix` records and calls `IGpsFixIngest.IngestAsync` ([`GpsFixIngest`](../../Libs/NashaLib/Tracking/Ingest/GpsFixIngest.cs)); doors never touch the store or the audit log for GPS fixes (decision #84).
    Only `NashaApp tracking import-garmin` is built; the check-in endpoint, the inReach poller and the simulator are planned ([position data §9](position-data.md#9-the-ingest-core)).
 2. The core validates (one bad GPS fix refuses the whole request), leaves out GPS fixes before the cutoff, more than `GpsFix.MaxFutureSkew` ahead of the clock or repeated in the request (counted, not errors), reads what is already stored for the span, writes only new GPS fixes in chunks of `GpsFixIngest.ChunkSize`, keeps the raw payload first, and writes one audit entry with counts only (X4).
-3. Ids are deterministic (`{source}:{sourceFixId}`), the time is the GPS fix's own, so late, out-of-order and repeated delivery is harmless (T5).
+3. Ids are deterministic (`{source}:{sourceGpsFixId}`), the time is the GPS fix's own, so late, out-of-order and repeated delivery is harmless (T5).
    Storage detail (partition `/vesselId` + `/day`, index, batching, raw payloads): [position data](position-data.md).
 4. **Requesting a run.** When at least one new GPS fix was written (never for duplicates, never for a dry run), `GpsFixIngest` calls `IProcessRequests.RequestAsync(vessel)` ([`ProcessRequests`](../../Libs/NashaLib/Tracking/Process/ProcessRequests.cs)):
    1. Read the run record `tracking-run:<vessel>`; if `Requested` is already true, do nothing.
@@ -137,7 +137,7 @@ Locally the same documents are in Sqlite (`CosmosXxxStore` over `SqliteLogbookDo
 
 | Record | Where and id | Holds | Written by | Read by | Side |
 |---|---|---|---|---|---|
-| GPS fix | `telemetry` container, partition `/vesselId` + `/day`; id `{source}:{sourceFixId}`; `type: fix` | The GPS fix and `rawRef` | `GpsFixIngest` through `IGpsFixStore` | Step 1, step 2, step 3 (newest only), `latest`, `SegmentsApi` (tracks) | Private |
+| GPS fix | `telemetry` container, partition `/vesselId` + `/day`; id `{source}:{sourceGpsFixId}`; `type: gpsFix` | The GPS fix and `rawRef` | `GpsFixIngest` through `IGpsFixStore` | Step 1, step 2, step 3 (newest only), `latest`, `SegmentsApi` (tracks) | Private |
 | Raw payload | blob `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz` | What a door received, gzip, never changed | `GpsFixIngest` | The archive job later | Private |
 | Segment | `logbook`; id `segment:{vessel}:{leg or stay}:{startMs}`; `type: segment` | Kind, start, end, positions, counts, distances, speeds, course (Leg), gap count and seconds, `Open`, `SplitterVersion`, centre and radius (Stay) | Step 1 (`CosmosSegmentStore`: upsert by id, an identical document is left alone, 3 write attempts) | Step 2, step 3, `SegmentsApi`, `SegmentSetFingerprint` | Private |
 | Public passages | `logbook`; id `public-passages:{vessel}`; `type: public-passages` | The passages (time and position per point, length), `Since`, `ComputedThrough`, `ComputedAt`, `DroppedOldestDistanceM`, the stamp | Step 2 (`CosmosPublicPassagesStore`) | `PublicPassagesApi`, step 3 | Public (a security boundary) |
@@ -169,7 +169,7 @@ All are [`SegmentOptions`](../../Libs/NashaLib/Tracking/SegmentOptions.cs) read 
 | [`Nasha:Tracking:Segments:MovingMinutes`](../guides/settings-reference.md#nasha-tracking-segments-movingminutes) | A change between moving and stopped counts only after the new state has lasted this long. | 1 |
 | [`Nasha:Tracking:Segments:StayMinMinutes`](../guides/settings-reference.md#nasha-tracking-segments-stayminminutes) | The least time a stop must last to be a Stay candidate. | 1 |
 | [`Nasha:Tracking:Segments:StayDiameterM`](../guides/settings-reference.md#nasha-tracking-segments-staydiameterm) | The largest distance allowed between any two GPS fixes of a Stay candidate, within one stretch of unbroken tracking. | 1 |
-| [`Nasha:Tracking:Segments:MinLegFixes`](../guides/settings-reference.md#nasha-tracking-segments-minlegfixes) | A Leg of fewer GPS fixes is dropped and counted, not stored. | 1 |
+| [`Nasha:Tracking:Segments:MinLegGpsFixes`](../guides/settings-reference.md#nasha-tracking-segments-minleggpsfixes) | A Leg of fewer GPS fixes is dropped and counted, not stored. | 1 |
 | [`Nasha:Tracking:Segments:BoatTimeZone`](../guides/settings-reference.md#nasha-tracking-segments-boattimezone) | The zone whose local 00:00 makes a night. One zone for the whole log. | 1 |
 | `Nasha:Tracking:Segments:ApiRangeDays`, `ApiMaxRangeDays`, `ApiMaxSegments` | The segments API's default range, widest range and most segments in one answer ([5.6](#56-the-segments-api)). | API |
 
@@ -197,7 +197,7 @@ Pure and clock-free ([`LegStaySplitter.cs`](../../Libs/NashaLib/Tracking/Domain/
    A candidate is a **Stay** if it lasts at least the stay-minutes setting **and** spans a local midnight (`SpansLocalMidnight`).
    Everything else, including every stop without a midnight, stays part of a Leg.
 6. **Midnight:** a local 00:00 in the boat time zone that lies in the closed span from the candidate's first GPS fix to its last, gap included. A stop whose last GPS fix is exactly 00:00 spent it. Daylight saving follows the zone's rules; a zone that skips its midnight starts its day at the first valid time. The zone is one setting for the whole log (the offline position-to-zone package was not added); a changed zone is a different splitter version and needs a rebuild.
-7. **Min Leg GPS fixes:** a Leg of fewer than the min-leg-fixes setting is dropped and counted (`DroppedLegs`, `DroppedLegGpsFixes`).
+7. **Min Leg GPS fixes:** a Leg of fewer than the `MinLegGpsFixes` setting is dropped and counted (`DroppedLegs`, `DroppedLegGpsFixes`).
 8. **Metrics** (`Measure`): start, end, first and last position, GPS fix count, distance along the path (gaps excluded), straight-line distance, moving and stopped seconds, average and maximum speed, average course (Legs only), gap count and seconds. A Stay also has a centre (mean of unit vectors, so it works across the antimeridian) and the largest distance from it as its radius.
 9. **Open:** the last segment is marked `Open` when it ends at the last accepted GPS fix.
 
@@ -427,7 +427,7 @@ The label is the text the settings page shows.
 | [`Nasha:Tracking:Segments:MovingMinutes`](../guides/settings-reference.md#nasha-tracking-segments-movingminutes) | Time to change state | Hysteresis | 1 | `LegStaySplitter.LabelMotion` |
 | [`Nasha:Tracking:Segments:StayMinMinutes`](../guides/settings-reference.md#nasha-tracking-segments-stayminminutes) | Shortest stay | The least a stop must last to be a candidate | 1 | `LegStaySplitter.MarkStays` |
 | [`Nasha:Tracking:Segments:StayDiameterM`](../guides/settings-reference.md#nasha-tracking-segments-staydiameterm) | Stay diameter | Largest distance between any two GPS fixes of a candidate | 1 | `LegStaySplitter.FitsDiameter` |
-| [`Nasha:Tracking:Segments:MinLegFixes`](../guides/settings-reference.md#nasha-tracking-segments-minlegfixes) | Fewest GPS fixes in a leg | Shorter Legs are dropped | 1 | `LegStaySplitter.SplitRun` |
+| [`Nasha:Tracking:Segments:MinLegGpsFixes`](../guides/settings-reference.md#nasha-tracking-segments-minleggpsfixes) | Fewest GPS fixes in a leg | Shorter Legs are dropped | 1 | `LegStaySplitter.SplitRun` |
 | [`Nasha:Tracking:Segments:BoatTimeZone`](../guides/settings-reference.md#nasha-tracking-segments-boattimezone) | Time zone for nights | The zone whose midnight makes a night | 1 | `LegStaySplitter.Split` |
 | [`Nasha:Tracking:Segments:ApiRangeDays`](../guides/settings-reference.md#nasha-tracking-segments-apirangedays) | Segments shown by default | Default range of the segments API | API | `SegmentsApi.ParseQuery` |
 | [`Nasha:Tracking:Segments:ApiMaxRangeDays`](../guides/settings-reference.md#nasha-tracking-segments-apimaxrangedays) | Widest segments range | Widest range one request may ask for | API | `SegmentsApi.ParseQuery` |

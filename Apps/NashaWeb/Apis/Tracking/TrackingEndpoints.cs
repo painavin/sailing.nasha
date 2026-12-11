@@ -50,7 +50,7 @@ public static class TrackingEndpoints
             var principal = reader.Read(http.Request);
             var result = await trackingApi.GetLatestAsync(principal, vessel, cancellationToken);
             return ToHttp(result, principal);
-        }).WithName("GetLatestFix");
+        }).WithName("GetLatestGpsFix");
 
         // D0: private (Crew and up, checked in SegmentsApi); never anonymous.
         tracking.MapGet(SegmentRoutes.Segments, async (

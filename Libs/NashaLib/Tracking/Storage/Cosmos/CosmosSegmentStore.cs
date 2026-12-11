@@ -199,7 +199,7 @@ internal static class SegmentDocument
 
         if (string.IsNullOrEmpty(segment.SplitterVersion) || segment.GpsFixes < 1 || segment.End < segment.Start)
         {
-            throw new InvalidDataException($"In segment document {id} at splitterVersion, fixCount, start or end: not a segment.");
+            throw new InvalidDataException($"In segment document {id} at splitterVersion, gpsFixes, start or end: not a segment.");
         }
 
         return segment.Id == id ? segment : throw new InvalidDataException($"In segment document {id} at id: does not match the segment's kind and start.");

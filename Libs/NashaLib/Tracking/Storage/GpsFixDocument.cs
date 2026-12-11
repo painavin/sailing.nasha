@@ -27,7 +27,7 @@ internal sealed record GpsFixDocument(
     string Type,
     string Source,
     GpsFixSourceKind SourceKind,
-    [property: JsonPropertyName("sourceFixId")] string SourceGpsFixId,
+    string SourceGpsFixId,
     long Time,
     double Lat,
     double Lon,
@@ -37,7 +37,7 @@ internal sealed record GpsFixDocument(
     bool Valid,
     string? RawRef)
 {
-    public const string GpsFixType = "fix";
+    public const string GpsFixType = "gpsFix";
 
     // camelCase with the enum as its name; no date converter, so `time` stays a plain integer.
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)

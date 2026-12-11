@@ -116,13 +116,13 @@ public class TrackingHostFacts
 
         var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
 
-        var result = await new NashaFn.Apis.Http.GetLatestFix(reader, api).Run(context.Request, CancellationToken.None);
+        var result = await new NashaFn.Apis.Http.GetLatestGpsFix(reader, api).Run(context.Request, CancellationToken.None);
 
         Assert.Equal(expected, Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode ?? 200);
         Assert.Equal(PerUserResponse.CacheControl, context.Response.Headers.CacheControl.ToString());
         if (expected == 200)
         {
-            Assert.IsType<LatestFixResponse>(Assert.IsType<OkObjectResult>(result).Value);
+            Assert.IsType<LatestGpsFixResponse>(Assert.IsType<OkObjectResult>(result).Value);
         }
     }
 }

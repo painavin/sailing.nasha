@@ -281,6 +281,6 @@ public sealed class SqliteGpsFixStoreFacts : IDisposable
             tables.Add(reader.GetString(0));
         }
 
-        Assert.Equal(["audit_log", "documents", "fixes"], tables.Where(name => !name.StartsWith("sqlite_", StringComparison.Ordinal)));
+        Assert.Equal(["audit_log", "documents", "gps_fixes"], tables.Where(name => !name.StartsWith("sqlite_", StringComparison.Ordinal)));
     }
 }

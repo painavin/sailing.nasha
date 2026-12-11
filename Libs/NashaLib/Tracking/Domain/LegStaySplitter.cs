@@ -133,7 +133,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
             {
                 built.Add((Measure(vesselId, SegmentKind.Stay, gpsFixes, speeds, moving, startIdx, endIdx, options, version), endIdx - 1));
             }
-            else if (endIdx - startIdx >= options.MinLegFixes)
+            else if (endIdx - startIdx >= options.MinLegGpsFixes)
             {
                 built.Add((Measure(vesselId, SegmentKind.Leg, gpsFixes, speeds, moving, startIdx, endIdx, options, version), endIdx - 1));
             }

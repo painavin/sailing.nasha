@@ -375,8 +375,8 @@ public sealed class LegStaySplitterFacts
     {
         var track = new SyntheticTrack().Start().Stay(840).Sail(25).Stay(1320);
 
-        var kept = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegFixes = 3 });
-        var dropped = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegFixes = 8 });
+        var kept = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegGpsFixes = 3 });
+        var dropped = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegGpsFixes = 8 });
 
         Assert.Equal(1, kept.Legs);
         Assert.Equal(0, dropped.Legs);
