@@ -23,6 +23,8 @@ interface Props {
   timeZone: string;
   // Why there is no GPS fix to show: still loading, or the boat has sent none.
   emptyText: string;
+  // The season timelapse shows the GPS fix at the played point, not the last known one: no age, and the labels say so.
+  replay?: boolean;
 }
 
 function Readout({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
@@ -46,7 +48,9 @@ export function LiveCard({
   narrow,
   timeZone,
   emptyText,
+  replay = false,
 }: Props) {
+  const label = replay ? 'GPS fix at the played point' : 'Last known GPS fix';
   const base =
     'absolute top-3 left-3 z-10 rounded-2xl border border-white/25 bg-nasha-navy text-nasha-mist shadow-xl';
   const toggle = (
@@ -57,7 +61,7 @@ export function LiveCard({
       }}
       aria-expanded={open}
       aria-label={
-        open ? 'Collapse the last known GPS fix panel' : 'Expand the last known GPS fix panel'
+        open ? `Collapse the ${label.toLowerCase()} panel` : `Expand the ${label.toLowerCase()} panel`
       }
       className="grid size-8 shrink-0 place-items-center rounded-full border border-nasha-fog text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
@@ -74,17 +78,17 @@ export function LiveCard({
       </svg>
     </button>
   );
-  const age = gpsFix === null ? null : formatAge(nowMs - Date.parse(gpsFix.time));
+  const age = gpsFix === null || replay ? null : formatAge(nowMs - Date.parse(gpsFix.time));
   if (!open) {
     return (
       <section
-        aria-label="Last known GPS fix"
+        aria-label={label}
         className={`${base} flex items-center gap-3 py-1.5 pr-2 pl-4 text-sm ${narrow ? 'right-14' : ''}`}
       >
         <span className="min-w-0 flex-1 truncate font-semibold text-white">
           {gpsFix === null
             ? emptyText
-            : `Last GPS fix ${age ?? ''} · ${formatKnots(motion?.speedKn ?? null)} · ${formatDegrees(motion?.courseDeg ?? null)}`}
+            : `${replay ? boatTime(Date.parse(gpsFix.time), timeZone) : `Last GPS fix ${age ?? ''}`} · ${formatKnots(motion?.speedKn ?? null)} · ${formatDegrees(motion?.courseDeg ?? null)}`}
         </span>
         {toggle}
       </section>
@@ -92,16 +96,20 @@ export function LiveCard({
   }
   return (
     <section
-      aria-label="Last known GPS fix"
+      aria-label={label}
       className={`${base} p-3.5 ${narrow ? 'right-14' : 'w-[21rem]'}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="eyebrow text-nasha-teal-light">Crew · last GPS fix</p>
+          <p className="eyebrow text-nasha-teal-light">
+            {replay ? 'Voyage replay · GPS fix' : 'Crew · last GPS fix'}
+          </p>
           <p className="mt-0.5 text-sm text-white">
             {gpsFix === null
               ? emptyText
-              : `${boatTime(Date.parse(gpsFix.time), timeZone)} · ${age ?? ''}`}
+              : replay
+                ? boatTime(Date.parse(gpsFix.time), timeZone)
+                : `${boatTime(Date.parse(gpsFix.time), timeZone)} · ${age ?? ''}`}
           </p>
         </div>
         <div className="flex items-center gap-2">
