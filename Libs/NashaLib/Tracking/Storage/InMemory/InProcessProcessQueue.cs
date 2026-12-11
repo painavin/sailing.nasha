@@ -4,7 +4,7 @@
  *      InProcessProcessQueue.cs
  *
  *      The local queue: NashaWeb has no queue trigger, so messages wait in memory and LocalProcessWorker (NashaApi) runs the
- *      same handler once each is due. Nothing survives a restart; the next new fix requests again.
+ *      same handler once each is due. Nothing survives a restart; the next new GPS fix requests again.
  *
  * Author
  *

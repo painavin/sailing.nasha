@@ -57,7 +57,7 @@ describe('motionAt', () => {
     expect(motionAt([], 0)).toBeNull();
   });
 
-  it('takes the last step for the last known fix: east at 6 knots', () => {
+  it('takes the last step for the last known GPS fix: east at 6 knots', () => {
     const step = lastStep(points);
 
     expect(step?.courseDeg).toBeCloseTo(90, 0);
@@ -102,14 +102,14 @@ describe('formatting', () => {
 describe('windowFor', () => {
   const latest = { time: '2026-02-01T00:00:00Z', lon: 0, lat: 0 };
 
-  it('opens on the latest fix back 30 days when the address names no range', () => {
+  it('opens on the latest GPS fix back 30 days when the address names no range', () => {
     const range = windowFor({}, latest);
 
     expect(range.from).toBe('2026-01-02T00:00:00.000Z');
     expect(Date.parse(range.until ?? '')).toBeGreaterThan(Date.parse(latest.time));
   });
 
-  it('keeps an explicit range, and the server default when there is no fix', () => {
+  it('keeps an explicit range, and the server default when there is no GPS fix', () => {
     expect(windowFor({ from: '2026-01-01T00:00:00Z' }, latest)).toEqual({
       from: '2026-01-01T00:00:00Z',
     });
@@ -147,9 +147,9 @@ describe('PassageCard', () => {
 });
 
 describe('LiveCard', () => {
-  const fix = { time: '2026-01-01T00:00:00Z', lon: 0, lat: 0 };
+  const gpsFix = { time: '2026-01-01T00:00:00Z', lon: 0, lat: 0 };
   const props = {
-    fix,
+    gpsFix,
     motion: null,
     nowMs: Date.parse('2026-01-01T00:10:00Z'),
     onOpenChange: () => undefined,
@@ -159,19 +159,19 @@ describe('LiveCard', () => {
     emptyText: 'No position has been received yet.',
   };
 
-  it('is a last known fix with its age: no live dot and no silent state', () => {
+  it('is a last known GPS fix with its age: no live dot and no silent state', () => {
     const html = renderToStaticMarkup(<LiveCard {...props} open />);
 
-    expect(html).toContain('last fix');
+    expect(html).toContain('last GPS fix');
     expect(html).toContain('10 minutes ago');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('Follow');
     expect(html).not.toMatch(/Live ·|silent|animate-pulse/i);
   });
 
-  it('collapses to one line and says plainly when there is no fix', () => {
+  it('collapses to one line and says plainly when there is no GPS fix', () => {
     const strip = renderToStaticMarkup(<LiveCard {...props} open={false} />);
-    const none = renderToStaticMarkup(<LiveCard {...props} fix={null} open />);
+    const none = renderToStaticMarkup(<LiveCard {...props} gpsFix={null} open />);
 
     expect(strip).toContain('aria-expanded="false"');
     expect(strip).not.toContain('Follow');

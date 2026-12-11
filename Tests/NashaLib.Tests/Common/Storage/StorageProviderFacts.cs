@@ -83,7 +83,7 @@ public sealed class StorageProviderFacts : IDisposable
         Assert.IsType<InMemoryLogbookStore>(services.GetRequiredService<ILogbookStore>());
         Assert.IsType<InMemoryAuditLog>(services.GetRequiredService<IAuditLog>());
         Assert.IsType<InMemoryRawPayloadStore>(services.GetRequiredService<IRawPayloadStore>());
-        Assert.IsType<FixIngest>(services.GetRequiredService<IFixIngest>());
+        Assert.IsType<GpsFixIngest>(services.GetRequiredService<IGpsFixIngest>());
         Assert.IsType<InMemoryPeopleStore>(services.GetRequiredService<IPeopleDirectory>());
         Assert.Same(services.GetRequiredService<IPeopleDirectory>(), services.GetRequiredService<IPeopleRecorder>());
         Assert.False(File.Exists(_file.DatabasePath));
@@ -154,7 +154,7 @@ public sealed class StorageProviderFacts : IDisposable
         Assert.IsType<CosmosLogbookStore>(services.GetRequiredService<ILogbookStore>());
         Assert.IsType<BlobAuditLog>(services.GetRequiredService<IAuditLog>());
         Assert.IsType<BlobRawPayloadStore>(services.GetRequiredService<IRawPayloadStore>());
-        Assert.IsType<FixIngest>(services.GetRequiredService<IFixIngest>());
+        Assert.IsType<GpsFixIngest>(services.GetRequiredService<IGpsFixIngest>());
     }
 
     [Fact]

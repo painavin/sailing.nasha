@@ -1,7 +1,7 @@
 /*
  * Module Name
  *
- *      FixIngestResult.cs
+ *      GpsFixIngestResult.cs
  *
  * Abstract
  *
@@ -18,41 +18,41 @@ using System.Linq;
 
 namespace NashaLib.Tracking;
 
-public enum FixRejectReason
+public enum GpsFixRejectReason
 {
-    // Before FixIngestRequest.NotBefore.
+    // Before GpsFixIngestRequest.NotBefore.
     BeforeCutoff = 1,
 
-    // More than PositionFix.MaxFutureSkew ahead of the clock.
+    // More than GpsFix.MaxFutureSkew ahead of the clock.
     InFuture = 2,
 
-    // The same source fix id appeared earlier in the same request.
+    // The same source GPS fix id appeared earlier in the same request.
     DuplicateInRequest = 3,
 }
 
-public sealed record FixIngestResult
+public sealed record GpsFixIngestResult
 {
     public required bool DryRun { get; init; }
 
     public required int Received { get; init; }
 
-    public required IReadOnlyDictionary<FixRejectReason, int> Rejected { get; init; }
+    public required IReadOnlyDictionary<GpsFixRejectReason, int> Rejected { get; init; }
 
     // Found by the one range read, before anything was written.
     public required int AlreadyStored { get; init; }
 
-    // New fixes: what a dry run would write and what a real run sent to the store.
+    // New GPS fixes: what a dry run would write and what a real run sent to the store.
     public required int ToWrite { get; init; }
 
     public required int Written { get; init; }
 
-    // The store answered "already there" for fixes the read had not seen: another writer won the race (T5).
+    // The store answered "already there" for GPS fixes the read had not seen: another writer won the race (T5).
     public required int WriteDuplicates { get; init; }
 
-    // Time of the earliest and latest fix that was not rejected; null when none was.
-    public DateTimeOffset? FirstFix { get; init; }
+    // Time of the earliest and latest GPS fix that was not rejected; null when none was.
+    public DateTimeOffset? FirstGpsFix { get; init; }
 
-    public DateTimeOffset? LastFix { get; init; }
+    public DateTimeOffset? LastGpsFix { get; init; }
 
     public string? RawPayloadName { get; init; }
 
@@ -70,5 +70,5 @@ public sealed record FixIngestResult
 
     public int Accepted => Received - RejectedTotal;
 
-    public int RejectedFor(FixRejectReason reason) => Rejected.GetValueOrDefault(reason);
+    public int RejectedFor(GpsFixRejectReason reason) => Rejected.GetValueOrDefault(reason);
 }

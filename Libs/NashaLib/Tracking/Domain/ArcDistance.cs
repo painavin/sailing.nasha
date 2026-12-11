@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Shortest distance from a point to the great-circle arc between two fixes, on the same sphere as the rest of the
+ *      Shortest distance from a point to the great-circle arc between two GPS fixes, on the same sphere as the rest of the
  *      tracking maths. Vector form, so it holds across the antimeridian and at the poles. Pure.
  *
  * Author

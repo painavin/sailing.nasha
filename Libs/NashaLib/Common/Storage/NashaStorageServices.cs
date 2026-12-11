@@ -7,7 +7,7 @@
  *
  *      Which stores each environment gets: Local is in memory, or a SQLite file when Nasha:Storage:Provider is Sqlite
  *      (decision #48), and never creates an Azure client (design rule 2: never production data); Test and Prod use the Cosmos `logbook` container and the write-once `audit`
- *      blob container, signed in with the app's managed identity (decisions #37, #38); position fixes use the `telemetry` container (decision #82).
+ *      blob container, signed in with the app's managed identity (decisions #37, #38); GPS fixes use the `telemetry` container (decision #82).
  *
  * Author
  *
@@ -94,9 +94,9 @@ public static class NashaStorageServices
         services.TryAddSingleton<IProcessRunStore>(provider => new CosmosProcessRunStore(provider.GetRequiredService<ILogbookDocuments>()));
         // Decision #88: owner settings, one document per area in the same container.
         services.TryAddSingleton<ISettingsStore>(provider => new CosmosSettingsStore(provider.GetRequiredService<ILogbookDocuments>()));
-        // Decision #82: position fixes in their own container, which this never creates.
-        services.TryAddSingleton<IFixStore>(provider => new CosmosFixStore(
-            new CosmosFixContainer(provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.TelemetryContainer)),
+        // Decision #82: GPS fixes in their own container, which this never creates.
+        services.TryAddSingleton<IGpsFixStore>(provider => new CosmosGpsFixStore(
+            new CosmosGpsFixContainer(provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.TelemetryContainer)),
             provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.AuditContainer)));
@@ -111,8 +111,8 @@ public static class NashaStorageServices
         // Decision #84: raw position payloads in the private `raw` container.
         services.TryAddSingleton<IRawPayloadStore>(provider => new BlobRawPayloadStore(
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.RawContainer)));
-        services.TryAddSingleton<IFixIngest>(provider => new FixIngest(
-            provider.GetRequiredService<IFixStore>(),
+        services.TryAddSingleton<IGpsFixIngest>(provider => new GpsFixIngest(
+            provider.GetRequiredService<IGpsFixStore>(),
             provider.GetRequiredService<IRawPayloadStore>(),
             provider.GetRequiredService<IAuditLog>(),
             provider.GetRequiredService<TimeProvider>(),
@@ -157,9 +157,9 @@ public static class NashaStorageServices
             : new LocalPeople(new InMemoryPeopleStore(provider.GetRequiredService<TimeProvider>())));
         services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Directory);
         services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Recorder);
-        services.TryAddSingleton<IFixStore>(provider => IsSqlite(provider)
-            ? new SqliteFixStore(provider.GetRequiredService<SqliteDatabase>())
-            : new InMemoryFixStore());
+        services.TryAddSingleton<IGpsFixStore>(provider => IsSqlite(provider)
+            ? new SqliteGpsFixStore(provider.GetRequiredService<SqliteDatabase>())
+            : new InMemoryGpsFixStore());
         services.TryAddSingleton<ILifetimeStatsStore>(provider => IsSqlite(provider)
             ? new CosmosLifetimeStatsStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryLifetimeStatsStore());
@@ -196,8 +196,8 @@ public static class NashaStorageServices
         services.TryAddSingleton<IRawPayloadStore>(provider => IsSqlite(provider)
             ? new LocalRawPayloadStore(SqliteDatabase.ResolvePath(Options(provider).RawPath, Environment.CurrentDirectory, AppContext.BaseDirectory))
             : new InMemoryRawPayloadStore());
-        services.TryAddSingleton<IFixIngest>(provider => new FixIngest(
-            provider.GetRequiredService<IFixStore>(),
+        services.TryAddSingleton<IGpsFixIngest>(provider => new GpsFixIngest(
+            provider.GetRequiredService<IGpsFixStore>(),
             provider.GetRequiredService<IRawPayloadStore>(),
             provider.GetRequiredService<IAuditLog>(),
             provider.GetRequiredService<TimeProvider>(),

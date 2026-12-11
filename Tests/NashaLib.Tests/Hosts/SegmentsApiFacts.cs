@@ -32,20 +32,20 @@ public sealed class SegmentsApiFacts
 
     private static readonly DateTimeOffset _now = SyntheticTrack.Origin.AddDays(2);
 
-    private readonly InMemoryFixStore _fixes = new();
+    private readonly InMemoryGpsFixStore _gpsFixes = new();
 
     private readonly InMemorySegmentStore _segments = new();
 
     private readonly FakeLogger<SegmentsApi> _logger = new();
 
-    private SegmentsApi Api => new(_segments, _fixes, new TestOptionsMonitor<SegmentOptions>(_options), new RoleGuard(), new FixedTimeProvider(_now), _logger);
+    private SegmentsApi Api => new(_segments, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(_options), new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
     private async Task SeedAsync(string vessel = Vessels.Nasha)
     {
         var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
-        var fixes = track.Fixes.Select(fix => fix with { VesselId = vessel }).ToList();
-        await _fixes.WriteAsync(fixes, CancellationToken.None);
-        var split = new LegStaySplitter().Split(vessel, fixes, _options);
+        var gpsFixes = track.GpsFixes.Select(gpsFix => gpsFix with { VesselId = vessel }).ToList();
+        await _gpsFixes.WriteAsync(gpsFixes, CancellationToken.None);
+        var split = new LegStaySplitter().Split(vessel, gpsFixes, _options);
         await _segments.UpsertAsync(vessel, split.Segments, CancellationToken.None);
     }
 
@@ -109,7 +109,7 @@ public sealed class SegmentsApiFacts
     {
         await SeedAsync();
         var tight = new SegmentsApi(
-            _segments, _fixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC", ApiRangeDays = 1, ApiMaxRangeDays = 2 }),
+            _segments, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC", ApiRangeDays = 1, ApiMaxRangeDays = 2 }),
             new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
         var defaultRange = await tight.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
@@ -183,7 +183,7 @@ public sealed class SegmentsHostFacts
     {
         var api = new SegmentsApi(
             new InMemorySegmentStore(),
-            new InMemoryFixStore(),
+            new InMemoryGpsFixStore(),
             new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC" }),
             new RoleGuard(),
             new FixedTimeProvider(new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero)),

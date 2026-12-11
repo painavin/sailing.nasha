@@ -6,7 +6,7 @@
  * Abstract
  *
  *      GET latest: the role matrix (Crew and up; shore contact, guest and signed-out refused; sim needs Editor), the newest
- *      valid fix, and no position in the log. Sample ocean data only.
+ *      valid GPS fix, and no position in the log. Sample ocean data only.
  *
  * Author
  *
@@ -31,20 +31,20 @@ public class TrackingApiFacts
 {
     private static readonly DateTimeOffset _now = new(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private readonly InMemoryFixStore _store = new();
+    private readonly InMemoryGpsFixStore _store = new();
 
     private readonly FakeLogger<TrackingApi> _logger = new();
 
     private TrackingApi Api => new(_store, new RoleGuard(), _logger);
 
-    private async Task SeedAsync(string vessel, params PositionFix[] fixes)
+    private async Task SeedAsync(string vessel, params GpsFix[] gpsFixes)
     {
-        var result = await _store.WriteAsync([.. fixes.Select(fix => fix with { VesselId = vessel })], CancellationToken.None);
+        var result = await _store.WriteAsync([.. gpsFixes.Select(gpsFix => gpsFix with { VesselId = vessel })], CancellationToken.None);
         Assert.True(result.IsSuccess);
     }
 
-    private static PositionFix At(double hoursAgo, double lat = 1.0, double lon = -30.0) =>
-        new(Vessels.Nasha, "sample", FixSourceKind.Import, $"h{hoursAgo}", _now.AddHours(-hoursAgo), lat, lon, true);
+    private static GpsFix At(double hoursAgo, double lat = 1.0, double lon = -30.0) =>
+        new(Vessels.Nasha, "sample", GpsFixSourceKind.Import, $"h{hoursAgo}", _now.AddHours(-hoursAgo), lat, lon, true);
 
     public static TheoryData<LogbookCaller, string, bool> Callers() => new()
     {
@@ -70,7 +70,7 @@ public class TrackingApiFacts
 
     [Theory]
     [MemberData(nameof(Callers))]
-    public async Task OnlyCrewAndUpSeeTheLatestFix(LogbookCaller caller, string vessel, bool allowed)
+    public async Task OnlyCrewAndUpSeeTheLatestGpsFix(LogbookCaller caller, string vessel, bool allowed)
     {
         await SeedAsync(vessel, At(10), At(9));
 
@@ -84,7 +84,7 @@ public class TrackingApiFacts
     }
 
     [Fact]
-    public async Task TheLatestFixIsTheNewestValidOneAndIsNotLogged()
+    public async Task TheLatestGpsFixIsTheNewestValidOneAndIsNotLogged()
     {
         await SeedAsync(Vessels.Nasha, At(50, 1.0, -30.0), At(30, 1.5, -29.5), At(9, 2.5, -28.5) with { Valid = false });
 
@@ -97,7 +97,7 @@ public class TrackingApiFacts
     }
 
     [Fact]
-    public async Task NoFixesIsNotFoundAndAnUnknownVesselIsNotFound()
+    public async Task NoGpsFixesIsNotFoundAndAnUnknownVesselIsNotFound()
     {
         var empty = await Api.GetLatestAsync(LogbookApiFixture.Crew, null, CancellationToken.None);
         var unknown = await Api.GetLatestAsync(LogbookApiFixture.Crew, "atlantis", CancellationToken.None);
@@ -107,26 +107,26 @@ public class TrackingApiFacts
     }
 
     [Fact]
-    public async Task ARefusedCallerNeverReachesTheStoreForTheLatestFix()
+    public async Task ARefusedCallerNeverReachesTheStoreForTheLatestGpsFix()
     {
-        var api = new TrackingApi(new ThrowingFixStore(), new RoleGuard(), _logger);
+        var api = new TrackingApi(new ThrowingGpsFixStore(), new RoleGuard(), _logger);
 
         var result = await api.GetLatestAsync(LogbookApiFixture.As(LogbookCaller.Guest), null, CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
     }
 
-    private sealed class ThrowingFixStore : IFixStore
+    private sealed class ThrowingGpsFixStore : IGpsFixStore
     {
         public Task<Result> CheckReadyAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("reached the store");
 
-        public Task<Result<FixWriteCounts>> WriteAsync(IReadOnlyList<PositionFix> fixes, CancellationToken cancellationToken) =>
+        public Task<Result<GpsFixWriteCounts>> WriteAsync(IReadOnlyList<GpsFix> gpsFixes, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("reached the store");
 
-        public Task<Result<IReadOnlyList<PositionFix>>> ReadAsync(FixRangeQuery query, CancellationToken cancellationToken) =>
+        public Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(GpsFixRangeQuery query, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("reached the store");
 
-        public Task<Result<IReadOnlyList<FixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken) =>
+        public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("reached the store");
 
         public Task<Result<int>> DeleteVesselAsync(string vesselId, CancellationToken cancellationToken) =>

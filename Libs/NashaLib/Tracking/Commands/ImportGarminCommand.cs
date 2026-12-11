@@ -42,11 +42,11 @@ public sealed class ImportGarminOptions(string file)
 
     public string VesselId { get; set; } = Vessels.Nasha;
 
-    // Fixes before this are left out; null keeps everything.
+    // GPS fixes before this are left out; null keeps everything.
     public DateTimeOffset? Since { get; set; }
 }
 
-internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole console)
+internal sealed class ImportGarminCommand(IGpsFixIngest ingest, INashaConsole console)
 {
     public const string VerbName = "import-garmin";
 
@@ -57,13 +57,13 @@ internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole conso
         var file = new Option<string>("--file") { Description = "The Garmin MapShare KML export.", Required = true };
         var source = new Option<string>("--source")
         {
-            Description = "The source name stored on each fix.",
+            Description = "The source name stored on each GPS fix.",
             DefaultValueFactory = _ => ImportGarminOptions.DefaultSource,
         };
         var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         var since = new Option<DateTimeOffset?>("--since")
         {
-            Description = "Only fixes at or after this UTC time, for example 2025-01-01T00:00:00Z.",
+            Description = "Only GPS fixes at or after this UTC time, for example 2025-01-01T00:00:00Z.",
             CustomParser = result =>
             {
                 var text = result.Tokens.Count == 1 ? result.Tokens[0].Value : null;
@@ -77,9 +77,9 @@ internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole conso
                 return null;
             },
         };
-        var apply = new Option<bool>("--apply") { Description = "Write the fixes. Without it nothing is written." };
+        var apply = new Option<bool>("--apply") { Description = "Write the GPS fixes. Without it nothing is written." };
 
-        var verb = new Command(VerbName, "Import Garmin inReach fixes from a MapShare KML file (dry run unless --apply).")
+        var verb = new Command(VerbName, "Import Garmin inReach GPS fixes from a MapShare KML file (dry run unless --apply).")
         {
             file,
             source,
@@ -138,8 +138,8 @@ internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole conso
         }
 
         // The whole file goes to the core as the raw payload, whatever --since leaves out.
-        var request = new FixIngestRequest(
-            new SourceDescriptor(options.VesselId, options.Source, FixSourceKind.Import), parsed.Fixes, ImportActor.Id)
+        var request = new GpsFixIngestRequest(
+            new SourceDescriptor(options.VesselId, options.Source, GpsFixSourceKind.Import), parsed.GpsFixes, ImportActor.Id)
         {
             DryRun = !options.Apply,
             NotBefore = options.Since,
@@ -156,13 +156,13 @@ internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole conso
         if (!options.Apply)
         {
             await console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Raw file: {kml.Length} bytes would be kept."));
-            await console.Out.WriteLineAsync("Dry run: nothing was written. Add --apply to write the fixes.");
+            await console.Out.WriteLineAsync("Dry run: nothing was written. Add --apply to write the GPS fixes.");
             return Result.Success();
         }
 
         var number = CultureInfo.InvariantCulture;
         await console.Out.WriteLineAsync(
-            $"Applied: {outcome.Written} fix(es) written, {outcome.AlreadyStored + outcome.WriteDuplicates} already stored and left as they were.");
+            $"Applied: {outcome.Written} GPS fix(es) written, {outcome.AlreadyStored + outcome.WriteDuplicates} already stored and left as they were.");
         if (outcome.RawPayloadName is { } rawName)
         {
             await console.Out.WriteLineAsync(
@@ -177,11 +177,11 @@ internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole conso
         var sent = outcome.Written + outcome.WriteDuplicates;
         var perSecond = outcome.WriteElapsed > TimeSpan.Zero ? sent / outcome.WriteElapsed.TotalSeconds : 0;
         await console.Out.WriteLineAsync(
-            string.Create(number, $"Write time: {outcome.WriteElapsed.TotalSeconds:0.0} s for {sent} fix(es) sent, {perSecond:0.0} per second."));
+            string.Create(number, $"Write time: {outcome.WriteElapsed.TotalSeconds:0.0} s for {sent} GPS fix(es) sent, {perSecond:0.0} per second."));
         return Result.Success();
     }
 
-    private async Task ReportAsync(ImportGarminOptions options, GarminKmlResult parsed, FixIngestResult outcome)
+    private async Task ReportAsync(ImportGarminOptions options, GarminKmlResult parsed, GpsFixIngestResult outcome)
     {
         var output = console.Out;
         var number = CultureInfo.InvariantCulture;
@@ -193,14 +193,14 @@ internal sealed class ImportGarminCommand(IFixIngest ingest, INashaConsole conso
             await output.WriteLineAsync($"    {reason}: {count}");
         }
 
-        await output.WriteLineAsync($"  Valid fixes: {outcome.Received}");
-        await output.WriteLineAsync($"  Before --since: {outcome.RejectedFor(FixRejectReason.BeforeCutoff)}");
-        await output.WriteLineAsync($"  More than a day in the future: {outcome.RejectedFor(FixRejectReason.InFuture)}");
-        await output.WriteLineAsync($"  Fixes in range: {outcome.Accepted}");
-        if (outcome is { FirstFix: { } first, LastFix: { } last })
+        await output.WriteLineAsync($"  Valid GPS fixes: {outcome.Received}");
+        await output.WriteLineAsync($"  Before --since: {outcome.RejectedFor(GpsFixRejectReason.BeforeCutoff)}");
+        await output.WriteLineAsync($"  More than a day in the future: {outcome.RejectedFor(GpsFixRejectReason.InFuture)}");
+        await output.WriteLineAsync($"  GPS fixes in range: {outcome.Accepted}");
+        if (outcome is { FirstGpsFix: { } first, LastGpsFix: { } last })
         {
             await output.WriteLineAsync(
-                $"  First fix: {first.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", number)}, last fix: {last.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", number)}");
+                $"  First GPS fix: {first.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", number)}, last GPS fix: {last.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", number)}");
         }
 
         await output.WriteLineAsync($"  Source events (counted, not stored): {parsed.Events.Count}");

@@ -77,7 +77,7 @@ test.describe('tab navigation', () => {
     await expect(page.getByText('Crew: exact positions')).toBeHidden();
     await expect(page.getByText('Public: past passages, delayed')).toBeVisible();
     await expect(page.getByText('No public passages yet.').first()).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Last known fix' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
   });
 });
 

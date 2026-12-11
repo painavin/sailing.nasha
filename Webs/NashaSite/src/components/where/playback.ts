@@ -133,7 +133,7 @@ export function formatPosition(lat: number, lon: number): string {
   return `${part(lat, 'N', 'S')} ${part(lon, 'E', 'W')}`;
 }
 
-// "5 minutes ago", never finer than a minute: a last known fix is not a live one.
+// "5 minutes ago", never finer than a minute: a last known GPS fix is not a live one.
 export function formatAge(ageMs: number): string {
   const minutes = Math.max(0, Math.floor(ageMs / 60_000));
   if (minutes < 1) {

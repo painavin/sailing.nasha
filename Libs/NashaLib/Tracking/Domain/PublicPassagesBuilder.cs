@@ -7,10 +7,10 @@
  *
  *      Picks the legs the public may see (S3, S4, S9), safety-critical for privacy. The legs are the stored Leg segments of the
  *      passage log, each with its cleaned line. A leg is public only if it is closed, ended by the cutoff, is not the latest leg,
- *      and no point or straight run of it is within the hold-back distance of the latest leg, of any fix newer than the cutoff
- *      or of the newest fix (the segments may be stale, so the newest fix, not the clock, is the reference). Privacy zones are
- *      trimmed out with real fixes only (ZoneTrimmer) and the simplified line is trimmed again. Each public passage is
- *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other fix leaves this class. Pure: no I/O, no clock. Rules and limits:
+ *      and no point or straight run of it is within the hold-back distance of the latest leg, of any GPS fix newer than the cutoff
+ *      or of the newest GPS fix (the segments may be stale, so the newest GPS fix, not the clock, is the reference). Privacy zones are
+ *      trimmed out with real GPS fixes only (ZoneTrimmer) and the simplified line is trimmed again. Each public passage is
+ *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other GPS fix leaves this class. Pure: no I/O, no clock. Rules and limits:
  *      docs/guides/public-passages.md.
  *
  * Author
@@ -24,38 +24,38 @@ using System.Linq;
 
 namespace NashaLib.Tracking;
 
-// A stored Leg segment and its line: the cleaned fixes from Start to End, oldest first. Open means the segment is still
+// A stored Leg segment and its line: the cleaned GPS fixes from Start to End, oldest first. Open means the segment is still
 // growing; it is never public.
-public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<PositionFix> Line);
+public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<GpsFix> Line);
 
-public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOnlyList<PositionFix> referenceFixes, DateTimeOffset since, DateTimeOffset cutoff)
+public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOnlyList<GpsFix> referenceGpsFixes, DateTimeOffset since, DateTimeOffset cutoff)
 {
     public IReadOnlyList<PublicLeg> Legs { get; } = legs ?? throw new ArgumentNullException(nameof(legs));
 
-    // The newest fix of the store and every fix newer than the cutoff, read separately from the segments (fixes dated ahead of
-    // the clock included: their position still holds legs back). Older fixes in it are ignored.
-    public IReadOnlyList<PositionFix> ReferenceFixes { get; } = referenceFixes ?? throw new ArgumentNullException(nameof(referenceFixes));
+    // The newest GPS fix of the store and every GPS fix newer than the cutoff, read separately from the segments (GPS fixes dated ahead of
+    // the clock included: their position still holds legs back). Older GPS fixes in it are ignored.
+    public IReadOnlyList<GpsFix> ReferenceGpsFixes { get; } = referenceGpsFixes ?? throw new ArgumentNullException(nameof(referenceGpsFixes));
 
     public DateTimeOffset Since { get; } = since;
 
     // Now minus the public delay. A leg is public only if it ended at or before this.
     public DateTimeOffset Cutoff { get; } = cutoff;
 
-    // The clock. A fix or leg dated more than PublicPassagesBuilder.FutureTolerance after it has no trusted time and only its
+    // The clock. A GPS fix or leg dated more than PublicPassagesBuilder.FutureTolerance after it has no trusted time and only its
     // position counts. Null means there is no clock to check against (tests, a replay).
     public DateTimeOffset? Now { get; init; }
 
     public double HoldBackNm { get; init; } = PublicTrackingOptions.DefaultHoldBackNm;
 
     // Delay 0: the public privacy rules are off. Every leg is published, the open one included, with no cutoff, hold-back or
-    // zones; only fixes dated ahead of the clock are left out. docs/guides/public-passages.md, "Switching the rules off".
+    // zones; only GPS fixes dated ahead of the clock are left out. docs/guides/public-passages.md, "Switching the rules off".
     public bool RulesOff { get; init; }
 
     // S4: everything inside any of these (plus the safety margin) is cut out. Empty means no zones.
     public IReadOnlyList<PrivacyZoneArea> Zones { get; init; } = [];
 }
 
-// A circle, great-circle radius in nautical miles; a fix exactly on the edge counts as inside.
+// A circle, great-circle radius in nautical miles; a GPS fix exactly on the edge counts as inside.
 public sealed record PrivacyZoneArea(double Latitude, double Longitude, double RadiusNm);
 
 // Counts only, so a run can say why legs were held back without saying where anything is.
@@ -64,16 +64,16 @@ public sealed record PublicPassagesResult(
     int LegsFound,
     int WithheldTooRecent,
     int WithheldLatest,
-    int WithheldNearLatestFix,
+    int WithheldNearLatestGpsFix,
     int DroppedTooShort,
     int DroppedOldest,
-    int ZoneFixesRemoved,
+    int ZoneGpsFixesRemoved,
     int ZonePiecesDropped)
 {
-    // Pieces split at a zone: a run between two kept fixes that passed through one.
+    // Pieces split at a zone: a run between two kept GPS fixes that passed through one.
     public int ZoneSegmentSplits { get; init; }
 
-    public int IgnoredFutureFixes { get; init; }
+    public int IgnoredFutureGpsFixes { get; init; }
 
     // The length of the oldest passages the cap left out, so the lifetime miles still add up to everything published.
     public double DroppedOldestDistanceM { get; init; }
@@ -95,18 +95,18 @@ public static class PublicPassagesBuilder
     // Part of the stored record's stamp: change it when a rule here changes what is published, so old records are never served.
     public const string RuleVersion = "public-rules-3";
 
-    // A fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
+    // A GPS fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
 
     // A zone is trimmed at its radius plus this. It also covers the rounding of published positions (under 11 m) and the gap
     // between a great-circle run and the line the map draws over short runs.
     public const double ZoneSegmentMarginNm = 0.2;
 
-    // Faster between two fixes than any boat goes: a glitch. Only guards the geometry (no line is drawn through a jump);
+    // Faster between two GPS fixes than any boat goes: a glitch. Only guards the geometry (no line is drawn through a jump);
     // it is not a speed filter on the data and is not used for anything else.
     public const double MaxPlausibleSpeedKnots = 40;
 
-    // Fixes this close at the same time are not an impossible speed.
+    // GPS fixes this close at the same time are not an impossible speed.
     private const double MinStepMetres = 25;
 
     private const int OutputDecimals = 4;
@@ -118,18 +118,18 @@ public static class PublicPassagesBuilder
         var holdBackM = request.HoldBackNm * LifetimeStatsCalculator.MetresPerNauticalMile;
         var trusted = request.Now is { } clock ? clock + FutureTolerance : DateTimeOffset.MaxValue;
 
-        // The reference fixes: where the boat may be. A fix dated ahead has an untrusted time but its position still counts.
-        var recent = request.ReferenceFixes.Where(fix => fix.Valid).OrderBy(fix => fix.Time).ToList();
-        var ignoredFuture = recent.Count(fix => fix.Time > trusted);
-        var references = new List<PositionFix>(recent.Where(fix => fix.Time > request.Cutoff));
-        if (recent.LastOrDefault(fix => fix.Time <= trusted) is { } newest)
+        // The reference GPS fixes: where the boat may be. A GPS fix dated ahead has an untrusted time but its position still counts.
+        var recent = request.ReferenceGpsFixes.Where(gpsFix => gpsFix.Valid).OrderBy(gpsFix => gpsFix.Time).ToList();
+        var ignoredFuture = recent.Count(gpsFix => gpsFix.Time > trusted);
+        var references = new List<GpsFix>(recent.Where(gpsFix => gpsFix.Time > request.Cutoff));
+        if (recent.LastOrDefault(gpsFix => gpsFix.Time <= trusted) is { } newest)
         {
             references.Add(newest);
         }
 
-        // Rules off: a fix dated ahead of the clock has an untrusted time, so it is not drawn either.
+        // Rules off: a GPS fix dated ahead of the clock has an untrusted time, so it is not drawn either.
         var legs = request.Legs
-            .Select(leg => new LegLine(leg, [.. leg.Line.Where(fix => fix.Valid && fix.Time >= request.Since && (!request.RulesOff || fix.Time <= trusted)).OrderBy(fix => fix.Time)]))
+            .Select(leg => new LegLine(leg, [.. leg.Line.Where(gpsFix => gpsFix.Valid && gpsFix.Time >= request.Since && (!request.RulesOff || gpsFix.Time <= trusted)).OrderBy(gpsFix => gpsFix.Time)]))
             .ToList();
         var real = legs.Where(item => item.Line.Count >= 2).ToList();
         var droppedShort = legs.Count - real.Count;
@@ -145,7 +145,7 @@ public static class PublicPassagesBuilder
             }
         }
 
-        var candidates = new List<List<PositionFix>>();
+        var candidates = new List<List<GpsFix>>();
         int tooRecent = 0, latestLeg = 0, nearLatest = 0;
         foreach (var item in real)
         {
@@ -192,20 +192,20 @@ public static class PublicPassagesBuilder
         {
             ZoneSegmentSplits = counts.Splits,
             ImplausibleSplits = jumpSplits,
-            IgnoredFutureFixes = ignoredFuture,
+            IgnoredFutureGpsFixes = ignoredFuture,
             DroppedOldestDistanceM = passages.Take(droppedOldest).Sum(passage => passage.DistanceM),
         };
     }
 
-    // The segment's end, or its last fix if that is later: never trust the end to be the earlier of the two.
-    private sealed record LegLine(PublicLeg Leg, List<PositionFix> Line)
+    // The segment's end, or its last GPS fix if that is later: never trust the end to be the earlier of the two.
+    private sealed record LegLine(PublicLeg Leg, List<GpsFix> Line)
     {
         public DateTimeOffset End => Leg.End > Line[^1].Time ? Leg.End : Line[^1].Time;
     }
 
-    // True if any point of the leg, or any straight run between two of its fixes, is within the distance of any reference: a
+    // True if any point of the leg, or any straight run between two of its GPS fixes, is within the distance of any reference: a
     // long run (a silent gap) can pass a boat that is far from both of its ends.
-    private static bool NearAny(IReadOnlyList<PositionFix> leg, List<PositionFix> references, double holdBackM)
+    private static bool NearAny(IReadOnlyList<GpsFix> leg, List<GpsFix> references, double holdBackM)
     {
         for (var pointIdx = 0; pointIdx < leg.Count; pointIdx++)
         {
@@ -227,15 +227,15 @@ public static class PublicPassagesBuilder
         return false;
     }
 
-    // Cuts a leg where two fixes imply an impossible speed or sit either side of the antimeridian (a line between them
+    // Cuts a leg where two GPS fixes imply an impossible speed or sit either side of the antimeridian (a line between them
     // would be drawn across the whole map). Pieces of fewer than two points are dropped.
-    private static List<IReadOnlyList<PositionFix>> SplitImplausible(IReadOnlyList<PositionFix> leg, ref int splits)
+    private static List<IReadOnlyList<GpsFix>> SplitImplausible(IReadOnlyList<GpsFix> leg, ref int splits)
     {
-        var pieces = new List<IReadOnlyList<PositionFix>>();
-        var current = new List<PositionFix>();
-        foreach (var fix in leg)
+        var pieces = new List<IReadOnlyList<GpsFix>>();
+        var current = new List<GpsFix>();
+        foreach (var gpsFix in leg)
         {
-            if (current.Count > 0 && Implausible(current[^1], fix))
+            if (current.Count > 0 && Implausible(current[^1], gpsFix))
             {
                 splits++;
                 if (current.Count >= 2)
@@ -246,7 +246,7 @@ public static class PublicPassagesBuilder
                 current.Clear();
             }
 
-            current.Add(fix);
+            current.Add(gpsFix);
         }
 
         if (current.Count >= 2)
@@ -257,7 +257,7 @@ public static class PublicPassagesBuilder
         return pieces;
     }
 
-    private static bool Implausible(PositionFix from, PositionFix to)
+    private static bool Implausible(GpsFix from, GpsFix to)
     {
         if (Math.Abs(to.Longitude - from.Longitude) > 180)
         {
@@ -271,11 +271,11 @@ public static class PublicPassagesBuilder
             : metres / LifetimeStatsCalculator.MetresPerNauticalMile / hours > MaxPlausibleSpeedKnots;
     }
 
-    // Simplifies a piece to the cap, then trims the simplified line again: a chord between two kept fixes can pass through a zone.
+    // Simplifies a piece to the cap, then trims the simplified line again: a chord between two kept GPS fixes can pass through a zone.
     // Published positions are rounded; the zone margin covers that (under 11 m against 370 m).
-    private static List<PublicPassage> ToPassages(IReadOnlyList<PositionFix> piece, IReadOnlyList<PrivacyZoneArea> zones, ZoneTrimCounts counts)
+    private static List<PublicPassage> ToPassages(IReadOnlyList<GpsFix> piece, IReadOnlyList<PrivacyZoneArea> zones, ZoneTrimCounts counts)
     {
-        List<List<PositionFix>> parts;
+        List<List<GpsFix>> parts;
         ZoneTrimCounts again;
         for (var toleranceM = StartToleranceM; ; toleranceM *= 2)
         {
@@ -290,12 +290,12 @@ public static class PublicPassagesBuilder
         counts.Splits += again.Splits;
         counts.Dropped += again.Dropped;
 
-        // Only a time and a position leave: no fix id, source or altitude. Whole seconds and 4 decimals, no jitter.
+        // Only a time and a position leave: no GPS fix id, source or altitude. Whole seconds and 4 decimals, no jitter.
         return
         [
             .. parts.Select(part =>
             {
-                var points = part.Select(fix => new PublicPoint(ToSeconds(fix.Time), Math.Round(fix.Latitude, OutputDecimals), Math.Round(fix.Longitude, OutputDecimals))).ToList();
+                var points = part.Select(gpsFix => new PublicPoint(ToSeconds(gpsFix.Time), Math.Round(gpsFix.Latitude, OutputDecimals), Math.Round(gpsFix.Longitude, OutputDecimals))).ToList();
                 return new PublicPassage(points[0].Time, points[^1].Time, Math.Round(TrackSimplifier.LengthMetres(part)), points);
             }),
         ];

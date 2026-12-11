@@ -23,7 +23,7 @@ import type {
   TrackCollection,
 } from '../map/types';
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
-import { fetchLatest, windowFor, type LatestFix } from './latest-api';
+import { fetchLatest, windowFor, type LatestGpsFix } from './latest-api';
 import { CREW_CARDS_ATTRIBUTE, FRAME, SLOT } from './layout';
 import { MapErrorBoundary } from './MapErrorBoundary';
 import { LiveCard } from './LiveCard';
@@ -36,7 +36,7 @@ import { useWrapperShown } from './use-shown';
 interface Loaded {
   tracks: TrackCollection;
   stays: StayPoint[];
-  latest: LatestFix | null;
+  latest: LatestGpsFix | null;
   timeZone: string;
   basemap: BasemapAccess;
 }
@@ -48,8 +48,8 @@ const NARROW_QUERY = '(max-width: 1023px)';
 const OVERLAY_TOP_OPEN = 190;
 const OVERLAY_TOP_STRIP = 70;
 const NO_PASSAGES = 'No passages yet.';
-const NO_FIX_TEXT = 'No position has been received yet.';
-const LOADING_TEXT = 'Loading the last known fix…';
+const NO_GPS_FIX_TEXT = 'No position has been received yet.';
+const LOADING_TEXT = 'Loading the last known GPS fix…';
 // The age on the Live card is only ever a rough "minutes ago"; once a minute is enough.
 const NOW_TICK_MS = 30_000;
 
@@ -124,7 +124,7 @@ function useWhereData(shown: boolean): State {
       if (!latest.ok && latest.aborted === true) {
         return;
       }
-      // No fix yet is an answer, not a failure; anything else on the latest call is shown.
+      // No GPS fix yet is an answer, not a failure; anything else on the latest call is shown.
       if (!latest.ok && latest.kind !== 'notFound') {
         setState({ phase: 'failed', message: failureMessage(latest) });
         return;
@@ -164,8 +164,8 @@ function useWhereData(shown: boolean): State {
   return state;
 }
 
-// The speed and course at the newest fix, when the newest leg really ends there.
-function liveMotion(tracks: TrackCollection, latest: LatestFix | null): Motion | null {
+// The speed and course at the newest GPS fix, when the newest leg really ends there.
+function liveMotion(tracks: TrackCollection, latest: LatestGpsFix | null): Motion | null {
   const leg = tracks.features[tracks.features.length - 1];
   if (leg === undefined || latest === null) {
     return null;
@@ -189,7 +189,7 @@ function ownerHint(): ReactNode {
   ) : null;
 }
 
-// With no passage in the window the map still opens on the Stays, or failing those on the last known fix.
+// With no passage in the window the map still opens on the Stays, or failing those on the last known GPS fix.
 function boundsWithNoLegs(ready: ({ phase: 'ready' } & Loaded) | null): Bounds | undefined {
   if (ready === null || ready.tracks.features.length > 0) {
     return undefined;
@@ -240,12 +240,12 @@ export default function WhereCrew() {
     [ready],
   );
 
-  // With no passage in the window the map still opens on the last known fix.
-  const boundsAroundFix: Bounds | undefined = boundsWithNoLegs(ready);
+  // With no passage in the window the map still opens on the last known GPS fix.
+  const boundsAroundGpsFix: Bounds | undefined = boundsWithNoLegs(ready);
   const markers: MapMarker[] = [];
   if (ready?.latest) {
     markers.push({
-      id: 'last-fix',
+      id: 'last-gps-fix',
       kind: 'boat',
       lon: ready.latest.lon,
       lat: ready.latest.lat,
@@ -288,7 +288,7 @@ export default function WhereCrew() {
                 popups={false}
                 tracks={tracks}
                 stays={ready.stays}
-                {...(boundsAroundFix === undefined ? {} : { bounds: boundsAroundFix })}
+                {...(boundsAroundGpsFix === undefined ? {} : { bounds: boundsAroundGpsFix })}
                 selectedId={selected?.id ?? null}
                 onSelect={setPickedId}
                 theme={theme}
@@ -298,14 +298,14 @@ export default function WhereCrew() {
                 timeZone={timeZone}
                 markers={markers}
                 colorBy={colourBySpeed ? 'speed' : 'none'}
-                follow={{ markerId: 'last-fix', requestId: followRequest }}
+                follow={{ markerId: 'last-gps-fix', requestId: followRequest }}
                 padding={padding}
                 label="Map of the boat's passages, for crew. The Passages list has the same legs."
               />
             </MapErrorBoundary>
           )}
           <LiveCard
-            fix={ready?.latest ?? null}
+            gpsFix={ready?.latest ?? null}
             motion={newestMotion}
             nowMs={nowMs}
             open={liveOpen}
@@ -315,7 +315,7 @@ export default function WhereCrew() {
             }}
             narrow={narrow}
             timeZone={timeZone}
-            emptyText={state.phase === 'loading' ? LOADING_TEXT : NO_FIX_TEXT}
+            emptyText={state.phase === 'loading' ? LOADING_TEXT : NO_GPS_FIX_TEXT}
           />
           <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase">
             Crew: exact positions

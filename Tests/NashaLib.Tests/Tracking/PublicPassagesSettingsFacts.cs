@@ -30,7 +30,7 @@ public sealed class PublicPassagesSettingsFacts
 
     private static CancellationToken None => CancellationToken.None;
 
-    private readonly InMemoryFixStore _fixes = new();
+    private readonly InMemoryGpsFixStore _gpsFixes = new();
 
     private readonly InMemorySegmentStore _segments = new();
 
@@ -42,13 +42,13 @@ public sealed class PublicPassagesSettingsFacts
 
     private readonly InMemorySettingsStore _settings = new();
 
-    private static PositionFix Fix(string id, DateTimeOffset time, double lat, double lon) =>
-        new(Vessels.Nasha, "test", FixSourceKind.Import, id, time, lat, lon, true);
+    private static GpsFix MakeGpsFix(string id, DateTimeOffset time, double lat, double lon) =>
+        new(Vessels.Nasha, "test", GpsFixSourceKind.Import, id, time, lat, lon, true);
 
     // Three legs a few days apart in open ocean at lon -30, -27 and -24; the third is the latest. Made-up places.
     private async Task SeedAsync()
     {
-        var fixes = new List<PositionFix>();
+        var gpsFixes = new List<GpsFix>();
         var legs = new List<Segment>();
         for (var legIdx = 0; legIdx < 3; legIdx++)
         {
@@ -56,11 +56,11 @@ public sealed class PublicPassagesSettingsFacts
             legs.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000) with { SplitterVersion = new SegmentOptions().SplitterVersion });
             for (var stepIdx = 0; stepIdx < 4; stepIdx++)
             {
-                fixes.Add(Fix($"l{legIdx}s{stepIdx}", _now.AddDays(-20 + legIdx * 3).AddHours(stepIdx), stepIdx * 0.05, -30 + legIdx * 3));
+                gpsFixes.Add(MakeGpsFix($"l{legIdx}s{stepIdx}", _now.AddDays(-20 + legIdx * 3).AddHours(stepIdx), stepIdx * 0.05, -30 + legIdx * 3));
             }
         }
 
-        await _fixes.WriteAsync(fixes, None);
+        await _gpsFixes.WriteAsync(gpsFixes, None);
         await _segments.UpsertAsync(Vessels.Nasha, legs, None);
     }
 
@@ -77,7 +77,7 @@ public sealed class PublicPassagesSettingsFacts
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
-        services.AddSingleton<IFixStore>(_fixes);
+        services.AddSingleton<IGpsFixStore>(_gpsFixes);
         services.AddSingleton<ISegmentStore>(_segments);
         services.AddSingleton<IPublicPassagesStore>(_passages);
         services.AddSingleton<ILifetimeStatsStore>(_stats);
@@ -124,7 +124,7 @@ public sealed class PublicPassagesSettingsFacts
         var run = await PublishAsync(cli);
 
         Assert.Equal(1, run.ZonesConfigured);
-        Assert.True(run.Counts.ZoneFixesRemoved > 0);
+        Assert.True(run.Counts.ZoneGpsFixesRemoved > 0);
         Assert.True(run.Record.Passages.Count < 2);
     }
 
@@ -139,7 +139,7 @@ public sealed class PublicPassagesSettingsFacts
         var run = await PublishAsync(cli);
 
         Assert.Empty(run.Record.Passages);
-        Assert.True(run.Counts.WithheldNearLatestFix > 0);
+        Assert.True(run.Counts.WithheldNearLatestGpsFix > 0);
         Assert.Equal(500d, run.Record.Stamp!.HoldBackNm);
     }
 

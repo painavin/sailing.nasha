@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The public delay (S3): public figures count only fixes older than now minus this. Bound from Nasha:Public and
+ *      The public delay (S3): public figures count only GPS fixes older than now minus this. Bound from Nasha:Public and
  *      validated at startup: the delay (docs/guides/lifetime-stats.md), the hold-back and the privacy zones (docs/guides/public-passages.md).
  *
  * Author
@@ -34,7 +34,7 @@ public sealed class PublicTrackingOptions
 
     public const int MaxDelayMinutes = 72 * 60;
 
-    // The public passages keep this far from the newest fix (docs/guides/public-passages.md owns the value).
+    // The public passages keep this far from the newest GPS fix (docs/guides/public-passages.md owns the value).
     public const double DefaultHoldBackNm = 25;
 
     public const double MaxHoldBackNm = 500;

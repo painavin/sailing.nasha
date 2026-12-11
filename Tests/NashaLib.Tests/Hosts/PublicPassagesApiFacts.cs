@@ -6,7 +6,7 @@
  * Abstract
  *
  *      GET /api/public/passages (S3, S9): the exact public fields, rounding, an empty list before the first run, anonymous
- *      access and the cache header on success only on both hosts, no query input, and no way to reach the fixes.
+ *      access and the cache header on success only on both hosts, no query input, and no way to reach the GPS fixes.
  *      Made-up open-ocean positions only.
  *
  * Author
@@ -150,12 +150,12 @@ public class PublicPassagesApiFacts
     }
 
     [Fact]
-    public void ItCannotReadTheFixesBecauseItIsNeverGivenTheFixStore()
+    public void ItCannotReadTheGpsFixesBecauseItIsNeverGivenTheGpsFixStore()
     {
         var parameters = typeof(PublicPassagesApi).GetConstructors().Single().GetParameters();
 
         Assert.Contains(typeof(IPublicPassagesStore), parameters.Select(parameter => parameter.ParameterType));
-        Assert.DoesNotContain(parameters, parameter => parameter.ParameterType.IsAssignableTo(typeof(IFixStore)));
+        Assert.DoesNotContain(parameters, parameter => parameter.ParameterType.IsAssignableTo(typeof(IGpsFixStore)));
     }
 
     [Fact]
@@ -426,43 +426,43 @@ public class PublicPassagesApiFacts
         Assert.True(context!.Response.Headers.CacheControl.ToString().Contains("no-store", StringComparison.Ordinal));
     }
 
-    // The reviewer's end-to-end test: fixes with a zone, a withheld leg and a latest leg go through the processor, the store
+    // The reviewer's end-to-end test: GPS fixes with a zone, a withheld leg and a latest leg go through the processor, the store
     // and the API to JSON text, and no withheld or in-zone coordinate appears anywhere in it.
     [Fact]
     public async Task NoWithheldOrInZoneCoordinateReachesTheResponseText()
     {
         var now = new DateTimeOffset(2026, 6, 10, 0, 0, 0, TimeSpan.Zero);
-        var fixStore = new InMemoryFixStore();
+        var gpsFixStore = new InMemoryGpsFixStore();
         var segmentStore = new InMemorySegmentStore();
         var store = new InMemoryPublicPassagesStore();
-        var fixes = new List<PositionFix>();
+        var gpsFixes = new List<GpsFix>();
         var segments = new List<Segment>();
         int idx = 0;
         void Leg(DateTimeOffset start, double lat, double lon, int count, double lonStep)
         {
             for (var stepIdx = 0; stepIdx < count; stepIdx++)
             {
-                fixes.Add(new PositionFix(Vessels.Nasha, "sample", FixSourceKind.Import, $"e{++idx}", start.AddHours(stepIdx), lat, lon + stepIdx * lonStep, true));
+                gpsFixes.Add(new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, $"e{++idx}", start.AddHours(stepIdx), lat, lon + stepIdx * lonStep, true));
             }
 
             segments.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(count - 1), 10_000) with { SplitterVersion = _version });
         }
 
-        // Public: a leg that crosses the zone (its in-zone fixes are 12.3456 north, around lon -40.1111).
+        // Public: a leg that crosses the zone (its in-zone GPS fixes are 12.3456 north, around lon -40.1111).
         Leg(now.AddDays(-9), 12.3456, -40.30, 21, 0.02);
         // Held back by the hold-back (lat 5.5555 near the latest leg) and the latest leg itself (lat 5.5600).
         Leg(now.AddDays(-5), 5.5555, -20.0, 4, 0.01);
         // Newer than the cutoff, far away (lat -7.7777), and the latest leg (lat 5.56, near the one above).
         Leg(now.AddHours(-20), -7.7777, 60.0, 4, 0.01);
         Leg(now.AddHours(-10), 5.5600, -20.0, 4, 0.01);
-        await fixStore.WriteAsync(fixes, None);
+        await gpsFixStore.WriteAsync(gpsFixes, None);
         await segmentStore.UpsertAsync(Vessels.Nasha, segments, None);
         var options = new PublicTrackingOptions
         {
             PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 12.3456, Lon = -40.1111, RadiusNm = 3 }],
         };
         var processor = new PublicPassagesProcessor(
-            fixStore, segmentStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
+            gpsFixStore, segmentStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
             new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
             new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
             new SettingsReader(new InMemorySettingsStore(), new FakeTimeProvider(now)),
@@ -474,7 +474,7 @@ public class PublicPassagesApiFacts
         var text = JsonSerializer.Serialize(response, _web);
 
         Assert.NotEmpty(response.Features);
-        // The in-zone fixes (within 3 nm of 12.3456, -40.1111) and the withheld legs never appear, at any precision shown.
+        // The in-zone GPS fixes (within 3 nm of 12.3456, -40.1111) and the withheld legs never appear, at any precision shown.
         foreach (var forbidden in new[] { "5.55", "-7.77", "\"60", "-20.0", "12.3456,-40.1111", "-40.1111" })
         {
             Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);

@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      Trims privacy zones (S4) out of a line using only real fixes: a fix inside a zone's radius plus the safety margin is
- *      dropped, and a piece ends at the last fix outside and the next starts at the first fix outside. A straight run between two
- *      kept fixes that passes through a zone also splits the piece. No point is ever invented, interpolated or jittered. Pure.
+ *      Trims privacy zones (S4) out of a line using only real GPS fixes: a GPS fix inside a zone's radius plus the safety margin is
+ *      dropped, and a piece ends at the last GPS fix outside and the next starts at the first GPS fix outside. A straight run between two
+ *      kept GPS fixes that passes through a zone also splits the piece. No point is ever invented, interpolated or jittered. Pure.
  *
  * Author
  *
@@ -32,15 +32,15 @@ internal sealed class ZoneTrimCounts
 
 internal static class ZoneTrimmer
 {
-    // Pieces of two or more fixes, in order. A piece of one fix is dropped and counted.
-    public static List<List<PositionFix>> Trim(IReadOnlyList<PositionFix> line, IReadOnlyList<PrivacyZoneArea> zones, ZoneTrimCounts counts)
+    // Pieces of two or more GPS fixes, in order. A piece of one GPS fix is dropped and counted.
+    public static List<List<GpsFix>> Trim(IReadOnlyList<GpsFix> line, IReadOnlyList<PrivacyZoneArea> zones, ZoneTrimCounts counts)
     {
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(zones);
         ArgumentNullException.ThrowIfNull(counts);
 
-        var pieces = new List<List<PositionFix>>();
-        var current = new List<PositionFix>();
+        var pieces = new List<List<GpsFix>>();
+        var current = new List<GpsFix>();
         void Close()
         {
             if (current.Count >= 2)
@@ -55,22 +55,22 @@ internal static class ZoneTrimmer
             current = [];
         }
 
-        foreach (var fix in line)
+        foreach (var gpsFix in line)
         {
-            if (zones.Any(zone => Within(zone, fix.Latitude, fix.Longitude)))
+            if (zones.Any(zone => Within(zone, gpsFix.Latitude, gpsFix.Longitude)))
             {
                 counts.Removed++;
                 Close();
                 continue;
             }
 
-            if (current.Count > 0 && RunHitsAZone(current[^1], fix, zones))
+            if (current.Count > 0 && RunHitsAZone(current[^1], gpsFix, zones))
             {
                 counts.Splits++;
                 Close();
             }
 
-            current.Add(fix);
+            current.Add(gpsFix);
         }
 
         Close();
@@ -81,7 +81,7 @@ internal static class ZoneTrimmer
     private static bool Within(PrivacyZoneArea zone, double latitude, double longitude) =>
         TrackSimplifier.DistanceMetres(latitude, longitude, zone.Latitude, zone.Longitude) <= LimitM(zone);
 
-    private static bool RunHitsAZone(PositionFix from, PositionFix to, IReadOnlyList<PrivacyZoneArea> zones) =>
+    private static bool RunHitsAZone(GpsFix from, GpsFix to, IReadOnlyList<PrivacyZoneArea> zones) =>
         zones.Any(zone => ArcDistance.ToPointMetres(from.Latitude, from.Longitude, to.Latitude, to.Longitude, zone.Latitude, zone.Longitude) <= LimitM(zone));
 
     private static double LimitM(PrivacyZoneArea zone) =>

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Public lifetime stats (L9, S1, S3), anonymous by design: the stored derived record as counters only. Reads
- *      nothing else, so no fixes, positions, fix times or current stay. No record yet is all zeros, never an error.
+ *      nothing else, so no GPS fixes, positions, GPS fix times or current stay. No record yet is all zeros, never an error.
  *      Hosts add the public cache header on success only.
  *
  * Author

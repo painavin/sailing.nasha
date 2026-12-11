@@ -157,7 +157,7 @@ A list setting of `{name, lat, lon, radiusNm}`. The radius, latitude and longitu
 
 **Owner only to read and write**; the API never returns zones to another role.
 Removing a zone, moving it or making its radius smaller needs `confirm`, because it can make positions public.
-The builder of the public passages reads the zones, the hold-back and the delay (what each does: [fix processing §9](../architecture/fix-processing.md#9-settings)).
+The builder of the public passages reads the zones, the hold-back and the delay (what each does: [GPS fix processing §9](../architecture/gps-fix-processing.md#9-settings)).
 Tests use made-up coordinates; the real zone is entered through the page.
 
 **The zone dialog (`ZonesEditor.tsx`, `ZoneDialog.tsx`).** The list shows each zone as name, latitude, longitude and radius, with Edit and Remove.

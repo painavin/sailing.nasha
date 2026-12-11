@@ -1,11 +1,11 @@
 /*
  * Module Name
  *
- *      SqliteFixStore.cs
+ *      SqliteGpsFixStore.cs
  *
  * Abstract
  *
- *      IFixStore on Local's SQLite file (decision #48): the `fixes` table, one row per fix with the document as its body.
+ *      IGpsFixStore on Local's SQLite file (decision #48): the `fixes` table, one row per GPS fix with the document as its body.
  *      The primary key is vessel, day and id, matching the Cosmos partition and item id.
  *
  * Author
@@ -26,11 +26,11 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-internal sealed class SqliteFixStore : IFixStore
+internal sealed class SqliteGpsFixStore : IGpsFixStore
 {
     private readonly SqliteDatabase _database;
 
-    public SqliteFixStore(SqliteDatabase database)
+    public SqliteGpsFixStore(SqliteDatabase database)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
     }
@@ -41,9 +41,9 @@ internal sealed class SqliteFixStore : IFixStore
         return Result.Success();
     }
 
-    public async Task<Result<FixWriteCounts>> WriteAsync(IReadOnlyList<PositionFix> fixes, CancellationToken cancellationToken)
+    public async Task<Result<GpsFixWriteCounts>> WriteAsync(IReadOnlyList<GpsFix> gpsFixes, CancellationToken cancellationToken)
     {
-        if (FixStoreChecks.CheckBatch(fixes) is { } error)
+        if (GpsFixStoreChecks.CheckBatch(gpsFixes) is { } error)
         {
             return error;
         }
@@ -51,9 +51,9 @@ internal sealed class SqliteFixStore : IFixStore
         var written = 0;
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-        foreach (var fix in fixes)
+        foreach (var gpsFix in gpsFixes)
         {
-            var document = FixDocument.From(fix);
+            var document = GpsFixDocument.From(gpsFix);
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
@@ -70,10 +70,10 @@ internal sealed class SqliteFixStore : IFixStore
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return new FixWriteCounts(written, fixes.Count - written);
+        return new GpsFixWriteCounts(written, gpsFixes.Count - written);
     }
 
-    public async Task<Result<IReadOnlyList<PositionFix>>> ReadAsync(FixRangeQuery query, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(GpsFixRangeQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
 
@@ -89,17 +89,17 @@ internal sealed class SqliteFixStore : IFixStore
         command.Parameters.AddWithValue("@to", query.To.ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("@source", (object?)query.Source ?? DBNull.Value);
 
-        var found = new List<PositionFix>();
+        var found = new List<GpsFix>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            found.Add(FixDocument.FromJson(reader.GetString(0)).ToFix());
+            found.Add(GpsFixDocument.FromJson(reader.GetString(0)).ToGpsFix());
         }
 
         return found;
     }
 
-    public async Task<Result<IReadOnlyList<FixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken)
     {
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -111,11 +111,11 @@ internal sealed class SqliteFixStore : IFixStore
         command.Parameters.AddWithValue("@vessel", vesselId);
         command.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
 
-        var counts = new List<FixCount>();
+        var counts = new List<GpsFixCount>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            counts.Add(new FixCount(vesselId, reader.GetString(0), reader.GetString(1), Convert.ToInt32(reader.GetInt64(2), CultureInfo.InvariantCulture)));
+            counts.Add(new GpsFixCount(vesselId, reader.GetString(0), reader.GetString(1), Convert.ToInt32(reader.GetInt64(2), CultureInfo.InvariantCulture)));
         }
 
         return counts;
@@ -123,7 +123,7 @@ internal sealed class SqliteFixStore : IFixStore
 
     public async Task<Result<int>> DeleteVesselAsync(string vesselId, CancellationToken cancellationToken)
     {
-        if (FixStoreChecks.CheckVessel(vesselId) is { } error)
+        if (GpsFixStoreChecks.CheckVessel(vesselId) is { } error)
         {
             return error;
         }

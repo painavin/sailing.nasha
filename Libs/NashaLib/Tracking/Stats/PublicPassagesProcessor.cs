@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Reads the stored Leg segments of the passage log and, for each, its cleaned line, plus the newest fix as the hold-back
+ *      Reads the stored Leg segments of the passage log and, for each, its cleaned line, plus the newest GPS fix as the hold-back
  *      reference, picks the passages the public may see (hold-back, delay, privacy zones) and stores them (S3, S4, S9). A dry
  *      run unless asked to apply; an apply writes one audit entry (X4), counts only. It never rebuilds the segments. The CLI
  *      verb and the processing run call this.
@@ -29,7 +29,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.Tracking;
 
-public sealed record PublicPassagesRun(PublicPassagesRecord Record, PublicPassagesRecord? Previous, PublicPassagesResult Counts, int FixesRead, bool Applied)
+public sealed record PublicPassagesRun(PublicPassagesRecord Record, PublicPassagesRecord? Previous, PublicPassagesResult Counts, int GpsFixesRead, bool Applied)
 {
     public string RecordId { get; init; } = string.Empty;
 
@@ -49,7 +49,7 @@ public sealed record PublicPassagesRunOptions
 }
 
 public sealed class PublicPassagesProcessor(
-    IFixStore fixStore,
+    IGpsFixStore gpsFixStore,
     ISegmentStore segmentStore,
     IPublicPassagesStore store,
     IAuditLog auditLog,
@@ -117,11 +117,11 @@ public sealed class PublicPassagesProcessor(
             return lines.Error;
         }
 
-        // The newest fix is read apart from the segments: they may be stale, and it is the hold-back reference either way.
-        List<PositionFix> reference = [];
+        // The newest GPS fix is read apart from the segments: they may be stale, and it is the hold-back reference either way.
+        List<GpsFix> reference = [];
         if (legs.Count > 0)
         {
-            var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, cutoff, now, cancellationToken);
+            var newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, cutoff, now, cancellationToken);
             if (newest.IsFailure)
             {
                 return newest.Error;
@@ -145,7 +145,7 @@ public sealed class PublicPassagesProcessor(
             return previous.Error;
         }
 
-        var outcome = new PublicPassagesRun(record, previous.Value, built, lines.Value.FixesRead + reference.Count, apply)
+        var outcome = new PublicPassagesRun(record, previous.Value, built, lines.Value.GpsFixesRead + reference.Count, apply)
         {
             RecordId = $"{PublicPassagesRecord.DocumentType}:{vesselId}",
             ZonesConfigured = options.PrivacyZones.Count,
@@ -169,9 +169,9 @@ public sealed class PublicPassagesProcessor(
         return outcome;
     }
 
-    private sealed record Lines(List<PublicLeg> Legs, int FixesRead);
+    private sealed record Lines(List<PublicLeg> Legs, int GpsFixesRead);
 
-    // One read of the fixes spanning the Legs, cleaned as the splitter cleaned them, then each Leg's own stretch of it.
+    // One read of the GPS fixes spanning the Legs, cleaned as the splitter cleaned them, then each Leg's own stretch of it.
     private async Task<Result<Lines>> ReadLinesAsync(
         string vesselId, List<Segment> legs, DateTimeOffset since, SegmentOptions segmentSettings, CancellationToken cancellationToken)
     {
@@ -182,7 +182,7 @@ public sealed class PublicPassagesProcessor(
         }
 
         var first = wanted.Min(leg => leg.Start);
-        var read = await FixReads.ReadRangeAsync(fixStore, vesselId, first > since ? first : since, wanted.Max(leg => leg.End).AddMilliseconds(1), cancellationToken);
+        var read = await GpsFixReads.ReadRangeAsync(gpsFixStore, vesselId, first > since ? first : since, wanted.Max(leg => leg.End).AddMilliseconds(1), cancellationToken);
         if (read.IsFailure)
         {
             return read.Error;
@@ -194,8 +194,8 @@ public sealed class PublicPassagesProcessor(
             read.Value.Count);
     }
 
-    // The fixes from start to end inclusive; `accepted` is oldest first, so a binary search finds where they begin.
-    private static List<PositionFix> Slice(IReadOnlyList<PositionFix> accepted, DateTimeOffset start, DateTimeOffset end)
+    // The GPS fixes from start to end inclusive; `accepted` is oldest first, so a binary search finds where they begin.
+    private static List<GpsFix> Slice(IReadOnlyList<GpsFix> accepted, DateTimeOffset start, DateTimeOffset end)
     {
         int low = 0, high = accepted.Count;
         while (low < high)
@@ -211,10 +211,10 @@ public sealed class PublicPassagesProcessor(
             }
         }
 
-        var slice = new List<PositionFix>();
-        for (var fixIdx = low; fixIdx < accepted.Count && accepted[fixIdx].Time <= end; fixIdx++)
+        var slice = new List<GpsFix>();
+        for (var gpsFixIdx = low; gpsFixIdx < accepted.Count && accepted[gpsFixIdx].Time <= end; gpsFixIdx++)
         {
-            slice.Add(accepted[fixIdx]);
+            slice.Add(accepted[gpsFixIdx]);
         }
 
         return slice;

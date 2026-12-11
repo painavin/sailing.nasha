@@ -56,9 +56,9 @@ internal static class SegmentChecks
                 return Error.Validation("A segment belongs to another vessel.");
             }
 
-            if (segment.End < segment.Start || segment.Fixes < 1 || string.IsNullOrEmpty(segment.SplitterVersion))
+            if (segment.End < segment.Start || segment.GpsFixes < 1 || string.IsNullOrEmpty(segment.SplitterVersion))
             {
-                return Error.Validation("A segment needs a start before its end, a fix and a splitter version.");
+                return Error.Validation("A segment needs a start before its end, a GPS fix and a splitter version.");
             }
         }
 

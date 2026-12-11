@@ -1,13 +1,13 @@
 /*
  * Module Name
  *
- *      CosmosFixContainer.cs
+ *      CosmosGpsFixContainer.cs
  *
  * Abstract
  *
- *      The Cosmos `telemetry` container for CosmosFixStore (docs/architecture/position-data.md): items keyed by the
+ *      The Cosmos `telemetry` container for CosmosGpsFixStore (docs/architecture/position-data.md): items keyed by the
  *      hierarchical partition /vesselId + /day, over the SDK's stream API. Expected answers (404, 409, 429) become a
- *      FixItemStatus; anything else throws. The queries are fixed text with parameters.
+ *      GpsFixItemStatus; anything else throws. The queries are fixed text with parameters.
  *
  * Author
  *
@@ -29,7 +29,7 @@ using Microsoft.Azure.Cosmos;
 
 namespace NashaLib.Tracking;
 
-internal enum FixItemStatus
+internal enum GpsFixItemStatus
 {
     Ok = 1,
 
@@ -43,29 +43,29 @@ internal enum FixItemStatus
     NotFound = 4,
 }
 
-internal readonly record struct FixItemResult(FixItemStatus Status, TimeSpan? RetryAfter = null);
+internal readonly record struct GpsFixItemResult(GpsFixItemStatus Status, TimeSpan? RetryAfter = null);
 
 // The raw container operations, so the store's duplicate and retry rules are tested without Cosmos.
-internal interface IFixContainer
+internal interface IGpsFixContainer
 {
     Task<bool> ExistsAsync(CancellationToken cancellationToken);
 
-    Task<FixItemResult> CreateAsync(FixDocument document, CancellationToken cancellationToken);
+    Task<GpsFixItemResult> CreateAsync(GpsFixDocument document, CancellationToken cancellationToken);
 
     // One atomic request creating every document in one partition: Ok (all written), or Conflict (a 409; nothing written), or Throttled.
-    Task<FixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<FixDocument> documents, CancellationToken cancellationToken);
+    Task<GpsFixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<GpsFixDocument> documents, CancellationToken cancellationToken);
 
-    Task<FixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken);
+    Task<GpsFixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken);
 
     // Across all of the vessel's days.
     Task<IReadOnlyList<JsonObject>> QueryAsync(string vesselId, QueryDefinition query, CancellationToken cancellationToken);
 }
 
-internal sealed class CosmosFixContainer : IFixContainer
+internal sealed class CosmosGpsFixContainer : IGpsFixContainer
 {
     private readonly Container _container;
 
-    public CosmosFixContainer(Container container)
+    public CosmosGpsFixContainer(Container container)
     {
         _container = container ?? throw new ArgumentNullException(nameof(container));
     }
@@ -90,11 +90,11 @@ internal sealed class CosmosFixContainer : IFixContainer
         return true;
     }
 
-    public async Task<FixItemResult> CreateAsync(FixDocument document, CancellationToken cancellationToken)
+    public async Task<GpsFixItemResult> CreateAsync(GpsFixDocument document, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        using var content = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(document, FixDocument.JsonOptions), writable: false);
+        using var content = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(document, GpsFixDocument.JsonOptions), writable: false);
         using var response = await _container.CreateItemStreamAsync(
             content,
             PartitionKeyOf(document.VesselId, document.Day),
@@ -103,7 +103,7 @@ internal sealed class CosmosFixContainer : IFixContainer
         return ToResult(response);
     }
 
-    public async Task<FixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<FixDocument> documents, CancellationToken cancellationToken)
+    public async Task<GpsFixItemResult> CreateBatchAsync(string vesselId, string day, IReadOnlyList<GpsFixDocument> documents, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(documents);
 
@@ -111,7 +111,7 @@ internal sealed class CosmosFixContainer : IFixContainer
         foreach (var document in documents)
         {
             batch.CreateItemStream(
-                new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(document, FixDocument.JsonOptions), writable: false),
+                new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(document, GpsFixDocument.JsonOptions), writable: false),
                 new TransactionalBatchItemRequestOptions { EnableContentResponseOnWrite = false });
         }
 
@@ -121,30 +121,30 @@ internal sealed class CosmosFixContainer : IFixContainer
     }
 
     // A failed batch reports the failing operation's status (409 or 429) and 424 for the rest; anything else is a fault.
-    public static FixItemResult ClassifyBatch(HttpStatusCode batchStatus, IEnumerable<HttpStatusCode> operationStatuses, TimeSpan? retryAfter)
+    public static GpsFixItemResult ClassifyBatch(HttpStatusCode batchStatus, IEnumerable<HttpStatusCode> operationStatuses, TimeSpan? retryAfter)
     {
         ArgumentNullException.ThrowIfNull(operationStatuses);
 
         var statuses = operationStatuses.Append(batchStatus).ToList();
         if ((int)batchStatus is >= 200 and < 300)
         {
-            return new FixItemResult(FixItemStatus.Ok);
+            return new GpsFixItemResult(GpsFixItemStatus.Ok);
         }
 
         if (statuses.Contains(HttpStatusCode.TooManyRequests))
         {
-            return new FixItemResult(FixItemStatus.Throttled, retryAfter);
+            return new GpsFixItemResult(GpsFixItemStatus.Throttled, retryAfter);
         }
 
         if (statuses.Contains(HttpStatusCode.Conflict))
         {
-            return new FixItemResult(FixItemStatus.Conflict);
+            return new GpsFixItemResult(GpsFixItemStatus.Conflict);
         }
 
         throw new InvalidOperationException($"A telemetry batch failed with status {(int)batchStatus} ({batchStatus}).");
     }
 
-    public async Task<FixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken)
+    public async Task<GpsFixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken)
     {
         using var response = await _container.DeleteItemStreamAsync(id, PartitionKeyOf(vesselId, day), cancellationToken: cancellationToken);
         return ToResult(response);
@@ -172,7 +172,7 @@ internal sealed class CosmosFixContainer : IFixContainer
     }
 
     // Fixed text with parameters only; the vessel is the partition key prefix, so it isn't in the text.
-    public static QueryDefinition BuildReadQuery(FixRangeQuery query)
+    public static QueryDefinition BuildReadQuery(GpsFixRangeQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
 
@@ -198,19 +198,19 @@ internal sealed class CosmosFixContainer : IFixContainer
             ? TimeSpan.FromMilliseconds(milliseconds)
             : null;
 
-    private static FixItemResult ToResult(ResponseMessage response)
+    private static GpsFixItemResult ToResult(ResponseMessage response)
     {
         switch (response.StatusCode)
         {
             case HttpStatusCode.Conflict:
-                return new FixItemResult(FixItemStatus.Conflict);
+                return new GpsFixItemResult(GpsFixItemStatus.Conflict);
             case HttpStatusCode.NotFound:
-                return new FixItemResult(FixItemStatus.NotFound);
+                return new GpsFixItemResult(GpsFixItemStatus.NotFound);
             case HttpStatusCode.TooManyRequests:
-                return new FixItemResult(FixItemStatus.Throttled, RetryAfterOf(response));
+                return new GpsFixItemResult(GpsFixItemStatus.Throttled, RetryAfterOf(response));
             default:
                 response.EnsureSuccessStatusCode();
-                return new FixItemResult(FixItemStatus.Ok);
+                return new GpsFixItemResult(GpsFixItemStatus.Ok);
         }
     }
 }

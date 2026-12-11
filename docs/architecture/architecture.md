@@ -98,7 +98,7 @@ Containers group records **by owner on a sale** (X6): boat records go with the b
 | `vessels` | `/vesselId` | vessel profile and specs (F6), settings, recorded-path choices (T10), privacy zones (S4), public-region overrides (S5) | yes |
 | `logbook` | `/vesselId` | projects, tasks and project notes (P1–P2, decision #40), maintenance entries and schedules (P4, M1–M6), equipment (F4), document metadata (F1), ship's log (P6), passages and stays (P5, S8) | yes |
 | `boat` | `/vesselId` | devices and their certificate registry (T3, T9), commands and results (T6), desired vs reported state (T7), last check-in | yes |
-| `telemetry` | hierarchical `/vesselId`, `/day` | position fixes (GPS, inReach) now, one item per fix with a deterministic id, **no TTL until the archive tier exists** (decision #82, [position-data.md](position-data.md)); raw Signal K values by path later (T8) | yes |
+| `telemetry` | hierarchical `/vesselId`, `/day` | GPS fixes (GPS, inReach) now, one item per GPS fix with a deterministic id, **no TTL until the archive tier exists** (decision #82, [position-data.md](position-data.md)); raw Signal K values by path later (T8) | yes |
 | `alarms` | `/vesselId` | alarm instances, acknowledgements, escalation history (N4–N5), float plans (N9) | yes |
 | `content` | `/vesselId` | blog posts, journal entries, pages, series (B1–B7), later recipes (LP13) | no |
 | `people` | `/vesselId` | crew records and onboarding (CR1–CR6), consents (A10), subscribers (B4); **not** roles, which are Entra app roles (§4) | no |
@@ -161,15 +161,15 @@ Containers group records **by owner on a sale** (X6): boat records go with the b
 | `app-package` | Flex deployment package | the Functions platform |
 | `media` | project-note photos (already shrunk and re-encoded by the browser; they carry the camera's EXIF, GPS included, by decision #75 — the server does not read it) and PDFs, one blob per file named `<vessel>/<note>/<attachment>` (decision #58; originals are not kept) | Private; read and written only through short-lived SAS links the API issues after its role checks |
 | `basemap` | the public map: `tiles.pmtiles` and dated copies, `current.json`, `fonts/`, `sprites/` (docs/guides/basemap.md). Public OpenStreetMap data only, no Nasha positions | Private; read by the browser with a short-lived read-only SAS from `GET /api/basemap/token`; written by the Owner with `scripts/basemap-upload.ps1` (Storage Blob Data Contributor on this container) |
-| `raw` | raw position payloads (decision #84): the KML, check-in body or poll response that fixes came from, gzip, one blob per content hash named `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz`, written once and never overwritten. **No immutability policy yet** (retention is open in [the GPS plan](../plan/gps-tracking.md)). Declared in `Infra/modules/storage.bicep`; it exists in Azure once the infrastructure deploy in [the deploy runbook](../runbooks/deploy.md) has run | Private; written and read only through `IRawPayloadStore` ([position-data §9](position-data.md)) by `svnasha-fn` and the Owner's CLI |
+| `raw` | raw position payloads (decision #84): the KML, check-in body or poll response that GPS fixes came from, gzip, one blob per content hash named `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz`, written once and never overwritten. **No immutability policy yet** (retention is open in [the GPS plan](../plan/gps-tracking.md)). Declared in `Infra/modules/storage.bicep`; it exists in Azure once the infrastructure deploy in [the deploy runbook](../runbooks/deploy.md) has run | Private; written and read only through `IRawPayloadStore` ([position-data §9](position-data.md)) by `svnasha-fn` and the Owner's CLI |
 | `documents` | manuals, invoices, surveys (F1) | API with the Documents area role check |
 | `exports` | export packages and backups (X1, X5) | Owner only |
 | `audit` | the audit log (X4, decision #38): one append blob per vessel and UTC day (`nasha/2026/12/08.jsonl`, `sim/...`), one JSON line per entry, under a **time-based immutability policy with protected append writes**, so entries can be added but never changed or deleted, even by `svnasha-fn` | written by `svnasha-fn` through `IAuditLog` (`Libs/NashaLib/Common/Audit/Blob/BlobAuditLog.cs`); read by the Owner |
 
 **The processing queue (D8).** `svnashastorage` also holds the storage queue `process-requests` and its poison queue `process-requests-poison` (`Infra/modules/storage.bicep`).
 
-- When new fixes are written, `FixIngest` sets the vessel's `requested` flag in the `tracking-run:<vessel>` record (ETag-checked).
-- `FixIngest` then sends ONE message `{ "vessel": ... }` whose visibility delay is `Nasha:Tracking:Process:DelayMinutes`.
+- When new GPS fixes are written, `GpsFixIngest` sets the vessel's `requested` flag in the `tracking-run:<vessel>` record (ETag-checked).
+- `GpsFixIngest` then sends ONE message `{ "vessel": ... }` whose visibility delay is `Nasha:Tracking:Process:DelayMinutes`.
 - The queue-triggered `ProcessRequestsFunction` in `svnasha-fn` runs `ProcessRequestHandler`.
 - The function's identity reaches the queue through the existing Storage Queue Data Contributor role and the identity-based `NashaQueue__queueServiceUri` app setting (shared keys are off).
 - A poison message raises the `svnasha-process-poison-alert` rule (`Infra/modules/processPoisonAlert.bicep`).
@@ -286,10 +286,10 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
 
   Blog and journal drafts are Editor and Owner only until published.
   The Lookout sees only its own pages (A8: emergency information, float plans) and the exact position, always.
-  `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [fix processing §8](fix-processing.md#8-who-sees-what).
+  `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [GPS fix processing §8](gps-fix-processing.md#8-who-sees-what).
   The crew cards on Where we are are shown to the Lookout.
   It has no logbook, money, documents or settings.
-- **Location privacy** (S2–S6, S11) is applied in NashaLib before anything reaches a public response; the rules that are built (delay, hold-back, privacy zones, the stored public record) are in [fix processing §6](fix-processing.md#6-step-2-the-public-passages) and what is not built (regions, hysteresis, owner override) in its [§14](fix-processing.md#requirements-that-disagree-with-the-code).
+- **Location privacy** (S2–S6, S11) is applied in NashaLib before anything reaches a public response; the rules that are built (delay, hold-back, privacy zones, the stored public record) are in [GPS fix processing §6](gps-fix-processing.md#6-step-2-the-public-passages) and what is not built (regions, hysteresis, owner override) in its [§14](gps-fix-processing.md#requirements-that-disagree-with-the-code).
 - **Azure access:** managed identity everywhere.
   - `svnasha-fn`'s identity has:
     - Storage Blob/Queue/Table roles
@@ -418,9 +418,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, and `boatTimeZone` |
 | GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | P3 as prototype D draws it: a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
 | GET | `basemap/token` (not under `vessels/`) | anyone, signed in or not (the public Map card needs it) | `{ baseUrl, token, expiresAt, tilesFile }`, `no-store` (see the route notes below) |
-| GET | `tracking/segments?from=&until=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs and Stays overlapping the range with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions (S6), never anonymous. See [passage log](../guides/passage-log.md#7-api), [fix processing §5.6](fix-processing.md#56-the-segments-api) |
-| GET | `tracking/latest` (optional `vessel`) | Crew, Lookout, Editor, Owner | The newest valid fix (time and position) for the Where we are Live card and default window; 404 when none; exact position (S6). See [map component](../guides/map-component.md#latest-fix-crew-lookout-editor-owner) |
-| GET | `public/passages` | Anonymous | The stored public passages as GeoJSON lines plus `privacyRulesOff` (true only when the record was built with the rules off); reads only the stored record; success-only public cache. Rules, stamp and caches: [fix processing §6](fix-processing.md#6-step-2-the-public-passages); shape: [public passages](../guides/public-passages.md) |
+| GET | `tracking/segments?from=&until=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs and Stays overlapping the range with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions (S6), never anonymous. See [passage log](../guides/passage-log.md#7-api), [GPS fix processing §5.6](gps-fix-processing.md#56-the-segments-api) |
+| GET | `tracking/latest` (optional `vessel`) | Crew, Lookout, Editor, Owner | The newest valid GPS fix (time and position) for the Where we are Live card and default window; 404 when none; exact position (S6). See [map component](../guides/map-component.md#latest-gps-fix-crew-lookout-editor-owner) |
+| GET | `public/passages` | Anonymous | The stored public passages as GeoJSON lines plus `privacyRulesOff` (true only when the record was built with the rules off); reads only the stored record; success-only public cache. Rules, stamp and caches: [GPS fix processing §6](gps-fix-processing.md#6-step-2-the-public-passages); shape: [public passages](../guides/public-passages.md) |
 | GET | `stats/lifetime` | anyone, signed in or not | The six public lifetime counters, `since` and per-counter `sources`, read from one stored derived record (see the route notes below) |
 | GET | `settings` (not under `vessels/`) | Editor, Owner (each row by its own read role) | The categories and every setting the caller may read, with effective value, default, per-setting ETag and the catalog fields; `no-store`. [Settings guide](../guides/admin-settings.md) |
 | GET | `settings/{key}` | as above | One setting |
@@ -459,7 +459,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - Details and what it protects: [basemap guide](../guides/basemap.md#in-azure-production).
 - `stats/lifetime`:
   - All zeros (pending) before the first run; no positions or times finer than the start date.
-  - The query string, the rate limit ([rate limiting](rate-limiting.md)), the cache and the delay check are in [fix processing §7.3](fix-processing.md#73-the-record-and-the-endpoint); definitions in [lifetime stats](../guides/lifetime-stats.md).
+  - The query string, the rate limit ([rate limiting](rate-limiting.md)), the cache and the delay check are in [GPS fix processing §7.3](gps-fix-processing.md#73-the-record-and-the-endpoint); definitions in [lifetime stats](../guides/lifetime-stats.md).
 - `client-log`:
   - The record is `ClientLogRequest`: an allow-listed event and step, bounded numbers, short tokens, the page path without query.
   - Body at most `ClientLogApi.MaxRequestBytes`.

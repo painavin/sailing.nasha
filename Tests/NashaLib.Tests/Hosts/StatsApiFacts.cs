@@ -6,7 +6,7 @@
  * Abstract
  *
  *      GET /api/stats/lifetime (L9, S3): the public shape, zeros before the first run, anonymous access, the cache
- *      header on both hosts, and no per-fix data anywhere in the answer. Sample numbers only.
+ *      header on both hosts, and no per-GPS-fix data anywhere in the answer. Sample numbers only.
  *
  * Author
  *
@@ -104,7 +104,7 @@ public class StatsApiFacts
     }
 
     [Fact]
-    public async Task TheJsonHasExactlyThePublicFieldsAndNoPerFixData()
+    public async Task TheJsonHasExactlyThePublicFieldsAndNoPerGpsFixData()
     {
         var response = (await GetAsync(Api(await StoreWithAsync(Sample())))).Value;
 
@@ -221,11 +221,11 @@ public class StatsApiFacts
     }
 
     [Fact]
-    public void ItCannotReadTheFixesBecauseItIsNeverGivenTheFixStore()
+    public void ItCannotReadTheGpsFixesBecauseItIsNeverGivenTheGpsFixStore()
     {
         Assert.DoesNotContain(
             typeof(StatsApi).GetConstructors().Single().GetParameters(),
-            parameter => parameter.ParameterType.IsAssignableTo(typeof(IFixStore)));
+            parameter => parameter.ParameterType.IsAssignableTo(typeof(IGpsFixStore)));
     }
 
     [Fact]

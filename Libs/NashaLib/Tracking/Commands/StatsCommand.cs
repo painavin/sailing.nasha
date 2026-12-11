@@ -6,7 +6,7 @@
  * Abstract
  *
  *      "NashaApp tracking stats": recomputes the public lifetime counters (L9). A dry run unless --apply; prints the
- *      aggregate numbers, the cutoff and the record id, never a position or a fix time.
+ *      aggregate numbers, the cutoff and the record id, never a position or a GPS fix time.
  *
  * Author
  *
@@ -40,7 +40,7 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, INashaConso
 
         var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         var apply = new Option<bool>("--apply") { Description = "Store the result. Without it nothing is written." };
-        var verb = new Command(VerbName, "Recompute the public lifetime stats from the stored fixes (dry run unless --apply).")
+        var verb = new Command(VerbName, "Recompute the public lifetime stats from the stored GPS fixes (dry run unless --apply).")
         {
             vessel,
             apply,

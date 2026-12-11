@@ -1,11 +1,11 @@
 /*
  * Module Name
  *
- *      IFixStore.cs
+ *      IGpsFixStore.cs
  *
  * Abstract
  *
- *      The hot telemetry store (T4, T5, X7): position fixes written once and read by vessel and time. In memory and
+ *      The hot telemetry store (T4, T5, X7): GPS fixes written once and read by vessel and time. In memory and
  *      Sqlite for Local, the Cosmos `telemetry` container elsewhere. Expected failures come back as a Result.
  *
  * Author
@@ -23,10 +23,10 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-// Written is new fixes; Duplicates is fixes already stored under the same id, which are left as they were.
-public sealed record FixWriteCounts(int Written, int Duplicates)
+// Written is new GPS fixes; Duplicates is GPS fixes already stored under the same id, which are left as they were.
+public sealed record GpsFixWriteCounts(int Written, int Duplicates)
 {
-    public static FixWriteCounts operator +(FixWriteCounts left, FixWriteCounts right)
+    public static GpsFixWriteCounts operator +(GpsFixWriteCounts left, GpsFixWriteCounts right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
@@ -35,10 +35,10 @@ public sealed record FixWriteCounts(int Written, int Duplicates)
     }
 }
 
-// Day is the UTC date of the fixes (yyyy-MM-dd).
-public sealed record FixCount(string VesselId, string Source, string Day, int Count);
+// Day is the UTC date of the GPS fixes (yyyy-MM-dd).
+public sealed record GpsFixCount(string VesselId, string Source, string Day, int Count);
 
-public sealed class FixRangeQuery(string vesselId, DateTimeOffset from, DateTimeOffset to)
+public sealed class GpsFixRangeQuery(string vesselId, DateTimeOffset from, DateTimeOffset to)
 {
     public string VesselId { get; } = vesselId ?? throw new ArgumentNullException(nameof(vesselId));
 
@@ -51,34 +51,34 @@ public sealed class FixRangeQuery(string vesselId, DateTimeOffset from, DateTime
     public string? Source { get; init; }
 }
 
-public interface IFixStore
+public interface IGpsFixStore
 {
     // Fails with NotFound when the store's container doesn't exist; it never creates one.
     Task<Result> CheckReadyAsync(CancellationToken cancellationToken);
 
-    // Writing a fix that is already stored is not an error: it is counted and left alone, so a rerun is a no-op.
-    Task<Result<FixWriteCounts>> WriteAsync(IReadOnlyList<PositionFix> fixes, CancellationToken cancellationToken);
+    // Writing a GPS fix that is already stored is not an error: it is counted and left alone, so a rerun is a no-op.
+    Task<Result<GpsFixWriteCounts>> WriteAsync(IReadOnlyList<GpsFix> gpsFixes, CancellationToken cancellationToken);
 
     // Oldest first; equal times in id order.
-    Task<Result<IReadOnlyList<PositionFix>>> ReadAsync(FixRangeQuery query, CancellationToken cancellationToken);
+    Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(GpsFixRangeQuery query, CancellationToken cancellationToken);
 
     // One entry per source and day, ordered by source then day; source narrows it to one source.
-    Task<Result<IReadOnlyList<FixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken);
+    Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken);
 
     // For the simulator's reset; returns how many were removed.
     Task<Result<int>> DeleteVesselAsync(string vesselId, CancellationToken cancellationToken);
 }
 
-internal static class FixStoreChecks
+internal static class GpsFixStoreChecks
 {
-    // A bad fix is a bug in the caller, so the whole batch is refused and nothing is written.
-    public static Error? CheckBatch(IReadOnlyList<PositionFix> fixes)
+    // A bad GPS fix is a bug in the caller, so the whole batch is refused and nothing is written.
+    public static Error? CheckBatch(IReadOnlyList<GpsFix> gpsFixes)
     {
-        ArgumentNullException.ThrowIfNull(fixes);
+        ArgumentNullException.ThrowIfNull(gpsFixes);
 
-        foreach (var fix in fixes)
+        foreach (var gpsFix in gpsFixes)
         {
-            if (fix.Check() is { } error)
+            if (gpsFix.Check() is { } error)
             {
                 return error;
             }
@@ -91,7 +91,7 @@ internal static class FixStoreChecks
         Vessels.IsKnown(vesselId) ? null : Error.NotFound("There is no such vessel.");
 
     // Equal times fall back to the id so every store orders the same way.
-    public static int Compare(PositionFix left, PositionFix right)
+    public static int Compare(GpsFix left, GpsFix right)
     {
         var byTime = left.Time.CompareTo(right.Time);
         return byTime != 0 ? byTime : string.CompareOrdinal(left.Id, right.Id);

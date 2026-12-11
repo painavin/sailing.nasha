@@ -9,23 +9,23 @@ This is the table of contents for every project document. **Add new documents he
 - [Settings reference](guides/settings-reference.md) lists every setting and its default, generated from the catalog by `NashaApp settings docs`; a unit test fails when it is stale. Link to its anchors instead of restating a default.
 - `guides/settings.md` is now [admin-settings.md](guides/admin-settings.md), trimmed to how the system works (with an "Adding a setting" checklist); all links updated.
 
-**One reference for fix processing (2026-12-11, docs only):**
-- [Fix processing](architecture/fix-processing.md) now owns every rule, setting description and constant on the path from a stored fix to the Legs, Stays, public passages and lifetime stats, who sees what, the known limits and the simplification candidates (observations for Navin, not decisions).
+**One reference for GPS fix processing (2026-12-11, docs only):**
+- [GPS fix processing](architecture/gps-fix-processing.md) now owns every rule, setting description and constant on the path from a stored GPS fix to the Legs, Stays, public passages and lifetime stats, who sees what, the known limits and the simplification candidates (observations for Navin, not decisions).
 - The passage log, public passages, lifetime stats, Where we are and map component guides, the settings guide, the GPS plan, the architecture route notes and the processing runbook now link to it instead of restating rules and values; defaults and ranges are in the settings reference.
 - **Navin:** section 15 of the new page lists simplification candidates to discuss; none is decided.
 
 **Public passages simplified, best-effort boundary (2026-12-11, built in a worktree, not deployed; still needs Navin's review before it is):**
 - The privacy boundary is best effort: the boat's AIS is public, so we keep the rules simple and do not defend against someone combining responses over time.
-- Zones are trimmed with real fixes only: fixes inside a zone's radius plus a fixed margin ([constants](architecture/fix-processing.md#10-constants-in-code)) are dropped, a piece ends at the last real fix outside and the next starts at the first one outside, and a straight run through a zone splits the piece; the invented edge vertex and `ZoneClipper` are gone.
+- Zones are trimmed with real GPS fixes only: GPS fixes inside a zone's radius plus a fixed margin ([constants](architecture/gps-fix-processing.md#10-constants-in-code)) are dropped, a piece ends at the last real GPS fix outside and the next starts at the first one outside, and a straight run through a zone splits the piece; the invented edge vertex and `ZoneClipper` are gone.
 - The lifetime miles are now the miles of the published passages (a passage's distance is the length of the published piece); the stats source is `published-passages-1`.
-- The newest-fix read also takes the newest day at or before now, so a fix dated ahead cannot hide the real newest fix.
+- The newest-GPS-fix read also takes the newest day at or before now, so a GPS fix dated ahead cannot hide the real newest GPS fix.
 - The stored record's stamp gains a rule version: the public page is empty and the miles count nothing until the processing run (or `tracking public --apply` then `tracking stats --apply`) runs after the deploy.
 - Known limits are written down in plain words: a published leg can vanish when the boat returns near it, the hold-back compares points of the latest leg, map lines are straight in Mercator, cache and stamp windows, an end shows the anchorage, and the proxy address rule is unverified live.
 - Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
 
 **Public passages and lifetime stats read the stored segments (2026-12-11, built in a worktree, not deployed; needs the separate privacy review before it is):**
 - The public builder and the stats take their legs from the stored Leg segments of the passage log instead of a splitter of their own; `GapLegDetector` and `GET /api/tracking/tracks` are gone.
-- Zones are cut out of a leg's line at the circle's edge by geometry, and the newest fix is read apart as the hold-back reference.
+- Zones are cut out of a leg's line at the circle's edge by geometry, and the newest GPS fix is read apart as the hold-back reference.
 - The stored record's stamp gains the splitter version and a hash of the segment set, so the public page is empty after the deploy until `tracking public --apply` runs.
 - Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
 
@@ -36,15 +36,15 @@ This is the table of contents for every project document. **Add new documents he
 - [Admin settings, time zone menu](guides/admin-settings.md#time-zone-settings-a-menu-not-typing).
 
 **Processing after new positions (D8 trigger, 2026-12-10, built in a scratch export, not deployed):**
-- No timer: new fixes set a flag and queue one message (the process delay setting).
+- No timer: new GPS fixes set a flag and queue one message (the process delay setting).
 - A queue-triggered function runs the passage log, public passages and lifetime stats in order with a lock, a lease and a time budget.
 - **Navin:** the queue, its poison queue and the poison alert are written in Bicep but not applied: run the what-if from [passage log §9](guides/passage-log.md#9-processing-new-positions-d8) and approve before any deploy.
 - The new queue packages are `Azure.Storage.Queues` and the Functions Storage Queues extension.
 - [Runbook](runbooks/processing-stuck.md).
 
 **Passage log (D0 and D1, 2026-12-10, built in a worktree, not deployed):**
-- The stored fixes are cut into Legs and Stays by `NashaApp tracking process` (dry run by default; `--apply`, `--rebuild`), served privately by `GET /api/tracking/segments`.
-- The thresholds are all settings (a stay needs a local midnight); values in the settings reference, rules in [fix processing](architecture/fix-processing.md).
+- The stored GPS fixes are cut into Legs and Stays by `NashaApp tracking process` (dry run by default; `--apply`, `--rebuild`), served privately by `GET /api/tracking/segments`.
+- The thresholds are all settings (a stay needs a local midnight); values in the settings reference, rules in [GPS fix processing](architecture/gps-fix-processing.md).
 - **Navin:** compare the counts from `tracking process --env local` with what you remember (about 13 legs and 13 stays).
 - The public passages and lifetime stats read the stored Leg segments (2026-12-11).
 - [Passage log](guides/passage-log.md).
@@ -117,7 +117,7 @@ This is the table of contents for every project document. **Add new documents he
 - A project note may have empty text when it has a photo, PDF or link; `filesFollow` on note create; empty notes are deleted when their only pending file goes.
 - See architecture §8.
 
-**Slow first logbook load (2026-12-09, fix built in a worktree, not deployed):**
+**Slow first logbook load (2026-12-09, GPS fix built in a worktree, not deployed):**
 - Production measured 8.3-9.4 s per call on a fresh instance (warm dashboard 2.1 s).
 - Cosmos itself was fast (1-3 ms server side, ~107 RU for a whole load, no 429s), so the cost is the client's first use.
 - Fixed in code by a host-start warm-up and by running the dashboard's and list's independent reads together.
@@ -338,15 +338,15 @@ This is the table of contents for every project document. **Add new documents he
 | [Boat data on the site](architecture/boat-data.md) | DRAFT | The front end's `BoatDataSource` contract, the `PlaceholderBoatData` rules ("Sample data", a fictional track far from the boat), and the stats bar and timelapse teaser |
 | [Site plumbing](architecture/site-plumbing.md) | DRAFT | Canonical addresses, link previews, sitemap, the Static Web Apps config (CSP, caching, 404), the analytics recommendation (Q16) and the privacy policy page (Q17) |
 | [Site design](architecture/site-design.md) | DRAFT | The site's look: colour tokens and their contrast in light and dark, type, the theme switch, interim wordmark and emblem, photos, the header with its tabs and account menu, and the tab pages |
-| [Position data](architecture/position-data.md) | DRAFT | The position fix, the Cosmos `telemetry` document (id, hierarchical partition by the fix's UTC day, index policy, no TTL yet), the Garmin KML mapping, the ingest core and raw payloads (decision #84) and `NashaApp tracking import-garmin` (decision #82) |
-| [Fix processing](architecture/fix-processing.md) | DRAFT | **The one reference** for how a stored fix becomes Legs, Stays, public passages and lifetime miles: the pipeline and its run service, the stored records, every rule of the splitter and the public builder, the stamp, who sees what, what each setting does, the constants in code, known limits, operations, the code map, changes in flight and simplification candidates |
+| [Position data](architecture/position-data.md) | DRAFT | The GPS fix, the Cosmos `telemetry` document (id, hierarchical partition by the GPS fix's UTC day, index policy, no TTL yet), the Garmin KML mapping, the ingest core and raw payloads (decision #84) and `NashaApp tracking import-garmin` (decision #82) |
+| [GPS fix processing](architecture/gps-fix-processing.md) | DRAFT | **The one reference** for how a stored GPS fix becomes Legs, Stays, public passages and lifetime miles: the pipeline and its run service, the stored records, every rule of the splitter and the public builder, the stamp, who sees what, what each setting does, the constants in code, known limits, operations, the code map, changes in flight and simplification candidates |
 | [Decision log](decisions/README.md) | Live | Decisions made so far, with the reasons |
 | [Code layout](guides/code-layout.md) | DRAFT | One folder per feature, the fixed sub-folder vocabulary, a "where does this go?" table, the namespaces rule and the Domain purity guard (decision #85) |
 | [Basemap](guides/basemap.md) | DRAFT | The map's PMTiles file, glyphs and sprites: where they live, how to extract and refresh them, the `/basemap` URL contract, and production: the private `basemap` container, the read-only token (`GET /api/basemap/token`), upload, cost and what the token protects |
-| [Public passages](guides/public-passages.md) | DRAFT | How to run and review the public passages: `NashaApp tracking public`, the answer's shape of `GET /api/public/passages`, the change runbook and the leak checklist (the rules, settings and limits are in [fix processing](architecture/fix-processing.md)) |
+| [Public passages](guides/public-passages.md) | DRAFT | How to run and review the public passages: `NashaApp tracking public`, the answer's shape of `GET /api/public/passages`, the change runbook and the leak checklist (the rules, settings and limits are in [GPS fix processing](architecture/gps-fix-processing.md)) |
 | [Where we are](guides/where-we-are.md) | DRAFT | The `/where-we-are` page: card names, the one grid both audiences share, which data feeds each card, how the audience is decided before first paint, and what is deferred (public projection, stays, live feed) |
-| [Lifetime stats](guides/lifetime-stats.md) | DRAFT | "Nasha by the numbers" (L9): definitions for the detectors still to be built, the stored record's fields, `NashaApp tracking stats`, the endpoint's shape (the miles rule, cutoff and protections are in [fix processing §7](architecture/fix-processing.md#7-step-3-the-lifetime-stats)) |
-| [Passage log](guides/passage-log.md) | DRAFT | Legs and Stays (D0, D1): the `segment` record, `NashaApp tracking process` and `--rebuild`, `GET /api/tracking/segments` shape, the Process button, tests (the splitter rules and thresholds are in [fix processing §5](architecture/fix-processing.md#5-step-1-the-passage-log-private)) |
+| [Lifetime stats](guides/lifetime-stats.md) | DRAFT | "Nasha by the numbers" (L9): definitions for the detectors still to be built, the stored record's fields, `NashaApp tracking stats`, the endpoint's shape (the miles rule, cutoff and protections are in [GPS fix processing §7](architecture/gps-fix-processing.md#7-step-3-the-lifetime-stats)) |
+| [Passage log](guides/passage-log.md) | DRAFT | Legs and Stays (D0, D1): the `segment` record, `NashaApp tracking process` and `--rebuild`, `GET /api/tracking/segments` shape, the Process button, tests (the splitter rules and thresholds are in [GPS fix processing §5](architecture/gps-fix-processing.md#5-step-1-the-passage-log-private)) |
 | [Map component](guides/map-component.md) | DRAFT | The `TrackMap` interface (GeoJSON in, no library types out), the MapLibre implementation, the basemap URL contract, the track data (the segments API), accessibility and the privacy rules the map relies on |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
 | [Writing end-to-end specs](guides/e2e-specs.md) | DRAFT | Rules for Playwright specs (stub every API call, wait with `expect.poll`, no layout numbers, no timing assumptions), the shared helpers, the default stubs and `spec-impact.sh` |

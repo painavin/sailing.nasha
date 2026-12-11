@@ -1,22 +1,22 @@
-// The "newest fix" call over the generated client (decision #37). Crew and up; exact position (S6), so it is fetched
+// The "newest GPS fix" call over the generated client (decision #37). Crew and up; exact position (S6), so it is fetched
 // after sign-in and never cached or built into a page.
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
 
-export interface LatestFix {
+export interface LatestGpsFix {
   // ISO 8601, UTC.
   time: string;
   lon: number;
   lat: number;
 }
 
-// The window the page opens on: the latest fix back this many days.
+// The window the page opens on: the latest GPS fix back this many days.
 export const DEFAULT_WINDOW_DAYS = 30;
-// The server's `until` is exclusive, so the window runs a little past the newest fix to include it.
+// The server's `until` is exclusive, so the window runs a little past the newest GPS fix to include it.
 const UNTIL_MARGIN_MS = 60_000;
 
-export async function fetchLatest(client: Client<paths>): Promise<ApiResult<LatestFix>> {
+export async function fetchLatest(client: Client<paths>): Promise<ApiResult<LatestGpsFix>> {
   const result = await settle(() => client.GET('/api/tracking/latest'));
   if (!result.ok) {
     return result;
@@ -28,10 +28,10 @@ export async function fetchLatest(client: Client<paths>): Promise<ApiResult<Late
     : { ok: false, kind: 'failed', status: 200, problem: null };
 }
 
-// The explicit range if the address gave one, else the latest fix back 30 days; with no fix at all, the server's default.
+// The explicit range if the address gave one, else the latest GPS fix back 30 days; with no GPS fix at all, the server's default.
 export function windowFor(
   explicit: { from?: string; until?: string },
-  latest: LatestFix | null,
+  latest: LatestGpsFix | null,
 ): { from?: string; until?: string } {
   if (explicit.from !== undefined || explicit.until !== undefined || latest === null) {
     return explicit;
