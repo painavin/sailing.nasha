@@ -13,7 +13,7 @@ A spec that has never been run is the usual reason CI fails. Run what you write:
    - Set `NASHA_E2E_STRICT_API=1` to turn it into a failure.
    - Not about a call? `ignoreApi(page, '**/api/vessels/**')` says so on purpose (it answers 404 and isn't listed).
    - Sign-in is `stubSignIn(page, 'crew' | 'owner' | ...)`. A route added later wins over an earlier one, so use narrow patterns: a broad `**/api/**` added after `stubSignIn` would swallow `/api/me`.
-   - Calls every page makes whatever it shows (`/api/health`, `/api/me`, `/.auth/me`, `/api/stats/lifetime`, `/api/client-log`) are answered 404 without being listed (`AMBIENT_API` in `support.ts`).
+   - Calls every page makes whatever it shows (`/api/health`, `/api/me`, `/.auth/me`, `/api/stats/lifetime`, `/api/timelapse/years`, `/api/client-log`) are answered 404 without being listed (`AMBIENT_API` in `support.ts`).
 3. **Never depend on data CI lacks:** no real GPS fixes, no NashaWeb, no `/.auth/login/dev` (only NashaWeb has it). A spec that needs NashaWeb says so at the top and skips unless `E2E_BASE_URL` is set (`logbook-attachments.spec.ts`; the serverless harness skips it).
 4. **Wait for a state, not for time.** Use web-first assertions (`await expect(locator).toBeVisible()`) and `expect.poll` for numbers that settle (scroll positions, map views, sizes).
    - Never `waitForTimeout`, and never read a layout number straight after an input event: poll until two reads agree.

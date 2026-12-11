@@ -1,0 +1,280 @@
+// The Season timelapse card (S9, L8): a year dropdown, the map with the Live panel over its corner, and the Play bar below.
+// One calendar year in the boat's zone plays as one voyage: the Legs back to back with every Stay cut out. The server picks
+// the source from the caller's role (delayed public passages, or the exact Legs for crew), so the card never chooses it.
+import { useEffect, useId, useMemo, useState } from 'react';
+import { createApiClient } from '../../api/client';
+import { createRequestScope } from '../../api/resilient-fetch';
+import type { BasemapAccess } from '../map/basemap-access';
+import { sharedBasemapAccess } from '../map/basemap-warm';
+import TrackMap from '../map/TrackMap';
+import { MAP_SETUP_FAILED } from '../map/tracks-api';
+import type { MapMarker, MapPadding } from '../map/types';
+import { useRenewedBasemap } from '../map/use-renewed-basemap';
+import { FRAME } from '../where/layout';
+import { LiveCard } from '../where/LiveCard';
+import { MapErrorBoundary } from '../where/MapErrorBoundary';
+import { PlayCard } from '../where/PlayCard';
+import { boatTime, formatDuration, formatNm } from '../where/playback';
+import { usePlayer } from '../where/use-player';
+import { buildTimeline, joinsOf, locate } from './timeline';
+import { fetchTimelapseYear, fetchTimelapseYears, type TimelapseYear } from './timelapse-api';
+import { useNarrow, useTheme } from './use-environment';
+
+export const NO_TIMELAPSE_YEARS = 'No passages to replay yet.';
+const LOADING = 'Loading the season…';
+const YEARS_FAILED = 'The season could not be loaded. Try again in a moment.';
+const YEAR_FAILED = 'That year could not be loaded. Try again in a moment.';
+// Pixels the map's fit keeps clear above the track for the Live panel: open, or the one-line strip.
+const OVERLAY_TOP_OPEN = 190;
+const OVERLAY_TOP_STRIP = 70;
+const HOUR_SECONDS = 3600;
+
+type YearsState =
+  | { phase: 'loading' }
+  | { phase: 'failed' }
+  | { phase: 'empty' }
+  | { phase: 'ready'; years: number[]; basemap: BasemapAccess | null };
+
+type YearState =
+  { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; data: TimelapseYear };
+
+function useYears(): YearsState {
+  const [state, setState] = useState<YearsState>({ phase: 'loading' });
+  useEffect(() => {
+    const scope = createRequestScope();
+    const client = createApiClient(scope);
+    void (async () => {
+      const years = await fetchTimelapseYears(client);
+      if (!years.ok) {
+        if (years.aborted !== true) {
+          setState({ phase: 'failed' });
+        }
+        return;
+      }
+      if (years.data.length === 0) {
+        setState({ phase: 'empty' });
+        return;
+      }
+      // Nothing to draw, nothing to fetch: the basemap token is asked for only when there is a year to show.
+      const basemap = await sharedBasemapAccess(client);
+      if (!basemap.ok && basemap.aborted === true) {
+        return;
+      }
+      setState({ phase: 'ready', years: years.data, basemap: basemap.ok ? basemap.data : null });
+    })();
+    return () => {
+      scope.abortAll();
+    };
+  }, []);
+  return state;
+}
+
+function useYear(year: number | null): YearState {
+  const [loaded, setLoaded] = useState<{ year: number; state: YearState } | null>(null);
+  useEffect(() => {
+    if (year === null) {
+      return undefined;
+    }
+    const scope = createRequestScope();
+    const client = createApiClient(scope);
+    void (async () => {
+      const result = await fetchTimelapseYear(client, year);
+      if (result.ok) {
+        setLoaded({ year, state: { phase: 'ready', data: result.data } });
+      } else if (result.aborted !== true) {
+        setLoaded({ year, state: { phase: 'failed' } });
+      }
+    })();
+    return () => {
+      scope.abortAll();
+    };
+  }, [year]);
+  return loaded !== null && loaded.year === year ? loaded.state : { phase: 'loading' };
+}
+
+function sourceLabel(data: TimelapseYear): string {
+  if (data.source !== 'public') {
+    return 'Crew: exact positions';
+  }
+  return data.privacyRulesOff
+    ? 'Public: every passage, including the current one'
+    : 'Public: past passages, delayed';
+}
+
+interface VoyageProps {
+  data: TimelapseYear;
+  basemap: BasemapAccess | null;
+}
+
+// Keyed by the year, so a new year starts again from the beginning with a fresh player.
+function Voyage({ data, basemap: first }: VoyageProps) {
+  const theme = useTheme();
+  const narrow = useNarrow();
+  const basemap = useRenewedBasemap(first);
+  const timeline = useMemo(() => buildTimeline(data.tracks.features), [data.tracks]);
+  const joins = useMemo(() => joinsOf(timeline), [timeline]);
+  const player = usePlayer(0, timeline.totalMs);
+  const located = locate(timeline, player.timeMs);
+  const motion = located?.motion ?? null;
+  const [colourBySpeed, setColourBySpeed] = useState(false);
+  const [followRequest, setFollowRequest] = useState(0);
+  // Phones and tablets start with the one-line strip; a wide screen starts open.
+  const [chosen, setChosen] = useState<{ narrow: boolean; open: boolean } | null>(null);
+  const liveOpen = chosen?.narrow === narrow ? chosen.open : !narrow;
+  const padding: MapPadding = {
+    top: liveOpen ? OVERLAY_TOP_OPEN : OVERLAY_TOP_STRIP,
+    right: 50,
+    bottom: 50,
+    left: 50,
+  };
+  const markers: MapMarker[] =
+    motion === null ? [] : [{ id: 'playhead', kind: 'playhead', lon: motion.lon, lat: motion.lat }];
+  const gpsFix =
+    located === null || motion === null
+      ? null
+      : { time: new Date(located.realMs).toISOString(), lon: motion.lon, lat: motion.lat };
+
+  return (
+    <>
+      <div className={`${FRAME.map} mt-4`}>
+        {basemap !== null && (
+          <MapErrorBoundary>
+            <TrackMap
+              bare
+              fill
+              popups={false}
+              tracks={data.tracks}
+              selectedId={null}
+              theme={theme}
+              basemapUrl={basemap.baseUrl}
+              basemapToken={basemap.token}
+              basemapTilesFile={basemap.tilesFile}
+              timeZone={data.timeZone}
+              markers={markers}
+              colorBy={colourBySpeed ? 'speed' : 'none'}
+              follow={{ markerId: 'playhead', requestId: followRequest }}
+              padding={padding}
+              label={`Map of the ${data.year.toString()} season: every passage of the year, drawn as separate lines. The Play bar below replays them one after another.`}
+            />
+          </MapErrorBoundary>
+        )}
+        {basemap === null && (
+          <p
+            role="alert"
+            className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm"
+          >
+            {MAP_SETUP_FAILED}
+          </p>
+        )}
+        <LiveCard
+          replay
+          gpsFix={gpsFix}
+          motion={motion}
+          nowMs={located?.realMs ?? 0}
+          open={liveOpen}
+          onOpenChange={(open) => {
+            setChosen({ narrow, open });
+          }}
+          onFollow={() => {
+            setFollowRequest((count) => count + 1);
+          }}
+          narrow={narrow}
+          timeZone={data.timeZone}
+          emptyText="No GPS fix at this point."
+        />
+        <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase">
+          {sourceLabel(data)}
+        </p>
+      </div>
+      <div className="mt-4">
+        <PlayCard
+          title={`Leg ${((located?.legIdx ?? 0) + 1).toString()} of ${timeline.legs.length.toString()}`}
+          startMs={0}
+          endMs={timeline.totalMs}
+          player={player}
+          motion={motion}
+          colourBySpeed={colourBySpeed}
+          onColourBySpeed={setColourBySpeed}
+          timeZone={data.timeZone}
+          formatTime={(sailingMs) =>
+            boatTime(locate(timeline, sailingMs)?.realMs ?? 0, data.timeZone)
+          }
+          marks={joins}
+        />
+      </div>
+    </>
+  );
+}
+
+export default function SeasonTimelapse() {
+  const headingId = useId();
+  const selectId = useId();
+  const yearsState = useYears();
+  const [chosenYear, setChosenYear] = useState<number | null>(null);
+  const years = yearsState.phase === 'ready' ? yearsState.years : [];
+  const year = chosenYear !== null && years.includes(chosenYear) ? chosenYear : (years[0] ?? null);
+  const yearState = useYear(year);
+
+  const message =
+    yearsState.phase === 'loading'
+      ? LOADING
+      : yearsState.phase === 'failed'
+        ? YEARS_FAILED
+        : yearsState.phase === 'empty'
+          ? NO_TIMELAPSE_YEARS
+          : yearState.phase === 'loading'
+            ? LOADING
+            : yearState.phase === 'failed'
+              ? YEAR_FAILED
+              : null;
+  const failed = yearsState.phase === 'failed' || yearState.phase === 'failed';
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      data-card="timelapse"
+      className="rounded-[20px] border border-line bg-surface p-5 sm:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id={headingId} className="text-xl font-semibold tracking-tight">
+          Season timelapse
+        </h2>
+        {year !== null && (
+          <label htmlFor={selectId} className="flex items-center gap-2 text-sm font-medium">
+            Year
+            <select
+              id={selectId}
+              value={year}
+              onChange={(event) => {
+                setChosenYear(Number(event.target.value));
+              }}
+              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-base focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {years.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {yearState.phase === 'ready' && (
+        <p className="mt-1 text-sm text-ink-muted tabular-nums">
+          {yearState.data.tracks.features.length.toString()}{' '}
+          {yearState.data.tracks.features.length === 1 ? 'leg' : 'legs'} ·{' '}
+          {formatNm(yearState.data.distanceNm)} ·{' '}
+          {formatDuration(yearState.data.sailingSeconds / HOUR_SECONDS)} sailing
+        </p>
+      )}
+      {message !== null && (
+        <p role={failed ? 'alert' : 'status'} className="mt-3 text-sm text-ink-muted">
+          {message}
+        </p>
+      )}
+      {yearsState.phase === 'ready' && yearState.phase === 'ready' && (
+        <Voyage key={yearState.data.year} data={yearState.data} basemap={yearsState.basemap} />
+      )}
+    </section>
+  );
+}
