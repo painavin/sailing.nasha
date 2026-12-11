@@ -140,6 +140,20 @@ public abstract class SegmentStoreContract
     }
 
     [Fact]
+    public async Task DeleteAllRemovesEveryStoredSegmentOfOneVesselAndNoOther()
+    {
+        await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
+        await Store.UpsertAsync(Vessels.Sim, [Make(0, vessel: Vessels.Sim)], None);
+
+        var removed = await Store.DeleteAllAsync(Vessels.Nasha, None);
+
+        Assert.Equal(2, removed.Value);
+        Assert.Empty((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Assert.Single((await Store.ListAsync(Vessels.Sim, new SegmentRange(), None)).Value);
+        Assert.Equal(ErrorKind.NotFound, (await Store.DeleteAllAsync("nope", None)).Error!.Kind);
+    }
+
+    [Fact]
     public async Task ANewSplitterVersionOverwritesBySameIdAndTheRestCanBeDeleted()
     {
         await Store.UpsertAsync(Vessels.Nasha, [Make(0, version: "v1"), Make(3, version: "v1")], None);
@@ -180,6 +194,21 @@ public sealed class SegmentDocumentFacts
         var segment = SegmentStoreContract.Make(0, SegmentKind.Stay);
         await new CosmosSegmentStore(documents).UpsertAsync(Vessels.Nasha, [segment], None);
         return (documents, segment);
+    }
+
+    [Fact]
+    public async Task DeleteAllRemovesADocumentInAnOldShapeThatCannotBeRead()
+    {
+        var (documents, segment) = await StoredOneAsync();
+        var body = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.Body;
+        var old = (JsonObject)body.DeepClone();
+        old.Remove("gpsFixes");
+        await documents.ReplaceAsync(Vessels.Nasha, old, (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.ETag, None);
+        var store = new CosmosSegmentStore(documents);
+
+        Assert.Throws<InvalidDataException>(() => store.ListAsync(Vessels.Nasha, new SegmentRange(), None).GetAwaiter().GetResult());
+        Assert.Equal(1, (await store.DeleteAllAsync(Vessels.Nasha, None)).Value);
+        Assert.Empty((await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
     }
 
     [Fact]

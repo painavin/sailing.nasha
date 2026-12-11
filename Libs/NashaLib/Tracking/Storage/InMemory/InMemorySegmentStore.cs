@@ -85,6 +85,22 @@ internal sealed class InMemorySegmentStore : ISegmentStore
         return Task.FromResult(Result.Success(new SegmentWriteCounts(created, updated, unchanged)));
     }
 
+    public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return Task.FromResult<Result<int>>(error);
+        }
+
+        lock (_gate)
+        {
+            var ids = _segments.Keys.Where(key => key.VesselId == vesselId).ToList();
+            ids.ForEach(key => _segments.Remove(key));
+            return Task.FromResult(Result.Success(ids.Count));
+        }
+    }
+
     public Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

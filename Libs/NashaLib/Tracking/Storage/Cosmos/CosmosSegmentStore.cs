@@ -97,6 +97,33 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         return removed;
     }
 
+    public async Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return error;
+        }
+
+        var stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Segments), cancellationToken);
+        var removed = 0;
+        foreach (var document in stored)
+        {
+            var id = document.Body[CosmosDocumentMapping.IdProperty]?.ToString();
+            if (id is null)
+            {
+                continue;
+            }
+
+            var deleted = await documents.DeleteAsync(vesselId, id, null, cancellationToken);
+            if (deleted.Status == DocumentStatus.Ok)
+            {
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
     private async Task<WriteOutcome> UpsertOneAsync(string vesselId, Segment segment, CancellationToken cancellationToken)
     {
         var document = SegmentDocument.ToDocument(segment);

@@ -37,6 +37,9 @@ public interface ISegmentStore
 
     // Ids already gone are skipped; returns how many were removed.
     Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken);
+
+    // Removes every stored segment of the vessel without reading it, so a document in an old shape goes too; returns how many.
+    Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken);
 }
 
 internal static class SegmentChecks

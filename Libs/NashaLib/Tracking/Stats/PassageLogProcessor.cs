@@ -87,6 +87,19 @@ public sealed class PassageLogProcessor(
         var settings = options.CurrentValue;
         var version = settings.SplitterVersion;
         var split = splitter.Split(vesselId, gpsFixes.Value, settings);
+        // A rebuild replaces every segment, so the old ones go first without being read: one in an old stored shape could not be read.
+        var purgedCount = 0;
+        if (request.Rebuild && request.Apply)
+        {
+            var purged = await segmentStore.DeleteAllAsync(vesselId, cancellationToken);
+            if (purged.IsFailure)
+            {
+                return purged.Error;
+            }
+
+            purgedCount = purged.Value;
+        }
+
         var stored = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
         if (stored.IsFailure)
         {
@@ -109,7 +122,7 @@ public sealed class PassageLogProcessor(
         }
 
         var plan = Plan(split.Segments, existingById);
-        var run = new SegmentsRun(split, version, plan, toRemove.Count, kept, request.Apply)
+        var run = new SegmentsRun(split, version, plan, toRemove.Count + purgedCount, kept, request.Apply)
         {
             RecordId = recordId,
             Longest = split.Segments.Count == 0 ? TimeSpan.Zero : split.Segments.Max(segment => segment.End - segment.Start),
