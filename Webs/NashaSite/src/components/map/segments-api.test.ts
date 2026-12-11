@@ -18,7 +18,7 @@ function segment(overrides: Partial<Segment>): Segment {
     end: '2026-01-01T06:00:00Z',
     startPosition: here,
     endPosition: here,
-    fixCount: 3,
+    gpsFixCount: 3,
     distanceNm: 18.52,
     straightLineNm: 18,
     movingSeconds: 21600,

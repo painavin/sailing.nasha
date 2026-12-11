@@ -91,9 +91,9 @@ public class GpsFixFacts
         var node = JsonNode.Parse(GpsFixDocument.From(MakeGpsFix()).ToJson())!.AsObject();
 
         Assert.Equal(
-            ["altM", "cogDegTrue", "day", "id", "lat", "lon", "rawRef", "sogMps", "source", "sourceFixId", "sourceKind", "time", "type", "valid", "vesselId"],
+            ["altM", "cogDegTrue", "day", "id", "lat", "lon", "rawRef", "sogMps", "source", "sourceGpsFixId", "sourceKind", "time", "type", "valid", "vesselId"],
             node.Select(property => property.Key).Order(StringComparer.Ordinal));
-        Assert.Equal("fix", node["type"]!.GetValue<string>());
+        Assert.Equal("gpsFix", node["type"]!.GetValue<string>());
         Assert.Equal("import", node["sourceKind"]!.GetValue<string>());
         Assert.Equal("2025-06-15", node["day"]!.GetValue<string>());
         Assert.Null(node["rawRef"]);

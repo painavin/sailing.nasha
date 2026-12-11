@@ -19,7 +19,7 @@ Imports (KML/GPX)     by source:gpsFixId       raw payloads in blob     marina),
 ```
 
 - **One record for every source:** `GpsFix` (SI units, UTC). Sources differ only in their adapter; push, pull and import all end in the same ingest path.
-- **Dedupe:** the document `id` is `{source}:{sourceFixId}` inside the partition `/vesselId` + `/day` (the UTC day **of the GPS fix, never of receipt**), so a repeated GPS fix is a conflict that is ignored.
+- **Dedupe:** the document `id` is `{source}:{sourceGpsFixId}` inside the partition `/vesselId` + `/day` (the UTC day **of the GPS fix, never of receipt**), so a repeated GPS fix is a conflict that is ignored.
 - **Dates in the database are UTC epoch milliseconds** (a rule being built, see §3.0); the API stays ISO.
 - **Raw payloads are always kept** (immutable blob), so any parser can be re-run.
 - **Derived data is rebuildable** from the archive and carries the detector's version.
@@ -94,7 +94,7 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
   - It does these steps: validate, skip what is stored, write in chunks, keep the raw payload, audit once per writing request.
   - The Garmin import command now only parses and prints, and a test-only push source proves a second door works through the same code (2026-12-10).
   - Plugs in: check-in endpoint, poller, simulator; `latest`, events and the source registry are separate items below
-- [x] Normalise, validate and write GPS fixes with the deterministic id `{source}:{sourceFixId}`; a repeat is ignored, a bad GPS fix is counted with its reason (local stores tested; the Cosmos store ran only against fakes, no emulator)
+- [x] Normalise, validate and write GPS fixes with the deterministic id `{source}:{sourceGpsFixId}`; a repeat is ignored, a bad GPS fix is counted with its reason (local stores tested; the Cosmos store ran only against fakes, no emulator)
 - [ ] Raw payloads written to immutable blob storage with a `rawRef` on each GPS fix
   - Built 2026-12-10: content-addressed (sha256), written once, gzipped, `rawRef` set on newly written GPS fixes, in-memory, local and blob stores.
   - Still to do: confirm the private `raw` container (declared in `Infra/modules/storage.bicep`) is deployed, decide the platform immutability policy and retention

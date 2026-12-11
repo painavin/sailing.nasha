@@ -188,7 +188,7 @@ public class CosmosGpsFixStoreFacts
         Assert.Equal(("nasha", "2025-06-15"), (byId["inreach-1:1"].VesselId, byId["inreach-1:1"].Day));
         Assert.Equal(("nasha", "2025-06-16"), (byId["inreach-1:2"].VesselId, byId["inreach-1:2"].Day));
         Assert.Equal(("sim", "2025-06-15"), (byId["inreach-1:3"].VesselId, byId["inreach-1:3"].Day));
-        Assert.All(container.Created, document => Assert.Equal("fix", document.Type));
+        Assert.All(container.Created, document => Assert.Equal("gpsFix", document.Type));
     }
 
     [Fact]

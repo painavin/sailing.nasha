@@ -328,7 +328,7 @@ public class GpsFixIngestFacts
         await RunAsync(Request([MakeGpsFix("1", _noon), MakeGpsFix("2", _noon.AddMinutes(1))], raw: Kml));
 
         var entry = Assert.Single(_audit.Entries);
-        Assert.Equal((AuditActions.TelemetryImport, "cli", Vessels.Nasha, "fixes", "inreach-1"), (entry.Action, entry.Actor, entry.VesselId, entry.TargetType, entry.TargetId));
+        Assert.Equal((AuditActions.TelemetryImport, "cli", Vessels.Nasha, "gpsFixes", "inreach-1"), (entry.Action, entry.Actor, entry.VesselId, entry.TargetType, entry.TargetId));
         Assert.Equal(["written:2"], entry.ChangedFields);
     }
 

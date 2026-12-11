@@ -299,7 +299,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["GetLatestFix"];
+        get: operations["GetLatestGpsFix"];
         put?: never;
         post?: never;
         delete?: never;
@@ -529,7 +529,7 @@ export interface components {
             };
         };
         JsonNode: unknown;
-        LatestFixResponse: {
+        LatestGpsFixResponse: {
             /** Format: date-time */
             time: string;
             /** Format: double */
@@ -878,7 +878,7 @@ export interface components {
             startPosition: components["schemas"]["SegmentPointResponse"];
             endPosition: components["schemas"]["SegmentPointResponse"];
             /** Format: int32 */
-            fixCount: number | string;
+            gpsFixCount: number | string;
             /** Format: double */
             distanceNm: number | string;
             /** Format: double */
@@ -2411,7 +2411,7 @@ export interface operations {
             };
         };
     };
-    GetLatestFix: {
+    GetLatestGpsFix: {
         parameters: {
             query?: {
                 vessel?: string;
@@ -2428,7 +2428,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LatestFixResponse"];
+                    "application/json": components["schemas"]["LatestGpsFixResponse"];
                 };
             };
             /** @description Bad Request */

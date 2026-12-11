@@ -26,7 +26,7 @@ public static class TrackingRoutes
 public sealed record TrackGeometryResponse(string Type, IReadOnlyList<double[]> Coordinates);
 
 // The newest valid GPS fix, for the Live card and the default window (S6, Crew and up). Time is UTC.
-public sealed record LatestFixResponse(DateTimeOffset Time, double Latitude, double Longitude);
+public sealed record LatestGpsFixResponse(DateTimeOffset Time, double Latitude, double Longitude);
 
 public static class SegmentRoutes
 {
@@ -57,7 +57,7 @@ public sealed record SegmentResponse(
     DateTimeOffset End,
     SegmentPointResponse StartPosition,
     SegmentPointResponse EndPosition,
-    int FixCount,
+    int GpsFixCount,
     double DistanceNm,
     double StraightLineNm,
     double MovingSeconds,

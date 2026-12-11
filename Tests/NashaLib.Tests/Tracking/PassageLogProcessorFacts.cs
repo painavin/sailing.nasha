@@ -106,7 +106,7 @@ public sealed class PassageLogProcessorFacts
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-        var changed = new SegmentOptions { BoatTimeZone = "UTC", MinLegFixes = 30 };
+        var changed = new SegmentOptions { BoatTimeZone = "UTC", MinLegGpsFixes = 30 };
 
         var dry = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha), None)).Value;
         var refused = await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
@@ -231,10 +231,10 @@ public sealed class SegmentOptionsFacts
     }
 
     [Theory]
-    [InlineData("MinLegFixes", 1, false)]
-    [InlineData("MinLegFixes", 2, true)]
-    [InlineData("MinLegFixes", 20, true)]
-    [InlineData("MinLegFixes", 21, false)]
+    [InlineData("MinLegGpsFixes", 1, false)]
+    [InlineData("MinLegGpsFixes", 2, true)]
+    [InlineData("MinLegGpsFixes", 20, true)]
+    [InlineData("MinLegGpsFixes", 21, false)]
     [InlineData("ApiRangeDays", 0, false)]
     [InlineData("ApiRangeDays", 31, true)]
     [InlineData("ApiMaxRangeDays", 29, false)]

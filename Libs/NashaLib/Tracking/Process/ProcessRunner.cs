@@ -202,7 +202,7 @@ public sealed class ProcessRunner(
 
                 var split = ran.Value.Split;
                 var counts = Counts(
-                    ("fixesRead", split.GpsFixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
+                    ("gpsFixesRead", split.GpsFixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
                     ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed));
                 return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
             });
@@ -217,7 +217,7 @@ public sealed class ProcessRunner(
             return Finish(startedAt, steps, stopped: false);
         }
 
-        if (first.Step.Counts.GetValueOrDefault("fixesRead") == 0)
+        if (first.Step.Counts.GetValueOrDefault("gpsFixesRead") == 0)
         {
             steps.Add(new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.NotRun, NoPositionsMessage, Counts()));
             steps.Add(new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.NotRun, NoPositionsMessage, Counts()));
@@ -246,7 +246,7 @@ public sealed class ProcessRunner(
 
                 var found = ran.Value.Counts;
                 var counts = Counts(
-                    ("fixesRead", ran.Value.GpsFixesRead),
+                    ("gpsFixesRead", ran.Value.GpsFixesRead),
                     ("published", found.Passages.Count),
                     ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestGpsFix));
                 return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Done, "Public passages are up to date.", counts);
