@@ -49,6 +49,11 @@ public static class NashaApiServices
         services.AddSingleton(identity);
         services.AddHostedService<StorageWarmUpService>();
         services.AddLogging();
+        services.AddOptions<RateLimiterOptions>()
+            .Bind(configuration.GetSection(RateLimiterOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<RateLimiterOptions>, RateLimiterOptionsValidator>());
+        services.AddSingleton<IRateLimiter, RateLimiter>();
         services.AddSingleton<HealthApi>();
         services.AddSingleton<PrincipalReader>();
         services.AddSingleton<RoleGuard>();

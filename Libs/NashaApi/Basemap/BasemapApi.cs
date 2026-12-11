@@ -26,6 +26,8 @@ using Azure.Storage.Sas;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using NashaApi.Helpers;
+
 using NashaLib.Common;
 using NashaLib.Settings;
 
@@ -41,6 +43,7 @@ public sealed partial class BasemapApi(
     IOptions<NashaOptions> nasha,
     ISettingsReader ownerSettings,
     TimeProvider timeProvider,
+    IRateLimiter limiter,
     ILogger<BasemapApi> logger)
 {
     public const string Route = "basemap/token";
@@ -62,18 +65,7 @@ public sealed partial class BasemapApi(
     // Starts a little in the past so a slightly slow client clock doesn't see "not yet valid".
     public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
 
-    // Distinct callers tracked per window; past this, new callers are refused rather than growing memory.
-    public const int MaxTrackedCallers = 10_000;
-
-    public static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
-
     private readonly SemaphoreSlim _renewGate = new(1, 1);
-
-    private readonly Lock _rateGate = new();
-
-    private readonly Dictionary<string, int> _calls = new(StringComparer.Ordinal);
-
-    private DateTimeOffset _windowStart;
 
     private readonly SemaphoreSlim _tilesGate = new(1, 1);
 
@@ -92,7 +84,7 @@ public sealed partial class BasemapApi(
             return new BasemapTokenResponse(LocalBaseUrl, string.Empty, now + settings.TokenLifetime, DefaultTilesFile);
         }
 
-        if (!TryCountCall(callerAddress, now, settings.RateLimitPerMinute))
+        if (!limiter.TryAcquire(RateLimitPolicies.Basemap, callerAddress, settings.RateLimitPerMinute, now))
         {
             return Error.RateLimited("Too many map token requests; try again in a minute.");
         }
@@ -232,25 +224,4 @@ public sealed partial class BasemapApi(
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]+\.pmtiles$", RegexOptions.CultureInvariant)]
     private static partial Regex TilesFilePattern();
-
-    private bool TryCountCall(string? callerAddress, DateTimeOffset now, int limit)
-    {
-        lock (_rateGate)
-        {
-            if (now - _windowStart >= RateWindow || now < _windowStart)
-            {
-                _windowStart = now;
-                _calls.Clear();
-            }
-
-            var caller = string.IsNullOrEmpty(callerAddress) ? "unknown" : callerAddress;
-            if (!_calls.TryGetValue(caller, out var count) && _calls.Count >= MaxTrackedCallers)
-            {
-                return false;
-            }
-
-            _calls[caller] = count + 1;
-            return count < limit;
-        }
-    }
 }

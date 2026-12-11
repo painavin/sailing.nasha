@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The caller's address for best-effort rate limiting: the first X-Forwarded-For entry (Static Web Apps and Functions
- *      sit behind a proxy), else the socket address. Never logged or stored.
+ *      The caller's address for rate limiting: the last X-Forwarded-For entry (the one the proxy appended), else the
+ *      socket address. Never logged or stored.
  *
  * Author
  *
@@ -25,18 +25,10 @@ public static class ClientAddress
 {
     public const string ForwardedFor = "X-Forwarded-For";
 
-    public static string? From(HttpRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var first = request.Headers[ForwardedFor].ToString().Split(',', 2)[0].Trim();
-        return Normalise(first) ?? request.HttpContext.Connection.RemoteIpAddress?.ToString();
-    }
-
     // The address the platform's proxy appended: the LAST X-Forwarded-For entry, which a caller cannot choose (what the caller
     // sends comes first). Assumes one trusted proxy in front (Static Web Apps); to be checked after the first deploy. Without
     // the header, the connection's address.
-    public static string? FromProxy(HttpRequest request)
+    public static string? From(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 

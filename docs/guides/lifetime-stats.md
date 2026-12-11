@@ -85,7 +85,7 @@ A reviewer should check that nothing is added to `LifetimeStatsResponse` that co
 Protections (F6, F8):
 
 - **The query string is never read**, so it cannot change the answer or what a cache keys on.
-- **Rate limit:** `StatsApi.RateLimitPerMinute` (60) calls per client address per minute per instance, best effort, using `PerAddressRateLimiter` (the basemap token pattern, `ClientAddress`).
+- **Rate limit:** `StatsApi.RateLimitPerMinute` (60) calls per client address per minute per instance, best effort, using the shared limiter (policy `public-stats`, see [rate limiting](../architecture/rate-limiting.md)).
   Over the limit gives 429, never cached.
 - **Never newer than the delay:** a stored record whose `ComputedThrough` is later than now minus the *current* delay (for example after the delay was raised) is not served.
   The answer is the zero (pending) form and the API logs one fixed warning with no data.

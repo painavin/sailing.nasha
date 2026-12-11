@@ -318,6 +318,7 @@ public sealed class SettingsWiringFacts
             new TestOptionsMonitor<NashaLib.Tracking.PublicTrackingOptions>(new NashaLib.Tracking.PublicTrackingOptions()),
             process.Monitor<SiteOptions>(),
             time,
+            TestRateLimiter.New(),
             new Microsoft.Extensions.Logging.Testing.FakeLogger<StatsApi>());
         await process.SaveAsync("Nasha:Site:PublicRateLimitPerMinute", JsonValue.Create(10)!);
 

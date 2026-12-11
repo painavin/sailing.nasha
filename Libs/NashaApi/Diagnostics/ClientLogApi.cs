@@ -85,7 +85,7 @@ public enum ClientLogOutcome
     RateLimited,
 }
 
-public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeProvider, ILogger<ClientLogApi> logger)
+public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeProvider, IRateLimiter limiter, ILogger<ClientLogApi> logger)
 {
     public const string Route = "client-log";
 
@@ -96,8 +96,6 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
     public const int PerCallerLimit = 30;
 
     public const int TotalLimit = 120;
-
-    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     public static readonly IReadOnlySet<string> Events = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -131,14 +129,6 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
         "ios", "android", "macos", "windows", "linux", "other",
     };
 
-    private readonly Lock _gate = new();
-
-    private readonly Dictionary<string, int> _perCaller = new(StringComparer.Ordinal);
-
-    private DateTimeOffset _windowStart;
-
-    private int _total;
-
     // Before the body is read: signed in, with any site role.
     public Result CheckAccess(NashaPrincipal principal)
     {
@@ -169,7 +159,7 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
             return Error.Validation(invalid, "The report isn't valid.");
         }
 
-        if (!TryAcquire(principal.User?.Value ?? "anonymous"))
+        if (!limiter.TryAcquire(RateLimitPolicies.ClientLog, principal.User?.Value ?? "anonymous", PerCallerLimit, timeProvider.GetUtcNow()))
         {
             return ClientLogOutcome.RateLimited;
         }
@@ -218,31 +208,6 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
     private static bool InRange(long? value, long min, long max) => value is null || (value >= min && value <= max);
 
     private static bool Matches(string? value, Regex pattern) => value is null || pattern.IsMatch(value);
-
-    // A fixed window per instance; the per-caller counts are dropped with each window, so memory stays bounded.
-    private bool TryAcquire(string caller)
-    {
-        var now = timeProvider.GetUtcNow();
-        lock (_gate)
-        {
-            if (now - _windowStart >= Window || now < _windowStart)
-            {
-                _windowStart = now;
-                _total = 0;
-                _perCaller.Clear();
-            }
-
-            _perCaller.TryGetValue(caller, out var used);
-            if (_total >= TotalLimit || used >= PerCallerLimit)
-            {
-                return false;
-            }
-
-            _total++;
-            _perCaller[caller] = used + 1;
-            return true;
-        }
-    }
 
     [GeneratedRegex(@"^[A-Z]{3,7} /[A-Za-z0-9/_{}-]{1,100}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex OperationPattern();

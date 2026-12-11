@@ -74,7 +74,7 @@ public class PublicPassagesApiFacts
 
     private static PublicPassagesApi Api(
         IPublicPassagesStore store, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null, PublicTrackingOptions? options = null) =>
-        new(store, new Monitor(options ?? new PublicTrackingOptions()), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), clock ?? new FakeTimeProvider(_clock.GetUtcNow()), logger ?? new FakeLogger<PublicPassagesApi>());
+        new(store, new Monitor(options ?? new PublicTrackingOptions()), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), clock ?? new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), logger ?? new FakeLogger<PublicPassagesApi>());
 
     private static async Task<InMemoryPublicPassagesStore> StoreWithAsync()
     {
@@ -284,8 +284,9 @@ public class PublicPassagesApiFacts
         var other = await api.GetAsync("198.51.100.2", None);
 
         Assert.Equal(ErrorKind.RateLimited, refused.Error!.Kind);
+        Assert.Equal("Too many requests; try again in a minute.", refused.Error.Message);
         Assert.True(other.IsSuccess);
-        clock.Advance(PublicPassagesApi.RateWindow);
+        clock.Advance(RateLimitPolicies.PublicPassages.Window);
         Assert.True((await api.GetAsync("198.51.100.1", None)).IsSuccess);
     }
 
@@ -476,14 +477,14 @@ public class PublicPassagesApiFacts
     private static async Task<int> CountAfterAsync(Action<PublicTrackingOptions> change)
     {
         var (store, settings) = await StampedAsync();
-        var api = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        var api = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
         Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
 
         // A settings change is seen without a restart: a new answer after the cache lifetime.
         var changed = new PublicTrackingOptions();
         change(changed);
         settings.Current = changed;
-        var later = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        var later = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
         return (await later.GetAsync("203.0.113.9", None)).Value.Features.Count;
     }
 
@@ -504,15 +505,15 @@ public class PublicPassagesApiFacts
             PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = 5 }, new PrivacyZoneOptions { Name = "Two", Lat = 3, Lon = 4, RadiusNm = 6 }],
         };
         var (store, settings) = await StampedAsync(built);
-        var api = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        var api = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
         Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
 
         settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.AsEnumerable().Reverse().Select(zone => new PrivacyZoneOptions { Name = zone.Name + "!", Lat = zone.Lat, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
-        var renamed = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        var renamed = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
         Assert.Single((await renamed.GetAsync("203.0.113.9", None)).Value.Features);
 
         settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.Select(zone => new PrivacyZoneOptions { Name = zone.Name, Lat = zone.Lat + 0.01, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
-        var moved = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        var moved = new PublicPassagesApi(store, settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_clock.GetUtcNow()), TestRateLimiter.New(), new FakeLogger<PublicPassagesApi>());
         Assert.Empty((await moved.GetAsync("203.0.113.9", None)).Value.Features);
     }
 
@@ -576,14 +577,14 @@ public class PublicPassagesApiFacts
         context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("10.9.8.7");
         context.Request.Headers["X-Forwarded-For"] = header;
 
-        Assert.Equal(expected, ClientAddress.FromProxy(context.Request));
+        Assert.Equal(expected, ClientAddress.From(context.Request));
     }
 
     [Fact]
     public async Task AFloodOfMadeUpAddressesPushesOutTheOldestAndDoesNotRefuseTheNextVisitor()
     {
         var api = Api(await StoreWithAsync());
-        for (var callerIdx = 0; callerIdx < PublicPassagesApi.MaxTrackedCallers + 50; callerIdx++)
+        for (var callerIdx = 0; callerIdx < new RateLimiterOptions().MaxTrackedClients + 50; callerIdx++)
         {
             await api.GetAsync($"fake-{callerIdx}", None);
         }
