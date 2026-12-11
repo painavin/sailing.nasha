@@ -1,6 +1,6 @@
 # SV Nasha: trials
 
-> Status: **DRAFT** (2026-12-07).
+> Status: **DRAFT** (2026-12-11).
 > The trials listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first), in the order set by [plan §0b](plan.md#0b-trials).
 > Each section gives the question, the setup, the exact steps, what we expect and, once run, what happened.
 > Anything that changes a choice gets a decision-log entry; when a trial ends, its conclusions go into the doc that owns them (see [architecture §7](../architecture/architecture.md#7-decided-by-trials-update-this-doc-when-each-ends)).
@@ -317,7 +317,7 @@ Commands:
 | 8a | `curl -sI` on `/api/me`, `/api/health`, `/account/` and `/admin/` and look at the headers | `Cache-Control: no-store` on all four (the `/api/*`, `/account*` and `/admin*` route rules, and the API itself) |
 | 8b | Assign the test user **two** roles (Crew and ShoreContact), sign in, and look at `/.auth/me` and `/account/` | Both roles arrive and both show in both rows. If either is missing, the claim shape differs from test 2 (one claim per role) and `RolesApi` must be taught it: a user with two roles must not end up with none |
 | 9 | Sign in with an email that isn't in the tenant at all | No sign-up page: the flow refuses an unknown email (sign-up is off) |
-| 10 | Locally: NashaWeb, then `/.auth/login/dev?user=crew` (also owner, editor, shore, public) and `/account/` | The same page, with each sample user's role; with `Nasha__Environment=Test` there's no `/.auth/login/dev` (404) |
+| 10 | Locally: NashaWeb, then `/.auth/login/dev?user=crew` (also owner, editor, lookout, public) and `/account/` | The same page, with each sample user's role; with `Nasha__Environment=Test` there's no `/.auth/login/dev` (404) |
 
 **Hard gate:** tests 6, 7 and 8 must pass **before any role-protected data is served** (the logbook, documents, money, admin).
 Tests 7 and 8 are automated as `scripts/check-live-auth.sh`: CI runs it in `verify-live`, after both deploys, and it's run by hand (`scripts/check.sh live`) after every `Infra/` deploy ([deploy runbook](../runbooks/deploy.md)).

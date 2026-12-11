@@ -1,6 +1,6 @@
 # Basemap: the map's tiles, fonts and sprites
 
-> Status: **DRAFT** (2026-12-10; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build); to be logged as decision #86 by the main session.
+> Status: **DRAFT** (2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build); logged as decision #86.
 
 The site's map draws a public OpenStreetMap basemap.
 It is **public map data only**: it holds no Nasha positions, and nothing Nasha records is ever written into its folder.

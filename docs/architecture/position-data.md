@@ -1,6 +1,6 @@
 # Position data: fixes, the telemetry store and the Garmin import
 
-> Status: **DRAFT** (2026-12-10).
+> Status: **DRAFT** (2026-12-11).
 > Owns the position fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command.
 > Decisions: #82, #84.
 > Requirements: T4, T5, X7 (S2-S6 and S11 govern what is later *shown*, not what is stored).
@@ -296,7 +296,7 @@ The name is `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`:
 | `BlobRawPayloadStore` | Test and Prod: the private `raw` container of `svnashastorage` ([architecture §3.2](architecture.md)), created with `If-None-Match: *` so nothing is overwritten |
 
 **Immutability and retention are not settled.**
-The `raw` container is declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep) (private, **not deployed yet**) with **no immutability policy**: a locked policy cannot be undone, and how long raw payloads are kept is an open decision in [../plan/gps-tracking.md](../plan/gps-tracking.md).
+The `raw` container is declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep) (private; created by the infrastructure deploy in [the deploy runbook](../runbooks/deploy.md)) with **no immutability policy**: a locked policy cannot be undone, and how long raw payloads are kept is an open decision in [../plan/gps-tracking.md](../plan/gps-tracking.md).
 Until then "never changed" is enforced by the code (write-once, hash name), not by the platform.
 
 ### 9.2 Limits

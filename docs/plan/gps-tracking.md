@@ -1,6 +1,6 @@
 # SV Nasha: GPS tracking, working plan
 
-> Status: **DRAFT** (2026-12-10).
+> Status: **DRAFT** (2026-12-11).
 > **A working document: tick a box the moment the work it names is done and verified, add the date and the commit, and add new items as they turn up.**
 > Nothing here is built yet unless it is ticked.
 > Covers the boat's position from every source to the maps.
@@ -97,7 +97,7 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [x] Normalise, validate and write fixes with the deterministic id `{source}:{sourceFixId}`; a repeat is ignored, a bad fix is counted with its reason (local stores tested; the Cosmos store ran only against fakes, no emulator)
 - [ ] Raw payloads written to immutable blob storage with a `rawRef` on each fix
   - Built 2026-12-10: content-addressed (sha256), written once, gzipped, `rawRef` set on newly written fixes, in-memory, local and blob stores.
-  - Still to do: deploy the private `raw` container (declared in `Infra/modules/storage.bicep`, not deployed), decide the platform immutability policy and retention
+  - Still to do: confirm the private `raw` container (declared in `Infra/modules/storage.bicep`) is deployed, decide the platform immutability policy and retention
 - [ ] `latest` document per source and per vessel (so "where is the boat now" never scans)
 - [ ] Source events (tracking on or off, SOS flag, texts) stored apart from fixes, permanent and private
 - [ ] Daily archive job: gzipped day files, safe to re-run for late data; alert if it lags behind the TTL

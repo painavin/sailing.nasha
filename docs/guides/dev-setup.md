@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Status: **DRAFT** (2026-12-10; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
+> Status: **DRAFT** (2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -287,7 +287,7 @@ scripts/check.sh --skip-e2e       # without the Playwright tests; the summary li
 
 It also does what CI's `CI=true` does: `.only` in a Vitest or Playwright test fails (`--allowOnly=false`, `--forbid-only`).
 It warns when there are uncommitted or untracked files, because CI only sees what's committed.
-[`publish.sh`](../.scripts/publish.sh) sources `check.sh`, so `scripts/publish.sh api` runs the `dotnet` job and `scripts/publish.sh site` the `site` job (§5a).
+[`publish.sh`](../../scripts/publish.sh) sources `check.sh`, so `scripts/publish.sh api` runs the `dotnet` job and `scripts/publish.sh site` the `site` job (§5a).
 
 In VS Code, the **check (as CI)** task runs it.
 
@@ -343,7 +343,7 @@ scripts/check.sh site                                            # picks the har
 ```
 
 **Known limit (2026-12-11, Claude sandbox on Navin's Mac):**
-- The `pnpm exec playwright test` and `pnpm test:e2e` commands above pass when the Claude Bash tool runs them as the command itself (the 198 specs, three runs in a row).
+- The `pnpm exec playwright test` and `pnpm test:e2e` commands above pass when the Claude Bash tool runs them as the command itself (212 specs listed by `playwright test --list` on 2026-12-11; the last known run was 205 passed and 7 skipped; they passed three runs in a row when there were 198).
 - The same command wrapped in a script (`scripts/check.sh`, `bash some.sh`) makes Edge abort with `Failed to bind() .../SingletonSocket: Operation not permitted`, whatever `TMPDIR` says, so `scripts/check.sh` picks the harness but cannot launch Edge there.
 - Cause not found; it looks like the sandbox's process wrapper, which is not ours to change.
 - In a normal terminal `scripts/check.sh` uses the preview server and is unaffected.
