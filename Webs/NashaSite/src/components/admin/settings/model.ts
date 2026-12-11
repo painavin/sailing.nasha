@@ -18,7 +18,7 @@ export interface ListItem {
   on?: boolean;
 }
 
-// The zone radius limits and the default; the server checks the same range (docs/guides/settings.md section 7).
+// The zone radius limits and the default; the server checks the same range (docs/guides/admin-settings.md, privacy zones).
 export const ZONE_MIN_RADIUS_NM = 0.1;
 export const ZONE_MAX_RADIUS_NM = 500;
 export const ZONE_DEFAULT_RADIUS_NM = 25;

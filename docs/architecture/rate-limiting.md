@@ -40,8 +40,8 @@ A refused call returns `Error.RateLimited`, which both hosts answer as 429 with 
 | Policy | Route | Key | Limit (owner of the value) | Message |
 |---|---|---|---|---|
 | `basemap-token` | `GET /api/basemap/token` | caller address | `Nasha:Basemap:RateLimitPerMinute`, see [basemap](../guides/basemap.md) | Too many map token requests; try again in a minute. |
-| `public-stats` | `GET /api/stats/lifetime` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../guides/settings.md) | Too many requests; try again in a minute. |
-| `public-passages` | `GET /api/public/passages` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../guides/settings.md) | Too many requests; try again in a minute. |
+| `public-stats` | `GET /api/stats/lifetime` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../guides/admin-settings.md) | Too many requests; try again in a minute. |
+| `public-passages` | `GET /api/public/passages` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../guides/admin-settings.md) | Too many requests; try again in a minute. |
 | `client-log` | `POST /api/client-log` | signed-in user | 30 a window each (`ClientLogApi.PerCallerLimit`) and 120 for everyone (`ClientLogApi.TotalLimit`, the policy's `TotalLimit`) | none: the host answers a bare 429 |
 
 The 30 and 120 are owned here; [diagnosing failures](../runbooks/diagnosing-failures.md) links to this table.

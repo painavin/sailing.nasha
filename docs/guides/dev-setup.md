@@ -248,6 +248,8 @@ dotnet run --project Apps/NashaApp -- --help               # or -h; `version -h`
 dotnet run --project Apps/NashaApp -- @args.rsp version    # response file holding options such as --env test
 ```
 
+After changing a catalog entry (`SettingsCatalog.cs`), run `dotnet run --project Apps/NashaApp -- settings docs` to regenerate [settings-reference.md](settings-reference.md); `settings docs --check` says whether it is current, and a unit test fails when it is not.
+
 Every verb that runs ends with a line such as `Took 12.3 s.` (`240 ms`, `12.3 s`, `2 min 05 s`), on success and on failure.
 It goes to **stderr**, so a pipe reading the output never sees it, and it times only the work, not the `prod` confirmation.
 `--help` and usage errors print no time.

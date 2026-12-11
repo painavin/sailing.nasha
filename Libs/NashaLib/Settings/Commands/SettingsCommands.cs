@@ -71,7 +71,7 @@ internal static class SettingsCommands
             (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
             writes: parse => parse.GetValue(apply));
 
-        return new Command(Name, "The owner's settings (decision #88).") { list, get, set, reset };
+        return new Command(Name, "The owner's settings (decision #88).") { list, get, set, reset, SettingsDocsCommands.Build(cli) };
     }
 }
 

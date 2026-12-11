@@ -64,6 +64,7 @@ public static class NashaCommandServices
         services.AddTransient<PassageLogProcessor>();
         services.AddTransient<ProcessCommand>();
         services.AddTransient<SettingsCommand>();
+        services.AddTransient<SettingsDocsCommand>();
 
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();
