@@ -42,6 +42,7 @@ using Microsoft.Extensions.Time.Testing;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 using NashaWeb.Helpers;
 using Xunit;
@@ -438,8 +439,9 @@ public class PublicPassagesApiFacts
             PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 12.3456, Lon = -40.1111, RadiusNm = 3 }],
         };
         var processor = new PublicPassagesProcessor(
-            fixStore, store, new InMemoryAuditLog(), Microsoft.Extensions.Options.Options.Create(options),
-            Microsoft.Extensions.Options.Options.Create(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+            fixStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
+            new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+            new SettingsReader(new InMemorySettingsStore(), new FakeTimeProvider(now)),
             new FakeTimeProvider(now));
         var run = await processor.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
         Assert.True(run.IsSuccess, run.Error?.Message);

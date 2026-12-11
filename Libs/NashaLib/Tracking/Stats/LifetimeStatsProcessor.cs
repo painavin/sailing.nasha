@@ -22,6 +22,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -40,6 +41,7 @@ public sealed class LifetimeStatsProcessor(
     IAuditLog auditLog,
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
+    ISettingsReader settings,
     TimeProvider timeProvider)
 {
     // Reads go in windows so one query never has to hold years of fixes.
@@ -56,6 +58,13 @@ public sealed class LifetimeStatsProcessor(
         if (apply && string.IsNullOrWhiteSpace(actor))
         {
             return Error.Validation("An applied run needs the name of whoever ran it.");
+        }
+
+        // The start date and the delay are the owner's settings: reload them, and stop if the store can't be read or never loaded.
+        var loaded = await settings.RefreshAsync(cancellationToken);
+        if (!loaded.HasLoaded)
+        {
+            throw new InvalidOperationException("The owner's settings never loaded; refusing to compute the public stats on the catalog defaults.");
         }
 
         var now = Trim(timeProvider.GetUtcNow());

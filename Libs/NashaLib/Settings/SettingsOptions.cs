@@ -109,6 +109,17 @@ public static class SettingsOptions
         public void PostConfigure(string? name, TOptions options)
         {
             var overlay = ToConfiguration(reader.Current.Stored, sectionName);
+
+            // A stored list replaces the appsettings list: the binder would otherwise append to it, and a zone would count twice.
+            foreach (var key in reader.Current.Stored.Keys.Where(key => key.StartsWith(sectionName + ":", StringComparison.Ordinal)))
+            {
+                var property = typeof(TOptions).GetProperty(key[(sectionName.Length + 1)..]);
+                if (property?.GetValue(options) is System.Collections.IList { IsFixedSize: false, IsReadOnly: false } list)
+                {
+                    list.Clear();
+                }
+            }
+
             overlay.GetSection(sectionName).Bind(options);
         }
     }

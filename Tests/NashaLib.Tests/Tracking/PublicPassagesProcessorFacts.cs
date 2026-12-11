@@ -24,6 +24,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 using Xunit;
 
@@ -53,8 +54,9 @@ public sealed class PublicPassagesProcessorFacts
         _fixes,
         _store,
         _audit,
-        Options.Create(options ?? new PublicTrackingOptions()),
-        Options.Create(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+        new TestOptionsMonitor<PublicTrackingOptions>(options ?? new PublicTrackingOptions()),
+        new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+        new SettingsReader(new InMemorySettingsStore(), _time),
         _time);
 
     private static PositionFix Fix(string id, DateTimeOffset time, double lat, double lon) =>
@@ -238,7 +240,7 @@ public sealed class PublicPassagesProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         var processor = new PublicPassagesProcessor(
-            _fixes, _store, new ThrowingAudit(), Options.Create(new PublicTrackingOptions()), Options.Create(new LifetimeStatsOptions()), _time);
+            _fixes, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, _apply, None));
     }
