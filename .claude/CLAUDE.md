@@ -62,7 +62,8 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - A `<summary>` that just paraphrases the method name adds nothing, so delete it.
   - Keep the standard file header (Module Name / Abstract / Author) short.
   - Cite requirement IDs where they explain why, for example `// S2: snap to region, never jitter`.
-- **Never use `i` or `j` as loop variables.** Name them for what they index: `fixIdx`, `passageIdx`, `alarmIdx`.
+- **Never use `i` or `j` as loop variables.** Name them for what they index: `gpsFixIdx`, `passageIdx`, `alarmIdx`.
+- **Say "GPS fix" for a position report, never a bare "fix"** (Navin's rule, 2026-12-11), so it is never confused with a bug fix. Code: `GpsFix`, `gpsFix`, `gpsFixes`; files and URLs: `gps-fix`; prose and text shown to people: "GPS fix". The stored sequence stays the "position log". Stored and wire names that already say `fix` stay until a rename is approved.
 - Use **dependency injection** (`Microsoft.Extensions.DependencyInjection`) in every host. Don't create services by hand inside the logic.
 - Use **async all the way down**, with a `CancellationToken` on every I/O and long-running method. No sync-over-async.
 - Return **`Result<T>` for expected failures** (validation, not found, forbidden, the boat being offline). Exceptions are for bugs and infrastructure failures.

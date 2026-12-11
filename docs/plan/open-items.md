@@ -88,21 +88,20 @@ The owner's settings page lists every setting; those below still show "Coming so
 - [ ] Wire the rest as their features are built (per-passage visibility, boat devices, public override).
 - [ ] Wire the settings the site holds its own copy of: the photo and PDF limits, the photo long edge, the season text (cruising region and general plans), the boat name, the hailing port, the theme, the units and the default map view. They need a public endpoint (an anonymous read with a fixed list of keys, never `GET /api/settings`) or a front-end change.
 
-### 20. Rename "fix" to "GPS fix" everywhere
+### 26. Old-name GPS fixes already stored, and the reimport
 
-- The agent's patch is ready: `/tmp/gps-fix-rename.patch` (113 files). It reports 2,655 GPS-fix noun uses renamed, 0 left outside the wire names, decision bodies and `.claude/CLAUDE.md`, and 4315 .NET tests, 937 site tests, 258 dist-tests and 253 e2e passed. The full `scripts/check.sh` with the gitleaks history scan did not run in its sandbox. **Waits on:** Navin's go to merge, then Claude (merge, my own checks).
+- **Plan approved by Navin (2026-12-11).** Verified read-only: production Cosmos has the containers `logbook` and `telemetry` (`telemetry` is defined in `Infra/modules/cosmos.bicep` with a MultiHash key on `/vesselId` and `/day`, and holds only GPS fixes). Steps, in this order, because the import must run on the deployed new code (the old code writes the old names):
+  1. Push, and wait for CI to deploy the API.
+  2. Delete the `telemetry` container (`az cosmosdb sql container delete`), after showing the exact command.
+  3. Recreate it from Bicep: what-if first, then deploy only the Cosmos module (the whole template hit the stuck DNS apex step before), after Navin approves the what-if. Or recreate with `az cosmosdb sql container create` using the same key and indexing policy as the Bicep, which would drift from it; Bicep is preferred.
+  4. `NashaApp tracking import-garmin --apply --env prod` (Navin's own sign-in and typed `prod` confirmation).
+  5. `tracking process --rebuild --env prod`, then the public passages and stats steps (the Process positions button).
+  6. Delete the local `.local/nasha.db` and reimport it too.
+- **Waits on:** the push (Navin's go), then Claude runs steps 2 and 3 with the what-if shown first, and Navin runs steps 4 and 5 himself.
 
-### 22. Stored and wire names that still say "fix"
+### 27. Mermaid diagrams in all docs, merged
 
-- Navin decided (2026-12-11): rename them too, with NO migration: a clean break, and the downloaded Garmin data is reimported (`NashaApp tracking import-garmin`, then `tracking process --rebuild`). The agent that did #20 is doing it as a second, incremental patch (`/tmp/gps-fix-wire-rename.patch`): the Cosmos document type and `sourceFixId`, the stored Segment `fixes`, the audit target, the SQLite table and index, `fixCount`, `GetLatestFix` and `LatestFixResponse`, `fixesRead` and the setting key `MinLegFixes`. A stored custom `MinLegFixes` value falls back to the default; old audit rows keep the old name; documents already stored in Azure under the old names stay unread until deleted (Navin decides). **Waits on:** an agent, then Navin (what to do about old-name documents in Azure), then Claude.
-
-### 23. `.claude/CLAUDE.md` terminology rule
-
-- Proposed sentence: "Say 'GPS fix' (code: `GpsFix`, `gpsFix`; files: `gps-fix`) for a position report, never bare 'fix', so it is never confused with a bug fix; stored and wire names that already say `fix` stay until a migration is approved." The `fixIdx` loop-variable example in CLAUDE.md line 65 should become `gpsFixIdx`. **Waits on:** Navin's approval.
-
-### 24. Browser "cached fix" wording
-
-- `docs/guides/admin-settings.md:171`, `browser-position.ts:11` and `browser-position.test.ts:28` say "cached fix" for the browser's geolocation answer. Left because it is the browser's own term. Change it, or leave it. **Waits on:** Navin.
+- `docs/architecture/gps-fix-processing.md` has five Mermaid diagrams (parsed with the Mermaid parser, not rendered on GitHub: look at the page after the push). Navin asked (2026-12-11) to convert every other ASCII diagram in all docs to Mermaid; done: three more diagrams (the architecture components, and two in the GPS tracking plan) are merged and staged; two corrections were made (no TTL for now; the daily archive is not built). Decision bodies are never edited, so any ASCII diagram inside one is only listed. **Waits on:** an agent, then Claude, then Navin (look at the GitHub rendering).
 
 ### 21. Fixes from the independent re-look (report: /tmp/privacy-review-2.md)
 

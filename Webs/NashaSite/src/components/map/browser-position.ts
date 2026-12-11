@@ -8,7 +8,7 @@ export interface GeolocationLike {
   ): void;
 }
 
-// Low accuracy is plenty for a regional view; a cached fix a few minutes old is fine.
+// Low accuracy is plenty for a regional view; a cached position a few minutes old is fine.
 export const POSITION_OPTIONS = { enableHighAccuracy: false, timeout: 8000, maximumAge: 300_000 };
 // A regional view, not a street.
 export const BROWSER_START_ZOOM = 8;
