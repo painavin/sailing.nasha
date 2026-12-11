@@ -164,7 +164,7 @@ public sealed class ProcessApi(
                 return ProcessRunner.NoPositionsMessage;
             case ProcessRunStatus.Stopped:
                 int finished = steps.Count(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped);
-                string where = finished == 0 ? "before the first step finished" : string.Create(CultureInfo.InvariantCulture, $"after step {finished} of 3");
+                string where = finished == 0 ? "before the first step finished" : string.Create(CultureInfo.InvariantCulture, $"after step {finished} of 2");
                 return $"Stopped {where} because the time ran out. Press Process positions again to do the rest.";
             default:
                 return summary.FailedStep is { } failed
@@ -178,16 +178,9 @@ public sealed class ProcessApi(
     private static string DoneWords(IReadOnlyList<ProcessStepSummary> steps)
     {
         ProcessStepSummary? log = steps.FirstOrDefault(step => step.Name == ProcessRunner.PassageLogStep);
-        ProcessStepSummary? published = steps.FirstOrDefault(step => step.Name == ProcessRunner.PublicPassagesStep);
         int legs = log?.Counts.GetValueOrDefault("legs") ?? 0;
         int stays = log?.Counts.GetValueOrDefault("stays") ?? 0;
         string text = string.Create(CultureInfo.InvariantCulture, $"Done: {legs} {Plural(legs, "leg")} and {stays} {Plural(stays, "stay")}");
-        if (published is { Status: ProcessStepStatus.Done })
-        {
-            int count = published.Counts.GetValueOrDefault("published");
-            text += string.Create(CultureInfo.InvariantCulture, $"; {count} public {Plural(count, "passage")}");
-        }
-
         int lost = log?.Counts.GetValueOrDefault("hiddenLost") ?? 0;
         if (lost > 0)
         {
@@ -195,7 +188,7 @@ public sealed class ProcessApi(
         }
 
         text += "; stats updated.";
-        return published is { Status: ProcessStepStatus.Skipped } ? text + " Skipped the public step: no privacy zone is saved." : text;
+        return text;
     }
 
     private static string Plural(int count, string noun) => count == 1 ? noun : noun + "s";

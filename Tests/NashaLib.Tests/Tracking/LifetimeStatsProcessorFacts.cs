@@ -160,19 +160,6 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
-    public async Task TheStoredPublicRecordMakesNoDifferenceEvenWhenItIsStaleOrMismatched()
-    {
-        await SeedPairAsync("x", _now.AddDays(-10));
-        double without = await MilesAsync();
-        InMemoryPublicPassagesStore published = new();
-        PublicPassage passage = new(_now.AddDays(-10), _now.AddDays(-10).AddMinutes(10), 99_999, [new PublicPoint(_now.AddDays(-10), 10, 20), new PublicPoint(_now.AddDays(-10).AddMinutes(10), 10.1, 20)]);
-        PublicPassagesRecord stale = new([passage], LifetimeStatsOptions.DefaultSince, _now, _now) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 7 }, "other", "other") };
-        Assert.True((await published.UpsertAsync(Vessels.Nasha, stale, None)).IsSuccess);
-
-        Assert.Equal((0.5, 0.5), (without, await MilesAsync()));
-    }
-
-    [Fact]
     public void NeitherTheProcessorNorTheCalculatorTakesAnythingFromThePublicPassages()
     {
         // The stats are true miles from the segments; a public-record input must not creep back in.

@@ -147,22 +147,11 @@ public sealed class ProcessApiFacts
         Result<ProcessLastResponse> last = await ApiFor(harness).LastAsync(LogbookApiFixture.Owner, None);
 
         string text = JsonSerializer.Serialize(ran.Value) + JsonSerializer.Serialize(last.Value);
-        Assert.Equal("Done: 1 leg and 2 stays; 0 public passages; stats updated.", ran.Value.Message);
+        Assert.Equal("Done: 1 leg and 2 stays; stats updated.", ran.Value.Message);
         foreach (string forbidden in new[] { "Hidden Berth Alpha", "40.123456", "70.654321", "latitude", "longitude", "NashaApp", "--rebuild" })
         {
             Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
         }
-    }
-
-    [Fact]
-    public async Task WithNoZoneTheAnswerSaysTheSkippedPublicStepInPlainWords()
-    {
-        ProcessHarness harness = new(publicOptions: new PublicTrackingOptions());
-        await harness.SeedAsync();
-
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
-
-        Assert.Equal("Done: 1 leg and 2 stays; stats updated. Skipped the public step: no privacy zone is saved.", ran.Value.Message);
     }
 
     [Fact]
@@ -186,16 +175,15 @@ public sealed class ProcessApiFacts
             ProcessRunStatus.Stopped,
             started,
             started,
-            "Stopped after step 1; run the rest with NashaApp tracking process, tracking public and tracking stats.",
+            "Stopped after step 1; run the rest with NashaApp tracking process and tracking stats.",
             [
                 new ProcessStepSummary(ProcessRunner.PassageLogStep, ProcessStepStatus.Done, "x", new Dictionary<string, int> { ["legs"] = 1 }),
-                new ProcessStepSummary(ProcessRunner.PublicPassagesStep, ProcessStepStatus.NotRun, "Not started.", new Dictionary<string, int>()),
                 new ProcessStepSummary(ProcessRunner.LifetimeStatsStep, ProcessStepStatus.NotRun, "Not started.", new Dictionary<string, int>()),
             ]);
 
         string words = ProcessApi.Words(stopped);
 
-        Assert.StartsWith("Stopped after step 1 of 3 because the time ran out.", words, StringComparison.Ordinal);
+        Assert.StartsWith("Stopped after step 1 of 2 because the time ran out.", words, StringComparison.Ordinal);
         Assert.DoesNotContain("NashaApp", words, StringComparison.Ordinal);
     }
 
