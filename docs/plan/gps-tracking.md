@@ -1,7 +1,12 @@
 # SV Nasha: GPS tracking, working plan
 
-> Status: **DRAFT** (2026-12-10). **A working document: tick a box the moment the work it names is done and verified, add the date and the commit, and add new items as they turn up.** Nothing here is built yet unless it is ticked.
-> Covers the boat's position from every source to the maps. Requirements: S1–S11, P5, T2–T5, T8, T10, N4–N7, X1, X7, L8, L9, LP12 ([requirements](../product/requirements.md)). Phases: this pulls parts of [plan](plan.md) Phase 4a and 4b forward; the order change still needs its own decision (see §2). Anchor watch: decision #80.
+> Status: **DRAFT** (2026-12-10).
+> **A working document: tick a box the moment the work it names is done and verified, add the date and the commit, and add new items as they turn up.**
+> Nothing here is built yet unless it is ticked.
+> Covers the boat's position from every source to the maps.
+> Requirements: S1–S11, P5, T2–T5, T8, T10, N4–N7, X1, X7, L8, L9, LP12 ([requirements](../product/requirements.md)).
+> Phases: this pulls parts of [plan](plan.md) Phase 4a and 4b forward; the order change still needs its own decision (see §2).
+> Anchor watch: decision #80.
 
 ## 1. How the pieces fit
 
@@ -59,14 +64,24 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [x] Storage sizing for 10 years at 10-second fixes (2026-12-10; the estimate for Cosmos's per-fix overhead still needs measuring)
 - [x] Epoch-millisecond date rule built, migration command, docs (decision #81; production and local data migrated 2026-12-10; the audit log was reset; dual-read removal is in progress, decision #83)
 - [ ] Decisions in §2 confirmed or changed, then recorded
-- [x] `PositionFix` record and the fix-store interface (`Libs/NashaLib/Tracking/Domain/PositionFix.cs`, `Libs/NashaLib/Tracking/Storage/IFixStore.cs`; InMemory, Sqlite and Cosmos stores; contract in [position-data](../architecture/position-data.md), decision #82) (2026-12-10)
-- [ ] `telemetry` container in Bicep: **written** in `Infra/modules/cosmos.bicep` (hierarchical key, index on time and source only, no TTL), **not deployed**; deploying needs Navin's approval, and the production import is blocked until then
+- [x] `PositionFix` record and the fix-store interface
+  - Files: `Libs/NashaLib/Tracking/Domain/PositionFix.cs`, `Libs/NashaLib/Tracking/Storage/IFixStore.cs`; InMemory, Sqlite and Cosmos stores.
+  - Contract in [position-data](../architecture/position-data.md), decision #82) (2026-12-10)
+- [ ] `telemetry` container in Bicep
+  - **Written** in `Infra/modules/cosmos.bicep` (hierarchical key, index on time and source only, no TTL), **not deployed**.
+  - Deploying needs Navin's approval, and the production import is blocked until then
 - [ ] Size trial: about 100,000 synthetic fixes in a throwaway vessel; real storage per fix and RU cost (plan trial 4)
 - [ ] Key Vault secret for the MapShare password; the function reads it with its managed identity
 
 ### 3.1 Sources
-- [x] **Garmin KML parser** (`Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs`): units to SI, `Id`, events counted and not stored, message text and IMEI never kept (2026-12-10). Four events fall under "Other" and still need a look.
-- [x] **Garmin import command** `NashaApp tracking import-garmin` (dry run by default, counts only, idempotent): run locally on 2026-12-10, **6,120 fixes** from 2025-06-15 to 2025-07-06 over 20 days, a repeat writes nothing. Prod import waits for the container. The 2018 to 2020 fixes (1,492) are left out for now (`--since 2025-01-01`). It writes into the hot tier; the plan of going straight to the archive waits for the archive job.
+- [x] **Garmin KML parser** (`Libs/NashaLib/Tracking/Sources/Garmin/GarminKmlParser.cs`)
+  - Units to SI, `Id`, events counted and not stored, message text and IMEI never kept (2026-12-10).
+  - Four events fall under "Other" and still need a look.
+- [x] **Garmin import command** `NashaApp tracking import-garmin` (dry run by default, counts only, idempotent)
+  - Run locally on 2026-12-10, **6,120 fixes** from 2025-06-15 to 2025-07-06 over 20 days, a repeat writes nothing.
+  - Prod import waits for the container.
+  - The 2018 to 2020 fixes (1,492) are left out for now (`--since 2025-01-01`).
+  - It writes into the hot tier; the plan of going straight to the archive waits for the archive job.
 - [ ] **inReach poller**: a timer function in `svnasha-fn` polling the MapShare feed from the last fix time; per-source state (last fix, last success, errors); loud failure if it stops
 - [ ] **Signal K check-in adapter** (the T2 endpoint): batch ids, late and out-of-order data, merge of position with speed and course
 - [ ] GPX import
@@ -75,13 +90,20 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [ ] Source registry: each source's id, kind (push, pull, import), vessel and preference order when two sources report the same moment
 
 ### 3.2 Ingest and storage
-- [x] **One ingest core for every door** (`IFixIngest`, `Libs/NashaLib/Tracking/Ingest/`, decision #84): validate, skip what is stored, write in chunks, keep the raw payload, audit once per writing request; the Garmin import command now only parses and prints, and a test-only push source proves a second door works through the same code (2026-12-10). Plugs in: check-in endpoint, poller, simulator; `latest`, events and the source registry are separate items below
+- [x] **One ingest core for every door** (`IFixIngest`, `Libs/NashaLib/Tracking/Ingest/`, decision #84)
+  - It does these steps: validate, skip what is stored, write in chunks, keep the raw payload, audit once per writing request.
+  - The Garmin import command now only parses and prints, and a test-only push source proves a second door works through the same code (2026-12-10).
+  - Plugs in: check-in endpoint, poller, simulator; `latest`, events and the source registry are separate items below
 - [x] Normalise, validate and write fixes with the deterministic id `{source}:{sourceFixId}`; a repeat is ignored, a bad fix is counted with its reason (local stores tested; the Cosmos store ran only against fakes, no emulator)
-- [ ] Raw payloads written to immutable blob storage with a `rawRef` on each fix. Built 2026-12-10: content-addressed (sha256), written once, gzipped, `rawRef` set on newly written fixes, in-memory, local and blob stores. Still to do: deploy the private `raw` container (declared in `Infra/modules/storage.bicep`, not deployed), decide the platform immutability policy and retention
+- [ ] Raw payloads written to immutable blob storage with a `rawRef` on each fix
+  - Built 2026-12-10: content-addressed (sha256), written once, gzipped, `rawRef` set on newly written fixes, in-memory, local and blob stores.
+  - Still to do: deploy the private `raw` container (declared in `Infra/modules/storage.bicep`, not deployed), decide the platform immutability policy and retention
 - [ ] `latest` document per source and per vessel (so "where is the boat now" never scans)
 - [ ] Source events (tracking on or off, SOS flag, texts) stored apart from fixes, permanent and private
 - [ ] Daily archive job: gzipped day files, safe to re-run for late data; alert if it lags behind the TTL
-- [ ] Late data and gateway catch-up after an outage. Done so far: the Cosmos store writes in transactional batches of up to 100 per partition with back-off on throttling (2026-12-10, tested only against a fake container; a live run into the `sim` vessel is still to do). Still to do: out-of-order and late fixes into an already archived day, once the archive exists
+- [ ] Late data and gateway catch-up after an outage
+  - Done so far: the Cosmos store writes in transactional batches of up to 100 per partition with back-off on throttling (2026-12-10, tested only against a fake container; a live run into the `sim` vessel is still to do).
+  - Still to do: out-of-order and late fixes into an already archived day, once the archive exists
 - [ ] Retention rules for raw payloads
 - [ ] Deleting a whole simulated vessel in one go
 
@@ -95,22 +117,57 @@ raw fixes -> clean -> motion (moving or stopped) -> segments (Leg, Stay) -> clas
 ```
 
 **Metrics we keep** (a Segment first, rolled up into a Passage, then lifetime stats):
-- Now: start and end time and place, duration, moving time and stopped time, distance along the track (geodesic, nautical miles), straight-line distance, average and maximum speed over ground, average course, number of fixes, gaps and tracking-off intervals.
+- Now:
+  - Start and end time and place, duration, moving time and stopped time.
+  - Distance along the track (geodesic, nautical miles), straight-line distance, average and maximum speed over ground, average course.
+  - Number of fixes, gaps and tracking-off intervals.
 - Passage roll-ups: totals, days and nights by kind (anchor, mooring, marina), countries, number of Segments.
 - Later: wind (speed minimum, average and maximum, direction, true wind angle), waves (height, period, direction), engine hours, solar, battery; people aboard; photos.
 
-**Derived records** are small: a Segment record (kind, optional stay kind, times, places, the metrics above, the detector version, a reference to its simplified track), a Passage record (its Segments in order, the roll-ups, name, people, notes) and a conditions record per Segment (source and version, so a measured value and a reanalysis value can sit side by side).
+**Derived records** are small:
+- A Segment record (kind, optional stay kind, times, places, the metrics above, the detector version, a reference to its simplified track).
+- A Passage record (its Segments in order, the roll-ups, name, people, notes).
+- A conditions record per Segment (source and version, so a measured value and a reanalysis value can sit side by side).
 
 **The ladder** (each rung is a separate piece of work, started small):
-- [x] **D0 Structure (built 2026-12-10, [passage log guide](../guides/passage-log.md)).** `Segment` record and metrics (Domain); the leg and stay splitter (`ILegStaySplitter`); `ISegmentStore` (Cosmos in `logbook`, Sqlite, InMemory); a processor (`PassageLogProcessor`) that reads the position log through `IFixStore`, splits it and writes Segments, safe to run twice; `NashaApp tracking process` (dry run by default, `--apply`, `--rebuild`); `GET /api/tracking/segments` (private roles only) with each Leg's track as GeoJSON. **Not built from the original wording:** the simplified track blob, and the site showing Segments on a map. Tests: the same fixes give the same Segments, a rerun changes nothing, a new splitter version replaces the old output cleanly.
-- [x] **D1 Motion and stays (built 2026-12-10).** Moving versus stopped from speed with hysteresis; an outlier gate for GPS jumps (a gate, not a filter); gap handling when tracking is off (a silent gap with the boat slower than the moving speed across it is a stop; a Stay needs a local midnight); the stay-point algorithm (Li et al.) to produce Legs and Stays; every threshold a setting. Tested on synthetic fixes shaped like the 2025 trip (13 legs and 13 stays, exact). Real history: counts compared by Navin (pending). **Not built:** simulator scenarios for passages and stays.
-- [ ] **D2 Classify stays and name places.** A small `places` registry (marinas, anchorages, mooring fields, the home berth; the same registry feeds the privacy zones of S4); a Stay becomes Anchor, Mooring, Marina or Other from the place it is in and how the boat sat; nights counted by local midnight with the boat's time zone (Q3); nearest place name and country; later the boat's own `navigation.state` (anchored, moored) overrides.
-- [ ] **D3 Passages.** Group Segments into Passages (rules proposed to Navin, and an editor can merge, split, rename and regroup); roll-ups: days and nights by stay kind, distance, duration, Segment count; the edits are stored apart so a rebuild keeps them.
-- [ ] **D4 Conditions.** `IConditionsSource`: wind and waves sampled along each Segment's track, stored with their source and version; Open-Meteo first (reanalysis for the past, forecast ahead), the boat's own sensors (Signal K environment.wind) when they exist and preferred over reanalysis.
-- [ ] **D5 People and photos.** People aboard per Passage (set by an editor first; later from float plans N9 and the crew records); photos matched to Segments by their capture time and position (the logbook already stores a photo's capture time and position as separate data, decision #58), shown on the map as an optional layer for private roles; photos on public maps follow S7 and S2.
+- [x] **D0 Structure** (built 2026-12-10, [passage log guide](../guides/passage-log.md)).
+  - `Segment` record and metrics (Domain); the leg and stay splitter (`ILegStaySplitter`).
+  - `ISegmentStore` (Cosmos in `logbook`, Sqlite, InMemory).
+  - A processor (`PassageLogProcessor`) that reads the position log through `IFixStore`, splits it and writes Segments, safe to run twice.
+  - `NashaApp tracking process` (dry run by default, `--apply`, `--rebuild`).
+  - `GET /api/tracking/segments` (private roles only) with each Leg's track as GeoJSON.
+  - **Not built from the original wording:** the simplified track blob, and the site showing Segments on a map.
+  - Tests: the same fixes give the same Segments, a rerun changes nothing, a new splitter version replaces the old output cleanly.
+- [x] **D1 Motion and stays** (built 2026-12-10).
+  - Moving versus stopped from speed with hysteresis.
+  - An outlier gate for GPS jumps (a gate, not a filter).
+  - Gap handling when tracking is off (a silent gap with the boat slower than the moving speed across it is a stop; a Stay needs a local midnight).
+  - The stay-point algorithm (Li et al.) to produce Legs and Stays; every threshold a setting.
+  - Tested on synthetic fixes shaped like the 2025 trip (13 legs and 13 stays, exact).
+  - Real history: counts compared by Navin (pending).
+  - **Not built:** simulator scenarios for passages and stays.
+- [ ] **D2 Classify stays and name places.**
+  - A small `places` registry (marinas, anchorages, mooring fields, the home berth; the same registry feeds the privacy zones of S4).
+  - A Stay becomes Anchor, Mooring, Marina or Other from the place it is in and how the boat sat.
+  - Nights counted by local midnight with the boat's time zone (Q3); nearest place name and country.
+  - Later the boat's own `navigation.state` (anchored, moored) overrides.
+- [ ] **D3 Passages.**
+  - Group Segments into Passages (rules proposed to Navin, and an editor can merge, split, rename and regroup).
+  - Roll-ups: days and nights by stay kind, distance, duration, Segment count.
+  - The edits are stored apart so a rebuild keeps them.
+- [ ] **D4 Conditions.** `IConditionsSource`:
+  - Wind and waves sampled along each Segment's track, stored with their source and version.
+  - Open-Meteo first (reanalysis for the past, forecast ahead).
+  - The boat's own sensors (Signal K environment.wind) when they exist and preferred over reanalysis.
+- [ ] **D5 People and photos.**
+  - People aboard per Passage (set by an editor first; later from float plans N9 and the crew records).
+  - Photos matched to Segments by their capture time and position (the logbook already stores a photo's capture time and position as separate data, decision #58), shown on the map as an optional layer for private roles.
+  - Photos on public maps follow S7 and S2.
 - [ ] **D6 Roll-ups and exports.** Lifetime stats and the season track (L9, S8); GPX export (X1); the trip summary on arrival (P5).
 - [ ] **D7 Public projection.** See §3.7: a separately computed, delayed, region-only output; never a filter over the private data.
-- [ ] **D8 Incremental processing.** The **trigger is built (2026-12-10, [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8))**: no timer; new fixes request one queued run per vessel after a delay setting, which runs the passage log, the public passages and the lifetime stats in order. **Not built:** reprocessing only the open tail (each run still reads the whole log) and splitter state per vessel with an etag; a rebuild command that re-runs everything exists as `--rebuild`.
+- [ ] **D8 Incremental processing.**
+  - The **trigger is built (2026-12-10, [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8))**: no timer; new fixes request one queued run per vessel after a delay setting, which runs the passage log, the public passages and the lifetime stats in order.
+  - **Not built:** reprocessing only the open tail (each run still reads the whole log) and splitter state per vessel with an etag; a rebuild command that re-runs everything exists as `--rebuild`.
 
 ### 3.3a Libraries investigated (2026-12-10)
 
@@ -150,7 +207,9 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 - [ ] `TrackMap` interface and the MapLibre implementation (first iteration: the BVI to Fort Lauderdale passage on a basic map, local data only; a Crew-only view)
 - [ ] Basemap data: extract Florida and the Bahamas with the `pmtiles` CLI (`brew install pmtiles`) into `.local/basemap/`, glyphs and sprites beside it, served by NashaWeb with range requests
 - [ ] Basemap hosting: private `basemap` container (Bicep, Navin approves the deploy), token endpoint in NashaApi, upload from the dev box
-- [ ] Where we are page built to Prototype C (card names: Season, Privacy, Live, Passage, Map, Play); the crew view now reads the stored segments (Legs as lines, every Stay as a marker with its radius, found-across-a-gap Stays dashed and approximate, no stay rows in the list); stored passages come later
+- [ ] Where we are page built to Prototype C (card names: Season, Privacy, Live, Passage, Map, Play)
+  - The crew view now reads the stored segments (Legs as lines, every Stay as a marker with its radius, found-across-a-gap Stays dashed and approximate, no stay rows in the list).
+  - Stored passages come later
 - [x] Live position page for Crew, the Lookout (A8: the exact position in real time, always, as Crew), Editors and the Owner
 - [ ] Passage list and passage detail with the track
 - [ ] Stays and the lifetime map (S8)
@@ -175,7 +234,8 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 ### 3.9 Admin page settings (later)
 - [ ] Settings screen for values that are tunable at run time, starting with the public delay after departure (default 24 h, S3)
 - [ ] Per-passage public visibility, set by the Owner (every past passage is public until changed)
-- [ ] Basemap refresh from the admin page (the server downloads and extracts a region and replaces the file), in addition to the Cloud Shell copy in [basemap-refresh.md](../runbooks/basemap-refresh.md) (and uploading a file from the dev box)
+- [ ] Basemap refresh from the admin page (the server downloads and extracts a region and replaces the file)
+  - In addition to the Cloud Shell copy in [basemap-refresh.md](../runbooks/basemap-refresh.md) (and uploading a file from the dev box)
 - [ ] Privacy zones (S4) and the public location override (S5) live here too
 
 ## 4. Data we hold
