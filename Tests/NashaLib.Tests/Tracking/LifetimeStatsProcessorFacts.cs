@@ -54,6 +54,12 @@ public sealed class LifetimeStatsProcessorFacts
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
         _time);
 
+    private StatsCommand Command(NashaEnvironment environment = NashaEnvironment.Local, ProductionGuard? guard = null) => new(
+        Processor(),
+        _console,
+        guard ?? new ProductionGuard(_console, new FakeTokenCredential(null), Options.Create(new ProductionGuardOptions())),
+        Options.Create(new NashaOptions { Environment = environment }));
+
     private static PositionFix Fix(string id, DateTimeOffset time, double metresNorth) =>
         new(Vessels.Nasha, "test", FixSourceKind.Import, id, time, metresNorth / MetresPerDegree, 0, true);
 
@@ -66,7 +72,7 @@ public sealed class LifetimeStatsProcessorFacts
     {
         await SeedPairAsync("x", _now.AddDays(-10));
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, None)).Value;
+        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
         Assert.Equal((0.5, false, "lifetime-stats:nasha"), (run.Stats.MilesSailedNm, run.Applied, run.RecordId));
         Assert.Null((await _stats.GetAsync(Vessels.Nasha, None)).Value);
@@ -78,7 +84,7 @@ public sealed class LifetimeStatsProcessorFacts
     {
         await SeedPairAsync("x", _now.AddDays(-10));
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: true, None)).Value;
+        var run = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
 
         Assert.True(run.Applied);
         Assert.Equal(0.5, (await _stats.GetAsync(Vessels.Nasha, None)).Value!.MilesSailedNm);
@@ -91,10 +97,10 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task RunningTwiceWithTheSameFixesChangesNothingButTheComputedTimes()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
-        var first = (await Processor().RunAsync(Vessels.Nasha, apply: true, None)).Value;
+        var first = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
 
         _time.Advance(TimeSpan.FromMinutes(5));
-        var second = (await Processor().RunAsync(Vessels.Nasha, apply: true, None)).Value;
+        var second = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
 
         Assert.True(first.Changed);
         Assert.False(second.Changed);
@@ -105,26 +111,110 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
-    public async Task OnlyFixesAtLeastTheDelayOldAreCounted()
+    public async Task OnlyFixesUpToTheDayCutoffAtOrBeforeNowMinusTheDelayAreCounted()
     {
-        // The first pair ends 24 h and 1 ms ago, the second pair's later fix is exactly 24 h old, the third's later fix is fresher.
-        await _fixes.WriteAsync([Fix("a", _now.AddHours(-24).AddMinutes(-10), 0), Fix("b", _now.AddHours(-24), 1000)], None);
-        await _fixes.WriteAsync([Fix("c", _now.AddHours(-24).AddMilliseconds(1), 2000)], None);
+        // now is 12-10 12:00, so the 24 h cutoff rounds down to 12-09 00:00 UTC: a and b count, c is a millisecond past it.
+        var cutoff = new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero);
+        await _fixes.WriteAsync([Fix("a", cutoff.AddMinutes(-10), 0), Fix("b", cutoff, 1000)], None);
+        await _fixes.WriteAsync([Fix("c", cutoff.AddMilliseconds(1), 2000)], None);
 
-        var run = (await Processor(delayHours: 24).RunAsync(Vessels.Nasha, apply: false, None)).Value;
+        var run = (await Processor(delayHours: 24).RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
-        // 0.5 nm is the one km between a and b; c is a millisecond too fresh and would add another.
+        // 0.5 nm is the one km between a and b; c would add another.
         Assert.Equal((0.5, 2), (run.Stats.MilesSailedNm, run.FixesRead));
-        Assert.Equal(_now.AddHours(-24), run.Stats.ComputedThrough);
+        Assert.Equal(cutoff, run.Stats.ComputedThrough);
+    }
+
+    [Theory]
+    [InlineData(24, 12, 9)]
+    [InlineData(0, 12, 10)]
+    [InlineData(37, 12, 8)]
+    public void ThePublicCutoffIsAlwaysAWholeUtcDayAtOrBeforeNowMinusTheDelay(int delayHours, int hour, int day)
+    {
+        var now = new DateTimeOffset(2026, 12, 10, hour, 34, 56, 789, TimeSpan.Zero);
+
+        var cutoff = LifetimeStatsCalculator.PublicCutoff(now, TimeSpan.FromHours(delayHours));
+
+        Assert.Equal(new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero), cutoff);
+        Assert.True(cutoff <= now - TimeSpan.FromHours(delayHours));
+    }
+
+    [Fact]
+    public async Task TheStoredRecordCarriesNoTimeFinerThanADay()
+    {
+        await SeedPairAsync("x", _now.AddDays(-10));
+
+        await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
+
+        var stored = (await _stats.GetAsync(Vessels.Nasha, None)).Value!;
+        Assert.Equal(TimeSpan.Zero, stored.ComputedThrough.TimeOfDay);
+        Assert.Equal(TimeSpan.Zero, stored.ComputedThrough.Offset);
     }
 
     [Fact]
     public async Task ASmallerDelayCountsNewerFixes()
     {
-        await SeedPairAsync("x", _now.AddHours(-3));
+        // 20:00 the evening before now: past the 24 h day cutoff, inside the 0 h one.
+        await SeedPairAsync("x", _now.AddHours(-16));
 
-        Assert.Equal(0, (await Processor(delayHours: 24).RunAsync(Vessels.Nasha, false, None)).Value.Stats.MilesSailedNm);
-        Assert.Equal(0.5, (await Processor(delayHours: 0).RunAsync(Vessels.Nasha, false, None)).Value.Stats.MilesSailedNm);
+        Assert.Equal(0, (await Processor(delayHours: 24).RunAsync(Vessels.Nasha, false, "tester", None)).Value.Stats.MilesSailedNm);
+        Assert.Equal(0.5, (await Processor(delayHours: 0).RunAsync(Vessels.Nasha, false, "tester", None)).Value.Stats.MilesSailedNm);
+    }
+
+    [Fact]
+    public async Task ApplyWritesTheCallersActorIntoTheAuditEntry()
+    {
+        await Processor().RunAsync(Vessels.Nasha, apply: true, "owner:abc", None);
+
+        Assert.Equal("owner:abc", Assert.Single(_audit.Entries).Actor);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task ApplyWithoutAnActorIsRefusedAndWritesNothing(string actor)
+    {
+        var run = await Processor().RunAsync(Vessels.Nasha, apply: true, actor, None);
+
+        Assert.Equal(ErrorKind.Validation, run.Error!.Kind);
+        Assert.Empty(_audit.Entries);
+        Assert.Null((await _stats.GetAsync(Vessels.Nasha, None)).Value);
+    }
+
+    [Fact]
+    public async Task TheVerbAuditsTheLocalUserLocally()
+    {
+        await Command().RunAsync(Vessels.Nasha, apply: true, None);
+
+        Assert.Equal($"local:{Environment.UserName}", Assert.Single(_audit.Entries).Actor);
+    }
+
+    [Fact]
+    public async Task TheVerbAuditsTheVerifiedOwnerOnProd()
+    {
+        var guard = await VerifiedGuardAsync("11111111-2222-3333-4444-555555555555");
+
+        await Command(NashaEnvironment.Prod, guard).RunAsync(Vessels.Nasha, apply: true, None);
+
+        Assert.Equal("owner:11111111-2222-3333-4444-555555555555", Assert.Single(_audit.Entries).Actor);
+    }
+
+    [Fact]
+    public async Task OnProdWithoutAVerifiedSignInNothingIsWritten()
+    {
+        var result = await Command(NashaEnvironment.Prod).RunAsync(Vessels.Nasha, apply: true, None);
+
+        Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
+        Assert.Empty(_audit.Entries);
+        Assert.Null((await _stats.GetAsync(Vessels.Nasha, None)).Value);
+    }
+
+    private async Task<ProductionGuard> VerifiedGuardAsync(string objectId)
+    {
+        var console = new FakeConsole(isInputInteractive: true, ProductionGuard.ConfirmationWord);
+        var guard = new ProductionGuard(console, new FakeTokenCredential(objectId), Options.Create(new ProductionGuardOptions { OwnerObjectId = objectId }));
+        Assert.True((await guard.ConfirmAsync(NashaEnvironment.Prod, writes: true, None)).IsSuccess);
+        return guard;
     }
 
     [Fact]
@@ -134,7 +224,7 @@ public sealed class LifetimeStatsProcessorFacts
         await SeedPairAsync("old", since.AddMinutes(-20), 0);
         await SeedPairAsync("new", since.AddDays(5), 50_000);
 
-        var run = (await Processor(since: since).RunAsync(Vessels.Nasha, false, None)).Value;
+        var run = (await Processor(since: since).RunAsync(Vessels.Nasha, false, "tester", None)).Value;
 
         Assert.Equal((0.5, since), (run.Stats.MilesSailedNm, run.Stats.Since));
     }
@@ -147,7 +237,7 @@ public sealed class LifetimeStatsProcessorFacts
             await SeedPairAsync($"w{legIdx}", _now.AddDays(-400 + 45 * legIdx), 1000.0 * legIdx * 10);
         }
 
-        var run = (await Processor(since: _now.AddDays(-401)).RunAsync(Vessels.Nasha, false, None)).Value;
+        var run = (await Processor(since: _now.AddDays(-401)).RunAsync(Vessels.Nasha, false, "tester", None)).Value;
 
         Assert.Equal((16, 4.3), (run.FixesRead, run.Stats.MilesSailedNm));
     }
@@ -155,7 +245,7 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task AnUnknownVesselIsNotFoundAndNothingIsWritten()
     {
-        var run = await Processor().RunAsync("atlantis", apply: true, None);
+        var run = await Processor().RunAsync("atlantis", apply: true, "tester", None);
 
         Assert.Equal(ErrorKind.NotFound, run.Error!.Kind);
         Assert.Empty(_audit.Entries);
@@ -167,14 +257,14 @@ public sealed class LifetimeStatsProcessorFacts
         var processor = new LifetimeStatsProcessor(
             _fixes, _stats, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), _time);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, "tester", None));
     }
 
     [Fact]
     public async Task TheVerbPrintsAggregatesTheCutoffAndTheRecordId()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
-        var command = new StatsCommand(Processor(), _console);
+        var command = Command();
 
         var result = await command.RunAsync(Vessels.Nasha, apply: true, None);
 
@@ -183,7 +273,7 @@ public sealed class LifetimeStatsProcessorFacts
         Assert.Contains("Miles sailed: 0.5 nm (gap-legs-0)", output, StringComparison.Ordinal);
         Assert.Contains("Passages: 0 (pending)", output, StringComparison.Ordinal);
         Assert.Contains("Countries visited: 0 (pending)", output, StringComparison.Ordinal);
-        Assert.Contains("through the cutoff 2026-12-09T12:00:00Z; 2 fix(es) read.", output, StringComparison.Ordinal);
+        Assert.Contains("through the cutoff 2026-12-09T00:00:00Z; 2 fix(es) read.", output, StringComparison.Ordinal);
         Assert.Contains("Record: lifetime-stats:nasha", output, StringComparison.Ordinal);
         Assert.Contains("the record was written with new numbers", output, StringComparison.Ordinal);
     }
@@ -191,7 +281,7 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task TheVerbDryRunSaysNothingWasWritten()
     {
-        var command = new StatsCommand(Processor(), _console);
+        var command = Command();
 
         await command.RunAsync(Vessels.Nasha, apply: false, None);
 

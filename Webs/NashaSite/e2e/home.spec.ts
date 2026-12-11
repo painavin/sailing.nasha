@@ -48,7 +48,6 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
         nightsInMarina: 0,
         countriesVisited: 0,
         since: '2025-01-01T00:00:00Z',
-        computedThrough: '2026-01-01T00:00:00Z',
         sources: {
           milesSailed: 'gap-legs-0',
           passages: 'pending',

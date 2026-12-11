@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Reads the fixes from the public start to now minus the public delay, works out the lifetime stats and stores them
+ *      Reads the fixes from the public start to the UTC day cutoff at or before now minus the public delay, works out the lifetime stats and stores them
  *      (L9, S3). A dry run unless asked to apply; an apply writes one audit entry (X4). The CLI verb and, later, the
  *      timer in NashaFn call this; it holds no schedule itself.
  *
@@ -42,21 +42,25 @@ public sealed class LifetimeStatsProcessor(
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
     TimeProvider timeProvider)
 {
-    public const string Actor = "stats";
-
     // Reads go in windows so one query never has to hold years of fixes.
     public static readonly TimeSpan ReadWindow = TimeSpan.FromDays(31);
 
-    public async Task<Result<LifetimeStatsRun>> RunAsync(string vesselId, bool apply, CancellationToken cancellationToken)
+    public async Task<Result<LifetimeStatsRun>> RunAsync(string vesselId, bool apply, string actor, CancellationToken cancellationToken)
     {
         if (!Vessels.IsKnown(vesselId))
         {
             return Error.NotFound("There is no such vessel.");
         }
 
+        // X4: the audit names who ran it, so a blank actor is refused before anything is read or written.
+        if (apply && string.IsNullOrWhiteSpace(actor))
+        {
+            return Error.Validation("An applied run needs the name of whoever ran it.");
+        }
+
         var now = Trim(timeProvider.GetUtcNow());
         var since = statsOptions.CurrentValue.Since;
-        var cutoff = now - publicOptions.CurrentValue.Delay;
+        var cutoff = LifetimeStatsCalculator.PublicCutoff(now, publicOptions.CurrentValue.Delay);
 
         // S3: only fixes at least the delay old; the read end is exclusive, so one millisecond past the cutoff keeps it in.
         var fixes = new List<PositionFix>();
@@ -96,7 +100,7 @@ public sealed class LifetimeStatsProcessor(
 
         // X4: field names only. A failed append throws, so the caller never sees a quiet success.
         await auditLog.AppendAsync(
-            new AuditEntry(now, Actor, vesselId, AuditActions.StatsLifetimeCompute, LifetimeStats.DocumentType, run.RecordId, ChangedCounters(stats, previous.Value)),
+            new AuditEntry(now, actor, vesselId, AuditActions.StatsLifetimeCompute, LifetimeStats.DocumentType, run.RecordId, ChangedCounters(stats, previous.Value)),
             cancellationToken);
         return run;
     }

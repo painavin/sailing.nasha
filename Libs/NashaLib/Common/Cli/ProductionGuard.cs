@@ -41,6 +41,9 @@ public sealed class ProductionGuard(INashaConsole console, TokenCredential crede
 
     private static readonly string[] _identityScopes = ["https://management.azure.com/.default"];
 
+    // The object id of the identity that passed the owner check this run; null until a writing Prod run passes it.
+    public string? VerifiedObjectId { get; private set; }
+
     public Task<Result> ConfirmAsync(NashaEnvironment environment, CancellationToken cancellationToken) =>
         ConfirmAsync(environment, writes: false, cancellationToken);
 
@@ -100,6 +103,7 @@ public sealed class ProductionGuard(INashaConsole console, TokenCredential crede
 
         if (string.Equals(signedIn, expected, StringComparison.OrdinalIgnoreCase))
         {
+            VerifiedObjectId = signedIn;
             await console.Out.WriteLineAsync("Done.");
             return Result.Success();
         }
