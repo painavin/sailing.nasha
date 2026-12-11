@@ -97,7 +97,11 @@
 | 90 | 2026-12-10 | [The Lookout sees location as Crew does, in real time and always: supersedes A8's "the position during passages".](#decision-90) |  |
 | 91 | 2026-12-10 | [A Stay needs a local midnight; a silent gap never ends a segment; the stay limit is a diameter; every threshold is a setting.](#decision-91) |  |
 | 92 | 2026-12-10 | [Positions are processed when new fixes arrive, not on a timer: the ingest door asks for a run, a delayed queue message starts it.](#decision-92) |  |
-| 93 | 2026-12-11 | [Public passages and the lifetime stats will read the stored segments, not a splitter of their own; `GET /api/tracking/tracks` and `GapLegDetector` are to be removed.](#decision-93) |  |
+| 93 | 2026-12-11 | [Public passages and the lifetime stats will read the stored segments, not a splitter of their own; `GET /api/tracking/tracks` and `GapLegDetector` are to be removed.](#decision-93) | Zone rule superseded by #94 |
+| 94 | 2026-12-11 | [Location privacy is best effort: the boat's AIS is public, so the public passages use one simple zone rule and the lifetime miles are the published miles; supersedes the zone-cut wording of #93.](#decision-94) | Decided |
+| 95 | 2026-12-11 | [One shared per-client rate limiter for every anonymous or signed-in route that needs one; the client address is the last forwarded entry.](#decision-95) | Decided |
+| 96 | 2026-12-11 | [Only the Owner can press Process positions or ask for a rebuild.](#decision-96) | Decided |
+| 97 | 2026-12-11 | [The site's own pages may ask the browser for its location; only the new-zone map does.](#decision-97) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -1812,3 +1816,87 @@ The public record stays its own stored document with its own field allow-list an
 Zones are trimmed on the segment lines by cutting each crossing at the circle's edge.
 The newest fix is still read from the fix store as the hold-back reference, so stale segments are safe.
 Every change to the public builder needs a separate independent review before it is deployed.
+
+<a id="decision-94"></a>
+
+### 94. Location privacy is best effort: the boat's AIS is public, so the public passages use one simple zone rule and the lifetime miles are the published miles; supersedes the zone-cut wording of #93.
+
+*2026-12-11*
+
+Navin's decision.
+
+The boat's AIS transmits its position publicly all the time, as the law requires, so anyone with a receiver can see where it is.
+The site protects against casual lookup, not against a determined person who combines responses over time.
+The code stays simple to read and to build on.
+
+The rules that stay:
+- The public sees past passages only, after a delay of at least 24 hours.
+- The newest leg is never public.
+- A leg is held back if it comes within the hold-back distance of the latest leg or the newest fixes.
+- Privacy zones are always trimmed out.
+- No jitter, positions rounded to 4 decimals, an exact list of fields, Stays and the open segment never published.
+
+The zone rule (replaces "cutting each crossing at the circle's edge" in #93):
+1. Drop every fix inside a zone's radius plus a safety margin.
+2. End the public piece at the last real fix outside, and start the next at the first real fix outside; no point is invented.
+3. Split where a straight run between two kept fixes passes through a zone.
+
+The lifetime miles are the miles of the published passages, so the stats never show distance the passages do not.
+#93's other points stand and are built: the public passages and the stats read the stored segments, and `GapLegDetector` and `GET /api/tracking/tracks` are gone.
+The known limits are listed in [public-passages.md](../guides/public-passages.md).
+Every change to the public builder still needs a separate independent review before it is deployed.
+
+- **Why:** An independent review found that the point invented at a zone's edge lay on the line to the first hidden fix, so two legs could be used to find the berth, and that the lifetime miles included distance sailed inside zones. Defending against that kind of inference is not worth the complexity when AIS is public.
+- **Rejected options:** Defending against comparison of responses over time; keeping a published leg once it is out; checking straight runs of the latest leg against the hold-back; jitter (never).
+- **Status:** Decided
+
+<a id="decision-95"></a>
+
+### 95. One shared per-client rate limiter for every anonymous or signed-in route that needs one; the client address is the last forwarded entry.
+
+*2026-12-11*
+
+Navin asked for one shared limiter; the design choices below were made while building it.
+
+`IRateLimiter` in NashaApi takes a named policy per route (basemap token, public stats, public passages, client log).
+Every limit and window stays as it was.
+The client address is the last `X-Forwarded-For` entry, the one the platform proxy adds, because the first entry can be set by the caller.
+When the table of tracked clients is full, the oldest caller is dropped, so a flood of made-up addresses can neither grow memory nor lock out a real visitor.
+The rules are in [rate-limiting.md](../architecture/rate-limiting.md).
+
+- **Why:** There were four copies with different address rules and different full-table behaviour, and two of them could be dodged with a forged header.
+- **Rejected options:** The standard .NET rate-limiting middleware (no injectable clock for tests, windows reset on its own timers, cannot take limits that change at run time); keeping separate limiters.
+- **Status:** Decided. To confirm after the next deploy: the Static Web Apps proxy adds exactly one entry; if it adds more, every caller would share one key.
+
+<a id="decision-96"></a>
+
+### 96. Only the Owner can press Process positions or ask for a rebuild.
+
+*2026-12-11*
+
+Navin's decision.
+
+`POST /api/tracking/process` and `GET /api/tracking/process/last` are Owner only on both hosts, and the role is checked before the body is read.
+A rebuild needs a confirmation (a 400 without it), a run that is already going answers 409, and a queue run never rebuilds.
+The answer carries counts and fixed phrases only.
+
+- **Why:** The button rewrites the stored passage log and then publishes passages and stats from it.
+- **Rejected options:** Letting Editors press it; making the role a setting.
+- **Status:** Decided
+
+<a id="decision-97"></a>
+
+### 97. The site's own pages may ask the browser for its location; only the new-zone map does.
+
+*2026-12-11*
+
+Navin approved the header change.
+
+The `Permissions-Policy` header is now `geolocation=(self)` instead of `geolocation=()`; every other feature in it stays blocked.
+Only Add zone asks, once, after the dialog is open, and the answer only sets where the map starts.
+It is never stored, logged, put in a URL or sent anywhere.
+Edit never asks, and a refusal or a timeout keeps the world view.
+
+- **Why:** Starting the map where the person is makes placing a zone quick, and the header was the only thing preventing it.
+- **Rejected options:** Keeping geolocation blocked everywhere; allowing it for other origins or frames.
+- **Status:** Decided
