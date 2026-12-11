@@ -1,0 +1,221 @@
+/*
+ * Module Name
+ *
+ *      SettingDefinition.cs
+ *
+ * Abstract
+ *
+ *      One record per owner-editable setting: the shared contract between the catalog, the store, the API and the page.
+ *      The catalog is the only source of default values (docs/guides/settings.md).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Nodes;
+
+using NashaLib.Common;
+
+
+namespace NashaLib.Settings;
+
+public enum SettingType
+{
+    Bool,
+
+    // Whole numbers, within Min and Max.
+    Int,
+    Decimal,
+    Text,
+    Choice,
+
+    // A whole number of Unit (minutes, hours or days).
+    Duration,
+
+    // ISO 8601 in UTC on the wire; epoch milliseconds in the stored document (decision #83).
+    Instant,
+
+    // Shaped by ListShape.
+    List,
+}
+
+public enum ListShape
+{
+    Strings,
+
+    // Items of {name, on}.
+    Toggles,
+
+    // Items of {name, lat, lon, radiusNm} (S4).
+    Zones,
+}
+
+// Value: stored and editable. Fact, Action and Link are shown but hold nothing, so they are never saved.
+public enum SettingKind
+{
+    Value,
+    Fact,
+    Action,
+    Link,
+}
+
+public enum SettingCategory
+{
+    General,
+    PublicAndPrivacy,
+    MapAndTracking,
+    Projects,
+    Media,
+    PeopleAndAccess,
+    AlertsAndDevices,
+    Advanced,
+    About,
+}
+
+// Always: every edit needs confirm (alarm thresholds and recipients). OnRemoveOrShrink: only a change that can make positions public (privacy zones).
+public enum SettingConfirmation
+{
+    None,
+    Always,
+    OnRemoveOrShrink,
+}
+
+public sealed record SettingDefinition(string Key, SettingCategory Category, string Section, string Label, string Help, SettingType Type)
+{
+    public SettingKind Kind { get; init; } = SettingKind.Value;
+
+    // Null for a Fact, Action or Link; a list's default is an empty array.
+    public JsonNode? Default { get; init; }
+
+    public decimal? Min { get; init; }
+
+    public decimal? Max { get; init; }
+
+    public string? Unit { get; init; }
+
+    public IReadOnlyList<string>? Choices { get; init; }
+
+    // Names an ISettingChoiceSource that lists the choices at run time (for example the dated basemap files).
+    public string? ChoiceSource { get; init; }
+
+    public int MaxLength { get; init; } = 500;
+
+    public bool AllowEmpty { get; init; }
+
+    public string? Pattern { get; init; }
+
+    public string? PatternMessage { get; init; }
+
+    public ListShape ListShape { get; init; } = ListShape.Strings;
+
+    public int MaxItems { get; init; } = 100;
+
+    // A list of Strings: the pattern each item must match.
+    public string? ItemPattern { get; init; }
+
+    public Role ReadRole { get; init; } = Role.Owner;
+
+    public Role EditRole { get; init; } = Role.Owner;
+
+    // True when something reads the stored value today; false shows "Coming soon" and refuses saves.
+    public bool Wired { get; init; }
+
+    // Never logged and never in telemetry; the audit entry names the setting, not the value.
+    public bool Sensitive { get; init; }
+
+    // The default is a guess to be corrected by the owner, not a value from the code or the docs.
+    public bool Provisional { get; init; }
+
+    // An edit goes public at once (cruising region, general plans).
+    public bool Publishes { get; init; }
+
+    public SettingConfirmation Confirmation { get; init; } = SettingConfirmation.None;
+
+    // Where the default or the idea comes from: a requirement id, an Options class or a doc.
+    public string Source { get; init; } = string.Empty;
+
+    public string Area => Category.ToSlug();
+
+    public string[] Keywords { get; init; } = [];
+
+    // Shown but never saved from here (roles and sign-up live in Entra, decision #55).
+    public bool ReadOnly { get; init; }
+
+    public bool IsEditable => Wired && Kind == SettingKind.Value && !ReadOnly;
+}
+
+public static class SettingCategories
+{
+    public static string ToSlug(this SettingCategory category) => category switch
+    {
+        SettingCategory.General => "general",
+        SettingCategory.PublicAndPrivacy => "public",
+        SettingCategory.MapAndTracking => "map",
+        SettingCategory.Projects => "projects",
+        SettingCategory.Media => "media",
+        SettingCategory.PeopleAndAccess => "people",
+        SettingCategory.AlertsAndDevices => "alerts",
+        SettingCategory.Advanced => "advanced",
+        SettingCategory.About => "about",
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown category."),
+    };
+
+    public static string Label(this SettingCategory category) => category switch
+    {
+        SettingCategory.General => "General",
+        SettingCategory.PublicAndPrivacy => "Public and privacy",
+        SettingCategory.MapAndTracking => "Map and tracking",
+        SettingCategory.Projects => "Projects",
+        SettingCategory.Media => "Media",
+        SettingCategory.PeopleAndAccess => "People and access",
+        SettingCategory.AlertsAndDevices => "Alerts and devices",
+        SettingCategory.Advanced => "Advanced",
+        SettingCategory.About => "About",
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown category."),
+    };
+
+    public static string Group(this SettingCategory category) => category switch
+    {
+        SettingCategory.General or SettingCategory.PublicAndPrivacy or SettingCategory.MapAndTracking => "The boat",
+        SettingCategory.Projects or SettingCategory.Media => "The logbook",
+        SettingCategory.PeopleAndAccess or SettingCategory.AlertsAndDevices => "People and alerts",
+        _ => "System",
+    };
+}
+
+// The keys other code reads; the builder of the public passages and the alarm code depend on these exact strings.
+public static class SettingKeys
+{
+    public const string PublicDelayHours = "Nasha:Public:DelayHours";
+
+    public const string PublicHoldBackNm = "Nasha:Public:HoldBackNm";
+
+    public const string PublicPrivacyZones = "Nasha:Public:PrivacyZones";
+
+    public const string PeopleRoleList = "Nasha:People:RoleList";
+
+    public const string StatsSince = "Nasha:Stats:Since";
+
+    public const string BasemapTilesFile = "Nasha:Basemap:TilesFile";
+
+    public const string AlertRecipients = "Nasha:Alerts:Recipients";
+
+    public const string AlertEscalateMinutes = "Nasha:Alerts:EscalateMinutes";
+
+    public const string AlertSilentMinutes = "Nasha:Alerts:SilentMinutes";
+
+    public const string AlertWindKnots = "Nasha:Alerts:WindKnots";
+
+    public const string AlertHeelDegrees = "Nasha:Alerts:HeelDegrees";
+
+    public const string AlertBilgeRunsPerHour = "Nasha:Alerts:BilgeRunsPerHour";
+
+    public const string AlertBatteryLowPercent = "Nasha:Alerts:BatteryLowPercent";
+
+    public const string AlertFridgeMaxCelsius = "Nasha:Alerts:FridgeMaxCelsius";
+
+    public const string AlertClearGapMinutes = "Nasha:Alerts:ClearGapMinutes";
+}

@@ -208,6 +208,11 @@ The contract for project tracking slice 1, with project notes as a dated log (de
 | GET | `tracking/latest` (optional `vessel`) | Crew, Editor, Owner | The newest valid fix (time and position) for the Where we are Live card and default window; 404 when none; exact position (S6). See [map component](../guides/map-component.md#latest-fix-crew-editor-owner) |
 | GET | `public/passages` | Anonymous | The stored public passages (delayed, latest leg and legs near the newest fix withheld, privacy zones trimmed) as GeoJSON lines; reads only the stored record; `public, max-age=300` on success only. See [public passages](../guides/public-passages.md) |
 | GET | `stats/lifetime` | anyone, signed in or not | The six public lifetime counters, `since`, `computedThrough` and per-counter `sources`, read from one stored derived record; all zeros and `computedThrough: null` before the first run; `Cache-Control: public, max-age=3600`; no positions or fix times. See [lifetime stats](../guides/lifetime-stats.md) |
+| GET | `settings` (not under `vessels/`) | Editor, Owner (each row by its own read role) | The categories and every setting the caller may read, with effective value, default, per-setting ETag and the catalog fields; `no-store`. [Settings guide](../guides/settings.md) |
+| GET | `settings/{key}` | as above | One setting |
+| PUT | `settings/{key}` | Owner | Body `{value, confirm}`, header `If-Match`; 412 carries `current`. Refused for read-only, "Coming soon" and Entra rows |
+| DELETE | `settings/{key}?confirm=` | Owner | Reset to default (`If-Match`) |
+| GET | `settings/changes` | Editor, Owner | The last 20 changes, for the settings Home |
 | GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor` (decision #46); `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below, decision #44), or one with `?section=` |
 | POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
 | GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project, its tasks, its newest notes (`latestNotes`) and `notesTotal` |

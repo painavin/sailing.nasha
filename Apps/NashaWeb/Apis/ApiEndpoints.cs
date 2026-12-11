@@ -100,6 +100,7 @@ public static class ApiEndpoints
         api.MapTrackingApis();
         api.MapStatsApis();
         api.MapPublicPassagesApis();
+        api.MapSettingsApis();
         api.MapBasemapTokenApi();
 
         if (isLocal)

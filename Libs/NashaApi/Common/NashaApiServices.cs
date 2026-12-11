@@ -56,6 +56,9 @@ public static class NashaApiServices
         services.AddSingleton<TrackingApi>();
         services.AddSingleton<StatsApi>();
         services.AddSingleton<PublicPassagesApi>();
+        services.AddSingleton<SettingsApi>();
+        services.AddSingleton<NashaLib.Settings.ISettingChoiceSource, BasemapTilesChoiceSource>();
+        services.AddHostedService<SettingsRefreshService>();
 
         services.AddOptions<BasemapTokenOptions>()
             .Bind(configuration.GetSection(BasemapTokenOptions.SectionName))

@@ -26,6 +26,7 @@ using Microsoft.Extensions.Options;
 
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 namespace NashaLib.Common;
@@ -80,6 +81,8 @@ public static class NashaStorageServices
         services.TryAddSingleton<ILifetimeStatsStore>(provider => new CosmosLifetimeStatsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // S3, S9: the derived public passages, the same way.
         services.TryAddSingleton<IPublicPassagesStore>(provider => new CosmosPublicPassagesStore(provider.GetRequiredService<ILogbookDocuments>()));
+        // Decision #88: owner settings, one document per area in the same container.
+        services.TryAddSingleton<ISettingsStore>(provider => new CosmosSettingsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // Decision #82: position fixes in their own container, which this never creates.
         services.TryAddSingleton<IFixStore>(provider => new CosmosFixStore(
             new CosmosFixContainer(provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.TelemetryContainer)),
@@ -151,6 +154,9 @@ public static class NashaStorageServices
         services.TryAddSingleton<IPublicPassagesStore>(provider => IsSqlite(provider)
             ? new CosmosPublicPassagesStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryPublicPassagesStore());
+        services.TryAddSingleton<ISettingsStore>(provider => IsSqlite(provider)
+            ? new CosmosSettingsStore(provider.GetRequiredService<SqliteLogbookDocuments>())
+            : new InMemorySettingsStore());
         services.TryAddSingleton<IAuditLog>(provider => IsSqlite(provider)
             ? new SqliteAuditLog(provider.GetRequiredService<SqliteDatabase>())
             : new InMemoryAuditLog());

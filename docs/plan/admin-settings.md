@@ -6,7 +6,8 @@
 - The page looks and behaves like the macOS System Settings and Windows 11 Settings apps: a sidebar of categories with a search box, grouped rows (label, one-line description, control), save per row.
 - **Every setting we have ever thought of is on the page, even if the backend is not built.** Unwired settings are greyed out with a "Coming soon" badge; search finds them all.
 - Saves are immediate per row; public text (cruising region, general plans) publishes on save; there is no Publish step.
-- **Layout prototypes first** (two, A in the macOS style and B in the Windows style), then the real build.
+- **Layout prototypes first** (A in the macOS style, B in the Windows style, then C), then the real build. **Chosen: Prototype C** (2026-12-10): A's left navigation and search, a **Home** entry at the top of the navigation (B's category tiles and recently changed list), and Windows-style scrolling where the navigation stays in view and only the right pane scrolls. Phones keep the iOS-style drill-in list with a sticky Back. Rows are A's inset grouped rows; an edit conflict offers "Reload their version" or "Overwrite with mine".
+- **Display preferences are per browser, not boat settings** (they live in the browser, not the settings store): for example "Remember my place in each category" (default off: the pane returns to the top when you switch category).
 - All settings move into one store, including the basemap file name that today sits in `current.json` ([basemap guide](../guides/basemap.md)).
 
 ## 2. Categories
@@ -26,9 +27,13 @@
 One Cosmos document per area in the `logbook` container: `type: "setting"`, id `settings:<area>`, partition `/vesselId`. The existing `*Options` classes remain the defaults, so nothing changes until a value is edited. The API reads through a short cache (about a minute), validates every write with the options validators, checks the ETag, and writes an audit entry per change. Secrets and Bicep values are never stored here. Local development uses the same code over SQLite.
 
 ## 4. Build order
-- [ ] Layout prototypes A and B (in progress), choose one, delete the prototype code.
-- [ ] Settings store, API (Owner only), audit, validation, ETag; options read through it.
+- [x] Layout prototypes A, B and C built; C chosen. Delete the prototype code when the real page merges.
+- [x] Settings store, API (Owner only for writes), audit, validation, per-setting ETag; options read through it: [settings guide](../guides/settings.md) (2026-12-10, built in a worktree, not deployed).
 - [ ] The real page, with the full inventory from the prototype report (wired and "Coming soon" settings).
-- [ ] Move the basemap file name from `current.json` into the store, with a dropdown of the dated files in the container.
-- [ ] Wire the settings that already exist: public delay, lifetime start, boat time zone, categories, assignable roles, media and basemap-token limits, season text.
-- [ ] Wire the rest as their features are built (privacy zones, per-passage visibility, alarm recipients, boat devices, public override).
+- [x] Move the basemap file name from `current.json` into the store, with a choice of the dated files in the container (`current.json` stays as a fallback for one release).
+- [x] Wire the settings that already exist for the consumers that take `IOptionsMonitor`: public delay and lifetime start. **Still to wire** (their consumers take `IOptions<T>`): boat time zone, categories, assignable roles, page sizes, media and basemap-token limits, season text.
+- [x] Privacy zones, the hold-back distance and the public delay are in the catalog for the public passages builder; alarm recipients and thresholds are editable with confirmation (nothing reads them yet).
+- [ ] Wire the rest as their features are built (per-passage visibility, boat devices, public override).
+
+## 5. Roles and sign-up stay in Entra (Navin, 2026-12-10)
+Roles and the sign-up window need tenant-wide Graph permissions, so the page only **shows** them, read-only, for the Owner and Editor: a link to the Entra admin center, "Managed in Entra" for the window (no live value, no Graph permission requested) and a list of who has which role from the sign-in records (decision #43). No write endpoint, no "Coming soon" switch. See [settings guide §8](../guides/settings.md).

@@ -39,6 +39,9 @@ public sealed record Error(ErrorKind Kind, string Message)
     // Validation only: request field name (as on the wire) to its messages, the shape of RFC 9457's "errors" extension.
     public IReadOnlyDictionary<string, string[]>? FieldErrors { get; init; }
 
+    // Conflict only: what is stored now, for the caller to show. The API turns it into a response body; it is never logged.
+    public object? Details { get; init; }
+
     public static Error Validation(string message) => new(ErrorKind.Validation, message);
 
     public static Error Validation(string field, string message) =>

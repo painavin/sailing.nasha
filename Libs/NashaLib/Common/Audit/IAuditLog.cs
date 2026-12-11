@@ -113,6 +113,19 @@ public static class AuditActions
 
     // The derived public-passages record rewritten by tracking public (S3, S9); field names only, never a position.
     public const string PublicPassagesCompute = "public.passages.compute";
+
+    // An owner setting saved or reset on the settings page (decision #88); the entry names the setting, never the value.
+    public const string SettingUpdate = "setting.update";
+
+    public const string SettingReset = "setting.reset";
+
+    // Alarm thresholds and recipients: the stronger entry, written only for an edit that carried confirm (CLAUDE.md).
+    public const string SettingAlarmUpdate = "setting.alarm.update";
+
+    public const string SettingAlarmReset = "setting.alarm.reset";
+
+    // Privacy zones: the fields name "zone added", "zone removed" or "zone changed" with the zone's name, never a coordinate (S4).
+    public const string SettingZoneUpdate = "setting.zone.update";
 }
 
 public interface IAuditLog

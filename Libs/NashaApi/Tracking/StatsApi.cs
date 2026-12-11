@@ -47,7 +47,7 @@ public sealed record LifetimeStatsResponse(
     DateTimeOffset? ComputedThrough,
     IReadOnlyDictionary<string, string> Sources);
 
-public sealed class StatsApi(ILifetimeStatsStore store, IOptions<LifetimeStatsOptions> options)
+public sealed class StatsApi(ILifetimeStatsStore store, IOptionsMonitor<LifetimeStatsOptions> options)
 {
     // An hour: the figures change only when the processor runs, and the delay already blurs them.
     public const string CacheControl = "public, max-age=3600";
@@ -78,7 +78,7 @@ public sealed class StatsApi(ILifetimeStatsStore store, IOptions<LifetimeStatsOp
                 0,
                 0,
                 0,
-                options.Value.Since.ToUniversalTime(),
+                options.CurrentValue.Since.ToUniversalTime(),
                 null,
                 LifetimeCounters.All.ToDictionary(counter => counter, _ => LifetimeSources.Pending, StringComparer.Ordinal));
     }

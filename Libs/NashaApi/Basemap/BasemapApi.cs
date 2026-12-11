@@ -27,6 +27,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaApi.Apis;
@@ -38,6 +39,7 @@ public sealed partial class BasemapApi(
     Lazy<BlobServiceClient> lazyService,
     IOptions<BasemapTokenOptions> options,
     IOptions<NashaOptions> nasha,
+    ISettingsReader ownerSettings,
     TimeProvider timeProvider,
     ILogger<BasemapApi> logger)
 {
@@ -95,7 +97,9 @@ public sealed partial class BasemapApi(
             return Error.RateLimited("Too many map token requests; try again in a minute.");
         }
 
-        var tilesFile = await GetTilesFileAsync(settings, now, cancellationToken);
+        // Decision #88: the owner's choice wins; current.json stays as the fallback for one release.
+        var chosen = (await ownerSettings.GetAsync(cancellationToken)).Get<string>(SettingKeys.BasemapTilesFile);
+        var tilesFile = string.IsNullOrEmpty(chosen) ? await GetTilesFileAsync(settings, now, cancellationToken) : chosen;
         if (_cached is { } fresh && fresh.ExpiresAt - now >= settings.RenewalMargin)
         {
             return fresh with { TilesFile = tilesFile };

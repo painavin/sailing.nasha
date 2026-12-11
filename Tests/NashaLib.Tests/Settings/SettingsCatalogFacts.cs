@@ -1,0 +1,185 @@
+// Facts about the settings catalog: complete, consistent with the *Options defaults, and every default valid.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+
+using NashaApi.Apis;
+
+using NashaLib.Logbook;
+using NashaLib.Settings;
+using NashaLib.Tracking;
+
+using Xunit;
+
+
+namespace NashaLib.Tests;
+
+public sealed class SettingsCatalogFacts
+{
+    private static readonly string[] _categorySlugs = ["general", "public", "map", "projects", "media", "people", "alerts", "advanced", "about"];
+
+    [Fact]
+    public void EveryCategoryHasSettingsAndKeysAreUnique()
+    {
+        var all = SettingsCatalog.All;
+        Assert.Equal(all.Count, all.Select(setting => setting.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(_categorySlugs, slug => Assert.Contains(all, setting => setting.Area == slug));
+        Assert.True(all.Count >= 105, $"The catalog should hold the whole inventory; it has {all.Count}.");
+    }
+
+    [Fact]
+    public void EveryValueDefaultPassesItsOwnValidation()
+    {
+        foreach (var setting in SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Value))
+        {
+            var choices = setting.ChoiceSource is null ? null : Array.Empty<string>();
+            var result = SettingValidator.Validate(setting, setting.Default, choices);
+            Assert.True(result.IsSuccess, $"{setting.Key}: {result}");
+        }
+    }
+
+    [Fact]
+    public void OnlyTheSettingsSomethingReadsAreWiredAndEverythingElseIsComingSoon()
+    {
+        var wired = SettingsCatalog.All.Where(setting => setting.Wired).Select(setting => setting.Key).Order().ToArray();
+        string[] expected =
+        [
+            SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertClearGapMinutes, SettingKeys.AlertEscalateMinutes,
+            SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertHeelDegrees, SettingKeys.AlertRecipients, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots,
+            SettingKeys.BasemapTilesFile, SettingKeys.PublicDelayHours, SettingKeys.PublicHoldBackNm, SettingKeys.PublicPrivacyZones, SettingKeys.StatsSince,
+        ];
+        Assert.Equal(expected.Order().ToArray(), wired);
+        Assert.All(SettingsCatalog.All.Where(setting => setting.Kind != SettingKind.Value), setting => Assert.False(setting.Wired));
+    }
+
+    [Fact]
+    public void AlarmAndZoneSettingsAreSensitiveAndNeedConfirmation()
+    {
+        string[] alarms = [SettingKeys.AlertRecipients, SettingKeys.AlertEscalateMinutes, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
+        Assert.All(alarms, key =>
+        {
+            Assert.True(SettingsCatalog.TryGet(key, out var setting));
+            Assert.Equal(SettingConfirmation.Always, setting.Confirmation);
+            Assert.True(setting.Sensitive);
+        });
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out var zones));
+        Assert.Equal(SettingConfirmation.OnRemoveOrShrink, zones.Confirmation);
+        Assert.Equal(Role(), zones.ReadRole);
+        Assert.Equal(Role(), zones.EditRole);
+        Assert.Empty((JsonArray)zones.Default!);
+        Assert.Equal(50, zones.MaxItems);
+    }
+
+    [Fact]
+    public void ThePublicPassagesBuilderKeysMatchTheContract()
+    {
+        Assert.Equal("Nasha:Public:DelayHours", SettingKeys.PublicDelayHours);
+        Assert.Equal("Nasha:Public:HoldBackNm", SettingKeys.PublicHoldBackNm);
+        Assert.Equal("Nasha:Public:PrivacyZones", SettingKeys.PublicPrivacyZones);
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicHoldBackNm, out var holdBack));
+        Assert.Equal(SettingType.Decimal, holdBack.Type);
+        Assert.Equal(25m, holdBack.Default!.GetValue<decimal>());
+        Assert.Equal(0m, holdBack.Min);
+        Assert.Equal(500m, holdBack.Max);
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicDelayHours, out var delay));
+        Assert.Equal(SettingType.Duration, delay.Type);
+        Assert.Equal(24, delay.Default!.GetValue<int>());
+        Assert.Equal(24m, delay.Min);
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out var zones));
+        Assert.Equal(SettingType.List, zones.Type);
+        Assert.Equal(ListShape.Zones, zones.ListShape);
+    }
+
+    // The catalog is the only source of defaults: each *Options default must equal it (decision #88).
+    [Fact]
+    public void CatalogDefaultsMatchTheOptionsDefaults()
+    {
+        var logbook = new LogbookOptions();
+        var media = new MediaOptions();
+        var token = new BasemapTokenOptions();
+        var stats = new LifetimeStatsOptions();
+        var publicOptions = new PublicTrackingOptions();
+        var expected = new Dictionary<string, object>
+        {
+            [LogbookOptions.SectionName + ":BoatTimeZone"] = logbook.BoatTimeZone,
+            [LogbookOptions.SectionName + ":Categories"] = logbook.EffectiveCategories.ToArray(),
+            [LogbookOptions.SectionName + ":PlannedPageSize"] = logbook.PlannedPageSize,
+            [LogbookOptions.SectionName + ":CompletedPageSize"] = logbook.CompletedPageSize,
+            [LogbookOptions.SectionName + ":OpenSectionLimit"] = logbook.OpenSectionLimit,
+            [LogbookOptions.SectionName + ":MaxPageSize"] = logbook.MaxPageSize,
+            [MediaOptions.SectionName + ":UploadUrlMinutes"] = media.UploadUrlMinutes,
+            [MediaOptions.SectionName + ":ReadUrlMinutes"] = media.ReadUrlMinutes,
+            [MediaOptions.SectionName + ":BlockSizeBytes"] = media.BlockSizeBytes,
+            [MediaOptions.SectionName + ":StalePendingHours"] = media.StalePendingHours,
+            [BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes"] = token.TokenLifetimeMinutes,
+            [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = token.RenewalMarginMinutes,
+            [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = token.RateLimitPerMinute,
+            [BasemapTokenOptions.SectionName + ":ContainerName"] = token.ContainerName,
+            [SettingKeys.PublicDelayHours] = publicOptions.DelayHours,
+            [SettingKeys.StatsSince] = SettingValidator.FormatInstant(stats.Since),
+        };
+
+        foreach (var (key, value) in expected)
+        {
+            Assert.True(SettingsCatalog.TryGet(key, out var setting), $"{key} is missing from the catalog.");
+            var catalogDefault = setting.Default;
+            switch (value)
+            {
+                case string[] names:
+                    Assert.Equal(names, ((JsonArray)catalogDefault!).Select(item => item!.GetValue<string>()).ToArray());
+                    break;
+                case int number:
+                    Assert.Equal(number, catalogDefault!.GetValue<int>());
+                    break;
+                default:
+                    Assert.Equal(value.ToString(), catalogDefault!.GetValue<string>());
+                    break;
+            }
+        }
+    }
+
+    // The catalog range and the Options validator must agree at both ends (decision #88: the catalog owns the range).
+    [Fact]
+    public void TheCatalogRangesAgreeWithTheOptionsValidators()
+    {
+        var delay = Range(SettingKeys.PublicDelayHours);
+        Assert.Equal(24, delay.Min);
+        Assert.Equal(PublicTrackingOptions.MaxDelayHours, delay.Max);
+        Assert.True(Delay(delay.Min), "the validator must accept the catalog minimum");
+        Assert.True(Delay(delay.Max), "the validator must accept the catalog maximum");
+        Assert.False(Delay(delay.Max + 1));
+
+        // The Options validator's own 24 hour floor lands with the public passages builder; the catalog already refuses 23.
+        Assert.True(SettingValidator.Validate(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayHours), JsonValue.Create(delay.Min - 1)).IsFailure);
+
+        var upload = Range(MediaOptions.SectionName + ":UploadUrlMinutes");
+        Assert.All([upload.Min, upload.Max], minutes => Assert.True(Media(new MediaOptions { UploadUrlMinutes = minutes })));
+        Assert.False(Media(new MediaOptions { UploadUrlMinutes = upload.Min - 1 }));
+        Assert.False(Media(new MediaOptions { UploadUrlMinutes = upload.Max + 1 }));
+
+        var block = Range(MediaOptions.SectionName + ":BlockSizeBytes");
+        Assert.All([block.Min, block.Max], bytes => Assert.True(Media(new MediaOptions { BlockSizeBytes = bytes })));
+        Assert.False(Media(new MediaOptions { BlockSizeBytes = block.Min - 1 }));
+        Assert.False(Media(new MediaOptions { BlockSizeBytes = block.Max + 1 }));
+
+        var life = Range(BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes");
+        Assert.All([life.Min, life.Max], minutes => Assert.True(Token(new BasemapTokenOptions { TokenLifetimeMinutes = minutes, RenewalMarginMinutes = 1 })));
+        Assert.False(Token(new BasemapTokenOptions { TokenLifetimeMinutes = life.Min - 1, RenewalMarginMinutes = 1 }));
+        Assert.False(Token(new BasemapTokenOptions { TokenLifetimeMinutes = life.Max + 1, RenewalMarginMinutes = 1 }));
+    }
+
+    private static (int Min, int Max) Range(string key)
+    {
+        Assert.True(SettingsCatalog.TryGet(key, out var setting));
+        return ((int)setting.Min!.Value, (int)setting.Max!.Value);
+    }
+
+    private static bool Delay(int hours) => new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayHours = hours }).Succeeded;
+
+    private static bool Media(MediaOptions options) => new MediaOptionsValidator().Validate(null, options).Succeeded;
+
+    private static bool Token(BasemapTokenOptions options) => new BasemapTokenOptionsValidator().Validate(null, options).Succeeded;
+
+    private static NashaLib.Common.Role Role() => NashaLib.Common.Role.Owner;
+}
