@@ -53,7 +53,7 @@ Hiding is cosmetic; the API checks the role on every call (A5).
 
 **Public** ([`public-api.ts`](../../Webs/NashaSite/src/components/where/public-api.ts), `WherePublic.tsx`):
 
-- `GET /api/public/passages` (delayed, withheld and trimmed as in [GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages); the answer's shape is in [public passages](public-passages.md)), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
+- `GET /api/public/passages` (delayed, withheld and trimmed as in [GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time); the answer's shape is in [public passages](public-passages.md)), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
 - **A signed-out visitor now makes a basemap request and connects to Azure Storage for the tiles**; the early preconnect and PMTiles header read in `basemap-warm.ts` stay crew only, so a public visit pays the connection when the map starts.
 - Nothing else is fetched: no tracks, no latest GPS fix, no settings, no crew route (`e2e/where-we-are.spec.ts` asserts it).
 - If the token fails the list and the Play card still work and the map frame says so; if the map cannot start (no WebGL) `MapErrorBoundary` says so and the rest stays up.
@@ -83,7 +83,7 @@ Crew times use the boat's zone (Q3).
 
 ## Deferred, and why
 
-- **The full public projection** (named regions, real privacy zones, the S5 override text, the stored-passages model): the public view uses the minimal projection of [GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages) until then.
+- **The full public projection** (named regions, real privacy zones, the S5 override text, the stored-passages model): the public view uses the minimal projection of [GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time) until then.
   No region is shaded.
   No track or point is built into a page (`dist-tests/no-track-data.test.ts`).
 - **Nights at anchor and anchorage lists**: the data does not exist (detectors D2 and D3); left out, not faked.

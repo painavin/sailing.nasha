@@ -66,7 +66,7 @@ It is set only on GPS fixes newly written; existing GPS fixes are never rewritte
 What that means in practice:
 - **Stored GPS fixes under the old names are not read any more.** Reimport them with `NashaApp tracking import-garmin --apply` (it writes the new names and is safe to repeat). In Azure, any document already in the `telemetry` container under the old names stays unread until it is deleted; whether the container holds any in production could not be checked from the repository, so Navin decides: delete the old documents and reimport.
 - **A stored custom value for the old setting key is ignored**, so `MinLegGpsFixes` is at its default until it is set again.
-- **Stored Segments and the stored public record** are rebuilt with `NashaApp tracking process --apply --rebuild` (then the public step); the stamp changes anyway. An applied rebuild removes every stored segment unread, so segments written under the old names go too.
+- **Stored Segments** are rebuilt with `NashaApp tracking process --apply --rebuild` (hidden passages are kept by Leg id and a confirmation is needed when some would be lost); the public passages follow at once because they are computed from the Segments. An applied rebuild removes every stored segment unread, so segments written under the old names go too.
 - **Old audit rows keep the old target value** (`fixes`): history, never migrated. Nothing reads the target type back.
 - **A local `.local/nasha.db` from before the rename** keeps an unused `fixes` table; it still opens, because the new table is created when missing. Delete the file and reimport (see [dev setup](../guides/dev-setup.md)).
 

@@ -152,8 +152,7 @@ async function stubProcess(
     return route.fulfill({
       json: {
         ...sampleLastRun.last,
-        message:
-          'Done: 3 legs and 4 stays; stats updated. Skipped the public step: no privacy zone is saved.',
+        message: 'Done: 3 legs and 4 stays; stats updated.',
       },
     });
   });
@@ -445,11 +444,7 @@ test.describe('settings page, desktop', () => {
     await expect(row.getByRole('button', { name: 'Process positions' })).toBeDisabled();
     await expect(row.getByRole('button', { name: 'Rebuild…' })).toBeDisabled();
     process.release();
-    await expect(
-      row.getByText(
-        'Done: 3 legs and 4 stays; stats updated. Skipped the public step: no privacy zone is saved.',
-      ),
-    ).toBeVisible();
+    await expect(row.getByText('Done: 3 legs and 4 stays; stats updated.')).toBeVisible();
     await expect(row.getByRole('button', { name: 'Process positions' })).toBeEnabled();
     await expect
       .poll(() => process.posts)

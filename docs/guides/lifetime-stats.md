@@ -45,7 +45,7 @@ When a detector lands it only has to fill its number and change its `Sources` en
 
 ## 5. Miles sailed and passages (the two measured counters)
 
-**The miles are the sum of the stored closed Legs in the stats window** (`stored-legs-2`), read from the segments only; the public passages and their stamp play no part ([GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
+**The miles are the sum of the stored closed Legs in the stats window** (`stored-legs-2`), read from the segments only; the public passages play no part ([GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
 Distance sailed inside a privacy zone or on a Leg the hold-back withholds **is** counted: the number is the true total and says nothing about where.
 
 **Accuracy we accept:** a straight line between GPS fixes cuts corners, so with sparse GPS fixes the miles read low, never high; haversine is within about 0.5% of the ellipsoid.
@@ -55,7 +55,7 @@ Good enough for a public headline.
 **Passages are counted over the same Legs** (`stored-legs-2`): one per Leg segment that starts at or after `Since`, the open one included, Stays never, with no delay, zones or hold-back.
 
 **Order.**
-The processing run builds the segments, then the public passages, then the stats ([GPS fix processing §3.2](../architecture/gps-fix-processing.md#32-the-run-service)). The stats step needs only the segments, so it still runs when the public step is skipped (no privacy zone) or fails.
+The processing run builds the segments, then the stats ([GPS fix processing §3.2](../architecture/gps-fix-processing.md#32-the-run-service)). The stats step needs only the segments. The public passages are not a step: they are computed when asked.
 Run alone, `tracking stats` reads the segments as last stored; if new GPS fixes have not been processed yet, the miles do not include them.
 It also prints `Segments last built through <time>` and a warning when the newest GPS fix is later, so a run on old segments is visible.
 After the deploy that introduced this rule the old stored stats still hold the old figure and the old source string until the next stats step runs.

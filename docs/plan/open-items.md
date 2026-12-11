@@ -18,9 +18,10 @@
 
 ### 44. S5: hide a single passage from the public (from #38)
 
-- Reworked 2026-12-11 on the branch `agent/passage-visibility` (first version `8849db4`; decision #100 rewritten): the choice is a field on the Leg (`Segment.PublicVisible`, default true), with no separate store, span overlap or hash in the stamp. The builder drops a hidden Leg last (rules off too) and still holds nearby Legs back from it. A normal run keeps the flag by Leg id; a rebuild reads id and flag tolerantly before the purge and carries the flag to new Legs with the same id. The dry run and the apply warn with the count of hidden passages whose id is gone (they become visible again and need hiding again); an apply with a count above zero needs `--confirm`, and the Process button asks a second time with the count. The first privacy review (`/tmp/privacy-review-3.md`, #51) is mostly moot after the rework. **Waits on:** an independent re-review of the rework, then Navin's go to merge into `main`. The override text half of S5 is not built.
-- Known gap: a crash between the purge and the write of the new segments loses the flags of a rebuild (the next rebuild then finds nothing hidden). The window is small and the apply is a person's; decide whether to guard it (for example by writing the new Legs before deleting the old ones once old-shape documents are gone).
-- Not guarded: a normal run whose changed GPS fixes remove a hidden Leg (an import) reports `hiddenLost` in the Process answer but does not ask first; its replacement is visible by default.
+- Reworked 2026-12-11 on the branch `agent/passage-visibility` (first version `8849db4`; decision #100 rewritten): the choice is a field on the Leg (`Segment.PublicVisible`, default true), with no separate store, span overlap or hash. The builder drops a hidden Leg last (rules off too) and still holds nearby Legs back from it. A normal run keeps the flag by Leg id; a rebuild reads id and flag tolerantly before the purge and carries the flag to new Legs with the same id. The dry run and the apply warn with the count of hidden passages whose id is gone (they become visible again and need hiding again); an apply with a count above zero needs `--confirm`, and the Process button asks a second time with the count.
+- Follow-up the same day (decision #103): the public passages are computed at request time from the stored Legs through one narrow source, so a hide is read live (within the cache windows) and there is no stored public record, stamp or step 2.
+- **Accepted by Navin (#54 and #55 on his list), no guard to build:** (1) a crash between the rebuild's purge and the write of the new segments loses the flags of that rebuild; (2) a normal run whose changed GPS fixes remove a hidden Leg only reports `hiddenLost` in the Process answer, and its replacement is visible by default.
+- **Waits on:** an independent re-review of the rework and the live source, then Navin's go to merge into `main`. The override text half of S5 is not built.
 
 ### 40. Alarm recipients: the sender does not exist yet (from #14)
 
@@ -54,9 +55,9 @@
 
 - Requirement S9 (headline feature): replay a season as an animated track on the map, shown on the landing page; also a single passage and every track ever sailed, with speed controls and a draggable timeline, journal entries and photos where they were taken, optional speed and wind overlays, a share link and a later MP4 export. The public and shared versions follow the privacy rules (delayed, zones trimmed, never the current anchorage, hidden passages left out). Built today: only the crew page's Play card, which replays the one picked passage (`PlayCard.tsx`, `playback.ts`, `use-player.ts`). Not built: the season replay, the landing-page one, the public timelapse, the server-simplified tracks per passage and season, sharing and export. Needs a design first (what the landing page shows, how a season is chosen, what the server precomputes). **Waits on:** Navin (scope and design), then an agent.
 
-### 48. Hiding a passage blanks the whole public list for about five minutes (from #44)
+### 48. Hiding a passage blanks the whole public list for about five minutes (from #44) - REPLACED by decision #103
 
-- After a toggle the stored public record no longer matches its stamp (the Leg's flag is in the segment hash), so `GET /api/public/passages` is empty until the queued run rebuilds it (about `Nasha:Tracking:Process:DelayMinutes`, 5 minutes by default). It hides everything for a while, not only the toggled passage. Options: accept; or filter hidden Legs at read time in `PublicPassagesApi` (immediate, and the record stays served; the API would need each hidden Leg's span, which the segment hash does not carry); or run step 2 inside the toggle call. A passage hidden a moment ago can also stay visible for up to about 6 minutes in a visitor's cache (the 300 s HTTP cache plus the 60 s memory cache): documented. **Waits on:** Navin.
+- No longer true on the branch `agent/passage-visibility`: the public passages are computed at request time, so there is no stamp to differ and the list is never blank after a toggle, a new Leg or a setting change. What remains is the cache windows: a hide shows within `PublicPassagesApi.CacheLifetime` (60 s per host instance) plus the 300 s browser and edge cache, about six minutes at most (the host that took the toggle drops its memory copy at once). Documented in [GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint). The item closes when the branch is merged.
 
 ### 49. Leftovers from the passage visibility work (from #44)
 
@@ -83,7 +84,7 @@ Status after the rework (2026-12-11):
 3. A malformed entry failed open: **handled differently**, a `publicVisible` that is not a boolean makes the segment read throw (the public path fails), and the id-and-flag read for a rebuild counts it as hidden; tests in `SegmentDocumentFacts` and `PublicPassagesApiFacts`.
 4. Two surviving mutations: **fixed with tests**: the hold-back reference of a hidden latest and a hidden open Leg (`PassageVisibilityBuilderFacts`) and the NashaFn role-before-body check (`ProcessHostFacts.NashaFnTheVisibilityRoleIsCheckedBeforeTheBodyAndABadBodyIs400Or413`).
 5. The eye's wording: **done** (see #49).
-- Still open from the review: F4 and F5 (the cache windows and the empty list after a toggle, #48) and the missing test of a toggle racing a step-2 run (the parts are tested apart). **Waits on:** Navin for #48; the re-review for the rest.
+- Still open from the review: F4 (the cache windows, documented) and the missing test of a toggle racing a computation (the parts are tested apart). F5 (the empty list after a toggle) is gone with decision #103. **Waits on:** the re-review.
 
 ### 4. Azure (each step needs Navin's approval)
 
