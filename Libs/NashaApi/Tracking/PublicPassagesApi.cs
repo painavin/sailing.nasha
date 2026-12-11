@@ -149,6 +149,12 @@ public sealed partial class PublicPassagesApi(
             // log, must retract what was published, and a smaller one must not be trusted. An old record with no stamp is treated
             // the same. Only the hash of the segments is read here, never a position.
             var record = stored.Value;
+            if (record is { StampUnreadable: true })
+            {
+                LogUnreadableStamp(logger);
+                record = null;
+            }
+
             if (record is not null)
             {
                 var segmentsHash = await fingerprint.ComputeAsync(Vessels.Nasha, cancellationToken);
@@ -187,6 +193,9 @@ public sealed partial class PublicPassagesApi(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings or segments (delay, hold-back, privacy zones, splitter version or segment set); serving an empty list until tracking public is run again.")]
     private static partial void LogStaleSettings(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages record has an unreadable stamp; serving an empty list until tracking public is run again.")]
+    private static partial void LogUnreadableStamp(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No public passages record is stored; serving an empty list. Has tracking public been run?")]
     private static partial void LogNoRecord(ILogger logger);

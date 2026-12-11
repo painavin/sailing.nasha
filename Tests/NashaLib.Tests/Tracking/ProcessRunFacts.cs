@@ -37,6 +37,16 @@ internal sealed class RecordingQueue : IProcessQueue
     }
 }
 
+// A public record store that refuses every call, so the public step fails.
+internal sealed class FailingPublicPassagesStore : IPublicPassagesStore
+{
+    public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken) =>
+        Task.FromResult<Result<PublicPassagesRecord?>>(Error.Conflict("The public record store is down."));
+
+    public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) =>
+        Task.FromResult<Result>(Error.Conflict("The public record store is down."));
+}
+
 // Runs a hook when the GPS fixes are read, so a test can move the clock or set the requested flag in the middle of a step.
 internal sealed class HookedGpsFixStore(InMemoryGpsFixStore inner, Func<Task> hook) : IGpsFixStore
 {
@@ -59,7 +69,7 @@ internal sealed class ProcessHarness
 {
     public static readonly DateTimeOffset Now = new(2030, 1, 10, 12, 0, 0, TimeSpan.Zero);
 
-    public ProcessHarness(PublicTrackingOptions? publicOptions = null, ProcessOptions? processOptions = null, IAuditLog? audit = null, Func<Task>? readHook = null)
+    public ProcessHarness(PublicTrackingOptions? publicOptions = null, ProcessOptions? processOptions = null, IAuditLog? audit = null, Func<Task>? readHook = null, IPublicPassagesStore? failingPublicStore = null)
     {
         Time = new FakeTimeProvider(Now);
         Audit = audit ?? new InMemoryAuditLog();
@@ -72,8 +82,8 @@ internal sealed class ProcessHarness
         Runner = new ProcessRunner(
             RunStore,
             new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time),
-            new PublicPassagesProcessor(gpsFixes, Segments, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
-            new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
+            new PublicPassagesProcessor(gpsFixes, Segments, failingPublicStore ?? PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
+            new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, segmentOptions, settings, Time),
             settings,
             Audit,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
@@ -176,6 +186,25 @@ public sealed class ProcessRunFacts
         Assert.Equal(ProcessStepStatus.Done, summary.Steps[2].Status);
         Assert.Null((await harness.PublicStore.GetAsync(Vessels.Nasha, None)).Value);
         Assert.Contains("no privacy zone", summary.Message, StringComparison.Ordinal);
+
+        // The stats come from the segments alone: the Leg's miles are stored although nothing was published.
+        var stats = (await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value!;
+        Assert.True(stats.MilesSailedNm > 0);
+        Assert.Equal(1, summary.Steps[2].Counts["legsRead"]);
+    }
+
+    [Fact]
+    public async Task AFailedPublicStepIsReportedButTheStatsStepStillRunsOnTheSegments()
+    {
+        var harness = new ProcessHarness(failingPublicStore: new FailingPublicPassagesStore());
+        await harness.SeedAsync();
+
+        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+
+        Assert.Equal((ProcessRunStatus.Failed, 2), (summary.Status, summary.FailedStep));
+        Assert.StartsWith("Failed at step 2 (Public passages)", summary.Message, StringComparison.Ordinal);
+        Assert.Equal([ProcessStepStatus.Done, ProcessStepStatus.Failed, ProcessStepStatus.Done], summary.Steps.Select(step => step.Status));
+        Assert.True((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value!.MilesSailedNm > 0);
     }
 
     [Fact]

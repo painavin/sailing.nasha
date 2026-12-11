@@ -17,14 +17,13 @@
 
 ### 2. Before anything deploys
 
-- After the push, rebuild the public record and the stats on production (the Process positions button, or `tracking public --apply` then `tracking stats --apply`). Until then the public page is empty and the stats keep the old figure. **Waits on:** the re-look fixes in #21, then Navin.
+- After the push, rebuild the public record and the stats on production (the Process positions button, or `tracking public --apply` then `tracking stats --apply`). Until then the public page is empty (the rule version changed again) and the stats keep the old figure and source. **Waits on:** Navin, after the deploy.
 - After the next deploy, check that the rate limiter's client address is right: it takes the last `X-Forwarded-For` entry and assumes one proxy entry. See decision #95. **Waits on:** Claude.
 - Confirm CI is green and look at the live site for the commits that are already on `origin/main`. **Waits on:** Claude.
 
 ### 3. Follow-up code and docs
 
 - Hardcoded privacy limits (the zone margin, the jump cut, the caps): decide whether they become settings at all. **Waits on:** Navin.
-- Decision #98: the delay is in minutes and 0 switches the public privacy rules off, which supersedes the 24-hour floor. **Waits on:** Claude.
 - Wording in `.claude/CLAUDE.md` lines 48 and 49 ("exact places become public only after departure, with the agreed delay"; "privacy zones are always trimmed out") is false at delay 0. Proposed: add "A delay of 00:00 switches the public privacy rules off, a deliberate choice by the owner" and "while the rules are on". **Waits on:** Navin's approval.
 - Requirements S2 to S6 and S8 disagree with the code (listed in the fix-processing doc, section 14). **Waits on:** Navin.
 
@@ -51,10 +50,6 @@
 
 - Update the status section of [docs/README.md](../README.md) at the end of each session.
 
-### 12. Lifetime stats from the private segments
-
-- Proposal: count the stored Leg segments with only the delay cutoff, so the miles are true (zone stretches and held-back legs count) and the stats stop depending on the public record. Today they follow the published passages. **Waits on:** Navin.
-
 ### 13. Simplification candidates
 
 - From the fix-processing doc, section 15: public builder re-slices raw fixes per Leg; the six-field stamp and the segment-set hash; three caches in a row; 14 builder rules and two zone trims; steps 2 and 3 separate with no stamp on the stats; duplicated helpers. Go through them once the doc is merged. **Waits on:** Navin.
@@ -69,7 +64,6 @@
 - The label "Gap that ends a segment" is misleading: the splitter never ends a segment at a gap.
 - `ProcessRunSource.Cli` is never used: the CLI verbs bypass `ProcessRunner`, so a hand run takes no lock.
 - `GET /api/tracking/latest` has no Static Web Apps role rule. Only the server check protects it.
-- The stats record has no stamp, so a change to the delay, hold-back or zones empties the public page at once but leaves the stats until the next run.
 
 ### 15. Decision log
 
@@ -100,22 +94,17 @@ The owner's settings page lists every setting; those below still show "Coming so
 - **Local lesson:** the Local environment defaults to the in-memory store, so a separate import and process lose the data; the script sets `Nasha__Storage__Provider=Sqlite` for Local and fails if the process step reads 0 GPS fixes. The first local run wrote 6,120 GPS fixes into memory.
 - **Waits on:** the push (Navin's go), then Claude runs steps 2 and 3 with the what-if shown first, and Navin runs steps 4 and 5 himself.
 
-### 21. Fixes from the independent re-look (report: /tmp/privacy-review-2.md)
-
-- The fixes for the newest-GPS-fix read, the false public texts, the stamp with a missing field, the doc corrections and the test gaps are built: `/tmp/relook-fixes.patch` (17 files; agent reports 4349 .NET tests, 937 site tests, 270 dist-tests and 253 e2e passed). Merged and staged (Navin approved the wording and the merge, 2026-12-11); checks running. **Waits on:** Claude (checks), then Navin's go to commit and push.
-- **Decision #98** is already item 3.
-
-### 29. The hold-back reference read is never cleaned
-
-- A position glitch with a plausible present time can still become the newest trusted GPS fix and push the real newest one out of the reference set (the read checks only `Valid`). Idea: also use the newest segment's last GPS fix, Stay included, as a reference. Best effort under decision #94; decide whether to build it. **Waits on:** Navin.
-
-### 30. Unreadable stamp logs the generic warning
-
-- A stamp that fails to parse now logs the same "different settings or segments" warning as a mismatch, so the two can't be told apart in the logs. Small: add a separate fixed line (no values). **Waits on:** Navin's go.
-
 ### 31. gitleaks on the built site output
 
 - `gitleaks dir` flags the public Azurite dev-storage key in the gitignored `Webs/NashaSite/dist/_astro/browser.*.js`. Build noise, not a secret, and the history scan is clean; consider an allow-list entry in `.gitleaks.toml` so a working-tree scan is quiet. **Waits on:** Navin's go.
+
+### 33. Pre-push rule in CLAUDE.md
+
+- Proposed sentence for "Build, Test and Change Management": "Before any push, run every CI check, not a hand-picked subset: for the site that is `pnpm check`, `lint`, `format:check` (fix with `pnpm exec prettier --write <file>`), `test`, `build`, `test:dist` and `api:types:check`, and for .NET `dotnet format Nasha.sln --verify-no-changes`. `scripts/check.sh --skip-e2e` runs all of these, so prefer it over typing the list." Also: `pnpm lint` needs `pnpm check` first on a fresh checkout (it generates the Astro types). **Waits on:** Navin's approval.
+
+### 34. The docs link check is not in CI
+
+- The link and anchor checker I run (`/tmp/fix-processing-links.py`) is not part of CI or `scripts/check.sh`, so a broken doc link or anchor is caught only when someone runs it. The settings reference has its own link test; nothing covers the rest of `docs/`. Idea: move the checker into `scripts/` and call it from `check.sh` and CI (two known `%20` PDF links need handling). **Waits on:** Navin's go.
 
 ## Closed
 
@@ -131,3 +120,4 @@ The owner's settings page lists every setting; those below still show "Coming so
 | | "Segments last built through" stays as the end of the newest stored segment | 2026-12-11 |
 | | Decisions #94 to #97 written | 2026-12-11 |
 | | Delay change built and committed locally (`0cf58d6`) | 2026-12-11 |
+| Lifetime stats read the stored segments only and are live (decision #98); hold-back reference from the newest segment (#29); own log line for an unreadable stamp (#30); CI format fix `7c8837c` pushed (#32); `scripts/check.sh` already runs `dotnet test` with `-m:1` (#35 needed nothing) | 2026-12-11 |

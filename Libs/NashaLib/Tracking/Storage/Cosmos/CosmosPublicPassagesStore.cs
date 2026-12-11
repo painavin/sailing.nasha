@@ -112,15 +112,18 @@ internal static class PublicPassagesDocument
         }
 
         // A stamp with a missing or wrong field reads as no stamp: the record is never served, and the next run rewrites it.
+        var unreadable = false;
         if (body["stamp"] is { } stampNode && !TryReadStamp(stampNode))
         {
             body.Remove("stamp");
+            unreadable = true;
         }
 
         try
         {
-            return body.Deserialize<PublicPassagesRecord>(StorageJson.Options)
+            var record = body.Deserialize<PublicPassagesRecord>(StorageJson.Options)
                 ?? throw new InvalidDataException($"Document {document[CosmosDocumentMapping.IdProperty]} is empty.");
+            return unreadable ? record with { StampUnreadable = true } : record;
         }
         catch (JsonException refused)
         {

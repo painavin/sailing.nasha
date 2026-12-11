@@ -5,7 +5,7 @@
 
 What the public sees on [Where we are](where-we-are.md): past passages, from the stored Leg segments of the [passage log](passage-log.md), with the newest ones held back.
 Built like [lifetime stats](lifetime-stats.md): computed by a command, stored as one document, served from the stored copy.
-The lifetime miles are the miles of the passages published here ([GPS fix processing §7](../architecture/gps-fix-processing.md#7-step-3-the-lifetime-stats)).
+The lifetime miles do not use the passages published here: they come from the stored segments alone ([GPS fix processing §7](../architecture/gps-fix-processing.md#7-step-3-the-lifetime-stats)).
 
 ## What this protects and what it does not
 
@@ -16,7 +16,7 @@ The standard and the full list of limits are in [GPS fix processing §11](../arc
 ## Flow
 
 1. `NashaApp tracking public [--vessel nasha] [--apply] [--allow-no-zones] [--env ...]` runs [`PublicPassagesProcessor`](../../Libs/NashaLib/Tracking/Stats/PublicPassagesProcessor.cs).
-   It reads the stored Leg segments, each Leg's cleaned line and the newest GPS fixes, builds the passages with the pure [`PublicPassagesBuilder`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs), and with `--apply` stores one `public-passages:<vessel>` document ([GPS fix processing §6.1 to §6.4](../architecture/gps-fix-processing.md#61-inputs)).
+   It reads the stored Leg segments, each Leg's cleaned line, the newest GPS fixes and where the newest segment ends (the hold-back references), builds the passages with the pure [`PublicPassagesBuilder`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs), and with `--apply` stores one `public-passages:<vessel>` document ([GPS fix processing §6.1 to §6.4](../architecture/gps-fix-processing.md#61-inputs)).
    A dry run writes nothing; an apply writes one audit entry (X4) of field names only.
    New GPS fixes also queue a run that applies it ([passage log §9](passage-log.md#9-processing-new-positions-d8)).
 2. `GET /api/public/passages` ([`PublicPassagesApi`](../../Libs/NashaApi/Tracking/PublicPassagesApi.cs)) reads only that stored document, after a stamp check ([GPS fix processing §6.5 and §6.6](../architecture/gps-fix-processing.md#65-the-stamp-and-what-empties-the-record)).

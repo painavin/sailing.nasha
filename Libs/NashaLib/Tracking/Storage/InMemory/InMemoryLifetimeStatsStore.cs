@@ -74,7 +74,6 @@ internal static class LifetimeStatsChecks
     public static LifetimeStats ToStoredPrecision(LifetimeStats stats) => stats with
     {
         Since = Trim(stats.Since),
-        ComputedThrough = Trim(stats.ComputedThrough),
         ComputedAt = Trim(stats.ComputedAt),
     };
 

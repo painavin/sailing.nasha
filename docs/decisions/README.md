@@ -102,6 +102,7 @@
 | 95 | 2026-12-11 | [One shared per-client rate limiter for every anonymous or signed-in route that needs one; the client address is the last forwarded entry.](#decision-95) | Decided |
 | 96 | 2026-12-11 | [Only the Owner can press Process positions or ask for a rebuild.](#decision-96) | Decided |
 | 97 | 2026-12-11 | [The site's own pages may ask the browser for its location; only the new-zone map does.](#decision-97) | Decided |
+| 98 | 2026-12-11 | [The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live: no delay, the open Leg counts; supersedes the published-miles point of #94 and the whole-day cutoff of #89.](#decision-98) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -1899,4 +1900,26 @@ Edit never asks, and a refusal or a timeout keeps the world view.
 
 - **Why:** Starting the map where the person is makes placing a zone quick, and the header was the only thing preventing it.
 - **Rejected options:** Keeping geolocation blocked everywhere; allowing it for other origins or frames.
+- **Status:** Decided
+
+<a id="decision-98"></a>
+
+### 98. The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live.
+
+*2026-12-11*
+
+Navin decided two things.
+
+**The delay.** `Nasha:Public:DelayMinutes` runs from 0 to 4320 minutes (the page has a slider in 5-minute steps and an hh:mm field), replacing the old whole-hours setting with its 24-hour floor.
+A delay of 0 switches the public privacy rules off: no delay, no hold-back and no zone cut, so everything the owner records is public.
+It is the owner's deliberate choice; saving 0 asks for a confirmation, the page shows a notice while it is 0, and the public answer says the rules are off.
+A delay of 1 to 59 minutes keeps every rule on.
+
+**The stats.** The lifetime stats show true live data and nothing is cut off for the public.
+`LifetimeStatsProcessor` reads only the stored Segments, never the public passages: the miles are every Leg from `Nasha:Stats:Since`, the open Leg included, with no delay, zones or hold-back.
+`ComputedThrough` and the guard in `StatsApi` that held back a newer record are gone, and the source string is `stored-legs-2`.
+This supersedes the "lifetime miles are the published miles" point of #94 and the whole-UTC-day cutoff of #89 for the miles.
+
+- **Why:** The boat's AIS is public anyway (#94), so hiding the total adds nothing, and the home page should tick up while the boat sails. A delay of 0 is the owner's choice to show everything.
+- **Rejected options:** Keeping a delay cutoff on the stats; a separate setting for the stats delay; keeping the 24-hour floor.
 - **Status:** Decided

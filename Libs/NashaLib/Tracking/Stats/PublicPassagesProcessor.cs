@@ -136,9 +136,10 @@ public sealed class PublicPassagesProcessor(
             HoldBackNm = options.HoldBackNm,
             Zones = options.ZoneAreas(),
             RulesOff = options.RulesOff,
+            NewestSegmentEnd = listed.Value.MaxBy(segment => segment.End)?.EndPosition,
         });
         var stamp = PublicPassagesStamp.Of(options, splitterVersion, SegmentSetFingerprint.Of(legs));
-        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = stamp, DroppedOldestDistanceM = built.DroppedOldestDistanceM };
+        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = stamp };
         var previous = await store.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
         {
