@@ -1,30 +1,50 @@
 # SV Nasha: trials
 
 > Status: **DRAFT** (2026-12-07).
-> The trials listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first), in the order set by [plan §0b](plan.md#0b-trials). Each section gives the question, the setup, the exact steps, what we expect and, once run, what happened. Anything that changes a choice gets a decision-log entry; when a trial ends, its conclusions go into the doc that owns them (see [architecture §7](../architecture/architecture.md#7-decided-by-trials-update-this-doc-when-each-ends)).
+> The trials listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first), in the order set by [plan §0b](plan.md#0b-trials).
+> Each section gives the question, the setup, the exact steps, what we expect and, once run, what happened.
+> Anything that changes a choice gets a decision-log entry; when a trial ends, its conclusions go into the doc that owns them (see [architecture §7](../architecture/architecture.md#7-decided-by-trials-update-this-doc-when-each-ends)).
 
 ## Trial 1: boat sign-in through the site's `/api`
 
 ### Question
 
-Decision #32 replaced mutual TLS with **OAuth 2.0 client credentials against Entra ID** (the workforce tenant of `sub-free`): each boat device has its own app registration with a **certificate credential**, so the private key never leaves the boat. It asks for an access token for our API (`svnasha-api`) and sends it on every check-in to **`https://www.sailingnasha.com/api/boat/...`**, the same linked Static Web Apps route as the website (T2, T3). The trial answers:
+Decision #32 replaced mutual TLS with **OAuth 2.0 client credentials against Entra ID** (the workforce tenant of `sub-free`).
+Each boat device has its own app registration with a **certificate credential**, so the private key never leaves the boat.
+It asks for an access token for our API (`svnasha-api`) and sends it on every check-in to **`https://www.sailingnasha.com/api/boat/...`**, the same linked Static Web Apps route as the website (T2, T3).
 
-1. **Does the token reach our code?** Does the Static Web Apps proxy forward `Authorization: Bearer …` to `svnasha-fn` unchanged, and does `svnasha-fn`'s "Azure Static Web Apps (Linked)" App Service authentication let the request through? If the proxy replaces `Authorization`, the boat sends the token in **`X-Boat-Authorization`** instead.
+The trial answers:
+
+1. **Does the token reach our code?** Does the Static Web Apps proxy forward `Authorization: Bearer …` to `svnasha-fn` unchanged, and does `svnasha-fn`'s "Azure Static Web Apps (Linked)" App Service authentication let the request through?
+   If the proxy replaces `Authorization`, the boat sends the token in **`X-Boat-Authorization`** instead.
 2. **Can the Entra side be Bicep?** App registrations, the `Boat.CheckIn` app role, the certificate credential and the role assignment.
 3. **How long do tokens last**, and how should the boat refresh them so an Entra hiccup never looks like the boat going silent (N7)?
 
 ### What the documentation says (Microsoft Learn, 2026-12-07)
 
-- **Linked backends.** Linking adds an identity provider named "Azure Static Web Apps (Linked)" that "permits only traffic that is proxied through the static web app" ([apis-app-service](https://learn.microsoft.com/azure/static-web-apps/apis-app-service#manage-access-to-azure-app-service)). A boat request that comes through `www` is proxied, so it passes that check. Requests are cut at **45 seconds** ([apis-overview](https://learn.microsoft.com/azure/static-web-apps/apis-overview#api-constraints)).
-- **Whether `Authorization` survives the proxy is not documented.** For API Management backends the docs say the static web app "include[s] … a valid access token when proxying" and that a `validate-jwt` policy checks it ([apis-api-management](https://learn.microsoft.com/azure/static-web-apps/apis-api-management#link-an-azure-api-management-service)). The linked provider on `svnasha-fn` very likely works the same way, so **the proxy probably puts its own token in `Authorization`**. Treat that as unconfirmed: the trial settles it (calls 1–3 below).
-- **Standards.** RFC 6750 defines `Authorization: Bearer` as the standard header. `X-Boat-Authorization` is our own header, so it isn't RFC 6750, but the token inside it and the way we check it are unchanged (the same pattern as App Service's own `X-ZUMO-AUTH`). If the trial shows `Authorization` survives, the boat uses `Authorization`.
-- **Bicep for Entra.** The Microsoft Graph Bicep extension is generally available (`microsoftgraph/v1.0:1.0.0`, [what's new](https://learn.microsoft.com/graph/templates/bicep/whats-new)) and supports `applications`, `servicePrincipals` and `appRoleAssignedTo`, with **`keyCredentials` (certificates) but not passwords**. It does **not support `what-if`** ([limitations](https://learn.microsoft.com/graph/templates/bicep/limitations)), so it lives in its own file, deployed by hand.
-- **Token lifetime.** Entra gives an access token a random lifetime of **60–90 minutes** ([access tokens](https://learn.microsoft.com/entra/identity-platform/access-tokens#token-lifetime)). Client credentials issue no refresh token; the client asks again with its certificate. MSAL refreshes **proactively**: when Entra returns `refresh_in` (about half the lifetime) MSAL renews in the background and keeps serving the cached token, so a failed renewal doesn't affect the app ([MSAL high availability](https://learn.microsoft.com/entra/msal/dotnet/advanced/high-availability#proactive-token-renewal)).
+- **Linked backends.** Linking adds an identity provider named "Azure Static Web Apps (Linked)" that "permits only traffic that is proxied through the static web app" ([apis-app-service](https://learn.microsoft.com/azure/static-web-apps/apis-app-service#manage-access-to-azure-app-service)). A boat request that comes through `www` is proxied, so it passes that check.
+  - Requests are cut at **45 seconds** ([apis-overview](https://learn.microsoft.com/azure/static-web-apps/apis-overview#api-constraints)).
+- **Whether `Authorization` survives the proxy is not documented.**
+  - For API Management backends the docs say the static web app "include[s] … a valid access token when proxying" and that a `validate-jwt` policy checks it ([apis-api-management](https://learn.microsoft.com/azure/static-web-apps/apis-api-management#link-an-azure-api-management-service)).
+  - The linked provider on `svnasha-fn` very likely works the same way, so **the proxy probably puts its own token in `Authorization`**.
+  - Treat that as unconfirmed: the trial settles it (calls 1–3 below).
+- **Standards.**
+  - RFC 6750 defines `Authorization: Bearer` as the standard header.
+  - `X-Boat-Authorization` is our own header, so it isn't RFC 6750, but the token inside it and the way we check it are unchanged (the same pattern as App Service's own `X-ZUMO-AUTH`).
+  - If the trial shows `Authorization` survives, the boat uses `Authorization`.
+- **Bicep for Entra.**
+  - The Microsoft Graph Bicep extension is generally available (`microsoftgraph/v1.0:1.0.0`, [what's new](https://learn.microsoft.com/graph/templates/bicep/whats-new)) and supports `applications`, `servicePrincipals` and `appRoleAssignedTo`, with **`keyCredentials` (certificates) but not passwords**.
+  - It does **not support `what-if`** ([limitations](https://learn.microsoft.com/graph/templates/bicep/limitations)), so it lives in its own file, deployed by hand.
+- **Token lifetime.**
+  - Entra gives an access token a random lifetime of **60–90 minutes** ([access tokens](https://learn.microsoft.com/entra/identity-platform/access-tokens#token-lifetime)).
+  - Client credentials issue no refresh token; the client asks again with its certificate.
+  - MSAL refreshes **proactively**: when Entra returns `refresh_in` (about half the lifetime) MSAL renews in the background and keeps serving the cached token, so a failed renewal doesn't affect the app ([MSAL high availability](https://learn.microsoft.com/entra/msal/dotnet/advanced/high-availability#proactive-token-renewal)).
 - **Assertion format.** The boat signs a JWT with `alg` PS256 and `x5t#S256` ([certificate credentials](https://learn.microsoft.com/entra/identity-platform/certificate-credentials#assertion-format)); MSAL's `WithCertificate()` does this.
 
 ### What the server checks
 
-`Libs/NashaApi/Common/Auth/BoatTokenValidator.cs`, using **Microsoft.IdentityModel** (`JsonWebTokenHandler` and the OpenID Connect `ConfigurationManager`, the libraries under Microsoft.Identity.Web; NashaApi stays host-independent, so it doesn't use the ASP.NET Core middleware). It returns `Result<DeviceIdentity>`, Forbidden for every token fault:
+`Libs/NashaApi/Common/Auth/BoatTokenValidator.cs`, using **Microsoft.IdentityModel** (`JsonWebTokenHandler` and the OpenID Connect `ConfigurationManager`, the libraries under Microsoft.Identity.Web; NashaApi stays host-independent, so it doesn't use the ASP.NET Core middleware).
+It returns `Result<DeviceIdentity>`, Forbidden for every token fault:
 
 | Check | Rule |
 |---|---|
@@ -38,14 +58,30 @@ Decision #32 replaced mutual TLS with **OAuth 2.0 client credentials against Ent
 | Device | `azp` is in `Nasha:Boat:AllowedClientIds`. Removing a client ID revokes that device on its next request |
 | Identity | `oid` (the device's service principal) must be present |
 
-An Entra metadata outage **throws** (a 500, logged) instead of refusing the boat, so it's a visible fault, not a false "boat refused". Configuration is the `Nasha:Boat` section (`BoatAuthOptions`): `TenantId`, `Audience`, `AllowedClientIds`. Malformed values stop the host at startup; an empty section starts with every boat refused and logs an error on each attempt. Tests: `Tests/NashaLib.Tests/Boat/BoatTokenValidatorFacts.cs`, `BoatAuthOptionsFacts.cs`, `BoatTrialApiFacts.cs`.
+An Entra metadata outage **throws** (a 500, logged) instead of refusing the boat, so it's a visible fault, not a false "boat refused".
+
+Configuration is the `Nasha:Boat` section (`BoatAuthOptions`): `TenantId`, `Audience`, `AllowedClientIds`.
+- Malformed values stop the host at startup.
+- An empty section starts with every boat refused and logs an error on each attempt.
+
+Tests: `Tests/NashaLib.Tests/Boat/BoatTokenValidatorFacts.cs`, `BoatAuthOptionsFacts.cs`, `BoatTrialApiFacts.cs`.
 
 ### Method
 
-- **Code (ships with the next push to `main`):** `POST /api/boat/trial-echo` (`Libs/NashaApi/Boat/BoatTrialApi.cs`, trigger `Webs/NashaFn/Apis/Http/Boat/BoatTrialEcho.cs`), anonymous to the Functions runtime. It checks `Authorization` first, then `X-Boat-Authorization`, and answers 200 with `{clientId, servicePrincipalId, expiresAt, tokenHeader}` or a bare 403. Each refusal is logged with the reason and the token's **unverified** `iss`/`aud`, which shows directly whether the proxy replaced `Authorization`. Until the settings below exist, it refuses everything.
-- **Entra (new, by hand):** `Infra/entra/boatIdentity.bicep` creates `svnasha-api` (v2 tokens, app role `Boat.CheckIn` for applications, assignment required) and `svnasha-boat-gateway` (certificate credential), and assigns the role. Outputs: `tenantId`, `apiClientId`, `gatewayClientId`.
-- **App settings (main Bicep):** `boatTenantId`, `boatApiClientId`, `boatDeviceClientIds` in `Infra/main.bicep` become `Nasha__Boat__*` settings on `svnasha-fn` (`Infra/modules/functionApp.bicep`). Empty by default, so nothing changes until they're set. `main.prod.bicepparam` reads them from `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` (comma-separated). They're IDs, not secrets.
-- **Client:** `scripts/trial1-get-token-and-call.sh` makes a throwaway key and self-signed certificate (30 days) in `/private/tmp/claude-501/trial1/`, never in the repo, gets a token from Entra with a PS256 client assertion, and makes the calls below.
+- **Code (ships with the next push to `main`):** `POST /api/boat/trial-echo` (`Libs/NashaApi/Boat/BoatTrialApi.cs`, trigger `Webs/NashaFn/Apis/Http/Boat/BoatTrialEcho.cs`), anonymous to the Functions runtime.
+  - It checks `Authorization` first, then `X-Boat-Authorization`, and answers 200 with `{clientId, servicePrincipalId, expiresAt, tokenHeader}` or a bare 403.
+  - Each refusal is logged with the reason and the token's **unverified** `iss`/`aud`, which shows directly whether the proxy replaced `Authorization`.
+  - Until the settings below exist, it refuses everything.
+- **Entra (new, by hand):** `Infra/entra/boatIdentity.bicep` creates `svnasha-api` (v2 tokens, app role `Boat.CheckIn` for applications, assignment required) and `svnasha-boat-gateway` (certificate credential), and assigns the role.
+  Outputs: `tenantId`, `apiClientId`, `gatewayClientId`.
+- **App settings (main Bicep):** `boatTenantId`, `boatApiClientId`, `boatDeviceClientIds` in `Infra/main.bicep` become `Nasha__Boat__*` settings on `svnasha-fn` (`Infra/modules/functionApp.bicep`).
+  - Empty by default, so nothing changes until they're set.
+  - `main.prod.bicepparam` reads them from `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` (comma-separated).
+  - They're IDs, not secrets.
+- **Client:** `scripts/trial1-get-token-and-call.sh` does the following:
+  - Makes a throwaway key and self-signed certificate (30 days) in `/private/tmp/claude-501/trial1/`, never in the repo.
+  - Gets a token from Entra with a PS256 client assertion.
+  - Makes the calls below.
 
 ### Steps for the main session (each Azure or Entra change needs Navin's approval first)
 
@@ -80,7 +116,8 @@ An Entra metadata outage **throws** (a 500, logged) instead of refusing the boat
      --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
    az functionapp config appsettings list -g svnasha-rg -n svnasha-fn --query "[?starts_with(name,'Nasha__Boat')]"
    ```
-   `what-if` can't show `siteConfig.appSettings` (it showed the same diff with and without the boat values on 2026-12-07), so the last command is the check. **Every later deploy must export the same three variables**, or it clears them and every boat is refused (fail closed, logged as an error).
+   `what-if` can't show `siteConfig.appSettings` (it showed the same diff with and without the boat values on 2026-12-07), so the last command is the check.
+   **Every later deploy must export the same three variables**, or it clears them and every boat is refused (fail closed, logged as an error).
 5. **Run the calls:** `scripts/trial1-get-token-and-call.sh call` with the three IDs exported as `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_GATEWAY_CLIENT_ID`.
 6. **Read the log** for the refusal lines (`Boat token in … refused`), in Application Insights `traces`, to see what arrived in `Authorization`.
 7. **Clean up:** `scripts/trial1-get-token-and-call.sh clean`. Keep or delete the Entra registrations (Navin's call); deleting `svnasha-boat-gateway` revokes the throwaway credential.
@@ -100,7 +137,12 @@ An Entra metadata outage **throws** (a 500, logged) instead of refusing the boat
 
 ### Boat refresh rule (question 3, proposed for the contract)
 
-Get a token through MSAL (`AcquireTokenForClient`) before every check-in and let MSAL's cache and `refresh_in` do the renewal. If Entra returns no `refresh_in`, renew once less than half the lifetime remains. A token that fails to renew is still used until it expires, and a failed renewal is never reported as the server being down. The server's gone-silent watchdog (N7) should allow at least one token lifetime plus the clock skew before it counts a refused boat as silent, and it raises a separate "boat can't sign in" alarm when check-ins arrive but are refused. Both belong in the check-in contract in `architecture/architecture.md`.
+Get a token through MSAL (`AcquireTokenForClient`) before every check-in and let MSAL's cache and `refresh_in` do the renewal.
+- If Entra returns no `refresh_in`, renew once less than half the lifetime remains.
+- A token that fails to renew is still used until it expires, and a failed renewal is never reported as the server being down.
+- The server's gone-silent watchdog (N7) should allow at least one token lifetime plus the clock skew before it counts a refused boat as silent, and it raises a separate "boat can't sign in" alarm when check-ins arrive but are refused.
+
+Both belong in the check-in contract in `architecture/architecture.md`.
 
 ### Results
 
@@ -118,7 +160,9 @@ Get a token through MSAL (`AcquireTokenForClient`) before every check-in and let
 
 ## Trial 2: sign-in with Entra External ID through Static Web Apps, roles from Entra app roles
 
-**Status:** prepared 2026-12-07, **not run**. Code, config and docs are ready; nothing in Azure, Entra or the `svnasha` tenant has been changed. Navin approves the [setup](#t2-setup) first.
+**Status:** prepared 2026-12-07, **not run**.
+Code, config and docs are ready; nothing in Azure, Entra or the `svnasha` tenant has been changed.
+Navin approves the [setup](#t2-setup) first.
 
 ### T2 question
 
@@ -148,12 +192,21 @@ Can `www.sailingnasha.com` sign invited people in through the External ID tenant
 ### T2 decisions (#34, #35)
 
 - **Email one-time codes only, for everyone** ([decision #34](../decisions/README.md)): one provider, `entra`, and one app registration, `svnasha-web`, with one 180-day secret.
-- **Roles are Entra app roles** ([decision #35](../decisions/README.md)): Microsoft's standard pattern instead of our own role store. The Owner assigns roles in the Entra admin center (Enterprise apps → `svnasha-web` → Users and groups); Entra puts them in the sign-in's `roles` claim; our roles function passes them on to Static Web Apps; NashaApi checks them on every request. There is no `people` role data, no Cosmos access for the site's sign-in, and no `NashaApp role` command.
+- **Roles are Entra app roles** ([decision #35](../decisions/README.md)): Microsoft's standard pattern instead of our own role store.
+  1. The Owner assigns roles in the Entra admin center (Enterprise apps → `svnasha-web` → Users and groups).
+  2. Entra puts them in the sign-in's `roles` claim.
+  3. Our roles function passes them on to Static Web Apps.
+  4. NashaApi checks them on every request.
+
+  There is no `people` role data, no Cosmos access for the site's sign-in, and no `NashaApp role` command.
 
 What the code does ([architecture §4](../architecture/architecture.md#4-security-model)):
 
-- **The roles function only passes roles on** (`RolesApi`): from claims of type `roles` (or the long `.../claims/role`), it keeps the four app role values exactly (`crew`, `shorecontact`, `editor`, `owner`, case-sensitive) and drops anything else. It needs a sign-in that names one account by object id (the `oid` claim and `userDetails` must agree) and reads no store.
-- **NashaApi reads roles from the header** Static Web Apps sets (`userRoles`), keeping only the four names, and only with an account (`NashaPrincipal`); `RoleGuard` checks them on every call. A malformed, oversized or duplicated header, an unknown provider or more than 16 roles is anonymous; NashaWeb drops any header the browser sends, and its dev sign-in exists only for Local.
+- **The roles function only passes roles on** (`RolesApi`): from claims of type `roles` (or the long `.../claims/role`), it keeps the four app role values exactly (`crew`, `shorecontact`, `editor`, `owner`, case-sensitive) and drops anything else.
+  It needs a sign-in that names one account by object id (the `oid` claim and `userDetails` must agree) and reads no store.
+- **NashaApi reads roles from the header** Static Web Apps sets (`userRoles`), keeping only the four names, and only with an account (`NashaPrincipal`); `RoleGuard` checks them on every call.
+  - A malformed, oversized or duplicated header, an unknown provider or more than 16 roles is anonymous.
+  - NashaWeb drops any header the browser sends, and its dev sign-in exists only for Local.
 - **Key = External ID object id**, never an email. `/account/` shows the account id, so the Owner can find the person in the admin center.
 - **Changes take effect at the next sign-in**, because Static Web Apps fixes roles for the session. **Crew dates (CR3) are manual:** the Owner removes the assignment when a trip ends.
 
@@ -175,7 +228,9 @@ Nothing in Bicep changes for this trial, so the push doesn't wait for a deploy. 
 
 Commands:
 
-1. **Sign in to the external tenant in a separate CLI profile**, so its session never mixes with `sub-free`. Graph calls need Application Administrator and External ID User Flow Administrator (or Global Administrator). If the Azure CLI's token lacks a Graph scope (403 on the user flow), do that step in the Entra admin center; the portal path is given.
+1. **Sign in to the external tenant in a separate CLI profile**, so its session never mixes with `sub-free`.
+   Graph calls need Application Administrator and External ID User Flow Administrator (or Global Administrator).
+   If the Azure CLI's token lacks a Graph scope (403 on the user flow), do that step in the Entra admin center; the portal path is given.
    ```sh
    export AZURE_CONFIG_DIR="$HOME/.azure-svnasha"
    az login --tenant e467d860-84b4-4c5f-8319-1ca3e6f20db2 --allow-no-subscriptions
@@ -214,8 +269,15 @@ Commands:
      --subscription sub-free --setting-names "ENTRA_CLIENT_ID=$appId" "ENTRA_CLIENT_SECRET=$secret" --output none
    unset secret
    ```
-   *Later (recommended):* keep the secret in `svnasha-kv` with `--expires`, give `svnasha-swa` a system identity with Key Vault Secrets User, and set the app setting to `@Microsoft.KeyVault(VaultName=svnasha-kv;SecretName=entra-client-secret)`, so Key Vault's near-expiry event can warn through `svnasha-alerts` (T9-style). That is an Azure change for a later what-if.
-4. **User flow** `svnasha-signin`, sign-up off, and the app link (row 3). Portal: *External Identities › User flows › New user flow*, then the Graph PATCH for sign-up. Check *External Identities › All identity providers › Email one-time passcode* is enabled for the tenant.
+   *Later (recommended):*
+   - Keep the secret in `svnasha-kv` with `--expires`.
+   - Give `svnasha-swa` a system identity with Key Vault Secrets User.
+   - Set the app setting to `@Microsoft.KeyVault(VaultName=svnasha-kv;SecretName=entra-client-secret)`, so Key Vault's near-expiry event can warn through `svnasha-alerts` (T9-style).
+
+   That is an Azure change for a later what-if.
+4. **User flow** `svnasha-signin`, sign-up off, and the app link (row 3).
+   Portal: *External Identities › User flows › New user flow*, then the Graph PATCH for sign-up.
+   Check *External Identities › All identity providers › Email one-time passcode* is enabled for the tenant.
    ```sh
    flow=$(az rest --method POST --url https://graph.microsoft.com/v1.0/identity/authenticationEventsFlows --body '{
      "@odata.type": "#microsoft.graph.externalUsersSelfServiceSignUpEventsFlow",
@@ -257,15 +319,21 @@ Commands:
 | 9 | Sign in with an email that isn't in the tenant at all | No sign-up page: the flow refuses an unknown email (sign-up is off) |
 | 10 | Locally: NashaWeb, then `/.auth/login/dev?user=crew` (also owner, editor, shore, public) and `/account/` | The same page, with each sample user's role; with `Nasha__Environment=Test` there's no `/.auth/login/dev` (404) |
 
-**Hard gate:** tests 6, 7 and 8 must pass **before any role-protected data is served** (the logbook, documents, money, admin). Tests 7 and 8 are automated as `scripts/check-live-auth.sh`: CI runs it in `verify-live`, after both deploys, and it's run by hand (`scripts/check.sh live`) after every `Infra/` deploy ([deploy runbook](../runbooks/deploy.md)). A failure means stop and fix, never serve.
+**Hard gate:** tests 6, 7 and 8 must pass **before any role-protected data is served** (the logbook, documents, money, admin).
+Tests 7 and 8 are automated as `scripts/check-live-auth.sh`: CI runs it in `verify-live`, after both deploys, and it's run by hand (`scripts/check.sh live`) after every `Infra/` deploy ([deploy runbook](../runbooks/deploy.md)).
+A failure means stop and fix, never serve.
 
 **Expected result:** all pass. Then the trial's conclusions (claim shape, session length) go into [architecture §4](../architecture/architecture.md#4-security-model), and the secret's expiry into Navin's reminders.
 
 ### T2 risks and open points
 
 - **Forged header (test 7).** The design relies on Static Web Apps replacing any `x-ms-client-principal` the browser sends, now including its `userRoles`. Microsoft documents that its edge adds the header, not that it strips a client's; the test proves it.
-- **The `roles` claim's shape in the roles function's body** isn't documented for custom OpenID Connect providers. If it arrives differently (for example one claim holding a JSON array), `RolesApi` returns no roles (fails closed) and test 2 shows the shape to support.
-- **`nameClaimType`:** first set to `"oid"`, which broke the first real sign-in (Static Web Apps retried the roles call, then showed a 500). App Service authentication, which Static Web Apps uses, maps `oid` to `http://schemas.microsoft.com/identity/claims/objectidentifier`, so it now names that. The roles function logs the claim names it receives (never values) so test 2 can confirm the shape. **Caveat (2026-12-08):** the 04:41 500 had the same signature as the later sign-in loop (many sign-ins in a row, then a 500), so the `oid` change may not have been its whole cause; the cacheable sign-in redirect (8a) likely contributed.
+- **The `roles` claim's shape in the roles function's body** isn't documented for custom OpenID Connect providers.
+  If it arrives differently (for example one claim holding a JSON array), `RolesApi` returns no roles (fails closed) and test 2 shows the shape to support.
+- **`nameClaimType`:** first set to `"oid"`, which broke the first real sign-in (Static Web Apps retried the roles call, then showed a 500).
+  - App Service authentication, which Static Web Apps uses, maps `oid` to `http://schemas.microsoft.com/identity/claims/objectidentifier`, so it now names that.
+  - The roles function logs the claim names it receives (never values) so test 2 can confirm the shape.
+  - **Caveat (2026-12-08):** the 04:41 500 had the same signature as the later sign-in loop (many sign-ins in a row, then a 500), so the `oid` change may not have been its whole cause; the cacheable sign-in redirect (8a) likely contributed.
 - **The roles function is preview.** If it breaks, sign-in still works but nobody has roles, in the route rules or the API.
 - **Changes wait for the next sign-in** (test 5). A removed role or a finished Crew trip keeps working until the session ends; blocking the account in Entra stops new sign-ins only.
 - **Admin and customer accounts.** If Navin's site sign-in resolves to the same user as his tenant admin account (a Global Administrator), the assignment check doesn't apply to it. Test 3 uses a separate test email for that reason.
@@ -275,12 +343,16 @@ Commands:
 - **No email binding.** The roles function's body can't be verified on our side, so no email in it ever decides anything; only the app roles Entra issued for that sign-in count.
 - **Route rules are fixed at sign-in.** `/admin*` (Owner) and `/account*` keep the roles from sign-in until sign-out, so pages behind them must hold no private data; NashaApi checks every call.
 - **`*.ciamlogin.com` is not on the Claude Code allowlist** (blocked from this Mac's sandbox on 2026-12-07). The sign-in happens in Navin's browser, so the trial doesn't need it.
-- **What keeps direct calls out (test 8).** Linking `svnasha-fn` to the site adds an identity provider named *Azure Static Web Apps (Linked)* to the function app's authentication settings, and the function app then accepts only proxied traffic. Unlinking deliberately leaves that provider in place, and `az staticwebapp backends unlink --remove-backend-auth` removes it ([bring your own functions](https://learn.microsoft.com/azure/static-web-apps/functions-bring-your-own#unlink-an-azure-functions-app), [`az staticwebapp backends unlink`](https://learn.microsoft.com/cli/azure/staticwebapp/backends?view=azure-cli-latest)). The docs say nothing about whether a Bicep redeploy of the `Microsoft.Web/sites` resource can reset it, so we don't declare `authsettingsV2` ourselves (it could fight the link) and instead check after every deploy (`scripts/check-live-auth.sh`). Never run the unlink command with `--remove-backend-auth`.
+- **What keeps direct calls out (test 8).** Linking `svnasha-fn` to the site adds an identity provider named *Azure Static Web Apps (Linked)* to the function app's authentication settings, and the function app then accepts only proxied traffic.
+  - Unlinking deliberately leaves that provider in place, and `az staticwebapp backends unlink --remove-backend-auth` removes it ([bring your own functions](https://learn.microsoft.com/azure/static-web-apps/functions-bring-your-own#unlink-an-azure-functions-app), [`az staticwebapp backends unlink`](https://learn.microsoft.com/cli/azure/staticwebapp/backends?view=azure-cli-latest)).
+  - The docs say nothing about whether a Bicep redeploy of the `Microsoft.Web/sites` resource can reset it, so we don't declare `authsettingsV2` ourselves (it could fight the link) and instead check after every deploy (`scripts/check-live-auth.sh`).
+  - Never run the unlink command with `--remove-backend-auth`.
 - A9 (account recovery and sessions) is outside this trial.
 
 ### T2 results
 
-**Run 2026-12-08. Sign-in works: Navin is signed in as Owner.** Setup steps 1–4 and 6 were run by the main session with Navin's approval (app `svnasha-web`, app id `ff6af954-3f5e-4a87-939c-fe91801f7de0`; user flow `svnasha-signin`).
+**Run 2026-12-08. Sign-in works: Navin is signed in as Owner.**
+Setup steps 1–4 and 6 were run by the main session with Navin's approval (app `svnasha-web`, app id `ff6af954-3f5e-4a87-939c-fe91801f7de0`; user flow `svnasha-signin`).
 
 | # | Result |
 |---|---|
@@ -296,4 +368,14 @@ Commands:
 | 8b, 9 | Not run yet: need the test user and an unknown email. |
 | 10 | Covered by `DevSignInFacts` (Local, Test and Prod). |
 
-**Inviting someone (found in test 1):** don't create people in the admin center or through Graph: that makes an email-*with-password* account, which keeps asking for a password. Instead: (1) turn sign-up **on** in `svnasha-signin`; (2) the person signs up at `/account/` with their email and the code, and sees AADSTS50105 (no role yet); (3) the Owner assigns their role on `svnasha-web` and turns sign-up **off**; (4) they sign in again. While sign-up is on, a stranger could create an account but still can't get in (assignment required). Toggle: `PATCH https://graph.microsoft.com/beta/identity/authenticationEventsFlows/<flow id>` with `onInteractiveAuthFlowStart.isSignUpAllowed` ([disable sign-up](https://learn.microsoft.com/entra/external-id/customers/how-to-disable-sign-up-user-flow)). `NashaApp users invite` now does these steps, emailing the link and returning, then `users finish` gives the role and closes sign-up (decision #59): see the [users runbook](../runbooks/users.md).
+**Inviting someone (found in test 1):** don't create people in the admin center or through Graph: that makes an email-*with-password* account, which keeps asking for a password.
+Instead:
+1. Turn sign-up **on** in `svnasha-signin`.
+2. The person signs up at `/account/` with their email and the code, and sees AADSTS50105 (no role yet).
+3. The Owner assigns their role on `svnasha-web` and turns sign-up **off**.
+4. They sign in again.
+
+While sign-up is on, a stranger could create an account but still can't get in (assignment required).
+Toggle: `PATCH https://graph.microsoft.com/beta/identity/authenticationEventsFlows/<flow id>` with `onInteractiveAuthFlowStart.isSignUpAllowed` ([disable sign-up](https://learn.microsoft.com/entra/external-id/customers/how-to-disable-sign-up-user-flow)).
+`NashaApp users invite` now does these steps, emailing the link and returning, then `users finish` gives the role and closes sign-up (decision #59): see the [users runbook](../runbooks/users.md).
+

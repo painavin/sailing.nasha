@@ -1,14 +1,26 @@
 # SV Nasha — Requirements
 
-> Status: **DRAFT for review**, collected 2026-12-06 (A8 and A8a updated 2026-12-09, decision #61; P1 updated 2026-12-09, decisions #40 and #57; S7 and F7 updated 2026-12-09, decision #58; S7 exception for note photos 2026-12-10, decision #75; X6 audit note 2026-12-08).
+> Status: **DRAFT for review**, collected 2026-12-06
+> (A8 and A8a updated 2026-12-09, decision #61;
+> P1 updated 2026-12-09, decisions #40 and #57;
+> S7 and F7 updated 2026-12-09, decision #58;
+> S7 exception for note photos 2026-12-10, decision #75;
+> X6 audit note 2026-12-08).
 > Sources: Shannon's concept PDF ([`docs/design/concepts/50 Nasha Exterior Graphics.pdf`](../design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)), and discussion with Navin.
-> Scope right now: **the server**, plus what it requires of the website. The devices on the boat are out of scope (see §14). Each requirement marked *(server contract)* states what the boat must do. The boat will be built to meet that.
+> Scope right now: **the server**, plus what it requires of the website.
+> The devices on the boat are out of scope (see §14).
+> Each requirement marked *(server contract)* states what the boat must do.
+> The boat will be built to meet that.
 
 ---
 
 ## 1. Overview
 
-**SV Nasha** (Sailing Vessel Nasha) is a 2020 Lagoon 42 catamaran. Her hailing port is Seattle, WA, and she is **currently in Florida**. The site must not assume one cruising area. Weather, tides, regulations and border crossings depend on wherever the boat is. This website is:
+**SV Nasha** (Sailing Vessel Nasha) is a 2020 Lagoon 42 catamaran. Her hailing port is Seattle, WA, and she is **currently in Florida**.
+The site must not assume one cruising area.
+Weather, tides, regulations and border crossings depend on wherever the boat is.
+
+This website is:
 
 1. The boat's **public face**: a beautiful landing page, a blog, and public stats.
 2. A **private logbook**: projects, maintenance, logs, documents, photos and costs.
@@ -264,6 +276,11 @@
 8. Who is the **third escalation contact** and the **float-plan Lookout**? (N5, N9)
 9. **Map provider** for maps and the timelapse (Azure Maps, MapTiler, or OpenStreetMap-based maps), plus nautical chart overlays such as OpenSeaMap or NOAA charts. Compare cost and free allowances.
 10. **Email service** for sign-ups and alerts: Azure Communication Services Email, or an alternative.
-11. **Video service** for the cameras. **Public:** YouTube Live (C10). **Crew and Private:** our own media server on Azure (Container Apps or a small virtual machine), or a managed service such as Cloudflare Stream or Mux. A managed service would break "Azure only" (Q1). Also needed: **how many cameras**, the **Starlink data plan**, and whether the **YouTube channel is set up for live streaming** (it must be verified, and the first live stream may need a waiting period). The YouTube channel address is also needed (LP13).
+11. **Video service** for the cameras.
+    - **Public:** YouTube Live (C10).
+    - **Crew and Private:** our own media server on Azure (Container Apps or a small virtual machine), or a managed service such as Cloudflare Stream or Mux.
+    - A managed service would break "Azure only" (Q1).
+    - Also needed: **how many cameras**, the **Starlink data plan**, and whether the **YouTube channel is set up for live streaming** (it must be verified, and the first live stream may need a waiting period).
+    - The YouTube channel address is also needed (LP13).
 12. ~~Email on sailingnasha.com~~ **Decided 2026-12-07:** sending only at launch, set up from scratch. A mailbox for receiving comes later (LP16).
 13. Who receives the **off-Azure backups** (X5), and where are they stored?
