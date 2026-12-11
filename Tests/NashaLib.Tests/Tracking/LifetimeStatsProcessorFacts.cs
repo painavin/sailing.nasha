@@ -59,7 +59,7 @@ public sealed class LifetimeStatsProcessorFacts
         _stats,
         _published,
         _audit,
-        new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayHours = delayHours }),
+        new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayMinutes = delayHours * 60 }),
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
         new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
         new SettingsReader(new InMemorySettingsStore(), _time),
@@ -91,7 +91,7 @@ public sealed class LifetimeStatsProcessorFacts
     private async Task StoreRecordAsync(int delayHours = 24, double droppedOldestM = 0)
     {
         var legs = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
-        var stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayHours = delayHours }, new SegmentOptions().SplitterVersion, SegmentSetFingerprint.Of(legs));
+        var stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = delayHours * 60 }, new SegmentOptions().SplitterVersion, SegmentSetFingerprint.Of(legs));
         var record = new PublicPassagesRecord([.. _passages], LifetimeStatsOptions.DefaultSince, _now, _now) { Stamp = stamp, DroppedOldestDistanceM = droppedOldestM };
         Assert.True((await _published.UpsertAsync(Vessels.Nasha, record, None)).IsSuccess);
     }
@@ -233,18 +233,30 @@ public sealed class LifetimeStatsProcessorFacts
         Assert.Null((await _stats.GetAsync(Vessels.Nasha, None)).Value);
     }
 
+    // Delay above 0: the start of the UTC day of (now minus the delay). Delay 0 (rules off): no cutoff, so now itself.
     [Theory]
-    [InlineData(24, 12, 9)]
-    [InlineData(0, 12, 10)]
-    [InlineData(37, 12, 8)]
-    public void ThePublicCutoffIsAlwaysAWholeUtcDayAtOrBeforeNowMinusTheDelay(int delayHours, int hour, int day)
+    [InlineData(1, 12, 10)]
+    [InlineData(1440, 12, 9)]
+    [InlineData(1440, 0, 9)]
+    [InlineData(2220, 12, 8)]
+    [InlineData(4320, 12, 7)]
+    [InlineData(4320, 0, 7)]
+    public void ThePublicCutoffIsAlwaysAWholeUtcDayAtOrBeforeNowMinusTheDelay(int delayMinutes, int hour, int day)
     {
         var now = new DateTimeOffset(2026, 12, 10, hour, 34, 56, 789, TimeSpan.Zero);
 
-        var cutoff = LifetimeStatsCalculator.PublicCutoff(now, TimeSpan.FromHours(delayHours));
+        var cutoff = LifetimeStatsCalculator.PublicCutoff(now, TimeSpan.FromMinutes(delayMinutes));
 
         Assert.Equal(new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero), cutoff);
-        Assert.True(cutoff <= now - TimeSpan.FromHours(delayHours));
+        Assert.True(cutoff <= now - TimeSpan.FromMinutes(delayMinutes));
+    }
+
+    [Fact]
+    public void ADelayOfZeroHasNoCutoffSoEverythingPublishedUpToNowCounts()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 12, 34, 56, 789, TimeSpan.Zero);
+
+        Assert.Equal(now, LifetimeStatsCalculator.PublicCutoff(now, TimeSpan.Zero));
     }
 
     [Fact]
@@ -434,15 +446,16 @@ public sealed class LifetimeStatsProcessorFacts
 public sealed class PublicOptionsFacts
 {
     [Theory]
-    [InlineData(0, false)]
-    [InlineData(23, false)]
-    [InlineData(24, true)]
-    [InlineData(PublicTrackingOptions.MaxDelayHours, true)]
     [InlineData(-1, false)]
-    [InlineData(PublicTrackingOptions.MaxDelayHours + 1, false)]
-    public void TheDelayIsValidatedAtTheEdges(int hours, bool valid)
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(1439, true)]
+    [InlineData(1440, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes + 1, false)]
+    public void TheDelayIsAnyWholeMinuteFromZeroTo72Hours(int hours, bool valid)
     {
-        var result = new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayHours = hours });
+        var result = new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayMinutes = hours });
 
         Assert.Equal(valid, result.Succeeded);
     }
@@ -450,14 +463,14 @@ public sealed class PublicOptionsFacts
     [Fact]
     public void TheDefaultsAre24HoursAndTheStartOf2025UtcAndAreBoundFromConfiguration()
     {
-        Assert.Equal(24, new PublicTrackingOptions().DelayHours);
+        Assert.Equal(1440, new PublicTrackingOptions().DelayMinutes);
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), new LifetimeStatsOptions().Since);
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayHours"] = "48", ["Nasha:Stats:Since"] = "2025-03-01T00:00:00Z" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayMinutes"] = "2880", ["Nasha:Stats:Since"] = "2025-03-01T00:00:00Z" })
             .Build();
         var provider = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
 
-        Assert.Equal(48, provider.GetRequiredService<IOptions<PublicTrackingOptions>>().Value.DelayHours);
+        Assert.Equal(2880, provider.GetRequiredService<IOptions<PublicTrackingOptions>>().Value.DelayMinutes);
         Assert.Equal(new DateTimeOffset(2025, 3, 1, 0, 0, 0, TimeSpan.Zero), provider.GetRequiredService<IOptions<LifetimeStatsOptions>>().Value.Since);
     }
 
@@ -465,7 +478,7 @@ public sealed class PublicOptionsFacts
     public void ABadDelayStopsStartup()
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayHours"] = "-5" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayMinutes"] = "-5" })
             .Build();
         var provider = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
 

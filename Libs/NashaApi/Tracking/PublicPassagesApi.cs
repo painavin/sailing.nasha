@@ -39,7 +39,8 @@ public static class PublicPassagesRoutes
 }
 
 // Type is "FeatureCollection". Nothing here says where the boat is now, how many legs were held back or why.
-public sealed record PublicPassagesResponse(string Type, IReadOnlyList<PublicPassageFeatureResponse> Features);
+// PrivacyRulesOff is true only while the stored record was built with the delay at 0 (the Owner switched the rules off).
+public sealed record PublicPassagesResponse(string Type, IReadOnlyList<PublicPassageFeatureResponse> Features, bool PrivacyRulesOff);
 
 public sealed record PublicPassageFeatureResponse(string Type, string Id, PublicPassageGeometryResponse Geometry, PublicPassagePropertiesResponse Properties);
 
@@ -163,7 +164,7 @@ public sealed partial class PublicPassagesApi(
                 }
             }
 
-            return new CacheEntry(ToResponse(record?.Passages ?? []), null, null, now);
+            return new CacheEntry(ToResponse(record?.Passages ?? [], record?.Stamp is { DelayMinutes: 0 }), null, null, now);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
@@ -190,7 +191,7 @@ public sealed partial class PublicPassagesApi(
     [LoggerMessage(Level = LogLevel.Warning, Message = "No public passages record is stored; serving an empty list. Has tracking public been run?")]
     private static partial void LogNoRecord(ILogger logger);
 
-    private static PublicPassagesResponse ToResponse(IReadOnlyList<PublicPassage> passages) =>
+    private static PublicPassagesResponse ToResponse(IReadOnlyList<PublicPassage> passages, bool rulesOff) =>
         new(
             FeatureCollectionType,
             [.. passages.Select((passage, passageIdx) => new PublicPassageFeatureResponse(
@@ -203,7 +204,8 @@ public sealed partial class PublicPassagesApi(
                     ToSeconds(passage.StartedAt),
                     ToSeconds(passage.EndedAt),
                     [.. passage.Points.Select(point => ToSeconds(point.Time))],
-                    Math.Round(passage.DistanceM / 1852, 1))))]);
+                    Math.Round(passage.DistanceM / 1852, 1))))],
+            rulesOff);
 
     // Only a good answer is cacheable; a failure must be asked again.
     public static void MarkPublicCache(HttpResponse response)

@@ -43,6 +43,12 @@ public static class LifetimeStatsCalculator
     // The public cutoff is whole UTC days, so the stored and served record never carries a finer time than a day.
     public static DateTimeOffset PublicCutoff(DateTimeOffset now, TimeSpan delay)
     {
+        // Rules off (delay 0): no cutoff, everything published up to now counts.
+        if (delay == TimeSpan.Zero)
+        {
+            return now.ToUniversalTime();
+        }
+
         var cutoff = (now - delay).ToUniversalTime();
         return new DateTimeOffset(cutoff.Year, cutoff.Month, cutoff.Day, 0, 0, 0, TimeSpan.Zero);
     }

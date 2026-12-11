@@ -28,12 +28,11 @@ public sealed class PublicTrackingOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":Public";
 
-    public const int DefaultDelayHours = 24;
+    // 24:00. Any whole minute from 0 to MaxDelayMinutes (72:00) is valid; 0 switches the public privacy rules off
+    // (docs/guides/public-passages.md owns the rules).
+    public const int DefaultDelayMinutes = 24 * 60;
 
-    public const int MaxDelayHours = 24 * 30;
-
-    // The floor: a shorter delay would publish legs while the boat is still near them (S3). docs/guides/public-passages.md.
-    public const int MinDelayHours = 24;
+    public const int MaxDelayMinutes = 72 * 60;
 
     // The public passages keep this far from the newest fix (docs/guides/public-passages.md owns the value).
     public const double DefaultHoldBackNm = 25;
@@ -42,14 +41,16 @@ public sealed class PublicTrackingOptions
 
     public const int MaxPrivacyZones = 50;
 
-    public int DelayHours { get; set; } = DefaultDelayHours;
+    public int DelayMinutes { get; set; } = DefaultDelayMinutes;
 
     // S4: places that never appear. Empty by default; the real ones come from configuration, never from a file in the repository.
     public List<PrivacyZoneOptions> PrivacyZones { get; set; } = [];
 
     public double HoldBackNm { get; set; } = DefaultHoldBackNm;
 
-    public TimeSpan Delay => TimeSpan.FromHours(DelayHours);
+    public bool RulesOff => DelayMinutes == 0;
+
+    public TimeSpan Delay => TimeSpan.FromMinutes(DelayMinutes);
 
     public IReadOnlyList<PrivacyZoneArea> ZoneAreas() =>
         [.. PrivacyZones.Select(zone => new PrivacyZoneArea(zone.Lat, zone.Lon, zone.RadiusNm))];
@@ -78,9 +79,9 @@ public sealed class PublicTrackingOptionsValidator : IValidateOptions<PublicTrac
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        if (options.DelayHours is < PublicTrackingOptions.MinDelayHours or > PublicTrackingOptions.MaxDelayHours)
+        if (options.DelayMinutes is < 0 or > PublicTrackingOptions.MaxDelayMinutes)
         {
-            return ValidateOptionsResult.Fail($"{PublicTrackingOptions.SectionName}:DelayHours must be from {PublicTrackingOptions.MinDelayHours} to {PublicTrackingOptions.MaxDelayHours} hours.");
+            return ValidateOptionsResult.Fail($"{PublicTrackingOptions.SectionName}:DelayMinutes: Use a time from 00:00 to 72:00.");
         }
 
         // NaN fails every range comparison below, so it is refused too.

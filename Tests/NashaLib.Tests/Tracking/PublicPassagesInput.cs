@@ -56,9 +56,14 @@ internal static class PublicPassagesInput
     }
 
     public static PublicPassagesRequest Request(
-        IReadOnlyList<PositionFix> fixes, DateTimeOffset since, DateTimeOffset cutoff, DateTimeOffset? now = null, double holdBackNm = 25, IReadOnlyList<PrivacyZoneArea>? zones = null)
+        IReadOnlyList<PositionFix> fixes, DateTimeOffset since, DateTimeOffset cutoff, DateTimeOffset? now = null, double holdBackNm = 25, IReadOnlyList<PrivacyZoneArea>? zones = null, bool rulesOff = false, bool openLast = false)
     {
         var (legs, references) = Split(fixes, now);
-        return new PublicPassagesRequest(legs, references, since, cutoff) { Now = now, HoldBackNm = holdBackNm, Zones = zones ?? [] };
+        if (openLast && legs.Count > 0)
+        {
+            legs[^1] = legs[^1] with { Open = true };
+        }
+
+        return new PublicPassagesRequest(legs, references, since, cutoff) { Now = now, HoldBackNm = holdBackNm, Zones = zones ?? [], RulesOff = rulesOff };
     }
 }

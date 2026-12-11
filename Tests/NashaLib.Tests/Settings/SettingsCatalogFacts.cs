@@ -46,7 +46,7 @@ public sealed class SettingsCatalogFacts
     // key with no entry fails, so a row can never look live while nothing reads it (review of decision #88, finding 3).
     private static readonly Dictionary<string, Type> _consumers = new(StringComparer.Ordinal)
     {
-        [SettingKeys.PublicDelayHours] = typeof(PublicPassagesProcessor),
+        [SettingKeys.PublicDelayMinutes] = typeof(PublicPassagesProcessor),
         [SettingKeys.PublicHoldBackNm] = typeof(PublicPassagesProcessor),
         [SettingKeys.PublicPrivacyZones] = typeof(PublicPassagesProcessor),
         [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
@@ -110,7 +110,7 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void ThePrivacyWeakeningSettingsAskForConfirmation()
     {
-        Assert.Equal(SettingConfirmation.OnDecrease, SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayHours).Confirmation);
+        Assert.Equal(SettingConfirmation.OnDecrease, SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayMinutes).Confirmation);
         Assert.Equal(SettingConfirmation.OnZero, SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicHoldBackNm).Confirmation);
         Assert.True(SettingsCatalog.All.Single(setting => setting.Key == "Nasha:General:ContactForwardTo").Sensitive);
     }
@@ -136,7 +136,7 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void ThePublicPassagesBuilderKeysMatchTheContract()
     {
-        Assert.Equal("Nasha:Public:DelayHours", SettingKeys.PublicDelayHours);
+        Assert.Equal("Nasha:Public:DelayMinutes", SettingKeys.PublicDelayMinutes);
         Assert.Equal("Nasha:Public:HoldBackNm", SettingKeys.PublicHoldBackNm);
         Assert.Equal("Nasha:Public:PrivacyZones", SettingKeys.PublicPrivacyZones);
         Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicHoldBackNm, out var holdBack));
@@ -144,10 +144,10 @@ public sealed class SettingsCatalogFacts
         Assert.Equal(25m, holdBack.Default!.GetValue<decimal>());
         Assert.Equal(0m, holdBack.Min);
         Assert.Equal(500m, holdBack.Max);
-        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicDelayHours, out var delay));
-        Assert.Equal(SettingType.Duration, delay.Type);
-        Assert.Equal(24, delay.Default!.GetValue<int>());
-        Assert.Equal(24m, delay.Min);
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicDelayMinutes, out var delay));
+        Assert.Equal(SettingType.ClockDuration, delay.Type);
+        Assert.Equal(1440, delay.Default!.GetValue<int>());
+        Assert.Equal(0m, delay.Min);
         Assert.True(SettingsCatalog.TryGet(SettingKeys.PublicPrivacyZones, out var zones));
         Assert.Equal(SettingType.List, zones.Type);
         Assert.Equal(ListShape.Zones, zones.ListShape);
@@ -182,7 +182,7 @@ public sealed class SettingsCatalogFacts
             [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = token.RenewalMarginMinutes,
             [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = token.RateLimitPerMinute,
             [BasemapTokenOptions.SectionName + ":ContainerName"] = token.ContainerName,
-            [SettingKeys.PublicDelayHours] = publicOptions.DelayHours,
+            [SettingKeys.PublicDelayMinutes] = publicOptions.DelayMinutes,
             [SettingKeys.StatsSince] = SettingValidator.FormatInstant(stats.Since),
             [SegmentOptions.SectionName + ":GapHours"] = segments.GapHours,
             [SegmentOptions.SectionName + ":StayDiameterM"] = segments.StayDiameterM,
@@ -226,15 +226,18 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void TheCatalogRangesAgreeWithTheOptionsValidators()
     {
-        var delay = Range(SettingKeys.PublicDelayHours);
-        Assert.Equal(24, delay.Min);
-        Assert.Equal(PublicTrackingOptions.MaxDelayHours, delay.Max);
-        Assert.True(Delay(delay.Min), "the validator must accept the catalog minimum");
-        Assert.True(Delay(delay.Max), "the validator must accept the catalog maximum");
-        Assert.False(Delay(delay.Max + 1));
+        var delay = Range(SettingKeys.PublicDelayMinutes);
+        Assert.Equal(0, delay.Min);
+        Assert.Equal(PublicTrackingOptions.MaxDelayMinutes, delay.Max);
+        Assert.Equal(PublicTrackingOptions.DefaultDelayMinutes, new PublicTrackingOptions().DelayMinutes);
 
-        // The Options validator's own 24 hour floor lands with the public passages builder; the catalog already refuses 23.
-        Assert.True(SettingValidator.Validate(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayHours), JsonValue.Create(delay.Min - 1)).IsFailure);
+        // Any whole minute from 0 (rules off) to 72:00 is valid in both; nothing else is.
+        var definition = SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayMinutes);
+        foreach (var minutes in new[] { -1, 0, 1, 59, 60, 1380, 1439, 1440, 4319, 4320, 4321 })
+        {
+            Assert.Equal(minutes is >= 0 and <= 4320, Delay(minutes));
+            Assert.Equal(Delay(minutes), SettingValidator.Validate(definition, JsonValue.Create(minutes)).IsSuccess);
+        }
 
         var upload = Range(MediaOptions.SectionName + ":UploadUrlMinutes");
         Assert.All([upload.Min, upload.Max], minutes => Assert.True(Media(new MediaOptions { UploadUrlMinutes = minutes })));
@@ -281,7 +284,7 @@ public sealed class SettingsCatalogFacts
         return ((int)setting.Min!.Value, (int)setting.Max!.Value);
     }
 
-    private static bool Delay(int hours) => new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayHours = hours }).Succeeded;
+    private static bool Delay(int minutes) => new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayMinutes = minutes }).Succeeded;
 
     // A page size sits under the largest page, so the others are set to their own floor first.
     private static bool Logbook(string name, int value)

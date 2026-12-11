@@ -19,10 +19,28 @@ interface Stub {
 }
 
 // What the API answers, in memory. `conflictOnce` makes the first save of that key a 412 carrying someone else's value.
-async function stubSettings(page: Page, options: { conflictOnce?: string } = {}): Promise<Stub> {
+interface StubOptions {
+  conflictOnce?: string;
+  // The delay row starts at 00:00 (the public privacy rules off).
+  rulesOff?: boolean;
+  // A save of 0 without confirm is answered like the server does: 400 with the words of the confirmation.
+  confirmZero?: boolean;
+}
+
+const DELAY_KEY = 'Nasha:Public:DelayMinutes';
+
+const RULES_OFF_CONFIRM =
+  'This switches off the public privacy rules: everyone can see every passage, including the one in progress, and privacy zones and the hold-back are ignored. Send confirm to go ahead.';
+
+async function stubSettings(page: Page, options: StubOptions = {}): Promise<Stub> {
   const stub: Stub = { puts: [] };
   let conflicted = false;
   const response = sampleResponse();
+  const delayRow = response.settings.find((setting) => setting.key === DELAY_KEY);
+  if (options.rulesOff && delayRow) {
+    delayRow.value = 0;
+    delayRow.isDefault = false;
+  }
   await page.route('**/api/settings**', async (route: Route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
@@ -42,6 +60,13 @@ async function stubSettings(page: Page, options: { conflictOnce?: string } = {})
     }
     const body = route.request().postDataJSON() as { value: unknown; confirm: boolean };
     stub.puts.push({ key, ifMatch: route.request().headers()['if-match'], body });
+    if (options.confirmZero && key === DELAY_KEY && body.value === 0 && !body.confirm) {
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/problem+json',
+        json: { title: 'Bad Request', status: 400, errors: { confirm: [RULES_OFF_CONFIRM] } },
+      });
+    }
     if (options.conflictOnce === key && !conflicted) {
       conflicted = true;
       return route.fulfill({
@@ -112,7 +137,7 @@ async function stubProcess(
   return stub;
 }
 
-async function open(page: Page, stubOptions: { conflictOnce?: string } = {}): Promise<Stub> {
+async function open(page: Page, stubOptions: StubOptions = {}): Promise<Stub> {
   await stubSignIn(page, 'owner');
   const stub = await stubSettings(page, stubOptions);
   await page.goto('/admin/');
@@ -148,7 +173,7 @@ test.describe('settings page, desktop', () => {
       await expect(main.getByRole('button', { name: new RegExp(label) }).first()).toBeVisible();
     }
     await expect(main.getByRole('heading', { name: 'Recently changed' })).toBeVisible();
-    await expect(main.getByText('48 hours to 24 hours')).toBeVisible();
+    await expect(main.getByText('48:00 to 24:00')).toBeVisible();
     await expect(nav(page).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
@@ -157,9 +182,9 @@ test.describe('settings page, desktop', () => {
 
   test('a recent change opens its category and flashes its row', async ({ page }) => {
     await open(page);
-    await page.locator('#settings-pane').getByText('48 hours to 24 hours').click();
+    await page.locator('#settings-pane').getByText('48:00 to 24:00').click();
     await expect(page.getByRole('heading', { level: 2, name: 'Public and privacy' })).toBeVisible();
-    await expect(page.locator('#settings-row-Nasha-Public-DelayHours')).toBeFocused();
+    await expect(page.locator('#settings-row-Nasha-Public-DelayMinutes')).toBeFocused();
   });
 
   test('a saved text setting is sent with its ETag and shows Saved and published', async ({
@@ -237,11 +262,13 @@ test.describe('settings page, desktop', () => {
   }) => {
     const stub = await open(page);
     await nav(page).getByRole('button', { name: 'Public and privacy', exact: true }).click();
-    const delay = page.getByLabel('Public delay after departure', { exact: true }).first();
-    await delay.fill('12');
-    await delay.blur();
+    const distance = page
+      .getByLabel("Keep clear of the boat's current position", { exact: true })
+      .first();
+    await distance.fill('600');
+    await distance.blur();
 
-    await expect(page.getByText(/Must be at least 24/)).toBeVisible();
+    await expect(page.getByText(/Must be at most 500/)).toBeVisible();
     expect(stub.puts).toEqual([]);
   });
 
@@ -546,6 +573,118 @@ for (const scheme of ['light', 'dark'] as const) {
       await stubProcess(page);
       await open(page);
       await showProcessRow(page);
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
+}
+
+// The public delay row: a slider and an hh:mm field that stay in step; 00:00 switches the public privacy rules off.
+const DELAY_NOTICE =
+  'Public privacy rules are switched off. Everyone can see every passage, including the one in progress. Privacy zones and the hold-back are ignored.';
+
+async function showDelayRow(page: Page) {
+  await nav(page).getByRole('button', { name: 'Public and privacy', exact: true }).click();
+  const row = page.locator('#settings-row-Nasha-Public-DelayMinutes');
+  await expect(row).toBeVisible();
+  return {
+    row,
+    field: row.getByRole('textbox', { name: 'Public delay after departure as hours and minutes' }),
+    slider: row.getByRole('slider'),
+  };
+}
+
+test.describe('the public delay row, desktop', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('renders 24:00 on the slider and in the field, with no privacy notice', async ({ page }) => {
+    await open(page);
+    const { row, field, slider } = await showDelayRow(page);
+    await expect(field).toHaveValue('24:00');
+    await expect(slider).toHaveValue('1440');
+    await expect(row.getByText('24 hours 0 minutes')).toBeVisible();
+    await expect(row.getByText(DELAY_NOTICE)).toHaveCount(0);
+  });
+
+  test('moving the slider with the arrow keys steps 5 minutes and updates the field and the save', async ({
+    page,
+  }) => {
+    const stub = await open(page);
+    const { field, slider } = await showDelayRow(page);
+    await slider.focus();
+    await slider.press('ArrowRight');
+    await expect(field).toHaveValue('24:05');
+    await slider.press('ArrowRight');
+    await expect(field).toHaveValue('24:10');
+    await expect.poll(() => stub.puts.map((put) => put.body.value)).toEqual([1450]);
+    expect(stub.puts[0]?.key).toBe(DELAY_KEY);
+  });
+
+  test('typing 12:30 moves the slider and saves 750 minutes', async ({ page }) => {
+    const stub = await open(page);
+    const { field, slider } = await showDelayRow(page);
+    await field.fill('12:30');
+    await field.blur();
+    await expect(slider).toHaveValue('750');
+    await expect.poll(() => stub.puts.map((put) => put.body.value)).toEqual([750]);
+  });
+
+  test('a minute that is not on a step stays in the field', async ({ page }) => {
+    const stub = await open(page);
+    const { field, slider } = await showDelayRow(page);
+    await field.fill('12:32');
+    await field.blur();
+    await expect(field).toHaveValue('12:32');
+    await expect(slider).toHaveValue('750');
+    await expect.poll(() => stub.puts.map((put) => put.body.value)).toEqual([752]);
+  });
+
+  test('72:01 shows the message and sends nothing', async ({ page }) => {
+    const stub = await open(page);
+    const { row, field } = await showDelayRow(page);
+    await field.fill('72:01');
+    await field.blur();
+    await expect(row.getByText('Use a time from 00:00 to 72:00.')).toBeVisible();
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(stub.puts).toEqual([]);
+  });
+
+  test('00:00 asks first, then shows the notice that stays while the value is 0', async ({
+    page,
+  }) => {
+    const stub = await open(page, { confirmZero: true });
+    const { row, field } = await showDelayRow(page);
+    await field.fill('00:00');
+    await field.blur();
+    await expect(row.getByText(/This switches off the public privacy rules/)).toBeVisible();
+    await expect(row.getByText(DELAY_NOTICE)).toHaveCount(0);
+    await row.getByRole('button', { name: 'Confirm' }).click();
+    await expect(row.getByText(DELAY_NOTICE)).toBeVisible();
+    await expect(field).toHaveValue('00:00');
+    expect(stub.puts.map((put) => put.body)).toEqual([
+      { value: 0, confirm: false },
+      { value: 0, confirm: true },
+    ]);
+  });
+
+  test('a delay already at 0 shows the notice on load', async ({ page }) => {
+    await open(page, { rulesOff: true });
+    const { row, field } = await showDelayRow(page);
+    await expect(field).toHaveValue('00:00');
+    await expect(row.getByText(DELAY_NOTICE)).toBeVisible();
+  });
+});
+
+// The delay row with the notice showing, in both themes at a wide, a middle and a phone width.
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [1280, 1024, 390]) {
+    test(`the public delay row with the notice has no blocking accessibility violations, ${scheme}, ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, { rulesOff: true });
+      const { row } = await showDelayRow(page);
+      await expect(row.getByText(DELAY_NOTICE)).toBeVisible();
       await expectNoBlockingAxeViolations(page);
     });
   }

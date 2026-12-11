@@ -39,10 +39,11 @@ export function isEditable(setting: SettingView): boolean {
   return setting.kind === 'value' && setting.wired;
 }
 
-// Lists, long text and the Process positions row (buttons, a result and a status line) sit under their label instead of beside it.
+// Lists, long text, the public delay slider and the Process positions row (buttons, a result and a status line) sit under their label instead of beside it.
 export function isStacked(setting: SettingView): boolean {
   return (
     setting.type === 'list' ||
+    setting.type === 'clockduration' ||
     (setting.kind === 'action' && setting.key === PROCESS_KEY && setting.wired) ||
     (setting.type === 'text' && toNumber(setting.maxLength) > 120)
   );

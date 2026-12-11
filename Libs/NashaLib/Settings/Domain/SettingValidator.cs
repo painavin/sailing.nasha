@@ -48,7 +48,7 @@ public static class SettingValidator
         return definition.Type switch
         {
             SettingType.Bool => Bool(definition, value),
-            SettingType.Int or SettingType.Duration => Whole(definition, value),
+            SettingType.Int or SettingType.Duration or SettingType.ClockDuration => Whole(definition, value),
             SettingType.Decimal => Decimal(definition, value),
             SettingType.Text => Text(definition, value),
             SettingType.Choice => Choice(definition, value, dynamicChoices),
@@ -240,6 +240,11 @@ public static class SettingValidator
 
     private static Result<JsonNode?>? InRange(SettingDefinition definition, decimal number)
     {
+        if (definition.RangeMessage is { } message && (number < definition.Min || number > definition.Max))
+        {
+            return Error.Validation(message);
+        }
+
         if (definition.Min is { } min && number < min)
         {
             return Error.Validation($"\"{definition.Label}\" must be at least {min.ToString("0.##", CultureInfo.InvariantCulture)}{UnitSuffix(definition)}.");

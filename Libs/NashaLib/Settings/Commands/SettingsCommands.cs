@@ -45,7 +45,7 @@ internal static class SettingsCommands
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var key = new Argument<string>("key") { Description = "The setting key, such as Nasha:Public:DelayHours." };
+        var key = new Argument<string>("key") { Description = "The setting key, such as Nasha:Public:DelayMinutes." };
         var value = new Argument<string?>("value") { Description = "The new value: JSON for numbers, plain text for text. For a list use --file.", Arity = ArgumentArity.ZeroOrOne };
         var file = new Option<FileInfo?>("--file") { Description = "Read the value (JSON) from this file, for lists such as privacy zones; keeps coordinates out of shell history." };
         var apply = new Option<bool>("--apply") { Description = "Save it. Without it nothing is written." };

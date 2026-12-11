@@ -17,7 +17,7 @@ A [`SettingDefinition`](../../Libs/NashaLib/Settings/Domain/SettingDefinition.cs
 | `Wired` | Something reads the stored value today. Unwired settings show "Coming soon" and **refuse a save**; nothing is invented for them. |
 | `Provisional` | The default is the prototype's guess, for the Owner to correct. Values taken from code or docs are not provisional. |
 | `Sensitive` | Never logged. The audit entry and the changes list name the setting, never the value. Alarm settings and privacy zones. |
-| `Confirmation` | A save must carry `confirm: true` when: `Always` (alarm thresholds and recipients), `OnRemoveOrShrink` (privacy zones, and a stored list that can't be read), `OnDecrease` (any lowering of the public delay, a reset to the default included), `OnZero` (the hold-back distance set to 0). |
+| `Confirmation` | A save must carry `confirm: true` when: `Always` (alarm thresholds and recipients), `OnRemoveOrShrink` (privacy zones, and a stored list that can't be read), `OnDecrease` (any lowering of the public delay, a reset to the default included; setting it to 0 shows the plain words that the public privacy rules go off), `OnZero` (the hold-back distance set to 0). |
 | `MinItems` | A list that must not be empty once set (alarm recipients: at least 1). A save below it is refused, and **reading an unset or empty one throws**, never an empty list. |
 | `ReadOnly` | Shown, never saved: roles and sign-up (decision #55, section 8). |
 | `Publishes` | An edit goes public at once (cruising region, general plans). |
@@ -25,7 +25,7 @@ A [`SettingDefinition`](../../Libs/NashaLib/Settings/Domain/SettingDefinition.cs
 
 Types: `bool`, `int`, `decimal`, `text`, `choice`, `duration` (a whole number of its `Unit`), `instant` (ISO 8601 UTC on the wire, epoch milliseconds in the document, decision #83) and `list` (`strings`, `toggles` or `zones`).
 
-**Keys are configuration paths**, so a wired setting overrides its appsettings value: `Nasha:Public:DelayHours`, `Nasha:Stats:Since`, `Nasha:Logbook:BoatTimeZone` and so on. Settings with no `*Options` class use `Nasha:<Area>:<Name>`.
+**Keys are configuration paths**, so a wired setting overrides its appsettings value: `Nasha:Public:DelayMinutes`, `Nasha:Stats:Since`, `Nasha:Logbook:BoatTimeZone` and so on. Settings with no `*Options` class use `Nasha:<Area>:<Name>`.
 
 `SettingsCatalogFacts.CatalogDefaultsMatchTheOptionsDefaults` fails if a catalog default and its `*Options` default disagree.
 
@@ -33,7 +33,7 @@ Types: `bool`, `int`, `decimal`, `text`, `choice`, `duration` (a whole number of
 
 | Key | Type | Default | Reader |
 |---|---|---|---|
-| `Nasha:Public:DelayHours` | duration, hours | 24 (24 to 720; the 24 hour floor protects location privacy) | `LifetimeStatsProcessor` and the public passages builder, through `IOptionsMonitor<PublicTrackingOptions>` |
+| `Nasha:Public:DelayMinutes` | clock duration, minutes | 1440 (range and meaning: [public passages](public-passages.md#settings-validated-at-startup)) | `LifetimeStatsProcessor` and the public passages builder, through `IOptionsMonitor<PublicTrackingOptions>`. A slider and an hh:mm field; 00:00 shows a notice and asks for a confirmation. |
 | `Nasha:Public:HoldBackNm` | decimal, nm | 25 (0 to 500) | the public passages builder ("Keep clear of the boat's current position") |
 | `Nasha:Public:PrivacyZones` | list of zones | empty | the public passages builder (not built yet) |
 | `Nasha:Stats:Since` | instant | 2025-01-01T00:00:00Z | `LifetimeStatsProcessor`, `StatsApi`, through `IOptionsMonitor<LifetimeStatsOptions>` |
@@ -100,7 +100,7 @@ Alarm and delay numbers record `before: 30` and `after: 25` (they are not secret
     - **`PublicPassagesProcessor` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.**
     - `PublicPassagesSettingsFacts` runs them in a freshly composed process to prove a stored zone, hold-back, delay and start date change the output.
   - A stored list (zones) replaces an appsettings list rather than adding to it.
-- **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay under 24 hours written by a portal edit or an old build) is skipped, so the default applies.
+- **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay above its range written by a portal edit or an old build; the retired `Nasha:Public:DelayHours` key from an older build is ignored, so the delay is 24:00 until it is set again) is skipped, so the default applies.
   - A key whose value can't be read (wrong shape) is skipped and **its name, never its value,** is logged; the other settings still load.
 - `SettingsRefreshService` (NashaApi) reloads every 30 seconds.
   - A failed load is logged as an error and retried; while the snapshot has never loaded it also logs the fixed critical line "The owner's settings have never loaded..." to alert on, and `HasLoaded` stays false.
@@ -131,6 +131,20 @@ A list setting of `{name, lat, lon, radiusNm}`:
 **Owner only to read and write**; the API never returns zones to another role.
 Removing a zone, moving it or making its radius smaller needs `confirm`, because it can make positions public.
 
+### The public delay row (`DelayCtl.tsx`, `delay-clock.ts`)
+
+The delay is a `ClockDuration` setting (type `clockduration` on the wire): whole minutes, set with a slider and an hh:mm field that stay in step.
+Range and meaning: [public passages](public-passages.md#settings-validated-at-startup).
+
+- **Slider:** linear, "Off" at the left end and 72:00 at the right, 5 minute steps (`DELAY_STEP_MINUTES`; the arrow keys move one step).
+  The accessible value is spoken as "24 hours 0 minutes" and shown in a readout under the field.
+- **Field:** shows and accepts `hh:mm` (minutes always two digits), any whole minute from 00:00 to 72:00; anything else shows "Use a time from 00:00 to 72:00." and sends nothing.
+  A value off a 5 minute step stays in the field and the slider sits on the nearest step.
+- **Saving:** typing saves when the field loses focus or Enter is pressed; the slider saves 600 ms after it stops.
+  Both go through the one save path (ETag, audit first). The server, not the page, asks for the confirmation at 00:00.
+- **Notice:** while the saved value is 0 a status region under the field says the public privacy rules are switched off, in plain words.
+- The change history shows the value as hh:mm ("48:00 to 24:00").
+
 ### The zone dialog (`ZonesEditor.tsx`, `ZoneDialog.tsx`)
 
 The list shows each zone as name, latitude, longitude and radius, with Edit and Remove.
@@ -150,7 +164,7 @@ The list shows each zone as name, latitude, longitude and radius, with Edit and 
 - **Privacy.** The position is shown only to the signed-in Owner on this page. It is not logged, not in a URL, title or storage, and not in any error text. With no zone yet the map shows the whole world unless the browser gives its position (step 6).
 - **The draft logic** is plain functions in `zone-draft.ts` (click, typing, slider mapping, validation) and the circle geometry is `map/zone-geo.ts`, both unit tested.
 
-The builder of the public passages reads `Nasha:Public:PrivacyZones`, `Nasha:Public:HoldBackNm` and `Nasha:Public:DelayHours`.
+The builder of the public passages reads `Nasha:Public:PrivacyZones`, `Nasha:Public:HoldBackNm` and `Nasha:Public:DelayMinutes`.
 Tests use made-up coordinates; the real zone is entered through the page.
 
 ## 8. Roles and sign-up stay in Entra

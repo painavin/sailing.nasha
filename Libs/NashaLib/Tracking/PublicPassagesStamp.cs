@@ -23,7 +23,7 @@ using System.Text;
 
 namespace NashaLib.Tracking;
 
-public sealed record PublicPassagesStamp(int DelayHours, double HoldBackNm, string ZonesHash, string SplitterVersion, string SegmentsHash, string RuleVersion)
+public sealed record PublicPassagesStamp(int DelayMinutes, double HoldBackNm, string ZonesHash, string SplitterVersion, string SegmentsHash, string RuleVersion)
 {
     public static PublicPassagesStamp Of(PublicTrackingOptions options, string splitterVersion, string segmentsHash)
     {
@@ -36,6 +36,6 @@ public sealed record PublicPassagesStamp(int DelayHours, double HoldBackNm, stri
             .Select(zone => string.Create(CultureInfo.InvariantCulture, $"{zone.Lat:R}|{zone.Lon:R}|{zone.RadiusNm:R}"))
             .Order(StringComparer.Ordinal);
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', zones)));
-        return new PublicPassagesStamp(options.DelayHours, options.HoldBackNm, Convert.ToHexString(hash), splitterVersion, segmentsHash, PublicPassagesBuilder.RuleVersion);
+        return new PublicPassagesStamp(options.DelayMinutes, options.HoldBackNm, Convert.ToHexString(hash), splitterVersion, segmentsHash, PublicPassagesBuilder.RuleVersion);
     }
 }

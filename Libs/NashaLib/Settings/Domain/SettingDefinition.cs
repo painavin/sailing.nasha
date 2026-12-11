@@ -35,6 +35,9 @@ public enum SettingType
     // A whole number of Unit (minutes, hours or days).
     Duration,
 
+    // A whole number of minutes, shown and typed as hh:mm and set with a slider.
+    ClockDuration,
+
     // ISO 8601 in UTC on the wire; epoch milliseconds in the stored document (decision #83).
     Instant,
 
@@ -96,6 +99,9 @@ public sealed record SettingDefinition(string Key, SettingCategory Category, str
     public decimal? Min { get; init; }
 
     public decimal? Max { get; init; }
+
+    // The whole message for a value outside Min to Max, when the generic "at least / at most" is not plain enough.
+    public string? RangeMessage { get; init; }
 
     public string? Unit { get; init; }
 
@@ -198,7 +204,7 @@ public static class SettingCategories
 // The keys other code reads; the builder of the public passages and the alarm code depend on these exact strings.
 public static class SettingKeys
 {
-    public const string PublicDelayHours = "Nasha:Public:DelayHours";
+    public const string PublicDelayMinutes = "Nasha:Public:DelayMinutes";
 
     public const string PublicHoldBackNm = "Nasha:Public:HoldBackNm";
 

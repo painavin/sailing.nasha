@@ -4590,7 +4590,8 @@
       "PublicPassagesResponse": {
         "required": [
           "type",
-          "features"
+          "features",
+          "privacyRulesOff"
         ],
         "type": "object",
         "properties": {
@@ -4602,6 +4603,9 @@
             "items": {
               "$ref": "#/components/schemas/PublicPassageFeatureResponse"
             }
+          },
+          "privacyRulesOff": {
+            "type": "boolean"
           }
         }
       },

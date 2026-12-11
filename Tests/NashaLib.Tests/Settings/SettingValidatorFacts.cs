@@ -18,22 +18,30 @@ public sealed class SettingValidatorFacts
     private static JsonNode? Num(decimal value) => JsonValue.Create(value);
 
     [Theory]
-    [InlineData(23, false)]
-    [InlineData(0, false)]
-    [InlineData(24, true)]
-    [InlineData(720, true)]
-    [InlineData(721, false)]
     [InlineData(-1, false)]
-    public void ADurationSittingOnItsLimitsIsAcceptedAndOutsideIsNot(int hours, bool accepted)
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(1440, true)]
+    [InlineData(4320, true)]
+    [InlineData(4321, false)]
+    public void TheDelayIsAnyWholeMinuteFromZeroTo72Hours(int minutes, bool accepted)
     {
-        var result = SettingValidator.Validate(Of(SettingKeys.PublicDelayHours), JsonValue.Create(hours));
+        var result = SettingValidator.Validate(Of(SettingKeys.PublicDelayMinutes), JsonValue.Create(minutes));
         Assert.Equal(accepted, result.IsSuccess);
+    }
+
+    [Fact]
+    public void TheDelayRefusalNamesTheRangeAsATime()
+    {
+        var result = SettingValidator.Validate(Of(SettingKeys.PublicDelayMinutes), JsonValue.Create(4321));
+
+        Assert.Contains("Use a time from 00:00 to 72:00.", result.Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AWholeNumberSettingRefusesAFractionAndText()
     {
-        var delay = Of(SettingKeys.PublicDelayHours);
+        var delay = Of(SettingKeys.PublicDelayMinutes);
         Assert.True(SettingValidator.Validate(delay, JsonValue.Create(1.5)).IsFailure);
         Assert.True(SettingValidator.Validate(delay, JsonValue.Create("24")).IsFailure);
         Assert.True(SettingValidator.Validate(delay, null).IsFailure);
