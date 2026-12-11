@@ -35,11 +35,6 @@ public sealed record PublicPassagesRun(PublicPassagesRecord Record, PublicPassag
 
     public int ZonesConfigured { get; init; }
 
-    // S5: how many hidden passages the Owner has, and how many of those match no stored Leg (kept, never dropped). Counts only.
-    public int HiddenTotal { get; init; }
-
-    public int HiddenUnmatched { get; init; }
-
     public SegmentFreshness Freshness { get; init; } = new(null, null);
 
     public bool Changed => !Record.SameResultAs(Previous);
@@ -57,7 +52,6 @@ public sealed class PublicPassagesProcessor(
     IGpsFixStore gpsFixStore,
     ISegmentStore segmentStore,
     IPublicPassagesStore store,
-    IPassageVisibilityStore visibilityStore,
     IAuditLog auditLog,
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
@@ -118,13 +112,6 @@ public sealed class PublicPassagesProcessor(
             return Error.Conflict(OtherVersionMessage);
         }
 
-        Result<IReadOnlyList<HiddenPassage>> hiddenRead = await visibilityStore.ListAsync(vesselId, cancellationToken);
-        if (hiddenRead.IsFailure)
-        {
-            return hiddenRead.Error;
-        }
-
-        IReadOnlyList<HiddenPassage> hidden = hiddenRead.Value;
         Result<Lines> lines = await ReadLinesAsync(vesselId, legs, since, segmentSettings, cancellationToken);
         if (lines.IsFailure)
         {
@@ -151,9 +138,8 @@ public sealed class PublicPassagesProcessor(
             Zones = options.ZoneAreas(),
             RulesOff = options.RulesOff,
             NewestSegmentEnd = listed.Value.MaxBy(segment => segment.End)?.EndPosition,
-            Hidden = hidden,
         });
-        PublicPassagesStamp stamp = PublicPassagesStamp.Of(options, new PublicPassagesStampInputs(splitterVersion, SegmentSetFingerprint.Of(legs), HiddenPassages.Fingerprint(hidden)));
+        PublicPassagesStamp stamp = PublicPassagesStamp.Of(options, splitterVersion, SegmentSetFingerprint.Of(legs));
         PublicPassagesRecord record = new(built.Passages, since, cutoff, now) { Stamp = stamp };
         Result<PublicPassagesRecord?> previous = await store.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
@@ -165,8 +151,6 @@ public sealed class PublicPassagesProcessor(
         {
             RecordId = $"{PublicPassagesRecord.DocumentType}:{vesselId}",
             ZonesConfigured = options.PrivacyZones.Count,
-            HiddenTotal = hidden.Count,
-            HiddenUnmatched = HiddenPassages.CountUnmatched(hidden, legs.Select(leg => (leg.Start, leg.End))),
             Freshness = SegmentFreshness.Of(listed.Value, reference),
         };
         if (!apply)
@@ -208,7 +192,7 @@ public sealed class PublicPassagesProcessor(
 
         IReadOnlyList<GpsFix> accepted = PositionLogCleaner.Clean(read.Value, segmentSettings).Accepted;
         return new Lines(
-            [.. wanted.Select(leg => new PublicLeg(leg.Start, leg.End, leg.Open, Slice(accepted, leg.Start, leg.End)))],
+            [.. wanted.Select(leg => new PublicLeg(leg.Start, leg.End, leg.Open, Slice(accepted, leg.Start, leg.End), leg.PublicVisible))],
             read.Value.Count);
     }
 

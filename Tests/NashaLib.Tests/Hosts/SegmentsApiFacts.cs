@@ -40,9 +40,7 @@ public sealed class SegmentsApiFacts
 
     private readonly FakeLogger<SegmentsApi> _logger = new();
 
-    private readonly InMemoryPassageVisibilityStore _visibility = new();
-
-    private SegmentsApi Api => new(_segments, _visibility, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(_options.Segments), new RoleGuard(), new FixedTimeProvider(_now), _logger);
+    private SegmentsApi Api => new(_segments, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(_options.Segments), new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
     private async Task SeedAsync(string vessel = Vessels.Nasha)
     {
@@ -113,7 +111,7 @@ public sealed class SegmentsApiFacts
     {
         await SeedAsync();
         SegmentsApi tight = new(
-            _segments, _visibility, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { ApiRangeDays = 1, ApiMaxRangeDays = 2 }),
+            _segments, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { ApiRangeDays = 1, ApiMaxRangeDays = 2 }),
             new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
         Result<SegmentListResponse> defaultRange = await tight.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
@@ -187,7 +185,6 @@ public sealed class SegmentsHostFacts
     {
         SegmentsApi api = new(
             new InMemorySegmentStore(),
-            new InMemoryPassageVisibilityStore(),
             new InMemoryGpsFixStore(),
             new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
             new RoleGuard(),

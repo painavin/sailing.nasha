@@ -3792,6 +3792,10 @@
           "confirm": {
             "type": "boolean",
             "default": false
+          },
+          "confirmHidden": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

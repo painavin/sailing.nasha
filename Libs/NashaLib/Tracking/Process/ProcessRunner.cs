@@ -113,6 +113,13 @@ public sealed class ProcessRunner(
         return summary;
     }
 
+    // S5: how many hidden passages a rebuild would make visible again (their Leg id is gone). A dry run: nothing is read for write or stored.
+    public async Task<Result<int>> PreviewHiddenLossAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        Result<SegmentsRun> dry = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Rebuild = true }, cancellationToken);
+        return dry.IsFailure ? dry.Error : dry.Value.HiddenLost;
+    }
+
     // A hand run of one step (NashaApp tracking process, public, stats --apply): the same lock and lease as a full run, held for that step only.
     public async Task<Result<T>> RunHandStepAsync<T>(HandStep<T> step, CancellationToken cancellationToken)
     {
@@ -228,7 +235,7 @@ public sealed class ProcessRunner(
             cancellationToken,
             async stepToken =>
             {
-                Result<SegmentsRun> ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild }, stepToken);
+                Result<SegmentsRun> ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHiddenLoss }, stepToken);
                 if (ran.IsFailure)
                 {
                     return Failed(PassageLogStep, ran.Error.Message);
@@ -237,7 +244,8 @@ public sealed class ProcessRunner(
                 LegStaySplit split = ran.Value.Split;
                 IReadOnlyDictionary<string, int> counts = Counts(
                     ("gpsFixesRead", split.GpsFixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
-                    ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed));
+                    ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed),
+                    ("hiddenKept", ran.Value.HiddenKept), ("hiddenLost", ran.Value.HiddenLost));
                 return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
             });
         steps.Add(first.Step);
@@ -283,8 +291,7 @@ public sealed class ProcessRunner(
                     ("gpsFixesRead", ran.Value.GpsFixesRead),
                     ("published", found.Passages.Count),
                     ("withheld", found.WithheldTooRecent + found.WithheldLatest + found.WithheldNearLatestGpsFix),
-                    ("hiddenByOwner", found.HiddenByOwner),
-                    ("hiddenUnmatched", ran.Value.HiddenUnmatched));
+                    ("hiddenByOwner", found.HiddenByOwner));
                 return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Done, "Public passages are up to date.", counts);
             });
         steps.Add(second.Step);

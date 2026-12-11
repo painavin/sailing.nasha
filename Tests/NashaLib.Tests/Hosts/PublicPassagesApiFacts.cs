@@ -77,16 +77,15 @@ public class PublicPassagesApiFacts
     private static readonly string _version = TestRules.DefaultVersion;
 
     // The stamp of a record built from no segments, with the default splitter version.
-    private static PublicPassagesStamp Stamp(PublicTrackingOptions options) => PublicPassagesStamp.Of(options, new PublicPassagesStampInputs(_version, SegmentSetFingerprint.Of([]), HiddenPassages.Fingerprint([])));
+    private static PublicPassagesStamp Stamp(PublicTrackingOptions options) => PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of([]));
 
     private static PublicPassagesApi ApiOver(
-        IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> settings, ISegmentStore? segments = null, string? version = null, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null, IPassageVisibilityStore? visibility = null) =>
+        IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> settings, ISegmentStore? segments = null, string? version = null, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null) =>
         new(
             store,
             settings,
             TestRules.Source(version is null ? new SegmentOptions() : new SegmentOptions { GapHours = 2 }),
             new SegmentSetFingerprint(segments ?? new InMemorySegmentStore()),
-            visibility ?? new InMemoryPassageVisibilityStore(),
             new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
             clock ?? new FakeTimeProvider(_clock.GetUtcNow()),
             TestRateLimiter.New(),
@@ -121,6 +120,72 @@ public class PublicPassagesApiFacts
         Assert.Equal(_t.AddHours(2), feature.Properties.Times[1]);
         Assert.Equal(10, feature.Properties.DistanceNm);
         Assert.All(feature.Properties.Times, time => Assert.Equal(0, time.Millisecond));
+    }
+
+    [Fact]
+    public async Task ARecordBuiltBeforeALegWasHiddenIsNeverServedAgainAndTheSameFlagsAreServed()
+    {
+        InMemorySegmentStore segments = new();
+        Segment leg = SegmentStoreContract.Make(0);
+        await segments.UpsertAsync(Vessels.Nasha, [leg], None);
+        InMemoryPublicPassagesStore store = new();
+        PublicPassage passage = new(_t, _t.AddHours(2), 18_520, [new PublicPoint(_t, 1.1, -30.9), new PublicPoint(_t.AddHours(2), 1.2, -30.9)]);
+        await store.UpsertAsync(
+            Vessels.Nasha,
+            new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), _version, SegmentSetFingerprint.Of([leg])) },
+            None);
+        Monitor settings = new(new PublicTrackingOptions());
+
+        Result<PublicPassagesResponse> same = await ApiOver(store, settings, segments).GetAsync("203.0.113.9", None);
+        await segments.SetPublicVisibleAsync(Vessels.Nasha, leg.Id, false, None);
+        Result<PublicPassagesResponse> hidden = await ApiOver(store, settings, segments).GetAsync("203.0.113.9", None);
+        await segments.SetPublicVisibleAsync(Vessels.Nasha, leg.Id, true, None);
+        Result<PublicPassagesResponse> shown = await ApiOver(store, settings, segments).GetAsync("203.0.113.9", None);
+
+        Assert.Single(same.Value.Features);
+        Assert.Empty(hidden.Value.Features);
+        Assert.Single(shown.Value.Features);
+    }
+
+    [Fact]
+    public async Task TheAnswerNeverMentionsAHiddenPassageItsIdItsTimeOrACount()
+    {
+        InMemorySegmentStore segments = new();
+        Segment leg = SegmentStoreContract.Make(0) with { PublicVisible = false };
+        await segments.UpsertAsync(Vessels.Nasha, [leg], None);
+        InMemoryPublicPassagesStore store = new();
+        PublicPassage passage = new(_t, _t.AddHours(2), 18_520, [new PublicPoint(_t, 1.1, -30.9), new PublicPoint(_t.AddHours(2), 1.2, -30.9)]);
+        await store.UpsertAsync(
+            Vessels.Nasha,
+            new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), _version, SegmentSetFingerprint.Of([leg])) },
+            None);
+
+        PublicPassagesResponse response = (await ApiOver(store, new Monitor(new PublicTrackingOptions()), segments).GetAsync("203.0.113.9", None)).Value;
+
+        string text = JsonSerializer.Serialize(response, _web);
+        foreach (string forbidden in new[] { "hidden", "visible", "visibility", leg.Id, "segment:", "owner" })
+        {
+            Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Single(response.Features);
+    }
+
+    [Fact]
+    public async Task AMalformedFlagOnAStoredLegIsAFailureNeverAnAnswerFromTheOldRecord()
+    {
+        FakeLogbookDocuments documents = new();
+        CosmosSegmentStore segments = new(documents);
+        Segment leg = SegmentStoreContract.Make(0);
+        await segments.UpsertAsync(Vessels.Nasha, [leg], None);
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, leg.Id, None))!;
+        JsonObject bad = (JsonObject)stored.Body.DeepClone();
+        bad["publicVisible"] = "false";
+        await documents.ReplaceAsync(Vessels.Nasha, bad, stored.ETag, None);
+
+        InMemoryPublicPassagesStore store = await StoreWithAsync();
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => ApiOver(store, new Monitor(new PublicTrackingOptions()), segments).GetAsync("203.0.113.9", None));
     }
 
     [Fact]
@@ -465,7 +530,7 @@ public class PublicPassagesApiFacts
             PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 12.3456, Lon = -40.1111, RadiusNm = 3 }],
         };
         PublicPassagesProcessor processor = new(
-            gpsFixStore, segmentStore, store, new InMemoryPassageVisibilityStore(), new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
+            gpsFixStore, segmentStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
             new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
             TestRules.Source(),
             new SettingsReader(new InMemorySettingsStore(), new FakeTimeProvider(now)),
@@ -603,7 +668,7 @@ public class PublicPassagesApiFacts
         (InMemoryPublicPassagesStore store, Monitor settings) = await StampedAsync();
         PublicPassagesRecord record = (await store.GetAsync(Vessels.Nasha, None)).Value! with
         {
-            Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), new PublicPassagesStampInputs(_version, SegmentSetFingerprint.Of([leg]), HiddenPassages.Fingerprint([]))),
+            Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), _version, SegmentSetFingerprint.Of([leg])),
         };
         await store.UpsertAsync(Vessels.Nasha, record, None);
 
@@ -617,73 +682,6 @@ public class PublicPassagesApiFacts
         Assert.Single(same.Value.Features);
         Assert.Empty(rebuilt.Value.Features);
         Assert.Empty(otherVersion.Value.Features);
-    }
-
-    [Fact]
-    public async Task ARecordBuiltForAnotherHiddenSetIsNeverServedAndTheSameSetIsServed()
-    {
-        InMemoryPublicPassagesStore store = await StoreWithAsync();
-        (_, Monitor settings) = await StampedAsync();
-        HiddenPassage hidden = new("segment:nasha:leg:1", _t.AddDays(-5), _t.AddDays(-5).AddHours(3));
-        InMemoryPassageVisibilityStore hiddenStore = new();
-        await hiddenStore.ApplyAsync(Vessels.Nasha, new PassageVisibilityChange(hidden, false), None);
-
-        Result<PublicPassagesResponse> older = await ApiOver(store, settings, visibility: hiddenStore).GetAsync("203.0.113.9", None);
-        PublicPassagesRecord rebuilt = (await store.GetAsync(Vessels.Nasha, None)).Value! with
-        {
-            Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), new PublicPassagesStampInputs(_version, SegmentSetFingerprint.Of([]), HiddenPassages.Fingerprint([hidden]))),
-        };
-        await store.UpsertAsync(Vessels.Nasha, rebuilt, None);
-        Result<PublicPassagesResponse> same = await ApiOver(store, settings, visibility: hiddenStore).GetAsync("203.0.113.9", None);
-        await hiddenStore.ApplyAsync(Vessels.Nasha, new PassageVisibilityChange(hidden, true), None);
-        Result<PublicPassagesResponse> shownAgain = await ApiOver(store, settings, visibility: hiddenStore).GetAsync("203.0.113.9", None);
-
-        Assert.Empty(older.Value.Features);
-        Assert.Single(same.Value.Features);
-        Assert.Empty(shownAgain.Value.Features);
-    }
-
-    [Fact]
-    public async Task TheAnswerNeverMentionsAHiddenPassageItsIdItsTimeOrACount()
-    {
-        InMemoryPublicPassagesStore store = new();
-        HiddenPassage hidden = new("segment:nasha:leg:1234567890123", new DateTimeOffset(2026, 3, 3, 3, 3, 3, TimeSpan.Zero), new DateTimeOffset(2026, 3, 3, 9, 9, 9, TimeSpan.Zero));
-        InMemoryPassageVisibilityStore hiddenStore = new();
-        await hiddenStore.ApplyAsync(Vessels.Nasha, new PassageVisibilityChange(hidden, false), None);
-        PublicPassage passage = new(_t, _t.AddHours(2), 18_520, [new PublicPoint(_t, 1.1, -30.9), new PublicPoint(_t.AddHours(2), 1.2, -30.9)]);
-        await store.UpsertAsync(
-            Vessels.Nasha,
-            new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), new PublicPassagesStampInputs(_version, SegmentSetFingerprint.Of([]), HiddenPassages.Fingerprint([hidden]))) },
-            None);
-
-        PublicPassagesResponse response = (await ApiOver(store, new Monitor(new PublicTrackingOptions()), visibility: hiddenStore).GetAsync("203.0.113.9", None)).Value;
-
-        string text = JsonSerializer.Serialize(response, _web);
-        foreach (string forbidden in new[] { "hidden", "visible", "visibility", "1234567890123", "segment:", "2026-03-03", "owner" })
-        {
-            Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
-        }
-
-        Assert.Single(response.Features);
-    }
-
-    [Fact]
-    public async Task AFailingHiddenSetReadIsAFailureNeverAnAnswerFromTheOldRecord()
-    {
-        InMemoryPublicPassagesStore store = await StoreWithAsync();
-
-        Result<PublicPassagesResponse> result = await ApiOver(store, new Monitor(new PublicTrackingOptions()), visibility: new FailingVisibilityStore()).GetAsync("203.0.113.9", None);
-
-        Assert.True(result.IsFailure);
-    }
-
-    private sealed class FailingVisibilityStore : IPassageVisibilityStore
-    {
-        public Task<Result<IReadOnlyList<HiddenPassage>>> ListAsync(string vesselId, CancellationToken cancellationToken) =>
-            Task.FromResult<Result<IReadOnlyList<HiddenPassage>>>(Error.NotFound("hidden set is down"));
-
-        public Task<Result<bool>> ApplyAsync(string vesselId, PassageVisibilityChange change, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("the public API never writes the hidden set");
     }
 
     [Fact]
@@ -709,6 +707,12 @@ public class PublicPassagesApiFacts
 
         public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("the public API never deletes segments");
+
+        public Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("the public API never reads the flags apart");
+
+        public Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("the public API never writes the flag");
     }
 
     [Fact]
