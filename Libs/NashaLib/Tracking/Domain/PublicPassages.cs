@@ -32,6 +32,9 @@ public sealed record PublicPassagesRecord(
     DateTimeOffset ComputedThrough,
     DateTimeOffset ComputedAt)
 {
+    // The settings it was built with; null on a record from before the stamp existed, which is never served.
+    public PublicPassagesStamp? Stamp { get; init; }
+
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "public-passages";
 
@@ -39,6 +42,7 @@ public sealed record PublicPassagesRecord(
     public bool SameResultAs(PublicPassagesRecord? other) =>
         other is not null
         && Since == other.Since
+        && Stamp == other.Stamp
         && Passages.Count == other.Passages.Count
         && Passages.Zip(other.Passages).All(pair =>
             pair.First.StartedAt == pair.Second.StartedAt

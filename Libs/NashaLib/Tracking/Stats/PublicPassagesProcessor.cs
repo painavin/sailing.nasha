@@ -83,7 +83,7 @@ public sealed class PublicPassagesProcessor(
         // the reference for the hold-back, and a leg still going on must be seen whole to be withheld.
         var fixes = new List<PositionFix>();
         var windowStart = since;
-        var readEnd = now + PublicPassagesBuilder.FutureTolerance;
+        var readEnd = now + PositionFix.MaxFutureSkew;
         while (windowStart < readEnd)
         {
             var windowEnd = windowStart + ReadWindow < readEnd ? windowStart + ReadWindow : readEnd;
@@ -103,7 +103,7 @@ public sealed class PublicPassagesProcessor(
             HoldBackNm = options.HoldBackNm,
             Zones = options.ZoneAreas(),
         });
-        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now);
+        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = PublicPassagesStamp.Of(options) };
         var previous = await store.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
         {
