@@ -51,10 +51,10 @@ public sealed class SettingsApiFacts
     {
         var anonymous = NashaPrincipal.Anonymous;
         Assert.Equal(ErrorKind.Forbidden, (await _api.ListAsync(anonymous, CancellationToken.None)).Error!.Kind);
-        Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(anonymous, SettingKeys.PublicDelayHours, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(anonymous, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await _api.ChangesAsync(anonymous, CancellationToken.None)).Error!.Kind);
-        Assert.Equal(ErrorKind.Forbidden, (await _api.SaveAsync(anonymous, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(1)), SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
-        Assert.Equal(ErrorKind.Forbidden, (await _api.ResetAsync(anonymous, SettingKeys.PublicDelayHours, SettingsCodec.DefaultETag, false, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.SaveAsync(anonymous, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(1)), SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.ResetAsync(anonymous, SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag, false, CancellationToken.None)).Error!.Kind);
         Assert.Empty(_audit.Entries);
     }
 
@@ -78,8 +78,8 @@ public sealed class SettingsApiFacts
         Assert.Equal(["Nasha:People:Roles", "Nasha:People:RoleList", "Nasha:People:SignupWindow"], listed.Settings.Select(view => view.Key).ToArray());
         Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(editor, SettingKeys.PublicPrivacyZones, CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(editor, SettingKeys.AlertRecipients, CancellationToken.None)).Error!.Kind);
-        Assert.Equal(ErrorKind.Forbidden, (await _api.SaveAsync(editor, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(1)), SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
-        Assert.Equal(ErrorKind.Forbidden, (await _api.ResetAsync(editor, SettingKeys.PublicDelayHours, SettingsCodec.DefaultETag, false, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.SaveAsync(editor, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(1)), SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.ResetAsync(editor, SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag, false, CancellationToken.None)).Error!.Kind);
     }
 
     [Fact]
@@ -209,15 +209,15 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task ASaveThenAStaleSaveGivesTheConflictErrorWithTheCurrentView()
     {
-        var first = (await _api.GetAsync(Owner, SettingKeys.PublicDelayHours, CancellationToken.None)).Value;
-        var saved = await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(30)), first.ETag, CancellationToken.None);
+        var first = (await _api.GetAsync(Owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value;
+        var saved = await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(1800)), first.ETag, CancellationToken.None);
         Assert.True(saved.IsSuccess, saved.ToString());
 
-        var stale = await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(48)), first.ETag, CancellationToken.None);
+        var stale = await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(2880)), first.ETag, CancellationToken.None);
 
         Assert.Equal(ErrorKind.Conflict, stale.Error!.Kind);
         var current = Assert.IsType<SettingView>(stale.Error.Details);
-        Assert.Equal(30, current.Value!.GetValue<int>());
+        Assert.Equal(1800, current.Value!.GetValue<int>());
         Assert.Equal(saved.Value.ETag, current.ETag);
         var problem = ApiProblems.ToProblemDetails(stale.Error, signedIn: true);
         Assert.Equal(412, problem.Status);
@@ -227,9 +227,9 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task ASaveWithNoBodyIsRefusedAndTheChangesListShowsTheLastSave()
     {
-        Assert.Equal(ErrorKind.Validation, (await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, null, SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, (await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, null, SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
 
-        await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(30)), SettingsCodec.DefaultETag, CancellationToken.None);
+        await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(1800)), SettingsCodec.DefaultETag, CancellationToken.None);
         var changes = (await _api.ChangesAsync(Owner, CancellationToken.None)).Value.Changes;
         Assert.Equal("Public delay after departure", Assert.Single(changes).Label);
     }

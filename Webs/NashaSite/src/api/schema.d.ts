@@ -852,6 +852,7 @@ export interface components {
         PublicPassagesResponse: {
             type: string;
             features: components["schemas"]["PublicPassageFeatureResponse"][];
+            privacyRulesOff: boolean;
         };
         SaveSettingRequest: {
             value: null | components["schemas"]["JsonNode"];

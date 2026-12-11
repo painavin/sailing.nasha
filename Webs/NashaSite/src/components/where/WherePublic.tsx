@@ -1,5 +1,6 @@
 // The public half of /where-we-are: the Map, Passage and Play cards for everyone who is not crew, built from the stored
-// public passages (a delay, a hold-back and the latest leg withheld on the server; docs/guides/public-passages.md).
+// public passages (a delay, a hold-back and the latest leg withheld on the server, unless the Owner has switched the rules
+// off: docs/guides/public-passages.md).
 // It fetches only /api/public/passages and the anonymous basemap token: no tracks, no latest fix, no crew route. No Live
 // card and no marker for where the boat is. It fills the same grid slots and frames as the crew cards (layout.ts).
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -26,7 +27,12 @@ type State =
   | { phase: 'failed'; message: string }
   | { phase: 'empty' }
   // The passages are shown even when the map could not be set up (basemap null).
-  | { phase: 'ready'; tracks: TrackCollection; basemap: BasemapAccess | null };
+  | {
+      phase: 'ready';
+      tracks: TrackCollection;
+      rulesOff: boolean;
+      basemap: BasemapAccess | null;
+    };
 
 export const NO_PUBLIC_PASSAGES = 'No public passages yet.';
 const LOADING = 'Loading the passages…';
@@ -74,6 +80,7 @@ function usePublicData(shown: boolean): State {
       setState({
         phase: 'ready',
         tracks: passages.data,
+        rulesOff: passages.data.privacyRulesOff,
         basemap: basemap.ok ? basemap.data : null,
       });
     })();
@@ -99,6 +106,7 @@ export default function WherePublic() {
   const player = usePlayer(startMs, endMs);
   const motion = motionAt(points, player.timeMs);
   const basemap = useRenewedBasemap(ready?.basemap ?? null);
+  const rulesOff = ready?.rulesOff === true;
   const mapSetupFailed = ready !== null && ready.basemap === null;
 
   const markers: MapMarker[] = [];
@@ -135,7 +143,11 @@ export default function WherePublic() {
                 timeZone={PUBLIC_ZONE}
                 markers={markers}
                 colorBy={colourBySpeed ? 'speed' : 'none'}
-                label="Map of past passages, shared after a delay. The Past passages list has the same passages."
+                label={
+                  rulesOff
+                    ? 'Map of every passage, including the one in progress. The Passages list has the same passages.'
+                    : 'Map of past passages, shared after a delay. The Past passages list has the same passages.'
+                }
               />
             </MapErrorBoundary>
           )}
@@ -156,13 +168,15 @@ export default function WherePublic() {
             </p>
           )}
           <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase">
-            Public: past passages, delayed
+            {rulesOff
+              ? 'Public: every passage, including the current one'
+              : 'Public: past passages, delayed'}
           </p>
         </div>
       </div>
       <div className={SLOT.passage}>
         <PassageCard
-          heading="Past passages"
+          heading={rulesOff ? 'Passages' : 'Past passages'}
           legs={legs}
           selectedId={selected?.id ?? null}
           onSelect={setPickedId}

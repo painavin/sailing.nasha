@@ -7,9 +7,12 @@ import type { TrackCollection, TrackFeature } from '../map/types';
 
 const METRES_PER_NAUTICAL_MILE = 1852;
 
+// privacyRulesOff: the Owner has switched the delay and the hidden places off, so the page must not claim them.
+export type PublicPassages = TrackCollection & { privacyRulesOff: boolean };
+
 export async function fetchPublicPassages(
   client: Client<paths>,
-): Promise<ApiResult<TrackCollection>> {
+): Promise<ApiResult<PublicPassages>> {
   const result = await settle(() => client.GET('/api/public/passages'));
   if (!result.ok) {
     return result;
@@ -47,5 +50,13 @@ export async function fetchPublicPassages(
       },
     });
   });
-  return { ok: true, data: { type: 'FeatureCollection', features } };
+  return {
+    ok: true,
+    data: {
+      type: 'FeatureCollection',
+      features,
+      // The page treats anything but true (a stub or an older answer may omit it) as the rules being on.
+      privacyRulesOff: result.data.privacyRulesOff,
+    },
+  };
 }

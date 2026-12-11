@@ -336,7 +336,7 @@ public sealed class PublicPassagesProcessorFacts
         var stored = (await _store.GetAsync(Vessels.Nasha, None)).Value!;
         var legs = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
         Assert.Equal(PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of(legs)), stored.Stamp);
-        Assert.Equal((24, 40, _version), (stored.Stamp!.DelayHours, stored.Stamp.HoldBackNm, stored.Stamp.SplitterVersion));
+        Assert.Equal((1440, 40, _version), (stored.Stamp!.DelayMinutes, stored.Stamp.HoldBackNm, stored.Stamp.SplitterVersion));
     }
 
     [Fact]
@@ -462,14 +462,28 @@ public sealed class PublicPassagesOptionsFacts
     }
 
     [Theory]
-    [InlineData(0, false)]
-    [InlineData(23, false)]
-    [InlineData(24, true)]
-    [InlineData(PublicTrackingOptions.MaxDelayHours, true)]
-    [InlineData(PublicTrackingOptions.MaxDelayHours + 1, false)]
-    public void TheDelayFloorIs24Hours(int hours, bool valid)
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(1439, true)]
+    [InlineData(1440, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes + 1, false)]
+    public void TheDelayIsAnyWholeMinuteFromZeroTo72Hours(int hours, bool valid)
     {
-        Assert.Equal(valid, Valid(new PublicTrackingOptions { DelayHours = hours }));
+        Assert.Equal(valid, Valid(new PublicTrackingOptions { DelayMinutes = hours }));
+    }
+
+    [Fact]
+    public void TheStampDiffersWhenTheDelayGoesToOrFromZeroSoTheRecordIsEmptiedUntilRebuilt()
+    {
+        var on = PublicPassagesStamp.Of(new PublicTrackingOptions(), new SegmentOptions().SplitterVersion, "hash");
+        var off = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 0 }, new SegmentOptions().SplitterVersion, "hash");
+        var oneMinute = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 1 }, new SegmentOptions().SplitterVersion, "hash");
+
+        Assert.NotEqual(on, off);
+        Assert.NotEqual(off, oneMinute);
+        Assert.Equal(0, off.DelayMinutes);
     }
 
     [Fact]

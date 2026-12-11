@@ -93,7 +93,7 @@ public sealed class PublicPassagesProcessor(
         var cutoff = now - options.Delay;
 
         // F1: an apply with no zone publishes the home berth, so it needs an explicit yes. A dry run only reports it.
-        if (apply && options.PrivacyZones.Count == 0 && !run.AllowNoZones)
+        if (apply && !options.RulesOff && options.PrivacyZones.Count == 0 && !run.AllowNoZones)
         {
             return Error.Validation("zones", NoZonesMessage);
         }
@@ -135,6 +135,7 @@ public sealed class PublicPassagesProcessor(
             Now = now,
             HoldBackNm = options.HoldBackNm,
             Zones = options.ZoneAreas(),
+            RulesOff = options.RulesOff,
         });
         var stamp = PublicPassagesStamp.Of(options, splitterVersion, SegmentSetFingerprint.Of(legs));
         var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = stamp, DroppedOldestDistanceM = built.DroppedOldestDistanceM };

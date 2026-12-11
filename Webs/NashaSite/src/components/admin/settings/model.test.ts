@@ -66,11 +66,11 @@ describe('settings model', () => {
 
   it('finds a setting by any word of its label, help, section, category, unit or keywords', () => {
     const region = pick('Nasha:General:CruisingRegion');
-    const delay = pick('Nasha:Public:DelayHours');
+    const delay = pick('Nasha:Public:DelayMinutes');
     expect(matchesQuery(region, 'cruising', sampleCategories)).toBe(true);
     expect(matchesQuery(region, 'season never', sampleCategories)).toBe(true);
     expect(matchesQuery(region, 'WHERE', sampleCategories)).toBe(true);
-    expect(matchesQuery(delay, 'hours', sampleCategories)).toBe(true);
+    expect(matchesQuery(delay, 'minutes', sampleCategories)).toBe(true);
     expect(matchesQuery(delay, 'privacy', sampleCategories)).toBe(true);
     expect(matchesQuery(delay, 'cruising', sampleCategories)).toBe(false);
   });

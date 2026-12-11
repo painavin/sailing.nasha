@@ -17,6 +17,7 @@ import {
 import type { RowStatus, SettingsModel } from './use-settings';
 import { button, field, idOf } from './ui';
 import { ConfirmPanel } from './ConfirmPanel';
+import { DelayCtl } from './DelayCtl';
 import { ProcessPositionsCtl } from './ProcessPositionsCtl';
 import { PeopleListCtl } from './PeopleList';
 import { TimeZoneCtl } from './TimeZoneCtl';
@@ -503,6 +504,8 @@ export function Control({ setting, model }: CtlProps): ReactNode {
           }}
         />
       );
+    case 'clockduration':
+      return <DelayCtl {...props} />;
     case 'int':
     case 'duration':
     case 'decimal':

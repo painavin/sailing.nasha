@@ -1,6 +1,6 @@
 # Public passages
 
-> Status: **DRAFT** (2026-12-11). The first public projection of the boat's track: a minimal, conservative version (S3, S4, S9). It is not the full projection of [gps-tracking §3.7](../plan/gps-tracking.md); see "Known limits".
+> Status: **DRAFT** (2026-12-11; the delay is in minutes, 0 to 4320, and 0 switches the rules off). The first public projection of the boat's track: a minimal, conservative version (S3, S4, S9). It is not the full projection of [gps-tracking §3.7](../plan/gps-tracking.md); see "Known limits".
 
 What the public sees on [Where we are](where-we-are.md): past passages, from the stored Leg segments of the [passage log](passage-log.md), with the newest ones held back.
 Built like [lifetime stats](lifetime-stats.md): computed by a command, stored as one document, served from the stored copy.
@@ -10,7 +10,8 @@ The lifetime miles are the miles of the passages published here, so the two neve
 
 The privacy boundary is **best effort**.
 The boat's AIS transmits its position publicly all the time (a legal requirement), so this page is not trying to stop a determined person who combines responses over time, or who watches AIS.
-What it does: the public sees only past passages, at least a day old, never the newest leg, never the places inside a privacy zone, and never a position that is not a real recorded fix.
+What it does, with the delay above 0: the public sees only past passages that are at least the delay old, never the newest leg, never the places inside a privacy zone, and never a position that is not a real recorded fix.
+The Owner can switch all of that off with the delay (see "Switching the rules off").
 The rules stay simple on purpose, so they are easy to read, test and keep correct.
 Where the code does not defend against something, it is listed under "Known limits" below.
 
@@ -53,7 +54,7 @@ All are in the builder, pure and tested ([`PublicPassagesBuilderFacts`](../../Te
 
 | | Rule |
 | --- | --- |
-| a | A leg is public only if its end time is at or before the cutoff: now minus `Nasha:Public:DelayHours` (S3). A leg ending exactly on the cutoff is public. A leg's end is the later of its segment's end and its last fix. |
+| a | A leg is public only if its end time is at or before the cutoff: now minus `Nasha:Public:DelayMinutes` (S3). With the delay at 0 this rule, b, c and the zones do not apply ("Switching the rules off"). A leg ending exactly on the cutoff is public. A leg's end is the later of its segment's end and its last fix. |
 | b | **The latest leg (the stored Leg that ends last, with a trusted time) is never public, and neither is an open one.** It is the one the boat is on, or has just finished. Its whole line, and the line of any open or untrusted-time leg, is a hold-back reference. |
 | c | A leg is withheld if **any point or any straight run of it** is within `Nasha:Public:HoldBackNm` of (inclusive) the latest leg, **any fix newer than the cutoff**, or the newest fix, whichever leg that is in (see the notes below the table). |
 | d | The references are the stored fixes, **not the clock and not the segments**: the feed may be stale (it is about 17 months old as this is written). Details in the notes below the table. |
@@ -126,7 +127,7 @@ The stamp is never in an API response and the hashes are of values, not the valu
 
 At read time the API compares the stamp with the **current** options (read through `IOptionsMonitor`, so a change is seen without a restart, after the three windows under "Cache windows" below), the **current splitter version** and a hash of the **stored** segments (`SegmentSetFingerprint`, which reads ids and end times and gives the API nothing else of the segment store).
 When they differ in **any** way it returns an **empty list** and logs a fixed warning (no data) until the record is rebuilt.
-A rebuilt log, a changed segment threshold, a new closed Leg or a changed zone, delay or hold-back therefore all retract what was published until `tracking public --apply` runs again (the processing run does it right after the segments).
+A rebuilt log, a changed segment threshold, a new closed Leg or a changed zone, delay (to or from 0 too) or hold-back therefore all retract what was published until `tracking public --apply` runs again (the processing run does it right after the segments).
 If the segments cannot be read the API fails the request (a 5 s failure cache); it never serves the old record unchecked.
 I chose "any difference empties it" over "only a less-safe difference": raising the delay or hold-back would leave old, shorter-delay legs in the record, and showing they are still safe would need the builder's inputs, which the API does not have.
 A record from before the stamp existed, or from before it held the rule version, has none (or an older one) and is never served: **after this change deploys the public page is empty until the first apply, and the lifetime miles count nothing until then too**, because they follow the published record (the processing run does both).
@@ -147,9 +148,28 @@ Each is in the settings catalog, area "Public and privacy", and is edited on `/a
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| `Nasha:Public:DelayHours` | 24 | **24** to 720 | Rule (a). The floor is 24 hours; a mistaken 0 would publish every leg but the latest. Also used by the lifetime stats. |
+| `Nasha:Public:DelayMinutes` | 1440 (24:00) | **0 to 4320** whole minutes (00:00 to 72:00) | Rule (a). **This doc owns the range.** Any whole minute is valid; there is no floor above 0. **0 switches the public privacy rules off.** Any value above 0 keeps every rule on. The Settings page shows it as a slider and an hh:mm field. Also used by the lifetime stats. |
 | `Nasha:Public:HoldBackNm` | 25 | 0 to 500 | Rule (c); the Settings page calls it "Keep clear of the boat's current position". **Not an anti-inference control**: a leg's end time and a cruising speed (about 145 nm in 24 h) bound where the boat can be, so 25 nm adds little against that. The delay is the real protection; the hold-back only stops a hop that ends where the boat is now. |
 | `Nasha:Public:PrivacyZones` | empty | up to 50 zones | S4. Names unique and not empty; `Lat` -90 to 90; `Lon` -180 to 180; `RadiusNm` 0.1 to 500, default 25. A bad value stops startup, and the message names the zone's index, never its name or position. |
+
+## Switching the rules off
+
+The privacy boundary is best effort (AIS already shows the position), so the Owner may switch the public privacy rules off: **set the delay to 00:00** on the settings page.
+There is no other switch, and nothing else changes behind it.
+
+With the delay at 0 (`PublicTrackingOptions.RulesOff`, one early branch in `PublicPassagesBuilder.Build`):
+
+- every stored Leg is public, the newest one and the open one included (the open one up to its last stored fix);
+- there is no delay cutoff, no hold-back and no privacy zone cut;
+- a fix dated more than 15 minutes ahead of the clock is left out of the line, so a bad clock cannot draw a wild line;
+- kept as before: only a time (whole seconds) and a position (4 decimals) per point, the data-hygiene cuts (impossible speed, antimeridian), at most `MaxPointsPerPassage` points and `MaxPassages` passages, and Stays never published;
+- the apply is not refused for having no privacy zone;
+- the lifetime miles are the miles of the published passages, so they include everything, and their cutoff is "now" with no day rounding ([lifetime stats](lifetime-stats.md)).
+
+Switching to or from 0 changes the stamp, so the answer is empty until the public step has run (the processing run does it, or `tracking public --apply`).
+The response then carries `privacyRulesOff: true` for as long as the stored record was built with the delay at 0; the public page uses it to stop saying the passages are delayed.
+Saving 0 asks for a confirmation in plain words, and the settings page shows a notice while the value is 0.
+Any delay above 0 behaves exactly as before.
 
 ## The endpoint
 
@@ -161,6 +181,8 @@ Each feature has exactly:
 - `id` (`passage-<n>`);
 - `geometry` (`type`, `coordinates` as `[lon, lat]` to 4 decimals, about 11 m);
 - `properties` (`startedAt`, `endedAt`, `times` (one per coordinate), `distanceNm` to 0.1).
+
+The collection also carries `privacyRulesOff` (true only while the stored record was built with the delay at 0).
 
 Times are UTC to the whole second.
 Nothing says where the boat is now, how many legs were held back or why.
@@ -177,6 +199,8 @@ Cost protection (the endpoint is anonymous and the subscription has a spending l
 - Response compression is not added in code: Functions has none to switch on without extra code, and whether Static Web Apps compresses `/api` answers is **not verified**.
 
 ### Cache windows
+
+"Live" with the rules off is only as fresh as the last processing run plus these windows: new positions are processed a few minutes after they arrive (the delay before a run is in the [passage log](passage-log.md#9-processing-new-positions-d8)), and then the windows below apply.
 
 A change to a setting reaches a visitor after three windows in a row, so allow about seven minutes in the worst case:
 
@@ -197,6 +221,9 @@ Check the live behaviour after the first deploy: request the route while the rec
 
 These are accepted, in plain words, because the boundary is best effort (see "What this protects and what it does not").
 
+- **A short delay shows recent passages.** The delay can be any minute from 1 to 4320, so a short one publishes a passage soon after it ends.
+  The newest leg, the open one and the hold-back still apply above 0, so the boat's present place is not shown; only 0 removes them.
+- **With the rules off, nothing is held back.** The newest leg and the one in progress are public, and so is every zone; the boundary is best effort because AIS shows the position anyway.
 - **No real privacy zones are configured yet.** The mechanism is built and tested, and an apply is refused until a zone is set (or `--allow-no-zones` is given).
   Home marina and other places in S4 are not hidden until a zone is set.
 - **S5 (a per-passage override to hide or release a passage) is not applied.**

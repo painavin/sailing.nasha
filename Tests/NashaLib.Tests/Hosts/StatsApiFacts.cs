@@ -61,7 +61,7 @@ public class StatsApiFacts
     private static StatsApi Api(ILifetimeStatsStore store, int delayHours = 24, FakeTimeProvider? time = null, FakeLogger<StatsApi>? logger = null) => new(
         store,
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()),
-        new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayHours = delayHours }),
+        new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayMinutes = delayHours * 60 }),
         new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
         time ?? new FakeTimeProvider(_now),
         TestRateLimiter.New(),

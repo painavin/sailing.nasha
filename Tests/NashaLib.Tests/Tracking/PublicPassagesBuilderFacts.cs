@@ -202,6 +202,77 @@ public class PublicPassagesBuilderFacts
         }
     }
 
+    // ---- Delay 0: the public privacy rules are off ----
+
+    private static PublicPassagesResult BuildRulesOff(IReadOnlyList<PositionFix> fixes, DateTimeOffset? now = null, bool openLast = false, params PrivacyZoneArea[] zones) =>
+        PublicPassagesBuilder.Build(PublicPassagesInput.Request(fixes, _since, now ?? _t0.AddDays(30), now ?? _t0.AddDays(30), holdBackNm: 500, zones: zones, rulesOff: true, openLast: openLast));
+
+    [Fact]
+    public void WithTheRulesOffEveryLegIsPublicIncludingTheLatestAndTheOpenOne()
+    {
+        var fixes = Legs(3);
+
+        var closed = BuildRulesOff(fixes);
+        var open = BuildRulesOff(fixes, openLast: true);
+
+        Assert.Equal(3, closed.Passages.Count);
+        Assert.Equal(3, open.Passages.Count);
+        Assert.Equal((0, 0, 0), (closed.WithheldLatest, closed.WithheldTooRecent, closed.WithheldNearLatestFix));
+        Assert.Equal(fixes[^1].Time, closed.Passages[^1].EndedAt);
+    }
+
+    [Fact]
+    public void WithTheRulesOffZonesAndTheHoldBackAreIgnored()
+    {
+        var zone = new PrivacyZoneArea(0.1, -30, 50);
+        var fixes = Legs(2);
+
+        var on = Build(fixes, null, 500, zone);
+        var off = BuildRulesOff(fixes, zones: zone);
+
+        Assert.Empty(on.Passages);
+        Assert.Equal(2, off.Passages.Count);
+        Assert.Equal(0, off.ZoneFixesRemoved);
+    }
+
+    [Fact]
+    public void WithTheRulesOffAFixDatedPastTheClockToleranceIsLeftOutButTheRestStays()
+    {
+        var now = _t0.AddHours(10);
+        var fixes = Leg(_t0, 0, -30);
+        fixes.Add(Fix(now.AddHours(1), 0.3, -30));
+
+        var result = BuildRulesOff(fixes, now);
+
+        var passage = Assert.Single(result.Passages);
+        Assert.Equal(fixes[4].Time, passage.EndedAt);
+        Assert.DoesNotContain(passage.Points, point => point.Time > now);
+    }
+
+    [Fact]
+    public void WithTheRulesOffThePositionsAreStillRoundedAndTheCapsStillHold()
+    {
+        var zigzag = Enumerable.Range(0, 2000)
+            .Select(stepIdx => Fix(_t0.AddMinutes(stepIdx), 0.00004567 + (stepIdx % 2 == 0 ? 0 : 0.0004) + stepIdx * 0.0005, -30.00004567))
+            .ToList();
+
+        var result = BuildRulesOff(zigzag);
+
+        var passage = Assert.Single(result.Passages);
+        Assert.InRange(passage.Points.Count, 2, PublicPassagesBuilder.MaxPointsPerPassage);
+        Assert.All(passage.Points, point => Assert.Equal(Math.Round(point.Latitude, 4), point.Latitude));
+        Assert.All(passage.Points, point => Assert.Equal(0, point.Time.Millisecond));
+    }
+
+    [Fact]
+    public void WithTheRulesOnNothingChangesFromBefore()
+    {
+        var result = Build(Legs(3));
+
+        Assert.Equal(2, result.Passages.Count);
+        Assert.Equal(1, result.WithheldLatest);
+    }
+
     [Fact]
     public void ThePublicTypesCarryExactlyTheAllowedFields()
     {

@@ -35,7 +35,7 @@ public sealed class SettingsHostFacts
 {
     private const string Zones = "/api/settings/Nasha:Public:PrivacyZones";
 
-    private const string Delay = "/api/settings/Nasha:Public:DelayHours";
+    private const string Delay = "/api/settings/Nasha:Public:DelayMinutes";
 
     private static readonly PortalPerson[] _people =
     [
@@ -107,7 +107,7 @@ public sealed class SettingsHostFacts
         {
             var body = await response.Content.ReadAsStringAsync();
             Assert.Equal(devUser == "owner", body.Contains("Nasha:Public:PrivacyZones", StringComparison.Ordinal));
-            Assert.Equal(devUser == "owner", body.Contains("Nasha:Public:DelayHours", StringComparison.Ordinal));
+            Assert.Equal(devUser == "owner", body.Contains("Nasha:Public:DelayMinutes", StringComparison.Ordinal));
             Assert.Contains("Nasha:People:RoleList", body, StringComparison.Ordinal);
         }
     }
@@ -174,7 +174,7 @@ public sealed class SettingsHostFacts
         await using var app = await StartAsync();
         using var owner = ClientFor(app, "owner");
 
-        using var missing = await owner.SendAsync(Put(Delay, "{\"value\":36}", ifMatch: null));
+        using var missing = await owner.SendAsync(Put(Delay, "{\"value\":2160}", ifMatch: null));
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
 
         using var tooBig = await owner.SendAsync(Put(Delay, Big(), "\"default\""));
@@ -208,15 +208,15 @@ public sealed class SettingsHostFacts
         using var owner = ClientFor(app, "owner");
         using var editor = ClientFor(app, "editor");
 
-        using var saved = await owner.SendAsync(Put(Delay, "{\"value\":36}", "\"default\""));
+        using var saved = await owner.SendAsync(Put(Delay, "{\"value\":2160}", "\"default\""));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
 
-        using var stale = await owner.SendAsync(Put(Delay, "{\"value\":48}", "\"default\""));
+        using var stale = await owner.SendAsync(Put(Delay, "{\"value\":2880}", "\"default\""));
         Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
         var problem = JsonNode.Parse(await stale.Content.ReadAsStringAsync())!;
-        Assert.Equal(36, problem["current"]!["value"]!.GetValue<int>());
+        Assert.Equal(2160, problem["current"]!["value"]!.GetValue<int>());
 
-        using var asEditor = await editor.SendAsync(Put(Delay, "{\"value\":48}", "\"default\""));
+        using var asEditor = await editor.SendAsync(Put(Delay, "{\"value\":2880}", "\"default\""));
         Assert.Equal(HttpStatusCode.Forbidden, asEditor.StatusCode);
         Assert.DoesNotContain("current", await asEditor.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
@@ -366,15 +366,15 @@ public sealed class SettingsHostFacts
         using var harness = new ApiHarness();
         var save = new NashaFn.Apis.Http.SaveSetting(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>());
 
-        var missing = await save.Run(Context("owner", "PUT", "{\"value\":36}").Request, SettingKeys.PublicDelayHours, CancellationToken.None);
+        var missing = await save.Run(Context("owner", "PUT", "{\"value\":2160}").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(400, StatusOf(missing));
 
-        var tooBig = await save.Run(Context("owner", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayHours, CancellationToken.None);
+        var tooBig = await save.Run(Context("owner", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(413, StatusOf(tooBig));
 
-        var editor = await save.Run(Context("editor", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayHours, CancellationToken.None);
+        var editor = await save.Run(Context("editor", "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(403, StatusOf(editor));
-        var anonymous = await save.Run(Context(null, "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayHours, CancellationToken.None);
+        var anonymous = await save.Run(Context(null, "PUT", Big(), "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(401, StatusOf(anonymous));
     }
 
@@ -384,15 +384,15 @@ public sealed class SettingsHostFacts
         using var harness = new ApiHarness();
         var save = new NashaFn.Apis.Http.SaveSetting(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>());
 
-        var saved = await save.Run(Context("owner", "PUT", "{\"value\":36}", "\"default\"").Request, SettingKeys.PublicDelayHours, CancellationToken.None);
+        var saved = await save.Run(Context("owner", "PUT", "{\"value\":2160}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(200, StatusOf(saved));
 
-        var stale = await save.Run(Context("owner", "PUT", "{\"value\":48}", "\"default\"").Request, SettingKeys.PublicDelayHours, CancellationToken.None);
+        var stale = await save.Run(Context("owner", "PUT", "{\"value\":2880}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(412, StatusOf(stale));
         var problem = Assert.IsType<ProblemDetails>(((ObjectResult)stale).Value);
-        Assert.Equal(36, ((SettingView)problem.Extensions["current"]!).Value!.GetValue<int>());
+        Assert.Equal(2160, ((SettingView)problem.Extensions["current"]!).Value!.GetValue<int>());
 
-        var asEditor = await save.Run(Context("editor", "PUT", "{\"value\":48}", "\"default\"").Request, SettingKeys.PublicDelayHours, CancellationToken.None);
+        var asEditor = await save.Run(Context("editor", "PUT", "{\"value\":2880}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(403, StatusOf(asEditor));
         Assert.DoesNotContain("current", ((ProblemDetails)((ObjectResult)asEditor).Value!).Extensions.Keys);
     }

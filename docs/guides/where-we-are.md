@@ -1,6 +1,6 @@
 # Where we are
 
-> Status: **DRAFT** (2026-12-10). The page `/where-we-are/` (Prototype D, approved by Navin as is).
+> Status: **DRAFT** (2026-12-11). The page `/where-we-are/` (Prototype D, approved by Navin as is).
 
 One page, one grid, two audiences.
 Crew, Editor and Owner see real data; everyone else sees the public view.
@@ -11,7 +11,7 @@ Both fill **the same boxes** at every width; only the contents differ, so nothin
 | Card | Crew view | Public view |
 | --- | --- | --- |
 | Season (`SeasonCard.astro`) | Region name and general plans from `src/content/site` | Same, built |
-| Map (`WhereCrew.tsx` / `WherePublic.tsx`, `TrackMap`) | Real map: tracks, last-known-fix arrow, playhead, speed colouring; the Live card sits in its top-left corner | The same real map showing the public passages only (no marker for where the boat is, no Live card); the pill says "Public: past passages, delayed" |
+| Map (`WhereCrew.tsx` / `WherePublic.tsx`, `TrackMap`) | Real map: tracks, last-known-fix arrow, playhead, speed colouring; the Live card sits in its top-left corner | The same real map showing the public passages only (no marker for where the boat is, no Live card); the pill says "Public: past passages, delayed", or "Public: every passage, including the current one" (and the Passage card is titled "Passages") when the answer has `privacyRulesOff` ([public passages](public-passages.md#switching-the-rules-off)) |
 | Live (`LiveCard.tsx`) | "Last known fix": time, age, position, and speed, course, heading from the last two points (see the notes below the table) | Not present |
 | Passage (`PassageCard.tsx`) | One row per Leg from `GET /api/tracking/segments` (Stays are not rows; they are markers on the map); the picked row has `aria-current` and shows distance, duration, average, from and to | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
 | Play (`PlayCard.tsx`, `use-player.ts`) | Play and pause, speeds 1x, 10x, 100x, 1000x, "Colour by speed", a 1-second-step scrubber in the boat's local time | The same controls over the picked public passage, in UTC; the same plain message when there is none |

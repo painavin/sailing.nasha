@@ -137,7 +137,7 @@ public class PublicPassagesApiFacts
 
         var json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
 
-        Assert.Equal(["features", "type"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["features", "privacyRulesOff", "type"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
         var feature = json["features"]![0]!.AsObject();
         Assert.Equal(["geometry", "id", "properties", "type"], feature.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(["coordinates", "type"], feature["geometry"]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
@@ -515,9 +515,33 @@ public class PublicPassagesApiFacts
     public async Task AddingAZoneRaisingTheDelayOrChangingTheHoldBackEmptiesTheAnswerUntilTheRecordIsRebuilt()
     {
         Assert.Equal(0, await CountAfterAsync(options => options.PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 1, Lon = 2 }]));
-        Assert.Equal(0, await CountAfterAsync(options => options.DelayHours = 48));
+        Assert.Equal(0, await CountAfterAsync(options => options.DelayMinutes = 2880));
         Assert.Equal(0, await CountAfterAsync(options => options.HoldBackNm = 10));
         Assert.Equal(0, await CountAfterAsync(options => options.HoldBackNm = 100));
+    }
+
+    [Fact]
+    public async Task SwitchingTheDelayToOrFromZeroEmptiesTheAnswerUntilTheRecordIsRebuilt()
+    {
+        Assert.Equal(0, await CountAfterAsync(options => options.DelayMinutes = 0));
+
+        var (store, settings) = await StampedAsync(new PublicTrackingOptions { DelayMinutes = 0 });
+        var rulesOff = await ApiOver(store, settings).GetAsync("203.0.113.9", None);
+        Assert.True(rulesOff.Value.PrivacyRulesOff);
+        Assert.Single(rulesOff.Value.Features);
+
+        settings.Current = new PublicTrackingOptions();
+        var back = (await ApiOver(store, settings, clock: new FakeTimeProvider(_clock.GetUtcNow().AddMinutes(5))).GetAsync("203.0.113.9", None)).Value;
+        Assert.Empty(back.Features);
+        Assert.False(back.PrivacyRulesOff);
+    }
+
+    [Fact]
+    public async Task ThePrivacyRulesOffFlagIsFalseOnTheDefaultDelay()
+    {
+        var response = (await Api(await StoreWithAsync()).GetAsync("203.0.113.9", None)).Value;
+
+        Assert.False(response.PrivacyRulesOff);
     }
 
     [Fact]

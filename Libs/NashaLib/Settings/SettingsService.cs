@@ -343,6 +343,9 @@ public sealed class SettingsService(
         return new Verdict(null, same);
     }
 
+    public const string RulesOffConfirmation =
+        "This switches off the public privacy rules: everyone can see every passage, including the one in progress, and privacy zones and the hold-back are ignored. Send confirm to go ahead.";
+
     // Alarms need confirm on every edit; zones when a change can make positions public (S4); the public delay when lowered and the
     // hold-back distance when set to 0, because both let more positions out.
     private static string? RequiredConfirmation(SettingDefinition definition, JsonNode? before, JsonNode? after)
@@ -363,6 +366,11 @@ public sealed class SettingsService(
 
                 return null;
             case SettingConfirmation.OnDecrease:
+                if (definition.Key == SettingKeys.PublicDelayMinutes && Number(after) == 0 && Number(before) != 0)
+                {
+                    return RulesOffConfirmation;
+                }
+
                 return Number(after) < Number(before)
                     ? $"Lowering \"{definition.Label}\" can make more positions public. Send confirm to go ahead."
                     : null;
@@ -412,7 +420,7 @@ public sealed class SettingsService(
         if (definition.Confirmation == SettingConfirmation.Always)
         {
             fields.Add("confirmed");
-            if (definition.Type is SettingType.Int or SettingType.Duration or SettingType.Decimal)
+            if (definition.Type is SettingType.Int or SettingType.Duration or SettingType.ClockDuration or SettingType.Decimal)
             {
                 fields.Add(string.Create(CultureInfo.InvariantCulture, $"before: {Number(before)}"));
                 fields.Add(string.Create(CultureInfo.InvariantCulture, $"after: {Number(after)}"));
@@ -503,7 +511,7 @@ public sealed class SettingsService(
             return "Reset to default";
         }
 
-        var isNumber = definition.Type is SettingType.Int or SettingType.Duration or SettingType.Decimal;
+        var isNumber = definition.Type is SettingType.Int or SettingType.Duration or SettingType.ClockDuration or SettingType.Decimal;
         if ((definition.Sensitive && !isNumber) || definition.Type == SettingType.List)
         {
             return "Updated";
@@ -514,6 +522,11 @@ public sealed class SettingsService(
 
     private static string Show(JsonNode? value, SettingDefinition definition)
     {
+        if (definition.Type == SettingType.ClockDuration && Number(value) is var minutes and >= 0)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{(int)minutes / 60:00}:{(int)minutes % 60:00}");
+        }
+
         var text = value?.ToString() ?? string.Empty;
         text = text.Length > 40 ? text[..40] + "…" : text;
         return definition.Unit is { Length: > 0 } unit ? $"{text} {unit}" : text;

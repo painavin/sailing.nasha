@@ -105,7 +105,7 @@ public static class SettingsCatalog
         Bool("Nasha:General:Recipes", General, "Site", "Recipes section", "Show galley recipes alongside the journal.", false, "LP13"),
 
         // ---- Public and privacy
-        Duration(SettingKeys.PublicDelayHours, Privacy, "When places become public", "Public delay after departure", "How long after we leave before an exact anchorage and track can show. At least 24 hours: the floor protects location privacy.", PublicTrackingOptions.DefaultDelayHours, "hours", PublicTrackingOptions.DefaultDelayHours, PublicTrackingOptions.MaxDelayHours, "S3; PublicTrackingOptions.DelayHours", provisional: false, wired: true, keywords: ["location", "exact", "anchorage"]) with { Confirmation = SettingConfirmation.OnDecrease },
+        Clock(SettingKeys.PublicDelayMinutes, Privacy, "When places become public", "Public delay after departure", "How long after we leave before an exact anchorage and track can show. 00:00 switches the public privacy rules off: everyone sees every passage, including the one in progress, and privacy zones and the hold-back are ignored.", PublicTrackingOptions.DefaultDelayMinutes, PublicTrackingOptions.MaxDelayMinutes, "S3; PublicTrackingOptions.DelayMinutes", keywords: ["location", "exact", "anchorage", "delay", "privacy"]) with { Confirmation = SettingConfirmation.OnDecrease },
         Num(SettingKeys.PublicHoldBackNm, Privacy, "When places become public", "Keep clear of the boat's current position", "A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public.", 25m, "nm", 0m, 500m, "S4; the public passages builder", provisional: false, wired: true) with { Confirmation = SettingConfirmation.OnZero },
         Zones(),
         Bool("Nasha:Public:OverrideEnabled", Privacy, "When places become public", "Hide the public location", "Show a note instead of any region until you turn this off.", false, "S5"),
@@ -258,6 +258,9 @@ public static class SettingsCatalog
 
     private static SettingDefinition Duration(string key, SettingCategory cat, string section, string label, string help, int value, string unit, int min, int max, string source, bool provisional = true, bool wired = false, string[]? keywords = null) =>
         Make(key, cat, section, label, help, SettingType.Duration, JsonValue.Create(value), source, provisional, wired, false, keywords) with { Unit = unit, Min = min, Max = max };
+
+    private static SettingDefinition Clock(string key, SettingCategory cat, string section, string label, string help, int value, int max, string source, string[]? keywords = null) =>
+        Make(key, cat, section, label, help, SettingType.ClockDuration, JsonValue.Create(value), source, false, true, false, keywords) with { Unit = "minutes", Min = 0, Max = max, RangeMessage = "Use a time from 00:00 to 72:00." };
 
     private static SettingDefinition Num(string key, SettingCategory cat, string section, string label, string help, decimal value, string unit, decimal min, decimal max, string source, bool provisional = true, bool wired = false) =>
         Make(key, cat, section, label, help, SettingType.Decimal, JsonValue.Create(value), source, provisional, wired, false, null) with { Unit = unit, Min = min, Max = max };

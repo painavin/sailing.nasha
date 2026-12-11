@@ -85,6 +85,16 @@ describe('fetchPublicPassages', () => {
     expect(leg?.geometry.coordinates[0]).toEqual([-30, 1]);
   });
 
+  it('carries the privacy-rules-off flag, and an answer without it means the rules are on', async () => {
+    const off = await fetchPublicPassages(
+      clientAnswering(200, { ...answer, privacyRulesOff: true }).client,
+    );
+    const on = await fetchPublicPassages(clientAnswering(200, answer).client);
+
+    expect(off.ok && off.data.privacyRulesOff).toBe(true);
+    expect(on.ok && on.data.privacyRulesOff).toBeFalsy();
+  });
+
   it('is an empty collection when nothing is public, and a failure is passed on', async () => {
     const empty = await fetchPublicPassages(
       clientAnswering(200, { type: 'FeatureCollection', features: [] }).client,

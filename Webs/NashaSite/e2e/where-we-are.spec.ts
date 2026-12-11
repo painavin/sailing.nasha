@@ -46,9 +46,13 @@ function passage(idx: number, stepDeg = 0.05) {
   };
 }
 
-async function stubPublicPassages(page: Page, features: unknown[]): Promise<void> {
+async function stubPublicPassages(
+  page: Page,
+  features: unknown[],
+  privacyRulesOff = false,
+): Promise<void> {
   await page.route('**/api/public/passages', (route) =>
-    route.fulfill({ json: { type: 'FeatureCollection', features } }),
+    route.fulfill({ json: { type: 'FeatureCollection', features, privacyRulesOff } }),
   );
 }
 
@@ -213,6 +217,21 @@ test.describe('Where we are: crew and public share one layout', () => {
 
     await expect(page.getByText('No public passages yet.').first()).toBeVisible();
     expect(tokenRequests).toEqual([]);
+  });
+
+  test('with the privacy rules switched off the page no longer says the passages are delayed', async ({
+    page,
+  }) => {
+    await stubPublicPassages(page, [passage(0), passage(1)], true);
+    await stubBasemapToken(page);
+    await stubSignIn(page, 'signedOut');
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+
+    await expect(page.getByText('Public: every passage, including the current one')).toBeVisible();
+    await expect(page.getByText('Public: past passages, delayed')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
   });
 
   test('when the passages cannot be loaded it says so and the layout holds', async ({ page }) => {

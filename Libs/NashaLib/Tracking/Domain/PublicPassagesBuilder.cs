@@ -10,7 +10,7 @@
  *      and no point or straight run of it is within the hold-back distance of the latest leg, of any fix newer than the cutoff
  *      or of the newest fix (the segments may be stale, so the newest fix, not the clock, is the reference). Privacy zones are
  *      trimmed out with real fixes only (ZoneTrimmer) and the simplified line is trimmed again. Each public passage is
- *      capped in points. Nothing about any other fix leaves this class. Pure: no I/O, no clock. Rules and limits:
+ *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other fix leaves this class. Pure: no I/O, no clock. Rules and limits:
  *      docs/guides/public-passages.md.
  *
  * Author
@@ -46,6 +46,10 @@ public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOn
     public DateTimeOffset? Now { get; init; }
 
     public double HoldBackNm { get; init; } = PublicTrackingOptions.DefaultHoldBackNm;
+
+    // Delay 0: the public privacy rules are off. Every leg is published, the open one included, with no cutoff, hold-back or
+    // zones; only fixes dated ahead of the clock are left out. docs/guides/public-passages.md, "Switching the rules off".
+    public bool RulesOff { get; init; }
 
     // S4: everything inside any of these (plus the safety margin) is cut out. Empty means no zones.
     public IReadOnlyList<PrivacyZoneArea> Zones { get; init; } = [];
@@ -89,7 +93,7 @@ public static class PublicPassagesBuilder
     public const double StartToleranceM = 20;
 
     // Part of the stored record's stamp: change it when a rule here changes what is published, so old records are never served.
-    public const string RuleVersion = "public-rules-2";
+    public const string RuleVersion = "public-rules-3";
 
     // A fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
@@ -123,8 +127,9 @@ public static class PublicPassagesBuilder
             references.Add(newest);
         }
 
+        // Rules off: a fix dated ahead of the clock has an untrusted time, so it is not drawn either.
         var legs = request.Legs
-            .Select(leg => new LegLine(leg, [.. leg.Line.Where(fix => fix.Valid && fix.Time >= request.Since).OrderBy(fix => fix.Time)]))
+            .Select(leg => new LegLine(leg, [.. leg.Line.Where(fix => fix.Valid && fix.Time >= request.Since && (!request.RulesOff || fix.Time <= trusted)).OrderBy(fix => fix.Time)]))
             .ToList();
         var real = legs.Where(item => item.Line.Count >= 2).ToList();
         var droppedShort = legs.Count - real.Count;
@@ -144,7 +149,11 @@ public static class PublicPassagesBuilder
         int tooRecent = 0, latestLeg = 0, nearLatest = 0;
         foreach (var item in real)
         {
-            if (ReferenceEquals(item, latest) || item.Leg.Open)
+            if (request.RulesOff)
+            {
+                candidates.Add(item.Line);
+            }
+            else if (ReferenceEquals(item, latest) || item.Leg.Open)
             {
                 latestLeg++;
             }
@@ -162,6 +171,7 @@ public static class PublicPassagesBuilder
             }
         }
 
+        var zones = request.RulesOff ? [] : request.Zones;
         var passages = new List<PublicPassage>();
         var counts = new ZoneTrimCounts();
         int jumpSplits = 0;
@@ -169,9 +179,9 @@ public static class PublicPassagesBuilder
         {
             foreach (var leg in SplitImplausible(candidate, ref jumpSplits))
             {
-                foreach (var piece in ZoneTrimmer.Trim(leg, request.Zones, counts))
+                foreach (var piece in ZoneTrimmer.Trim(leg, zones, counts))
                 {
-                    passages.AddRange(ToPassages(piece, request.Zones, counts));
+                    passages.AddRange(ToPassages(piece, zones, counts));
                 }
             }
         }

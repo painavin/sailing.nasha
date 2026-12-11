@@ -148,14 +148,14 @@ public sealed class PublicPassagesSettingsFacts
     {
         await SeedAsync();
         using var owner = Process();
-        await SaveAsync(owner, SettingKeys.PublicDelayHours, JsonValue.Create(720), confirm: true);
+        await SaveAsync(owner, SettingKeys.PublicDelayMinutes, JsonValue.Create(0), confirm: true);
 
         using var cli = Process();
         var run = await PublishAsync(cli);
 
-        Assert.Empty(run.Record.Passages);
-        Assert.True(run.Counts.WithheldTooRecent > 0);
-        Assert.Equal(720, run.Record.Stamp!.DelayHours);
+        // Rules off: all three legs are public, the newest too, and no zone is needed to publish.
+        Assert.Equal(3, run.Record.Passages.Count);
+        Assert.Equal(0, run.Record.Stamp!.DelayMinutes);
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public sealed class PublicPassagesSettingsFacts
 
         using var delayOwner = Process();
         await SaveAsync(delayOwner, SettingKeys.StatsSince, JsonValue.Create("2025-01-01T00:00:00Z"));
-        await SaveAsync(delayOwner, SettingKeys.PublicDelayHours, JsonValue.Create(720), confirm: true);
+        await SaveAsync(delayOwner, SettingKeys.PublicDelayMinutes, JsonValue.Create(4320), confirm: true);
         using var delayed = Process();
         var withDelay = (await delayed.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
         Assert.Equal(0, withDelay.Stats.MilesSailedNm);
