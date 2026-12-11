@@ -1,10 +1,10 @@
 # Runbook: refreshing the basemap from the Azure portal
 
-> Status: **DRAFT** (2026-12-10; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; `current.json` and the map reading it are not). How to put a new Protomaps basemap into the private `basemap` container without downloading it to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
+> Status: **DRAFT** (2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting and the `current.json` fallback are not). How to put a new Protomaps basemap into the private `basemap` container without downloading it to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
 
 ## 1. What this does and why
 
-The map reads one PMTiles file from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`; the file name is the response's `tilesFile`, set by `current.json`, default `tiles.pmtiles`: see [Dated tile files](../guides/basemap.md#dated-tile-files)).
+The map reads one PMTiles file from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`; the file name is the response's `tilesFile`, set by the Owner's setting `Nasha:Basemap:TilesFile`, else by the fallback `current.json`, else `tiles.pmtiles`: see [Dated tile files](../guides/basemap.md#dated-tile-files)).
 Protomaps publishes a whole-world build every day at `https://build.protomaps.com/<yyyymmdd>.pmtiles`.
 **Azure Storage can copy that file into our container by itself**, on Azure's side, so nothing goes through a dev box or the Cloud Shell disk, and the copy carries on if you close the session.
 
@@ -43,32 +43,35 @@ The egress alert (`svnasha-egress-alert`) watches the reads.
    To get a rate, read `progress` twice a minute apart.
 5. Check the map: open `/where-we-are/` signed in as crew; the basemap should draw with labels.
 
-## 2b. Keep dated copies and switch with `current.json`
+## 2b. Keep dated copies and switch with the Owner's setting
 
-The map reads whichever file `current.json` names ([contract](../guides/basemap.md#dated-tile-files)).
+The map reads the file named by the Owner's setting **`Nasha:Basemap:TilesFile`** ("Basemap file in use", Map and tracking, section Basemap; [contract](../guides/basemap.md#dated-tile-files)).
+- The setting lists the dated `.pmtiles` files in the container; when it is set, it wins.
+- **`current.json` is only a fallback** for one release: it is read only while the setting is empty, and absent means `tiles.pmtiles`.
+- You no longer write `current.json` to switch files.
+
 **Not verified in Azure yet:** this whole section has been exercised only against a fake blob client in tests; do the first switch while watching the map.
 
-1. **First time only, if the live file is still plain `tiles.pmtiles`:** keep it as a dated copy with a same-account copy, then delete the plain name only after `current.json` points at the dated one (step 4), so the map is never without a file:
+1. **First time only, if the live file is still plain `tiles.pmtiles`:** keep it as a dated copy with a same-account copy, so the setting has a dated file to name:
    ```
    az storage blob copy start --auth-mode login --account-name svnashastorage --destination-container basemap --destination-blob tiles-20261209.pmtiles --source-container basemap --source-blob tiles.pmtiles
    ```
    Check `properties.copy.status` is `success` as in step 4 above (use the new name).
    **Verified 2026-12-10:** the same-account copy of the 130.7 GiB blob returned `success` at once with the full byte count, so it takes seconds, not hours.
-   With no `current.json` the map still reads `tiles.pmtiles`, so nothing changes yet.
+   With the setting empty and no `current.json` the map still reads `tiles.pmtiles`, so nothing changes yet.
 2. **Copy the new build to its dated name** with the `az rest` command in step 3 (`.../basemap/tiles-$day.pmtiles`), and wait for `success`.
-3. **Write `current.json`** (a local file with exactly the contract's JSON, then upload it over the old one):
-   ```
-   echo '{"tiles":"tiles-'$day'.pmtiles"}' > current.json
-   az storage blob upload --auth-mode login --account-name svnashastorage -c basemap -n current.json -f current.json --overwrite --content-type application/json
-   ```
-4. **Check the map.** The token endpoint caches the choice for 5 minutes, so a fresh page load shows it within 5 minutes; open maps switch at their next token renewal (about an hour at most).
+3. **Choose the file as Owner:** open Settings, Map and tracking, Basemap, pick the new dated file in "Basemap file in use" and save.
+   The save is immediate and needs no deploy.
+4. **Check the map.** A fresh page load shows the new file at once; open maps switch at their next token renewal (about an hour at most).
    Check `/where-we-are/` signed in as crew, and the browser's network tab for the new file name.
 5. **Keep the previous dated file** for rollback, and delete older ones later (`az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n tiles-<old>.pmtiles`); each file is large.
-   Only delete a file `current.json` no longer names.
-6. **Rollback** is rewriting `current.json` with the previous dated name (step 3); it takes effect on the same 5 minute plus renewal timing.
-   A `current.json` that is present but wrong makes the token call fail loudly (500) rather than fall back; fix or delete the blob (delete means `tiles.pmtiles` again).
+   Only delete a file the setting (or the fallback `current.json`) no longer names.
+6. **Rollback** is choosing the previous dated file in the same setting (step 3); it takes effect on the same timing.
+   Emptying the setting hands the choice back to `current.json`, or to `tiles.pmtiles` if there is none.
 
-`scripts/basemap-upload.ps1` still uploads `tiles.pmtiles`; if a `current.json` exists, that upload will not go live until `current.json` is removed or points at it.
+If a `current.json` still exists and the setting is empty, a wrong `current.json` makes the token call fail loudly (500) rather than fall back; fix or delete the blob.
+
+`scripts/basemap-upload.ps1` still uploads `tiles.pmtiles`; that upload does not go live while the setting names another file.
 
 ## 3. Fonts and sprites (Cloud Shell, nothing from a dev box)
 
@@ -115,7 +118,7 @@ Cloud Shell's home holds about 5 GB, so this route is for regional files only.
 | `az rest` says 403 | Your account lacks Storage Blob Data Contributor on the account or container; check it with `az role assignment list`. |
 | 400 about `x-ms-version` | Try an older version such as `2021-08-06`. |
 | `status` stays `pending` with no progress | Re-run step 4 after a few minutes; if it is still 0, cancel with `az storage blob copy cancel` and restart. |
-| Map fails with a 500 from the token call after writing `current.json` | The JSON is invalid or the name has a slash, `..` or no `.pmtiles` ending; the API log has the error. Rewrite it ([contract](../guides/basemap.md#dated-tile-files)). |
+| Map fails with a 500 from the token call after writing `current.json` (setting empty) | The JSON is invalid or the name has a slash, `..` or no `.pmtiles` ending; the API log has the error. Rewrite it ([contract](../guides/basemap.md#dated-tile-files)). |
 | Map is blank after a successful copy | Check the container CORS and the token endpoint ([Basemap](../guides/basemap.md#in-azure-production)). |
 
 ## 6. Later

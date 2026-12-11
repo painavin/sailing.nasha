@@ -96,7 +96,7 @@ The CSP already allows `connect-src` and `img-src` for `https://svnashastorage.b
 ### Dated tile files
 
 The map reads `tilesFile` from the token response, not a fixed name, so a newer build can go live (and an older one come back) without a deploy.
-Dated copies such as `tiles-20261209.pmtiles` sit in the `basemap` container next to `tiles.pmtiles`; a tiny blob **`current.json`** in the same container says which one is live:
+Dated copies such as `tiles-20261209.pmtiles` sit in the `basemap` container next to `tiles.pmtiles`; the Owner's setting `Nasha:Basemap:TilesFile` says which one is live. A tiny blob **`current.json`** in the same container is the fallback while that setting is empty (kept for one release):
 
 ```json
 {"tiles":"tiles-20261209.pmtiles"}
@@ -108,7 +108,7 @@ Dated copies such as `tiles-20261209.pmtiles` sit in the `basemap` container nex
 - **Absent `current.json`** (a 404) means `tiles.pmtiles`.
   That is the only fallback.
   A `current.json` that is present but invalid (not JSON, no `tiles`, a bad name) is **not** guessed around: the server logs an error and the token call fails with a 500, so the map fails loudly and the fault is fixed at the source.
-- The server caches the answer for 5 minutes (`BasemapApi.TilesFileCacheLifetime`, on the injected clock; a clock jump backwards counts as stale).
+- The server caches its read of `current.json` for 5 minutes (`BasemapApi.TilesFileCacheLifetime`, on the injected clock; a clock jump backwards counts as stale).
   The token itself is cached separately and not re-signed when only the file name changes.
 - **How long a switch takes:** the 5 minute server cache, plus the browser's side.
   A new page load asks for the token at once and so sees it within 5 minutes.

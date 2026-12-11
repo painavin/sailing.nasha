@@ -34,7 +34,7 @@ Types: `bool`, `int`, `decimal`, `text`, `choice`, `duration` (a whole number of
 | Key | Type | Default | Reader |
 |---|---|---|---|
 | `Nasha:Public:DelayHours` | duration, hours | 24 (24 to 720; the 24 hour floor protects location privacy) | `LifetimeStatsProcessor` and the public passages builder, through `IOptionsMonitor<PublicTrackingOptions>` |
-| `Nasha:Public:HoldBackNm` | decimal, nm | 25 (0 to 500) | the public passages builder (not built yet) |
+| `Nasha:Public:HoldBackNm` | decimal, nm | 25 (0 to 500) | the public passages builder ("Keep clear of the boat's current position") |
 | `Nasha:Public:PrivacyZones` | list of zones | empty | the public passages builder (not built yet) |
 | `Nasha:Stats:Since` | instant | 2025-01-01T00:00:00Z | `LifetimeStatsProcessor`, `StatsApi`, through `IOptionsMonitor<LifetimeStatsOptions>` |
 | `Nasha:Tracking:Segments:*` (twelve keys) | duration, decimal, text | stay diameter 400 m, stay candidate 30 min, moving 0.5 kn for 10 min, gap 1 h, gate 20 kn, fewest leg fixes 2, boat time zone `America/New_York`, API range limits (values and ranges in [passage log](passage-log.md)) | `PassageLogProcessor` and `SegmentsApi`, through `IOptionsMonitor<SegmentOptions>` |

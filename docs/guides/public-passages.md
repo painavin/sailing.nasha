@@ -148,7 +148,7 @@ Each is in the settings catalog, area "Public and privacy", and is edited on `/a
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `Nasha:Public:DelayHours` | 24 | **24** to 720 | Rule (a). The floor is 24 hours; a mistaken 0 would publish every leg but the latest. Also used by the lifetime stats. |
-| `Nasha:Public:HoldBackNm` | 25 | 0 to 500 | Rule (c). **Not an anti-inference control**: a leg's end time and a cruising speed (about 145 nm in 24 h) bound where the boat can be, so 25 nm adds little against that. The delay is the real protection; the hold-back only stops a hop that ends where the boat is now. |
+| `Nasha:Public:HoldBackNm` | 25 | 0 to 500 | Rule (c); the Settings page calls it "Keep clear of the boat's current position". **Not an anti-inference control**: a leg's end time and a cruising speed (about 145 nm in 24 h) bound where the boat can be, so 25 nm adds little against that. The delay is the real protection; the hold-back only stops a hop that ends where the boat is now. |
 | `Nasha:Public:PrivacyZones` | empty | up to 50 zones | S4. Names unique and not empty; `Lat` -90 to 90; `Lon` -180 to 180; `RadiusNm` 0.1 to 500, default 25. A bad value stops startup, and the message names the zone's index, never its name or position. |
 
 ## The endpoint
