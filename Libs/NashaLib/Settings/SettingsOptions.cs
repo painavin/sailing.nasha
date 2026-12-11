@@ -47,7 +47,14 @@ public static class SettingsOptions
         {
             if (key.StartsWith(sectionName + ":", StringComparison.Ordinal) && value is not null)
             {
-                Flatten(key, value, pairs);
+                if (value is JsonArray list && SettingsCatalog.TryGet(key, out var definition) && definition.ListShape is ListShape.Strings or ListShape.Toggles)
+                {
+                    FlattenNames(key, list, definition.ListShape == ListShape.Toggles, pairs);
+                }
+                else
+                {
+                    Flatten(key, value, pairs);
+                }
             }
         }
 
@@ -66,6 +73,34 @@ public static class SettingsOptions
         services.AddSingleton<ISettingsOptionsCheck>(provider =>
             new SettingsOptionsCheck<TOptions>(sectionName, provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build(), provider.GetServices<IValidateOptions<TOptions>>().ToList()));
         return services;
+    }
+
+    // A names list binds as plain strings (a toggle list keeps the names switched on). Nothing left binds as one empty entry, so the
+    // options validator can refuse it instead of an empty list quietly meaning "the defaults".
+    private static void FlattenNames(string path, JsonArray list, bool toggles, Dictionary<string, string?> pairs)
+    {
+        var names = new List<string>();
+        foreach (var item in list)
+        {
+            if (!toggles && item is JsonValue plain)
+            {
+                names.Add(plain.ToString());
+            }
+            else if (toggles && item is JsonObject toggle && toggle["on"]?.GetValue<bool>() == true && toggle["name"] is { } name)
+            {
+                names.Add(name.ToString());
+            }
+        }
+
+        if (names.Count == 0)
+        {
+            names.Add(string.Empty);
+        }
+
+        for (var nameIdx = 0; nameIdx < names.Count; nameIdx++)
+        {
+            pairs[$"{path}:{nameIdx.ToString(CultureInfo.InvariantCulture)}"] = names[nameIdx];
+        }
     }
 
     private static void Flatten(string path, JsonNode node, Dictionary<string, string?> pairs)

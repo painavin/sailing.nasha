@@ -205,7 +205,7 @@ public sealed record ProjectNoteResponse(
 // Newest first.
 public sealed record ProjectNoteListResponse(IReadOnlyList<ProjectNoteResponse> Notes);
 
-// LatestNotes holds at most LogbookLimits.NotesOnProjectDetail, newest first; NotesTotal counts them all.
+// LatestNotes holds at most the LatestNotes setting, newest first; NotesTotal counts them all.
 public sealed record ProjectMoneyResponse(decimal? Budget, decimal? Spent, string Currency);
 
 public sealed record ProjectDetailResponse(

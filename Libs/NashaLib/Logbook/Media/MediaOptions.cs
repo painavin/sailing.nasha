@@ -56,7 +56,7 @@ public sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
         AddRange(failures, nameof(MediaOptions.UploadUrlMinutes), options.UploadUrlMinutes, 1, 120);
         AddRange(failures, nameof(MediaOptions.ReadUrlMinutes), options.ReadUrlMinutes, 1, 60);
         AddRange(failures, nameof(MediaOptions.BlockSizeBytes), options.BlockSizeBytes, 256 * 1024, 16 * 1024 * 1024);
-        AddRange(failures, nameof(MediaOptions.StalePendingHours), options.StalePendingHours, 1, 24 * 30);
+        AddRange(failures, nameof(MediaOptions.StalePendingHours), options.StalePendingHours, 1, 168);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 

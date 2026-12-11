@@ -512,8 +512,8 @@ public class LogbookMediaFacts
         var fixture = new F();
         var seed = await fixture.SeedAsync();
         var api = new LogbookApi(
-            fixture.Store, new ThrowingMediaStore(), Microsoft.Extensions.Options.Options.Create(fixture.MediaSettings), fixture.Audit, fixture.Directory,
-            new NashaApi.Helpers.RoleGuard(), Microsoft.Extensions.Options.Options.Create(fixture.Settings), fixture.Clock, fixture.Logger);
+            fixture.Store, new ThrowingMediaStore(), new TestOptionsMonitor<MediaOptions>(fixture.MediaSettings), fixture.Audit, fixture.Directory,
+            new NashaApi.Helpers.RoleGuard(), new TestOptionsMonitor<LogbookOptions>(fixture.Settings), fixture.Clock, fixture.Logger);
 
         var deleted = await api.DeleteNoteAsync(F.Editor, new DeleteNoteCommand(seed.NoteRef, seed.Note.ETag), None);
 

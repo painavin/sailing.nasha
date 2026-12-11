@@ -179,7 +179,7 @@ public static class LogbookLimits
     public const int MaxNotesPerProject = 500;
 
     // The project detail response carries this many of the newest notes, plus the total.
-    public const int NotesOnProjectDetail = 5;
+    public const int NotesOnProjectDetail = LogbookOptions.DefaultLatestNotes;
 
     // Each project list item carries this many task summaries, plus the total; every task today.
     public const int TasksOnProjectList = MaxTasksPerProject;

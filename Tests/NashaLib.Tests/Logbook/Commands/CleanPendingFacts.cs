@@ -20,6 +20,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 using Xunit;
 using F = NashaLib.Tests.LogbookApiFixture;
 
@@ -32,7 +33,7 @@ public class CleanPendingFacts
     private readonly FakeConsole _console = new(isInputInteractive: false);
 
     private CleanPendingCommand Command(F fixture) =>
-        new(fixture.Store, fixture.Media, fixture.Audit, _console, fixture.Clock, Options.Create(fixture.MediaSettings));
+        new(fixture.Store, fixture.Media, fixture.Audit, _console, fixture.Clock, new TestOptionsMonitor<MediaOptions>(fixture.MediaSettings), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System));
 
     // Seeds the note with one Pending upload requested at the given time, plus the fixture's Ready files.
     private static async Task<(LogbookSeed Seed, string StaleId)> SeedAsync(F fixture, TimeSpan age)

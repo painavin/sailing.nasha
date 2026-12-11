@@ -24,6 +24,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Logbook;
@@ -41,7 +42,8 @@ internal sealed class CleanPendingCommand(
     IAuditLog auditLog,
     INashaConsole console,
     TimeProvider timeProvider,
-    IOptions<MediaOptions> mediaOptions)
+    IOptionsMonitor<MediaOptions> mediaOptions,
+    ISettingsReader settings)
 {
     public const string VerbName = "clean-pending";
 
@@ -79,8 +81,10 @@ internal sealed class CleanPendingCommand(
             return Error.NotFound("There is no such vessel.");
         }
 
+        // The owner may have changed the cut-off; a store that cannot be read stops the run before anything is judged stale.
+        await settings.RefreshAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
-        var cutoff = now - mediaOptions.Value.StalePendingAge;
+        var cutoff = now - mediaOptions.CurrentValue.StalePendingAge;
         var found = await FindAsync(options.VesselId, cutoff, cancellationToken);
         if (found.IsFailure)
         {
@@ -89,7 +93,7 @@ internal sealed class CleanPendingCommand(
 
         var total = found.Value.Sum(entry => entry.Files.Count);
         await console.Out.WriteLineAsync(options.Apply ? "Clean-pending summary" : "Dry run summary");
-        await console.Out.WriteLineAsync($"  Pending uploads older than {mediaOptions.Value.StalePendingHours} hours: {total} on {found.Value.Count} note(s)");
+        await console.Out.WriteLineAsync($"  Pending uploads older than {mediaOptions.CurrentValue.StalePendingHours} hours: {total} on {found.Value.Count} note(s)");
         foreach (var entry in found.Value)
         {
             await console.Out.WriteLineAsync($"    project {entry.ProjectId} note {entry.Note.Id}: {entry.Files.Count}");

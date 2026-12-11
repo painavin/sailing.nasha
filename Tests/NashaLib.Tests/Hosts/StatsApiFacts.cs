@@ -62,6 +62,7 @@ public class StatsApiFacts
         store,
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()),
         new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayHours = delayHours }),
+        new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
         time ?? new FakeTimeProvider(_now),
         logger ?? new FakeLogger<StatsApi>());
 

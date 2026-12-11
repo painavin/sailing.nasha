@@ -36,11 +36,11 @@ namespace NashaApi.Apis;
 public sealed partial class LogbookApi(
     ILogbookStore store,
     IMediaStore media,
-    IOptions<MediaOptions> mediaOptions,
+    IOptionsMonitor<MediaOptions> mediaOptions,
     IAuditLog auditLog,
     IPeopleDirectory directory,
     RoleGuard roleGuard,
-    IOptions<LogbookOptions> options,
+    IOptionsMonitor<LogbookOptions> options,
     TimeProvider timeProvider,
     ILogger<LogbookApi> logger)
 {
@@ -58,7 +58,7 @@ public sealed partial class LogbookApi(
 
     private static readonly IReadOnlyList<string> _noFields = [];
 
-    private LogbookOptions Settings => options.Value;
+    private LogbookOptions Settings => options.CurrentValue;
 
     // The vessel and area check every operation starts with, so a host can run it before reading a request body.
     public Result CheckAccess(NashaPrincipal principal, string vesselId, bool edit)

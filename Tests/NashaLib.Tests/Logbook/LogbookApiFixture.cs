@@ -133,10 +133,10 @@ internal sealed class LogbookApiFixture
 
     public LogbookApiFixture(IAuditLog? auditLog = null)
     {
-        Media = new InMemoryMediaStore(Clock, MediaSettings);
+        Media = new InMemoryMediaStore(Clock, new TestOptionsMonitor<MediaOptions>(MediaSettings));
         Api = new LogbookApi(
-            Store, Media, Microsoft.Extensions.Options.Options.Create(MediaSettings), auditLog ?? Audit, Directory, new RoleGuard(),
-            Microsoft.Extensions.Options.Options.Create(Settings), Clock, Logger);
+            Store, Media, new TestOptionsMonitor<MediaOptions>(MediaSettings), auditLog ?? Audit, Directory, new RoleGuard(),
+            new TestOptionsMonitor<LogbookOptions>(Settings), Clock, Logger);
     }
 
     // Roles as Entra app role values; Lookout isn't assignable by default, so isn't in the settings' assignees.

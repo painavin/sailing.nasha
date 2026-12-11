@@ -28,10 +28,12 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Sas;
 
+using Microsoft.Extensions.Options;
+
 
 namespace NashaLib.Logbook;
 
-internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerClient container, TimeProvider timeProvider, MediaOptions options) : IMediaStore
+internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerClient container, TimeProvider timeProvider, IOptionsMonitor<MediaOptions> options) : IMediaStore
 {
     // A user-delegation key is valid this long; a link never outlives the key that signed it, so one key serves many links.
     internal static readonly TimeSpan KeyLifetime = TimeSpan.FromHours(4);
@@ -47,7 +49,7 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
 
     public async Task<MediaGrant> GrantUploadAsync(string blobName, CancellationToken cancellationToken)
     {
-        var expires = timeProvider.GetUtcNow() + options.UploadUrlLifetime;
+        var expires = timeProvider.GetUtcNow() + options.CurrentValue.UploadUrlLifetime;
         var sas = new BlobSasBuilder(BlobSasPermissions.Create | BlobSasPermissions.Write, expires);
         return await SignAsync(blobName, sas, expires, cancellationToken);
     }
@@ -56,7 +58,7 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var expires = timeProvider.GetUtcNow() + options.ReadUrlLifetime;
+        var expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
         var sas = new BlobSasBuilder(BlobSasPermissions.Read, expires)
         {
             ContentType = request.ContentType,

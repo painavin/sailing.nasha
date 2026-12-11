@@ -43,6 +43,11 @@ public static class NashaLibServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LogbookOptions>, LogbookOptionsValidator>());
 
+        services.AddOptions<SiteOptions>()
+            .Bind(configuration.GetSection(SiteOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SiteOptions>, SiteOptionsValidator>());
+
         // S3 and L9: the public delay and where lifetime starts (docs/guides/lifetime-stats.md).
         services.AddOptions<PublicTrackingOptions>()
             .Bind(configuration.GetSection(PublicTrackingOptions.SectionName))
@@ -72,6 +77,9 @@ public static class NashaLibServices
         services.AddSettingsBackedOptions<PublicTrackingOptions>(PublicTrackingOptions.SectionName);
         services.AddSettingsBackedOptions<LifetimeStatsOptions>(LifetimeStatsOptions.SectionName);
         services.AddSettingsBackedOptions<SegmentOptions>(SegmentOptions.SectionName);
+        services.AddSettingsBackedOptions<LogbookOptions>(LogbookOptions.SectionName);
+        services.AddSettingsBackedOptions<MediaOptions>(MediaOptions.SectionName);
+        services.AddSettingsBackedOptions<SiteOptions>(SiteOptions.SectionName);
 
         // Logic takes TimeProvider so tests can drive time (safety-critical code, CLAUDE.md).
         services.TryAddSingleton(TimeProvider.System);

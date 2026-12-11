@@ -22,6 +22,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Logbook;
@@ -47,14 +48,15 @@ public sealed record OrphanReport(
     public long OrphanBytes => Orphans.Sum(orphan => orphan.SizeBytes);
 }
 
-internal sealed class OrphanScanner(ILogbookStore store, IMediaStore media, TimeProvider timeProvider, IOptions<MediaOptions> mediaOptions)
+internal sealed class OrphanScanner(ILogbookStore store, IMediaStore media, TimeProvider timeProvider, IOptionsMonitor<MediaOptions> mediaOptions, ISettingsReader settings)
 {
     // Any failure is an Error, never a partial list: a half-read logbook would make live files look like orphans.
     public async Task<Result<OrphanReport>> ScanAsync(string vesselId, TimeSpan minAge, CancellationToken cancellationToken)
     {
+        await settings.RefreshAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         var youngerThan = now - minAge;
-        var staleBefore = now - mediaOptions.Value.StalePendingAge;
+        var staleBefore = now - mediaOptions.CurrentValue.StalePendingAge;
 
         var notes = new Dictionary<string, Dictionary<string, (NoteAttachmentStatus Status, DateTimeOffset RequestedAt)>>(StringComparer.Ordinal);
         foreach (var project in await store.ListProjectsAsync(vesselId, cancellationToken))

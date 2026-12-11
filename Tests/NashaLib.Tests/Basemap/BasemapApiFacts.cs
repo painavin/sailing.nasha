@@ -117,15 +117,16 @@ public sealed class BasemapApiFacts
     }
 
     private static (BasemapApi Api, FakeService Service, FixedTimeProvider Clock) Make(
-        NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null, CapturingLogger<BasemapApi>? logger = null, ISettingsStore? settingsStore = null)
+        NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null, CapturingLogger<BasemapApi>? logger = null, ISettingsStore? settingsStore = null,
+        IOptionsMonitor<BasemapTokenOptions>? monitor = null, ISettingsReader? reader = null)
     {
         var service = new FakeService();
         var clock = new FixedTimeProvider(_start);
         var api = new BasemapApi(
             new Lazy<BlobServiceClient>(service),
-            Options.Create(tokenOptions ?? new BasemapTokenOptions()),
+            monitor ?? new TestOptionsMonitor<BasemapTokenOptions>(tokenOptions ?? new BasemapTokenOptions()),
             Options.Create(new NashaOptions { Environment = environment }),
-            new SettingsReader(settingsStore ?? new InMemorySettingsStore(), clock),
+            reader ?? new SettingsReader(settingsStore ?? new InMemorySettingsStore(), clock),
             clock,
             logger ?? new CapturingLogger<BasemapApi>());
         return (api, service, clock);
@@ -540,6 +541,51 @@ public sealed class BasemapApiFacts
         Assert.Equal(200, Assert.IsType<OkObjectResult>(first.Result).StatusCode);
         Assert.Equal(429, Assert.IsType<ObjectResult>(second.Result).StatusCode);
         Assert.Equal("no-store", first.Context.Response.Headers.CacheControl.ToString());
+    }
+
+    // Stored token settings (read through IOptionsMonitor, so no restart): lifetime, renewal margin and the per-address limit.
+    [Fact]
+    public async Task AStoredTokenLifetimeSetsWhenTheNextTokenExpires()
+    {
+        using var process = new SettingsProcess();
+        var (api, _, _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+        Assert.Equal(_start.AddMinutes(60), (await api.GetTokenAsync("a", CancellationToken.None)).Value.ExpiresAt);
+
+        await process.SaveAsync("Nasha:Basemap:TokenLifetimeMinutes", System.Text.Json.Nodes.JsonValue.Create(90)!);
+        var (renewed, _, _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+
+        Assert.Equal(_start.AddMinutes(90), (await renewed.GetTokenAsync("a", CancellationToken.None)).Value.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task AStoredRenewalMarginMakesTheCachedTokenRenewEarlier()
+    {
+        using var process = new SettingsProcess();
+        var (api, service, clock) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+        await api.GetTokenAsync("a", CancellationToken.None);
+        clock.Now = _start.AddMinutes(40);
+        await api.GetTokenAsync("a", CancellationToken.None);
+        Assert.Single(service.KeyRequests);
+
+        await process.SaveAsync("Nasha:Basemap:RenewalMarginMinutes", System.Text.Json.Nodes.JsonValue.Create(30)!);
+        await api.GetTokenAsync("a", CancellationToken.None);
+
+        Assert.Equal(2, service.KeyRequests.Count);
+    }
+
+    [Fact]
+    public async Task AStoredRateLimitChangesHowManyCallsOneAddressMakes()
+    {
+        using var process = new SettingsProcess();
+        var (api, _, _) = Make(monitor: process.Monitor<BasemapTokenOptions>(), reader: process.Reader);
+        await process.SaveAsync("Nasha:Basemap:RateLimitPerMinute", System.Text.Json.Nodes.JsonValue.Create(5)!);
+
+        for (var callIdx = 0; callIdx < 5; callIdx++)
+        {
+            Assert.True((await api.GetTokenAsync("a", CancellationToken.None)).IsSuccess);
+        }
+
+        Assert.Equal(ErrorKind.RateLimited, (await api.GetTokenAsync("a", CancellationToken.None)).Error!.Kind);
     }
 
     private static async Task<(IActionResult Result, HttpContext Context)> RunTriggerAsync(GetBasemapToken trigger)

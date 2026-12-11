@@ -21,6 +21,8 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Options;
+
 
 namespace NashaLib.Logbook;
 
@@ -28,7 +30,7 @@ public sealed class LocalMediaStore : LocalMediaStoreBase
 {
     private readonly string _root;
 
-    public LocalMediaStore(string root, TimeProvider timeProvider, MediaOptions options)
+    public LocalMediaStore(string root, TimeProvider timeProvider, IOptionsMonitor<MediaOptions> options)
         : base(timeProvider, options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);

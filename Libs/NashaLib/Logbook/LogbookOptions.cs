@@ -47,7 +47,9 @@ public sealed class LogbookOptions
 
     public List<string> AssignableRoles { get; set; } = [];
 
-    public IReadOnlyList<string> EffectiveCategories => Categories.Count > 0 ? Categories : DefaultCategories;
+    // A stored list keeps "Imported", so projects from the sheet import stay valid whatever the owner removes.
+    public IReadOnlyList<string> EffectiveCategories =>
+        Categories.Count == 0 ? DefaultCategories : Categories.Contains(ImportedCategory, StringComparer.OrdinalIgnoreCase) ? Categories : [.. Categories, ImportedCategory];
 
     public IReadOnlyList<string> EffectiveAssignableRoles => AssignableRoles.Count > 0 ? AssignableRoles : DefaultAssignableRoles;
 
@@ -65,9 +67,22 @@ public sealed class LogbookOptions
     // The largest `limit` a caller may ask for; a larger one is cut to this.
     public int MaxPageSize { get; set; } = 100;
 
+    // Notes a project's detail carries before "Show older notes".
+    public int LatestNotes { get; set; } = DefaultLatestNotes;
+
+    public const int DefaultLatestNotes = 5;
+
+    public const int MinLatestNotes = 5;
+
+    public const int MaxLatestNotes = 100;
+
     public const int DefaultPageSize = 10;
 
     public const int HardMaxPageSize = 1000;
+
+    public const int MaxSectionPageSize = 100;
+
+    public const int MinLimit = 10;
 
     // First-page size for a section, and the default for "load more" of it.
     public int PageSizeFor(ProjectSection section) => section switch
@@ -100,7 +115,11 @@ public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>
         }
 
         var roles = options.EffectiveAssignableRoles;
-        if (roles.Any(role => !RoleRules.TryParseSiteRoleName(role, out _)) || roles.Distinct(StringComparer.Ordinal).Count() != roles.Count)
+        if (roles.Any(string.IsNullOrEmpty))
+        {
+            failures.Add("Pick at least one role who can be assigned tasks.");
+        }
+        else if (roles.Any(role => !RoleRules.TryParseSiteRoleName(role, out _)) || roles.Distinct(StringComparer.Ordinal).Count() != roles.Count)
         {
             failures.Add(
                 $"{LogbookOptions.SectionName}:AssignableRoles must be distinct app role values ({string.Join(", ", RoleRules.SiteRoleNames)}).");
@@ -111,19 +130,22 @@ public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>
             failures.Add($"{LogbookOptions.SectionName}:BoatTimeZone must be an IANA time zone id such as {LogbookOptions.DefaultBoatTimeZone}.");
         }
 
-        AddPageSizeFailure(failures, nameof(LogbookOptions.PlannedPageSize), options.PlannedPageSize, options.MaxPageSize);
-        AddPageSizeFailure(failures, nameof(LogbookOptions.CompletedPageSize), options.CompletedPageSize, options.MaxPageSize);
-        AddPageSizeFailure(failures, nameof(LogbookOptions.MaxPageSize), options.MaxPageSize, LogbookOptions.HardMaxPageSize);
-        AddPageSizeFailure(failures, nameof(LogbookOptions.OpenSectionLimit), options.OpenSectionLimit, LogbookOptions.HardMaxPageSize);
+        // The ranges are the catalog's: sections 1 to 100, the two limits 10 to 1000.
+        AddPageSizeFailure(failures, nameof(LogbookOptions.PlannedPageSize), options.PlannedPageSize, Math.Min(options.MaxPageSize, LogbookOptions.MaxSectionPageSize));
+        AddPageSizeFailure(failures, nameof(LogbookOptions.CompletedPageSize), options.CompletedPageSize, Math.Min(options.MaxPageSize, LogbookOptions.MaxSectionPageSize));
+        AddPageSizeFailure(failures, nameof(LogbookOptions.MaxPageSize), options.MaxPageSize, LogbookOptions.HardMaxPageSize, LogbookOptions.MinLimit);
+        AddPageSizeFailure(failures, nameof(LogbookOptions.OpenSectionLimit), options.OpenSectionLimit, LogbookOptions.HardMaxPageSize, LogbookOptions.MinLimit);
+
+        AddPageSizeFailure(failures, nameof(LogbookOptions.LatestNotes), options.LatestNotes, LogbookOptions.MaxLatestNotes, LogbookOptions.MinLatestNotes);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 
-    private static void AddPageSizeFailure(List<string> failures, string name, int value, int max)
+    private static void AddPageSizeFailure(List<string> failures, string name, int value, int max, int min = 1)
     {
-        if (value < 1 || value > max)
+        if (value < min || value > max)
         {
-            failures.Add($"{LogbookOptions.SectionName}:{name} must be from 1 to {max}.");
+            failures.Add($"{LogbookOptions.SectionName}:{name} must be from {min} to {max}.");
         }
     }
 

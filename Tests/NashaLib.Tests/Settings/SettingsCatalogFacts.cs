@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 
 using NashaApi.Apis;
 
+using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.Settings;
 using NashaLib.Tracking;
@@ -61,6 +62,22 @@ public sealed class SettingsCatalogFacts
         [SegmentOptions.SectionName + ":ApiRangeDays"] = typeof(SegmentsApi),
         [SegmentOptions.SectionName + ":ApiMaxRangeDays"] = typeof(SegmentsApi),
         [SegmentOptions.SectionName + ":ApiMaxSegments"] = typeof(SegmentsApi),
+        [LogbookOptions.SectionName + ":BoatTimeZone"] = typeof(LogbookApi),
+        [LogbookOptions.SectionName + ":Categories"] = typeof(LogbookApi),
+        [LogbookOptions.SectionName + ":AssignableRoles"] = typeof(LogbookApi),
+        [LogbookOptions.SectionName + ":PlannedPageSize"] = typeof(LogbookApi),
+        [LogbookOptions.SectionName + ":CompletedPageSize"] = typeof(LogbookApi),
+        [LogbookOptions.SectionName + ":OpenSectionLimit"] = typeof(LogbookApi),
+        [LogbookOptions.SectionName + ":MaxPageSize"] = typeof(LogbookApi),
+        [LogbookOptions.SectionName + ":LatestNotes"] = typeof(LogbookApi),
+        [MediaOptions.SectionName + ":UploadUrlMinutes"] = typeof(InMemoryMediaStore),
+        [MediaOptions.SectionName + ":ReadUrlMinutes"] = typeof(InMemoryMediaStore),
+        [MediaOptions.SectionName + ":BlockSizeBytes"] = typeof(LogbookApi),
+        [MediaOptions.SectionName + ":StalePendingHours"] = typeof(CleanPendingCommand),
+        [BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes"] = typeof(BasemapApi),
+        [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = typeof(BasemapApi),
+        [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = typeof(BasemapApi),
+        [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = typeof(StatsApi),
     };
 
     [Fact]
@@ -148,6 +165,8 @@ public sealed class SettingsCatalogFacts
             [LogbookOptions.SectionName + ":CompletedPageSize"] = logbook.CompletedPageSize,
             [LogbookOptions.SectionName + ":OpenSectionLimit"] = logbook.OpenSectionLimit,
             [LogbookOptions.SectionName + ":MaxPageSize"] = logbook.MaxPageSize,
+            [LogbookOptions.SectionName + ":LatestNotes"] = logbook.LatestNotes,
+            [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = new SiteOptions().PublicRateLimitPerMinute,
             [MediaOptions.SectionName + ":UploadUrlMinutes"] = media.UploadUrlMinutes,
             [MediaOptions.SectionName + ":ReadUrlMinutes"] = media.ReadUrlMinutes,
             [MediaOptions.SectionName + ":BlockSizeBytes"] = media.BlockSizeBytes,
@@ -217,6 +236,29 @@ public sealed class SettingsCatalogFacts
         Assert.False(Media(new MediaOptions { BlockSizeBytes = block.Min - 1 }));
         Assert.False(Media(new MediaOptions { BlockSizeBytes = block.Max + 1 }));
 
+        var stale = Range(MediaOptions.SectionName + ":StalePendingHours");
+        Assert.All([stale.Min, stale.Max], hours => Assert.True(Media(new MediaOptions { StalePendingHours = hours })));
+        Assert.False(Media(new MediaOptions { StalePendingHours = stale.Min - 1 }));
+        Assert.False(Media(new MediaOptions { StalePendingHours = stale.Max + 1 }));
+
+        var read = Range(MediaOptions.SectionName + ":ReadUrlMinutes");
+        Assert.All([read.Min, read.Max], minutes => Assert.True(Media(new MediaOptions { ReadUrlMinutes = minutes })));
+        Assert.False(Media(new MediaOptions { ReadUrlMinutes = read.Min - 1 }));
+        Assert.False(Media(new MediaOptions { ReadUrlMinutes = read.Max + 1 }));
+
+        foreach (var name in new[] { "PlannedPageSize", "CompletedPageSize", "OpenSectionLimit", "MaxPageSize", "LatestNotes" })
+        {
+            var range = Range(LogbookOptions.SectionName + ":" + name);
+            Assert.All([range.Min, range.Max], size => Assert.True(Logbook(name, size), $"{name} {size}"));
+            Assert.False(Logbook(name, range.Min - 1), $"{name} below");
+            Assert.False(Logbook(name, range.Max + 1), $"{name} above");
+        }
+
+        var site = Range(SiteOptions.SectionName + ":PublicRateLimitPerMinute");
+        Assert.All([site.Min, site.Max], limit => Assert.True(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = limit }).Succeeded));
+        Assert.False(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = site.Min - 1 }).Succeeded);
+        Assert.False(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = site.Max + 1 }).Succeeded);
+
         var life = Range(BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes");
         Assert.All([life.Min, life.Max], minutes => Assert.True(Token(new BasemapTokenOptions { TokenLifetimeMinutes = minutes, RenewalMarginMinutes = 1 })));
         Assert.False(Token(new BasemapTokenOptions { TokenLifetimeMinutes = life.Min - 1, RenewalMarginMinutes = 1 }));
@@ -230,6 +272,24 @@ public sealed class SettingsCatalogFacts
     }
 
     private static bool Delay(int hours) => new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayHours = hours }).Succeeded;
+
+    // A page size sits under the largest page, so the others are set to their own floor first.
+    private static bool Logbook(string name, int value)
+    {
+        var options = new LogbookOptions { PlannedPageSize = 1, CompletedPageSize = 1, OpenSectionLimit = 10, MaxPageSize = 10 };
+        typeof(LogbookOptions).GetProperty(name)!.SetValue(options, value);
+        if (name == "PlannedPageSize")
+        {
+            options.MaxPageSize = 100;
+        }
+
+        if (name == "CompletedPageSize")
+        {
+            options.MaxPageSize = 100;
+        }
+
+        return new LogbookOptionsValidator().Validate(null, options).Succeeded;
+    }
 
     private static bool Media(MediaOptions options) => new MediaOptionsValidator().Validate(null, options).Succeeded;
 
