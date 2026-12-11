@@ -31,7 +31,7 @@ public enum ImportAction
     Change,
     Reset,
 
-    // --replace leaves an alarm setting alone.
+    // --replace leaves an alarm or privacy setting alone.
     Kept,
     Unchanged,
 }
@@ -167,7 +167,8 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
             return Error.Validation("confirm", $"{plan.NeedingConfirmation} change(s) need --confirm (alarm settings, lowering the public delay or setting it to 0, removing or shrinking a privacy zone); nothing was written.");
         }
 
-        List<PlannedEntry> todo = plan.Entries.Where(entry => entry.Action is ImportAction.Change or ImportAction.Reset).ToList();
+        // Tightening first, so a run between two writes never sees a looser delay without its zone (S3, S4); the sort is stable.
+        List<PlannedEntry> todo = plan.Entries.Where(entry => entry.Action is ImportAction.Change or ImportAction.Reset).OrderBy(entry => IsTightening(entry) ? 0 : 1).ToList();
         List<string> written = new();
         for (int entryIdx = 0; entryIdx < todo.Count; entryIdx++)
         {
@@ -197,14 +198,21 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
         return new SettingsApplyOutcome(written, [], null);
     }
 
-    // An alarm or alert setting is never reset by --replace (CLAUDE.md: never weaken an alarm as a side effect).
-    internal static bool IsAlarmGroup(SettingDefinition definition) =>
-        definition.Confirmation == SettingConfirmation.Always || definition.Category == SettingCategory.AlertsAndDevices;
+    // The one rule for what --replace never resets (CLAUDE.md: alarm and privacy settings never change as a side effect): any
+    // setting that asks for confirmation, plus the alerts and the public-and-privacy areas. Derived from the catalog, so a new one is kept automatically.
+    internal static bool IsKeptByReplace(SettingDefinition definition) =>
+        definition.Confirmation != SettingConfirmation.None || definition.Category is SettingCategory.AlertsAndDevices or SettingCategory.PublicAndPrivacy;
+
+    // The one definition of "tightening": a privacy setting that gets stricter (longer delay, bigger hold-back, zones only added or grown).
+    // Anything not decidable here (alarms, other settings, unreadable zones) counts as loosening and is written last.
+    internal static bool IsTightening(PlannedEntry entry) =>
+        entry.Definition.Confirmation is SettingConfirmation.OnDecrease or SettingConfirmation.OnZero or SettingConfirmation.OnRemoveOrShrink
+        && !SettingsService.NeedsConfirmation(entry.Definition, entry.Before, entry.After);
 
     private static PlannedEntry? PlanAbsent(SettingState state)
     {
         SettingDefinition definition = state.Definition;
-        if (IsAlarmGroup(definition))
+        if (IsKeptByReplace(definition))
         {
             return new PlannedEntry(definition, ImportAction.Kept, state.Value, state.Value, state.ETag, false);
         }

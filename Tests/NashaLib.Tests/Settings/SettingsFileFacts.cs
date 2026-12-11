@@ -15,6 +15,7 @@ using Microsoft.Extensions.Time.Testing;
 
 using NashaLib.Common;
 using NashaLib.Settings;
+using NashaLib.Tracking;
 
 using Xunit;
 
@@ -27,6 +28,9 @@ public sealed class SettingsFileFacts
 
     // A wired, ordinary setting (an int from 1 to 100).
     private const string Page = "Nasha:Logbook:PlannedPageSize";
+
+    // A wired, ordinary setting outside the alarm and privacy groups (an int from 2 to 20).
+    private const string OtherKey = SegmentOptions.SectionName + ":MinLegGpsFixes";
 
     private static CancellationToken None => CancellationToken.None;
 
@@ -456,7 +460,7 @@ public sealed class SettingsFileFacts
 
         SettingsImportPlan plan = await rig.PlanAsync(text, replace: true);
 
-        Assert.Equal(3, plan.Entries.Count(entry => entry.Action == ImportAction.Kept));
+        Assert.Equal(3, plan.Entries.Count(entry => entry.Action == ImportAction.Kept && entry.Definition.Category == SettingCategory.AlertsAndDevices));
         Assert.DoesNotContain(plan.Entries, entry => entry.Action == ImportAction.Reset && entry.Definition.Category == SettingCategory.AlertsAndDevices);
         Assert.True((await rig.ApplyAsync(plan, confirm: true)).IsSuccess);
         Assert.Equal(35, (await rig.ValueAsync(SettingKeys.AlertWindKnots))!.GetValue<decimal>());
@@ -469,8 +473,8 @@ public sealed class SettingsFileFacts
     {
         Rig rig = new();
         await rig.SaveAsync(Page, JsonValue.Create(55)!);
-        await rig.SaveAsync(SettingKeys.PublicHoldBackNm, JsonValue.Create(40)!);
-        string text = Without(Without(await rig.ExportTextAsync(), Page), SettingKeys.PublicHoldBackNm);
+        await rig.SaveAsync(OtherKey, JsonValue.Create(5)!);
+        string text = Without(Without(await rig.ExportTextAsync(), Page), OtherKey);
 
         SettingsImportPlan keep = await rig.PlanAsync(text);
         Assert.Equal(0, keep.Changed);
@@ -483,7 +487,330 @@ public sealed class SettingsFileFacts
 
         Assert.True((await rig.ApplyAsync(plan, confirm: true)).IsSuccess);
         Assert.Equal(SettingsCatalog.All.Single(setting => setting.Key == Page).Default!.GetValue<int>(), (await rig.ValueAsync(Page))!.GetValue<int>());
-        Assert.Equal(25, (await rig.ValueAsync(SettingKeys.PublicHoldBackNm))!.GetValue<decimal>());
+        Assert.Equal(SegmentOptions.DefaultMinLegGpsFixes, (await rig.ValueAsync(OtherKey))!.GetValue<int>());
+    }
+
+    // ---- --replace keeps the privacy settings (#52)
+
+    private const string Skeleton = "{\"format\":\"nasha-settings\",\"version\":1,\"exportedFrom\":\"local\",\"areas\":{}}";
+
+    private const string ZoneA = "[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":25}]";
+
+    private static async Task<Rig> PrivacyRigAsync()
+    {
+        Rig rig = new();
+        await rig.SaveAsync(SettingKeys.PublicPrivacyZones, Json(ZoneA));
+        await rig.SaveAsync(SettingKeys.PublicDelayMinutes, JsonValue.Create(2160)!);
+        await rig.SaveAsync(SettingKeys.PublicHoldBackNm, JsonValue.Create(40)!);
+        return rig;
+    }
+
+    [Fact]
+    public async Task ReplaceWithAFileOfOneUnrelatedKeyKeepsTheZonesTheDelayAndTheHoldBack()
+    {
+        Rig rig = await PrivacyRigAsync();
+
+        SettingsImportPlan plan = await rig.PlanAsync(With(Skeleton, Page, JsonValue.Create(55)), replace: true);
+
+        foreach (string key in new[] { SettingKeys.PublicPrivacyZones, SettingKeys.PublicDelayMinutes, SettingKeys.PublicHoldBackNm })
+        {
+            Assert.Equal(ImportAction.Kept, plan.Entries.Single(entry => entry.Definition.Key == key).Action);
+        }
+
+        Assert.DoesNotContain(plan.Entries, entry => entry.Action == ImportAction.Reset && entry.Definition.Category == SettingCategory.PublicAndPrivacy);
+        Assert.True((await rig.ApplyAsync(plan, confirm: true)).IsSuccess);
+        Assert.Single((JsonArray)(await rig.ValueAsync(SettingKeys.PublicPrivacyZones))!);
+        Assert.Equal(2160, (await rig.ValueAsync(SettingKeys.PublicDelayMinutes))!.GetValue<int>());
+        Assert.Equal(40, (await rig.ValueAsync(SettingKeys.PublicHoldBackNm))!.GetValue<decimal>());
+        Assert.Equal(55, (await rig.ValueAsync(Page))!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task ReplaceChangesAPrivacyKeyOnlyWhenTheFileNamesIt()
+    {
+        Rig rig = await PrivacyRigAsync();
+        string text = With(With(Skeleton, SettingKeys.PublicDelayMinutes, JsonValue.Create(3000)), SettingKeys.PublicPrivacyZones, Json("[]"));
+
+        SettingsImportPlan plan = await rig.PlanAsync(text, replace: true);
+
+        Assert.Equal(ImportAction.Change, plan.Entries.Single(entry => entry.Definition.Key == SettingKeys.PublicDelayMinutes).Action);
+        PlannedEntry zones = plan.Entries.Single(entry => entry.Definition.Key == SettingKeys.PublicPrivacyZones);
+        Assert.Equal(ImportAction.Change, zones.Action);
+        Assert.True(zones.NeedsConfirmation);
+        Assert.Equal(ImportAction.Kept, plan.Entries.Single(entry => entry.Definition.Key == SettingKeys.PublicHoldBackNm).Action);
+        Assert.True((await rig.ApplyAsync(plan, confirm: false)).IsFailure);
+        Assert.True((await rig.ApplyAsync(plan, confirm: true)).IsSuccess);
+        Assert.Equal(3000, (await rig.ValueAsync(SettingKeys.PublicDelayMinutes))!.GetValue<int>());
+        Assert.Empty((JsonArray)(await rig.ValueAsync(SettingKeys.PublicPrivacyZones))!);
+        Assert.Equal(40, (await rig.ValueAsync(SettingKeys.PublicHoldBackNm))!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public async Task ANamedPrivacyKeyAtItsDefaultIsAChangeAndAnOmittedOneAtItsDefaultIsStillKept()
+    {
+        Rig rig = await PrivacyRigAsync();
+        JsonNode? delayDefault = SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayMinutes).Default;
+
+        SettingsImportPlan named = await rig.PlanAsync(With(Skeleton, SettingKeys.PublicDelayMinutes, delayDefault!.DeepClone()), replace: true);
+        PlannedEntry delay = named.Entries.Single(entry => entry.Definition.Key == SettingKeys.PublicDelayMinutes);
+        Assert.Equal(ImportAction.Change, delay.Action);
+
+        Rig fresh = new();
+        SettingsImportPlan omitted = await fresh.PlanAsync(Skeleton, replace: true);
+        Assert.Equal(ImportAction.Kept, omitted.Entries.Single(entry => entry.Definition.Key == SettingKeys.PublicDelayMinutes).Action);
+        Assert.Equal(0, omitted.Changed);
+    }
+
+    [Fact]
+    public async Task NamingTheDelayAtZeroStillNeedsConfirmUnderReplaceToo()
+    {
+        Rig rig = await PrivacyRigAsync();
+
+        SettingsImportPlan plan = await rig.PlanAsync(With(Skeleton, SettingKeys.PublicDelayMinutes, JsonValue.Create(0)), replace: true);
+
+        Assert.True(plan.Entries.Single(entry => entry.Definition.Key == SettingKeys.PublicDelayMinutes).NeedsConfirmation);
+        Assert.Equal(1, plan.NeedingConfirmation);
+        Assert.True((await rig.ApplyAsync(plan, confirm: false)).IsFailure);
+        Assert.Equal(2160, (await rig.ValueAsync(SettingKeys.PublicDelayMinutes))!.GetValue<int>());
+
+        // Without --replace the same rule holds, and nothing else is touched.
+        SettingsImportPlan alone = await rig.PlanAsync(With(Skeleton, SettingKeys.PublicDelayMinutes, JsonValue.Create(0)));
+        Assert.Equal(1, alone.NeedingConfirmation);
+        Assert.True((await rig.ApplyAsync(alone, confirm: false)).IsFailure);
+    }
+
+    [Fact]
+    public async Task TheDryRunNamesTheKeysReplaceKeepsAndWhy()
+    {
+        Rig rig = await PrivacyRigAsync();
+
+        Result dry = await RunImportAsync(rig, With(Skeleton, Page, JsonValue.Create(55)), apply: false, confirm: false, replace: true);
+
+        Assert.True(dry.IsSuccess, dry.ToString());
+        Assert.Contains($"kept     {SettingKeys.PublicDelayMinutes}: alarm or privacy setting", Output(rig), StringComparison.Ordinal);
+        Assert.Contains($"kept     {SettingKeys.PublicPrivacyZones}: ", Output(rig), StringComparison.Ordinal);
+        Assert.Contains($"kept     {SettingKeys.PublicHoldBackNm}: ", Output(rig), StringComparison.Ordinal);
+        Assert.Contains("--replace keeps the ", Output(rig), StringComparison.Ordinal);
+        Assert.Contains("only naming it in the file changes it", Output(rig), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnEntryNamedWithoutAValueIsRefusedAndNeverResetUnderReplace()
+    {
+        Rig rig = new();
+        await rig.SaveAsync(Page, JsonValue.Create(55)!);
+        JsonObject root = JsonNode.Parse(With(Skeleton, Page, JsonValue.Create(10)))!.AsObject();
+        SettingDefinition page = SettingsCatalog.All.Single(setting => setting.Key == Page);
+        JsonObject entry = root["areas"]![page.Area]![page.Section]![Page]!.AsObject();
+        entry.Remove("value");
+        entry["label"] = "Planned page size";
+
+        SettingsImportPlan plan = await rig.PlanAsync(root.ToJsonString(), replace: true);
+
+        Assert.Contains(plan.Problems, problem => problem.Key == Page);
+        Assert.True((await rig.ApplyAsync(plan, confirm: true)).IsFailure);
+        Assert.Equal(55, (await rig.ValueAsync(Page))!.GetValue<int>());
+    }
+
+    // ---- Write order (#53 item 3)
+
+    [Fact]
+    public async Task ApplyWritesTheTighteningChangesBeforeTheLooseningOnes()
+    {
+        Rig rig = await PrivacyRigAsync();
+        string text = With(Skeleton, SettingKeys.PublicDelayMinutes, JsonValue.Create(1500));
+        text = With(text, SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":25},{\"name\":\"Other\",\"lat\":11.0,\"lon\":21.0,\"radiusNm\":5}]"));
+        text = With(text, SettingKeys.PublicHoldBackNm, JsonValue.Create(60));
+        text = With(text, Page, JsonValue.Create(55));
+        SettingsImportPlan plan = await rig.PlanAsync(text);
+        rig.Mark();
+
+        Assert.True((await rig.ApplyAsync(plan, confirm: true)).IsSuccess);
+
+        List<string> order = [.. rig.NewEntries.Where(entry => entry.Action == AuditActions.SettingIntent).Select(entry => entry.TargetId)];
+        Assert.Equal(4, order.Count);
+        int zones = order.FindIndex(key => key.EndsWith(SettingKeys.PublicPrivacyZones, StringComparison.Ordinal));
+        int holdBack = order.FindIndex(key => key.EndsWith(SettingKeys.PublicHoldBackNm, StringComparison.Ordinal));
+        int delay = order.FindIndex(key => key.EndsWith(SettingKeys.PublicDelayMinutes, StringComparison.Ordinal));
+        int page = order.FindIndex(key => key.EndsWith(Page, StringComparison.Ordinal));
+        Assert.True(Math.Max(zones, holdBack) < Math.Min(delay, page), string.Join(", ", order));
+    }
+
+    [Fact]
+    public async Task OnlyAStricterPrivacyChangeCountsAsTightening()
+    {
+        Rig rig = await PrivacyRigAsync();
+        string longer = With(Skeleton, SettingKeys.PublicDelayMinutes, JsonValue.Create(3000));
+        string shorter = With(Skeleton, SettingKeys.PublicDelayMinutes, JsonValue.Create(1500));
+        string shrunk = With(Skeleton, SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":5}]"));
+        string grown = With(Skeleton, SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":30}]"));
+        string alarm = With(Skeleton, Recipients, Json("[\"owner@example.org\"]"));
+
+        Assert.True(SettingsTransfer.IsTightening((await rig.PlanAsync(longer)).Entries.Single(entry => entry.Action == ImportAction.Change)));
+        Assert.False(SettingsTransfer.IsTightening((await rig.PlanAsync(shorter)).Entries.Single(entry => entry.Action == ImportAction.Change)));
+        Assert.False(SettingsTransfer.IsTightening((await rig.PlanAsync(shrunk)).Entries.Single(entry => entry.Action == ImportAction.Change)));
+        Assert.True(SettingsTransfer.IsTightening((await rig.PlanAsync(grown)).Entries.Single(entry => entry.Action == ImportAction.Change)));
+        Assert.False(SettingsTransfer.IsTightening((await rig.PlanAsync(alarm)).Entries.Single(entry => entry.Action == ImportAction.Change)));
+        Assert.False(SettingsTransfer.IsTightening((await rig.PlanAsync(With(Skeleton, Page, JsonValue.Create(55)))).Entries.Single(entry => entry.Action == ImportAction.Change)));
+    }
+
+    // ---- Environment mismatch (#53 item 2)
+
+    private static string WithOrigin(string text, string? origin)
+    {
+        JsonObject root = JsonNode.Parse(text)!.AsObject();
+        root.Remove("exportedFrom");
+        if (origin is not null)
+        {
+            root["exportedFrom"] = origin;
+        }
+
+        return root.ToJsonString();
+    }
+
+    [Fact]
+    public async Task AFileFromAnotherEnvironmentWarnsInTheDryRunAndIsRefusedOnApplyWithoutConfirm()
+    {
+        Rig rig = new();
+        string text = WithOrigin(With(await rig.ExportTextAsync(), Page, JsonValue.Create(55)), "prod");
+
+        Result dry = await RunImportAsync(rig, text, apply: false, confirm: false);
+        Assert.True(dry.IsSuccess, dry.ToString());
+        Assert.Contains("warning  The file was exported from \"prod\" but this run is --env local.", Output(rig), StringComparison.Ordinal);
+        Assert.Contains("needs --confirm because of the environment warning", Output(rig), StringComparison.Ordinal);
+
+        Result refused = await RunImportAsync(rig, text, apply: true, confirm: false);
+        Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
+        Assert.Contains("--apply is refused unless --confirm is given", refused.Error.Message, StringComparison.Ordinal);
+        Assert.NotEqual(55, (await rig.ValueAsync(Page))!.GetValue<int>());
+
+        Assert.True((await RunImportAsync(rig, text, apply: true, confirm: true)).IsSuccess);
+        Assert.Equal(55, (await rig.ValueAsync(Page))!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task AProdRunRefusesALocalFileUnlessConfirmed()
+    {
+        Rig prod = new(environment: NashaEnvironment.Prod, owner: "00000000-0000-4000-8000-00000000d001");
+        string text = WithOrigin(With(await prod.ExportTextAsync(), Page, JsonValue.Create(55)), "local");
+
+        Result refused = await RunImportAsync(prod, text, apply: true, confirm: false);
+
+        Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
+        Assert.Empty(prod.NewEntries);
+        Assert.True((await RunImportAsync(prod, text, apply: true, confirm: true)).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("local")]
+    [InlineData(" LOCAL ")]
+    [InlineData(null)]
+    public async Task AFileFromThisEnvironmentOrWithNoOriginNeedsNoConfirm(string? origin)
+    {
+        Rig rig = new();
+        string text = WithOrigin(With(await rig.ExportTextAsync(), Page, JsonValue.Create(55)), origin);
+
+        Result applied = await RunImportAsync(rig, text, apply: true, confirm: false);
+
+        Assert.True(applied.IsSuccess, applied.ToString());
+        Assert.DoesNotContain("warning", Output(rig), StringComparison.Ordinal);
+        Assert.Equal(55, (await rig.ValueAsync(Page))!.GetValue<int>());
+    }
+
+    // ---- Links (#53 item 1)
+
+    private static string TempFolder()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"nasha-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    [Fact]
+    public async Task AFolderThatLinksIntoTheRepositoryIsRefusedForExportAndImport()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Rig rig = new();
+        string folder = TempFolder();
+        string repoRoot = FindRepositoryRoot();
+        string link = Path.Combine(folder, "linked");
+        try
+        {
+            Directory.CreateSymbolicLink(link, repoRoot);
+            string viaLink = Path.Combine(link, "settings-test-must-not-exist.json");
+
+            Assert.True(SettingsFilePaths.IsInRepository(viaLink));
+            Result export = await rig.ExportCommand.RunAsync(viaLink, template: true, None);
+            Assert.Equal(ErrorKind.Validation, export.Error!.Kind);
+            Assert.False(File.Exists(Path.Combine(repoRoot, "settings-test-must-not-exist.json")));
+
+            Result import = await rig.ImportCommand.RunAsync(new SettingsImportRequest(Path.Combine(link, "global.json")), None);
+            Assert.Equal(ErrorKind.Validation, import.Error!.Kind);
+            Assert.Contains("~/.nasha-data/", import.Error.Message, StringComparison.Ordinal);
+
+            // ".." after a link steps out of the link's target (the repository), not out of the link's folder.
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(link, "Libs", "..", "x.json")));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public async Task ADanglingLinkIntoTheRepositoryIsRefusedAndNothingIsWritten()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Rig rig = new();
+        string folder = TempFolder();
+        string repoRoot = FindRepositoryRoot();
+        string missing = Path.Combine(repoRoot, "settings-test-dangling-must-not-exist.json");
+        string link = Path.Combine(folder, "settings.json");
+        try
+        {
+            File.CreateSymbolicLink(link, missing);
+
+            Result export = await rig.ExportCommand.RunAsync(link, template: true, None);
+
+            Assert.Equal(ErrorKind.Validation, export.Error!.Kind);
+            Assert.False(File.Exists(missing));
+            Assert.True(SettingsFilePaths.IsInRepository(link));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void ALinkToAFolderOutsideTheRepositoryIsAllowed()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string folder = TempFolder();
+        string target = TempFolder();
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(folder, "linked"), target);
+
+            Assert.False(SettingsFilePaths.IsInRepository(Path.Combine(folder, "linked", "settings.json")));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+            Directory.Delete(target, true);
+        }
     }
 
     // ---- Output and audit never hold a sensitive value
@@ -634,27 +961,36 @@ public sealed class SettingsFileFacts
     }
 
     [Theory]
-    [InlineData("settings export", false)]
-    [InlineData("settings export --template", false)]
-    [InlineData("settings import --file x.json", false)]
-    [InlineData("settings import --file x.json --replace --confirm", false)]
-    [InlineData("settings import --file x.json --apply", true)]
-    public void TheVerbsAreBehindTheProductionGuardAndOnlyApplyCountsAsWriting(string commandLine, bool writes)
+    [InlineData("settings export")]
+    [InlineData("settings export --template")]
+    [InlineData("settings import --file x.json")]
+    [InlineData("settings import --file x.json --replace --confirm")]
+    [InlineData("settings import --file x.json --apply")]
+    public async Task EveryVerbOnProdNeedsTheOwnerSignInEvenForARead(string commandLine)
     {
         NashaCli cli = new(_ => throw new InvalidOperationException("not built in this test"));
-
         ParseResult parsed = cli.RootCommand.Parse(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-
         Assert.Empty(parsed.Errors);
         GuardedVerbAction action = Assert.IsType<GuardedVerbAction>(parsed.CommandResult.Command.Action);
-        Assert.Equal(writes, action.WritesFor(parsed));
+        Assert.True(action.WritesFor(parsed));
+
+        // A signed-in identity that is not the owner is refused after the typed word, so nothing is read or written.
+        const string owner = "00000000-0000-4000-8000-00000000d001";
+        ProductionGuard denying = new(new FakeConsole(true, "prod"), new FakeTokenCredential("00000000-0000-4000-8000-00000000d002"), Options.Create(new ProductionGuardOptions { OwnerObjectId = owner }));
+        Result denied = await denying.ConfirmAsync(NashaEnvironment.Prod, action.WritesFor(parsed), None);
+        Assert.Equal(ErrorKind.Forbidden, denied.Error!.Kind);
+        Assert.Null(denying.VerifiedObjectId);
+
+        ProductionGuard allowing = new(new FakeConsole(true, "prod"), new FakeTokenCredential(owner), Options.Create(new ProductionGuardOptions { OwnerObjectId = owner }));
+        Assert.True((await allowing.ConfirmAsync(NashaEnvironment.Prod, action.WritesFor(parsed), None)).IsSuccess);
+        Assert.Equal(owner, allowing.VerifiedObjectId);
     }
 
     [Fact]
     public async Task AProdApplyUsesTheOwnersObjectIdAsTheActorAndFailsLoudlyWithoutOne()
     {
         Rig prod = new(environment: NashaEnvironment.Prod, owner: "00000000-0000-4000-8000-00000000d001");
-        string text = With(await prod.ExportTextAsync(), Page, JsonValue.Create(55));
+        string text = WithOrigin(With(await prod.ExportTextAsync(), Page, JsonValue.Create(55)), "prod");
         string path = Path.Combine(Path.GetTempPath(), $"nasha-{Guid.NewGuid():N}.json");
         try
         {

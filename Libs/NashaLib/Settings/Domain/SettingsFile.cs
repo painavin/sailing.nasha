@@ -27,8 +27,8 @@ namespace NashaLib.Settings;
 
 public sealed record SettingsFileProblem(string Key, string Reason);
 
-// Values keep the file's order; a null node is a "value": null the planner refuses.
-public sealed record ParsedSettingsFile(IReadOnlyList<KeyValuePair<string, JsonNode?>> Values, IReadOnlyList<SettingsFileProblem> Problems);
+// Values keep the file's order; a null node is a "value": null the planner refuses. ExportedFrom is null when the file does not say (the short form).
+public sealed record ParsedSettingsFile(IReadOnlyList<KeyValuePair<string, JsonNode?>> Values, IReadOnlyList<SettingsFileProblem> Problems, string? ExportedFrom = null);
 
 public static class SettingsFile
 {
@@ -148,6 +148,16 @@ public static class SettingsFile
             return Refused("The file has no \"areas\" object.");
         }
 
+        string? exportedFrom = null;
+        if (top["exportedFrom"] is JsonValue origin && origin.GetValueKind() == JsonValueKind.String)
+        {
+            exportedFrom = origin.GetValue<string>();
+        }
+        else if (top.ContainsKey("exportedFrom"))
+        {
+            problems.Add(new SettingsFileProblem(string.Empty, "\"exportedFrom\" must be text."));
+        }
+
         List<KeyValuePair<string, JsonNode?>> values = new();
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach ((string areaName, JsonNode? areaNode) in areas)
@@ -170,7 +180,7 @@ public static class SettingsFile
             }
         }
 
-        return new ParsedSettingsFile(values, problems);
+        return new ParsedSettingsFile(values, problems, exportedFrom);
     }
 
     private static void ReadSection(string areaName, string sectionName, JsonNode? sectionNode, IReadOnlyList<SettingDefinition> catalog, List<KeyValuePair<string, JsonNode?>> values, HashSet<string> seen, List<SettingsFileProblem> problems)
@@ -212,6 +222,11 @@ public static class SettingsFile
                 else if (fields.ContainsKey("value"))
                 {
                     values.Add(new KeyValuePair<string, JsonNode?>(key, fields["value"]));
+                }
+                else
+                {
+                    // Named without a value: refused, so --replace can never treat it as absent and reset it.
+                    problems.Add(new SettingsFileProblem(key, "The entry has no \"value\"."));
                 }
             }
             else
