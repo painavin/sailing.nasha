@@ -197,6 +197,9 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                     .OrderByDescending(stored => StoredInstant.ReadField(stored.Body["recordedAt"], IdOf(stored.Body), "recordedAt") is { } recorded ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue)
                     .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
                 LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
+                LogbookQueryKind.Segments => matches
+                    .OrderBy(stored => stored.Body["start"] is JsonValue start && start.TryGetValue<long>(out var startMs) ? startMs : 0)
+                    .ThenBy(stored => IdOf(stored.Body), StringComparer.Ordinal),
                 LogbookQueryKind.ProjectRows => matches.Select(stored => new StoredDocument(
                     new JsonObject
                     {
@@ -235,6 +238,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             LogbookQueryKind.Tasks or LogbookQueryKind.TasksOfProjects or LogbookQueryKind.TasksDueBefore => ["task"],
             LogbookQueryKind.Notes or LogbookQueryKind.NoteTallies => ["note"],
             LogbookQueryKind.People => ["person"],
+            LogbookQueryKind.Segments => ["segment"],
             _ => ["task", "note"],
         };
         return _documents
@@ -244,6 +248,8 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             .Where(stored => query.Kind switch
             {
                 LogbookQueryKind.People or LogbookQueryKind.All => true,
+                LogbookQueryKind.Segments => (query.From is not { } from || (long)stored.Body["end"]! >= StoredInstant.ToEpochMilliseconds(from))
+                    && (query.Until is not { } until || (long)stored.Body["start"]! < StoredInstant.ToEpochMilliseconds(until)),
                 LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows => !stored.Body.ContainsKey("deleting") && MatchesFilter(stored.Body, query.Filter),
                 LogbookQueryKind.ProjectsByIds => !stored.Body.ContainsKey("deleting") && InIds(stored.Body, query.ProjectIds),
                 LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(stored.Body, query.ProjectIds),

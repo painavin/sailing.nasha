@@ -54,6 +54,7 @@ public static class NashaApiServices
 
         services.AddSingleton<LogbookApi>();
         services.AddSingleton<TrackingApi>();
+        services.AddSingleton<SegmentsApi>();
         services.AddSingleton<StatsApi>();
         services.AddSingleton<PublicPassagesApi>();
         services.AddSingleton<SettingsApi>();

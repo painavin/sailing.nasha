@@ -19,6 +19,8 @@ public sealed class SettingsCatalogFacts
 {
     private static readonly string[] _categorySlugs = ["general", "public", "map", "projects", "media", "people", "alerts", "advanced", "about"];
 
+    private static readonly string[] _segmentKeys = [.. new[] { "GapHours", "StayRadiusM", "StayMinMinutes", "MovingSpeedKn", "MovingMinutes", "MaxPlausibleSpeedKn" }.Select(name => SegmentOptions.SectionName + ":" + name)];
+
     [Fact]
     public void EveryCategoryHasSettingsAndKeysAreUnique()
     {
@@ -48,6 +50,12 @@ public sealed class SettingsCatalogFacts
         [SettingKeys.PublicPrivacyZones] = typeof(PublicPassagesProcessor),
         [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
         [SettingKeys.BasemapTilesFile] = typeof(BasemapApi),
+        [SegmentOptions.SectionName + ":GapHours"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":StayRadiusM"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":StayMinMinutes"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":MovingSpeedKn"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":MovingMinutes"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] = typeof(PassageLogProcessor),
     };
 
     [Fact]
@@ -126,6 +134,7 @@ public sealed class SettingsCatalogFacts
         var token = new BasemapTokenOptions();
         var stats = new LifetimeStatsOptions();
         var publicOptions = new PublicTrackingOptions();
+        var segments = new SegmentOptions();
         var expected = new Dictionary<string, object>
         {
             [LogbookOptions.SectionName + ":BoatTimeZone"] = logbook.BoatTimeZone,
@@ -144,6 +153,12 @@ public sealed class SettingsCatalogFacts
             [BasemapTokenOptions.SectionName + ":ContainerName"] = token.ContainerName,
             [SettingKeys.PublicDelayHours] = publicOptions.DelayHours,
             [SettingKeys.StatsSince] = SettingValidator.FormatInstant(stats.Since),
+            [SegmentOptions.SectionName + ":GapHours"] = segments.GapHours,
+            [SegmentOptions.SectionName + ":StayRadiusM"] = segments.StayRadiusM,
+            [SegmentOptions.SectionName + ":StayMinMinutes"] = segments.StayMinMinutes,
+            [SegmentOptions.SectionName + ":MovingSpeedKn"] = segments.MovingSpeedKn,
+            [SegmentOptions.SectionName + ":MovingMinutes"] = segments.MovingMinutes,
+            [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] = segments.MaxPlausibleSpeedKn,
         };
 
         foreach (var (key, value) in expected)
@@ -157,6 +172,9 @@ public sealed class SettingsCatalogFacts
                     break;
                 case int number:
                     Assert.Equal(number, catalogDefault!.GetValue<int>());
+                    break;
+                case double number:
+                    Assert.Equal((decimal)number, catalogDefault!.GetValue<decimal>());
                     break;
                 default:
                     Assert.Equal(value.ToString(), catalogDefault!.GetValue<string>());

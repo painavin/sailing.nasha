@@ -59,6 +59,8 @@ internal enum LogbookQueryKind
     TasksDueBefore,
     // Every document in the partition, whatever its type (`logbook verify` reads it; nothing else should).
     All,
+    // Track segments (type "segment") overlapping [From, Until), oldest start first.
+    Segments,
 }
 
 // Filter narrows Projects (also counted) and ProjectRows; ProjectIds names the projects for the kinds that take a set.
@@ -69,6 +71,11 @@ internal sealed record LogbookQuery(LogbookQueryKind Kind, string? ProjectId = n
     public IReadOnlyList<string>? ProjectIds { get; init; }
 
     public DateTimeOffset? Before { get; init; }
+
+    // Segments: the range a segment must overlap; either end may be open.
+    public DateTimeOffset? From { get; init; }
+
+    public DateTimeOffset? Until { get; init; }
 }
 
 internal interface ILogbookDocuments

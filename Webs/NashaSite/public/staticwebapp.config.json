@@ -80,6 +80,13 @@
       }
     },
     {
+      "route": "/api/tracking/segments",
+      "allowedRoles": ["crew", "editor", "owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/api/settings*",
       "allowedRoles": ["owner", "editor"],
       "headers": {

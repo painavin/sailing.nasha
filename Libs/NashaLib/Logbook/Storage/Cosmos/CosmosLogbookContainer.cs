@@ -187,6 +187,7 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 "SELECT * FROM c WHERE c.type = @type ORDER BY c.id")
                 .WithParameter("@type", CosmosDocumentMapping.PersonType),
             LogbookQueryKind.All => new QueryDefinition("SELECT * FROM c ORDER BY c.id"),
+            LogbookQueryKind.Segments => BuildSegmentQuery(query),
             LogbookQueryKind.Children => new QueryDefinition(
                 "SELECT c.id FROM c WHERE (c.type = @task OR c.type = @note) AND c.projectId = @projectId")
                 .WithParameter("@task", CosmosDocumentMapping.TaskType)
@@ -194,6 +195,30 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 .WithParameter("@projectId", RequireProjectId(query)),
             _ => throw new ArgumentOutOfRangeException(nameof(query), query.Kind, "Unknown logbook query."),
         };
+    }
+
+    // Segments overlapping the range, by start; the clauses are fixed text and the times are parameters.
+    private static QueryDefinition BuildSegmentQuery(LogbookQuery query)
+    {
+        var text = new StringBuilder("SELECT * FROM c WHERE c.type = @type");
+        if (query.From is not null)
+        {
+            text.Append(" AND c[\"end\"] >= @fromMs");
+        }
+
+        if (query.Until is not null)
+        {
+            text.Append(" AND c[\"start\"] < @untilMs");
+        }
+
+        var definition = new QueryDefinition(text.Append(" ORDER BY c[\"start\"]").ToString())
+            .WithParameter("@type", NashaLib.Tracking.Segment.DocumentType);
+        if (query.From is { } from)
+        {
+            definition = definition.WithParameter("@fromMs", StoredInstant.ToEpochMilliseconds(from));
+        }
+
+        return query.Until is { } until ? definition.WithParameter("@untilMs", StoredInstant.ToEpochMilliseconds(until)) : definition;
     }
 
     internal static QueryDefinition BuildCountQuery(LogbookQuery query)
