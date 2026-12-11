@@ -71,7 +71,7 @@ function Row({
           <span id={idOf(setting.key, 'label')} className="font-semibold">
             {setting.label}
           </span>
-          {isComingSoon(setting) || setting.kind === 'action' ? <ComingSoon /> : null}
+          {isComingSoon(setting) ? <ComingSoon /> : null}
           {setting.publishes ? (
             <span className="rounded-full bg-nasha-navy px-2 py-0.5 text-xs font-semibold text-white dark:bg-nasha-teal dark:text-nasha-night">
               Public

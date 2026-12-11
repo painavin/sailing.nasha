@@ -32,6 +32,9 @@ public enum ErrorKind
 
     // Too many requests from one caller; try again later.
     RateLimited,
+
+    // Someone else is already doing the same job (a processing run holds the lock); try again shortly.
+    Busy,
 }
 
 public sealed record Error(ErrorKind Kind, string Message)
@@ -66,6 +69,8 @@ public sealed record Error(ErrorKind Kind, string Message)
     public static Error Conflict(string message) => new(ErrorKind.Conflict, message);
 
     public static Error RateLimited(string message) => new(ErrorKind.RateLimited, message);
+
+    public static Error Busy(string message) => new(ErrorKind.Busy, message);
 }
 
 // A class rather than a struct, so default(Result) can't masquerade as a success.

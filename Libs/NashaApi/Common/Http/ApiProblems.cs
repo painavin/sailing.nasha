@@ -41,6 +41,7 @@ public static class ApiProblems
             ErrorKind.Conflict => StatusCodes.Status412PreconditionFailed,
             ErrorKind.BoatOffline => StatusCodes.Status503ServiceUnavailable,
             ErrorKind.RateLimited => StatusCodes.Status429TooManyRequests,
+            ErrorKind.Busy => StatusCodes.Status409Conflict,
             _ => throw new ArgumentOutOfRangeException(nameof(error), error.Kind, "Unknown error kind."),
         };
     }

@@ -1,6 +1,7 @@
 // Sample API answers for the settings page, shared by the unit tests and the e2e stubs (CI has no API). Made-up values only.
 import type { SettingsResponse } from './settings-api';
 import type { CategoryView, ChangeView, SettingView } from './model';
+import type { ProcessLast } from './process-api';
 
 export const sampleCategories: CategoryView[] = [
   {
@@ -14,6 +15,12 @@ export const sampleCategories: CategoryView[] = [
     label: 'Public and privacy',
     group: 'The boat',
     blurb: 'What the public sees, and when',
+  },
+  {
+    id: 'map',
+    label: 'Map and tracking',
+    group: 'The boat',
+    blurb: 'Basemap, tracks and lifetime stats',
   },
   {
     id: 'alerts',
@@ -123,6 +130,25 @@ export const sampleSettingList: SettingView[] = [
     keywords: ['zone', 'marina'],
   }),
   sampleSetting({
+    key: 'Nasha:Tracking:ProcessNow',
+    category: 'map',
+    label: 'Process positions',
+    section: 'Processing',
+    help: 'Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions, right now. New positions are also processed on their own a few minutes after they arrive.',
+    kind: 'action',
+    value: 'Process positions',
+    keywords: ['process', 'rebuild', 'recalculate'],
+  }),
+  sampleSetting({
+    key: 'Nasha:Data:Export',
+    category: 'map',
+    label: 'Export everything',
+    section: 'Data',
+    kind: 'action',
+    value: 'Export',
+    wired: false,
+  }),
+  sampleSetting({
     key: 'Nasha:Alerts:WindKnots',
     category: 'alerts',
     label: 'Wind above',
@@ -171,3 +197,18 @@ export const sampleTimeZones: string[] = [
 export function sampleResponse(): SettingsResponse {
   return { categories: sampleCategories, settings: sampleSettingList };
 }
+
+export const sampleRun: NonNullable<ProcessLast['last']> = {
+  status: 'done',
+  message: 'Done: 13 legs and 13 stays; 10 public passages; stats updated.',
+  startedAt: '2026-12-10T15:00:00+00:00',
+  finishedAt: '2026-12-10T15:00:20+00:00',
+  steps: [],
+};
+
+export const sampleLastRun: ProcessLast = {
+  last: sampleRun,
+  running: false,
+  requested: false,
+  nextRun: 'The next run starts about 5 minutes after new positions arrive.',
+};

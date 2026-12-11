@@ -8,6 +8,9 @@ export type ChangeView = Schemas['SettingChangeView'];
 
 export const GROUPS = ['The boat', 'The logbook', 'People and alerts', 'System'] as const;
 
+// The one action row that does something today.
+export const PROCESS_KEY = 'Nasha:Tracking:ProcessNow';
+
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export interface ListItem {
@@ -22,18 +25,22 @@ export interface Zone {
   radiusNm: number;
 }
 
-// Value-kind rows that nothing reads yet: shown greyed with a "Coming soon" badge and never editable.
+// Value and action rows that nothing reads or runs yet: shown greyed with a "Coming soon" badge and never editable.
 export function isComingSoon(setting: SettingView): boolean {
-  return setting.kind === 'value' && !setting.wired;
+  return (setting.kind === 'value' || setting.kind === 'action') && !setting.wired;
 }
 
 export function isEditable(setting: SettingView): boolean {
   return setting.kind === 'value' && setting.wired;
 }
 
-// Lists and long text sit under their label instead of beside it.
+// Lists, long text and the Process positions row (buttons, a result and a status line) sit under their label instead of beside it.
 export function isStacked(setting: SettingView): boolean {
-  return setting.type === 'list' || (setting.type === 'text' && toNumber(setting.maxLength) > 120);
+  return (
+    setting.type === 'list' ||
+    (setting.kind === 'action' && setting.key === PROCESS_KEY && setting.wired) ||
+    (setting.type === 'text' && toNumber(setting.maxLength) > 120)
+  );
 }
 
 export function numberOf(value: unknown): number {

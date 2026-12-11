@@ -2,6 +2,7 @@
 import type { Page, Route } from '@playwright/test';
 import {
   sampleChanges,
+  sampleLastRun,
   sampleResponse,
   sampleSetting,
   sampleTimeZones,
@@ -69,6 +70,48 @@ async function stubSettings(page: Page, options: { conflictOnce?: string } = {})
   return stub;
 }
 
+interface ProcessStub {
+  posts: { rebuild: boolean; confirm: boolean }[];
+  // Lets a held run finish.
+  release: () => void;
+}
+
+// The Process positions calls. `hold` keeps a run open until released; `busy` answers 409 like a live run.
+async function stubProcess(
+  page: Page,
+  options: { hold?: boolean; busy?: boolean } = {},
+): Promise<ProcessStub> {
+  const stub: ProcessStub = { posts: [], release: () => undefined };
+  const gate = new Promise<void>((resolve) => {
+    stub.release = resolve;
+  });
+  await page.route('**/api/tracking/process**', async (route: Route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/tracking/process/last') {
+      return route.fulfill({ json: sampleLastRun });
+    }
+    stub.posts.push(route.request().postDataJSON() as { rebuild: boolean; confirm: boolean });
+    if (options.busy) {
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        json: { title: 'Conflict', status: 409, detail: 'Processing is already running.' },
+      });
+    }
+    if (options.hold) {
+      await gate;
+    }
+    return route.fulfill({
+      json: {
+        ...sampleLastRun.last,
+        message:
+          'Done: 3 legs and 4 stays; stats updated. Skipped the public step: no privacy zone is saved.',
+      },
+    });
+  });
+  return stub;
+}
+
 async function open(page: Page, stubOptions: { conflictOnce?: string } = {}): Promise<Stub> {
   await stubSignIn(page, 'owner');
   const stub = await stubSettings(page, stubOptions);
@@ -82,6 +125,17 @@ async function open(page: Page, stubOptions: { conflictOnce?: string } = {}): Pr
       : page.getByRole('heading', { level: 2, name: 'Home' }),
   ).toBeVisible();
   return stub;
+}
+
+// The Process positions row with its status line loaded, ready for an accessibility check.
+async function showProcessRow(page: Page) {
+  await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+  const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
+  await expect(row.getByText(/Last run finished/)).toBeVisible();
+  await row.getByRole('button', { name: 'Rebuild…' }).click();
+  await expect(
+    row.getByText('Rebuild all stored segments with the current settings?'),
+  ).toBeVisible();
 }
 
 test.describe('settings page, desktop', () => {
@@ -307,7 +361,81 @@ test.describe('settings page, desktop', () => {
     expect(await page.locator('#settings-pane').evaluate((pane) => pane.scrollTop)).toBe(0);
   });
 
+  test('Map and tracking has a working Process positions row and no Coming soon duplicate of it', async ({
+    page,
+  }) => {
+    await stubProcess(page);
+    await open(page);
+    await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+    const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
+    await expect(row.getByRole('button', { name: 'Process positions' })).toBeEnabled();
+    await expect(row.getByRole('button', { name: 'Rebuild…' })).toBeEnabled();
+    await expect(row.getByText('Coming soon')).toHaveCount(0);
+    await expect(row.getByText(/Last run finished .* Done: 13 legs and 13 stays/)).toBeVisible();
+    await expect(
+      row.getByText('The next run starts about 5 minutes after new positions arrive.'),
+    ).toBeVisible();
+    // The old placeholder for the same job is gone; a different action that does nothing yet keeps its badge.
+    await expect(page.getByText('Recalculate')).toHaveCount(0);
+    await expect(
+      page.locator('#settings-row-Nasha-Data-Export').getByText('Coming soon'),
+    ).toBeVisible();
+  });
+
+  test('pressing Process positions shows a running state, then the result in plain words', async ({
+    page,
+  }) => {
+    const process = await stubProcess(page, { hold: true });
+    await open(page);
+    await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+    const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
+    await row.getByRole('button', { name: 'Process positions' }).click();
+
+    await expect(row.getByText(/Processing…/)).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Process positions' })).toBeDisabled();
+    await expect(row.getByRole('button', { name: 'Rebuild…' })).toBeDisabled();
+    process.release();
+    await expect(
+      row.getByText(
+        'Done: 3 legs and 4 stays; stats updated. Skipped the public step: no privacy zone is saved.',
+      ),
+    ).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Process positions' })).toBeEnabled();
+    await expect.poll(() => process.posts).toEqual([{ rebuild: false, confirm: false }]);
+  });
+
+  test('Rebuild asks first, sends nothing on Cancel, and sends the confirm on Rebuild', async ({
+    page,
+  }) => {
+    const process = await stubProcess(page);
+    await open(page);
+    await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+    const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
+    await row.getByRole('button', { name: 'Rebuild…' }).click();
+    await expect(
+      row.getByText('Rebuild all stored segments with the current settings?'),
+    ).toBeVisible();
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.getByText('Rebuild all stored segments')).toHaveCount(0);
+    expect(process.posts).toEqual([]);
+
+    await row.getByRole('button', { name: 'Rebuild…' }).click();
+    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
+    await expect(row.getByText(/^Done: 3 legs and 4 stays/)).toBeVisible();
+    expect(process.posts).toEqual([{ rebuild: true, confirm: true }]);
+  });
+
+  test('a run that is already going is reported in plain words', async ({ page }) => {
+    await stubProcess(page, { busy: true });
+    await open(page);
+    await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+    const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
+    await row.getByRole('button', { name: 'Process positions' }).click();
+    await expect(row.getByText(/A run is already going/)).toBeVisible();
+  });
+
   test('has no serious accessibility violations', async ({ page }) => {
+    await stubProcess(page);
     await open(page);
     await expectNoBlockingAxeViolations(page);
     await nav(page).getByRole('button', { name: 'Public and privacy', exact: true }).click();
@@ -315,14 +443,19 @@ test.describe('settings page, desktop', () => {
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
     await expect(page.getByLabel('Boat time zone')).toBeEnabled();
     await expectNoBlockingAxeViolations(page);
+    await showProcessRow(page);
+    await expectNoBlockingAxeViolations(page);
   });
 
   test('has no serious accessibility violations in the dark theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
+    await stubProcess(page);
     await open(page);
     await expectNoBlockingAxeViolations(page);
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
     await expect(page.getByLabel('Boat time zone')).toBeEnabled();
+    await expectNoBlockingAxeViolations(page);
+    await showProcessRow(page);
     await expectNoBlockingAxeViolations(page);
   });
 });
@@ -340,10 +473,15 @@ test.describe('settings page, phone', () => {
   });
 
   test('has no serious accessibility violations', async ({ page }) => {
+    await stubProcess(page);
     await open(page);
     await expectNoBlockingAxeViolations(page);
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
     await expect(page.getByLabel('Boat time zone')).toBeEnabled();
+    await expectNoBlockingAxeViolations(page);
+    // A phone drills into a category; Back returns to the list.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await showProcessRow(page);
     await expectNoBlockingAxeViolations(page);
   });
 });
@@ -396,3 +534,19 @@ test('the privacy zone editor asks before removing a zone', async ({ page }) => 
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   expect(sent).toEqual([{ confirm: false }, { confirm: true }]);
 });
+
+// The Process positions row, with its Rebuild confirmation open, in both themes at a wide, a middle and a phone width.
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [1280, 1024, 390]) {
+    test(`the Process positions row has no blocking accessibility violations, ${scheme}, ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await stubProcess(page);
+      await open(page);
+      await showProcessRow(page);
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
+}

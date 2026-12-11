@@ -81,6 +81,7 @@ public sealed class SettingsCatalogFacts
         [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = typeof(BasemapApi),
         [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = typeof(BasemapApi),
         [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = typeof(StatsApi),
+        ["Nasha:Tracking:ProcessNow"] = typeof(ProcessApi),
     };
 
     [Fact]
@@ -88,7 +89,9 @@ public sealed class SettingsCatalogFacts
     {
         var wired = SettingsCatalog.All.Where(setting => setting.Wired).Select(setting => setting.Key).Order().ToArray();
         Assert.Equal(_consumers.Keys.Order().ToArray(), wired);
-        Assert.All(SettingsCatalog.All.Where(setting => setting.Kind != SettingKind.Value), setting => Assert.False(setting.Wired));
+        // A fact or a link holds nothing to read; an action is wired only when an endpoint behind it works (the Process button).
+        Assert.All(SettingsCatalog.All.Where(setting => setting.Kind is SettingKind.Fact or SettingKind.Link), setting => Assert.False(setting.Wired));
+        Assert.Equal(["Nasha:Tracking:ProcessNow"], SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Action && setting.Wired).Select(setting => setting.Key));
     }
 
     [Fact]

@@ -1,0 +1,416 @@
+// The Process positions button (D8): Owner only on both hosts, role before body, a rebuild needs a confirm, 409 while a run is live,
+// counts and plain words only in the answer, and the owner's id in the audit entry. Made-up zone and ocean data only.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+using NashaLib.Common;
+using NashaLib.Tracking;
+
+using NashaWeb.Helpers;
+
+using Xunit;
+
+
+namespace NashaLib.Tests;
+
+public sealed class ProcessApiFacts
+{
+    private static CancellationToken None => CancellationToken.None;
+
+    private static ProcessApi ApiFor(ProcessHarness harness) =>
+        new(harness.Runner, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
+
+    private static readonly ProcessPositionsRequest _plain = new();
+
+    public static TheoryData<LogbookCaller> Refused() =>
+        [LogbookCaller.Anonymous, LogbookCaller.Guest, LogbookCaller.Lookout, LogbookCaller.Crew, LogbookCaller.Editor];
+
+    [Theory]
+    [MemberData(nameof(Refused))]
+    public async Task OnlyTheOwnerMayProcessOrReadTheLastRunAndNothingRunsForAnyoneElse(LogbookCaller caller)
+    {
+        var harness = new ProcessHarness();
+        await harness.SeedAsync();
+        var api = ApiFor(harness);
+
+        var ran = await api.RunAsync(LogbookApiFixture.As(caller), _plain, None);
+        var last = await api.LastAsync(LogbookApiFixture.As(caller), None);
+
+        Assert.Equal(ErrorKind.Forbidden, ran.Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, last.Error!.Kind);
+        Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
+        Assert.Null((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value);
+    }
+
+    [Fact]
+    public async Task TheOwnerRunsItAndTheAuditEntryCarriesTheOwnersId()
+    {
+        var harness = new ProcessHarness();
+        await harness.SeedAsync();
+        var owner = LogbookApiFixture.Owner;
+
+        var ran = await ApiFor(harness).RunAsync(owner, _plain, None);
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        var entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRun);
+        Assert.Equal(owner.User!.Value, entry.Actor);
+        Assert.Contains("source:button", entry.ChangedFields);
+        Assert.DoesNotContain(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
+    }
+
+    [Fact]
+    public async Task ARebuildWithoutAConfirmIsA400OnTheConfirmFieldAndRunsNothing()
+    {
+        var harness = new ProcessHarness();
+        await harness.SeedAsync();
+
+        var ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true), None);
+
+        Assert.Equal(ErrorKind.Validation, ran.Error!.Kind);
+        Assert.Contains("confirm", ran.Error.FieldErrors!.Keys);
+        Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
+        Assert.Empty((await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+    }
+
+    [Fact]
+    public async Task AConfirmedRebuildRunsAndIsAuditedAsARebuildByTheOwner()
+    {
+        var harness = new ProcessHarness();
+        await harness.SeedAsync();
+        var owner = LogbookApiFixture.Owner;
+
+        var ran = await ApiFor(harness).RunAsync(owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        var entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
+        Assert.Equal(owner.User!.Value, entry.Actor);
+    }
+
+    [Fact]
+    public async Task ARequestWithNoBodyIsAValidationError()
+    {
+        var harness = new ProcessHarness();
+
+        var ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, null, None);
+
+        Assert.Equal(ErrorKind.Validation, ran.Error!.Kind);
+    }
+
+    [Fact]
+    public async Task ALiveRunAnswersBusyAndAnExpiredOneIsTakenOver()
+    {
+        var harness = new ProcessHarness();
+        await harness.SeedAsync();
+        var started = harness.Time.GetUtcNow();
+        await harness.RunStore.TryWriteAsync(
+            Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Running) { StartedAt = started, LeaseUntil = started.AddMinutes(5) }, null, None);
+        var api = ApiFor(harness);
+
+        var busy = await api.RunAsync(LogbookApiFixture.Owner, _plain, None);
+        var whileLive = await api.LastAsync(LogbookApiFixture.Owner, None);
+        harness.Time.Advance(TimeSpan.FromMinutes(6));
+        var afterExpiry = await api.LastAsync(LogbookApiFixture.Owner, None);
+        var taken = await api.RunAsync(LogbookApiFixture.Owner, _plain, None);
+
+        Assert.Equal(ErrorKind.Busy, busy.Error!.Kind);
+        Assert.Equal(409, ApiProblems.StatusCodeFor(busy.Error, signedIn: true));
+        Assert.True(whileLive.Value.Running);
+        Assert.False(afterExpiry.Value.Running);
+        Assert.True(taken.IsSuccess);
+    }
+
+    [Fact]
+    public async Task TheAnswerIsCountsAndPlainWordsNeverAPositionOrAZone()
+    {
+        var harness = new ProcessHarness();
+        await harness.SeedAsync();
+
+        var ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
+        var last = await ApiFor(harness).LastAsync(LogbookApiFixture.Owner, None);
+
+        var text = JsonSerializer.Serialize(ran.Value) + JsonSerializer.Serialize(last.Value);
+        Assert.Equal("Done: 1 leg and 2 stays; 0 public passages; stats updated.", ran.Value.Message);
+        foreach (var forbidden in new[] { "Hidden Berth Alpha", "40.123456", "70.654321", "latitude", "longitude", "NashaApp", "--rebuild" })
+        {
+            Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task WithNoZoneTheAnswerSaysTheSkippedPublicStepInPlainWords()
+    {
+        var harness = new ProcessHarness(publicOptions: new PublicTrackingOptions());
+        await harness.SeedAsync();
+
+        var ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
+
+        Assert.Equal("Done: 1 leg and 2 stays; stats updated. Skipped the public step: no privacy zone is saved.", ran.Value.Message);
+    }
+
+    [Fact]
+    public async Task AnEmptyLogSaysThereIsNothingToProcess()
+    {
+        var harness = new ProcessHarness();
+
+        var ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
+
+        Assert.Equal(ProcessRunner.NoPositionsMessage, ran.Value.Message);
+        Assert.Equal("skipped", ran.Value.Status);
+    }
+
+    [Fact]
+    public async Task WhenTheBudgetRunsOutTheAnswerSaysAfterWhichStepWithoutDeveloperWords()
+    {
+        var harness = new ProcessHarness(processOptions: new ProcessOptions { RunBudgetSeconds = ProcessOptions.MinRunBudgetSeconds });
+        await harness.SeedAsync();
+        var started = harness.Time.GetUtcNow();
+        var stopped = new ProcessRunSummary(
+            ProcessRunStatus.Stopped,
+            started,
+            started,
+            "Stopped after step 1; run the rest with NashaApp tracking process, tracking public and tracking stats.",
+            [
+                new ProcessStepSummary(ProcessRunner.PassageLogStep, ProcessStepStatus.Done, "x", new Dictionary<string, int> { ["legs"] = 1 }),
+                new ProcessStepSummary(ProcessRunner.PublicPassagesStep, ProcessStepStatus.NotRun, "Not started.", new Dictionary<string, int>()),
+                new ProcessStepSummary(ProcessRunner.LifetimeStatsStep, ProcessStepStatus.NotRun, "Not started.", new Dictionary<string, int>()),
+            ]);
+
+        var words = ProcessApi.Words(stopped);
+
+        Assert.StartsWith("Stopped after step 1 of 3 because the time ran out.", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("NashaApp", words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFailedStepNamesTheStepAndKeepsTheStepsOwnWordsOut()
+    {
+        var harness = new ProcessHarness();
+        await harness.SeedAsync();
+        await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000, version: "old")], None);
+
+        var ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
+
+        Assert.Equal("failed", ran.Value.Status);
+        Assert.StartsWith("Failed at step 1 (Passage log). Nothing was changed.", ran.Value.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("--rebuild", ran.Value.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheLastRunSaysQueuedAndTheDelayInWords()
+    {
+        var harness = new ProcessHarness();
+        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        var api = ApiFor(harness);
+
+        var before = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value;
+
+        Assert.True(before.Requested);
+        Assert.Null(before.Last);
+        Assert.Equal("The next run starts about 5 minutes after new positions arrive.", before.NextRun);
+        Assert.Equal("The next run starts about 1 minute after new positions arrive.", ProcessApi.NextRunWords(1));
+    }
+}
+
+public sealed class ProcessHostFacts
+{
+    private const string Process = "/api/tracking/process";
+
+    private const string Last = "/api/tracking/process/last";
+
+    private static async Task<WebApplication> StartAsync()
+    {
+        var built = NashaWeb.Program.TryBuild(
+            ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
+            builder => builder.WebHost.UseTestServer());
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        await built.Value.StartAsync();
+        return built.Value;
+    }
+
+    private static HttpClient ClientFor(WebApplication app, string? devUser)
+    {
+        var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        if (devUser is not null)
+        {
+            client.DefaultRequestHeaders.Add("Cookie", $"nasha_dev_user={devUser}");
+        }
+
+        return client;
+    }
+
+    private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
+
+    private static string Big() => $"{{\"rebuild\":false,\"padding\":\"{new string('x', ProcessRoutes.MaxRequestBytes + 10)}\"}}";
+
+    // ---- NashaWeb
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("crew", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("editor", HttpStatusCode.Forbidden)]
+    [InlineData("owner", HttpStatusCode.OK)]
+    public async Task NashaWebOnlyTheOwnerProcessesAndReadsTheLastRunBothNoStore(string? devUser, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, devUser);
+
+        using var post = await client.PostAsync(Process, Json("{\"rebuild\":false,\"confirm\":false}"));
+        using var get = await client.GetAsync(Last);
+
+        Assert.Equal(expected, post.StatusCode);
+        Assert.Equal(expected, get.StatusCode);
+        Assert.True(post.Headers.CacheControl?.NoStore);
+        Assert.True(get.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
+    public async Task NashaWebARebuildWithoutAConfirmIsA400AndTheRoleIsCheckedBeforeTheBody()
+    {
+        await using var app = await StartAsync();
+        using var owner = ClientFor(app, "owner");
+        using var editor = ClientFor(app, "editor");
+
+        using var noConfirm = await owner.PostAsync(Process, Json("{\"rebuild\":true,\"confirm\":false}"));
+        using var tooBig = await owner.PostAsync(Process, Json(Big()));
+        using var editorBig = await editor.PostAsync(Process, Json(Big()));
+        using var notJson = await owner.PostAsync(Process, new StringContent("rebuild", Encoding.UTF8, "text/plain"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, noConfirm.StatusCode);
+        Assert.Contains("confirm", await noConfirm.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooBig.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, editorBig.StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, notJson.StatusCode);
+    }
+
+    [Fact]
+    public async Task NashaWebALiveRunIsA409WithAProblemBody()
+    {
+        await using var app = await StartAsync();
+        using var owner = ClientFor(app, "owner");
+        var store = app.Services.GetRequiredService<IProcessRunStore>();
+        var now = DateTimeOffset.UtcNow;
+        var written = await store.TryWriteAsync(
+            Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Running) { StartedAt = now, LeaseUntil = now.AddMinutes(5) }, null, CancellationToken.None);
+        Assert.True(written.Value);
+
+        using var response = await owner.PostAsync(Process, Json("{\"rebuild\":false,\"confirm\":false}"));
+        using var last = await owner.GetAsync(Last);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("already running", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("\"running\":true", await last.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    // ---- NashaFn triggers
+
+    private static DefaultHttpContext Context(string method, Role? role, string? body = null, string contentType = "application/json")
+    {
+        var context = new DefaultHttpContext();
+        if (role is { } held)
+        {
+            var id = ApiHarness.Key(ApiHarness.OwnerId).Value;
+            context.Request.Headers[ClientPrincipalHeader.Name] = ClientPrincipalHeader.Encode(SignInProviders.Entra, id, id, [held]);
+        }
+
+        context.Request.Method = method;
+        if (body is not null)
+        {
+            context.Request.ContentType = contentType;
+            context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        }
+
+        return context;
+    }
+
+    private static int? StatusOf(IActionResult result) => (result as ObjectResult)?.StatusCode ?? (result as StatusCodeResult)?.StatusCode;
+
+    public static TheoryData<Role?, int> FnCallers() => new()
+    {
+        { null, 401 },
+        { Role.Guest, 403 },
+        { Role.Lookout, 403 },
+        { Role.Crew, 403 },
+        { Role.Editor, 403 },
+        { Role.Owner, 200 },
+    };
+
+    [Theory]
+    [MemberData(nameof(FnCallers))]
+    public async Task NashaFnOnlyTheOwnerProcessesAndReadsTheLastRunBothNoStore(Role? role, int expected)
+    {
+        using var harness = new ApiHarness();
+        var post = Context("POST", role, "{\"rebuild\":false,\"confirm\":false}");
+        var get = Context("GET", role);
+        var trigger = new NashaFn.Apis.Http.ProcessPositions(harness.Get<PrincipalReader>(), harness.Get<ProcessApi>());
+        var lastTrigger = new NashaFn.Apis.Http.GetLastProcessRun(harness.Get<PrincipalReader>(), harness.Get<ProcessApi>());
+
+        var posted = await trigger.Run(post.Request, CancellationToken.None);
+        var read = await lastTrigger.Run(get.Request, CancellationToken.None);
+
+        Assert.Equal(expected, StatusOf(posted));
+        Assert.Equal(expected, StatusOf(read));
+        Assert.Equal("no-store", post.Response.Headers.CacheControl.ToString());
+        Assert.Equal("no-store", get.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
+    public async Task NashaFnTheRoleIsCheckedBeforeTheBodyAndARebuildNeedsAConfirm()
+    {
+        using var harness = new ApiHarness();
+        var trigger = new NashaFn.Apis.Http.ProcessPositions(harness.Get<PrincipalReader>(), harness.Get<ProcessApi>());
+
+        var editorBig = await trigger.Run(Context("POST", Role.Editor, Big()).Request, CancellationToken.None);
+        var ownerBig = await trigger.Run(Context("POST", Role.Owner, Big()).Request, CancellationToken.None);
+        var noConfirm = await trigger.Run(Context("POST", Role.Owner, "{\"rebuild\":true,\"confirm\":false}").Request, CancellationToken.None);
+        var notJson = await trigger.Run(Context("POST", Role.Owner, "rebuild", "text/plain").Request, CancellationToken.None);
+
+        Assert.Equal(403, StatusOf(editorBig));
+        Assert.Equal(413, StatusOf(ownerBig));
+        Assert.Equal(400, StatusOf(noConfirm));
+        Assert.Equal(400, StatusOf(notJson));
+    }
+
+    [Fact]
+    public async Task NashaFnALiveRunIsA409()
+    {
+        using var harness = new ApiHarness();
+        var now = DateTimeOffset.UtcNow;
+        await harness.Get<IProcessRunStore>().TryWriteAsync(
+            Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Running) { StartedAt = now, LeaseUntil = now.AddMinutes(5) }, null, CancellationToken.None);
+        var trigger = new NashaFn.Apis.Http.ProcessPositions(harness.Get<PrincipalReader>(), harness.Get<ProcessApi>());
+
+        var result = await trigger.Run(Context("POST", Role.Owner, "{\"rebuild\":false,\"confirm\":false}").Request, CancellationToken.None);
+
+        Assert.Equal(409, StatusOf(result));
+    }
+
+    [Fact]
+    public void EverySiteRoleRouteRuleForTheProcessRoutesIsOwnerOnly()
+    {
+        var config = File.ReadAllText(SiteFiles.ResolveSiteRoot("../../Webs/NashaSite/public/staticwebapp.config.json"));
+        using var document = JsonDocument.Parse(config);
+        var rule = document.RootElement.GetProperty("routes").EnumerateArray()
+            .Single(route => route.GetProperty("route").GetString() == "/api/tracking/process*");
+
+        Assert.Equal(["owner"], rule.GetProperty("allowedRoles").EnumerateArray().Select(role => role.GetString()));
+    }
+}
