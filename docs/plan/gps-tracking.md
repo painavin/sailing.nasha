@@ -10,13 +10,56 @@
 
 ## 1. How the pieces fit
 
+```mermaid
+flowchart LR
+    subgraph SRC["Sources"]
+        s1["Boat gateway (push)"]
+        s2["Garmin inReach (pull)"]
+        s3["Imports (KML, GPX)"]
+    end
+    subgraph ING["Ingest"]
+        i1["Normalise to one GpsFix, dedupe by source:gpsFixId"]
+    end
+    subgraph STO["Store"]
+        t1[("Cosmos telemetry (no TTL for now)")]
+        t2[("Immutable raw payloads in blob")]
+        t3[("Daily blob archive (not built)")]
+    end
+    subgraph DET["Detect"]
+        d1["Passages, stays (anchor, mooring, marina), places"]
+        d2["Anchor check (server)"]
+    end
+    subgraph DER["Derived"]
+        r1[("logbook: passages, stays, simplified tracks, lifetime stats")]
+        r2["Public projection"]
+    end
+    subgraph DIS["Display"]
+        p1["Private: exact live position, full tracks, anchor state"]
+        p2["Public: region only, after departure plus delay, timelapse"]
+    end
+    s1 --> i1
+    s2 --> i1
+    s3 --> i1
+    i1 --> t1
+    i1 --> t2
+    t1 -.-> t3
+    t1 --> d1
+    t1 --> d2
+    d1 --> r1
+    r1 --> r2
+    r1 --> p1
+    d2 --> p1
+    r2 --> p2
 ```
-SOURCES               INGEST                STORE                    DETECT                 DERIVED                 DISPLAY
-Boat gateway (push)   normalise to one      Cosmos `telemetry`       passages, stays        `logbook`: passages,    PRIVATE: exact live position,
-Garmin inReach (pull) GpsFix, dedupe   (hot, TTL) + immutable   (anchor, mooring,      stays, simplified       full tracks, anchor state
-Imports (KML/GPX)     by source:gpsFixId       raw payloads in blob     marina), places        tracks, lifetime stats  PUBLIC: region only, after
-                                            + daily blob archive     anchor check (server)  public projection      departure + delay, timelapse
-```
+
+In words:
+
+- Sources are the boat gateway (push), Garmin inReach (pull) and imports (KML, GPX).
+- Ingest normalises every source to one `GpsFix` and dedupes by `source:gpsFixId`.
+- The store holds the GPS fixes in the Cosmos `telemetry` container (no TTL for now, [position data §4](../architecture/position-data.md#4-index-and-ttl)) and the immutable raw payloads in blob. A daily blob archive is planned, not built.
+- Detection finds passages, stays (anchor, mooring, marina) and places, and runs the anchor check on the server.
+- Derived data lives in `logbook`: passages, stays, simplified tracks and lifetime stats, plus the public projection.
+- The private display shows the exact live position, full tracks and anchor state. The public display shows the region only, after departure plus the delay, and the timelapse.
 
 - **One record for every source:** `GpsFix` (SI units, UTC). Sources differ only in their adapter; push, pull and import all end in the same ingest path.
 - **Dedupe:** the document `id` is `{source}:{sourceGpsFixId}` inside the partition `/vesselId` + `/day` (the UTC day **of the GPS fix, never of receipt**), so a repeated GPS fix is a conflict that is ignored.
@@ -113,10 +156,20 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 
 **The idea.** Raw GPS fixes go through a fixed pipeline, and every later feature is a new stage or a new detector version added on top, never a rewrite.
 
+```mermaid
+flowchart LR
+    a["Raw GPS fixes"] --> b["Clean (outliers)"]
+    b --> c["Motion: moving or stopped (hysteresis)"]
+    c --> d["Segments: Leg, Stay (stay points)"]
+    d --> e["Classify stays (places)"]
+    e --> f["Passages (grouping)"]
+    f --> g["Enrich (weather, people, photos)"]
+    g --> h["Derived store"]
+    h --> i["API"]
+    i --> j["Map"]
 ```
-raw GPS fixes -> clean -> motion (moving or stopped) -> segments (Leg, Stay) -> classify stays -> passages -> enrich -> derived store -> API -> map
-             (outliers)  (hysteresis)               (stay points)          (places)          (grouping)   (weather, people, photos)
-```
+
+In words: raw GPS fixes are cleaned of outliers, labelled moving or stopped (with hysteresis), split into Legs and Stays (stay points), the stays are classified into places, grouped into passages, enriched with weather, people and photos, written to the derived store, and served through the API to the map.
 
 **Metrics we keep** (a Segment first, rolled up into a Passage, then lifetime stats):
 - Now:

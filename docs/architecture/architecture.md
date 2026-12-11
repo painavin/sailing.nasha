@@ -5,24 +5,46 @@
 
 ## 1. Components
 
+```mermaid
+flowchart TD
+    visitors["Visitors, crew, editors (browsers, phones)"]
+    boat["Boat gateway (Entra access token, decision #32)"]
+    dns["sailingnasha.com (301 to www)"]
+    swa["svnasha-swa: Static Web Apps (Standard), www.sailingnasha.com"]
+    fn["svnasha-fn: Functions (Flex, .NET 11), at most one instance (decision #30)"]
+    cosmos[("svnasha-cosmos: data")]
+    storage[("svnashastorage: files, Durable state, package")]
+    kv["svnasha-kv: secrets, device CA"]
+    acs["svnasha-acs"]
+    email["Email (donotreply@)"]
+    push["Pushover"]
+    phones["Phones (alarms)"]
+    mon["svnasha-appi and svnasha-log: telemetry, alerts"]
+    alerts["svnasha-alerts"]
+    visitors -->|HTTPS| dns
+    dns --> swa
+    boat -->|HTTPS| swa
+    swa -->|"/api/* (linked backend, adds x-ms-client-principal)"| fn
+    fn --> cosmos
+    fn --> storage
+    fn --> kv
+    fn --> acs
+    acs --> email
+    fn --> push
+    push --> phones
+    fn -.-> mon
+    mon --> alerts
 ```
-      Visitors, crew, editors (browsers, phones)   Boat gateway (OAuth access token, decision #32)
-                                         │ HTTPS
-                     ┌───────────────────▼────────────────────┐
-  sailingnasha.com ─►│ svnasha-swa  Static Web Apps (Standard) │  static pages from Webs/NashaSite/dist
-  (301 to www)       │  www.sailingnasha.com                   │  sign-in (Entra External ID, trial 2)
-                     └───────────────────┬────────────────────┘
-                                         │ /api/* (linked backend; adds x-ms-client-principal)
-                     ┌───────────────────▼────────────────────┐
-                     │ svnasha-fn  Functions (Flex, .NET 11)   │  NashaApi over HTTP triggers
-                     │  max 1 instance (decision #30)          │  timers + Durable orchestrations
-                     └──┬──────────┬───────────┬────────┬─────┘  blob-event processing
-                        │          │           │        │
-               svnasha-cosmos  svnashastorage  svnasha-kv  svnasha-acs ─► email (donotreply@)
-               (data)          (files, Durable (secrets,   Pushover ─► phones (alarms)
-                                state, package) device CA)
-                        svnasha-appi / svnasha-log (telemetry, alerts) ─► svnasha-alerts
-```
+
+In words:
+
+- Visitors, crew and editors reach `sailingnasha.com`, which redirects (301) to `www.sailingnasha.com`, served by `svnasha-swa` (Static Web Apps, Standard). It serves the static pages from `Webs/NashaSite/dist` and handles sign-in (Entra External ID, trial 2).
+- The boat gateway sends its HTTPS requests with an OAuth access token (decision #32) to the same site.
+- `svnasha-swa` forwards `/api/*` through the linked backend, adding `x-ms-client-principal`, to `svnasha-fn`.
+- `svnasha-fn` is Azure Functions (Flex, .NET 11) with at most one instance (decision #30). It runs NashaApi over HTTP triggers, timers and Durable orchestrations, and blob-event processing.
+- `svnasha-fn` uses `svnasha-cosmos` (data), `svnashastorage` (files, Durable state, package) and `svnasha-kv` (secrets, device CA).
+- Email goes out through `svnasha-acs` (from `donotreply@`). Alarms go out through Pushover to phones.
+- `svnasha-appi` and `svnasha-log` collect telemetry and alerts, which feed `svnasha-alerts`.
 
 API timing and dependency telemetry (decision #71): [reading API timing](../runbooks/api-timing.md).
 

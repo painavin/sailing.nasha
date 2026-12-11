@@ -33,30 +33,61 @@ Constants that are in code and are **not** catalog settings are listed with thei
 
 ## 2. Overview
 
+```mermaid
+flowchart TD
+    subgraph SRC["Sources"]
+        garmin["NashaApp tracking import-garmin (built)"]
+        todo["Live poller, Signal K, GPX (not built)"]:::notbuilt
+    end
+    ingest["GpsFixIngest"]
+    store[("GPS fix store: the position log")]
+    run["Run service: ProcessRunner"]
+    subgraph PRIV["Private side: exact positions"]
+        s1["Step 1: PassageLogProcessor"]
+        seg[("Segment documents")]
+        segapi["Segments and latest APIs"]
+        crew["Crew, Lookout, Editor, Owner"]
+    end
+    subgraph PUB["Public side: derived, stored, no exact positions"]
+        s2["Step 2: PublicPassagesProcessor"]
+        rec[("public-passages record")]
+        s3["Step 3: LifetimeStatsProcessor"]
+        stats[("lifetime-stats record")]
+        pubapi["Anonymous passages and stats APIs"]
+        pub["The public"]
+    end
+    garmin --> ingest
+    todo -.-> ingest
+    ingest --> store
+    ingest -. "requests a run (queue)" .-> run
+    run --> s1
+    run --> s2
+    run --> s3
+    store --> s1
+    s1 --> seg
+    seg --> s2
+    store --> s2
+    s2 --> rec
+    rec --> s3
+    s3 --> stats
+    seg --> segapi
+    store --> segapi
+    segapi --> crew
+    rec --> pubapi
+    stats --> pubapi
+    pubapi --> pub
+    classDef notbuilt stroke-dasharray: 5 5
 ```
- doors (only import-garmin is built)
-   |
-   v
- IGpsFixIngest (GpsFixIngest) --validate, dedupe, write, raw payload, audit--> IGpsFixStore
-   |                                                   Cosmos `telemetry` / Sqlite `GPS fixes` / memory
-   | new GPS fixes written?  set `requested` flag + ONE delayed queue message   (IProcessRequests)
-   v
- process-requests queue --> ProcessRequestsFunction (NashaFn) / LocalProcessWorker (NashaWeb)
-   |                           -> ProcessRequestHandler -> ProcessRunner (lock, lease, budget, audit)
-   v
- PRIVATE SIDE
- step 1  PassageLogProcessor ----> cleaner + LegStaySplitter ----> `segment` documents (logbook)
-   |                                                                |  GET /api/tracking/segments (Crew, Lookout, Editor, Owner)
-   v                                                                |  GET /api/tracking/latest   (same roles; reads GPS fixes directly)
- PUBLIC SIDE (a separate, derived, stored projection)
- step 2  PublicPassagesProcessor + PublicPassagesBuilder (pure)
-   |        reads Leg segments, each Leg's cleaned line, the newest GPS fixes
-   |        --> `public-passages:<vessel>` document, stamped
-   |                  GET /api/public/passages (anonymous): stamp check, 60 s cache, rate limit
-   v
- step 3  LifetimeStatsProcessor ----> `lifetime-stats:<vessel>` document
-                  GET /api/stats/lifetime (anonymous): cutoff check, rate limit
-```
+
+In words:
+
+- Only `NashaApp tracking import-garmin` is built as a source. The live poller, Signal K and GPX doors are planned (dashed in the diagram).
+- Every source hands its GPS fixes to `GpsFixIngest`, which validates, removes duplicates, writes them to the GPS fix store (the position log), keeps the raw payload and audits ([3.1](#31-how-gps-fixes-arrive)).
+- When new GPS fixes were written, the ingest sets a `requested` flag and queues one delayed message for the run service, `ProcessRunner` ([3.2](#32-the-run-service)).
+- The run service runs three steps in order. Step 1 is `PassageLogProcessor`, step 2 is `PublicPassagesProcessor` and step 3 is `LifetimeStatsProcessor`.
+- **Private side.** Step 1 reads the position log and writes the Segment documents. The segments and latest APIs read the Segments and the GPS fixes, and only Crew, Lookout, Editor and Owner may call them ([section 8](#8-who-sees-what)).
+- **Public side.** Step 2 reads the Leg Segments, each Leg's cleaned line and the newest GPS fixes, and writes the one `public-passages:<vessel>` record with its stamp. Step 3 reads that record and writes the one `lifetime-stats:<vessel>` record.
+- The two anonymous endpoints read only those two stored records: `GET /api/public/passages` (stamp check, cache, rate limit) and `GET /api/stats/lifetime` (cutoff check, rate limit).
 
 The two anonymous endpoints are given only their own store.
 `PublicPassagesApi` has no `IGpsFixStore` (a test asserts the constructor), so it cannot reach a withheld GPS fix.
@@ -80,6 +111,51 @@ The two anonymous endpoints are given only their own store.
 ### 3.2 The run service
 
 [`ProcessRunner`](../../Libs/NashaLib/Tracking/Process/ProcessRunner.cs) is one plain service used by the queue and the Process button.
+
+```mermaid
+sequenceDiagram
+    participant Door as Source door
+    participant Ing as GpsFixIngest
+    participant Req as ProcessRequests
+    participant Q as process-requests queue
+    participant Fn as Queue consumer
+    participant H as ProcessRequestHandler
+    participant R as ProcessRunner
+    actor Owner as Owner
+    Door->>Ing: new GPS fixes
+    Ing->>Ing: validate, dedupe, write, audit
+    Ing->>Req: RequestAsync (new GPS fixes were written)
+    alt Requested flag already set
+        Req-->>Ing: nothing to do
+    else flag not set
+        Req->>Req: set the Requested flag (ETag write)
+        Req->>Q: ONE message, visible after the process delay
+    end
+    Q->>Fn: message arrives after the delay
+    Fn->>H: HandleAsync
+    H->>R: RunAsync (source Queue)
+    Owner->>R: Process button, same RunAsync (source Button, Owner only)
+    alt a live lease holds the lock
+        R-->>H: Conflict, already running
+        H->>Q: put the message back, after the delay
+    else lock free or lease expired
+        R->>R: take the lock (a queue run clears Requested)
+        R->>R: audit tracking.process.run
+        R->>R: steps 1, 2 and 3 in order, under the time budget
+        R->>R: re-read the run record, write Idle with the summary
+        R-->>H: summary (a failed step throws and the queue retries)
+    end
+```
+
+In words:
+
+- A source door hands new GPS fixes to `GpsFixIngest`, which writes them and then calls `ProcessRequests.RequestAsync`.
+- If the `Requested` flag is already set, nothing more happens. Otherwise the flag is set and ONE message goes on the `process-requests` queue, visible only after the process delay.
+- When the message arrives, the queue consumer (`ProcessRequestsFunction` in Azure, `LocalProcessWorker` locally) calls `ProcessRequestHandler`, which calls `ProcessRunner` with source Queue.
+- The Process button joins here: the Owner's `POST /api/tracking/process` calls the same `ProcessRunner` with source Button. A button run does not clear the flag.
+- If a live lease holds the lock, the runner answers Conflict and the handler puts a fresh message back on the queue after the delay.
+- Otherwise the runner takes the lock, audits, runs steps 1, 2 and 3 in order under the time budget, writes `Idle` with the summary and releases.
+- A failed step throws, so the queue retries and then poisons the message ([3.3](#33-where-each-part-runs)).
 
 1. **Lock.** Take the run record with an ETag-checked write: `State = Running`, a lease of [`RunLeaseMinutes`](../guides/settings-reference.md#nasha-tracking-process-runleaseminutes).
    A live lease makes a second request fail with a Conflict ("already running"); an expired one is taken over and audited (`tracking.process.takeover`).
@@ -201,6 +277,25 @@ Pure and clock-free ([`LegStaySplitter.cs`](../../Libs/NashaLib/Tracking/Domain/
 8. **Metrics** (`Measure`): start, end, first and last position, GPS fix count, distance along the path (gaps excluded), straight-line distance, moving and stopped seconds, average and maximum speed, average course (Legs only), gap count and seconds. A Stay also has a centre (mean of unit vectors, so it works across the antimeridian) and the largest distance from it as its radius.
 9. **Open:** the last segment is marked `Open` when it ends at the last accepted GPS fix.
 
+How the splitter treats a stop (steps 3 to 6):
+
+```mermaid
+flowchart TD
+    stop["A stopped stretch of GPS fixes"] --> grow["Grow a candidate while no two GPS fixes are further apart than the diameter setting"]
+    grow --> long{"Lasts at least the stay-minutes setting?"}
+    long -- no --> pause["Pause: stays inside the Leg"]
+    long -- yes --> night{"Spans a local midnight in the boat time zone?"}
+    night -- no --> pause
+    night -- yes --> stay["Stay: its own Segment"]
+```
+
+In words:
+
+- A stopped stretch becomes a candidate that grows while its GPS fixes stay within the diameter setting.
+- A candidate that is too short is a pause, and stays part of the Leg.
+- A candidate that is long enough but spans no local midnight in the boat's zone is also a pause.
+- Only a candidate that is long enough **and** spans a local midnight becomes a Stay.
+
 Every accepted GPS fix is in exactly one Segment, except the GPS fixes of dropped short Legs.
 Distances are haversine on a sphere ([10](#10-constants-in-code)), within about 0.5% of the ellipsoid.
 Limits: a boat moving faster than the moving speed for the moving time is a Leg even if it circles in a small area; a night whose GPS fixes spread over more than the diameter splits into candidates that may each miss the midnight and so become pauses; the step between two Segments belongs to neither; a Leg with gaps reads short.
@@ -244,6 +339,33 @@ It never rebuilds the segments; it prints `Segments last built through <time>` (
 6. If there are any Legs, one more read of the GPS fixes: from the newest UTC day at or before now (or the cutoff, if earlier) up to the newest day the store holds (`GpsFixReads.ReadNewestAsync`). These are the **reference GPS fixes**: the newest GPS fix, every GPS fix newer than the cutoff, and any GPS fix dated ahead of the clock.
 
 ### 6.2 The rules, in the order the builder applies them
+
+```mermaid
+flowchart TD
+    leg["A stored Leg and its cleaned line"] --> few{"Fewer than two valid GPS fixes since Since?"}
+    few -- yes --> dropped["Dropped and counted"]
+    few -- no --> off{"Rules off (delay 0)?"}
+    off -- yes --> jump
+    off -- no --> latest{"Latest Leg or open Leg?"}
+    latest -- yes --> withheld["Withheld: not published"]
+    latest -- no --> cut{"Ends after the delay cutoff?"}
+    cut -- yes --> withheld
+    cut -- no --> hold{"Any point or run within the hold-back distance of a reference?"}
+    hold -- yes --> withheld
+    hold -- no --> jump["Jump cut: split at impossible jumps and the antimeridian"]
+    jump --> trim["Zone trim: drop GPS fixes inside zone plus margin, split, end at the last real GPS fix outside"]
+    trim --> simp["Simplify, then zone trim again"]
+    simp --> round["Round positions and times, keep the newest passages (cap)"]
+    round --> write["Write the record with its stamp"]
+```
+
+In words:
+
+- A Leg with fewer than two valid GPS fixes since `Since` is dropped and counted.
+- With the delay at 0 (rules off), the Leg skips the three withholding rules and goes straight to the jump cut. There are no zones, so the zone trims do nothing.
+- Otherwise the Leg is withheld if it is the latest Leg or an open Leg, then if it ends after the delay cutoff, then if any point or straight run of it is within the hold-back distance of a reference (the latest Leg's line, an open or untrusted Leg's line, every GPS fix newer than the cutoff, and the newest trusted GPS fix).
+- A Leg that passes is cut at impossible jumps, then trimmed against every privacy zone (GPS fixes inside the zone plus margin are dropped, the line is split, and each piece ends at the last real GPS fix outside the zone).
+- Each piece is simplified and trimmed again, rounded, and capped to the newest passages. The record is written with its stamp.
 
 | # | Rule |
 |---|---|
@@ -328,6 +450,31 @@ The stamp does **not** hold the stats start date or the newest GPS fixes, so the
 ### 6.6 The anonymous endpoint
 
 `GET /api/public/passages`, [`PublicPassagesApi`](../../Libs/NashaApi/Tracking/PublicPassagesApi.cs), anonymous, no parameters (a query string is ignored and never part of a key), vessel fixed to `nasha`.
+
+```mermaid
+flowchart TD
+    visit["GET /api/public/passages"] --> http{"HTTP cache already holds the answer?"}
+    http -- yes --> served["Served from the HTTP cache"]
+    http -- no --> rate{"Over the rate limit?"}
+    rate -- yes --> r429["429, no read"]
+    rate -- no --> apicache{"PublicPassagesApi cache fresh?"}
+    apicache -- yes --> serve
+    apicache -- no --> read["Read the stored record and the segment hash"]
+    read --> rec{"A stored record?"}
+    rec -- no --> empty["Empty list and a warning"]
+    rec -- yes --> stamp{"Stored stamp equals the current stamp?"}
+    stamp -- no --> empty
+    stamp -- yes --> serve["Serve the stored passages"]
+```
+
+In words:
+
+- A shared or browser HTTP cache may answer first (`public, max-age`, set by the hosts and the Static Web Apps rule).
+- Otherwise the request meets the rate limit, and over it the answer is 429 with no read.
+- Then `PublicPassagesApi` uses its own cache of the checked answer if it is fresh. The current options it compares against come through the settings reader's own refresh, so three cache windows sit in a row.
+- If its cache is stale it reads the stored record and the hash of the closed Leg segments, and compares the record's stamp with the current delay, hold-back, zones, splitter version, segment hash and builder rule version.
+- No record, or any difference in the stamp, gives an empty list. Only a matching stamp serves the stored passages.
+- A failed read is an error, never cached by the HTTP cache, and remembered only briefly by the API.
 
 - Answer: a GeoJSON-like `FeatureCollection` of `LineString`s, oldest first. Each feature has `type`, `id` (`passage-<n>`), `geometry` (`coordinates` as `[lon, lat]` to `CoordinateDecimals`), and `properties` (`startedAt`, `endedAt`, `times` one per coordinate, `distanceNm` to 0.1). Times are UTC to the whole second. Nothing says where the boat is, or how many Legs were held back or why. The collection also carries `privacyRulesOff`, true only while the stored record was built with the delay at 0 (read from the stamp); the public page uses it to stop saying the passages are delayed.
 - It reads only the stored record, given `IPublicPassagesStore` and never `IGpsFixStore`.
