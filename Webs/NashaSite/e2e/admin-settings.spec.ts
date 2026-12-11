@@ -1,4 +1,4 @@
-// The Owner's settings page (decision #88, docs/guides/settings.md), against a stubbed /api/settings: CI has no API.
+// The Owner's settings page (decision #88, docs/guides/admin-settings.md), against a stubbed /api/settings: CI has no API.
 import type { Page, Route } from '@playwright/test';
 import {
   sampleChanges,

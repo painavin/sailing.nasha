@@ -6,7 +6,7 @@
  * Abstract
  *
  *      One record per owner-editable setting: the shared contract between the catalog, the store, the API and the page.
- *      The catalog is the only source of default values (docs/guides/settings.md).
+ *      The catalog is the only source of default values (docs/guides/admin-settings.md).
  *
  * Author
  *
@@ -137,6 +137,9 @@ public sealed record SettingDefinition(string Key, SettingCategory Category, str
 
     // True when something reads the stored value today; false shows "Coming soon" and refuses saves.
     public bool Wired { get; init; }
+
+    // The class that reads a wired setting (docs only); null while it is Coming soon.
+    public string? Consumer { get; init; }
 
     // Never logged and never in telemetry; the audit entry names the setting, not the value.
     public bool Sensitive { get; init; }

@@ -89,6 +89,8 @@ public sealed class SettingsCatalogFacts
     {
         var wired = SettingsCatalog.All.Where(setting => setting.Wired).Select(setting => setting.Key).Order().ToArray();
         Assert.Equal(_consumers.Keys.Order().ToArray(), wired);
+        Assert.All(_consumers, pair => Assert.Equal(pair.Value.Name, SettingsCatalog.All.Single(setting => setting.Key == pair.Key).Consumer));
+        Assert.All(SettingsCatalog.All.Where(setting => !setting.Wired), setting => Assert.Null(setting.Consumer));
         // A fact or a link holds nothing to read; an action is wired only when an endpoint behind it works (the Process button).
         Assert.All(SettingsCatalog.All.Where(setting => setting.Kind is SettingKind.Fact or SettingKind.Link), setting => Assert.False(setting.Wired));
         Assert.Equal(["Nasha:Tracking:ProcessNow"], SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Action && setting.Wired).Select(setting => setting.Key));

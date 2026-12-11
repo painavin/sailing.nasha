@@ -5,6 +5,10 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-11. Update this section at the end of each working session.*
 
+**Settings reference (2026-12-11, built in a worktree, not deployed):**
+- [Settings reference](guides/settings-reference.md) lists every setting and its default, generated from the catalog by `NashaApp settings docs`; a unit test fails when it is stale. Link to its anchors instead of restating a default.
+- `guides/settings.md` is now [admin-settings.md](guides/admin-settings.md), trimmed to how the system works (with an "Adding a setting" checklist); all links updated.
+
 **Public passages simplified, best-effort boundary (2026-12-11, built in a worktree, not deployed; still needs Navin's review before it is):**
 - The privacy boundary is best effort: the boat's AIS is public, so we keep the rules simple and do not defend against someone combining responses over time.
 - Zones are trimmed with real fixes only: fixes inside a zone's radius plus 0.2 nm are dropped, a piece ends at the last real fix outside and the next starts at the first one outside, and a straight run through a zone splits the piece; the invented edge vertex and `ZoneClipper` are gone.
@@ -24,7 +28,7 @@ This is the table of contents for every project document. **Add new documents he
 - "Time zone for nights" and "Boat time zone" are now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text.
 - The page fetches the list once from `GET /api/settings/choices/time-zones`.
 - **Navin:** `pnpm test:e2e` was not run here (the sandbox cannot run Playwright); run the full `scripts/check.sh` before pushing.
-- [Settings §8a](guides/settings.md#8a-time-zone-settings-a-menu-not-typing).
+- [Admin settings, time zone menu](guides/admin-settings.md#time-zone-settings-a-menu-not-typing).
 
 **Processing after new positions (D8 trigger, 2026-12-10, built in a scratch export, not deployed):**
 - No timer: new fixes set a flag and queue one message (delay setting, default 5 minutes).
@@ -352,7 +356,8 @@ This is the table of contents for every project document. **Add new documents he
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
 | [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
 | [Trials](plan/trials.md) | DRAFT | Trial questions, setup, the exact steps to run and the results. Trial 1 (boat sign-in with Entra client credentials through the site's `/api`, decision #32) and trial 2 (sign-in with an External ID email code, roles from Entra app roles, decisions #34 and #35) are prepared, not run |
-| [Owner settings](guides/settings.md) | DRAFT | The settings catalog (every setting, wired or "Coming soon"), the per-area Cosmos documents, the per-setting ETag save, audit entries, `ISettingsReader` and the IOptionsMonitor source, privacy zones, the Entra read-only rows, `GET/PUT/DELETE /api/settings` and `NashaApp settings` |
+| [Admin settings](guides/admin-settings.md) | DRAFT | The guide to the settings system (plan: next row; defaults: the reference below): the catalog and the wired-key rule, adding a setting, the per-area Cosmos documents, the per-setting ETag save, audit entries, `ISettingsReader` and the IOptionsMonitor source, privacy zones, the Entra read-only rows, `GET/PUT/DELETE /api/settings` and `NashaApp settings`, the privacy zone dialog, the time zone menu, the people list, the `/admin/` page |
+| [Settings reference](guides/settings-reference.md) | DRAFT | **Generated** (`NashaApp settings docs`): every setting with its default, range, unit, wired or Coming soon, who may edit it, what reads it and its source; one anchor per key (`settings-reference.md#nasha-public-holdbacknm`). The only place a default is listed |
 | [Admin settings page](plan/admin-settings.md) | DRAFT | The Owner's settings page: macOS/Windows-style categories, every setting listed (wired or not), the Cosmos settings store, immediate saves, and the build order |
 | [GPS tracking, working plan](plan/gps-tracking.md) | DRAFT | The working checklist for position tracking: sources, ingest and storage, detection, derived data, anchor watch, private and public display. Tick items as they are built; decisions proposed, decided and open are listed in §2 |
 

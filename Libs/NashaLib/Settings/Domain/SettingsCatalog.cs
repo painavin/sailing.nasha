@@ -76,7 +76,49 @@ public static class SettingsCatalog
         SiteOptions.SectionName + ":PublicRateLimitPerMinute",
     };
 
-    private static readonly IReadOnlyList<SettingDefinition> _all = [.. Build().Select(setting => _wiredKeys.Contains(setting.Key) ? setting with { Wired = true } : setting)];
+    // The class that reads each wired key, shown in docs/guides/settings-reference.md; SettingsCatalogFacts checks it against the real types.
+    private static readonly Dictionary<string, string> _consumers = new(StringComparer.Ordinal)
+    {
+        [SettingKeys.PublicDelayMinutes] = "PublicPassagesProcessor",
+        [SettingKeys.PublicHoldBackNm] = "PublicPassagesProcessor",
+        [SettingKeys.PublicPrivacyZones] = "PublicPassagesProcessor",
+        [SettingKeys.StatsSince] = "LifetimeStatsProcessor",
+        [SettingKeys.BasemapTilesFile] = "BasemapApi",
+        [SegmentOptions.SectionName + ":GapHours"] = "PassageLogProcessor",
+        [SegmentOptions.SectionName + ":StayDiameterM"] = "PassageLogProcessor",
+        [SegmentOptions.SectionName + ":StayMinMinutes"] = "PassageLogProcessor",
+        [SegmentOptions.SectionName + ":MovingSpeedKn"] = "PassageLogProcessor",
+        [SegmentOptions.SectionName + ":MovingMinutes"] = "PassageLogProcessor",
+        [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] = "PassageLogProcessor",
+        [ProcessOptions.SectionName + ":DelayMinutes"] = "ProcessRequests",
+        [ProcessOptions.SectionName + ":RunLeaseMinutes"] = "ProcessRunner",
+        [ProcessOptions.SectionName + ":RunBudgetSeconds"] = "ProcessRunner",
+        [SegmentOptions.SectionName + ":MinLegFixes"] = "PassageLogProcessor",
+        [SegmentOptions.SectionName + ":BoatTimeZone"] = "PassageLogProcessor",
+        [SegmentOptions.SectionName + ":ApiRangeDays"] = "SegmentsApi",
+        [SegmentOptions.SectionName + ":ApiMaxRangeDays"] = "SegmentsApi",
+        [SegmentOptions.SectionName + ":ApiMaxSegments"] = "SegmentsApi",
+        [LogbookOptions.SectionName + ":BoatTimeZone"] = "LogbookApi",
+        [LogbookOptions.SectionName + ":Categories"] = "LogbookApi",
+        [LogbookOptions.SectionName + ":AssignableRoles"] = "LogbookApi",
+        [LogbookOptions.SectionName + ":PlannedPageSize"] = "LogbookApi",
+        [LogbookOptions.SectionName + ":CompletedPageSize"] = "LogbookApi",
+        [LogbookOptions.SectionName + ":OpenSectionLimit"] = "LogbookApi",
+        [LogbookOptions.SectionName + ":MaxPageSize"] = "LogbookApi",
+        [LogbookOptions.SectionName + ":LatestNotes"] = "LogbookApi",
+        [MediaOptions.SectionName + ":UploadUrlMinutes"] = "InMemoryMediaStore",
+        [MediaOptions.SectionName + ":ReadUrlMinutes"] = "InMemoryMediaStore",
+        [MediaOptions.SectionName + ":BlockSizeBytes"] = "LogbookApi",
+        [MediaOptions.SectionName + ":StalePendingHours"] = "CleanPendingCommand",
+        ["Nasha:Basemap:TokenLifetimeMinutes"] = "BasemapApi",
+        ["Nasha:Basemap:RenewalMarginMinutes"] = "BasemapApi",
+        ["Nasha:Basemap:RateLimitPerMinute"] = "BasemapApi",
+        [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = "StatsApi",
+        ["Nasha:Tracking:ProcessNow"] = "ProcessApi",
+    };
+
+    private static readonly IReadOnlyList<SettingDefinition> _all =
+        [.. Build().Select(setting => (_wiredKeys.Contains(setting.Key) ? setting with { Wired = true } : setting) with { Consumer = _consumers.GetValueOrDefault(setting.Key) })];
 
     private static readonly Dictionary<string, SettingDefinition> _byKey = _all.ToDictionary(setting => setting.Key, StringComparer.Ordinal);
 

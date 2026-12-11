@@ -1,6 +1,7 @@
 # Admin settings page
 
 > Status: **DRAFT** (2026-12-10).
+> How it works (the guide): [admin settings](../guides/admin-settings.md); every setting and its default: [settings reference](../guides/settings-reference.md).
 > The plan for the Owner's settings page and the settings store behind it.
 > Decision [#88](../decisions/README.md).
 > Requirements: A4 (Owner only), S3 and S5 (public delay and override), S4 (privacy zones), N-series (alarm recipients).
@@ -47,11 +48,11 @@ Local development uses the same code over SQLite.
 
 ## 4. Build order
 - [x] Layout prototypes A, B and C built; C chosen. Delete the prototype code when the real page merges.
-- [x] Settings store, API (Owner only for writes), audit, validation, per-setting ETag; options read through it: [settings guide](../guides/settings.md) (2026-12-10, built in a worktree, not deployed).
-- [x] The real page at `/admin/` (the one address: it is the settings page, and `/admin/settings/` redirects to it), built to Prototype C, with the full inventory (wired and "Coming soon" settings); the prototype pages are deleted ([settings guide §11](../guides/settings.md), 2026-12-10, built in a worktree, not deployed).
+- [x] Settings store, API (Owner only for writes), audit, validation, per-setting ETag; options read through it: [settings guide](../guides/admin-settings.md) (2026-12-10, built in a worktree, not deployed).
+- [x] The real page at `/admin/` (the one address: it is the settings page, and `/admin/settings/` redirects to it), built to Prototype C, with the full inventory (wired and "Coming soon" settings); the prototype pages are deleted ([settings guide §11](../guides/admin-settings.md), 2026-12-10, built in a worktree, not deployed).
 - [x] Move the basemap file name from `current.json` into the store, with a choice of the dated files in the container (`current.json` stays as a fallback for one release).
 - [x] Wire the settings that already exist for the consumers that take `IOptionsMonitor`: public delay, hold-back, zones and lifetime start (the public-passages and lifetime-stats processors reload them at the start of every run and fail if the store can't be read).
-  - Wired 2026-12-10: boat time zone, categories, assignable roles, page sizes, latest notes, link lifetimes, upload block size, stale upload age, basemap token lifetime, renewal margin and rate limit, and the public rate limit (see [settings guide §3](../guides/settings.md)).
+  - Wired 2026-12-10: boat time zone, categories, assignable roles, page sizes, latest notes, link lifetimes, upload block size, stale upload age, basemap token lifetime, renewal margin and rate limit, and the public rate limit (see [settings guide §3](../guides/admin-settings.md)).
   - **Still to wire** (the site holds a copy, so they need a public endpoint or a front-end change): the photo and PDF limits, photo long edge, season text, boat name, hailing port, theme, units and default map view.
 - [x] Privacy zones, the hold-back distance and the public delay are in the catalog for the public passages builder; alarm recipients and thresholds are editable with confirmation (nothing reads them yet).
 - [ ] Wire the rest as their features are built (per-passage visibility, boat devices, public override).
@@ -63,4 +64,4 @@ Roles and the sign-up window need tenant-wide Graph permissions, so the page onl
 - A list of who has which role from the sign-in records (decision #43).
 
 No write endpoint, no "Coming soon" switch.
-See [settings guide §8](../guides/settings.md).
+See [admin settings guide §8](../guides/admin-settings.md).

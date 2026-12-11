@@ -110,7 +110,7 @@ The stay, night, passage and country detectors must apply this before they repla
 
 - The stay, night, passage and country detectors (gps-tracking D1 and up) fill the pending numbers.
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
-- The queued run after new fixes and the admin page for the delay are built ([passage log §9](passage-log.md#9-processing-new-positions-d8), [settings guide](settings.md)).
+- The queued run after new fixes and the admin page for the delay are built ([passage log §9](passage-log.md#9-processing-new-positions-d8), [settings guide](admin-settings.md)).
 
 ## 9. Open items
 

@@ -1,4 +1,4 @@
-// The row controls (docs/guides/settings.md): one per setting type, saving through the callbacks the page passes in.
+// The row controls (docs/guides/admin-settings.md): one per setting type, saving through the callbacks the page passes in.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 import {
@@ -436,7 +436,7 @@ function ToggleListCtl({ setting, model }: CtlProps) {
   );
 }
 
-// Who has which role, from the sign-in records: read-only, names only (settings guide §8). The first answer rides on the settings call.
+// Who has which role, from the sign-in records: read-only, names only (admin settings guide, the people list). The first answer rides on the settings call.
 function RoleListCtl({ setting }: CtlProps) {
   return <PeopleListCtl value={setting.value} />;
 }

@@ -79,7 +79,7 @@ Options (`Nasha:Basemap:`, [`BasemapTokenOptions`](../../Libs/NashaApi/Basemap/B
 | `RenewalMarginMinutes` | 15 | A cached token is reused until less than this remains. |
 | `RateLimitPerMinute` | 60 | Token calls per client address per minute. |
 
-The last three are owner settings ([settings guide](settings.md)): a saved value replaces the configured one within 30 seconds, with no restart.
+The last three are owner settings ([settings guide](admin-settings.md)): a saved value replaces the configured one within 30 seconds, with no restart.
 A token already cached keeps the lifetime it was signed with; the next one uses the new value.
 
 The blob endpoint is `Nasha:Storage:BlobEndpoint` (already set for the media container).
@@ -104,7 +104,7 @@ Dated copies such as `tiles-20261209.pmtiles` sit in the `basemap` container nex
 
 - `tiles` must be a plain file name matching `^[A-Za-z0-9._-]+\.pmtiles$` with no `..` (no slash, no folder, no query).
   It is read with the managed identity through the same blob client as the signing ([`BasemapApi`](../../Libs/NashaApi/Basemap/BasemapApi.cs)).
-- **The owner's choice wins (decision #88):** `Nasha:Basemap:TilesFile` in the settings store ([settings guide](settings.md)), when set, names the file and `current.json` is not read; `current.json` stays as a fallback for one release, then goes.
+- **The owner's choice wins (decision #88):** `Nasha:Basemap:TilesFile` in the settings store ([settings guide](admin-settings.md)), when set, names the file and `current.json` is not read; `current.json` stays as a fallback for one release, then goes.
 - **Absent `current.json`** (a 404) means `tiles.pmtiles`.
   That is the only fallback.
   A `current.json` that is present but invalid (not JSON, no `tiles`, a bad name) is **not** guessed around: the server logs an error and the token call fails with a 500, so the map fails loudly and the fault is fixed at the source.

@@ -1,4 +1,4 @@
-// The settings page's calls to NashaApi (docs/guides/settings.md §9), over the generated client.
+// The settings page's calls to NashaApi (docs/guides/admin-settings.md section 7), over the generated client.
 import { api } from '../../../api/client';
 import type { Schemas } from '../../../api/client';
 import { parseProblem, settle, type ApiResult, type Problem } from '../../logbook/data/logbook-api';
@@ -29,7 +29,7 @@ export interface PeopleQuery {
   after?: string;
 }
 
-// One answer of the people list (docs/guides/settings.md §8): the counts for every role and a page of names.
+// One answer of the people list (docs/guides/admin-settings.md, the people list): the counts for every role and a page of names.
 export function listPeople(query: PeopleQuery): Promise<ApiResult<Schemas['PeopleList']>> {
   return settle(() => api.GET('/api/settings/people', { params: { query } }));
 }

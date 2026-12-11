@@ -108,7 +108,7 @@ Hosts: `TrackingEndpoints.cs`, `GetLatestFix.cs`.
 
 ## Zone picker (Owner, settings page)
 
-A second, smaller map for placing a privacy zone's centre ([settings](settings.md) section 7).
+A second, smaller map for placing a privacy zone's centre ([admin settings](admin-settings.md#privacy-zones-s4)).
 It reuses the same basemap, token (`GET /api/basemap/token`, renewed by `use-renewed-basemap.ts`) and theme swap; no new library or tile source.
 
 - Props are `ZonePickerProps` in `types.ts`: `centre`, `radiusNm`, `onPick(lon, lat)`, `onProblem(fatal)`, plus the basemap and theme props. The caller owns the position; a click is only reported.

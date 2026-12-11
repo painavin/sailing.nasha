@@ -1,4 +1,4 @@
-// The "Who has which role" list on the settings page (docs/guides/settings.md §8), against a stubbed /api/settings and /api/settings/people.
+// The "Who has which role" list on the settings page (docs/guides/admin-settings.md, the people list), against a stubbed /api/settings and /api/settings/people.
 import type { Page } from '@playwright/test';
 import {
   sampleCategories,

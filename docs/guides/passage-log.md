@@ -17,7 +17,7 @@ The public passages read the stored Leg segments (2026-12-11): there is no secon
 ## 2. The settings (this doc owns the values)
 
 All are settings in the catalog (area "Map and tracking", section "Legs and stays") and `Nasha:Tracking:Segments:*` options, validated at startup.
-A stored setting overrides appsettings through `IOptionsMonitor<SegmentOptions>` ([settings guide](settings.md)).
+A stored setting overrides appsettings through `IOptionsMonitor<SegmentOptions>` ([settings guide](admin-settings.md)).
 The catalog default equals the options default (`SettingsCatalogFacts.CatalogDefaultsMatchTheOptionsDefaults`) and every wired key has a registered consumer (`EveryWiredSettingHasAConsumer...`).
 
 | Key (after `Nasha:Tracking:Segments:`) | Default | Range | What it does now |
@@ -29,7 +29,7 @@ The catalog default equals the options default (`SettingsCatalogFacts.CatalogDef
 | `GapHours` | 1 h | 0.25 to 72 (fractions allowed) | silence strictly longer than this is a gap |
 | `MaxPlausibleSpeedKn` | 20 kn | 5 to 100 | the speed gate for GPS jumps |
 | `MinLegFixes` | 2 | 2 to 20 | a leg of fewer fixes is dropped and counted |
-| `BoatTimeZone` | `America/New_York` | a time zone from the settings menu ([settings §8a](settings.md#8a-time-zone-settings-a-menu-not-typing)) | the zone whose local 00:00 makes a night (see section 3) |
+| `BoatTimeZone` | `America/New_York` | a time zone from the settings menu ([admin settings](admin-settings.md#time-zone-settings-a-menu-not-typing)) | the zone whose local 00:00 makes a night (see section 3) |
 | `ApiRangeDays` | 30 | 1 to 3660 | the segments API range when none is asked for |
 | `ApiMaxRangeDays` | 366 | 1 to 3660 (at least `ApiRangeDays`) | the widest range one request may ask for |
 | `ApiMaxSegments` | 2000 | 100 to 20000 | more than this in one answer is refused (narrow the range) |

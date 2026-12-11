@@ -144,7 +144,7 @@ A record from before the stamp existed, or from before it held the rule version,
 ## Settings (validated at startup)
 
 These are listed once, here.
-Each is in the settings catalog, area "Public and privacy", and is edited on `/admin/` ([settings guide](settings.md)); a stored value replaces the appsettings one, and `tracking public` reloads them at the start of every run.
+Each is in the settings catalog, area "Public and privacy", and is edited on `/admin/` ([settings guide](admin-settings.md)); a stored value replaces the appsettings one, and `tracking public` reloads them at the start of every run.
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -204,7 +204,7 @@ Cost protection (the endpoint is anonymous and the subscription has a spending l
 
 A change to a setting reaches a visitor after three windows in a row, so allow about seven minutes in the worst case:
 
-1. the settings refresh: 30 s ([settings guide](settings.md));
+1. the settings refresh: 30 s ([settings guide](admin-settings.md));
 2. the API's own cache of the stored record: 60 s (`PublicPassagesApi.CacheLifetime`, above);
 3. the HTTP cache, below: 300 s in a browser or shared cache.
 

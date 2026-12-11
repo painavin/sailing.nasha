@@ -1,4 +1,4 @@
-// The privacy-zone dialog on the Owner's settings page (docs/guides/settings.md section 7): a map to click the centre on,
+// The privacy-zone dialog on the Owner's settings page (docs/guides/admin-settings.md, privacy zones): a map to click the centre on,
 // with the same position as number fields. CI has no API: every call is stubbed here. The basemap files are answered 404,
 // so the map starts (WebGL is there) but draws no tiles; what the specs prove is the dialog, the fields, the focus and
 // the saving, plus a real click on the map canvas. The drawn circle itself is covered by the unit tests of zone-geo.ts.

@@ -157,7 +157,7 @@ Sticky, with the same two rows at every width.
 | The boat | `/the-boat/` | everyone | `pages/the-boat/index.astro` |
 | Our story | `/our-story/` | everyone | `pages/our-story/index.astro` |
 | Logbook (lock icon) | `/logbook/` | Crew, Editor, Owner | Stream C2's pages under `pages/logbook/` |
-| Admin (lock icon) | `/admin/` | Owner | `pages/admin/index.astro` (the settings page, [settings guide](../guides/settings.md); `/admin/settings/` redirects here) |
+| Admin (lock icon) | `/admin/` | Owner | `pages/admin/index.astro` (the settings page, [settings guide](../guides/admin-settings.md); `/admin/settings/` redirects here) |
 
 - **Real links**, and the current one has `aria-current="page"`.
   - `BaseLayout` works out the current tab from the page's path with `activeTabFor()` (`/logbook/project/` is under Logbook); a page can pass `tab="…"` to override it.
