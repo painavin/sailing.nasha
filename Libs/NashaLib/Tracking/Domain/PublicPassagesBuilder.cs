@@ -65,6 +65,9 @@ public sealed record PublicPassagesResult(
     public int ZoneSegmentSplits { get; init; }
 
     public int IgnoredFutureFixes { get; init; }
+
+    // Legs cut at an impossible speed or at the antimeridian.
+    public int ImplausibleSplits { get; init; }
 }
 
 public static class PublicPassagesBuilder
@@ -80,6 +83,14 @@ public static class PublicPassagesBuilder
     // A fix dated further ahead of the clock than this is ignored: a real device clock is a little off, a glitch is not.
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
 
+    // The zone check on a drawn line is on the great-circle arc, the map draws a straight lon/lat line, and positions go out
+    // rounded to about 11 m: this much extra radius covers the difference (about 0.16 nm at 60 N over 50 nm) with room.
+    public const double ZoneSegmentMarginNm = 0.2;
+
+    // Faster between two fixes than any boat goes: a glitch. Only guards the geometry (no line is drawn through a jump);
+    // it is not a speed filter on the data and is not used for anything else.
+    public const double MaxPlausibleSpeedKnots = 40;
+
     public static PublicPassagesResult Build(PublicPassagesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -87,10 +98,13 @@ public static class PublicPassagesBuilder
         var valid = request.Fixes.Where(fix => fix.Valid && fix.Time >= request.Since).OrderBy(fix => fix.Time).ToList();
         var inRange = request.Now is { } now ? valid.Where(fix => fix.Time <= now + FutureTolerance).ToList() : valid;
         var ignoredFuture = valid.Count - inRange.Count;
+        // Their time is not trusted (no leg, no newest), but where they say the boat is still holds legs back.
+        var futurePositions = request.Now is { } clock ? valid.Where(fix => fix.Time > clock + FutureTolerance).ToList() : [];
         if (inRange.Count == 0)
         {
             return Empty with { IgnoredFutureFixes = ignoredFuture };
         }
+
 
         var legs = request.LegSplitter(inRange);
         var real = legs.Where(leg => leg.Count >= 2).ToList();
@@ -105,6 +119,7 @@ public static class PublicPassagesBuilder
         var references = new List<PositionFix>(latest ?? []);
         references.AddRange(inRange.Where(fix => fix.Time > request.Cutoff));
         references.Add(inRange[^1]);
+        references.AddRange(futurePositions);
 
         var candidates = new List<IReadOnlyList<PositionFix>>();
         int tooRecent = 0, latestLeg = 0, nearLatest = 0;
@@ -131,11 +146,15 @@ public static class PublicPassagesBuilder
         // S4: trim the zones out of the raw fixes first, so a simplified vertex can never land inside one.
         var passages = new List<PublicPassage>();
         int zoneRemoved = 0, zoneDropped = 0, zoneSplits = 0;
-        foreach (var leg in candidates)
+        int jumpSplits = 0;
+        foreach (var candidate in candidates)
         {
-            foreach (var piece in TrimZones(leg, request.Zones, ref zoneRemoved, ref zoneDropped, ref zoneSplits))
+            foreach (var leg in SplitImplausible(candidate, ref jumpSplits))
             {
-                passages.AddRange(ToPassages(piece, request.Zones, ref zoneSplits, ref zoneDropped));
+                foreach (var piece in TrimZones(leg, request.Zones, ref zoneRemoved, ref zoneDropped, ref zoneSplits))
+                {
+                    passages.AddRange(ToPassages(piece, request.Zones, ref zoneSplits, ref zoneDropped));
+                }
             }
         }
 
@@ -144,19 +163,28 @@ public static class PublicPassagesBuilder
             [.. passages.Skip(droppedOldest)], legs.Count, tooRecent, latestLeg, nearLatest, droppedShort, droppedOldest, zoneRemoved, zoneDropped)
         {
             ZoneSegmentSplits = zoneSplits,
+            ImplausibleSplits = jumpSplits,
             IgnoredFutureFixes = ignoredFuture,
         };
     }
 
     private static PublicPassagesResult Empty { get; } = new([], 0, 0, 0, 0, 0, 0, 0, 0);
 
+    // True if any point of the leg, or any straight run between two of its fixes, is within the distance of any reference: a
+    // long run can pass a boat that is far from both of its ends.
     private static bool NearAny(IReadOnlyList<PositionFix> leg, List<PositionFix> references, double holdBackM)
     {
-        foreach (var point in leg)
+        for (var pointIdx = 0; pointIdx < leg.Count; pointIdx++)
         {
             foreach (var reference in references)
             {
-                if (TrackSimplifier.DistanceMetres(point, reference) <= holdBackM)
+                if (TrackSimplifier.DistanceMetres(leg[pointIdx], reference) <= holdBackM)
+                {
+                    return true;
+                }
+
+                if (pointIdx > 0
+                    && ArcDistance.ToPointMetres(leg[pointIdx - 1].Latitude, leg[pointIdx - 1].Longitude, leg[pointIdx].Latitude, leg[pointIdx].Longitude, reference.Latitude, reference.Longitude) <= holdBackM)
                 {
                     return true;
                 }
@@ -164,6 +192,50 @@ public static class PublicPassagesBuilder
         }
 
         return false;
+    }
+
+    // Cuts a leg where two fixes imply an impossible speed or sit either side of the antimeridian (a line between them
+    // would be drawn across the whole map). Pieces of fewer than two points are dropped.
+    private static List<IReadOnlyList<PositionFix>> SplitImplausible(IReadOnlyList<PositionFix> leg, ref int splits)
+    {
+        var pieces = new List<IReadOnlyList<PositionFix>>();
+        var current = new List<PositionFix>();
+        foreach (var fix in leg)
+        {
+            if (current.Count > 0 && Implausible(current[^1], fix))
+            {
+                splits++;
+                if (current.Count >= 2)
+                {
+                    pieces.Add([.. current]);
+                }
+
+                current.Clear();
+            }
+
+            current.Add(fix);
+        }
+
+        if (current.Count >= 2)
+        {
+            pieces.Add([.. current]);
+        }
+
+        return pieces;
+    }
+
+    private static bool Implausible(PositionFix from, PositionFix to)
+    {
+        if (Math.Abs(to.Longitude - from.Longitude) > 180)
+        {
+            return true;
+        }
+
+        var metres = TrackSimplifier.DistanceMetres(from, to);
+        var hours = (to.Time - from.Time).TotalHours;
+        return hours <= 0
+            ? metres > LifetimeStatsCalculator.MinStepMetres
+            : metres / LifetimeStatsCalculator.MetresPerNauticalMile / hours > MaxPlausibleSpeedKnots;
     }
 
     // Drops each fix inside a zone and cuts the leg there; also cuts between two fixes whose straight line passes through a
@@ -225,13 +297,45 @@ public static class PublicPassagesBuilder
         zones.Any(zone => TrackSimplifier.DistanceMetres(fix.Latitude, fix.Longitude, zone.Latitude, zone.Longitude)
             <= zone.RadiusNm * LifetimeStatsCalculator.MetresPerNauticalMile);
 
-    // True when the straight run from one fix to the next touches any zone.
+    // True when the straight run from one fix to the next touches any zone, with the margin for how the map draws it.
     private static bool Crosses(PositionFix from, PositionFix to, IReadOnlyList<PrivacyZoneArea> zones) =>
         zones.Any(zone => ArcDistance.ToPointMetres(from.Latitude, from.Longitude, to.Latitude, to.Longitude, zone.Latitude, zone.Longitude)
-            <= zone.RadiusNm * LifetimeStatsCalculator.MetresPerNauticalMile);
+            <= (zone.RadiusNm + ZoneSegmentMarginNm) * LifetimeStatsCalculator.MetresPerNauticalMile);
 
-    // Simplifies a piece to the cap, then cuts it wherever a simplified chord would cross a zone (Douglas-Peucker can draw a
+    // Simplifies a piece to the cap, then puts back the fixes under any chord that would cross a zone (or cuts there); cuts it wherever a simplified chord would cross a zone (Douglas-Peucker can draw a
     // chord across the edge of a track that hugs it). A cut piece's length is the sum of its chords.
+    private static List<PositionFix> RestoreCrossedChords(IReadOnlyList<PositionFix> piece, IReadOnlyList<PositionFix> kept, IReadOnlyList<PrivacyZoneArea> zones)
+    {
+        var result = new List<PositionFix>(kept.Count);
+        var pieceIdx = 0;
+        for (var keptIdx = 0; keptIdx < kept.Count; keptIdx++)
+        {
+            while (pieceIdx < piece.Count && !ReferenceEquals(piece[pieceIdx], kept[keptIdx]))
+            {
+                pieceIdx++;
+            }
+
+            if (keptIdx > 0 && Crosses(kept[keptIdx - 1], kept[keptIdx], zones))
+            {
+                // Everything strictly between the two kept fixes in the original piece.
+                var previousIdx = pieceIdx - 1;
+                while (previousIdx >= 0 && !ReferenceEquals(piece[previousIdx], kept[keptIdx - 1]))
+                {
+                    previousIdx--;
+                }
+
+                for (var betweenIdx = previousIdx + 1; betweenIdx < pieceIdx; betweenIdx++)
+                {
+                    result.Add(piece[betweenIdx]);
+                }
+            }
+
+            result.Add(kept[keptIdx]);
+        }
+
+        return result;
+    }
+
     private static List<PublicPassage> ToPassages(IReadOnlyList<PositionFix> piece, IReadOnlyList<PrivacyZoneArea> zones, ref int segmentSplits, ref int droppedPieces)
     {
         var kept = piece;
@@ -241,6 +345,17 @@ public static class PublicPassagesBuilder
             if (kept.Count <= MaxPointsPerPassage || toleranceM > 1_000_000)
             {
                 break;
+            }
+        }
+
+        // A chord that would cross a zone gets its original fixes back (none of the original steps crosses one, TrimZones saw to
+        // that); if that would exceed the point cap, the piece is cut at the chord instead.
+        if (zones.Count > 0)
+        {
+            var restored = RestoreCrossedChords(piece, kept, zones);
+            if (restored.Count <= MaxPointsPerPassage)
+            {
+                kept = restored;
             }
         }
 

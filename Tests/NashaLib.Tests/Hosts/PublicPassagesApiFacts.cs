@@ -37,6 +37,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NashaApi.Apis;
 using NashaApi.Helpers;
@@ -59,8 +60,20 @@ public class PublicPassagesApiFacts
 
     private static readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
 
-    private static PublicPassagesApi Api(IPublicPassagesStore store, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null) =>
-        new(store, clock ?? new FakeTimeProvider(_clock.GetUtcNow()), logger ?? new FakeLogger<PublicPassagesApi>());
+    private sealed class Monitor(PublicTrackingOptions current) : IOptionsMonitor<PublicTrackingOptions>
+    {
+        public PublicTrackingOptions Current { get; set; } = current;
+
+        public PublicTrackingOptions CurrentValue => Current;
+
+        public PublicTrackingOptions Get(string? name) => Current;
+
+        public IDisposable? OnChange(Action<PublicTrackingOptions, string?> listener) => null;
+    }
+
+    private static PublicPassagesApi Api(
+        IPublicPassagesStore store, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null, PublicTrackingOptions? options = null) =>
+        new(store, new Monitor(options ?? new PublicTrackingOptions()), clock ?? new FakeTimeProvider(_clock.GetUtcNow()), logger ?? new FakeLogger<PublicPassagesApi>());
 
     private static async Task<InMemoryPublicPassagesStore> StoreWithAsync()
     {
@@ -70,7 +83,7 @@ public class PublicPassagesApiFacts
             _t.AddHours(2),
             18_520,
             [new PublicPoint(_t.AddMilliseconds(789), 1.123456789, -30.987654321), new PublicPoint(_t.AddHours(2).AddMilliseconds(999), 1.2, -30.9)]);
-        await store.UpsertAsync(Vessels.Nasha, new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t.AddMinutes(5)), None);
+        await store.UpsertAsync(Vessels.Nasha, new PublicPassagesRecord([passage], _t.AddDays(-30), _t, _t.AddMinutes(5)) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions()) }, None);
         return store;
     }
 
@@ -431,7 +444,7 @@ public class PublicPassagesApiFacts
         var run = await processor.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
         Assert.True(run.IsSuccess, run.Error?.Message);
 
-        var response = (await Api(store).GetAsync("203.0.113.9", None)).Value;
+        var response = (await Api(store, options: options).GetAsync("203.0.113.9", None)).Value;
         var text = JsonSerializer.Serialize(response, _web);
 
         Assert.NotEmpty(response.Features);
@@ -446,5 +459,167 @@ public class PublicPassagesApiFacts
             Assert.True(TrackSimplifier.DistanceMetres(coordinate[1], coordinate[0], 12.3456, -40.1111) > 3 * 1852 - 20);
             Assert.InRange(coordinate[1], 12, 13);
         }
+    }
+
+    // ---- N4: the stamp ----
+
+    private static async Task<(InMemoryPublicPassagesStore Store, Monitor Settings)> StampedAsync(PublicTrackingOptions? built = null)
+    {
+        var store = await StoreWithAsync();
+        var record = (await store.GetAsync(Vessels.Nasha, None)).Value! with { Stamp = PublicPassagesStamp.Of(built ?? new PublicTrackingOptions()) };
+        await store.UpsertAsync(Vessels.Nasha, record, None);
+        return (store, new Monitor(built ?? new PublicTrackingOptions()));
+    }
+
+    private static async Task<int> CountAfterAsync(Action<PublicTrackingOptions> change)
+    {
+        var (store, settings) = await StampedAsync();
+        var api = new PublicPassagesApi(store, settings, new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
+
+        // A settings change is seen without a restart: a new answer after the cache lifetime.
+        var changed = new PublicTrackingOptions();
+        change(changed);
+        settings.Current = changed;
+        var later = new PublicPassagesApi(store, settings, new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        return (await later.GetAsync("203.0.113.9", None)).Value.Features.Count;
+    }
+
+    [Fact]
+    public async Task AddingAZoneRaisingTheDelayOrChangingTheHoldBackEmptiesTheAnswerUntilTheRecordIsRebuilt()
+    {
+        Assert.Equal(0, await CountAfterAsync(options => options.PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 1, Lon = 2 }]));
+        Assert.Equal(0, await CountAfterAsync(options => options.DelayHours = 48));
+        Assert.Equal(0, await CountAfterAsync(options => options.HoldBackNm = 10));
+        Assert.Equal(0, await CountAfterAsync(options => options.HoldBackNm = 100));
+    }
+
+    [Fact]
+    public async Task ARenamedOrReorderedZoneListKeepsTheRecordValidAndAMovedOneDoesNot()
+    {
+        var built = new PublicTrackingOptions
+        {
+            PrivacyZones = [new PrivacyZoneOptions { Name = "One", Lat = 1, Lon = 2, RadiusNm = 5 }, new PrivacyZoneOptions { Name = "Two", Lat = 3, Lon = 4, RadiusNm = 6 }],
+        };
+        var (store, settings) = await StampedAsync(built);
+        var api = new PublicPassagesApi(store, settings, new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        Assert.Single((await api.GetAsync("203.0.113.9", None)).Value.Features);
+
+        settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.AsEnumerable().Reverse().Select(zone => new PrivacyZoneOptions { Name = zone.Name + "!", Lat = zone.Lat, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
+        var renamed = new PublicPassagesApi(store, settings, new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        Assert.Single((await renamed.GetAsync("203.0.113.9", None)).Value.Features);
+
+        settings.Current = new PublicTrackingOptions { PrivacyZones = [.. built.PrivacyZones.Select(zone => new PrivacyZoneOptions { Name = zone.Name, Lat = zone.Lat + 0.01, Lon = zone.Lon, RadiusNm = zone.RadiusNm })] };
+        var moved = new PublicPassagesApi(store, settings, new FakeTimeProvider(_clock.GetUtcNow()), new FakeLogger<PublicPassagesApi>());
+        Assert.Empty((await moved.GetAsync("203.0.113.9", None)).Value.Features);
+    }
+
+    [Fact]
+    public async Task ARecordWithNoStampIsNeverServedAndTheDifferenceIsLoggedWithNoData()
+    {
+        var store = new InMemoryPublicPassagesStore();
+        var record = (await (await StoreWithAsync()).GetAsync(Vessels.Nasha, None)).Value! with { Stamp = null };
+        await store.UpsertAsync(Vessels.Nasha, record, None);
+        var logger = new FakeLogger<PublicPassagesApi>();
+
+        var result = await Api(store, logger: logger).GetAsync("203.0.113.9", None);
+
+        Assert.Empty(result.Value.Features);
+        var warning = Assert.Single(logger.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("different settings", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
+    }
+
+    [Fact]
+    public async Task TheStampIsNeverInTheResponseAndHashesNoZoneValue()
+    {
+        var (store, _) = await StampedAsync(new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret name", Lat = 12.5, Lon = 34.5 }] });
+        var options = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret name", Lat = 12.5, Lon = 34.5 }] };
+
+        var text = JsonSerializer.Serialize((await Api(store, options: options).GetAsync("203.0.113.9", None)).Value, _web);
+        var stamp = PublicPassagesStamp.Of(options);
+
+        Assert.DoesNotContain("stamp", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(stamp.ZonesHash, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("12.5", stamp.ZonesHash, StringComparison.Ordinal);
+        Assert.Equal(64, stamp.ZonesHash.Length);
+    }
+
+    // ---- N3: the limiter and the failure cache ----
+
+    [Fact]
+    public async Task TheLimiterKeysOnTheLastForwardedAddressNotOnWhatTheCallerSends()
+    {
+        var function = new NashaFn.Apis.Http.GetPublicPassages(Api(await StoreWithAsync()));
+        IActionResult? result = null;
+
+        for (var callIdx = 0; callIdx <= PublicPassagesApi.RateLimitPerMinute; callIdx++)
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Headers["X-Forwarded-For"] = $"9.9.9.{callIdx % 250}, 198.51.100.77";
+            result = await function.Run(context.Request, None);
+        }
+
+        Assert.Equal(429, Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("1.1.1.1, 2.2.2.2, 203.0.113.5", "203.0.113.5")]
+    [InlineData("203.0.113.5:4430", "203.0.113.5")]
+    [InlineData("1.1.1.1, not-an-address", "10.9.8.7")]
+    [InlineData("", "10.9.8.7")]
+    public void TheProxyAddressIsTheLastEntryOrTheConnection(string header, string expected)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("10.9.8.7");
+        context.Request.Headers["X-Forwarded-For"] = header;
+
+        Assert.Equal(expected, ClientAddress.FromProxy(context.Request));
+    }
+
+    [Fact]
+    public async Task AFloodOfMadeUpAddressesPushesOutTheOldestAndDoesNotRefuseTheNextVisitor()
+    {
+        var api = Api(await StoreWithAsync());
+        for (var callerIdx = 0; callerIdx < PublicPassagesApi.MaxTrackedCallers + 50; callerIdx++)
+        {
+            await api.GetAsync($"fake-{callerIdx}", None);
+        }
+
+        var visitor = await api.GetAsync("198.51.100.200", None);
+
+        Assert.True(visitor.IsSuccess);
+    }
+
+    [Fact]
+    public async Task AFailingStoreIsReadOnceInFiveSecondsNotOncePerRequest()
+    {
+        var failing = new CountingStore(new FailingStore());
+        var clock = new FakeTimeProvider(_clock.GetUtcNow());
+        var api = Api(failing, clock);
+
+        for (var callIdx = 0; callIdx < 10; callIdx++)
+        {
+            Assert.True((await api.GetAsync($"203.0.113.{callIdx}", None)).IsFailure);
+        }
+
+        Assert.Equal(1, failing.Reads);
+        clock.Advance(PublicPassagesApi.FailureCacheLifetime + TimeSpan.FromSeconds(1));
+        await api.GetAsync("203.0.113.99", None);
+        Assert.Equal(2, failing.Reads);
+    }
+
+    [Fact]
+    public async Task ACorruptRecordIsReadOnceInFiveSecondsAndEveryCallerStillGetsTheFailure()
+    {
+        var corrupt = new CountingStore(new CorruptStore());
+        var api = Api(corrupt);
+
+        for (var callIdx = 0; callIdx < 5; callIdx++)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => api.GetAsync($"203.0.113.{callIdx}", None));
+        }
+
+        Assert.Equal(1, corrupt.Reads);
     }
 }

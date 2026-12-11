@@ -79,31 +79,77 @@ public class PublicPassagesReviewFacts
     [Fact]
     public void ASimplifiedChordThatWouldCrossAnEdgeHuggingTrackIsCut()
     {
-        // Points every 20 degrees on a circle 0.105 nm from a 0.1 nm zone's centre: no original segment reaches the zone,
-        // but dropping every other point (they are within 20 m of the chord) would draw chords through it.
+        // A 0.1 nm zone with the 0.2 nm segment margin (0.3 nm). Points every 10 degrees on a circle 0.303 nm from the centre:
+        // no original segment reaches 0.3 nm, but dropping points within 20 m of a chord draws chords through it.
         var zone = new PrivacyZoneArea(0, -30, 0.1);
-        const double RadiusDeg = 0.105 / 60;
-        var arc = Enumerable.Range(0, 10)
-            .Select(stepIdx => Fix(_t0.AddMinutes(stepIdx * 10), RadiusDeg * Math.Sin(stepIdx * 20 * Math.PI / 180), -30 + RadiusDeg * Math.Cos(stepIdx * 20 * Math.PI / 180)))
+        const double RadiusDeg = 0.303 / 60;
+        var arc = Enumerable.Range(0, 19)
+            .Select(stepIdx => Fix(_t0.AddMinutes(stepIdx * 10), RadiusDeg * Math.Sin(stepIdx * 10 * Math.PI / 180), -30 + RadiusDeg * Math.Cos(stepIdx * 10 * Math.PI / 180)))
             .ToList();
 
         var result = Build([.. arc, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.NotEmpty(result.Passages);
-        Assert.True(result.ZoneSegmentSplits >= 1, "the simplified chord was not cut");
-        AssertNoSegmentTouches(result, zone);
+        // Every chord crossed the margin, so the fixes under them were put back rather than the track being cut.
+        Assert.Equal(19, result.Passages.Sum(passage => passage.Points.Count));
+        Assert.Equal(0, result.ZoneSegmentSplits);
+        foreach (var passage in result.Passages)
+        {
+            for (var pointIdx = 1; pointIdx < passage.Points.Count; pointIdx++)
+            {
+                var from = passage.Points[pointIdx - 1];
+                var to = passage.Points[pointIdx];
+                Assert.True(ArcDistance.ToPointMetres(from.Latitude, from.Longitude, to.Latitude, to.Longitude, 0, -30) > 0.1 * 1852);
+            }
+        }
     }
 
     [Fact]
-    public void ASegmentAcrossTheAntimeridianThroughAZoneIsCut()
+    public void ALegAcrossTheAntimeridianIsCutThereSoNoLineSpansTheMap()
     {
-        var zone = new PrivacyZoneArea(0, 179.99, 5);
-        var legFixes = new List<PositionFix> { Fix(_t0, 0, 179.9), Fix(_t0.AddHours(1), 0, -179.9) };
+        var crossing = new List<PositionFix>
+        {
+            Fix(_t0, 0, 179.9),
+            Fix(_t0.AddHours(1), 0, 179.95),
+            Fix(_t0.AddHours(2), 0, -179.95),
+            Fix(_t0.AddHours(3), 0, -179.9),
+        };
 
-        var result = Build([.. legFixes, .. Far(_t0.AddDays(5))], zones: zone);
+        var result = Build([.. crossing, .. Far(_t0.AddDays(5))]);
 
-        Assert.Empty(result.Passages);
-        Assert.Equal(1, result.ZoneSegmentSplits);
+        Assert.Equal(2, result.Passages.Count);
+        Assert.Equal(1, result.ImplausibleSplits);
+        Assert.All(result.Passages, passage =>
+            Assert.True(Math.Abs(passage.Points[^1].Longitude - passage.Points[0].Longitude) < 1));
+    }
+
+    [Fact]
+    public void AnImpossibleSpeedBetweenTwoFixesCutsTheLegAndDropsTheGlitch()
+    {
+        var withGlitch = new List<PositionFix> { Fix(_t0, 0, -30), Fix(_t0.AddMinutes(10), 0, -29.95), Fix(_t0.AddMinutes(20), 40, 100) };
+
+        var result = Build([.. withGlitch, .. Far(_t0.AddDays(5))]);
+
+        Assert.Single(result.Passages);
+        Assert.Equal(1, result.ImplausibleSplits);
+        Assert.DoesNotContain(result.Passages.SelectMany(passage => passage.Points), point => point.Latitude == 40);
+    }
+
+    [Fact]
+    public void ASegmentJustOutsideAZoneButInsideTheMarginIsCutAndOneBeyondItIsNot()
+    {
+        // 5 nm zone; a run 5.1 nm north of the centre is outside the zone, inside the 0.2 nm margin; 6 nm is beyond it.
+        var zone = new PrivacyZoneArea(0, -30, 5);
+        var near = Row(_t0, 0.085, -30.1, -29.9);
+        var far = Row(_t0, 0.1, -30.1, -29.9);
+
+        var cut = Build([.. near, .. Far(_t0.AddDays(5))], zones: zone);
+        var kept = Build([.. far, .. Far(_t0.AddDays(5))], zones: zone);
+
+        Assert.Empty(cut.Passages);
+        Assert.Equal(1, cut.ZoneSegmentSplits);
+        Assert.Single(kept.Passages);
+        Assert.Equal(0, kept.ZoneSegmentSplits);
     }
 
     [Fact]
@@ -124,7 +170,7 @@ public class PublicPassagesReviewFacts
     public void AZoneAtThePoleCutsAPieceCrossingIt()
     {
         var zone = new PrivacyZoneArea(90, 0, 10);
-        var legFixes = new List<PositionFix> { Fix(_t0, 89, 0), Fix(_t0.AddHours(1), 89, 180) };
+        var legFixes = new List<PositionFix> { Fix(_t0, 89, 0), Fix(_t0.AddHours(5), 89, 180) };
 
         var result = Build([.. legFixes, .. Far(_t0.AddDays(5))], zones: zone);
 
@@ -139,33 +185,65 @@ public class PublicPassagesReviewFacts
         var onTheCentre = Row(_t0, 0, -30.1, -30.0, -29.9);
         var small = Build([.. onTheCentre, .. Far(_t0.AddDays(5))], zones: tiny);
         var huge = new PrivacyZoneArea(0, -30, 500);
-        // Lons -40 to -20 are about 600 nm either side of the centre at the equator; -30.5 to -29.5 are within 30 nm.
-        var wide = Row(_t0, 0, -40, -39.95, -30.5, -29.5, -20.05, -20);
+        // Five hours apart, 180 nm a step (36 kn): -36 to -24 are inside 500 nm of the centre, -39.5 and -20.5 are not.
+        var lons = new[] { -40, -39.5, -36, -33, -30, -27, -24, -20.5, -20 };
+        var wide = lons.Select((lon, stepIdx) => Fix(_t0.AddHours(stepIdx * 5), 0, lon)).ToList();
 
         var big = Build([.. wide, .. Far(_t0.AddDays(5))], zones: huge);
 
         Assert.Equal(1, small.ZoneFixesRemoved);
         Assert.Equal(2, big.Passages.Count);
-        Assert.Equal(2, big.ZoneFixesRemoved);
+        Assert.Equal(5, big.ZoneFixesRemoved);
         AssertNoSegmentTouches(big, huge);
     }
 
     // ---- F4: the hold-back ----
 
     [Fact]
-    public void ALoneFutureDatedFixIsIgnoredAndCannotHoldBackALeg()
+    public void AFarFutureDatedFixIsIgnoredAsTimeAndCountedAndDoesNotHoldBackAFarLeg()
     {
         var old = Row(_t0, 0, -30, -29.95, -29.9);
         var latest = Far(_t0.AddDays(2));
-        var future = Fix(_t0.AddDays(3).AddHours(20), 0, -29.85);
-        var now = _t0.AddDays(3);
+        var future = Fix(_t0.AddDays(3).AddHours(20), 45, -100);
 
-        var ignored = Build([.. old, .. latest, future], now: now);
-        var trusted = Build([.. old, .. latest, future]);
+        var result = Build([.. old, .. latest, future], now: _t0.AddDays(3));
 
-        Assert.Single(ignored.Passages);
-        Assert.Equal(1, ignored.IgnoredFutureFixes);
-        Assert.Empty(trusted.Passages);
+        Assert.Single(result.Passages);
+        Assert.Equal(1, result.IgnoredFutureFixes);
+    }
+
+    [Fact]
+    public void AFastTrackerClockCannotHideWhereTheBoatIsBecauseTheIgnoredFixesKeepTheirPosition()
+    {
+        // Leg X ended at the spot 30 hours ago, then a later leg ended elsewhere; the tracker clock is 2 hours fast, so every
+        // recent fix (at the spot) is dated ahead and ignored as time. Their position still holds X back.
+        var now = _t0.AddDays(5);
+        var x = Row(now.AddHours(-62), 0, -30.1, -30.05, -30.0);
+        var later = Row(now.AddHours(-28), 20, 100, 100.05);
+        var recent = Row(now.AddHours(1), 0, -30.0, -30.0, -30.0);
+
+        var ignoring = Build([.. x, .. later, .. recent], cutoff: now.AddHours(-24), now: now);
+        var trusting = Build([.. x, .. later], cutoff: now.AddHours(-24), now: now);
+
+        Assert.Empty(ignoring.Passages);
+        Assert.Equal(3, ignoring.IgnoredFutureFixes);
+        Assert.Single(trusting.Passages);
+    }
+
+    [Fact]
+    public void ALongRunPastTheBoatIsHeldBackEvenWhenBothEndsAreFarFromIt()
+    {
+        // 60 nm in 5 hours (12 kn); the boat sits at the midpoint, 30 nm from each end and over the 25 nm hold-back.
+        var run = new List<PositionFix> { Fix(_t0, 0, -30), Fix(_t0.AddHours(5), 0, -29) };
+        var atMidpoint = Row(_t0.AddDays(2), 0, -29.5, -29.49);
+        var offToTheSide = Row(_t0.AddDays(2), 0.5, -29.5, -29.49);
+
+        var held = Build([.. run, .. atMidpoint]);
+        var passed = Build([.. run, .. offToTheSide]);
+
+        Assert.Empty(held.Passages);
+        Assert.Equal(1, held.WithheldNearLatestFix);
+        Assert.Single(passed.Passages);
     }
 
     [Fact]

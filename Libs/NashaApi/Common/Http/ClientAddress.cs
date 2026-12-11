@@ -33,6 +33,17 @@ public static class ClientAddress
         return Normalise(first) ?? request.HttpContext.Connection.RemoteIpAddress?.ToString();
     }
 
+    // The address the platform's proxy appended: the LAST X-Forwarded-For entry, which a caller cannot choose (what the caller
+    // sends comes first). Assumes one trusted proxy in front (Static Web Apps); to be checked after the first deploy. Without
+    // the header, the connection's address.
+    public static string? FromProxy(HttpRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var last = request.Headers[ForwardedFor].ToString().Split(',')[^1].Trim();
+        return Normalise(last) ?? request.HttpContext.Connection.RemoteIpAddress?.ToString();
+    }
+
     // Accepts "addr" or "addr:port" (IPv6 as "[addr]:port"); anything that isn't an address is ignored, not trusted as a key.
     public static string? Normalise(string value)
     {

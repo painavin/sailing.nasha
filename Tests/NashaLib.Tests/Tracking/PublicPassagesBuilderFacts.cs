@@ -207,7 +207,7 @@ public class PublicPassagesBuilderFacts
     {
         Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], Names(typeof(PublicPassage)));
         Assert.Equal(["Latitude", "Longitude", "Time"], Names(typeof(PublicPoint)));
-        Assert.Equal(["ComputedAt", "ComputedThrough", "Passages", "Since"], Names(typeof(PublicPassagesRecord)).Where(name => name != "DocumentType"));
+        Assert.Equal(["ComputedAt", "ComputedThrough", "Passages", "Since", "Stamp"], Names(typeof(PublicPassagesRecord)).Where(name => name != "DocumentType"));
     }
 
     private static IEnumerable<string> Names(Type type) =>
@@ -290,8 +290,10 @@ public class PublicPassagesBuilderFacts
         var onTheEdge = Build(fixes, zones: new PrivacyZoneArea(0, -30, metres / 1852 * (1 + 1e-12)));
         var justInside = Build(fixes, zones: new PrivacyZoneArea(0, -30, metres / 1852 * (1 - 1e-9)));
 
+        // The edge fix and the one past it are inside when the radius reaches the edge; only the one past it when it falls short.
+        Assert.Equal(2, onTheEdge.ZoneFixesRemoved);
+        Assert.Equal(1, justInside.ZoneFixesRemoved);
         Assert.DoesNotContain(onTheEdge.Passages.SelectMany(passage => passage.Points), point => point.Time == edge.Time);
-        Assert.Contains(justInside.Passages.SelectMany(passage => passage.Points), point => point.Time == edge.Time);
     }
 
     [Fact]
@@ -311,7 +313,7 @@ public class PublicPassagesBuilderFacts
     [Fact]
     public void ALegThatLeavesAZoneAndReEntersItIsTwoPieces()
     {
-        var times = Enumerable.Range(0, 9).Select(stepIdx => _t0.AddMinutes(stepIdx * 20)).ToList();
+        var times = Enumerable.Range(0, 9).Select(stepIdx => _t0.AddHours(stepIdx)).ToList();
         var lats = new[] { 0.5, 0.4, 0.3, 0.0, 0.3, 0.4, 0.5, 0.45, 0.4 };
         var leg = lats.Select((lat, stepIdx) => Fix(times[stepIdx], lat, -30)).ToList();
         // Zone centred on the middle, small enough that only the 0.0 fix is inside; the legs either side stay.

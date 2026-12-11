@@ -17,11 +17,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
 using NashaLib.Tracking;
@@ -49,7 +51,8 @@ public sealed record PublicPassagePropertiesResponse(
     IReadOnlyList<DateTimeOffset> Times,
     double DistanceNm);
 
-public sealed partial class PublicPassagesApi(IPublicPassagesStore store, TimeProvider timeProvider, ILogger<PublicPassagesApi> logger)
+public sealed partial class PublicPassagesApi(
+    IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> options, TimeProvider timeProvider, ILogger<PublicPassagesApi> logger)
 {
     // Five minutes: the record changes only when the processor runs, and the delay already blurs it.
     public const string CacheControl = "public, max-age=300";
@@ -76,9 +79,25 @@ public sealed partial class PublicPassagesApi(IPublicPassagesStore store, TimePr
 
     private readonly Dictionary<string, int> _calls = new(StringComparer.Ordinal);
 
+    // Oldest caller first, so a full table drops the oldest rather than refusing a new visitor.
+    private readonly Queue<string> _callerOrder = new();
+
     private DateTimeOffset _windowStart;
 
-    private (PublicPassagesResponse Response, DateTimeOffset ReadAt)? _cached;
+    // An immutable entry behind a volatile reference: a reader outside the gate sees the old one or the new one, never a mix.
+    private volatile CacheEntry? _cached;
+
+    // A failed or corrupt read is remembered this long, so a failing store is not read once per request.
+    public static readonly TimeSpan FailureCacheLifetime = TimeSpan.FromSeconds(5);
+
+    private sealed record CacheEntry(PublicPassagesResponse? Response, Error? Failure, ExceptionDispatchInfo? Thrown, DateTimeOffset At)
+    {
+        public Result<PublicPassagesResponse> Replay()
+        {
+            Thrown?.Throw();
+            return Failure is { } error ? error : Response!;
+        }
+    }
 
     public async Task<Result<PublicPassagesResponse>> GetAsync(string? callerAddress, CancellationToken cancellationToken)
     {
@@ -90,7 +109,7 @@ public sealed partial class PublicPassagesApi(IPublicPassagesStore store, TimePr
 
         if (Fresh(now) is { } known)
         {
-            return known;
+            return known.Replay();
         }
 
         await _readGate.WaitAsync(cancellationToken);
@@ -99,15 +118,27 @@ public sealed partial class PublicPassagesApi(IPublicPassagesStore store, TimePr
             now = timeProvider.GetUtcNow();
             if (Fresh(now) is { } raced)
             {
-                return raced;
+                return raced.Replay();
             }
 
-            // A corrupt record throws InvalidDataException: it is infrastructure, not a refusal, so it is not caught here and
-            // the host answers its fixed 500 with a trace reference and no detail.
+            var entry = await ReadAsync(now, cancellationToken);
+            _cached = entry;
+            return entry.Replay();
+        }
+        finally
+        {
+            _readGate.Release();
+        }
+    }
+
+    private async Task<CacheEntry> ReadAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        try
+        {
             var stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
             if (stored.IsFailure)
             {
-                return stored.Error;
+                return new CacheEntry(null, stored.Error, null, now);
             }
 
             // No record is an empty list, never an error, but a warning so a missing run or a wrong store is visible.
@@ -116,19 +147,36 @@ public sealed partial class PublicPassagesApi(IPublicPassagesStore store, TimePr
                 LogNoRecord(logger);
             }
 
-            var response = ToResponse(stored.Value?.Passages ?? []);
-            _cached = (response, now);
-            return response;
+            // Any difference between the settings the record was built with and the current ones empties the answer until
+            // tracking public is run again: a bigger zone or delay must retract what was published, and a smaller one must not
+            // be trusted. An old record with no stamp is treated the same.
+            var record = stored.Value;
+            if (record is not null && record.Stamp != PublicPassagesStamp.Of(options.CurrentValue))
+            {
+                LogStaleSettings(logger);
+                record = null;
+            }
+
+            return new CacheEntry(ToResponse(record?.Passages ?? []), null, null, now);
         }
-        finally
+        catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            _readGate.Release();
+            // A corrupt record throws: it is infrastructure, so the host answers its fixed 500 (trace id, no detail).
+            return new CacheEntry(null, null, ExceptionDispatchInfo.Capture(failure), now);
         }
     }
 
     // A clock that moved back counts as stale, so a bad clock can't pin an old answer.
-    private PublicPassagesResponse? Fresh(DateTimeOffset now) =>
-        _cached is { } cached && now >= cached.ReadAt && now - cached.ReadAt < CacheLifetime ? cached.Response : null;
+    private CacheEntry? Fresh(DateTimeOffset now)
+    {
+        var cached = _cached;
+        if (cached is null || now < cached.At)
+        {
+            return null;
+        }
+
+        return now - cached.At < (cached.Response is null ? FailureCacheLifetime : CacheLifetime) ? cached : null;
+    }
 
     private bool TryCountCall(string? callerAddress, DateTimeOffset now)
     {
@@ -138,18 +186,28 @@ public sealed partial class PublicPassagesApi(IPublicPassagesStore store, TimePr
             {
                 _windowStart = now;
                 _calls.Clear();
+                _callerOrder.Clear();
             }
 
             var caller = string.IsNullOrEmpty(callerAddress) ? "unknown" : callerAddress;
-            if (!_calls.TryGetValue(caller, out var count) && _calls.Count >= MaxTrackedCallers)
+            if (!_calls.TryGetValue(caller, out var count))
             {
-                return false;
+                // A flood of made-up addresses pushes out the oldest, not the next real visitor.
+                if (_calls.Count >= MaxTrackedCallers)
+                {
+                    _calls.Remove(_callerOrder.Dequeue());
+                }
+
+                _callerOrder.Enqueue(caller);
             }
 
             _calls[caller] = count + 1;
             return count < RateLimitPerMinute;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings (delay, hold-back or privacy zones); serving an empty list until tracking public is run again.")]
+    private static partial void LogStaleSettings(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No public passages record is stored; serving an empty list. Has tracking public been run?")]
     private static partial void LogNoRecord(ILogger logger);

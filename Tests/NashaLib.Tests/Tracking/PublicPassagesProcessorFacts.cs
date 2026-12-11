@@ -197,6 +197,35 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
+    public async Task TheProcessorPassesTheClockSoAFutureDatedFixIsIgnoredAsTimeAndStillHoldsLegsBack()
+    {
+        await SeedAsync();
+        // 20 hours ahead of the clock, at the spot where the first seeded leg ended: a fast tracker clock.
+        await _fixes.WriteAsync([Fix("future", _now.AddHours(20), 0.15, -30)], None);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        // Without Now in the request the builder would count it as the newest fix and as a leg point instead.
+        Assert.Equal(1, run.Counts.IgnoredFutureFixes);
+        Assert.Single(run.Record.Passages);
+        Assert.Equal(2, run.Counts.WithheldLatest + run.Counts.WithheldNearLatestFix);
+    }
+
+    [Fact]
+    public async Task TheStoredRecordCarriesTheStampOfTheOptionsItWasBuiltWith()
+    {
+        await SeedAsync();
+        var options = OneZone();
+        options.HoldBackNm = 40;
+
+        await Processor(options).RunAsync(Vessels.Nasha, _apply, None);
+
+        var stored = (await _store.GetAsync(Vessels.Nasha, None)).Value!;
+        Assert.Equal(PublicPassagesStamp.Of(options), stored.Stamp);
+        Assert.Equal((24, 40), (stored.Stamp!.DelayHours, stored.Stamp.HoldBackNm));
+    }
+
+    [Fact]
     public async Task AnUnknownVesselIsNotFoundAndNothingIsWritten()
     {
         var run = await Processor().RunAsync("atlantis", _apply, None);
