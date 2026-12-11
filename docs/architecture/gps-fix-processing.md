@@ -56,13 +56,18 @@ flowchart TD
         pubapi["Anonymous passages and stats APIs"]
         pub["The public"]
     end
+    subgraph KEY["Key"]
+        k1["a part or a store"] -->|"data: a read or a write"| k2["a part or a store"]
+        k3["a part"] -.->|"control: starts, calls or asks"| k4["another part"]
+        k5["not built"]:::notbuilt
+    end
     garmin --> ingest
-    todo -.-> ingest
+    todo --> ingest
     ingest --> store
     ingest -. "requests a run (queue)" .-> run
-    run --> s1
-    run --> s2
-    run --> s3
+    run -. "runs" .-> s1
+    run -. "runs" .-> s2
+    run -. "runs" .-> s3
     store --> s1
     s1 --> seg
     seg --> s2
@@ -81,6 +86,7 @@ flowchart TD
 
 In words:
 
+- **Key.** Solid arrows carry data: a part reads or writes a stored record. Dotted arrows are control: one part starts, calls or asks another to run. A dashed box is not built.
 - Only `NashaApp tracking import-garmin` is built as a source. The live poller, Signal K and GPX doors are planned (dashed in the diagram).
 - Every source hands its GPS fixes to `GpsFixIngest`, which validates, removes duplicates, writes them to the GPS fix store (the position log), keeps the raw payload and audits ([3.1](#31-how-gps-fixes-arrive)).
 - When new GPS fixes were written, the ingest sets a `requested` flag and queues one delayed message for the run service, `ProcessRunner` ([3.2](#32-the-run-service)).
