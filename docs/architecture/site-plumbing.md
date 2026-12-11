@@ -69,7 +69,7 @@ It sets:
   - `X-Content-Type-Options: nosniff`.
   - `Referrer-Policy: strict-origin-when-cross-origin`.
   - `Cross-Origin-Opener-Policy: same-origin`.
-  - A `Permissions-Policy` that turns off camera, microphone, geolocation, payment, USB and Topics.
+  - A `Permissions-Policy` that turns off camera, microphone, payment, USB and Topics, and allows geolocation for this site only (`geolocation=(self)`: the zone dialog uses it once to start its map near the browser).
   - Loosen the `Permissions-Policy` per feature only when a page needs one of these.
 - **MIME types** for `.avif`, `.webp`, `.woff2` and `.webmanifest` (Q14, L12).
 - **Role-gated routes**, each `no-store` except the logbook, per [architecture §4](architecture.md#4-security-model):

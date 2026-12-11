@@ -148,4 +148,11 @@ describe('staticwebapp.config.json', () => {
     const csp = config.globalHeaders?.['Content-Security-Policy'] ?? '';
     expect(csp).toContain(`connect-src 'self' ${BASEMAP_PRECONNECT_ORIGIN};`);
   });
+
+  // The zone dialog asks the browser where it is, once, to start its map there; every other feature stays off.
+  it('allows geolocation for this site only and keeps the other features off', () => {
+    expect(config.globalHeaders?.['Permissions-Policy']).toBe(
+      'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), browsing-topics=()',
+    );
+  });
 });

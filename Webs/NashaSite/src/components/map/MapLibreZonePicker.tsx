@@ -8,7 +8,8 @@ import {
   NavigationControl,
   ScaleControl,
 } from 'maplibre-gl';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { BROWSER_START_ZOOM } from './browser-position';
 import { toLngLatBounds } from './fit';
 import { resolveBasemapUrl } from './style';
 import { withBasemapToken } from './basemap-access';
@@ -45,6 +46,11 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
   // The map's own handlers read the newest props through this, so they never go stale.
   const latest = useRef(props);
   const shownTheme = useRef(theme);
+  // 'browser' once the view started at the browser's position; a plain word for tests and nothing else, never a coordinate.
+  const startShown = useRef<'world' | 'browser'>('world');
+  const [startView, setStartView] = useState<'world' | 'browser'>('world');
+  // A person who has panned or zoomed is not moved when the position arrives late.
+  const touched = useRef(false);
   useEffect(() => {
     latest.current = props;
   });
@@ -57,6 +63,9 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
     const initial = latest.current;
     const base = resolveBasemapUrl(initial.basemapUrl, window.location.href);
     const tilesFile = initial.basemapTilesFile ?? DEFAULT_TILES_FILE;
+    const initialStart = initial.centre === null ? (initial.startView ?? null) : null;
+    startShown.current = initialStart === null ? 'world' : 'browser';
+    setStartView(startShown.current);
     let map: MapLibreMap;
     try {
       registerPmtiles(base, tilesFile, initial.basemapToken ?? '');
@@ -69,8 +78,8 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
           zoneGeoJson(initial.centre, initial.radiusNm),
         ),
         maxZoom: MAX_ZOOM,
-        center: WORLD_CENTRE,
-        zoom: WORLD_ZOOM,
+        center: initialStart === null ? WORLD_CENTRE : [initialStart.lon, initialStart.lat],
+        zoom: initialStart === null ? WORLD_ZOOM : BROWSER_START_ZOOM,
         transformRequest: (url) => ({ url: withBasemapToken(url, base, basemapTokenFor(base)) }),
         attributionControl: false,
         dragRotate: false,
@@ -100,6 +109,14 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
     } else if (initial.centre !== null) {
       map.jumpTo({ center: [initial.centre.lon, initial.centre.lat], zoom: 8 });
     }
+    map.on('dragstart', () => {
+      touched.current = true;
+    });
+    map.on('zoomstart', (event) => {
+      if ('originalEvent' in event) {
+        touched.current = true;
+      }
+    });
     map.on('click', (event) => {
       latest.current.onPick(event.lngLat.lng, event.lngLat.lat);
     });
@@ -147,6 +164,26 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a theme change restyles
   }, [theme]);
 
+  // The position can arrive after the map is up: centre there once, only while nothing is placed or touched.
+  const startLon = props.startView?.lon;
+  const startLat = props.startView?.lat;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (
+      map === null ||
+      startLon === undefined ||
+      startLat === undefined ||
+      startShown.current === 'browser' ||
+      touched.current ||
+      latest.current.centre !== null
+    ) {
+      return;
+    }
+    startShown.current = 'browser';
+    setStartView('browser');
+    map.jumpTo({ center: [startLon, startLat], zoom: BROWSER_START_ZOOM });
+  }, [startLon, startLat]);
+
   // The marker and circle follow the fields; the view moves only when what changed has left it.
   const { centre, radiusNm } = props;
   const centreLon = centre?.lon;
@@ -184,7 +221,7 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
   }, [centreLon, centreLat, radiusNm]);
 
   return (
-    <div className="nasha-map nasha-map--zone">
+    <div className="nasha-map nasha-map--zone" data-start-view={startView}>
       <div ref={containerRef} className="nasha-map__canvas" aria-label={label} />
     </div>
   );

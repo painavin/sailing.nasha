@@ -116,6 +116,8 @@ export interface ZonePickerProps {
   basemapUrl: string;
   basemapToken?: string;
   basemapTilesFile?: string;
+  // Where an empty map starts instead of the whole world (the browser's position, memory only); ignored once a centre is set.
+  startView?: { lon: number; lat: number } | null;
   // The marker; null draws none.
   centre: { lon: number; lat: number } | null;
   // The circle's radius in nautical miles; null draws the marker alone.
