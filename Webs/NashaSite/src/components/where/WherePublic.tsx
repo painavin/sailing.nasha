@@ -16,6 +16,7 @@ import { useRenewedBasemap } from '../map/use-renewed-basemap';
 import { MapErrorBoundary } from './MapErrorBoundary';
 import { FRAME, PUBLIC_CARDS_ATTRIBUTE, SLOT } from './layout';
 import { PassageCard } from './PassageCard';
+import { pickFromMap, pickFromRow, PICK_A_PASSAGE, resolveSelected, type Pick } from './selection';
 import { PlayCard } from './PlayCard';
 import { motionAt, pointsOf } from './playback';
 import { fetchPublicPassages } from './public-api';
@@ -96,9 +97,9 @@ export default function WherePublic() {
   const theme = useTheme();
   const ready = state.phase === 'ready' ? state : null;
   const legs = useMemo(() => ready?.tracks.features ?? [], [ready]);
-  const [pickedId, setPickedId] = useState<string | null>(null);
-  // The newest public passage is open on arrival.
-  const selected = legs.find((leg) => leg.id === pickedId) ?? legs[legs.length - 1] ?? null;
+  const [pick, setPick] = useState<Pick>(undefined);
+  // The newest public passage is open on arrival; a second click on it puts it away (see selection.ts).
+  const selected = resolveSelected(legs, pick);
   const [colourBySpeed, setColourBySpeed] = useState(false);
   const points = useMemo(() => (selected === null ? [] : pointsOf(selected)), [selected]);
   const startMs = points[0]?.tMs ?? 0;
@@ -135,7 +136,9 @@ export default function WherePublic() {
                 popups={false}
                 tracks={ready.tracks}
                 selectedId={selected?.id ?? null}
-                onSelect={setPickedId}
+                onSelect={(id) => {
+                  setPick(pickFromMap(id));
+                }}
                 theme={theme}
                 basemapUrl={basemap.baseUrl}
                 basemapToken={basemap.token}
@@ -179,7 +182,9 @@ export default function WherePublic() {
           heading={rulesOff ? 'Passages' : 'Past passages'}
           legs={legs}
           selectedId={selected?.id ?? null}
-          onSelect={setPickedId}
+          onSelect={(id) => {
+            setPick(pickFromRow(selected?.id ?? null, id));
+          }}
           timeZone={PUBLIC_ZONE}
           message={message}
           messageRole={state.phase === 'failed' ? 'alert' : 'status'}
@@ -197,7 +202,13 @@ export default function WherePublic() {
           colourBySpeed={colourBySpeed}
           onColourBySpeed={setColourBySpeed}
           timeZone={PUBLIC_ZONE}
-          message={selected === null ? (message ?? NO_PUBLIC_PASSAGES) : null}
+          message={
+            selected === null
+              ? legs.length > 0
+                ? PICK_A_PASSAGE
+                : (message ?? NO_PUBLIC_PASSAGES)
+              : null
+          }
         />
       </div>
     </>

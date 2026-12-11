@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { sampleSettings } from '../src/components/logbook/data/fixtures';
 import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
 
@@ -152,6 +152,24 @@ async function stubBasemapToken(page: Page): Promise<string[]> {
     return route.fulfill({ status: 500, json: { title: 'down' } });
   });
   return asked;
+}
+
+// The box of the text itself, not of the block that holds it (a paragraph is as wide as its row).
+async function textBoxOf(locator: Locator) {
+  return locator.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const { x, y, width, height } = range.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+}
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (box === null) {
+    throw new Error('The element has no box on the page.');
+  }
+  return box;
 }
 
 test.describe('Where we are: crew and public share one layout', () => {
@@ -405,13 +423,100 @@ test.describe('Where we are: crew and public share one layout', () => {
 
     // Fitting is deterministic: the same leg gives the same view, a different leg a different one.
     const seen: string[] = [];
-    for (const rowIdx of [0, 2, 0]) {
+    for (const rowIdx of [2, 0, 2]) {
       await rows.nth(rowIdx).click();
       await expect(rows.nth(rowIdx)).toHaveAttribute('aria-current', 'true');
       seen.push(await settledView());
     }
     expect(seen[2]).toBe(seen[0]);
     expect(seen[1]).not.toBe(seen[0]);
+  });
+
+  test('a second click on the open passage puts it away and the map shows every passage; another passage still opens', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, [passage(0, 0.05), passage(1, 0.5), passage(2, 5)]);
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const rows = passages.getByRole('button');
+    await expect(rows).toHaveCount(3);
+    const scale = page.locator('.maplibregl-ctrl-scale');
+    await expect(scale).toBeVisible();
+    const view = async () =>
+      `${(await scale.textContent()) ?? ''}${await scale.evaluate((node) => (node as HTMLElement).style.width)}`;
+    const settledView = async () => {
+      let previous = '';
+      await expect
+        .poll(
+          async () => {
+            const current = await view();
+            const same = current === previous;
+            previous = current;
+            return same;
+          },
+          { intervals: [400], timeout: 15_000 },
+        )
+        .toBe(true);
+      return previous;
+    };
+
+    // The newest passage is open on arrival; the smallest one is picked, then put away.
+    await expect(rows.nth(0)).toHaveAttribute('aria-current', 'true');
+    await rows.nth(2).click();
+    await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true');
+    const small = await settledView();
+    await rows.nth(2).click();
+    await expect(rows.locator('xpath=self::*[@aria-current]')).toHaveCount(0);
+    const all = await settledView();
+    expect(all).not.toBe(small);
+    await expect(page.getByText('Pick a passage to play it.')).toBeVisible();
+
+    // Putting it away does not bring the newest back; another passage opens and the map follows it.
+    await rows.nth(1).click();
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
+    expect(await settledView()).not.toBe(all);
+    await rows.nth(1).press('Enter');
+    await expect(rows.locator('xpath=self::*[@aria-current]')).toHaveCount(0);
+  });
+
+  test('the Owner eye sits on the From and To line of the open passage and under the text of a closed one, in a rounded box', async ({
+    page,
+  }) => {
+    for (const size of [
+      { width: 1360, height: 900 },
+      { width: 375, height: 800 },
+    ]) {
+      await page.setViewportSize(size);
+      await stubSignIn(page, 'owner');
+      await stubCrewBackend(page, [passage(0), passage(1)], [], [true, true]);
+      await page.goto('/where-we-are/');
+      await waitForAccount(page, 'owner');
+      const passages = page.getByRole('region', { name: 'Passages', exact: true });
+      const items = passages.getByRole('listitem');
+      const open = items.nth(0);
+      const closed = items.nth(1);
+      const eyeOpen = open.locator('[data-visibility]');
+      const eyeClosed = closed.locator('[data-visibility]');
+      await expect(eyeOpen).toBeVisible();
+
+      // Open: vertically level with the From and To text, to its right and never over it.
+      const fromTo = await textBoxOf(open.getByText(/^From /));
+      const eye = await boxOf(eyeOpen);
+      expect(eye.y).toBeLessThan(fromTo.y + fromTo.height);
+      expect(eye.y + eye.height).toBeGreaterThan(fromTo.y);
+      expect(eye.x).toBeGreaterThanOrEqual(fromTo.x + fromTo.width - 1);
+      // Closed: below the row's title line, and never under 24 px (WCAG 2.2 target size).
+      const title = await boxOf(closed.getByText(/^Leg /).first());
+      const closedEye = await boxOf(eyeClosed);
+      expect(closedEye.y).toBeGreaterThan(title.y + title.height);
+      expect(Math.min(closedEye.width, closedEye.height)).toBeGreaterThanOrEqual(24);
+      // The box is a rounded rectangle like the card, not a circle.
+      await expect(eyeOpen).toHaveClass(/rounded-xl/);
+      await expect(eyeOpen).not.toHaveClass(/rounded-full/);
+    }
   });
 
   // S5: only the Owner is sent publicVisible, and only the Owner gets the eye. The PUT is stubbed: CI has no API.

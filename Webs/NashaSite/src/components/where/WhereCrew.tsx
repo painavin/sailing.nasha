@@ -28,6 +28,7 @@ import { CREW_CARDS_ATTRIBUTE, FRAME, SLOT } from './layout';
 import { MapErrorBoundary } from './MapErrorBoundary';
 import { LiveCard } from './LiveCard';
 import { PassageCard } from './PassageCard';
+import { pickFromMap, pickFromRow, PICK_A_PASSAGE, resolveSelected, type Pick } from './selection';
 import { requestVisibility } from './passage-visibility';
 import { PlayCard } from './PlayCard';
 import { lastStep, motionAt, pointsOf, type Motion } from './playback';
@@ -216,9 +217,9 @@ export default function WhereCrew() {
   const ready = state.phase === 'ready' ? state : null;
   const tracks = ready?.tracks ?? { type: 'FeatureCollection' as const, features: [] };
   const legs = tracks.features;
-  const [pickedId, setPickedId] = useState<string | null>(null);
-  // The newest leg is the one open on arrival.
-  const selected = legs.find((leg) => leg.id === pickedId) ?? legs[legs.length - 1] ?? null;
+  const [pick, setPick] = useState<Pick>(undefined);
+  // The newest leg is the one open on arrival; a second click on it puts it away (see selection.ts).
+  const selected = resolveSelected(legs, pick);
   const [colourBySpeed, setColourBySpeed] = useState(false);
   const [followRequest, setFollowRequest] = useState(0);
   // Phones and tablets start with the one-line strip; a wide screen starts open.
@@ -295,7 +296,9 @@ export default function WhereCrew() {
                 stays={ready.stays}
                 {...(boundsAroundGpsFix === undefined ? {} : { bounds: boundsAroundGpsFix })}
                 selectedId={selected?.id ?? null}
-                onSelect={setPickedId}
+                onSelect={(id) => {
+                  setPick(pickFromMap(id));
+                }}
                 theme={theme}
                 basemapUrl={basemap.baseUrl}
                 basemapToken={basemap.token}
@@ -339,7 +342,9 @@ export default function WhereCrew() {
         <PassageCard
           legs={legs}
           selectedId={selected?.id ?? null}
-          onSelect={setPickedId}
+          onSelect={(id) => {
+            setPick(pickFromRow(selected?.id ?? null, id));
+          }}
           timeZone={timeZone}
           message={message}
           messageRole={state.phase === 'failed' ? 'alert' : 'status'}
@@ -358,7 +363,7 @@ export default function WhereCrew() {
           colourBySpeed={colourBySpeed}
           onColourBySpeed={setColourBySpeed}
           timeZone={timeZone}
-          message={selected === null ? NO_PASSAGES : null}
+          message={selected === null ? (legs.length > 0 ? PICK_A_PASSAGE : NO_PASSAGES) : null}
         />
       </div>
     </>
