@@ -114,6 +114,41 @@ public sealed class SettingsService(
         return editable is not null ? editable : await ValidateValueAsync(found.Value, proposed, cancellationToken);
     }
 
+    // True when a save of this change needs confirm; the same rule SaveAsync applies, so a plan can list it first.
+    public static bool NeedsConfirmation(SettingDefinition definition, JsonNode? before, JsonNode? after) =>
+        RequiredConfirmation(definition, before ?? definition.Default, after) is not null;
+
+    // The options validators over the whole proposed set (null node = back to default), so an import is checked as one change, not key by key.
+    public async Task<Error?> CheckTogetherAsync(IReadOnlyDictionary<string, JsonNode?> proposed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(proposed);
+
+        SettingsSnapshot snapshot = await reader.GetAsync(cancellationToken);
+        Dictionary<string, JsonNode?> candidate = new(snapshot.Stored, StringComparer.Ordinal);
+        foreach ((string key, JsonNode? value) in proposed)
+        {
+            if (value is null)
+            {
+                candidate.Remove(key);
+            }
+            else
+            {
+                candidate[key] = value;
+            }
+        }
+
+        foreach (ISettingsOptionsCheck check in optionsChecks.Where(check => proposed.Keys.Any(key => key.StartsWith(check.SectionName + ":", StringComparison.Ordinal))))
+        {
+            Result checkedValues = check.Check(candidate);
+            if (checkedValues.IsFailure)
+            {
+                return Error.Validation("value", checkedValues.Error.Message);
+            }
+        }
+
+        return null;
+    }
+
     public async Task<Result<IReadOnlyList<SettingChange>>> ChangesAsync(IReadOnlySet<Role> roles, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(roles);

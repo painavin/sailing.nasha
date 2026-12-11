@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [94 listed below](#constants-not-settings).
+Fixed constants that are not settings: [95 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -391,7 +391,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**94 constants.**
+**95 constants.**
 
 ### Privacy and public output
 
@@ -524,5 +524,6 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `CleanOrphansCommand.MaxDeletionsPerRun` | 500 files | Most files one clean-orphans run deletes |
 | `CleanPendingCommand.Attempts` | 3 attempts | Tries to remove a stale pending attachment from a busy note |
 | `SettingsCommands.MaxFileBytes` | 65536 bytes | Largest zones file the settings command reads; a larger one is refused unread |
+| `SettingsFile.MaxImportBytes` | 262144 bytes | Largest settings file import reads; a larger one is refused unread |
 | `UsersRemoveCommand.PurgeTries` | 4 attempts | Tries to purge a removed person while the directory still answers not found |
 | `UsersRemoveCommand.PurgeWait` | 5 seconds | Wait between purge tries |

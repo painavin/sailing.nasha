@@ -234,7 +234,7 @@ public static partial class SettingsReference
             : string.Join(", ", items.Select(item => item!.GetValue<string>()));
     }
 
-    private static string RangeText(SettingDefinition setting)
+    internal static string RangeText(SettingDefinition setting)
     {
         switch (setting.Type)
         {
