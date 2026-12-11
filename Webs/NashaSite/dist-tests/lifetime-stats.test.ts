@@ -31,10 +31,20 @@ describe('the lifetime stats bar in built pages', () => {
     expect(statsSection(page?.html ?? '')).not.toContain('Sample data');
   });
 
-  it('keeps the labels on the parts that are still placeholders (the Stats page)', () => {
+  it('keeps the label on the part that is still a placeholder (the Stats page: power today)', () => {
     const page = pages.find((candidate) => servedPath(candidate.name) === '/stats/');
 
-    expect(page?.html.match(/Sample data/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(page?.html.match(/Sample data/g)?.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // S6: the season timelapse is fetched in the browser, as the caller's role allows; the built page holds only its shell.
+  it('builds the season timelapse card as an empty shell with no track in it', () => {
+    const page = pages.find((candidate) => servedPath(candidate.name) === '/stats/');
+    const html = page?.html ?? '';
+
+    expect(html).toContain('Season timelapse');
+    expect(html).not.toMatch(/MultiLineString|Crew: exact positions|Public: past passages/);
+    expect(html).not.toContain('GPS fix at the played point');
   });
 
   it('has no page with a number in a counter value', () => {

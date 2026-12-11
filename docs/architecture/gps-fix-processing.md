@@ -556,6 +556,7 @@ Decision [#100](../decisions/README.md#decision-100). **Default is visible**: no
 |---|---|---|---|---|---|---|---|---|
 | Current position | no | no | exact | exact | exact | exact | `GET /api/tracking/latest` (the simulated vessel needs Editor) | `TrackingApi.GetLatestAsync` (`TrackingApi.cs:57`, `:63`), `RoleGuard.RequireLocationAccess` (`RoleGuard.cs:37`) |
 | Past passages | yes (delayed, trimmed) | yes | yes | yes | yes | yes | `GET /api/public/passages` | none: anonymous by design; reads only the live source's output |
+| Season timelapse (a year's Legs) | yes (the public passages, delayed, trimmed) | yes (same) | exact | exact | exact | exact | `GET /api/timelapse/years`, `/years/{year}` | `TimelapseApi.ReadsExactLegs`, then `SegmentsApi.Authorise` for the exact source; the public source is the seam `ITimelapsePublicLegs` ([timelapse](timelapse.md#2-the-endpoints)) |
 | Stays | never | never | exact | exact | exact | exact | in `GET /api/tracking/segments` only | `SegmentsApi.GetSegmentsAsync` (`SegmentsApi.cs:57`, `:63`) |
 | Segments and Leg lines | no | no | exact | exact | exact | exact | `GET /api/tracking/segments` | same; SWA route `/api/tracking/segments` allows `crew`, `lookout`, `editor`, `owner` |
 | Raw GPS fixes | no | no | no | no | no | no | no route returns them; the CLI reads them for Navin with his sign-in | `ProductionGuard` on `NashaApp` (prod: `--env prod`, owner sign-in, confirmation) |

@@ -2,7 +2,6 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, it } from 'vitest';
 import PowerToday from './PowerToday.astro';
 import StatsBar from './StatsBar.astro';
-import TimelapseTeaser from './TimelapseTeaser.astro';
 
 type AstroComponent = Parameters<AstroContainer['renderToString']>[0];
 
@@ -58,22 +57,5 @@ describe('PowerToday', () => {
     expect(html.match(/<dt[\s>]/g)).toHaveLength(3);
     expect(html).toContain('kilowatt hours');
     expect(html).toContain('aria-describedby="power-sample-label"');
-  });
-});
-
-describe('TimelapseTeaser', () => {
-  it('draws a labelled track with a caption and the sample label', async () => {
-    const html = await render(TimelapseTeaser);
-
-    expect(html).toContain('Sample data');
-    expect(html).toMatch(/<svg[^>]*role="img"/);
-    expect(html).toMatch(/<path[^>]* d="M[\d.]+ [\d.]+ L/);
-    expect(html).toContain("coming when the boat's tracker is connected");
-  });
-
-  it('makes no external requests', async () => {
-    const html = await render(TimelapseTeaser);
-
-    expect(html).not.toMatch(/(?:src|href)="(?:https?:)?\/\//);
   });
 });

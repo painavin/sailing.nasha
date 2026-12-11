@@ -60,6 +60,21 @@ describe('staticwebapp.config.json', () => {
     expect(api?.headers?.['Cache-Control']).toBe('no-store');
   });
 
+  // The timelapse URLs answer differently by role (exact Legs for crew, the public passages for everyone else), so no rule
+  // may make them cacheable: they fall under the /api/* no-store rule and are open to everyone (no allowedRoles).
+  it.each(['/api/timelapse/years', '/api/timelapse/years/2026'])(
+    'never caches %s and does not gate it by role',
+    (path) => {
+      const matching = config.routes.filter(
+        (route) =>
+          route.route === path ||
+          (route.route.endsWith('*') && path.startsWith(route.route.slice(0, -1))),
+      );
+      expect(matching.map((route) => route.route)).toEqual(['/api/*']);
+      expect(matching[0]?.allowedRoles).toBeUndefined();
+    },
+  );
+
   // Static Web Apps sends globalHeaders on its own sign-in redirects (the 302s from role-gated routes and
   // /.auth/complete). A cacheable 302 was replayed by the browser after sign-in and looped it (trial 2, test 8a).
   it('keeps the global Cache-Control uncacheable, so sign-in redirects are never replayed', () => {
