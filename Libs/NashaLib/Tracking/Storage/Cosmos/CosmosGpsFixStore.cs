@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -68,12 +69,12 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
             return error;
         }
 
-        var partitions = gpsFixes
+        List<IGrouping<(string VesselId, string Day), GpsFixDocument>> partitions = gpsFixes
             .Select(GpsFixDocument.From)
             .GroupBy(document => (document.VesselId, document.Day))
             .ToList();
-        var written = 0;
-        var duplicates = 0;
+        int written = 0;
+        int duplicates = 0;
         try
         {
             await Parallel.ForEachAsync(
@@ -82,10 +83,10 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
                 async (partition, token) =>
                 {
                     // Batches in one partition run one after another: they share its throughput and a late 409 stays easy to reason about.
-                    var assumeDuplicates = false;
-                    foreach (var batch in PlanBatches(partition.ToList(), MaxBatchOperations, MaxBatchBytes))
+                    bool assumeDuplicates = false;
+                    foreach (IReadOnlyList<GpsFixDocument> batch in PlanBatches(partition.ToList(), MaxBatchOperations, MaxBatchBytes))
                     {
-                        var (batchWritten, batchDuplicates) = await WriteBatchAsync(partition.Key.VesselId, partition.Key.Day, batch, assumeDuplicates, token);
+                        (int batchWritten, int batchDuplicates) = await WriteBatchAsync(partition.Key.VesselId, partition.Key.Day, batch, assumeDuplicates, token);
                         Interlocked.Add(ref written, batchWritten);
                         Interlocked.Add(ref duplicates, batchDuplicates);
                         assumeDuplicates = batchDuplicates == batch.Count;
@@ -108,15 +109,15 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
     {
         if (batch.Count > 1 && !assumeDuplicates)
         {
-            var status = await WithRetryAsync(() => _container.CreateBatchAsync(vesselId, day, batch, cancellationToken), cancellationToken);
+            GpsFixItemStatus status = await WithRetryAsync(() => _container.CreateBatchAsync(vesselId, day, batch, cancellationToken), cancellationToken);
             if (status == GpsFixItemStatus.Ok)
             {
                 return (batch.Count, 0);
             }
         }
 
-        var duplicates = 0;
-        foreach (var document in batch)
+        int duplicates = 0;
+        foreach (GpsFixDocument document in batch)
         {
             if (await WithRetryAsync(() => _container.CreateAsync(document, cancellationToken), cancellationToken) == GpsFixItemStatus.Conflict)
             {
@@ -130,12 +131,12 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
     // Splits by operation count and by serialised size (UTF-8 bytes), keeping the order; a lone oversize document still goes alone.
     internal static List<IReadOnlyList<GpsFixDocument>> PlanBatches(IReadOnlyList<GpsFixDocument> documents, int maxOperations, int maxBytes)
     {
-        var batches = new List<IReadOnlyList<GpsFixDocument>>();
-        var current = new List<GpsFixDocument>();
-        var currentBytes = 0;
-        foreach (var document in documents)
+        List<IReadOnlyList<GpsFixDocument>> batches = new();
+        List<GpsFixDocument> current = new();
+        int currentBytes = 0;
+        foreach (GpsFixDocument document in documents)
         {
-            var size = Encoding.UTF8.GetByteCount(document.ToJson());
+            int size = Encoding.UTF8.GetByteCount(document.ToJson());
             if (current.Count > 0 && (current.Count >= maxOperations || currentBytes + size > maxBytes))
             {
                 batches.Add(current);
@@ -159,8 +160,8 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var items = await _container.QueryAsync(query.VesselId, CosmosGpsFixContainer.BuildReadQuery(query), cancellationToken);
-        var found = items
+        IReadOnlyList<JsonObject> items = await _container.QueryAsync(query.VesselId, CosmosGpsFixContainer.BuildReadQuery(query), cancellationToken);
+        List<GpsFix> found = items
             .Select(item => (item.Deserialize<GpsFixDocument>(GpsFixDocument.JsonOptions) ?? throw new JsonException("A stored GPS fix was empty.")).ToGpsFix())
             .ToList();
         found.Sort(GpsFixStoreChecks.Compare);
@@ -169,7 +170,7 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
 
     public async Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken)
     {
-        var items = await _container.QueryAsync(vesselId, CosmosGpsFixContainer.BuildCountQuery(source), cancellationToken);
+        IReadOnlyList<JsonObject> items = await _container.QueryAsync(vesselId, CosmosGpsFixContainer.BuildCountQuery(source), cancellationToken);
         return items
             .Select(item => (Source: item["source"]!.GetValue<string>(), Day: item["day"]!.GetValue<string>()))
             .GroupBy(key => key)
@@ -186,13 +187,13 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
             return error;
         }
 
-        var items = await _container.QueryAsync(vesselId, CosmosGpsFixContainer.BuildIdsQuery(), cancellationToken);
-        var deleted = 0;
-        foreach (var item in items)
+        IReadOnlyList<JsonObject> items = await _container.QueryAsync(vesselId, CosmosGpsFixContainer.BuildIdsQuery(), cancellationToken);
+        int deleted = 0;
+        foreach (JsonObject item in items)
         {
-            var id = item["id"]!.GetValue<string>();
-            var day = item["day"]!.GetValue<string>();
-            var status = await WithRetryAsync(() => _container.DeleteAsync(vesselId, day, id, cancellationToken), cancellationToken);
+            string id = item["id"]!.GetValue<string>();
+            string day = item["day"]!.GetValue<string>();
+            GpsFixItemStatus status = await WithRetryAsync(() => _container.DeleteAsync(vesselId, day, id, cancellationToken), cancellationToken);
             if (status == GpsFixItemStatus.Ok)
             {
                 deleted++;
@@ -205,9 +206,9 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
     // A 429 is waited out for the service's own RetryAfter (capped); past the retries it throws, and a rerun carries on.
     private async Task<GpsFixItemStatus> WithRetryAsync(Func<Task<GpsFixItemResult>> operation, CancellationToken cancellationToken)
     {
-        for (var attemptIdx = 0; ; attemptIdx++)
+        for (int attemptIdx = 0; ; attemptIdx++)
         {
-            var result = await operation();
+            GpsFixItemResult result = await operation();
             if (result.Status != GpsFixItemStatus.Throttled)
             {
                 return result.Status;
@@ -218,7 +219,7 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
                 throw new ThrottledException();
             }
 
-            var wait = result.RetryAfter is { } retryAfter && retryAfter > TimeSpan.Zero ? retryAfter : DefaultRetryAfter;
+            TimeSpan wait = result.RetryAfter is { } retryAfter && retryAfter > TimeSpan.Zero ? retryAfter : DefaultRetryAfter;
             await Task.Delay(wait > MaxRetryAfter ? MaxRetryAfter : wait, _timeProvider, cancellationToken);
         }
     }

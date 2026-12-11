@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -42,8 +43,8 @@ public class ClientLogFacts
 
     private static Rig CreateRig()
     {
-        var clock = new FixedTimeProvider(F.Now);
-        var log = new FakeLogger<ClientLogApi>();
+        FixedTimeProvider clock = new(F.Now);
+        FakeLogger<ClientLogApi> log = new();
         return new Rig(new ClientLogApi(new RoleGuard(), clock, TestRateLimiter.New(), log), log, clock);
     }
 
@@ -74,19 +75,19 @@ public class ClientLogFacts
     [Fact]
     public void AValidReportIsLoggedWithNamedPropertiesAndNothingElse()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
-        var result = rig.Api.Record(F.Editor, Valid());
+        Result<ClientLogOutcome> result = rig.Api.Record(F.Editor, Valid());
 
         Assert.Equal(ClientLogOutcome.Recorded, result.Value);
-        var record = Assert.Single(rig.Log.Collector.GetSnapshot());
+        FakeLogRecord record = Assert.Single(rig.Log.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Warning, record.Level);
         Assert.StartsWith("ClientEvent upload.failed step block ", record.Message, StringComparison.Ordinal);
         Assert.Contains("errorCode AuthorizationPermissionMismatch", record.Message, StringComparison.Ordinal);
         Assert.Contains("block 2 of 5", record.Message, StringComparison.Ordinal);
         Assert.Contains("reference 0123456789ab", record.Message, StringComparison.Ordinal);
         // The named properties are what KQL filters on (customDimensions).
-        var names = record.StructuredState!.Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> names = record.StructuredState!.Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("ErrorCode", names);
         Assert.Contains("BlockIndex", names);
         Assert.Contains("Reference", names);
@@ -101,7 +102,7 @@ public class ClientLogFacts
     [InlineData(LogbookCaller.Lookout)]
     public void EverySiteRoleMayReport(LogbookCaller caller)
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
         Assert.True(rig.Api.Record(F.As(caller), Valid()).IsSuccess);
     }
@@ -109,9 +110,9 @@ public class ClientLogFacts
     [Fact]
     public void ANotSignedInCallerIsRefusedAndNothingIsLogged()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
-        var result = rig.Api.Record(F.As(LogbookCaller.Anonymous), Valid());
+        Result<ClientLogOutcome> result = rig.Api.Record(F.As(LogbookCaller.Anonymous), Valid());
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Empty(rig.Log.Collector.GetSnapshot());
@@ -120,9 +121,9 @@ public class ClientLogFacts
     [Fact]
     public void ASignedInPersonWithoutARoleIsRefused()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
-        var result = rig.Api.Record(F.As(LogbookCaller.Guest), Valid());
+        Result<ClientLogOutcome> result = rig.Api.Record(F.As(LogbookCaller.Guest), Valid());
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Empty(rig.Log.Collector.GetSnapshot());
@@ -146,8 +147,8 @@ public class ClientLogFacts
     [InlineData("os", "iOS 17.2 on Navin's phone")]
     public void AnythingOutsideTheAllowListsAndPatternsIsRefusedWithoutEchoingIt(string field, string? value)
     {
-        var rig = CreateRig();
-        var request = field switch
+        Rig rig = CreateRig();
+        ClientLogRequest request = field switch
         {
             "event" => Valid() with { Event = value },
             "step" => Valid() with { Step = value },
@@ -163,7 +164,7 @@ public class ClientLogFacts
             _ => throw new ArgumentOutOfRangeException(nameof(field)),
         };
 
-        var result = rig.Api.Record(F.Editor, request);
+        Result<ClientLogOutcome> result = rig.Api.Record(F.Editor, request);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Contains(field, result.Error!.FieldErrors!.Keys);
@@ -176,7 +177,7 @@ public class ClientLogFacts
     [InlineData(600)]
     public void ANumberOutsideItsRangeIsRefused(int status)
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
         Assert.True(rig.Api.Record(F.Editor, Valid() with { Status = status }).IsFailure);
     }
@@ -184,8 +185,8 @@ public class ClientLogFacts
     [Fact]
     public void NumbersSittingOnTheirLimitsAreAccepted()
     {
-        var rig = CreateRig();
-        var edge = Valid() with { Status = 599, BlockIndex = 100_000, Bytes = 10_000_000_000, Attempt = 100, DurationMs = 86_400_000 };
+        Rig rig = CreateRig();
+        ClientLogRequest edge = Valid() with { Status = 599, BlockIndex = 100_000, Bytes = 10_000_000_000, Attempt = 100, DurationMs = 86_400_000 };
 
         Assert.True(rig.Api.Record(F.Editor, edge).IsSuccess);
         Assert.True(rig.Api.Record(F.Editor, Valid() with { Status = 0, BlockIndex = 0, Bytes = 0, Attempt = 0, DurationMs = 0 }).IsSuccess);
@@ -196,7 +197,7 @@ public class ClientLogFacts
     [Fact]
     public void AMissingBodyIsRefused()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
         Assert.Equal(ErrorKind.Validation, rig.Api.Record(F.Editor, null).Error!.Kind);
     }
@@ -204,7 +205,7 @@ public class ClientLogFacts
     [Fact]
     public void AMinimalReportWithOnlyAnEventIsAccepted()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
         Assert.True(rig.Api.Record(F.Crew, new ClientLogRequest { Event = "page.error" }).IsSuccess);
     }
@@ -212,8 +213,8 @@ public class ClientLogFacts
     [Fact]
     public void OneCallerIsLimitedPerWindowAndAnotherIsNot()
     {
-        var rig = CreateRig();
-        for (var reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit; reportIdx++)
+        Rig rig = CreateRig();
+        for (int reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit; reportIdx++)
         {
             Assert.Equal(ClientLogOutcome.Recorded, rig.Api.Record(F.Editor, Valid()).Value);
         }
@@ -226,11 +227,11 @@ public class ClientLogFacts
     [Fact]
     public void EveryoneTogetherIsLimitedPerWindow()
     {
-        var rig = CreateRig();
-        var logged = 0;
-        for (var callerIdx = 0; callerIdx < ClientLogApi.TotalLimit * 2; callerIdx++)
+        Rig rig = CreateRig();
+        int logged = 0;
+        for (int callerIdx = 0; callerIdx < ClientLogApi.TotalLimit * 2; callerIdx++)
         {
-            var caller = ApiHarness.SignedIn(Guid.NewGuid(), Role.Crew);
+            NashaPrincipal caller = ApiHarness.SignedIn(Guid.NewGuid(), Role.Crew);
             logged += rig.Api.Record(caller, Valid()).Value == ClientLogOutcome.Recorded ? 1 : 0;
         }
 
@@ -240,8 +241,8 @@ public class ClientLogFacts
     [Fact]
     public void TheLimitResetsWhenTheWindowPassesAndSurvivesTheClockGoingBackwards()
     {
-        var rig = CreateRig();
-        for (var reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit; reportIdx++)
+        Rig rig = CreateRig();
+        for (int reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit; reportIdx++)
         {
             rig.Api.Record(F.Editor, Valid());
         }
@@ -262,8 +263,8 @@ public class ClientLogFacts
     [Fact]
     public void ARefusedReportDoesNotUseUpTheLimit()
     {
-        var rig = CreateRig();
-        for (var reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit * 2; reportIdx++)
+        Rig rig = CreateRig();
+        for (int reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit * 2; reportIdx++)
         {
             rig.Api.Record(F.Editor, Valid() with { Event = "nope" });
         }
@@ -275,8 +276,8 @@ public class ClientLogFacts
 
     private static async Task<(int Status, HttpContext Context)> RunTriggerAsync(Rig rig, LogbookCaller caller, string? body, string contentType = "application/json")
     {
-        var context = new DefaultHttpContext();
-        var principal = F.As(caller);
+        DefaultHttpContext context = new();
+        NashaPrincipal principal = F.As(caller);
         if (principal.User is { } user)
         {
             context.Request.Headers[ClientPrincipalHeader.Name] =
@@ -289,17 +290,17 @@ public class ClientLogFacts
             context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
         }
 
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
-        var result = await new ClientLog(reader, rig.Api).Run(context.Request, CancellationToken.None);
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        IActionResult result = await new ClientLog(reader, rig.Api).Run(context.Request, CancellationToken.None);
         return (Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode ?? 200, context);
     }
 
     [Fact]
     public async Task TheTriggerAnswers204WithNoBodyAndNoStore()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
-        var (status, context) = await RunTriggerAsync(rig, LogbookCaller.Crew, JsonSerializer.Serialize(Valid(), _web));
+        (int status, HttpContext? context) = await RunTriggerAsync(rig, LogbookCaller.Crew, JsonSerializer.Serialize(Valid(), _web));
 
         Assert.Equal(204, status);
         Assert.Equal(PerUserResponse.CacheControl, context.Response.Headers.CacheControl.ToString());
@@ -309,9 +310,9 @@ public class ClientLogFacts
     [Fact]
     public async Task TheTriggerAnswers401ForNotSignedInAndNeverReadsTheBody()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
-        var (status, _) = await RunTriggerAsync(rig, LogbookCaller.Anonymous, JsonSerializer.Serialize(Valid(), _web));
+        (int status, HttpContext _) = await RunTriggerAsync(rig, LogbookCaller.Anonymous, JsonSerializer.Serialize(Valid(), _web));
 
         Assert.Equal(401, status);
         Assert.Empty(rig.Log.Collector.GetSnapshot());
@@ -320,9 +321,9 @@ public class ClientLogFacts
     [Fact]
     public async Task TheTriggerAnswers403ForAGuest()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
-        var (status, _) = await RunTriggerAsync(rig, LogbookCaller.Guest, JsonSerializer.Serialize(Valid(), _web));
+        (int status, HttpContext _) = await RunTriggerAsync(rig, LogbookCaller.Guest, JsonSerializer.Serialize(Valid(), _web));
 
         Assert.Equal(403, status);
     }
@@ -330,10 +331,10 @@ public class ClientLogFacts
     [Fact]
     public async Task TheTriggerRefusesABodyOverItsLimitWith413()
     {
-        var rig = CreateRig();
-        var padded = JsonSerializer.Serialize(Valid(), _web)[..^1] + ",\"x\":\"" + new string('a', ClientLogApi.MaxRequestBytes) + "\"}";
+        Rig rig = CreateRig();
+        string padded = JsonSerializer.Serialize(Valid(), _web)[..^1] + ",\"x\":\"" + new string('a', ClientLogApi.MaxRequestBytes) + "\"}";
 
-        var (status, _) = await RunTriggerAsync(rig, LogbookCaller.Editor, padded);
+        (int status, HttpContext _) = await RunTriggerAsync(rig, LogbookCaller.Editor, padded);
 
         Assert.Equal(413, status);
         Assert.Empty(rig.Log.Collector.GetSnapshot());
@@ -342,13 +343,13 @@ public class ClientLogFacts
     [Fact]
     public async Task TheTriggerAcceptsABodyExactlyAtItsLimit()
     {
-        var rig = CreateRig();
-        var json = JsonSerializer.Serialize(new ClientLogRequest { Event = "page.error" }, _web);
-        var frame = json[..^1] + ",\"x\":\"\"}";
-        var exact = json[..^1] + ",\"x\":\"" + new string('a', ClientLogApi.MaxRequestBytes - frame.Length) + "\"}";
+        Rig rig = CreateRig();
+        string json = JsonSerializer.Serialize(new ClientLogRequest { Event = "page.error" }, _web);
+        string frame = json[..^1] + ",\"x\":\"\"}";
+        string exact = json[..^1] + ",\"x\":\"" + new string('a', ClientLogApi.MaxRequestBytes - frame.Length) + "\"}";
         Assert.Equal(ClientLogApi.MaxRequestBytes, Encoding.UTF8.GetByteCount(exact));
 
-        var (status, _) = await RunTriggerAsync(rig, LogbookCaller.Editor, exact);
+        (int status, HttpContext _) = await RunTriggerAsync(rig, LogbookCaller.Editor, exact);
 
         Assert.Equal(204, status);
     }
@@ -356,7 +357,7 @@ public class ClientLogFacts
     [Fact]
     public async Task TheTriggerRefusesANonJsonBodyAndABadValueWith400()
     {
-        var rig = CreateRig();
+        Rig rig = CreateRig();
 
         Assert.Equal(400, (await RunTriggerAsync(rig, LogbookCaller.Editor, "event=upload.failed", "text/plain")).Status);
         Assert.Equal(400, (await RunTriggerAsync(rig, LogbookCaller.Editor, "{\"event\":\"upload.failed\",\"page\":\"/a?b=c\"}")).Status);
@@ -366,9 +367,9 @@ public class ClientLogFacts
     [Fact]
     public async Task TheTriggerAnswers429WhenTheCallerIsOverTheLimit()
     {
-        var rig = CreateRig();
-        var body = JsonSerializer.Serialize(Valid(), _web);
-        for (var reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit; reportIdx++)
+        Rig rig = CreateRig();
+        string body = JsonSerializer.Serialize(Valid(), _web);
+        for (int reportIdx = 0; reportIdx < ClientLogApi.PerCallerLimit; reportIdx++)
         {
             await RunTriggerAsync(rig, LogbookCaller.Editor, body);
         }

@@ -19,6 +19,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -85,18 +86,18 @@ public sealed class ImportProjectsCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var file = new Argument<string>("file") { Description = "The projects sheet as CSV (Date, Task, Priority, Assigned, Status, Notes)." };
-        var apply = new Option<bool>("--apply") { Description = "Write to the logbook. Without it nothing is written." };
-        var skipFlagged = new Option<bool>("--skip-flagged") { Description = "With --apply, leave out flagged projects instead of refusing." };
-        var all = new Option<bool>("--all") { Description = "Print each project's notes under its line." };
-        var ids = new Option<bool>("--ids") { Description = "Also print the project and note ids." };
-        var assignOwners = new Option<bool>("--assign-owners")
+        Argument<string> file = new("file") { Description = "The projects sheet as CSV (Date, Task, Priority, Assigned, Status, Notes)." };
+        Option<bool> apply = new("--apply") { Description = "Write to the logbook. Without it nothing is written." };
+        Option<bool> skipFlagged = new("--skip-flagged") { Description = "With --apply, leave out flagged projects instead of refusing." };
+        Option<bool> all = new("--all") { Description = "Print each project's notes under its line." };
+        Option<bool> ids = new("--ids") { Description = "Also print the project and note ids." };
+        Option<bool> assignOwners = new("--assign-owners")
         {
             Description = "Backfill: set the owner of projects already imported and still unassigned, from the sheet's Assigned column. Imports nothing else.",
         };
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
 
-        var verb = new Command(VerbName, "Import the old projects sheet: a project per task, a note per row (dry run unless --apply).")
+        Command verb = new(VerbName, "Import the old projects sheet: a project per task, a note per row (dry run unless --apply).")
         {
             file,
             apply,
@@ -121,7 +122,7 @@ public sealed class ImportProjectsCommand(
                 cancellationToken),
             writes: parseResult => parseResult.GetValue(apply));
 
-        var group = new Command(Name, "One-off imports.") { verb };
+        Command group = new(Name, "One-off imports.") { verb };
         return group;
     }
 
@@ -134,13 +135,13 @@ public sealed class ImportProjectsCommand(
             return Error.NotFound("There is no such vessel.");
         }
 
-        var path = CliPaths.Expand(options.File);
+        string path = CliPaths.Expand(options.File);
         if (!File.Exists(path))
         {
             return Error.NotFound($"File not found: {path}");
         }
 
-        var text = await File.ReadAllTextAsync(path, cancellationToken);
+        string text = await File.ReadAllTextAsync(path, cancellationToken);
         return await RunTextAsync(text, options, cancellationToken);
     }
 
@@ -151,13 +152,13 @@ public sealed class ImportProjectsCommand(
         ArgumentNullException.ThrowIfNull(options);
 
         await settings.RefreshAsync(cancellationToken);
-        var plan = ProjectSheetImport.Plan(csvText, new ProjectSheetImportOptions(logbookOptions.CurrentValue) { VesselId = options.VesselId });
+        Result<ProjectImportPlan> plan = ProjectSheetImport.Plan(csvText, new ProjectSheetImportOptions(logbookOptions.CurrentValue) { VesselId = options.VesselId });
         if (plan.IsFailure)
         {
             return plan.Error;
         }
 
-        var directory = await ReadPeopleAsync(options.AzureTimeout, cancellationToken);
+        Result<IReadOnlyList<PortalPerson>> directory = await ReadPeopleAsync(options.AzureTimeout, cancellationToken);
         if (directory.IsFailure)
         {
             return directory.Error;
@@ -168,7 +169,7 @@ public sealed class ImportProjectsCommand(
             return await BackfillOwnersAsync(plan.Value, directory.Value, options, cancellationToken);
         }
 
-        var matches = MatchAssignees(plan.Value, directory.Value);
+        IReadOnlyDictionary<string, string> matches = MatchAssignees(plan.Value, directory.Value);
         await ReportAsync(plan.Value, matches, options);
         if (!options.Apply)
         {
@@ -187,11 +188,11 @@ public sealed class ImportProjectsCommand(
     private async Task<Result<IReadOnlyList<PortalPerson>>> ReadPeopleAsync(TimeSpan limit, CancellationToken cancellationToken)
     {
         await console.Out.WriteLineAsync("Reading the people list...");
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(limit);
         try
         {
-            var list = await people.ListAsync(timeout.Token);
+            IReadOnlyList<PortalPerson> list = await people.ListAsync(timeout.Token);
             await console.Out.WriteLineAsync("Done.");
             return Result.Success(list);
         }
@@ -206,11 +207,11 @@ public sealed class ImportProjectsCommand(
     private async Task<Result> WriteAsync(ProjectImportPlan plan, CancellationToken cancellationToken)
     {
         int projectsCreated = 0, notesCreated = 0, projectsExisting = 0;
-        foreach (var planned in plan.Projects)
+        foreach (PlannedProject planned in plan.Projects)
         {
-            var project = planned.Project;
-            var found = await store.GetProjectAsync(project.VesselId, project.Id, cancellationToken);
-            var projectIsNew = found.IsFailure && found.Error.Kind == ErrorKind.NotFound;
+            Project project = planned.Project;
+            Result<Versioned<Project>> found = await store.GetProjectAsync(project.VesselId, project.Id, cancellationToken);
+            bool projectIsNew = found.IsFailure && found.Error.Kind == ErrorKind.NotFound;
             if (found.IsFailure && !projectIsNew)
             {
                 return found.Error;
@@ -218,7 +219,7 @@ public sealed class ImportProjectsCommand(
 
             if (projectIsNew)
             {
-                var created = await store.CreateProjectAsync(project, cancellationToken);
+                Result<Versioned<Project>> created = await store.CreateProjectAsync(project, cancellationToken);
                 if (created.IsFailure)
                 {
                     return created.Error;
@@ -231,10 +232,10 @@ public sealed class ImportProjectsCommand(
                 projectsExisting++;
             }
 
-            var newNotes = 0;
-            foreach (var note in planned.Notes)
+            int newNotes = 0;
+            foreach (ProjectNote note in planned.Notes)
             {
-                var existing = await store.GetNoteAsync(note.VesselId, note.ProjectId, note.Id, cancellationToken);
+                Result<Versioned<ProjectNote>> existing = await store.GetNoteAsync(note.VesselId, note.ProjectId, note.Id, cancellationToken);
                 if (existing.IsSuccess)
                 {
                     continue;
@@ -245,7 +246,7 @@ public sealed class ImportProjectsCommand(
                     return existing.Error;
                 }
 
-                var createdNote = await store.CreateNoteAsync(note, cancellationToken);
+                Result<Versioned<ProjectNote>> createdNote = await store.CreateNoteAsync(note, cancellationToken);
                 if (createdNote.IsFailure)
                 {
                     return createdNote.Error;
@@ -276,8 +277,8 @@ public sealed class ImportProjectsCommand(
     // The summary line's matcher, and the one --assign-owners uses: a sheet name's first name against the recorded people's.
     private static IReadOnlyDictionary<string, string> MatchAssignees(ProjectImportPlan plan, IReadOnlyList<PortalPerson> directory)
     {
-        var outcomes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in plan.Projects.Select(planned => planned.SheetAssignee).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        Dictionary<string, string> outcomes = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string? name in plan.Projects.Select(planned => planned.SheetAssignee).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             outcomes[name] = Match(name, directory).Outcome;
         }
@@ -287,7 +288,7 @@ public sealed class ImportProjectsCommand(
 
     private static (string Outcome, string? ObjectId) Match(string name, IReadOnlyList<PortalPerson> directory)
     {
-        var matching = directory
+        List<string> matching = directory
             .Where(person => person.LeftAt is null && FirstName(person.DisplayName).Equals(FirstName(name), StringComparison.OrdinalIgnoreCase))
             .Select(person => person.ObjectId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -302,12 +303,12 @@ public sealed class ImportProjectsCommand(
     private async Task<Result> BackfillOwnersAsync(
         ProjectImportPlan plan, IReadOnlyList<PortalPerson> directory, ImportProjectsOptions options, CancellationToken cancellationToken)
     {
-        var changes = new List<OwnerChange>();
+        List<OwnerChange> changes = new();
         int alreadyAssigned = 0, notImported = 0, noSheetName = 0;
-        var unmatched = new Dictionary<string, (string Reason, int Count)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var planned in plan.Projects)
+        Dictionary<string, (string Reason, int Count)> unmatched = new(StringComparer.OrdinalIgnoreCase);
+        foreach (PlannedProject planned in plan.Projects)
         {
-            var found = await store.GetProjectAsync(planned.Project.VesselId, planned.Project.Id, cancellationToken);
+            Result<Versioned<Project>> found = await store.GetProjectAsync(planned.Project.VesselId, planned.Project.Id, cancellationToken);
             if (found.IsFailure)
             {
                 if (found.Error.Kind != ErrorKind.NotFound)
@@ -331,7 +332,7 @@ public sealed class ImportProjectsCommand(
                 continue;
             }
 
-            var (outcome, objectId) = Match(planned.SheetAssignee, directory);
+            (string? outcome, string? objectId) = Match(planned.SheetAssignee, directory);
             if (objectId is null)
             {
                 unmatched[planned.SheetAssignee] = (outcome, unmatched.GetValueOrDefault(planned.SheetAssignee).Count + 1);
@@ -341,7 +342,7 @@ public sealed class ImportProjectsCommand(
             changes.Add(new OwnerChange(found.Value, objectId, planned.SheetAssignee));
         }
 
-        var output = console.Out;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Owner backfill" : "Dry run: owner backfill");
         await WriteCountsAsync(
         [
@@ -351,7 +352,7 @@ public sealed class ImportProjectsCommand(
             ("No name in the sheet", noSheetName),
             ("Unmatched", unmatched.Values.Sum(entry => entry.Count)),
         ]);
-        foreach (var (name, (reason, count)) in unmatched.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        foreach ((string? name, (string? reason, int count)) in unmatched.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
             await output.WriteLineAsync($"  Unmatched: '{name}' on {count} project(s): {reason} by first name among the recorded people.");
         }
@@ -362,10 +363,10 @@ public sealed class ImportProjectsCommand(
             return Result.Success();
         }
 
-        foreach (var change in changes)
+        foreach (OwnerChange change in changes)
         {
-            var updated = change.Stored.Value with { AssignedTo = change.ObjectId };
-            var replaced = await store.ReplaceProjectAsync(updated, change.Stored.ETag, cancellationToken);
+            Project updated = change.Stored.Value with { AssignedTo = change.ObjectId };
+            Result<Versioned<Project>> replaced = await store.ReplaceProjectAsync(updated, change.Stored.ETag, cancellationToken);
             if (replaced.IsFailure)
             {
                 return replaced.Error;
@@ -390,10 +391,10 @@ public sealed class ImportProjectsCommand(
 
     private async Task ReportAsync(ProjectImportPlan plan, IReadOnlyDictionary<string, string> assignees, ImportProjectsOptions options)
     {
-        var output = console.Out;
-        var width = Math.Max(console.Width, MinWidth);
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(logbookOptions.CurrentValue.BoatTimeZone);
-        var projects = plan.Projects;
+        TextWriter output = console.Out;
+        int width = Math.Max(console.Width, MinWidth);
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(logbookOptions.CurrentValue.BoatTimeZone);
+        IReadOnlyList<PlannedProject> projects = plan.Projects;
 
         await output.WriteLineAsync(options.Apply ? "Import summary" : "Dry run summary");
         await WriteCountsAsync(
@@ -409,13 +410,13 @@ public sealed class ImportProjectsCommand(
             "Assigned in the sheet: " + (assignees.Count == 0 ? "none" : string.Join(", ", assignees.Select(pair => $"{pair.Key} ({pair.Value})"))));
         await output.WriteLineAsync(string.Empty);
 
-        var idColumn = options.Ids ? IdWidth + 2 : 0;
-        var nameWidth = Math.Max(MinNameWidth, width - FixedColumnsWidth - idColumn);
+        int idColumn = options.Ids ? IdWidth + 2 : 0;
+        int nameWidth = Math.Max(MinNameWidth, width - FixedColumnsWidth - idColumn);
         await output.WriteLineAsync(
             $"{"Created",-10}  {"Status",-10}  {"Priority",-8}  {"Notes",5}  " + (options.Ids ? $"{"Id",-IdWidth}  " : string.Empty) + "Name");
-        foreach (var planned in projects)
+        foreach (PlannedProject planned in projects)
         {
-            var project = planned.Project;
+            Project project = planned.Project;
             await output.WriteLineAsync(
                 $"{Day(project.Stamp.CreatedAt, zone)}  {project.Status,-10}  {project.Priority,-8}  {planned.Notes.Count,5}  "
                 + (options.Ids ? $"{project.Id,-IdWidth}  " : string.Empty) + Truncate(project.Title, nameWidth));
@@ -424,10 +425,10 @@ public sealed class ImportProjectsCommand(
                 continue;
             }
 
-            foreach (var note in planned.Notes)
+            foreach (ProjectNote note in planned.Notes)
             {
                 await output.WriteLineAsync($"{NoteIndent}{Day(note.RecordedAt, zone)}" + (options.Ids ? $"  {note.Id}" : string.Empty));
-                foreach (var line in Wrap(note.Text, Math.Max(width - NoteIndent.Length, MinNameWidth)))
+                foreach (string line in Wrap(note.Text, Math.Max(width - NoteIndent.Length, MinNameWidth)))
                 {
                     await output.WriteLineAsync(line.Length == 0 ? string.Empty : NoteIndent + line);
                 }
@@ -444,9 +445,9 @@ public sealed class ImportProjectsCommand(
             await output.WriteLineAsync("No flagged rows.");
         }
 
-        foreach (var flag in plan.Flags)
+        foreach (ImportFlag flag in plan.Flags)
         {
-            var task = flag.Task.Length == 0 ? "(no task)" : Truncate(flag.Task, MaxFlagTaskWidth);
+            string task = flag.Task.Length == 0 ? "(no task)" : Truncate(flag.Task, MaxFlagTaskWidth);
             await output.WriteLineAsync($"Row {flag.RowNumber}: {task}: {flag.Message}");
         }
 
@@ -455,9 +456,9 @@ public sealed class ImportProjectsCommand(
 
     private async Task WriteCountsAsync(IReadOnlyList<(string Label, int Count)> counts)
     {
-        var labelWidth = counts.Count == 0 ? 0 : counts.Max(count => count.Label.Length);
-        var countWidth = counts.Count == 0 ? 0 : counts.Max(count => count.Count.ToString(CultureInfo.InvariantCulture).Length);
-        foreach (var (label, count) in counts)
+        int labelWidth = counts.Count == 0 ? 0 : counts.Max(count => count.Label.Length);
+        int countWidth = counts.Count == 0 ? 0 : counts.Max(count => count.Count.ToString(CultureInfo.InvariantCulture).Length);
+        foreach ((string? label, int count) in counts)
         {
             await console.Out.WriteLineAsync($"  {label.PadRight(labelWidth)}  {count.ToString(CultureInfo.InvariantCulture).PadLeft(countWidth)}");
         }
@@ -472,12 +473,12 @@ public sealed class ImportProjectsCommand(
     // Word wrap that keeps the text's own line breaks and blank lines; a word longer than a line is cut.
     public static IEnumerable<string> Wrap(string text, int width)
     {
-        foreach (var paragraph in text.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n'))
+        foreach (string paragraph in text.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n'))
         {
-            var line = new System.Text.StringBuilder();
-            foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            StringBuilder line = new();
+            foreach (string word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                var rest = word;
+                string rest = word;
                 while (rest.Length > width)
                 {
                     if (line.Length > 0)

@@ -42,21 +42,21 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
             return error;
         }
 
-        var stored = await documents.QueryAsync(
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(
             vesselId, new LogbookQuery(LogbookQueryKind.Segments) { From = range.From, Until = range.Until }, cancellationToken);
         return Result.Success<IReadOnlyList<Segment>>([.. stored.Select(document => SegmentDocument.FromDocument(vesselId, document.Body))]);
     }
 
     public async Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken)
     {
-        var invalid = SegmentChecks.CheckVessel(vesselId) ?? SegmentChecks.CheckBatch(vesselId, segments);
+        Error? invalid = SegmentChecks.CheckVessel(vesselId) ?? SegmentChecks.CheckBatch(vesselId, segments);
         if (invalid is not null)
         {
             return invalid;
         }
 
         int created = 0, updated = 0, unchanged = 0;
-        foreach (var segment in segments.Select(SegmentChecks.ToStoredPrecision))
+        foreach (Segment? segment in segments.Select(SegmentChecks.ToStoredPrecision))
         {
             switch (await UpsertOneAsync(vesselId, segment, cancellationToken))
             {
@@ -83,11 +83,11 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
             return error;
         }
 
-        var removed = 0;
-        foreach (var id in ids)
+        int removed = 0;
+        foreach (string id in ids)
         {
             // Already gone is fine: the goal is that it isn't there.
-            var deleted = await documents.DeleteAsync(vesselId, id, null, cancellationToken);
+            DocumentWrite deleted = await documents.DeleteAsync(vesselId, id, null, cancellationToken);
             if (deleted.Status == DocumentStatus.Ok)
             {
                 removed++;
@@ -104,17 +104,17 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
             return error;
         }
 
-        var stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Segments), cancellationToken);
-        var removed = 0;
-        foreach (var document in stored)
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Segments), cancellationToken);
+        int removed = 0;
+        foreach (StoredDocument document in stored)
         {
-            var id = document.Body[CosmosDocumentMapping.IdProperty]?.ToString();
+            string? id = document.Body[CosmosDocumentMapping.IdProperty]?.ToString();
             if (id is null)
             {
                 continue;
             }
 
-            var deleted = await documents.DeleteAsync(vesselId, id, null, cancellationToken);
+            DocumentWrite deleted = await documents.DeleteAsync(vesselId, id, null, cancellationToken);
             if (deleted.Status == DocumentStatus.Ok)
             {
                 removed++;
@@ -126,16 +126,16 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
 
     private async Task<WriteOutcome> UpsertOneAsync(string vesselId, Segment segment, CancellationToken cancellationToken)
     {
-        var document = SegmentDocument.ToDocument(segment);
-        for (var attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
+        JsonObject document = SegmentDocument.ToDocument(segment);
+        for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
-            var stored = await documents.ReadAsync(vesselId, segment.Id, cancellationToken);
+            StoredDocument? stored = await documents.ReadAsync(vesselId, segment.Id, cancellationToken);
             if (stored is not null && SegmentDocument.FromDocument(vesselId, stored.Body) == segment)
             {
                 return WriteOutcome.Unchanged;
             }
 
-            var written = stored is null
+            DocumentWrite written = stored is null
                 ? await documents.CreateAsync(vesselId, document, cancellationToken)
                 : await documents.ReplaceAsync(vesselId, document, stored.ETag, cancellationToken);
 
@@ -161,9 +161,9 @@ internal static class SegmentDocument
 {
     public static JsonObject ToDocument(Segment segment)
     {
-        var body = JsonSerializer.SerializeToNode(segment, StorageJson.Options)?.AsObject()
+        JsonObject body = JsonSerializer.SerializeToNode(segment, StorageJson.Options)?.AsObject()
             ?? throw new InvalidOperationException("The segment serialised to nothing.");
-        var document = new JsonObject
+        JsonObject document = new()
         {
             [CosmosDocumentMapping.IdProperty] = segment.Id,
             [CosmosDocumentMapping.TypeProperty] = Segment.DocumentType,
@@ -171,7 +171,7 @@ internal static class SegmentDocument
             // The container's partition key is /vesselId.
             [CosmosDocumentMapping.VesselIdProperty] = segment.VesselId,
         };
-        foreach (var (name, value) in body.ToList())
+        foreach ((string? name, JsonNode? value) in body.ToList())
         {
             if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty or CosmosDocumentMapping.VesselIdProperty)
             {
@@ -189,9 +189,9 @@ internal static class SegmentDocument
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var id = document[CosmosDocumentMapping.IdProperty]?.ToString() ?? "(no id)";
-        var body = new JsonObject();
-        foreach (var (name, value) in document)
+        string id = document[CosmosDocumentMapping.IdProperty]?.ToString() ?? "(no id)";
+        JsonObject body = new();
+        foreach ((string? name, JsonNode? value) in document)
         {
             if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty || name.StartsWith('_'))
             {

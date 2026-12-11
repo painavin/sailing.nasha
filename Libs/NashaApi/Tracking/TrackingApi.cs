@@ -47,47 +47,47 @@ public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, I
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        var vesselId = string.IsNullOrWhiteSpace(vessel) ? Vessels.Nasha : vessel;
+        string vesselId = string.IsNullOrWhiteSpace(vessel) ? Vessels.Nasha : vessel;
         if (!Vessels.IsKnown(vesselId))
         {
             return Error.NotFound("There is no such vessel.");
         }
 
         // Same guards as the segments: exact position is for Crew and Lookout and up (A8, S6).
-        var guard = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
+        Result<IReadOnlySet<Role>> guard = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (guard.IsFailure)
         {
             return guard.Error;
         }
 
-        var access = roleGuard.RequireLocationAccess(principal);
+        Result<IReadOnlySet<Role>> access = roleGuard.RequireLocationAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
         // The store has no "newest" read: find the newest days from the counts, then read those days.
-        var counts = await gpsFixStore.CountAsync(vesselId, null, cancellationToken);
+        Result<IReadOnlyList<GpsFixCount>> counts = await gpsFixStore.CountAsync(vesselId, null, cancellationToken);
         if (counts.IsFailure)
         {
             return counts.Error;
         }
 
-        var days = counts.Value.Select(count => count.Day).Distinct(StringComparer.Ordinal).OrderByDescending(day => day, StringComparer.Ordinal).Take(LatestDaysToTry);
-        foreach (var day in days)
+        IEnumerable<string> days = counts.Value.Select(count => count.Day).Distinct(StringComparer.Ordinal).OrderByDescending(day => day, StringComparer.Ordinal).Take(LatestDaysToTry);
+        foreach (string day in days)
         {
-            if (!DateTimeOffset.TryParse(day, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dayStart))
+            if (!DateTimeOffset.TryParse(day, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset dayStart))
             {
                 continue;
             }
 
-            var read = await gpsFixStore.ReadAsync(new GpsFixRangeQuery(vesselId, dayStart, dayStart.AddDays(1)), cancellationToken);
+            Result<IReadOnlyList<GpsFix>> read = await gpsFixStore.ReadAsync(new GpsFixRangeQuery(vesselId, dayStart, dayStart.AddDays(1)), cancellationToken);
             if (read.IsFailure)
             {
                 return read.Error;
             }
 
-            var newest = read.Value.LastOrDefault(gpsFix => gpsFix.Valid);
+            GpsFix? newest = read.Value.LastOrDefault(gpsFix => gpsFix.Valid);
             if (newest is not null)
             {
                 logger.LogInformation("Latest GPS fix read");
@@ -106,9 +106,9 @@ public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, I
     // One tolerance for every leg, doubled until the whole answer fits under MaxPoints.
     internal static List<IReadOnlyList<GpsFix>> Simplify(IReadOnlyList<IReadOnlyList<GpsFix>> legs)
     {
-        for (var toleranceM = StartToleranceM; ; toleranceM *= 2)
+        for (double toleranceM = StartToleranceM; ; toleranceM *= 2)
         {
-            var simplified = legs.Select(leg => TrackSimplifier.Simplify(leg, toleranceM)).ToList();
+            List<IReadOnlyList<GpsFix>> simplified = legs.Select(leg => TrackSimplifier.Simplify(leg, toleranceM)).ToList();
             if (simplified.Sum(leg => leg.Count) <= MaxPoints || toleranceM > 1_000_000)
             {
                 return simplified;

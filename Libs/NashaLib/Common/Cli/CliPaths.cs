@@ -31,7 +31,7 @@ public static partial class CliPaths
         ArgumentNullException.ThrowIfNull(homeFolder);
         ArgumentNullException.ThrowIfNull(getVariable);
 
-        var expanded = path;
+        string expanded = path;
         if (expanded == "~" || expanded.StartsWith("~/", StringComparison.Ordinal))
         {
             expanded = homeFolder + expanded[1..];

@@ -12,6 +12,7 @@
  *      Navin Pai
  *
  */
+using Microsoft.AspNetCore.Builder;
 using NashaLib.Common;
 using Xunit;
 
@@ -28,7 +29,7 @@ public class NashaWebStartupFacts
     public void RefusesAnythingButLocalOrTest(string environmentArg, ErrorKind expectedKind)
     {
         // Command-line args override appsettings.json's Local, as an env var or a deploy setting would.
-        var built = NashaWeb.Program.TryBuild([environmentArg]);
+        Result<WebApplication> built = NashaWeb.Program.TryBuild([environmentArg]);
 
         Assert.True(built.IsFailure);
         Assert.Equal(expectedKind, built.Error.Kind);
@@ -39,7 +40,7 @@ public class NashaWebStartupFacts
     [InlineData("--Nasha:Environment=Test")]
     public async System.Threading.Tasks.Task BuildsForLocalAndTest(string environmentArg)
     {
-        var built = NashaWeb.Program.TryBuild([environmentArg]);
+        Result<WebApplication> built = NashaWeb.Program.TryBuild([environmentArg]);
 
         Assert.True(built.IsSuccess);
         await built.Value.DisposeAsync();

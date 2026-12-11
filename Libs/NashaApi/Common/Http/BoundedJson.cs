@@ -53,8 +53,8 @@ public static class BoundedJson
             return new BoundedBody<T>(null, BoundedBodyProblem.TooLarge);
         }
 
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ChunkBytes];
+        using MemoryStream buffer = new();
+        byte[] chunk = new byte[ChunkBytes];
         int read;
         while ((read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0)
         {
@@ -68,7 +68,7 @@ public static class BoundedJson
 
         try
         {
-            var body = JsonSerializer.Deserialize<T>(buffer.ToArray(), options);
+            T? body = JsonSerializer.Deserialize<T>(buffer.ToArray(), options);
             return body is null ? new BoundedBody<T>(null, BoundedBodyProblem.Invalid) : new BoundedBody<T>(body, BoundedBodyProblem.None);
         }
         catch (JsonException)

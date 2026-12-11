@@ -55,14 +55,14 @@ public sealed class LegStaySplitter : ILegStaySplitter
         ArgumentNullException.ThrowIfNull(gpsFixes);
         ArgumentNullException.ThrowIfNull(options);
 
-        var cleaned = PositionLogCleaner.Clean(gpsFixes, options);
-        var accepted = cleaned.Accepted;
-        var speeds = SpeedsOf(accepted);
-        var version = options.SplitterVersion;
-        var built = new List<(Segment Segment, int EndIdx)>();
-        var drops = new Drops();
-        var gaps = 0;
-        for (var gpsFixIdx = 1; gpsFixIdx < accepted.Count; gpsFixIdx++)
+        CleanedGpsFixes cleaned = PositionLogCleaner.Clean(gpsFixes, options);
+        IReadOnlyList<GpsFix> accepted = cleaned.Accepted;
+        double[] speeds = SpeedsOf(accepted);
+        string version = options.SplitterVersion;
+        List<(Segment Segment, int EndIdx)> built = new();
+        Drops drops = new();
+        int gaps = 0;
+        for (int gpsFixIdx = 1; gpsFixIdx < accepted.Count; gpsFixIdx++)
         {
             if (accepted[gpsFixIdx].Time - accepted[gpsFixIdx - 1].Time > options.Gap)
             {
@@ -70,10 +70,10 @@ public sealed class LegStaySplitter : ILegStaySplitter
             }
         }
 
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(options.BoatTimeZone);
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(options.BoatTimeZone);
         SplitRun(vesselId, accepted, speeds, 0, accepted.Count, options, zone, version, built, drops);
 
-        var segments = built.Select(item => item.Segment).ToList();
+        List<Segment> segments = built.Select(item => item.Segment).ToList();
         if (built.Count > 0 && built[^1].EndIdx == accepted.Count - 1)
         {
             segments[^1] = segments[^1] with { Open = true };
@@ -95,13 +95,13 @@ public sealed class LegStaySplitter : ILegStaySplitter
         List<(Segment Segment, int EndIdx)> built,
         Drops drops)
     {
-        var moving = LabelMotion(gpsFixes, speeds, from, to, options);
+        bool[] moving = LabelMotion(gpsFixes, speeds, from, to, options);
 
         // -1 is "leg" (moving, or stopped for too short a time to be a Stay); 0 and up are Stay numbers.
-        var group = new int[gpsFixes.Count];
+        int[] group = new int[gpsFixes.Count];
         Array.Fill(group, -1, from, to - from);
-        var stayNumber = 0;
-        var stopIdx = from;
+        int stayNumber = 0;
+        int stopIdx = from;
         while (stopIdx < to)
         {
             if (moving[stopIdx])
@@ -110,7 +110,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
                 continue;
             }
 
-            var stopEnd = stopIdx;
+            int stopEnd = stopIdx;
             while (stopEnd < to && !moving[stopEnd])
             {
                 stopEnd++;
@@ -120,10 +120,10 @@ public sealed class LegStaySplitter : ILegStaySplitter
             stopIdx = stopEnd;
         }
 
-        var startIdx = from;
+        int startIdx = from;
         while (startIdx < to)
         {
-            var endIdx = startIdx + 1;
+            int endIdx = startIdx + 1;
             while (endIdx < to && group[endIdx] == group[startIdx])
             {
                 endIdx++;
@@ -150,8 +150,8 @@ public sealed class LegStaySplitter : ILegStaySplitter
     // Speed over ground from the GPS fix when it has one, else from the distance over time to the GPS fix before (the first uses the one after).
     private static double[] SpeedsOf(IReadOnlyList<GpsFix> gpsFixes)
     {
-        var speeds = new double[gpsFixes.Count];
-        for (var gpsFixIdx = 0; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
+        double[] speeds = new double[gpsFixes.Count];
+        for (int gpsFixIdx = 0; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
         {
             if (gpsFixes[gpsFixIdx].SogMps is { } sog)
             {
@@ -159,7 +159,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
             }
             else if (gpsFixes.Count > 1)
             {
-                var (earlier, later) = gpsFixIdx > 0 ? (gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]) : (gpsFixes[0], gpsFixes[1]);
+                (GpsFix? earlier, GpsFix? later) = gpsFixIdx > 0 ? (gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]) : (gpsFixes[0], gpsFixes[1]);
                 speeds[gpsFixIdx] = TrackSimplifier.DistanceMetres(earlier, later) / (later.Time - earlier.Time).TotalSeconds;
             }
         }
@@ -170,17 +170,17 @@ public sealed class LegStaySplitter : ILegStaySplitter
     // Hysteresis: a change of state counts only once the new state has lasted MovingMinutes, and then it counts from where it began.
     private static bool[] LabelMotion(IReadOnlyList<GpsFix> gpsFixes, double[] speeds, int from, int to, SegmentOptions options)
     {
-        var moving = new bool[gpsFixes.Count];
-        var thresholdMps = options.MovingSpeedKn * PositionLogCleaner.MetresPerSecondPerKnot;
-        var isMoving = false;
-        var candidateIdx = -1;
-        for (var gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
+        bool[] moving = new bool[gpsFixes.Count];
+        double thresholdMps = options.MovingSpeedKn * PositionLogCleaner.MetresPerSecondPerKnot;
+        bool isMoving = false;
+        int candidateIdx = -1;
+        for (int gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
         {
             // Tracking was silent. Slower across the gap than MovingSpeedKn means the boat sat still (the GPS fixes either side are
             // stopped, wherever it drifted); otherwise it was underway untracked, so both sides are moving. Neither ends a segment.
             if (gpsFixIdx > from && gpsFixes[gpsFixIdx].Time - gpsFixes[gpsFixIdx - 1].Time > options.Gap)
             {
-                var gapSpeedMps = TrackSimplifier.DistanceMetres(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]) / (gpsFixes[gpsFixIdx].Time - gpsFixes[gpsFixIdx - 1].Time).TotalSeconds;
+                double gapSpeedMps = TrackSimplifier.DistanceMetres(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]) / (gpsFixes[gpsFixIdx].Time - gpsFixes[gpsFixIdx - 1].Time).TotalSeconds;
                 isMoving = gapSpeedMps > thresholdMps;
                 moving[gpsFixIdx - 1] = isMoving;
                 moving[gpsFixIdx] = isMoving;
@@ -188,7 +188,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
                 continue;
             }
 
-            var fast = speeds[gpsFixIdx] > thresholdMps;
+            bool fast = speeds[gpsFixIdx] > thresholdMps;
             if (!isMoving)
             {
                 if (!fast)
@@ -231,7 +231,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
     // It is measured within each stretch of unbroken tracking: across a gap the boat is only known to have been slow.
     private static bool FitsDiameter(IReadOnlyList<GpsFix> gpsFixes, SegmentOptions options, int firstIdx, int newIdx)
     {
-        for (var gpsFixIdx = newIdx - 1; gpsFixIdx >= firstIdx; gpsFixIdx--)
+        for (int gpsFixIdx = newIdx - 1; gpsFixIdx >= firstIdx; gpsFixIdx--)
         {
             if (gpsFixes[gpsFixIdx + 1].Time - gpsFixes[gpsFixIdx].Time > options.Gap)
             {
@@ -250,10 +250,10 @@ public sealed class LegStaySplitter : ILegStaySplitter
     // A local 00:00 at or between the two times; closed at both ends, so a stop that ends exactly at midnight spent it.
     internal static bool SpansLocalMidnight(DateTimeOffset start, DateTimeOffset end, TimeZoneInfo zone)
     {
-        var firstDay = TimeZoneInfo.ConvertTime(start, zone).Date;
-        for (var dayOffset = 0; dayOffset <= 1; dayOffset++)
+        DateTime firstDay = TimeZoneInfo.ConvertTime(start, zone).Date;
+        for (int dayOffset = 0; dayOffset <= 1; dayOffset++)
         {
-            var midnight = LocalMidnightUtc(firstDay.AddDays(dayOffset), zone);
+            DateTimeOffset midnight = LocalMidnightUtc(firstDay.AddDays(dayOffset), zone);
             if (midnight >= start)
             {
                 return midnight <= end;
@@ -266,7 +266,7 @@ public sealed class LegStaySplitter : ILegStaySplitter
     // A zone that skips its midnight (some do, on a clock change) starts its day at the first valid time.
     private static DateTimeOffset LocalMidnightUtc(DateTime localDate, TimeZoneInfo zone)
     {
-        var local = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        DateTime local = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
         while (zone.IsInvalidTime(local))
         {
             local = local.AddMinutes(30);
@@ -278,10 +278,10 @@ public sealed class LegStaySplitter : ILegStaySplitter
     // Li et al. stay points (with a diameter, not a radius from the first GPS fix) inside one stopped stretch [from, to); returns the next free Stay number.
     private static int MarkStays(IReadOnlyList<GpsFix> gpsFixes, int[] group, int from, int to, int stayNumber, SegmentOptions options, TimeZoneInfo zone)
     {
-        var anchorIdx = from;
+        int anchorIdx = from;
         while (anchorIdx < to)
         {
-            var nextIdx = anchorIdx + 1;
+            int nextIdx = anchorIdx + 1;
             while (nextIdx < to && FitsDiameter(gpsFixes, options, anchorIdx, nextIdx))
             {
                 nextIdx++;
@@ -312,11 +312,11 @@ public sealed class LegStaySplitter : ILegStaySplitter
         SegmentOptions options,
         string version)
     {
-        var first = gpsFixes[from];
-        var last = gpsFixes[to - 1];
+        GpsFix first = gpsFixes[from];
+        GpsFix last = gpsFixes[to - 1];
         double distance = 0, movingSeconds = 0, stoppedSeconds = 0, gapSeconds = 0, maxSog = 0, east = 0, north = 0;
-        var gapCount = 0;
-        for (var gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
+        int gapCount = 0;
+        for (int gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
         {
             maxSog = Math.Max(maxSog, speeds[gpsFixIdx]);
             if (gpsFixIdx == from)
@@ -324,8 +324,8 @@ public sealed class LegStaySplitter : ILegStaySplitter
                 continue;
             }
 
-            var step = TrackSimplifier.DistanceMetres(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]);
-            var seconds = (gpsFixes[gpsFixIdx].Time - gpsFixes[gpsFixIdx - 1].Time).TotalSeconds;
+            double step = TrackSimplifier.DistanceMetres(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]);
+            double seconds = (gpsFixes[gpsFixIdx].Time - gpsFixes[gpsFixIdx - 1].Time).TotalSeconds;
             if (gpsFixes[gpsFixIdx].Time - gpsFixes[gpsFixIdx - 1].Time > options.Gap)
             {
                 // No position is invented: the straight line across a gap is neither distance nor course.
@@ -344,16 +344,16 @@ public sealed class LegStaySplitter : ILegStaySplitter
                 stoppedSeconds += seconds;
             }
 
-            var bearing = BearingRadians(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]);
+            double bearing = BearingRadians(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]);
             east += step * Math.Sin(bearing);
             north += step * Math.Cos(bearing);
         }
 
-        var activeSeconds = movingSeconds + stoppedSeconds;
+        double activeSeconds = movingSeconds + stoppedSeconds;
         double? course = kind == SegmentKind.Leg && Math.Sqrt(east * east + north * north) > 1e-6
             ? (Math.Atan2(east, north) * 180 / Math.PI + 360) % 360
             : null;
-        var segment = new Segment(
+        Segment segment = new(
             vesselId,
             kind,
             first.Time.ToUniversalTime(),
@@ -377,9 +377,9 @@ public sealed class LegStaySplitter : ILegStaySplitter
             return segment;
         }
 
-        var centre = CentreOf(gpsFixes, from, to);
-        var radius = 0.0;
-        for (var gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
+        GeoPoint centre = CentreOf(gpsFixes, from, to);
+        double radius = 0.0;
+        for (int gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
         {
             radius = Math.Max(radius, TrackSimplifier.DistanceMetres(centre.Latitude, centre.Longitude, gpsFixes[gpsFixIdx].Latitude, gpsFixes[gpsFixIdx].Longitude));
         }
@@ -391,10 +391,10 @@ public sealed class LegStaySplitter : ILegStaySplitter
     private static GeoPoint CentreOf(IReadOnlyList<GpsFix> gpsFixes, int from, int to)
     {
         double x = 0, y = 0, z = 0;
-        for (var gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
+        for (int gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
         {
-            var lat = gpsFixes[gpsFixIdx].Latitude * Math.PI / 180;
-            var lon = gpsFixes[gpsFixIdx].Longitude * Math.PI / 180;
+            double lat = gpsFixes[gpsFixIdx].Latitude * Math.PI / 180;
+            double lon = gpsFixes[gpsFixIdx].Longitude * Math.PI / 180;
             x += Math.Cos(lat) * Math.Cos(lon);
             y += Math.Cos(lat) * Math.Sin(lon);
             z += Math.Sin(lat);
@@ -407,9 +407,9 @@ public sealed class LegStaySplitter : ILegStaySplitter
 
     private static double BearingRadians(GpsFix from, GpsFix to)
     {
-        var fromLat = from.Latitude * Math.PI / 180;
-        var toLat = to.Latitude * Math.PI / 180;
-        var deltaLon = (to.Longitude - from.Longitude) * Math.PI / 180;
+        double fromLat = from.Latitude * Math.PI / 180;
+        double toLat = to.Latitude * Math.PI / 180;
+        double deltaLon = (to.Longitude - from.Longitude) * Math.PI / 180;
         return Math.Atan2(
             Math.Sin(deltaLon) * Math.Cos(toLat),
             Math.Cos(fromLat) * Math.Sin(toLat) - Math.Sin(fromLat) * Math.Cos(toLat) * Math.Cos(deltaLon));

@@ -31,7 +31,7 @@ public sealed class SettingsHardeningFacts
 
     private SettingsService Service(IAuditLog? audit = null, ISettingsStore? store = null, ILogger<SettingsReader>? logger = null)
     {
-        var settings = store ?? _store;
+        ISettingsStore settings = store ?? _store;
         return new SettingsService(settings, new SettingsReader(settings, _time, logger), audit ?? _audit, [], [], _time, SettingsServiceFacts.WiredAlarmCatalog);
     }
 
@@ -42,7 +42,7 @@ public sealed class SettingsHardeningFacts
 
     private static async Task<SettingState> SaveAsync(SettingsService service, string key, JsonNode? value, bool confirm = false)
     {
-        var saved = await service.SaveAsync(Edit(key, await ETagAsync(service, key), confirm), value, CancellationToken.None);
+        Result<SettingState> saved = await service.SaveAsync(Edit(key, await ETagAsync(service, key), confirm), value, CancellationToken.None);
         Assert.True(saved.IsSuccess, saved.ToString());
         return saved.Value;
     }
@@ -65,8 +65,8 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task AnAlarmEditIsNotAppliedWhenItsAuditCannotBeWritten()
     {
-        var service = Service(new ThrowingAudit());
-        var etag = await ETagAsync(service, SettingKeys.AlertWindKnots);
+        SettingsService service = Service(new ThrowingAudit());
+        string etag = await ETagAsync(service, SettingKeys.AlertWindKnots);
 
         await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(Edit(SettingKeys.AlertWindKnots, etag, confirm: true), JsonValue.Create(25), CancellationToken.None));
 
@@ -77,23 +77,23 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task AZoneRemovalIsNotAppliedWhenItsAuditCannotBeWritten()
     {
-        var working = Service();
+        SettingsService working = Service();
         await SaveAsync(working, SettingKeys.PublicPrivacyZones, new JsonArray(Zone("Test one", 10, 20)));
-        var broken = Service(new ThrowingAudit());
-        var etag = await ETagAsync(broken, SettingKeys.PublicPrivacyZones);
+        SettingsService broken = Service(new ThrowingAudit());
+        string etag = await ETagAsync(broken, SettingKeys.PublicPrivacyZones);
 
         await Assert.ThrowsAsync<IOException>(() => broken.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag, confirm: true), new JsonArray(), CancellationToken.None));
 
-        var stored = (JsonArray)(await StoredAsync("public"))!["values"]![SettingKeys.PublicPrivacyZones]!;
+        JsonArray stored = (JsonArray)(await StoredAsync("public"))!["values"]![SettingKeys.PublicPrivacyZones]!;
         Assert.Single(stored);
     }
 
     [Fact]
     public async Task AFailedCompletionEntryLeavesTheIntentAsTheRecordOfAnEditThatWasApplied()
     {
-        var audit = new ThrowingAudit(succeedFirst: 1);
-        var service = Service(audit);
-        var etag = await ETagAsync(service, SettingKeys.PublicDelayMinutes);
+        ThrowingAudit audit = new(succeedFirst: 1);
+        SettingsService service = Service(audit);
+        string etag = await ETagAsync(service, SettingKeys.PublicDelayMinutes);
 
         await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, etag), JsonValue.Create(2160), CancellationToken.None));
 
@@ -123,16 +123,16 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task ARacingWriterTurnsTheSaveIntoAConflictAndTheTrailSaysTheIntentWasAborted()
     {
-        var racing = new RacingStore(_store, SettingDocuments.IdOf("public"), async () =>
+        RacingStore racing = new(_store, SettingDocuments.IdOf("public"), async () =>
             await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
             {
                 body["values"] = new JsonObject { [SettingKeys.PublicDelayMinutes] = 2400 };
                 return Result.Success();
             }, CancellationToken.None));
-        var service = Service(store: racing);
-        var etag = await ETagAsync(service, SettingKeys.PublicDelayMinutes);
+        SettingsService service = Service(store: racing);
+        string etag = await ETagAsync(service, SettingKeys.PublicDelayMinutes);
 
-        var result = await service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, etag), JsonValue.Create(2160), CancellationToken.None);
+        Result<SettingState> result = await service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, etag), JsonValue.Create(2160), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
         Assert.Equal([AuditActions.SettingIntent, AuditActions.SettingAborted], _audit.Entries.Select(entry => entry.Action).ToArray());
@@ -144,9 +144,9 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task TheRealCatalogRefusesToSaveAnAlarmRowBecauseNothingReadsItYet()
     {
-        var real = new SettingsService(_store, new SettingsReader(_store, _time), _audit, [], [], _time);
+        SettingsService real = new(_store, new SettingsReader(_store, _time), _audit, [], [], _time);
 
-        var result = await real.SaveAsync(Edit(SettingKeys.AlertWindKnots, SettingsCodec.DefaultETag, confirm: true), JsonValue.Create(25), CancellationToken.None);
+        Result<SettingState> result = await real.SaveAsync(Edit(SettingKeys.AlertWindKnots, SettingsCodec.DefaultETag, confirm: true), JsonValue.Create(25), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Contains("coming soon", result.Error.Message, StringComparison.OrdinalIgnoreCase);
@@ -156,26 +156,26 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task RecipientsNeedAtLeastOneEntryAndAnUnsetListThrowsWhenRead()
     {
-        var service = Service();
-        var empty = await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, confirm: true), new JsonArray(), CancellationToken.None);
+        SettingsService service = Service();
+        Result<SettingState> empty = await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, confirm: true), new JsonArray(), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, empty.Error!.Kind);
 
-        var snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
         Assert.Throws<InvalidOperationException>(() => snapshot.Get<string[]>(SettingKeys.AlertRecipients));
 
         await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("owner@example.com"), confirm: true);
-        var after = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+        SettingsSnapshot after = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
         Assert.Equal(["owner@example.com"], after.Get<string[]>(SettingKeys.AlertRecipients)!);
     }
 
     [Fact]
     public async Task TheRecipientAuditEntryHasACountAndAHashButNoAddress()
     {
-        var service = Service();
+        SettingsService service = Service();
         await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("first@example.com", "second@example.com"), confirm: true);
         await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("first@example.com"), confirm: true);
 
-        var fields = _audit.Entries.SelectMany(entry => entry.ChangedFields).ToList();
+        List<string> fields = _audit.Entries.SelectMany(entry => entry.ChangedFields).ToList();
         Assert.Contains(fields, field => field.StartsWith("recipients before: 2, hash ", StringComparison.Ordinal));
         Assert.Contains(fields, field => field.StartsWith("recipients after: 1, hash ", StringComparison.Ordinal));
         Assert.DoesNotContain(fields, field => field.Contains('@', StringComparison.Ordinal));
@@ -200,8 +200,8 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task ASnapshotThatNeverLoadedSaysSoAndGetAsyncThrowsInsteadOfHandingBackDefaults()
     {
-        var store = new FailingStore();
-        var reader = new SettingsReader(store, _time);
+        FailingStore store = new();
+        SettingsReader reader = new(store, _time);
 
         Assert.False(reader.Current.HasLoaded);
         Assert.False(SettingsSnapshot.Empty.HasLoaded);
@@ -238,9 +238,9 @@ public sealed class SettingsHardeningFacts
             body["values"] = new JsonObject { [SettingKeys.PublicDelayMinutes] = 2880, [SettingKeys.PublicHoldBackNm] = "secret-looking text" };
             return Result.Success();
         }, CancellationToken.None);
-        var logger = new CapturingLogger();
+        CapturingLogger logger = new();
 
-        var snapshot = await new SettingsReader(_store, _time, logger).GetAsync(CancellationToken.None);
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time, logger).GetAsync(CancellationToken.None);
 
         Assert.Equal(2880, snapshot.Get<int>(SettingKeys.PublicDelayMinutes));
         Assert.False(snapshot.IsSet(SettingKeys.StatsSince));
@@ -263,7 +263,7 @@ public sealed class SettingsHardeningFacts
             return Result.Success();
         }, CancellationToken.None);
 
-        var snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
 
         Assert.False(snapshot.IsSet(SettingKeys.PublicDelayMinutes));
         Assert.Equal(1440, snapshot.Get<int>(SettingKeys.PublicDelayMinutes));
@@ -272,7 +272,7 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task AStoredDelayOfZeroOrTheMaximumIsAcceptedAndAnOldDelayInHoursIsIgnored()
     {
-        foreach (var minutes in new[] { 0, 1, 4320 })
+        foreach (int minutes in new[] { 0, 1, 4320 })
         {
             await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
             {
@@ -280,7 +280,7 @@ public sealed class SettingsHardeningFacts
                 return Result.Success();
             }, CancellationToken.None);
 
-            var snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+            SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
             Assert.True(snapshot.IsSet(SettingKeys.PublicDelayMinutes));
             Assert.Equal(minutes, snapshot.Get<int>(SettingKeys.PublicDelayMinutes));
         }
@@ -292,7 +292,7 @@ public sealed class SettingsHardeningFacts
             return Result.Success();
         }, CancellationToken.None);
 
-        var old = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+        SettingsSnapshot old = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
         Assert.False(old.IsSet(SettingKeys.PublicDelayMinutes));
         Assert.Equal(1440, old.Get<int>(SettingKeys.PublicDelayMinutes));
     }
@@ -300,9 +300,9 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task SettingTheDelayToZeroNeedsConfirmAndSaysThePrivacyRulesAreOff()
     {
-        var service = Service();
+        SettingsService service = Service();
 
-        var refused = await service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(service, SettingKeys.PublicDelayMinutes)), JsonValue.Create(0), CancellationToken.None);
+        Result<SettingState> refused = await service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(service, SettingKeys.PublicDelayMinutes)), JsonValue.Create(0), CancellationToken.None);
 
         Assert.Equal("confirm", refused.Error!.FieldErrors!.Keys.Single());
         Assert.Contains("This switches off the public privacy rules: everyone can see every passage, including the one in progress, and privacy zones and the hold-back are ignored.", refused.Error.FieldErrors["confirm"][0], StringComparison.Ordinal);
@@ -314,10 +314,10 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task LoweringTheDelayNeedsConfirmButRaisingItDoesNot()
     {
-        var service = Service();
+        SettingsService service = Service();
         await SaveAsync(service, SettingKeys.PublicDelayMinutes, JsonValue.Create(4320));
 
-        var lower = await service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(service, SettingKeys.PublicDelayMinutes)), JsonValue.Create(2880), CancellationToken.None);
+        Result<SettingState> lower = await service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(service, SettingKeys.PublicDelayMinutes)), JsonValue.Create(2880), CancellationToken.None);
         Assert.Equal("confirm", lower.Error!.FieldErrors!.Keys.Single());
 
         await SaveAsync(service, SettingKeys.PublicDelayMinutes, JsonValue.Create(2880), confirm: true);
@@ -330,8 +330,8 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task SettingTheHoldBackToZeroNeedsConfirmAndOtherValuesDoNot()
     {
-        var service = Service();
-        var zero = await service.SaveAsync(Edit(SettingKeys.PublicHoldBackNm, await ETagAsync(service, SettingKeys.PublicHoldBackNm)), JsonValue.Create(0m), CancellationToken.None);
+        SettingsService service = Service();
+        Result<SettingState> zero = await service.SaveAsync(Edit(SettingKeys.PublicHoldBackNm, await ETagAsync(service, SettingKeys.PublicHoldBackNm)), JsonValue.Create(0m), CancellationToken.None);
         Assert.Equal("confirm", zero.Error!.FieldErrors!.Keys.Single());
 
         await SaveAsync(service, SettingKeys.PublicHoldBackNm, JsonValue.Create(10m));
@@ -349,10 +349,10 @@ public sealed class SettingsHardeningFacts
             body["values"] = new JsonObject { [SettingKeys.PublicPrivacyZones] = "garbled" };
             return Result.Success();
         }, CancellationToken.None);
-        var service = Service();
-        var etag = SettingsCodec.ETagOf(JsonValue.Create("garbled"));
+        SettingsService service = Service();
+        string etag = SettingsCodec.ETagOf(JsonValue.Create("garbled"));
 
-        var refused = await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag), new JsonArray(), CancellationToken.None);
+        Result<SettingState> refused = await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag), new JsonArray(), CancellationToken.None);
         Assert.Equal("confirm", refused.Error!.FieldErrors!.Keys.Single());
 
         Assert.True((await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag, confirm: true), new JsonArray(), CancellationToken.None)).IsSuccess);
@@ -364,8 +364,8 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task ValidationMessagesForSensitiveSettingsCarryNoAddressAndNoZoneName()
     {
-        var service = Service();
-        var messages = new List<string>
+        SettingsService service = Service();
+        List<string> messages = new()
         {
             (await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, true), new JsonArray("not-an-address-secret"), CancellationToken.None)).Error!.Message,
             (await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, true), new JsonArray("dup@example.com", "DUP@example.com"), CancellationToken.None)).Error!.Message,

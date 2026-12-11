@@ -21,6 +21,7 @@ using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 namespace NashaFn.Apis.Http;
 
@@ -31,7 +32,7 @@ public sealed class GetPublicPassages(PublicPassagesApi publicApi)
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = PublicPassagesRoutes.Passages)] HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await publicApi.GetAsync(ClientAddress.From(request), cancellationToken);
+        Result<PublicPassagesResponse> result = await publicApi.GetAsync(ClientAddress.From(request), cancellationToken);
         if (result.IsSuccess)
         {
             PublicPassagesApi.MarkPublicCache(request.HttpContext.Response);

@@ -90,18 +90,18 @@ public sealed class PublicTrackingOptionsValidator : IValidateOptions<PublicTrac
             return ValidateOptionsResult.Fail($"{PublicTrackingOptions.SectionName}:HoldBackNm must be from 0 to {PublicTrackingOptions.MaxHoldBackNm} nautical miles.");
         }
 
-        var zones = options.PrivacyZones;
-        var zonesPath = $"{PublicTrackingOptions.SectionName}:PrivacyZones";
+        List<PrivacyZoneOptions> zones = options.PrivacyZones;
+        string zonesPath = $"{PublicTrackingOptions.SectionName}:PrivacyZones";
         if (zones.Count > PublicTrackingOptions.MaxPrivacyZones)
         {
             return ValidateOptionsResult.Fail($"{zonesPath} can hold at most {PublicTrackingOptions.MaxPrivacyZones} zones.");
         }
 
         // The messages name the zone's index, never its name or position.
-        for (var zoneIdx = 0; zoneIdx < zones.Count; zoneIdx++)
+        for (int zoneIdx = 0; zoneIdx < zones.Count; zoneIdx++)
         {
-            var zone = zones[zoneIdx];
-            var at = $"{zonesPath}:{zoneIdx}";
+            PrivacyZoneOptions zone = zones[zoneIdx];
+            string at = $"{zonesPath}:{zoneIdx}";
             if (string.IsNullOrWhiteSpace(zone.Name))
             {
                 return ValidateOptionsResult.Fail($"{at}:Name must not be empty.");

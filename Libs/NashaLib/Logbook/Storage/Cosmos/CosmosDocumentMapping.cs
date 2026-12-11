@@ -73,7 +73,7 @@ internal static class CosmosDocumentMapping
     public static JsonObject ToDocument(PersonRecord person)
     {
         ArgumentNullException.ThrowIfNull(person);
-        var document = Envelope(PersonDocumentId(person.Id), PersonType, "objectId", person.Id, person);
+        JsonObject document = Envelope(PersonDocumentId(person.Id), PersonType, "objectId", person.Id, person);
 
         // The container's partition key is /vesselId; a document without it is refused (400) on create.
         document[VesselIdProperty] = Vessels.Nasha;
@@ -137,11 +137,11 @@ internal static class CosmosDocumentMapping
     {
         ArgumentNullException.ThrowIfNull(row);
 
-        return row["cost"] is JsonValue cost && cost.TryGetValue<decimal>(out var value) ? value : null;
+        return row["cost"] is JsonValue cost && cost.TryGetValue<decimal>(out decimal value) ? value : null;
     }
 
     private static string Text(JsonObject row, string name) =>
-        row[name] is JsonValue value && value.TryGetValue<string>(out var text)
+        row[name] is JsonValue value && value.TryGetValue<string>(out string? text)
             ? text
             : throw new InvalidDataException($"A logbook row has no '{name}'.");
 
@@ -152,21 +152,21 @@ internal static class CosmosDocumentMapping
     public static bool IsDeleting(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return document[DeletingProperty] is JsonValue deleting && deleting.TryGetValue<bool>(out var value) && value;
+        return document[DeletingProperty] is JsonValue deleting && deleting.TryGetValue<bool>(out bool value) && value;
     }
 
     public static string? DeleteAuthorisedBy(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return document[DeleteIfMatchProperty] is JsonValue ifMatch && ifMatch.TryGetValue<string>(out var value) ? value : null;
+        return document[DeleteIfMatchProperty] is JsonValue ifMatch && ifMatch.TryGetValue<string>(out string? value) ? value : null;
     }
 
     // The stored project, marked: reads answer 404 from here on, and only the If-Match that started it counts as its delete.
     public static JsonObject MarkDeleting(JsonObject stored, string ifMatch)
     {
         ArgumentNullException.ThrowIfNull(stored);
-        var marked = new JsonObject();
-        foreach (var (name, value) in stored.Where(property => !IsSystemProperty(property.Key)))
+        JsonObject marked = new();
+        foreach ((string? name, JsonNode? value) in stored.Where(property => !IsSystemProperty(property.Key)))
         {
             marked[name] = value?.DeepClone();
         }
@@ -178,17 +178,17 @@ internal static class CosmosDocumentMapping
 
     private static JsonObject Envelope<T>(string documentId, string type, string recordIdName, string recordId, T record)
     {
-        var body = JsonSerializer.SerializeToNode(record, StorageJson.Options)?.AsObject()
+        JsonObject body = JsonSerializer.SerializeToNode(record, StorageJson.Options)?.AsObject()
             ?? throw new InvalidOperationException($"{typeof(T).Name} serialised to nothing.");
         body.Remove(IdProperty);
 
-        var document = new JsonObject
+        JsonObject document = new()
         {
             [IdProperty] = documentId,
             [TypeProperty] = type,
             [recordIdName] = recordId,
         };
-        foreach (var (name, value) in body.ToList())
+        foreach ((string? name, JsonNode? value) in body.ToList())
         {
             // A record field named like the envelope would be overwritten or misread: a bug, so stop.
             if (document.ContainsKey(name) || name is DeletingProperty or DeleteIfMatchProperty || IsSystemProperty(name))
@@ -220,14 +220,14 @@ internal static class CosmosDocumentMapping
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var type = document[TypeProperty] is JsonValue typeValue && typeValue.TryGetValue<string>(out var text) ? text : null;
+        string? type = document[TypeProperty] is JsonValue typeValue && typeValue.TryGetValue<string>(out string? text) ? text : null;
         if (type != expectedType)
         {
             throw new InvalidDataException($"Logbook document {document[IdProperty]} is a '{type}', not a '{expectedType}'.");
         }
 
-        var body = new JsonObject();
-        foreach (var (name, value) in document)
+        JsonObject body = new();
+        foreach ((string? name, JsonNode? value) in document)
         {
             if (name is IdProperty or TypeProperty or DeletingProperty or DeleteIfMatchProperty || IsSystemProperty(name))
             {

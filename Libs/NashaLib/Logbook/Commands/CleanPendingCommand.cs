@@ -56,9 +56,9 @@ internal sealed class CleanPendingCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var apply = new Option<bool>("--apply") { Description = "Delete the stale uploads. Without it nothing is changed." };
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var verb = new Command(VerbName, "Remove photos and PDFs whose upload was never completed (dry run unless --apply).")
+        Option<bool> apply = new("--apply") { Description = "Delete the stale uploads. Without it nothing is changed." };
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Command verb = new(VerbName, "Remove photos and PDFs whose upload was never completed (dry run unless --apply).")
         {
             apply,
             vessel,
@@ -83,18 +83,18 @@ internal sealed class CleanPendingCommand(
 
         // The owner may have changed the cut-off; a store that cannot be read stops the run before anything is judged stale.
         await settings.RefreshAsync(cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var cutoff = now - mediaOptions.CurrentValue.StalePendingAge;
-        var found = await FindAsync(options.VesselId, cutoff, cancellationToken);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        DateTimeOffset cutoff = now - mediaOptions.CurrentValue.StalePendingAge;
+        Result<IReadOnlyList<Stale>> found = await FindAsync(options.VesselId, cutoff, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var total = found.Value.Sum(entry => entry.Files.Count);
+        int total = found.Value.Sum(entry => entry.Files.Count);
         await console.Out.WriteLineAsync(options.Apply ? "Clean-pending summary" : "Dry run summary");
         await console.Out.WriteLineAsync($"  Pending uploads older than {mediaOptions.CurrentValue.StalePendingHours} hours: {total} on {found.Value.Count} note(s)");
-        foreach (var entry in found.Value)
+        foreach (Stale entry in found.Value)
         {
             await console.Out.WriteLineAsync($"    project {entry.ProjectId} note {entry.Note.Id}: {entry.Files.Count}");
         }
@@ -105,9 +105,9 @@ internal sealed class CleanPendingCommand(
             return Result.Success();
         }
 
-        foreach (var entry in found.Value)
+        foreach (Stale entry in found.Value)
         {
-            var removed = await RemoveAsync(options.VesselId, entry, cutoff, now, cancellationToken);
+            Result removed = await RemoveAsync(options.VesselId, entry, cutoff, now, cancellationToken);
             if (removed.IsFailure)
             {
                 return removed.Error;
@@ -120,18 +120,18 @@ internal sealed class CleanPendingCommand(
 
     private async Task<Result<IReadOnlyList<Stale>>> FindAsync(string vesselId, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
-        var found = new List<Stale>();
-        foreach (var project in await store.ListProjectsAsync(vesselId, cancellationToken))
+        List<Stale> found = new();
+        foreach (Versioned<Project> project in await store.ListProjectsAsync(vesselId, cancellationToken))
         {
-            var notes = await store.ListNotesAsync(vesselId, project.Value.Id, cancellationToken);
+            Result<IReadOnlyList<Versioned<ProjectNote>>> notes = await store.ListNotesAsync(vesselId, project.Value.Id, cancellationToken);
             if (notes.IsFailure)
             {
                 return notes.Error;
             }
 
-            foreach (var note in notes.Value)
+            foreach (Versioned<ProjectNote> note in notes.Value)
             {
-                var files = StaleFiles(note.Value, cutoff);
+                List<NoteAttachment> files = StaleFiles(note.Value, cutoff);
                 if (files.Count > 0)
                 {
                     found.Add(new Stale(project.Value.Id, note.Value, files));
@@ -149,21 +149,21 @@ internal sealed class CleanPendingCommand(
     // The attachment goes from the note first, then its blob, so a failure never leaves a Ready-looking file without a blob.
     private async Task<Result> RemoveAsync(string vesselId, Stale entry, DateTimeOffset cutoff, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; attempt <= Attempts; attempt++)
+        for (int attempt = 1; attempt <= Attempts; attempt++)
         {
-            var stored = await store.GetNoteAsync(vesselId, entry.ProjectId, entry.Note.Id, cancellationToken);
+            Result<Versioned<ProjectNote>> stored = await store.GetNoteAsync(vesselId, entry.ProjectId, entry.Note.Id, cancellationToken);
             if (stored.IsFailure)
             {
                 // The note went since the report: its files went with it.
                 return stored.Error.Kind == ErrorKind.NotFound ? Result.Success() : stored.Error;
             }
 
-            var stale = StaleFiles(stored.Value.Value, cutoff);
-            var staleIds = stale.Select(file => file.Id).ToHashSet(StringComparer.Ordinal);
-            var remaining = stored.Value.Value.Attachments.Where(file => !staleIds.Contains(file.Id)).ToList();
+            List<NoteAttachment> stale = StaleFiles(stored.Value.Value, cutoff);
+            HashSet<string> staleIds = stale.Select(file => file.Id).ToHashSet(StringComparer.Ordinal);
+            List<NoteAttachment> remaining = stored.Value.Value.Attachments.Where(file => !staleIds.Contains(file.Id)).ToList();
             // Decision #68: a text-less note whose only files never arrived goes with them, not left empty.
-            var left = stored.Value.Value with { Attachments = remaining };
-            var replaced = LogbookRules.IsEmpty(left)
+            ProjectNote left = stored.Value.Value with { Attachments = remaining };
+            Result replaced = LogbookRules.IsEmpty(left)
                 ? await store.DeleteNoteAsync(vesselId, entry.ProjectId, entry.Note.Id, stored.Value.ETag, cancellationToken)
                 : (Result)await store.ReplaceNoteAsync(left, stored.Value.ETag, cancellationToken);
             if (replaced.IsFailure)
@@ -176,7 +176,7 @@ internal sealed class CleanPendingCommand(
                 return replaced.Error;
             }
 
-            foreach (var file in stale)
+            foreach (NoteAttachment file in stale)
             {
                 await media.DeleteAsync(NoteMedia.BlobName(vesselId, entry.Note.Id, file.Id), cancellationToken);
             }

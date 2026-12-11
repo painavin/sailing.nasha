@@ -52,7 +52,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
     public Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var invalid = SegmentChecks.CheckVessel(vesselId) ?? SegmentChecks.CheckBatch(vesselId, segments);
+        Error? invalid = SegmentChecks.CheckVessel(vesselId) ?? SegmentChecks.CheckBatch(vesselId, segments);
         if (invalid is not null)
         {
             return Task.FromResult<Result<SegmentWriteCounts>>(invalid);
@@ -61,10 +61,10 @@ internal sealed class InMemorySegmentStore : ISegmentStore
         int created = 0, updated = 0, unchanged = 0;
         lock (_gate)
         {
-            foreach (var segment in segments.Select(SegmentChecks.ToStoredPrecision))
+            foreach (Segment? segment in segments.Select(SegmentChecks.ToStoredPrecision))
             {
-                var key = (vesselId, segment.Id);
-                if (!_segments.TryGetValue(key, out var stored))
+                (string vesselId, string Id) key = (vesselId, segment.Id);
+                if (!_segments.TryGetValue(key, out Segment? stored))
                 {
                     created++;
                 }
@@ -95,7 +95,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
 
         lock (_gate)
         {
-            var ids = _segments.Keys.Where(key => key.VesselId == vesselId).ToList();
+            List<(string VesselId, string Id)> ids = _segments.Keys.Where(key => key.VesselId == vesselId).ToList();
             ids.ForEach(key => _segments.Remove(key));
             return Task.FromResult(Result.Success(ids.Count));
         }

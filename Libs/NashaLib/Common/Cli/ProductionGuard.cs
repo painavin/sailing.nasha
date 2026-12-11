@@ -61,7 +61,7 @@ public sealed class ProductionGuard(INashaConsole console, TokenCredential crede
         }
 
         await console.Out.WriteAsync($"This acts on PRODUCTION data. Type '{ConfirmationWord}' to continue: ");
-        var answer = await console.ReadLineAsync(cancellationToken);
+        string? answer = await console.ReadLineAsync(cancellationToken);
 
         if (!string.Equals(answer?.Trim(), ConfirmationWord, StringComparison.Ordinal))
         {
@@ -75,7 +75,7 @@ public sealed class ProductionGuard(INashaConsole console, TokenCredential crede
     // Neither the expected id nor the signed-in one is ever put in a message.
     private async Task<Result> CheckIdentityAsync(CancellationToken cancellationToken)
     {
-        var expected = options.Value.OwnerObjectId?.Trim();
+        string? expected = options.Value.OwnerObjectId?.Trim();
         if (string.IsNullOrEmpty(expected))
         {
             return Error.Forbidden(
@@ -84,11 +84,11 @@ public sealed class ProductionGuard(INashaConsole console, TokenCredential crede
 
         await console.Out.WriteLineAsync("Checking your Azure sign-in...");
         string? signedIn;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.Value.AzureTimeout);
         try
         {
-            var token = await credential.GetTokenAsync(new TokenRequestContext(_identityScopes), timeout.Token);
+            AccessToken token = await credential.GetTokenAsync(new TokenRequestContext(_identityScopes), timeout.Token);
             signedIn = new JsonWebTokenHandler().ReadJsonWebToken(token.Token).TryGetPayloadValue("oid", out string? oid) ? oid : null;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

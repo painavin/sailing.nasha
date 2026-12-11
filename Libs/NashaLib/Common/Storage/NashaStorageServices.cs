@@ -41,7 +41,7 @@ public static class NashaStorageServices
         ArgumentNullException.ThrowIfNull(configuration);
 
         // The same lenient parse as EnvironmentGuard, so "local" can't mean Local to NashaWeb but Azure to storage.
-        var parsed = NashaEnvironments.TryParse(configuration[NashaOptions.EnvironmentKey], out var environment);
+        bool parsed = NashaEnvironments.TryParse(configuration[NashaOptions.EnvironmentKey], out NashaEnvironment environment);
         if (parsed && environment == NashaEnvironment.Local)
         {
             return AddLocalStorage(services, configuration);

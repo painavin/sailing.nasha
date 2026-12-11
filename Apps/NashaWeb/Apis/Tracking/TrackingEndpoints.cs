@@ -12,6 +12,7 @@
  *      Navin Pai
  *
  */
+using System.Collections.Generic;
 using System.Threading;
 
 using Microsoft.AspNetCore.Builder;
@@ -33,7 +34,7 @@ public static class TrackingEndpoints
 {
     public static RouteGroupBuilder MapTrackingApis(this RouteGroupBuilder api)
     {
-        var tracking = api.MapGroup(string.Empty)
+        RouteGroupBuilder tracking = api.MapGroup(string.Empty)
             .WithTags("Tracking")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -47,8 +48,8 @@ public static class TrackingEndpoints
             TrackingApi trackingApi,
             CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
-            var result = await trackingApi.GetLatestAsync(principal, vessel, cancellationToken);
+            NashaPrincipal principal = reader.Read(http.Request);
+            Result<LatestGpsFixResponse> result = await trackingApi.GetLatestAsync(principal, vessel, cancellationToken);
             return ToHttp(result, principal);
         }).WithName("GetLatestGpsFix");
 
@@ -62,9 +63,9 @@ public static class TrackingEndpoints
             SegmentsApi segmentsApi,
             CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
-            var query = new SegmentsQuery { Vessel = vessel, From = from, Until = until };
-            var result = await segmentsApi.GetSegmentsAsync(principal, query, cancellationToken);
+            NashaPrincipal principal = reader.Read(http.Request);
+            SegmentsQuery query = new() { Vessel = vessel, From = from, Until = until };
+            Result<SegmentListResponse> result = await segmentsApi.GetSegmentsAsync(principal, query, cancellationToken);
             return ToHttp(result, principal);
         }).WithName("GetSegments");
 
@@ -76,14 +77,14 @@ public static class TrackingEndpoints
             IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json,
             CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
-            var access = processApi.CheckAccess(principal);
+            NashaPrincipal principal = reader.Read(http.Request);
+            Result<IReadOnlySet<Role>> access = processApi.CheckAccess(principal);
             if (access.IsFailure)
             {
                 return (Results<Ok<ProcessRunResponse>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
             }
 
-            var read = await BoundedJson.ReadAsync<ProcessPositionsRequest>(http.Request, ProcessRoutes.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
+            BoundedBody<ProcessPositionsRequest> read = await BoundedJson.ReadAsync<ProcessPositionsRequest>(http.Request, ProcessRoutes.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
             switch (read.Problem)
             {
                 case BoundedBodyProblem.TooLarge:
@@ -103,8 +104,8 @@ public static class TrackingEndpoints
             ProcessApi processApi,
             CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
-            var result = await processApi.LastAsync(principal, cancellationToken);
+            NashaPrincipal principal = reader.Read(http.Request);
+            Result<ProcessLastResponse> result = await processApi.LastAsync(principal, cancellationToken);
             return ToHttp(result, principal);
         }).WithName("GetLastProcessRun");
 

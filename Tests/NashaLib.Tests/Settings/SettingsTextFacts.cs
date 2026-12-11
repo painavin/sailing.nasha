@@ -36,18 +36,18 @@ public sealed partial class SettingsTextFacts
     {
         switch (node)
         {
-            case JsonValue value when value.TryGetValue<string>(out var text):
+            case JsonValue value when value.TryGetValue<string>(out string? text):
                 yield return text;
                 break;
             case JsonArray array:
-                foreach (var item in array.SelectMany(Strings))
+                foreach (string item in array.SelectMany(Strings))
                 {
                     yield return item;
                 }
 
                 break;
             case JsonObject obj:
-                foreach (var item in obj.Select(pair => pair.Value).SelectMany(Strings))
+                foreach (string item in obj.Select(pair => pair.Value).SelectMany(Strings))
                 {
                     yield return item;
                 }
@@ -62,13 +62,13 @@ public sealed partial class SettingsTextFacts
     [Fact]
     public async Task NothingTheApiReturnsForASettingCarriesADeveloperReference()
     {
-        var store = new InMemorySettingsStore();
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
-        var service = new SettingsService(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles()], time);
-        var api = new SettingsApi(service, new RoleGuard(), new People(), new ServiceIdentity("NashaWeb", "1.2.3+abcdef012345"), Options.Create(new NashaOptions { Environment = NashaEnvironment.Local }));
+        InMemorySettingsStore store = new();
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+        SettingsService service = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles()], time);
+        SettingsApi api = new(service, new RoleGuard(), new People(), new ServiceIdentity("NashaWeb", "1.2.3+abcdef012345"), Options.Create(new NashaOptions { Environment = NashaEnvironment.Local }));
 
-        var response = (await api.ListAsync(ApiHarness.SignedIn(Guid.NewGuid(), Role.Owner), CancellationToken.None)).Value;
-        var json = JsonSerializer.SerializeToNode(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        SettingsResponse response = (await api.ListAsync(ApiHarness.SignedIn(Guid.NewGuid(), Role.Owner), CancellationToken.None)).Value;
+        JsonNode? json = JsonSerializer.SerializeToNode(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         AssertNoReferences(Strings(json), "API response");
         Assert.True(response.Settings.Count >= 105);
@@ -83,7 +83,7 @@ public sealed partial class SettingsTextFacts
     [Fact]
     public void EveryCatalogStringThatCanBeShownIsFreeOfReferences()
     {
-        var shown = SettingsCatalog.All.SelectMany(setting => new[] { setting.Label, setting.Help, setting.Section, setting.Unit ?? string.Empty }
+        IEnumerable<string> shown = SettingsCatalog.All.SelectMany(setting => new[] { setting.Label, setting.Help, setting.Section, setting.Unit ?? string.Empty }
             .Concat(setting.Keywords).Concat(setting.Choices ?? []).Concat(Strings(setting.Default)).Concat([setting.Category.Label(), setting.Category.Group(), setting.PatternMessage ?? string.Empty]));
 
         AssertNoReferences(shown, "catalog");
@@ -92,17 +92,17 @@ public sealed partial class SettingsTextFacts
     [Fact]
     public async Task EveryMessageThatCanReachThePageIsFreeOfReferences()
     {
-        var store = new InMemorySettingsStore();
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
-        var service = new SettingsService(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles()], time);
-        var messages = new List<string>();
+        InMemorySettingsStore store = new();
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+        SettingsService service = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles()], time);
+        List<string> messages = new();
 
         // Validator messages for a bad value of every kind of setting, and for no value at all.
-        foreach (var setting in SettingsCatalog.All)
+        foreach (SettingDefinition setting in SettingsCatalog.All)
         {
-            foreach (var bad in new JsonNode?[] { null, JsonValue.Create("x"), JsonValue.Create(-5), JsonValue.Create(1_000_000_000), new JsonArray(JsonValue.Create(1)), new JsonObject() })
+            foreach (JsonNode? bad in new JsonNode?[] { null, JsonValue.Create("x"), JsonValue.Create(-5), JsonValue.Create(1_000_000_000), new JsonArray(JsonValue.Create(1)), new JsonObject() })
             {
-                var result = SettingValidator.Validate(setting, bad, []);
+                Result<JsonNode?> result = SettingValidator.Validate(setting, bad, []);
                 if (result.IsFailure)
                 {
                     messages.Add(result.Error.Message);
@@ -111,24 +111,24 @@ public sealed partial class SettingsTextFacts
             }
 
             // Service messages: a refused save of every setting (read-only, coming soon, no ETag, a stale one, confirmation).
-            foreach (var edit in new[] { new SettingsEdit("o", _owner, setting.Key, null), new SettingsEdit("o", _owner, setting.Key, "\"stale\"") { Confirm = false }, new SettingsEdit("o", new HashSet<Role> { Role.Editor }, setting.Key, "\"default\"") })
+            foreach (SettingsEdit edit in new[] { new SettingsEdit("o", _owner, setting.Key, null), new SettingsEdit("o", _owner, setting.Key, "\"stale\"") { Confirm = false }, new SettingsEdit("o", new HashSet<Role> { Role.Editor }, setting.Key, "\"default\"") })
             {
-                var saved = await service.SaveAsync(edit, JsonValue.Create(1), CancellationToken.None);
-                var reset = await service.ResetAsync(edit, CancellationToken.None);
+                Result<SettingState> saved = await service.SaveAsync(edit, JsonValue.Create(1), CancellationToken.None);
+                Result<SettingState> reset = await service.ResetAsync(edit, CancellationToken.None);
                 messages.AddRange(new[] { saved, reset }.Where(result => result.IsFailure).Select(result => result.Error!).SelectMany(error => new[] { error.Message }.Concat(error.FieldErrors?.Values.SelectMany(texts => texts) ?? [])));
             }
         }
 
         // Confirmation messages (alarms, zones, lowering the delay, the hold-back at 0) and the unknown-setting message.
-        var wired = SettingsServiceFacts.WiredAlarmCatalog;
-        var confirming = new SettingsService(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles()], time, wired);
-        foreach (var (key, value) in new (string, JsonNode)[] { (SettingKeys.AlertWindKnots, JsonValue.Create(40m)), (SettingKeys.PublicHoldBackNm, JsonValue.Create(0m)) })
+        IReadOnlyList<SettingDefinition> wired = SettingsServiceFacts.WiredAlarmCatalog;
+        SettingsService confirming = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles()], time, wired);
+        foreach ((string key, JsonNode value) in new (string, JsonNode)[] { (SettingKeys.AlertWindKnots, JsonValue.Create(40m)), (SettingKeys.PublicHoldBackNm, JsonValue.Create(0m)) })
         {
-            var asked = await confirming.SaveAsync(new SettingsEdit("o", _owner, key, "\"default\""), value, CancellationToken.None);
+            Result<SettingState> asked = await confirming.SaveAsync(new SettingsEdit("o", _owner, key, "\"default\""), value, CancellationToken.None);
             messages.AddRange(asked.Error?.FieldErrors?.Values.SelectMany(texts => texts) ?? []);
         }
 
-        var unknown = await service.GetAsync(_owner, "Nasha:No:Such", CancellationToken.None);
+        Result<SettingState> unknown = await service.GetAsync(_owner, "Nasha:No:Such", CancellationToken.None);
         messages.Add(unknown.Error!.Message);
 
         Assert.NotEmpty(messages);

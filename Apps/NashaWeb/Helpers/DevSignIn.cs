@@ -79,7 +79,7 @@ internal static partial class DevSignIn
         // Static Web Apps adds the header at its edge; here the cookie stands in for its session.
         app.Use(async (context, next) =>
         {
-            if (TryGetUser(context.Request, out var user))
+            if (TryGetUser(context.Request, out DevUser? user))
             {
                 context.Request.Headers[ClientPrincipalHeader.Name] = EncodePrincipal(user);
             }
@@ -107,12 +107,12 @@ internal static partial class DevSignIn
             }
 
             // Validated, never cleaned up: a bad name is refused rather than turned into a different one.
-            if (!TryNormalizeName(name, out var displayName, out var nameError))
+            if (!TryNormalizeName(name, out string? displayName, out string? nameError))
             {
                 return Results.BadRequest(nameError);
             }
 
-            var cookieOptions = new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/" };
+            CookieOptions cookieOptions = new() { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/" };
             context.Response.Cookies.Append(CookieName, user, cookieOptions);
             if (displayName is null)
             {
@@ -139,21 +139,21 @@ internal static partial class DevSignIn
         // Same shape as Static Web Apps' /.auth/me; the roles come from the real roles function code.
         app.MapGet(MePath, async (HttpRequest request, RolesApi rolesApi, CancellationToken cancellationToken) =>
         {
-            if (!TryGetUser(request, out var user))
+            if (!TryGetUser(request, out DevUser? user))
             {
                 return Results.Json(new { clientPrincipal = (object?)null });
             }
 
-            var claims = ClaimsOf(user);
-            var signIn = JsonSerializer.SerializeToUtf8Bytes(new
+            IReadOnlyList<DevClaim> claims = ClaimsOf(user);
+            byte[] signIn = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 identityProvider = SignInProviders.Dev,
                 userId = UserIdOf(user),
                 userDetails = user.ObjectId.ToString("D"),
                 claims,
             });
-            using var body = new MemoryStream(signIn);
-            var roles = await rolesApi.GetRolesAsync(body, cancellationToken);
+            using MemoryStream body = new(signIn);
+            GetRolesResponse roles = await rolesApi.GetRolesAsync(body, cancellationToken);
 
             return Results.Json(new
             {
@@ -174,7 +174,7 @@ internal static partial class DevSignIn
     // Shaped like the ID token claims Static Web Apps passes on, with the app role in a roles claim.
     internal static IReadOnlyList<DevClaim> ClaimsOf(DevUser user)
     {
-        var claims = new List<DevClaim>
+        List<DevClaim> claims = new()
         {
             new("oid", user.ObjectId.ToString("D")),
             new("name", user.DisplayName),
@@ -198,14 +198,14 @@ internal static partial class DevSignIn
     private static bool TryGetUser(HttpRequest request, out DevUser user)
     {
         user = null!;
-        if (!request.Cookies.TryGetValue(CookieName, out var name) || Find(name) is not { } found)
+        if (!request.Cookies.TryGetValue(CookieName, out string? name) || Find(name) is not { } found)
         {
             return false;
         }
 
         // The cookie is the browser's, so the name is checked again; a bad one falls back to the sample name.
-        user = request.Cookies.TryGetValue(NameCookieName, out var stored)
-            && TryNormalizeName(Uri.UnescapeDataString(stored), out var displayName, out _) && displayName is not null
+        user = request.Cookies.TryGetValue(NameCookieName, out string? stored)
+            && TryNormalizeName(Uri.UnescapeDataString(stored), out string? displayName, out _) && displayName is not null
             ? found with { DisplayName = displayName }
             : found;
         return true;
@@ -217,7 +217,7 @@ internal static partial class DevSignIn
     {
         name = null;
         error = null;
-        var trimmed = raw?.Trim();
+        string? trimmed = raw?.Trim();
         if (string.IsNullOrEmpty(trimmed))
         {
             return true;
@@ -253,9 +253,9 @@ internal static partial class DevSignIn
             return fallback;
         }
 
-        var queryAt = requested.IndexOf('?', StringComparison.Ordinal);
-        var path = queryAt == -1 ? requested : requested[..queryAt];
-        var query = queryAt == -1 ? string.Empty : requested[queryAt..];
+        int queryAt = requested.IndexOf('?', StringComparison.Ordinal);
+        string path = queryAt == -1 ? requested : requested[..queryAt];
+        string query = queryAt == -1 ? string.Empty : requested[queryAt..];
         if (!SafePath().IsMatch(path) || (query.Length > 0 && !SafeQuery().IsMatch(query)))
         {
             return fallback;
@@ -272,8 +272,8 @@ internal static partial class DevSignIn
 
     private static string ChooserHtml(string returnTo)
     {
-        var encoder = HtmlEncoder.Default;
-        var html = new StringBuilder();
+        HtmlEncoder encoder = HtmlEncoder.Default;
+        StringBuilder html = new();
         html.Append("""
             <!doctype html>
             <html lang="en">
@@ -302,13 +302,13 @@ internal static partial class DevSignIn
             <form method="get" action="
             """.TrimEnd());
         html.Append(encoder.Encode(LoginPath)).Append("\">\n<fieldset>\n<legend>Sample user</legend>\n");
-        var labels = new (string Name, string Label)[]
+        (string Name, string Label)[] labels = new (string Name, string Label)[]
         {
             ("owner", "Owner"), ("editor", "Editor"), ("crew", "Crew"), ("lookout", "Lookout"),
         };
-        foreach (var (name, label) in labels)
+        foreach ((string? name, string? label) in labels)
         {
-            var id = "user-" + name;
+            string id = "user-" + name;
             html.Append("<label for=\"").Append(encoder.Encode(id)).Append("\"><input type=\"radio\" name=\"user\" id=\"")
                 .Append(encoder.Encode(id)).Append("\" value=\"").Append(encoder.Encode(name)).Append('"')
                 .Append(name == "owner" ? " checked" : string.Empty).Append("> ").Append(encoder.Encode(label)).Append("</label>\n");

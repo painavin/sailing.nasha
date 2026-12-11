@@ -57,7 +57,7 @@ public sealed class SettingsServiceFacts
 
     private async Task<SettingState> SaveAsync(string key, JsonNode? value, bool confirm = false)
     {
-        var saved = await _service.SaveAsync(Edit(key, await ETagAsync(key), confirm: confirm), value, CancellationToken.None);
+        Result<SettingState> saved = await _service.SaveAsync(Edit(key, await ETagAsync(key), confirm: confirm), value, CancellationToken.None);
         Assert.True(saved.IsSuccess, saved.ToString());
         return saved.Value;
     }
@@ -68,7 +68,7 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task AnUnsetSettingReadsItsCatalogDefaultWithTheDefaultETag()
     {
-        var state = (await _service.GetAsync(_owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value;
+        SettingState state = (await _service.GetAsync(_owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value;
         Assert.True(state.IsDefault);
         Assert.Equal(1440, state.Value!.GetValue<int>());
         Assert.Equal(SettingsCodec.DefaultETag, state.ETag);
@@ -77,14 +77,14 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task ASaveStoresTheValueChangesTheETagAndIsAudited()
     {
-        var first = await ETagAsync(SettingKeys.PublicDelayMinutes);
-        var saved = await SaveAsync(SettingKeys.PublicDelayMinutes, JsonValue.Create(1800));
+        string first = await ETagAsync(SettingKeys.PublicDelayMinutes);
+        SettingState saved = await SaveAsync(SettingKeys.PublicDelayMinutes, JsonValue.Create(1800));
 
         Assert.False(saved.IsDefault);
         Assert.Equal(1800, saved.Value!.GetValue<int>());
         Assert.NotEqual(first, saved.ETag);
         Assert.Equal([AuditActions.SettingIntent, AuditActions.SettingUpdate], _audit.Entries.Select(entry => entry.Action).ToArray());
-        var entry = Applied.Single();
+        AuditEntry entry = Applied.Single();
         Assert.Equal("actor-1", entry.Actor);
         Assert.Equal(SettingKeys.PublicDelayMinutes, entry.TargetId);
         Assert.Equal([SettingKeys.PublicDelayMinutes, "applied", "before: 1440", "after: 1800"], entry.ChangedFields);
@@ -95,14 +95,14 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task AStaleETagIsAConflictThatCarriesTheCurrentValueAndWritesNothing()
     {
-        var stale = await ETagAsync(SettingKeys.PublicDelayMinutes);
+        string stale = await ETagAsync(SettingKeys.PublicDelayMinutes);
         await SaveAsync(SettingKeys.PublicDelayMinutes, JsonValue.Create(1800));
-        var auditBaseline = _audit.Entries.Count;
+        int auditBaseline = _audit.Entries.Count;
 
-        var result = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, stale), JsonValue.Create(2160), CancellationToken.None);
+        Result<SettingState> result = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, stale), JsonValue.Create(2160), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
-        var current = Assert.IsType<SettingState>(result.Error.Details);
+        SettingState current = Assert.IsType<SettingState>(result.Error.Details);
         Assert.Equal(1800, current.Value!.GetValue<int>());
         Assert.Equal(auditBaseline, _audit.Entries.Count);
         Assert.Equal(1800, (await _service.GetAsync(_owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value.Value!.GetValue<int>());
@@ -111,10 +111,10 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task SavingOneSettingNeverStalesTheETagOfAnother()
     {
-        var delayETag = await ETagAsync(SettingKeys.PublicDelayMinutes);
+        string delayETag = await ETagAsync(SettingKeys.PublicDelayMinutes);
         await SaveAsync(SettingKeys.PublicHoldBackNm, Num(30m));
 
-        var saved = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, delayETag), JsonValue.Create(2160), CancellationToken.None);
+        Result<SettingState> saved = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, delayETag), JsonValue.Create(2160), CancellationToken.None);
         Assert.True(saved.IsSuccess);
     }
 
@@ -126,24 +126,24 @@ public sealed class SettingsServiceFacts
     [InlineData("*")]
     public async Task AMissingOrWildcardIfMatchIsRefused(string? ifMatch)
     {
-        var result = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, ifMatch), JsonValue.Create(1800), CancellationToken.None);
+        Result<SettingState> result = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, ifMatch), JsonValue.Create(1800), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
     }
 
     [Fact]
     public async Task AnInvalidValueAndAComingSoonSettingAreRefusedBeforeAnyWrite()
     {
-        var tooBig = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag), JsonValue.Create(4321), CancellationToken.None);
+        Result<SettingState> tooBig = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag), JsonValue.Create(4321), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, tooBig.Error!.Kind);
 
-        var soon = await _service.SaveAsync(Edit("Nasha:General:BoatName", SettingsCodec.DefaultETag), JsonValue.Create("Other"), CancellationToken.None);
+        Result<SettingState> soon = await _service.SaveAsync(Edit("Nasha:General:BoatName", SettingsCodec.DefaultETag), JsonValue.Create("Other"), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, soon.Error!.Kind);
         Assert.Contains("coming soon", soon.Error.Message, StringComparison.OrdinalIgnoreCase);
 
-        var fact = await _service.SaveAsync(Edit("Nasha:About:Version", SettingsCodec.DefaultETag), JsonValue.Create("9"), CancellationToken.None);
+        Result<SettingState> fact = await _service.SaveAsync(Edit("Nasha:About:Version", SettingsCodec.DefaultETag), JsonValue.Create("9"), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, fact.Error!.Kind);
 
-        var unknown = await _service.SaveAsync(Edit("Nasha:No:Such", SettingsCodec.DefaultETag), JsonValue.Create(1), CancellationToken.None);
+        Result<SettingState> unknown = await _service.SaveAsync(Edit("Nasha:No:Such", SettingsCodec.DefaultETag), JsonValue.Create(1), CancellationToken.None);
         Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);
         Assert.Empty(_audit.Entries);
     }
@@ -152,12 +152,12 @@ public sealed class SettingsServiceFacts
     public async Task ResetRemovesTheStoredValueSoTheDefaultAppliesAgainAndIsAudited()
     {
         await SaveAsync(SettingKeys.PublicDelayMinutes, JsonValue.Create(1800));
-        var auditBaseline = _audit.Entries.Count;
+        int auditBaseline = _audit.Entries.Count;
 
         // Back to the default 24 is a lowering, so it needs confirm like any other.
-        var refused = await _service.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(SettingKeys.PublicDelayMinutes)), CancellationToken.None);
+        Result<SettingState> refused = await _service.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(SettingKeys.PublicDelayMinutes)), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
-        var reset = await _service.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(SettingKeys.PublicDelayMinutes), confirm: true), CancellationToken.None);
+        Result<SettingState> reset = await _service.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, await ETagAsync(SettingKeys.PublicDelayMinutes), confirm: true), CancellationToken.None);
 
         Assert.True(reset.Value.IsDefault);
         Assert.Equal(1440, reset.Value.Value!.GetValue<int>());
@@ -170,7 +170,7 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task ResettingWhatIsAlreadyTheDefaultChangesAndAuditsNothing()
     {
-        var reset = await _service.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag), CancellationToken.None);
+        Result<SettingState> reset = await _service.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag), CancellationToken.None);
         Assert.True(reset.IsSuccess);
         Assert.Empty(_audit.Entries);
     }
@@ -178,16 +178,16 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task ARoleBelowOwnerCannotReadOrWriteAndTheListIsFilteredToWhatTheyCanRead()
     {
-        var listed = await _service.ListAsync(_editor, CancellationToken.None);
+        Result<IReadOnlyList<SettingState>> listed = await _service.ListAsync(_editor, CancellationToken.None);
         Assert.Equal(["Nasha:People:Roles", "Nasha:People:RoleList", "Nasha:People:SignupWindow"], listed.Value.Select(state => state.Definition.Key).ToArray());
 
-        var read = await _service.GetAsync(_editor, SettingKeys.PublicPrivacyZones, CancellationToken.None);
+        Result<SettingState> read = await _service.GetAsync(_editor, SettingKeys.PublicPrivacyZones, CancellationToken.None);
         Assert.Equal(ErrorKind.Forbidden, read.Error!.Kind);
 
-        var write = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag, _editor), JsonValue.Create(1), CancellationToken.None);
+        Result<SettingState> write = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag, _editor), JsonValue.Create(1), CancellationToken.None);
         Assert.Equal(ErrorKind.Forbidden, write.Error!.Kind);
 
-        var changes = await _service.ChangesAsync(_editor, CancellationToken.None);
+        Result<IReadOnlyList<SettingChange>> changes = await _service.ChangesAsync(_editor, CancellationToken.None);
         Assert.Empty(changes.Value);
 
         Assert.True((await _service.ListAsync(_owner, CancellationToken.None)).Value.Count >= 105);
@@ -196,16 +196,16 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task AnAlarmSettingNeedsConfirmAndTheAuditEntryIsTheStrongerOne()
     {
-        var etag = await ETagAsync(SettingKeys.AlertWindKnots);
-        var refused = await _service.SaveAsync(Edit(SettingKeys.AlertWindKnots, etag), Num(35m), CancellationToken.None);
+        string etag = await ETagAsync(SettingKeys.AlertWindKnots);
+        Result<SettingState> refused = await _service.SaveAsync(Edit(SettingKeys.AlertWindKnots, etag), Num(35m), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
         Assert.Equal("confirm", refused.Error.FieldErrors!.Keys.Single());
         Assert.Empty(_audit.Entries);
 
-        var saved = await _service.SaveAsync(Edit(SettingKeys.AlertWindKnots, etag, confirm: true), Num(35m), CancellationToken.None);
+        Result<SettingState> saved = await _service.SaveAsync(Edit(SettingKeys.AlertWindKnots, etag, confirm: true), Num(35m), CancellationToken.None);
         Assert.True(saved.IsSuccess);
         Assert.Equal([AuditActions.SettingIntent, AuditActions.SettingAlarmUpdate], _audit.Entries.Select(entry => entry.Action).ToArray());
-        var entry = Applied.Single();
+        AuditEntry entry = Applied.Single();
         Assert.Contains("confirmed", entry.ChangedFields);
 
         // The numbers are not secret: what it was and what it became are in the trail and in the change list.
@@ -221,7 +221,7 @@ public sealed class SettingsServiceFacts
     [InlineData(80.01, false)]
     public async Task AnAlarmThresholdRightOnItsLimitIsAcceptedAndJustOutsideIsNot(double knots, bool accepted)
     {
-        var result = await _service.SaveAsync(Edit(SettingKeys.AlertWindKnots, SettingsCodec.DefaultETag, confirm: true), JsonValue.Create((decimal)knots), CancellationToken.None);
+        Result<SettingState> result = await _service.SaveAsync(Edit(SettingKeys.AlertWindKnots, SettingsCodec.DefaultETag, confirm: true), JsonValue.Create((decimal)knots), CancellationToken.None);
         Assert.Equal(accepted, result.IsSuccess);
     }
 
@@ -229,12 +229,12 @@ public sealed class SettingsServiceFacts
     public async Task AnAlarmResetNeedsConfirmToo()
     {
         await SaveAsync(SettingKeys.AlertSilentMinutes, JsonValue.Create(45), confirm: true);
-        var etag = await ETagAsync(SettingKeys.AlertSilentMinutes);
+        string etag = await ETagAsync(SettingKeys.AlertSilentMinutes);
 
-        var refused = await _service.ResetAsync(Edit(SettingKeys.AlertSilentMinutes, etag), CancellationToken.None);
+        Result<SettingState> refused = await _service.ResetAsync(Edit(SettingKeys.AlertSilentMinutes, etag), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
 
-        var done = await _service.ResetAsync(Edit(SettingKeys.AlertSilentMinutes, etag, confirm: true), CancellationToken.None);
+        Result<SettingState> done = await _service.ResetAsync(Edit(SettingKeys.AlertSilentMinutes, etag, confirm: true), CancellationToken.None);
         Assert.True(done.IsSuccess);
         Assert.Equal(AuditActions.SettingAlarmReset, _audit.Entries.Last().Action);
     }
@@ -242,19 +242,19 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task AddingAZoneNeedsNoConfirmButRemovingOrShrinkingOneDoes()
     {
-        var two = new JsonArray(Zone("Test one", 10, 20), Zone("Test two", 11, 21, 10m));
+        JsonArray two = new(Zone("Test one", 10, 20), Zone("Test two", 11, 21, 10m));
         await SaveAsync(SettingKeys.PublicPrivacyZones, two);
 
-        var removed = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones)), new JsonArray(Zone("Test one", 10, 20)), CancellationToken.None);
+        Result<SettingState> removed = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones)), new JsonArray(Zone("Test one", 10, 20)), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, removed.Error!.Kind);
 
-        var shrunk = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones)), new JsonArray(Zone("Test one", 10, 20, 5m), Zone("Test two", 11, 21, 10m)), CancellationToken.None);
+        Result<SettingState> shrunk = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones)), new JsonArray(Zone("Test one", 10, 20, 5m), Zone("Test two", 11, 21, 10m)), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, shrunk.Error!.Kind);
 
-        var grown = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones)), new JsonArray(Zone("Test one", 10, 20, 30m), Zone("Test two", 11, 21, 10m), Zone("Test three", 12, 22)), CancellationToken.None);
+        Result<SettingState> grown = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones)), new JsonArray(Zone("Test one", 10, 20, 30m), Zone("Test two", 11, 21, 10m), Zone("Test three", 12, 22)), CancellationToken.None);
         Assert.True(grown.IsSuccess);
 
-        var confirmedRemoval = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones), confirm: true), new JsonArray(Zone("Test one", 10, 20, 30m)), CancellationToken.None);
+        Result<SettingState> confirmedRemoval = await _service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, await ETagAsync(SettingKeys.PublicPrivacyZones), confirm: true), new JsonArray(Zone("Test one", 10, 20, 30m)), CancellationToken.None);
         Assert.True(confirmedRemoval.IsSuccess);
     }
 
@@ -266,26 +266,26 @@ public sealed class SettingsServiceFacts
         await SaveAsync(SettingKeys.PublicPrivacyZones, new JsonArray(), confirm: true);
 
         Assert.All(Applied, entry => Assert.Equal(AuditActions.SettingZoneUpdate, entry.Action));
-        var fields = _audit.Entries.SelectMany(entry => entry.ChangedFields).ToList();
+        List<string> fields = _audit.Entries.SelectMany(entry => entry.ChangedFields).ToList();
         Assert.Contains("zone added: Test one", fields);
         Assert.Contains("zone changed: Test one", fields);
         Assert.Contains("zone removed: Test one", fields);
         Assert.DoesNotContain(fields, field => field.Contains("12.3", StringComparison.Ordinal) || field.Contains("65.4", StringComparison.Ordinal));
 
-        var changes = (await _service.ChangesAsync(_owner, CancellationToken.None)).Value;
+        IReadOnlyList<SettingChange> changes = (await _service.ChangesAsync(_owner, CancellationToken.None)).Value;
         Assert.All(changes, change => Assert.DoesNotContain("12.3", change.Summary, StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task TheChangesListHoldsTheNewestTwentyWithPlainSummaries()
     {
-        for (var changeIdx = 0; changeIdx < 25; changeIdx++)
+        for (int changeIdx = 0; changeIdx < 25; changeIdx++)
         {
             await SaveAsync(SettingKeys.PublicDelayMinutes, JsonValue.Create(changeIdx % 2 == 0 ? 1800 : 2160), confirm: true);
             _time.Advance(TimeSpan.FromMinutes(1));
         }
 
-        var changes = (await _service.ChangesAsync(_owner, CancellationToken.None)).Value;
+        IReadOnlyList<SettingChange> changes = (await _service.ChangesAsync(_owner, CancellationToken.None)).Value;
         Assert.Equal(SettingsService.MaxChanges, changes.Count);
         Assert.Equal("36:00 to 30:00", changes[0].Summary);
         Assert.True(changes[0].At > changes[1].At);
@@ -297,7 +297,7 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task ABasemapFileMustBeOneOfTheFilesListedAtRunTime()
     {
-        var etag = await ETagAsync(SettingKeys.BasemapTilesFile);
+        string etag = await ETagAsync(SettingKeys.BasemapTilesFile);
         Assert.True((await _service.SaveAsync(Edit(SettingKeys.BasemapTilesFile, etag), JsonValue.Create("tiles-20261209.pmtiles"), CancellationToken.None)).IsSuccess);
         Assert.Equal(ErrorKind.Validation, (await _service.SaveAsync(Edit(SettingKeys.BasemapTilesFile, await ETagAsync(SettingKeys.BasemapTilesFile)), JsonValue.Create("tiles-19990101.pmtiles"), CancellationToken.None)).Error!.Kind);
         Assert.Contains("tiles-20261101.pmtiles", await _service.ChoicesAsync(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.BasemapTilesFile), CancellationToken.None));
@@ -308,7 +308,7 @@ public sealed class SettingsServiceFacts
     {
         await SaveAsync(SettingKeys.StatsSince, JsonValue.Create("2025-03-01T00:00:00Z"));
 
-        var body = (await _store.ReadAsync(Vessels.Nasha, SettingDocuments.IdOf("map"), CancellationToken.None)).Value!;
+        JsonObject body = (await _store.ReadAsync(Vessels.Nasha, SettingDocuments.IdOf("map"), CancellationToken.None)).Value!;
         Assert.Equal(new DateTimeOffset(2025, 3, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), body["values"]![SettingKeys.StatsSince]!.GetValue<long>());
         Assert.Equal("2025-03-01T00:00:00Z", (await _service.GetAsync(_owner, SettingKeys.StatsSince, CancellationToken.None)).Value.Value!.GetValue<string>());
     }
@@ -337,8 +337,8 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task AClockThatJumpsBackCountsAsStaleSoABadClockCannotPinAnOldAnswer()
     {
-        var clock = new SettableTime(_time.GetUtcNow());
-        var reader = new SettingsReader(_store, clock);
+        SettableTime clock = new(_time.GetUtcNow());
+        SettingsReader reader = new(_store, clock);
         await reader.GetAsync(CancellationToken.None);
         await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
         {
@@ -359,7 +359,7 @@ public sealed class SettingsServiceFacts
             return Result.Success();
         }, CancellationToken.None);
 
-        var snapshot = await _reader.RefreshAsync(CancellationToken.None);
+        SettingsSnapshot snapshot = await _reader.RefreshAsync(CancellationToken.None);
         Assert.Equal(2880, snapshot.Get<int>(SettingKeys.PublicDelayMinutes));
         Assert.Throws<KeyNotFoundException>(() => snapshot.Get<int>("Nasha:No:Such"));
     }
@@ -367,35 +367,35 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task AWiredSettingReplacesTheAppsettingsValueForAnIOptionsMonitorConsumerWithoutItChanging()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Nasha:Environment"] = "Local",
             ["Nasha:Public:DelayMinutes"] = "2880",
         }).Build();
-        var services = new ServiceCollection();
+        ServiceCollection services = new();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<TimeProvider>(_time);
         services.AddSingleton<ISettingsStore>(_store);
         services.AddSingleton<IAuditLog>(_audit);
         services.AddNashaLib(configuration);
-        using var provider = services.BuildServiceProvider();
-        var monitor = provider.GetRequiredService<IOptionsMonitor<PublicTrackingOptions>>();
-        var settings = provider.GetRequiredService<SettingsService>();
-        var reader = provider.GetRequiredService<ISettingsReader>();
+        using ServiceProvider provider = services.BuildServiceProvider();
+        IOptionsMonitor<PublicTrackingOptions> monitor = provider.GetRequiredService<IOptionsMonitor<PublicTrackingOptions>>();
+        SettingsService settings = provider.GetRequiredService<SettingsService>();
+        ISettingsReader reader = provider.GetRequiredService<ISettingsReader>();
         await reader.RefreshAsync(CancellationToken.None);
 
         Assert.Equal(2880, monitor.CurrentValue.DelayMinutes);
 
-        var seen = new List<int>();
-        using var subscription = monitor.OnChange(options => seen.Add(options.DelayMinutes));
-        var etag = (await settings.GetAsync(_owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value.ETag;
-        var saved = await settings.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, etag, confirm: true), JsonValue.Create(1800), CancellationToken.None);
+        List<int> seen = new();
+        using IDisposable? subscription = monitor.OnChange(options => seen.Add(options.DelayMinutes));
+        string etag = (await settings.GetAsync(_owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value.ETag;
+        Result<SettingState> saved = await settings.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, etag, confirm: true), JsonValue.Create(1800), CancellationToken.None);
 
         Assert.True(saved.IsSuccess, saved.ToString());
         Assert.Equal(1800, monitor.CurrentValue.DelayMinutes);
         Assert.Equal([1800], seen);
 
-        var reset = await settings.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, saved.Value.ETag, confirm: true), CancellationToken.None);
+        Result<SettingState> reset = await settings.ResetAsync(Edit(SettingKeys.PublicDelayMinutes, saved.Value.ETag, confirm: true), CancellationToken.None);
         Assert.True(reset.IsSuccess);
         Assert.Equal(2880, monitor.CurrentValue.DelayMinutes);
     }
@@ -403,16 +403,16 @@ public sealed class SettingsServiceFacts
     [Fact]
     public async Task TheOptionsValidatorsAlsoCheckAValueBeforeItIsStored()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Environment"] = "Local" }).Build();
-        var services = new ServiceCollection();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Environment"] = "Local" }).Build();
+        ServiceCollection services = new();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<TimeProvider>(_time);
         services.AddNashaLib(configuration);
-        using var provider = services.BuildServiceProvider();
-        var check = provider.GetServices<ISettingsOptionsCheck>().Single(candidate => candidate.SectionName == PublicTrackingOptions.SectionName);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        ISettingsOptionsCheck check = provider.GetServices<ISettingsOptionsCheck>().Single(candidate => candidate.SectionName == PublicTrackingOptions.SectionName);
 
         Assert.True(check.Check(new Dictionary<string, JsonNode?> { [SettingKeys.PublicDelayMinutes] = JsonValue.Create(PublicTrackingOptions.MaxDelayMinutes) }).IsSuccess);
-        var refused = check.Check(new Dictionary<string, JsonNode?> { [SettingKeys.PublicDelayMinutes] = JsonValue.Create(PublicTrackingOptions.MaxDelayMinutes + 1) });
+        Result refused = check.Check(new Dictionary<string, JsonNode?> { [SettingKeys.PublicDelayMinutes] = JsonValue.Create(PublicTrackingOptions.MaxDelayMinutes + 1) });
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
         await Task.CompletedTask;
     }

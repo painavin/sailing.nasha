@@ -40,11 +40,11 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
             return Task.FromResult<Result<GpsFixWriteCounts>>(error);
         }
 
-        var written = 0;
-        var duplicates = 0;
+        int written = 0;
+        int duplicates = 0;
         lock (_gate)
         {
-            foreach (var gpsFix in gpsFixes)
+            foreach (GpsFix gpsFix in gpsFixes)
             {
                 if (_gpsFixes.TryAdd((gpsFix.VesselId, gpsFix.Day, gpsFix.Id), gpsFix with { }))
                 {
@@ -107,8 +107,8 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
 
         lock (_gate)
         {
-            var keys = _gpsFixes.Keys.Where(key => key.VesselId == vesselId).ToList();
-            foreach (var key in keys)
+            List<(string VesselId, string Day, string Id)> keys = _gpsFixes.Keys.Where(key => key.VesselId == vesselId).ToList();
+            foreach ((string VesselId, string Day, string Id) key in keys)
             {
                 _gpsFixes.Remove(key);
             }

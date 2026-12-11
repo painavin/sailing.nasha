@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -44,10 +45,10 @@ public class CleanOrphansFacts
     // The fixture's seeded blobs are made "now"; this makes them older than any minimum age.
     private static async Task<LogbookSeed> SeedOldAsync(F fixture)
     {
-        var seed = await fixture.SeedAsync();
-        foreach (var fileId in new[] { F.ReceiptId, F.PhotoId, F.PendingId })
+        LogbookSeed seed = await fixture.SeedAsync();
+        foreach (string? fileId in new[] { F.ReceiptId, F.PhotoId, F.PendingId })
         {
-            var name = NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, fileId);
+            string name = NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, fileId);
             fixture.Media.Put(name, F.FileBytes(NoteMedia.JpegType, 10), _old);
         }
 
@@ -56,7 +57,7 @@ public class CleanOrphansFacts
 
     private static string PutOrphan(F fixture, string noteId, DateTimeOffset createdAt, int size = 10)
     {
-        var name = NoteMedia.BlobName(Vessels.Nasha, noteId, LogbookIds.NewId());
+        string name = NoteMedia.BlobName(Vessels.Nasha, noteId, LogbookIds.NewId());
         fixture.Media.Put(name, F.FileBytes(NoteMedia.JpegType, size), createdAt);
         return name;
     }
@@ -64,13 +65,13 @@ public class CleanOrphansFacts
     [Fact]
     public async Task ABlobWhoseNoteIsGoneIsAnOrphan()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
-        var name = PutOrphan(fixture, LogbookIds.NewId(), _old, size: 4);
+        string name = PutOrphan(fixture, LogbookIds.NewId(), _old, size: 4);
 
-        var report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
+        OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
 
-        var orphan = Assert.Single(report.Orphans);
+        OrphanBlob orphan = Assert.Single(report.Orphans);
         Assert.Equal((name, OrphanReason.MissingNote), (orphan.BlobName, orphan.Reason));
         Assert.Equal(4, report.OrphanBytes);
     }
@@ -78,23 +79,23 @@ public class CleanOrphansFacts
     [Fact]
     public async Task ABlobWhoseNoteHasNoSuchAttachmentIsAnOrphan()
     {
-        var fixture = new F();
-        var seed = await SeedOldAsync(fixture);
-        var name = PutOrphan(fixture, seed.Note.Value.Id, _old);
+        F fixture = new();
+        LogbookSeed seed = await SeedOldAsync(fixture);
+        string name = PutOrphan(fixture, seed.Note.Value.Id, _old);
 
-        var report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
+        OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
 
-        var orphan = Assert.Single(report.Orphans);
+        OrphanBlob orphan = Assert.Single(report.Orphans);
         Assert.Equal((name, OrphanReason.MissingAttachment), (orphan.BlobName, orphan.Reason));
     }
 
     [Fact]
     public async Task LiveAttachmentsAndAFreshPendingUploadAreKept()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
 
-        var report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
+        OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
 
         Assert.Empty(report.Orphans);
         Assert.Equal((3, 2, 1), (report.Scanned, report.KeptLive, report.KeptPending));
@@ -103,15 +104,15 @@ public class CleanOrphansFacts
     [Fact]
     public async Task AStalePendingAttachmentIsLeftToCleanPendingNotCalledAnOrphan()
     {
-        var fixture = new F();
-        var seed = await SeedOldAsync(fixture);
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
-        var attachments = stored.Value.Attachments
+        F fixture = new();
+        LogbookSeed seed = await SeedOldAsync(fixture);
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        List<NoteAttachment> attachments = stored.Value.Attachments
             .Select(file => file.Id == F.PendingId ? file with { RequestedAt = F.Now - TimeSpan.FromHours(30) } : file)
             .ToList();
         await fixture.Store.ReplaceNoteAsync(stored.Value with { Attachments = attachments }, stored.ETag, None);
 
-        var report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
+        OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
 
         Assert.Empty(report.Orphans);
     }
@@ -122,11 +123,11 @@ public class CleanOrphansFacts
     [InlineData(25, false)]
     public async Task AnOrphanYoungerThanTheMinimumAgeIsKept(int ageHours, bool kept)
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
         PutOrphan(fixture, LogbookIds.NewId(), F.Now - TimeSpan.FromHours(ageHours));
 
-        var report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
+        OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
 
         Assert.Equal(kept ? (0, 1) : (1, 0), (report.Orphans.Count, report.KeptYoung));
     }
@@ -134,10 +135,10 @@ public class CleanOrphansFacts
     [Fact]
     public async Task NoNotesButBlobsIsAFailedReadAndDeletesNothing()
     {
-        var fixture = new F();
-        var name = PutOrphan(fixture, LogbookIds.NewId(), _old);
+        F fixture = new();
+        string name = PutOrphan(fixture, LogbookIds.NewId(), _old);
 
-        var result = await Command(fixture).RunAsync(new CleanOrphansOptions { Apply = true }, None);
+        Result result = await Command(fixture).RunAsync(new CleanOrphansOptions { Apply = true }, None);
 
         Assert.True(result.IsFailure);
         Assert.Contains("failed read", result.Error.Message, StringComparison.Ordinal);
@@ -148,10 +149,10 @@ public class CleanOrphansFacts
     [Fact]
     public async Task AnUnreadableNoteListStopsTheRunAndDeletesNothing()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
-        var name = PutOrphan(fixture, LogbookIds.NewId(), _old);
-        var broken = Proxy<ILogbookStore>.Create(fixture.Store, nameof(ILogbookStore.ListNotesAsync));
+        string name = PutOrphan(fixture, LogbookIds.NewId(), _old);
+        ILogbookStore broken = Proxy<ILogbookStore>.Create(fixture.Store, nameof(ILogbookStore.ListNotesAsync));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => Command(fixture, store: broken).RunAsync(new CleanOrphansOptions { Apply = true }, None));
@@ -163,14 +164,14 @@ public class CleanOrphansFacts
     [Fact]
     public async Task ADryRunReportsAndDeletesNothing()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
-        var name = PutOrphan(fixture, LogbookIds.NewId(), _old);
+        string name = PutOrphan(fixture, LogbookIds.NewId(), _old);
 
-        var result = await Command(fixture).RunAsync(new CleanOrphansOptions(), None);
+        Result result = await Command(fixture).RunAsync(new CleanOrphansOptions(), None);
 
         Assert.True(result.IsSuccess);
-        var text = _console.OutWriter.ToString();
+        string text = _console.OutWriter.ToString();
         Assert.Contains("Dry run", text, StringComparison.Ordinal);
         Assert.Contains("note gone: 1", text, StringComparison.Ordinal);
         Assert.True(fixture.Media.Contains(name));
@@ -180,18 +181,18 @@ public class CleanOrphansFacts
     [Fact]
     public async Task ApplyDeletesOnlyOrphansAndWritesOneAuditEntryWithCountsOnly()
     {
-        var fixture = new F();
-        var seed = await SeedOldAsync(fixture);
-        var gone = PutOrphan(fixture, LogbookIds.NewId(), _old);
-        var leftover = PutOrphan(fixture, seed.Note.Value.Id, _old);
+        F fixture = new();
+        LogbookSeed seed = await SeedOldAsync(fixture);
+        string gone = PutOrphan(fixture, LogbookIds.NewId(), _old);
+        string leftover = PutOrphan(fixture, seed.Note.Value.Id, _old);
 
-        var result = await Command(fixture).RunAsync(new CleanOrphansOptions { Apply = true }, None);
+        Result result = await Command(fixture).RunAsync(new CleanOrphansOptions { Apply = true }, None);
 
         Assert.True(result.IsSuccess);
         Assert.False(fixture.Media.Contains(gone));
         Assert.False(fixture.Media.Contains(leftover));
         Assert.Equal(3, fixture.Media.Count);
-        var entry = Assert.Single(fixture.Audit.Entries);
+        AuditEntry entry = Assert.Single(fixture.Audit.Entries);
         Assert.Equal(AuditActions.MediaOrphansRemove, entry.Action);
         Assert.Equal(["deleted:2"], entry.ChangedFields);
         Assert.DoesNotContain(seed.Note.Value.Id, entry.TargetId, StringComparison.Ordinal);
@@ -201,15 +202,15 @@ public class CleanOrphansFacts
     [Fact]
     public async Task ARunDeletesAtMostTheCapAndSaysToRunAgain()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
-        var noteId = LogbookIds.NewId();
-        for (var orphanIdx = 0; orphanIdx < CleanOrphansCommand.MaxDeletionsPerRun + 3; orphanIdx++)
+        string noteId = LogbookIds.NewId();
+        for (int orphanIdx = 0; orphanIdx < CleanOrphansCommand.MaxDeletionsPerRun + 3; orphanIdx++)
         {
             PutOrphan(fixture, noteId, _old);
         }
 
-        var result = await Command(fixture).RunAsync(new CleanOrphansOptions { Apply = true }, None);
+        Result result = await Command(fixture).RunAsync(new CleanOrphansOptions { Apply = true }, None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(3 + 3, fixture.Media.Count);
@@ -220,12 +221,12 @@ public class CleanOrphansFacts
     [Fact]
     public async Task AFailedDeleteIsReportedAndTheRunFails()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
-        var name = PutOrphan(fixture, LogbookIds.NewId(), _old);
-        var broken = Proxy<IMediaStore>.Create(fixture.Media, nameof(IMediaStore.DeleteAsync));
+        string name = PutOrphan(fixture, LogbookIds.NewId(), _old);
+        IMediaStore broken = Proxy<IMediaStore>.Create(fixture.Media, nameof(IMediaStore.DeleteAsync));
 
-        var result = await Command(fixture, media: broken).RunAsync(new CleanOrphansOptions { Apply = true }, None);
+        Result result = await Command(fixture, media: broken).RunAsync(new CleanOrphansOptions { Apply = true }, None);
 
         Assert.True(result.IsFailure);
         Assert.Contains("FAILED " + name, _console.OutWriter.ToString(), StringComparison.Ordinal);
@@ -235,11 +236,11 @@ public class CleanOrphansFacts
     [Fact]
     public async Task AnotherVesselsBlobsAreNeverScanned()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
         fixture.Media.Put(NoteMedia.BlobName(Vessels.Sim, LogbookIds.NewId(), LogbookIds.NewId()), [1], _old);
 
-        var report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
+        OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
 
         Assert.Empty(report.Orphans);
         Assert.Equal(3, report.Scanned);
@@ -248,9 +249,9 @@ public class CleanOrphansFacts
     [Fact]
     public async Task VerifyReportsTheOrphanCountAndDeletesNothing()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedOldAsync(fixture);
-        var name = PutOrphan(fixture, LogbookIds.NewId(), _old);
+        string name = PutOrphan(fixture, LogbookIds.NewId(), _old);
 
         await new VerifyCommand(_console, new FakeLogbookDocuments(), Scanner(fixture)).RunAsync(new VerifyOptions(), None);
 
@@ -267,8 +268,8 @@ public class CleanOrphansFacts
 
         public static T Create(T target, string broken)
         {
-            var proxy = Create<T, Proxy<T>>();
-            var self = (Proxy<T>)(object)proxy;
+            T proxy = Create<T, Proxy<T>>();
+            Proxy<T> self = (Proxy<T>)(object)proxy;
             (self._target, self._broken) = (target, broken);
             return proxy;
         }

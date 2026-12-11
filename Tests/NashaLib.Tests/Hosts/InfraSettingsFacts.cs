@@ -13,6 +13,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -24,7 +25,7 @@ public class InfraSettingsFacts
 {
     static string InfraPath(params string[] parts)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null && !System.IO.Directory.Exists(Path.Combine(dir.FullName, "Infra", "modules")))
         {
             dir = dir.Parent;
@@ -48,7 +49,7 @@ public class InfraSettingsFacts
     [Fact]
     public void MainPassesTheOwnerToBothModules()
     {
-        var main = Read("main.bicep");
+        string main = Read("main.bicep");
 
         Assert.Equal(2, Regex.Matches(main, @"ownerPrincipalId: ownerPrincipalId").Count);
     }
@@ -56,8 +57,8 @@ public class InfraSettingsFacts
     [Fact]
     public void CosmosOwnerRoleIsConditionalAndScopedToTheDatabase()
     {
-        var cosmos = Read("modules", "cosmos.bicep");
-        var block = cosmos[cosmos.IndexOf("resource ownerDataRole", StringComparison.Ordinal)..];
+        string cosmos = Read("modules", "cosmos.bicep");
+        string block = cosmos[cosmos.IndexOf("resource ownerDataRole", StringComparison.Ordinal)..];
 
         Assert.Contains("= if (!empty(ownerPrincipalId))", block, StringComparison.Ordinal);
         Assert.Contains("scope: '${account.id}/dbs/${database.name}'", block, StringComparison.Ordinal);
@@ -68,8 +69,8 @@ public class InfraSettingsFacts
     [Fact]
     public void StorageOwnerRoleIsConditionalAndScopedToTheAuditContainer()
     {
-        var storage = Read("modules", "storage.bicep");
-        var block = storage[storage.IndexOf("resource ownerAuditRole", StringComparison.Ordinal)..];
+        string storage = Read("modules", "storage.bicep");
+        string block = storage[storage.IndexOf("resource ownerAuditRole", StringComparison.Ordinal)..];
 
         Assert.Contains("= if (!empty(ownerPrincipalId))", block, StringComparison.Ordinal);
         Assert.Contains("scope: auditContainer", block, StringComparison.Ordinal);
@@ -82,8 +83,8 @@ public class InfraSettingsFacts
     [Fact]
     public void TheMediaContainerIsPrivateAndTheAccountStaysKeyless()
     {
-        var storage = Read("modules", "storage.bicep");
-        var block = storage[storage.IndexOf("resource mediaContainer", StringComparison.Ordinal)..];
+        string storage = Read("modules", "storage.bicep");
+        string block = storage[storage.IndexOf("resource mediaContainer", StringComparison.Ordinal)..];
         block = block[..block.IndexOf("\n}\n", StringComparison.Ordinal)];
 
         Assert.Contains("name: 'media'", block, StringComparison.Ordinal);
@@ -95,13 +96,13 @@ public class InfraSettingsFacts
     [Fact]
     public void BlobCorsAllowsOnlyTheSitesOriginsAndOnlyWhatTheBlobSdkNeeds()
     {
-        var storage = Read("modules", "storage.bicep");
-        var rules = storage[storage.IndexOf("corsRules", StringComparison.Ordinal)..];
+        string storage = Read("modules", "storage.bicep");
+        string rules = storage[storage.IndexOf("corsRules", StringComparison.Ordinal)..];
         rules = rules[..rules.IndexOf("maxAgeInSeconds", StringComparison.Ordinal)];
 
         Assert.Contains("allowedMethods: ['PUT', 'GET', 'HEAD', 'OPTIONS']", rules, StringComparison.Ordinal);
         Assert.Contains("allowedOrigins: concat(mediaCorsOrigins, localhostOrigins)", rules, StringComparison.Ordinal);
-        foreach (var header in new[] { "'x-ms-*'", "'content-type'", "'range'" })
+        foreach (string header in new[] { "'x-ms-*'", "'content-type'", "'range'" })
         {
             Assert.Contains(header, rules, StringComparison.Ordinal);
         }
@@ -114,8 +115,8 @@ public class InfraSettingsFacts
     [Fact]
     public void TheSiteOriginsComeFromTheDomainAndLocalhostIsOffUnlessAskedFor()
     {
-        var main = Read("main.bicep");
-        var storage = Read("modules", "storage.bicep");
+        string main = Read("main.bicep");
+        string storage = Read("modules", "storage.bicep");
 
         Assert.Contains("mediaCorsOrigins: ['https://www.${dnsZoneName}', 'https://${dnsZoneName}']", main, StringComparison.Ordinal);
         Assert.Matches(new Regex(@"^param allowLocalhostMediaCors bool = false$", RegexOptions.Multiline), main);
@@ -128,7 +129,7 @@ public class InfraSettingsFacts
     [Fact]
     public void TheFunctionsIdentityCanSignLinksWithoutANewRole()
     {
-        var roles = Read("modules", "functionAppRoles.bicep");
+        string roles = Read("modules", "functionAppRoles.bicep");
 
         Assert.Contains("storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'", roles, StringComparison.Ordinal);
         Assert.Contains("scope: storage", roles, StringComparison.Ordinal);
@@ -147,13 +148,13 @@ public class InfraSettingsFacts
     [Fact]
     public void NoIdentifierOfOursIsCommittedInTheOwnerFiles()
     {
-        var uuid = new Regex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
-        var files = new[] { new[] { "main.bicep" }, new[] { "modules", "cosmos.bicep" }, new[] { "modules", "storage.bicep" } };
+        Regex uuid = new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        string[][] files = new[] { new[] { "main.bicep" }, new[] { "modules", "cosmos.bicep" }, new[] { "modules", "storage.bicep" } };
 
-        foreach (var file in files)
+        foreach (string[] file in files)
         {
             // Only built-in role definition ids (named on a role line) may be GUIDs; a subscription, tenant or object id may not.
-            var strays = Read(file).Split('\n').Where(line => uuid.IsMatch(line) && !line.Contains("role", StringComparison.OrdinalIgnoreCase));
+            IEnumerable<string> strays = Read(file).Split('\n').Where(line => uuid.IsMatch(line) && !line.Contains("role", StringComparison.OrdinalIgnoreCase));
             Assert.Empty(strays);
         }
 

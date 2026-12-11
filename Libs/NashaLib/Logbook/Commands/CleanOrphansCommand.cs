@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,14 +55,14 @@ internal sealed class CleanOrphansCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var apply = new Option<bool>("--apply") { Description = "Delete the orphan files. Without it nothing is changed." };
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var minAge = new Option<int>("--min-age-hours")
+        Option<bool> apply = new("--apply") { Description = "Delete the orphan files. Without it nothing is changed." };
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Option<int> minAge = new("--min-age-hours")
         {
             Description = "Never touch a file younger than this many hours.",
             DefaultValueFactory = _ => DefaultMinAgeHours,
         };
-        var verb = new Command(VerbName, "Remove photos and PDFs that no note owns (dry run unless --apply).")
+        Command verb = new(VerbName, "Remove photos and PDFs that no note owns (dry run unless --apply).")
         {
             apply,
             vessel,
@@ -95,14 +96,14 @@ internal sealed class CleanOrphansCommand(
             return Error.Validation("--min-age-hours must be from 1 to 8760.");
         }
 
-        var scanned = await scanner.ScanAsync(options.VesselId, TimeSpan.FromHours(options.MinAgeHours), cancellationToken);
+        Result<OrphanReport> scanned = await scanner.ScanAsync(options.VesselId, TimeSpan.FromHours(options.MinAgeHours), cancellationToken);
         if (scanned.IsFailure)
         {
             return scanned.Error;
         }
 
-        var report = scanned.Value;
-        var output = console.Out;
+        OrphanReport report = scanned.Value;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Clean-orphans summary" : "Dry run summary");
         await output.WriteLineAsync($"  Files scanned: {report.Scanned}");
         await output.WriteLineAsync($"  Orphans: {report.Orphans.Count}, {report.OrphanBytes} bytes");
@@ -110,7 +111,7 @@ internal sealed class CleanOrphansCommand(
         await output.WriteLineAsync($"    note has no such attachment: {report.Count(OrphanReason.MissingAttachment)}");
         await output.WriteLineAsync($"  Kept: {report.KeptLive} owned by a note, {report.KeptPending} pending upload, "
             + $"{report.KeptYoung} younger than {options.MinAgeHours} hours, {report.Unrecognised} with an unrecognised name");
-        foreach (var orphan in report.Orphans)
+        foreach (OrphanBlob orphan in report.Orphans)
         {
             await output.WriteLineAsync($"    {orphan.BlobName} ({orphan.Reason}, {orphan.SizeBytes} bytes)");
         }
@@ -121,10 +122,10 @@ internal sealed class CleanOrphansCommand(
             return Result.Success();
         }
 
-        var batch = report.Orphans.Count > MaxDeletionsPerRun ? report.Orphans.Take(MaxDeletionsPerRun).ToList() : report.Orphans;
-        var failed = new List<string>();
-        var deleted = 0;
-        foreach (var orphan in batch)
+        IReadOnlyList<OrphanBlob> batch = report.Orphans.Count > MaxDeletionsPerRun ? report.Orphans.Take(MaxDeletionsPerRun).ToList() : report.Orphans;
+        List<string> failed = new();
+        int deleted = 0;
+        foreach (OrphanBlob orphan in batch)
         {
             try
             {

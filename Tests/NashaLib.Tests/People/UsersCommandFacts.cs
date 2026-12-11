@@ -18,6 +18,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
+using NashaLib.Logbook;
 using NashaLib.People;
 using Xunit;
 
@@ -29,7 +30,7 @@ public class UsersCommandFacts
 
     private static UsersHarness WithPeople(bool interactive = true, params string?[] input)
     {
-        var harness = new UsersHarness(interactive, input);
+        UsersHarness harness = new(interactive, input);
         harness.Directory
             .WithUser(FakeEntraDirectory.CodeUser("owner-1", "navin@example.com", "navin_example.com#EXT#@svnasha.onmicrosoft.com", "Navin"), FakeEntraDirectory.OwnerRole)
             .WithUser(FakeEntraDirectory.CodeUser("crew-1", "shannon.sample@outlook.com", "shannon.sample_outlook.com#EXT#@svnasha.onmicrosoft.com", "Shannon"), FakeEntraDirectory.CrewRole)
@@ -40,10 +41,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task StatusWarnsLoudlyWhenSignUpIsOn()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
         harness.Directory.SignUpAllowed = true;
 
-        var result = await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
+        Result result = await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("WARNING: sign-up is ON", harness.Output);
@@ -57,7 +58,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task TheOperatorsOwnSignInIsShownInFullButWithoutAnAddressOnlyTheName()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
         harness.Directory.Context = harness.Directory.Context with { AdminAddress = null };
 
         await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
@@ -69,7 +70,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task StatusSaysOffWithoutAWarning()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
         await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
 
@@ -80,8 +81,8 @@ public class UsersCommandFacts
     [Fact]
     public async Task ListShowsWholeEmailsAlways()
     {
-        var harness = WithPeople();
-        var list = new UsersListCommand(harness.Session, harness.Console);
+        UsersHarness harness = WithPeople();
+        UsersListCommand list = new(harness.Session, harness.Console);
 
         await list.RunAsync(harness.Connection, _none);
 
@@ -96,9 +97,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task RolesNeedNoSignIn()
     {
-        var harness = new UsersHarness();
+        UsersHarness harness = new();
 
-        var result = await new UsersRolesCommand(harness.Console).RunAsync(_none);
+        Result result = await new UsersRolesCommand(harness.Console).RunAsync(_none);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Connector.Connections);
@@ -108,7 +109,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task RolesListsGuestAsImplicit()
     {
-        var harness = new UsersHarness();
+        UsersHarness harness = new();
 
         await new UsersRolesCommand(harness.Console).RunAsync(_none);
 
@@ -124,10 +125,10 @@ public class UsersCommandFacts
     [InlineData("set-role", "shorecontact", "renamed to lookout")]
     public async Task GuestAndTheRetiredShoreContactNameAreRefusedWithAClearMessage(string verb, string role, string wording)
     {
-        var harness = WithPeople(true, "yes");
-        var input = new RoleVerbInput(harness.Connection, "pat@example.com", role, Apply: true, Yes: true);
+        UsersHarness harness = WithPeople(true, "yes");
+        RoleVerbInput input = new(harness.Connection, "pat@example.com", role, Apply: true, Yes: true);
 
-        var result = verb == "assign"
+        Result result = verb == "assign"
             ? await new UsersAssignCommand(harness.Session, harness.Console).RunAsync(input, _none)
             : await new UsersSetRoleCommand(harness.Session, harness.Console).RunAsync(input, _none);
 
@@ -139,9 +140,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task LookoutCanBeAssigned()
     {
-        var harness = WithPeople(true, "yes");
+        UsersHarness harness = WithPeople(true, "yes");
 
-        var result = await new UsersAssignCommand(harness.Session, harness.Console)
+        Result result = await new UsersAssignCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "lookout", Apply: false, Yes: false), _none);
 
         Assert.True(result.IsSuccess);
@@ -150,9 +151,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task AssignDryRunWritesNothingAndApplyAddsTheRole()
     {
-        var harness = WithPeople(true, "yes");
-        var assign = new UsersAssignCommand(harness.Session, harness.Console);
-        var input = new RoleVerbInput(harness.Connection, "pat@example.com", "editor", Apply: false, Yes: false);
+        UsersHarness harness = WithPeople(true, "yes");
+        UsersAssignCommand assign = new(harness.Session, harness.Console);
+        RoleVerbInput input = new(harness.Connection, "pat@example.com", "editor", Apply: false, Yes: false);
 
         Assert.True((await assign.RunAsync(input, _none)).IsSuccess);
         Assert.Empty(harness.Directory.Writes);
@@ -165,10 +166,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task SetRoleReplacesEveryOtherAssignment()
     {
-        var harness = WithPeople(true, "yes");
+        UsersHarness harness = WithPeople(true, "yes");
         harness.Directory.Assignments.Add(new RoleAssignment("extra", "crew-1", FakeEntraDirectory.EditorRole));
 
-        var result = await new UsersSetRoleCommand(harness.Session, harness.Console)
+        Result result = await new UsersSetRoleCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "shannon.sample@outlook.com", "crew", Apply: true, Yes: false), _none);
 
         Assert.True(result.IsSuccess);
@@ -178,11 +179,11 @@ public class UsersCommandFacts
     [Fact]
     public async Task TheLastOwnerCannotBeDemotedOrUnassigned()
     {
-        var harness = WithPeople(true, "yes");
+        UsersHarness harness = WithPeople(true, "yes");
 
-        var demote = await new UsersSetRoleCommand(harness.Session, harness.Console)
+        Result demote = await new UsersSetRoleCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "crew", Apply: true, Yes: true), _none);
-        var unassign = await new UsersUnassignCommand(harness.Session, harness.Console)
+        Result unassign = await new UsersUnassignCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "owner", Apply: true, Yes: true), _none);
 
         Assert.Equal(ErrorKind.Forbidden, demote.Error!.Kind);
@@ -193,10 +194,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task AnOwnerCanBeDemotedWhenAnotherRemains()
     {
-        var harness = WithPeople(true, "yes");
+        UsersHarness harness = WithPeople(true, "yes");
         harness.Directory.Assignments.Add(new RoleAssignment("second-owner", "crew-1", FakeEntraDirectory.OwnerRole));
 
-        var result = await new UsersSetRoleCommand(harness.Session, harness.Console)
+        Result result = await new UsersSetRoleCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "editor", Apply: true, Yes: true), _none);
 
         Assert.True(result.IsSuccess);
@@ -205,9 +206,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task ApplyNeedsTheTypedYesUnlessYesIsGiven()
     {
-        var harness = WithPeople(true, "no");
+        UsersHarness harness = WithPeople(true, "no");
 
-        var result = await new UsersAssignCommand(harness.Session, harness.Console)
+        Result result = await new UsersAssignCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "crew", Apply: true, Yes: false), _none);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
@@ -219,9 +220,9 @@ public class UsersCommandFacts
     [InlineData("not-an-address", ErrorKind.Validation)]
     public async Task APersonMustBeFoundByAValidEmail(string email, ErrorKind kind)
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
-        var result = await new UsersAssignCommand(harness.Session, harness.Console)
+        Result result = await new UsersAssignCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, email, "crew", Apply: true, Yes: true), _none);
 
         Assert.Equal(kind, result.Error!.Kind);
@@ -230,10 +231,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task SeveralMatchesAreAnError()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
         harness.Directory.WithUser(FakeEntraDirectory.CodeUser("dup-1", "pat@example.com", "pat2_example.com#EXT#@svnasha.onmicrosoft.com"));
 
-        var result = await new UsersAssignCommand(harness.Session, harness.Console)
+        Result result = await new UsersAssignCommand(harness.Session, harness.Console)
             .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "crew", Apply: true, Yes: true), _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
@@ -242,15 +243,15 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveDryRunWritesNothing()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer), _none);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Directory.Writes);
         Assert.Contains("Dry run", harness.Output);
-        var preview = Assert.Single(harness.Retirer.Calls);
+        (RetirePersonOptions Options, string[] EntraWritesSoFar) preview = Assert.Single(harness.Retirer.Calls);
         Assert.False(preview.Options.Apply);
         Assert.Equal("crew-1", preview.Options.Person);
     }
@@ -258,9 +259,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveNeedsTheExactEmailTyped()
     {
-        var harness = WithPeople(true, "yes");
+        UsersHarness harness = WithPeople(true, "yes");
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
@@ -270,7 +271,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveSummaryAndPromptShowTheWholeEmail()
     {
-        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
 
         await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
@@ -282,16 +283,16 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveDeletesAndPurges()
     {
-        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(
             [$"remove-assignment:assign-crew-1-{FakeEntraDirectory.CrewRole}", "delete-user:crew-1", "purge:crew-1"],
             harness.Directory.Writes);
-        var retire = Assert.Single(harness.Retirer.Calls);
+        (RetirePersonOptions Options, string[] EntraWritesSoFar) retire = Assert.Single(harness.Retirer.Calls);
         Assert.True(retire.Options.Apply);
         Assert.Equal("crew-1", retire.Options.Person);
         Assert.DoesNotContain("retire-person", harness.Output, StringComparison.Ordinal);
@@ -300,7 +301,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveRetiresOnlyAfterTheEntraAccountIsDeletedAndPurged()
     {
-        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
 
         await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
@@ -312,10 +313,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveNeverRetiresWhenNotConfirmedOrRefused()
     {
-        var declined = WithPeople(true, "no");
+        UsersHarness declined = WithPeople(true, "no");
         await new UsersRemoveCommand(declined.Session, declined.Console, declined.Pause)
             .RunAsync(new RemoveOptions(declined.Connection, "shannon.sample@outlook.com", declined.Retirer) { Apply = true }, _none);
-        var lastOwner = WithPeople(true, "navin@example.com");
+        UsersHarness lastOwner = WithPeople(true, "navin@example.com");
         await new UsersRemoveCommand(lastOwner.Session, lastOwner.Console, lastOwner.Pause)
             .RunAsync(new RemoveOptions(lastOwner.Connection, "navin@example.com", lastOwner.Retirer) { Apply = true }, _none);
 
@@ -326,9 +327,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveWithNoRetireSkipsTheLogbookAndPrintsTheCommand()
     {
-        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true, NoRetire = true }, _none);
 
         Assert.True(result.IsSuccess);
@@ -339,7 +340,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveDryRunWithNoRetireDoesNotTouchTheLogbook()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
         await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { NoRetire = true }, _none);
@@ -351,9 +352,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveSkipsAGuestWithNoLogbookAccessAtAll()
     {
-        var harness = WithPeople(true, "pat@example.com");
+        UsersHarness harness = WithPeople(true, "pat@example.com");
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "pat@example.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
@@ -365,7 +366,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveDryRunForAGuestDoesNotTouchTheLogbook()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
         await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "pat@example.com", harness.Retirer), _none);
@@ -381,14 +382,14 @@ public class UsersCommandFacts
     [InlineData("role-shore")]
     public async Task RemoveRetiresAnyoneHoldingASiteRole(string roleId)
     {
-        var harness = WithPeople(true, "sam@example.com");
+        UsersHarness harness = WithPeople(true, "sam@example.com");
         harness.Directory.WithUser(FakeEntraDirectory.CodeUser("sam-1", "sam@example.com", "sam_example.com#EXT#@svnasha.onmicrosoft.com", "Sam"), roleId);
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "sam@example.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
-        var retire = Assert.Single(harness.Retirer.Calls);
+        (RetirePersonOptions Options, string[] EntraWritesSoFar) retire = Assert.Single(harness.Retirer.Calls);
         Assert.Equal("sam-1", retire.Options.Person);
         Assert.True(retire.Options.Apply);
         Assert.DoesNotContain("Guest:", harness.Output, StringComparison.Ordinal);
@@ -397,10 +398,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveSucceedsPlainlyWhenThePersonHasNoRecord()
     {
-        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
         harness.Retirer.Outcome = Error.NotFound("No one with that email or object id has signed in.");
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
@@ -411,10 +412,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveReportsLoudlyWhenRetireFailsAfterTheAccountIsDeleted()
     {
-        var harness = WithPeople(true, "shannon.sample@outlook.com");
+        UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
         harness.Retirer.Outcome = Error.Forbidden("Production was not confirmed; nothing was done.");
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
 
         Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
@@ -428,9 +429,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveDryRunPreviewsWhatWouldBeRetiredAndWritesNothing()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
-        var result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
+        Result result = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer), _none);
 
         Assert.True(result.IsSuccess);
@@ -442,7 +443,7 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveWithNoPurgeLeavesItInDeletedItems()
     {
-        var harness = WithPeople(true, "pat@example.com");
+        UsersHarness harness = WithPeople(true, "pat@example.com");
 
         await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "pat@example.com", harness.Retirer) { Apply = true, NoPurge = true }, _none);
@@ -453,15 +454,15 @@ public class UsersCommandFacts
     [Fact]
     public async Task RemoveRefusesTheLastOwnerAndTheSignedInAccount()
     {
-        var harness = WithPeople(true, "navin@example.com");
-        var remove = new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause);
+        UsersHarness harness = WithPeople(true, "navin@example.com");
+        UsersRemoveCommand remove = new(harness.Session, harness.Console, harness.Pause);
 
-        var lastOwner = await remove.RunAsync(new RemoveOptions(harness.Connection, "navin@example.com", harness.Retirer) { Apply = true }, _none);
+        Result lastOwner = await remove.RunAsync(new RemoveOptions(harness.Connection, "navin@example.com", harness.Retirer) { Apply = true }, _none);
         Assert.Equal(ErrorKind.Forbidden, lastOwner.Error!.Kind);
         Assert.Contains("last Owner", lastOwner.Error!.Message);
 
         harness.Directory.Context = harness.Directory.Context with { AdminObjectId = "crew-1" };
-        var self = await remove.RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
+        Result self = await remove.RunAsync(new RemoveOptions(harness.Connection, "shannon.sample@outlook.com", harness.Retirer) { Apply = true }, _none);
         Assert.Equal(ErrorKind.Forbidden, self.Error!.Kind);
         Assert.Contains("signed in", self.Error!.Message);
         Assert.Empty(harness.Directory.Writes);
@@ -470,9 +471,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateRefusesWithoutTheExperimentalFlag()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+        Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Apply = true, Yes = true }, _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
@@ -483,9 +484,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateRefusesWhenThereIsNoCodeAccountToCopy()
     {
-        var harness = new UsersHarness();
+        UsersHarness harness = new();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+        Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
@@ -496,13 +497,13 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateMakesACodeShapedAccountWithTheDerivedName()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+        Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "New.Person@Example.org", "New Person", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
 
         Assert.True(result.IsSuccess);
-        var created = harness.Directory.Users.Single(user => user.DisplayName == "New Person");
+        DirectoryUser created = harness.Directory.Users.Single(user => user.DisplayName == "New Person");
         Assert.Equal("Member", created.UserType);
         Assert.Equal(new DirectoryIdentity("federated", "mail", "new.person@example.org"), created.Identities[0]);
         Assert.Equal(new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", "new.person_example.org#EXT#@svnasha.onmicrosoft.com"), created.Identities[1]);
@@ -513,7 +514,7 @@ public class UsersCommandFacts
 
     private static UsersHarness WithGuidPeople(bool withCode = true)
     {
-        var harness = new UsersHarness(true);
+        UsersHarness harness = new(true);
         harness.Directory.WithUser(
             new DirectoryUser("admin-1", "Admin", null, "Member", null,
                 [new DirectoryIdentity("federated", "MicrosoftAccount", "admin@outlook.com"), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", "admin_outlook.com#EXT#@svnasha.onmicrosoft.com")]),
@@ -529,13 +530,13 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateFromAGuidShapedCodeAccountMakesTwoDifferentFreshGuids()
     {
-        var harness = WithGuidPeople();
-        var command = new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids());
+        UsersHarness harness = WithGuidPeople();
+        UsersCreateCommand command = new(harness.Session, harness.Console, new FixedGuids());
 
         await command.RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
         await command.RunAsync(new CreateOptions(harness.Connection, "two@example.org", "Two", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
 
-        var upns = harness.Directory.Users.Where(user => user.DisplayName is "One" or "Two").Select(user => user.Identities[1].IssuerAssignedId).ToArray();
+        string[] upns = harness.Directory.Users.Where(user => user.DisplayName is "One" or "Two").Select(user => user.Identities[1].IssuerAssignedId).ToArray();
         Assert.Equal(["00000000-0000-4000-8000-000000000001@svnasha.onmicrosoft.com", "00000000-0000-4000-8000-000000000002@svnasha.onmicrosoft.com"], upns);
         Assert.Contains("99999999-9999-9999-9999-999999999999@svnasha.onmicrosoft.com", harness.Output);
         Assert.DoesNotContain("7c9e6679", harness.Output, StringComparison.Ordinal);
@@ -544,9 +545,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateDryRunWithAGuidTemplateWritesNothing()
     {
-        var harness = WithGuidPeople();
+        UsersHarness harness = WithGuidPeople();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+        Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true }, _none);
 
         Assert.True(result.IsSuccess);
@@ -557,9 +558,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateNeverUsesAMicrosoftAdminAsTheTemplate()
     {
-        var harness = WithGuidPeople(withCode: false);
+        UsersHarness harness = WithGuidPeople(withCode: false);
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+        Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
 
         Assert.Contains("No code account exists", result.Error!.Message);
@@ -569,10 +570,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateSaysTheShapeCannotBeCopiedWithoutShowingTheEmail()
     {
-        var harness = new UsersHarness(true);
+        UsersHarness harness = new(true);
         harness.Directory.WithUser(FakeEntraDirectory.CodeUser("crew-1", "shannon.sample@outlook.com", "zz9-weird@svnasha.onmicrosoft.com", "Shannon"), FakeEntraDirectory.CrewRole);
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+        Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true }, _none);
 
         Assert.Contains("can't copy (shape: aa9-aaaaa@svnasha.onmicrosoft.com)", result.Error!.Message);
@@ -582,9 +583,9 @@ public class UsersCommandFacts
     [Fact]
     public async Task CreateDryRunWritesNothing()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
 
-        var result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
+        Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
             .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Experimental = true }, _none);
 
         Assert.True(result.IsSuccess);
@@ -594,13 +595,13 @@ public class UsersCommandFacts
     [Fact]
     public async Task OpenWindowDryRunWritesNothingAndApplyOpensAndChecks()
     {
-        var harness = WithPeople(true, "yes");
-        var open = new UsersOpenWindowCommand(harness.Session, harness.Console);
+        UsersHarness harness = WithPeople(true, "yes");
+        UsersOpenWindowCommand open = new(harness.Session, harness.Console);
 
         await open.RunAsync(harness.Connection, apply: false, yes: false, _none);
         Assert.Empty(harness.Directory.Writes);
 
-        var result = await open.RunAsync(harness.Connection, apply: true, yes: false, _none);
+        Result result = await open.RunAsync(harness.Connection, apply: true, yes: false, _none);
         Assert.True(result.IsSuccess);
         Assert.True(harness.Directory.SignUpAllowed);
         Assert.Contains("Sign-up is ON (checked by reading it back)", harness.Output);
@@ -609,11 +610,11 @@ public class UsersCommandFacts
     [Fact]
     public async Task CloseWindowReportsWhenTheTenantStillSaysOn()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
         harness.Directory.SignUpAllowed = true;
         harness.Directory.IgnoreClose = true;
 
-        var result = await new UsersCloseWindowCommand(harness.Session, harness.Console).RunAsync(harness.Connection, apply: true, _none);
+        Result result = await new UsersCloseWindowCommand(harness.Session, harness.Console).RunAsync(harness.Connection, apply: true, _none);
 
         Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
         Assert.Contains("still ON", result.Error!.Message);
@@ -622,10 +623,10 @@ public class UsersCommandFacts
     [Fact]
     public async Task ATenantThatIsNotTheOneAskedForIsRefused()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
         harness.Directory.Context = harness.Directory.Context with { TenantId = "some-other-tenant" };
 
-        var result = await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
+        Result result = await new UsersStatusCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Empty(harness.Directory.Writes);
@@ -634,11 +635,11 @@ public class UsersCommandFacts
     [Fact]
     public async Task GraphTroubleBecomesAResultNotAnException()
     {
-        var harness = WithPeople();
+        UsersHarness harness = WithPeople();
         harness.Directory.Users.Clear();
         harness.Directory.OnListUsers = _ => throw new EntraDirectoryException("Microsoft Graph answered 403 Forbidden.", 403);
 
-        var result = await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
+        Result result = await new UsersListCommand(harness.Session, harness.Console).RunAsync(harness.Connection, _none);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
     }

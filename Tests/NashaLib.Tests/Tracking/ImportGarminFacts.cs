@@ -63,7 +63,7 @@ public sealed class ImportGarminFacts : IDisposable
 
     private string WriteText(string text)
     {
-        var path = Path.Combine(_folder, $"{Guid.NewGuid():N}.kml");
+        string path = Path.Combine(_folder, $"{Guid.NewGuid():N}.kml");
         File.WriteAllText(path, text);
         return path;
     }
@@ -84,7 +84,7 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task ADryRunWritesNothingAndReportsTheCounts()
     {
-        var result = await Command().RunAsync(new ImportGarminOptions(ThreeGpsFixes()), None);
+        Result result = await Command().RunAsync(new ImportGarminOptions(ThreeGpsFixes()), None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0, await StoredAsync());
@@ -105,26 +105,26 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task ApplyWritesTheGpsFixesAsImportsWithOneAuditEntry()
     {
-        var result = await Command().RunAsync(new ImportGarminOptions(ThreeGpsFixes()) { Apply = true }, None);
+        Result result = await Command().RunAsync(new ImportGarminOptions(ThreeGpsFixes()) { Apply = true }, None);
 
         Assert.True(result.IsSuccess);
-        var stored = (await _store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, _now), None)).Value;
+        IReadOnlyList<GpsFix> stored = (await _store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, _now), None)).Value;
         Assert.Equal(["inreach-1:1", "inreach-1:2", "inreach-1:3"], stored.Select(gpsFix => gpsFix.Id));
         Assert.All(stored, gpsFix => Assert.Equal(GpsFixSourceKind.Import, gpsFix.SourceKind));
         Assert.Contains("Applied: 3 GPS fix(es) written, 0 already stored", Output, StringComparison.Ordinal);
         Assert.Contains("Write time: ", Output, StringComparison.Ordinal);
         Assert.Contains("for 3 GPS fix(es) sent", Output, StringComparison.Ordinal);
-        var entry = Assert.Single(_audit.Entries);
+        AuditEntry entry = Assert.Single(_audit.Entries);
         Assert.Equal((AuditActions.TelemetryImport, "inreach-1", "written:3"), (entry.Action, entry.TargetId, entry.ChangedFields.Single()));
     }
 
     [Fact]
     public async Task ASecondApplyWritesNothingNewAndAddsNoAuditEntry()
     {
-        var path = ThreeGpsFixes();
+        string path = ThreeGpsFixes();
         await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
 
-        var again = await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
+        Result again = await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
 
         Assert.True(again.IsSuccess);
         Assert.Equal(3, await StoredAsync());
@@ -138,7 +138,7 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task ApplyKeepsTheKmlOnceAsAHashNamedRawFileAndPrintsItsNameAndSizeButNoContent()
     {
-        var path = ThreeGpsFixes();
+        string path = ThreeGpsFixes();
 
         await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
         await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
@@ -146,7 +146,7 @@ public sealed class ImportGarminFacts : IDisposable
         Assert.Equal(1, _raw.Count);
         Assert.Matches(@"Raw file kept: raw/inreach-1/2024/12/[0-9a-f]{16}\.kml\.gz \(\d+ bytes\)\.", Output);
         Assert.Contains(", already stored)", Output, StringComparison.Ordinal);
-        var stored = (await _store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, _now), None)).Value;
+        IReadOnlyList<GpsFix> stored = (await _store.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, _now), None)).Value;
         Assert.All(stored, gpsFix => Assert.StartsWith("raw/inreach-1/2024/12/", gpsFix.RawRef, StringComparison.Ordinal));
         Assert.DoesNotContain(GarminKmlFixtures.FakeImei, Output, StringComparison.Ordinal);
     }
@@ -163,7 +163,7 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task SinceKeepsOnlyGpsFixesAtOrAfterItAndReportsTheRest()
     {
-        var since = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset since = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
         await Command().RunAsync(new ImportGarminOptions(ThreeGpsFixes()) { Apply = true, Since = since }, None);
 
@@ -176,7 +176,7 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task AGpsFixMoreThanADayAheadIsLeftOutAndCounted()
     {
-        var path = WriteKml(Mark(1, "2025-06-15T22:08:45Z"), Mark(2, "2027-01-01T00:00:00Z"));
+        string path = WriteKml(Mark(1, "2025-06-15T22:08:45Z"), Mark(2, "2027-01-01T00:00:00Z"));
 
         await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
 
@@ -189,7 +189,7 @@ public sealed class ImportGarminFacts : IDisposable
     {
         await Command().RunAsync(new ImportGarminOptions(ThreeGpsFixes()) { Apply = true, Source = "inreach-9", VesselId = Vessels.Sim }, None);
 
-        var stored = (await _store.CountAsync(Vessels.Sim, null, None)).Value;
+        IReadOnlyList<GpsFixCount> stored = (await _store.CountAsync(Vessels.Sim, null, None)).Value;
         Assert.All(stored, count => Assert.Equal("inreach-9", count.Source));
         Assert.Equal(3, stored.Sum(count => count.Count));
         Assert.Equal(0, await StoredAsync());
@@ -198,7 +198,7 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task AMissingFileIsNotFound()
     {
-        var result = await Command().RunAsync(new ImportGarminOptions(Path.Combine(_folder, "nope.kml")), None);
+        Result result = await Command().RunAsync(new ImportGarminOptions(Path.Combine(_folder, "nope.kml")), None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
     }
@@ -208,7 +208,7 @@ public sealed class ImportGarminFacts : IDisposable
     [InlineData("<html/>")]
     public async Task ABadFileIsAValidationErrorAndNothingIsWritten(string text)
     {
-        var result = await Command().RunAsync(new ImportGarminOptions(WriteText(text)) { Apply = true }, None);
+        Result result = await Command().RunAsync(new ImportGarminOptions(WriteText(text)) { Apply = true }, None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Equal(0, await StoredAsync());
@@ -217,7 +217,7 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task AnUnknownVesselAndABadSourceAreRefusedBeforeAnythingIsWritten()
     {
-        var path = ThreeGpsFixes();
+        string path = ThreeGpsFixes();
 
         Assert.Equal(ErrorKind.NotFound, (await Command().RunAsync(new ImportGarminOptions(path) { VesselId = "pirate" }, None)).Error!.Kind);
         Assert.Equal(ErrorKind.Validation, (await Command().RunAsync(new ImportGarminOptions(path) { Apply = true, Source = "Bad Source" }, None)).Error!.Kind);
@@ -251,9 +251,9 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task AMissingTelemetryContainerStopsTheRunEvenForADryRun()
     {
-        var store = new MissingContainerStore();
+        MissingContainerStore store = new();
 
-        var result = await Command(store).RunAsync(new ImportGarminOptions(ThreeGpsFixes()) { Apply = true }, None);
+        Result result = await Command(store).RunAsync(new ImportGarminOptions(ThreeGpsFixes()) { Apply = true }, None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
         Assert.Contains("Nothing was created", result.Error.Message, StringComparison.Ordinal);
@@ -264,13 +264,13 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task TheOutputHoldsNoPositionDeviceIdOrMessageText()
     {
-        var path = ThreeGpsFixes();
+        string path = ThreeGpsFixes();
         await Command().RunAsync(new ImportGarminOptions(path), None);
         await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
         await Command().RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
 
-        var everything = Output + _console.ErrorWriter;
-        foreach (var secret in new[] { GarminKmlFixtures.FakeImei, GarminKmlFixtures.FakeText, "41.2345", "83.7654", "-41.", "Synthetic Name" })
+        string everything = Output + _console.ErrorWriter;
+        foreach (string secret in new[] { GarminKmlFixtures.FakeImei, GarminKmlFixtures.FakeText, "41.2345", "83.7654", "-41.", "Synthetic Name" })
         {
             Assert.DoesNotContain(secret, everything, StringComparison.Ordinal);
         }
@@ -303,7 +303,7 @@ public sealed class ImportGarminFacts : IDisposable
 
         private ServiceProvider BuildServices(NashaEnvironment environment)
         {
-            var configuration = new ConfigurationBuilder()
+            IConfigurationRoot configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     [NashaOptions.EnvironmentKey] = environment.ToString(),
@@ -331,9 +331,9 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task TheVerbIsReachableAsTrackingImportGarminAndAppliesLocally()
     {
-        var harness = new CliHarness(interactive: false);
+        CliHarness harness = new(interactive: false);
 
-        var exitCode = await harness.RunAsync(
+        int exitCode = await harness.RunAsync(
             "tracking", "import-garmin", "--file", ThreeGpsFixes(), "--source", "inreach-1", "--vessel", "nasha", "--since", "2025-01-01T00:00:00Z", "--apply");
 
         Assert.Equal(ExitCodes.Success, exitCode);
@@ -346,9 +346,9 @@ public sealed class ImportGarminFacts : IDisposable
     [InlineData("soon")]
     public async Task ASinceThatIsNotAUtcTimeIsAUsageError(string since)
     {
-        var harness = new CliHarness(interactive: false);
+        CliHarness harness = new(interactive: false);
 
-        var exitCode = await harness.RunAsync("tracking", "import-garmin", "--file", ThreeGpsFixes(), "--since", since, "--apply");
+        int exitCode = await harness.RunAsync("tracking", "import-garmin", "--file", ThreeGpsFixes(), "--since", since, "--apply");
 
         Assert.Equal(ExitCodes.Usage, exitCode);
         Assert.Empty((await harness.Store.CountAsync(Vessels.Nasha, null, None)).Value);
@@ -357,8 +357,8 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task ProductionRefusesAnApplyWithoutTheTypedConfirmation()
     {
-        var wrong = new CliHarness(interactive: true, "yes");
-        var redirected = new CliHarness(interactive: false, "prod");
+        CliHarness wrong = new(interactive: true, "yes");
+        CliHarness redirected = new(interactive: false, "prod");
 
         Assert.Equal(ExitCodes.Failed, await wrong.RunAsync("--env", "prod", "tracking", "import-garmin", "--file", ThreeGpsFixes(), "--apply"));
         Assert.Equal(ExitCodes.Failed, await redirected.RunAsync("--env", "prod", "tracking", "import-garmin", "--file", ThreeGpsFixes(), "--apply"));
@@ -370,9 +370,9 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task ProductionAppliesOnlyAfterTheConfirmationAndTheOwnerCheck()
     {
-        var harness = new CliHarness(interactive: true, "prod");
+        CliHarness harness = new(interactive: true, "prod");
 
-        var exitCode = await harness.RunAsync("--env", "prod", "tracking", "import-garmin", "--file", ThreeGpsFixes(), "--apply");
+        int exitCode = await harness.RunAsync("--env", "prod", "tracking", "import-garmin", "--file", ThreeGpsFixes(), "--apply");
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Equal(1, harness.Console.LinesRead);
@@ -383,9 +383,9 @@ public sealed class ImportGarminFacts : IDisposable
     [Fact]
     public async Task ADryRunOnProductionWritesNothing()
     {
-        var harness = new CliHarness(interactive: true, "prod");
+        CliHarness harness = new(interactive: true, "prod");
 
-        var exitCode = await harness.RunAsync("--env", "prod", "tracking", "import-garmin", "--file", ThreeGpsFixes());
+        int exitCode = await harness.RunAsync("--env", "prod", "tracking", "import-garmin", "--file", ThreeGpsFixes());
 
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Empty((await harness.Store.CountAsync(Vessels.Nasha, null, None)).Value);

@@ -37,7 +37,7 @@ public static class NashaEnvironments
             return false;
         }
 
-        foreach (var candidate in Enum.GetValues<NashaEnvironment>())
+        foreach (NashaEnvironment candidate in Enum.GetValues<NashaEnvironment>())
         {
             if (string.Equals(candidate.ToString(), text.Trim(), StringComparison.OrdinalIgnoreCase))
             {

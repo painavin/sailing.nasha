@@ -50,8 +50,8 @@ public sealed class BoatAuthOptionsValidator : IValidateOptions<BoatAuthOptions>
     public ValidateOptionsResult Validate(string? name, BoatAuthOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var hasAudience = !string.IsNullOrWhiteSpace(options.Audience);
-        var hasDevices = options.AllowedClientIds.Count > 0;
+        bool hasAudience = !string.IsNullOrWhiteSpace(options.Audience);
+        bool hasDevices = options.AllowedClientIds.Count > 0;
         if (!options.IsConfigured)
         {
             // Wholly empty is "no boat yet"; half set is a mistake that would refuse every boat silently.
@@ -60,7 +60,7 @@ public sealed class BoatAuthOptionsValidator : IValidateOptions<BoatAuthOptions>
                 : ValidateOptionsResult.Success;
         }
 
-        var failures = new List<string>();
+        List<string> failures = new();
         if (!hasDevices)
         {
             failures.Add($"{BoatAuthOptions.SectionName}:{nameof(options.AllowedClientIds)} is empty, so every boat would be refused. List at least one device client ID.");
@@ -76,7 +76,7 @@ public sealed class BoatAuthOptionsValidator : IValidateOptions<BoatAuthOptions>
             failures.Add($"{BoatAuthOptions.SectionName}:{nameof(options.Audience)} must be the API's client ID (a GUID).");
         }
 
-        foreach (var clientId in options.AllowedClientIds)
+        foreach (string clientId in options.AllowedClientIds)
         {
             if (!Guid.TryParse(clientId, out _))
             {
@@ -84,7 +84,7 @@ public sealed class BoatAuthOptionsValidator : IValidateOptions<BoatAuthOptions>
             }
         }
 
-        if (!Uri.TryCreate(options.Instance, UriKind.Absolute, out var instance) || instance.Scheme != Uri.UriSchemeHttps)
+        if (!Uri.TryCreate(options.Instance, UriKind.Absolute, out Uri? instance) || instance.Scheme != Uri.UriSchemeHttps)
         {
             failures.Add($"{BoatAuthOptions.SectionName}:{nameof(options.Instance)} must be an https URL.");
         }

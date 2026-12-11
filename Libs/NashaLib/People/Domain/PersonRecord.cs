@@ -33,7 +33,7 @@ public sealed record PersonRecord(string Id, string DisplayName, string? Email, 
     {
         ArgumentNullException.ThrowIfNull(signIn);
 
-        if (!IdentityKey.TryParse(signIn.ObjectId, out var id))
+        if (!IdentityKey.TryParse(signIn.ObjectId, out IdentityKey? id))
         {
             throw new ArgumentException("A sign-in needs an object id.", nameof(signIn));
         }

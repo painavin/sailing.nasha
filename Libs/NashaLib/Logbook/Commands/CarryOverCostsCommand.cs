@@ -17,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -56,9 +57,9 @@ internal sealed class CarryOverCostsCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var apply = new Option<bool>("--apply") { Description = "Write to the logbook. Without it nothing is written." };
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var verb = new Command(VerbName, "Carry each project's old actual cost over into a note's cost (dry run unless --apply).")
+        Option<bool> apply = new("--apply") { Description = "Write to the logbook. Without it nothing is written." };
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Command verb = new(VerbName, "Carry each project's old actual cost over into a note's cost (dry run unless --apply).")
         {
             apply,
             vessel,
@@ -90,21 +91,21 @@ internal sealed class CarryOverCostsCommand(
             return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
         }
 
-        var stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
-        var withCost = new List<Legacy>();
-        var onlyClean = new List<string>();
-        foreach (var document in stored)
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
+        List<Legacy> withCost = new();
+        List<string> onlyClean = new();
+        foreach (StoredDocument document in stored)
         {
             if (document.Body["money"] is not JsonObject money || !money.ContainsKey(LegacyProperty))
             {
                 continue;
             }
 
-            var projectId = document.Body["projectId"]?.GetValue<string>() ?? throw new InvalidOperationException("A project document has no projectId.");
-            var amount = money[LegacyProperty] is JsonValue value && value.TryGetValue<decimal>(out var parsed) ? parsed : 0m;
+            string projectId = document.Body["projectId"]?.GetValue<string>() ?? throw new InvalidOperationException("A project document has no projectId.");
+            decimal amount = money[LegacyProperty] is JsonValue value && value.TryGetValue<decimal>(out decimal parsed) ? parsed : 0m;
             if (amount > 0)
             {
-                var currency = money["currency"] is JsonValue code && code.TryGetValue<string>(out var text) ? text : ProjectMoney.DefaultCurrency;
+                string currency = money["currency"] is JsonValue code && code.TryGetValue<string>(out string? text) ? text : ProjectMoney.DefaultCurrency;
                 withCost.Add(new Legacy(projectId, amount, currency));
             }
             else
@@ -113,10 +114,10 @@ internal sealed class CarryOverCostsCommand(
             }
         }
 
-        var alreadyCarried = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var legacy in withCost)
+        HashSet<string> alreadyCarried = new(StringComparer.Ordinal);
+        foreach (Legacy legacy in withCost)
         {
-            var existing = await store.GetNoteAsync(options.VesselId, legacy.ProjectId, NoteIdFor(options.VesselId, legacy.ProjectId), cancellationToken);
+            Result<Versioned<ProjectNote>> existing = await store.GetNoteAsync(options.VesselId, legacy.ProjectId, NoteIdFor(options.VesselId, legacy.ProjectId), cancellationToken);
             if (existing.IsSuccess)
             {
                 alreadyCarried.Add(legacy.ProjectId);
@@ -134,19 +135,19 @@ internal sealed class CarryOverCostsCommand(
             return Result.Success();
         }
 
-        var now = timeProvider.GetUtcNow();
-        foreach (var legacy in withCost)
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        foreach (Legacy legacy in withCost)
         {
-            var result = await CarryAsync(legacy, alreadyCarried.Contains(legacy.ProjectId), options.VesselId, now, cancellationToken);
+            Result result = await CarryAsync(legacy, alreadyCarried.Contains(legacy.ProjectId), options.VesselId, now, cancellationToken);
             if (result.IsFailure)
             {
                 return result.Error;
             }
         }
 
-        foreach (var projectId in onlyClean)
+        foreach (string projectId in onlyClean)
         {
-            var result = await CleanAsync(options.VesselId, projectId, ["money"], now, cancellationToken);
+            Result result = await CleanAsync(options.VesselId, projectId, ["money"], now, cancellationToken);
             if (result.IsFailure)
             {
                 return result.Error;
@@ -162,12 +163,12 @@ internal sealed class CarryOverCostsCommand(
     {
         if (!noteExists)
         {
-            var stamp = new AuditStamp(ImportActor.Id, now, ImportActor.Id, now);
-            var note = new ProjectNote(NoteIdFor(vesselId, legacy.ProjectId), vesselId, legacy.ProjectId, NoteText, now, [], Role.Editor, stamp)
+            AuditStamp stamp = new(ImportActor.Id, now, ImportActor.Id, now);
+            ProjectNote note = new(NoteIdFor(vesselId, legacy.ProjectId), vesselId, legacy.ProjectId, NoteText, now, [], Role.Editor, stamp)
             {
                 Cost = legacy.Amount,
             };
-            var created = await store.CreateNoteAsync(note, cancellationToken);
+            Result<Versioned<ProjectNote>> created = await store.CreateNoteAsync(note, cancellationToken);
             if (created.IsFailure)
             {
                 return created.Error;
@@ -180,13 +181,13 @@ internal sealed class CarryOverCostsCommand(
     // Rewrites the project as the typed model has it (no legacy property) with its stamp untouched, so "Recently updated" keeps its order.
     private async Task<Result> CleanAsync(string vesselId, string projectId, string[] fields, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var found = await store.GetProjectAsync(vesselId, projectId, cancellationToken);
+        Result<Versioned<Project>> found = await store.GetProjectAsync(vesselId, projectId, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var replaced = await store.ReplaceProjectAsync(found.Value.Value, found.Value.ETag, cancellationToken);
+        Result<Versioned<Project>> replaced = await store.ReplaceProjectAsync(found.Value.Value, found.Value.ETag, cancellationToken);
         if (replaced.IsFailure)
         {
             return replaced.Error;
@@ -200,10 +201,10 @@ internal sealed class CarryOverCostsCommand(
 
     private async Task ReportAsync(List<Legacy> withCost, int onlyClean, int alreadyCarried, CarryOverCostsOptions options)
     {
-        var output = console.Out;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Carry-over summary" : "Dry run summary");
         await output.WriteLineAsync($"  Projects with a cost to carry over: {withCost.Count}");
-        foreach (var group in withCost.GroupBy(item => item.Currency, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
+        foreach (IGrouping<string, Legacy>? group in withCost.GroupBy(item => item.Currency, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
         {
             await output.WriteLineAsync($"    {group.Key}: {group.Sum(item => item.Amount).ToString("0.00", CultureInfo.InvariantCulture)} over {group.Count()} project(s)");
             if (group.Key != ProjectMoney.DefaultCurrency)

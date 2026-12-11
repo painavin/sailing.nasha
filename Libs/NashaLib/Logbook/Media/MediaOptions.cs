@@ -52,7 +52,7 @@ public sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var failures = new List<string>();
+        List<string> failures = new();
         AddRange(failures, nameof(MediaOptions.UploadUrlMinutes), options.UploadUrlMinutes, 1, 120);
         AddRange(failures, nameof(MediaOptions.ReadUrlMinutes), options.ReadUrlMinutes, 1, 60);
         AddRange(failures, nameof(MediaOptions.BlockSizeBytes), options.BlockSizeBytes, 256 * 1024, 16 * 1024 * 1024);

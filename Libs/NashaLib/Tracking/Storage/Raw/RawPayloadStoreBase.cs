@@ -51,7 +51,7 @@ public abstract class RawPayloadStoreBase : IRawPayloadStore
         }
 
         // Losing a race to an identical writer is fine: same name means same content.
-        var created = await CreateIfAbsentCoreAsync(name, RawPayloadName.Compress(upload.Payload.Content), cancellationToken);
+        bool created = await CreateIfAbsentCoreAsync(name, RawPayloadName.Compress(upload.Payload.Content), cancellationToken);
         return new StoredRawPayload(name, upload.Payload.Content.Length, AlreadyStored: !created);
     }
 
@@ -72,7 +72,7 @@ public abstract class RawPayloadStoreBase : IRawPayloadStore
             return Error.Validation("Not a raw payload name.");
         }
 
-        var compressed = await OpenCoreAsync(name, cancellationToken);
+        Stream? compressed = await OpenCoreAsync(name, cancellationToken);
         return compressed is null
             ? Error.NotFound("There is no such raw payload.")
             : new GZipStream(compressed, CompressionMode.Decompress);

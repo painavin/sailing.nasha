@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,7 +30,7 @@ public class UsersInviteFacts
 
     private static UsersHarness Harness(params string?[] input)
     {
-        var harness = new UsersHarness(true, input);
+        UsersHarness harness = new(true, input);
         harness.Directory.WithUser(
             FakeEntraDirectory.CodeUser("owner-1", "navin@example.com", "navin_example.com#EXT#@svnasha.onmicrosoft.com", "Navin"), FakeEntraDirectory.OwnerRole);
         return harness;
@@ -41,9 +42,9 @@ public class UsersInviteFacts
     [Fact]
     public async Task ByDefaultInviteOpensEmailsAndReturnsWithTheWindowOn()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Invite().RunAsync(Options(harness, minutes: 30, wait: false), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness, minutes: 30, wait: false), CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.ToString());
         Assert.Empty(harness.Pause.Pauses);
@@ -61,10 +62,10 @@ public class UsersInviteFacts
     [Fact]
     public async Task DetachedInviteWithASendFailureKeepsTheWindowOnAndPrintsTheLink()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Mailer.SendFailure = Error.Conflict("refused");
 
-        var result = await harness.Invite().RunAsync(Options(harness, wait: false), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness, wait: false), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.True(harness.Directory.SignUpAllowed);
@@ -74,10 +75,10 @@ public class UsersInviteFacts
     [Fact]
     public async Task DetachedInviteWhoseOpenFailsStillTriesToClose()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.FailSetSignUp = allowed => allowed ? new EntraDirectoryException("Microsoft Graph answered 500.", 500) : null;
 
-        var result = await harness.Invite().RunAsync(Options(harness, wait: false), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness, wait: false), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal("set-signup:False", harness.Directory.Writes.Last());
@@ -87,9 +88,9 @@ public class UsersInviteFacts
     [Fact]
     public async Task TheDryRunLineAppearsOnlyOnDryRuns()
     {
-        var dry = Harness();
+        UsersHarness dry = Harness();
         await dry.Invite().RunAsync(Options(dry, apply: false, wait: false), CancellationToken.None);
-        var live = Harness();
+        UsersHarness live = Harness();
         await live.Invite().RunAsync(Options(live, wait: false), CancellationToken.None);
 
         Assert.Contains("NOT sent (dry run)", dry.Output);
@@ -111,14 +112,14 @@ public class UsersInviteFacts
     [Fact]
     public async Task HappyPathOpensEmailsWaitsAssignsAndCloses()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         SignUpOnPoll(harness);
         harness.Mailer.OnSend = () => harness.Directory.Calls.Add("email-sent");
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.ToString());
-        var order = harness.Directory.Calls
+        List<string> order = harness.Directory.Calls
             .SkipWhile(call => call != "set-signup:True")
             .Where(call => !call.StartsWith("get:", StringComparison.Ordinal) || call == "get:users")
             .ToList();
@@ -139,9 +140,9 @@ public class UsersInviteFacts
     [Fact]
     public async Task DryRunSendsNothingChangesNothingAndShowsTheEmail()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Invite().RunAsync(Options(harness, apply: false), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness, apply: false), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Directory.Writes);
@@ -154,10 +155,10 @@ public class UsersInviteFacts
     [Fact]
     public async Task NoEmailSkipsTheSendAndPrintsTheLink()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         SignUpOnPoll(harness, poll: 1);
 
-        var result = await harness.Invite().RunAsync(Options(harness, noEmail: true), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness, noEmail: true), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Mailer.Sent);
@@ -167,11 +168,11 @@ public class UsersInviteFacts
     [Fact]
     public async Task ASendFailureKeepsTheWindowOpenAndKeepsWaiting()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Mailer.SendFailure = Error.Conflict("Azure Communication Services refused the email (HTTP 403, Forbidden).");
         SignUpOnPoll(harness);
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("WARNING: the invitation email was NOT sent", harness.Errors);
@@ -183,10 +184,10 @@ public class UsersInviteFacts
     [Fact]
     public async Task MissingMailSettingsStopBeforeTheWindowOpens()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Mailer.SettingsProblem = Error.Validation("To send the invitation set: NASHA_ACS_ENDPOINT.");
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Empty(harness.Connector.Connections);
@@ -196,9 +197,9 @@ public class UsersInviteFacts
     [Fact]
     public async Task ATimeoutClosesTheWindow()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Invite().RunAsync(Options(harness, minutes: 1), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness, minutes: 1), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
         Assert.Contains("Timed out after 1 minutes", result.Error!.Message);
@@ -209,7 +210,7 @@ public class UsersInviteFacts
     [Fact]
     public async Task AnErrorWhileWaitingClosesTheWindow()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.OnListUsers = directory =>
         {
             if (directory.ListCount >= 3)
@@ -218,7 +219,7 @@ public class UsersInviteFacts
             }
         };
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.False(harness.Directory.SignUpAllowed);
@@ -228,8 +229,8 @@ public class UsersInviteFacts
     [Fact]
     public async Task CancellationClosesTheWindowWithAFreshToken()
     {
-        var harness = Harness();
-        using var source = new CancellationTokenSource();
+        UsersHarness harness = Harness();
+        using CancellationTokenSource source = new();
         harness.Pause.OnPause = count =>
         {
             if (count == 2)
@@ -238,7 +239,7 @@ public class UsersInviteFacts
             }
         };
 
-        var result = await harness.Invite().RunAsync(Options(harness), source.Token);
+        Result result = await harness.Invite().RunAsync(Options(harness), source.Token);
 
         Assert.True(result.IsFailure);
         Assert.False(harness.Directory.SignUpAllowed);
@@ -248,11 +249,11 @@ public class UsersInviteFacts
     [Fact]
     public async Task ACloseThatCannotBeConfirmedIsLoud()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.IgnoreClose = true;
         SignUpOnPoll(harness, poll: 1);
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Contains("close-window --apply", harness.Errors);
@@ -262,10 +263,10 @@ public class UsersInviteFacts
     [Fact]
     public async Task AFailedOpenStillTriesToClose()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.FailSetSignUp = allowed => allowed ? new EntraDirectoryException("Microsoft Graph answered 500.", 500) : null;
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal(["set-signup:True", "set-signup:False"], harness.Directory.Writes.Where(call => call.StartsWith("set-signup", StringComparison.Ordinal)));
@@ -275,11 +276,11 @@ public class UsersInviteFacts
     [Fact]
     public async Task ARoleAssignmentThatIsNotVisibleYetIsRetried()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.AssignFailures = 2;
         SignUpOnPoll(harness, poll: 1);
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains($"add-assignment:new-1:{FakeEntraDirectory.CrewRole}", harness.Directory.Calls);
@@ -288,10 +289,10 @@ public class UsersInviteFacts
     [Fact]
     public async Task SomeoneWhoAlreadyHasAnAccountIsNotInvited()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.WithUser(FakeEntraDirectory.CodeUser("have-1", Email, "x#EXT#@svnasha.onmicrosoft.com"));
 
-        var result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Empty(harness.Directory.Writes);
@@ -302,9 +303,9 @@ public class UsersInviteFacts
     [InlineData(61)]
     public async Task TheWindowLengthIsLimited(int minutes)
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Invite().RunAsync(Options(harness, minutes: minutes), CancellationToken.None);
+        Result result = await harness.Invite().RunAsync(Options(harness, minutes: minutes), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
     }
@@ -312,7 +313,7 @@ public class UsersInviteFacts
     [Fact]
     public async Task TheEmailsDeadlineUsesTheBoatsZone()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         SignUpOnPoll(harness, poll: 1);
 
         await harness.Invite().RunAsync(Options(harness, minutes: 15), CancellationToken.None);

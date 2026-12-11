@@ -20,7 +20,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using Xunit;
@@ -35,25 +37,25 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task EveryWriteIsAuditedWithItsActionActorAndTarget()
     {
-        var fixture = new F();
-        var api = fixture.Api;
-        var editor = F.Editor;
+        F fixture = new();
+        LogbookApi api = fixture.Api;
+        NashaPrincipal editor = F.Editor;
 
-        var project = (await api.CreateProjectAsync(editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest()), None)).Value;
-        var projectRef = new ProjectRef(Vessels.Nasha, project.Id);
-        var updatedProject = (await api.UpdateProjectAsync(
+        ProjectResponse project = (await api.CreateProjectAsync(editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest()), None)).Value;
+        ProjectRef projectRef = new(Vessels.Nasha, project.Id);
+        ProjectResponse updatedProject = (await api.UpdateProjectAsync(
             editor, new UpdateProjectCommand(projectRef, F.ProjectRequest() with { Status = ProjectStatus.Blocked, BlockedReason = "Parts" }, project.Etag), None)).Value;
-        var task = (await api.CreateTaskAsync(editor, new CreateTaskCommand(projectRef, F.TaskRequest()), None)).Value;
-        var taskRef = new TaskRef(Vessels.Nasha, project.Id, task.Id);
-        var updatedTask = (await api.UpdateTaskAsync(editor, new UpdateTaskCommand(taskRef, F.TaskRequest(F.KeyOf(F.EditorId)), task.Etag), None)).Value;
+        ProjectTaskResponse task = (await api.CreateTaskAsync(editor, new CreateTaskCommand(projectRef, F.TaskRequest()), None)).Value;
+        TaskRef taskRef = new(Vessels.Nasha, project.Id, task.Id);
+        ProjectTaskResponse updatedTask = (await api.UpdateTaskAsync(editor, new UpdateTaskCommand(taskRef, F.TaskRequest(F.KeyOf(F.EditorId)), task.Etag), None)).Value;
         await api.DeleteTaskAsync(editor, new DeleteTaskCommand(taskRef, updatedTask.Etag), None);
-        var note = (await api.CreateNoteAsync(editor, new CreateNoteCommand(projectRef, F.NoteRequest()), None)).Value;
-        var noteRef = new NoteRef(Vessels.Nasha, project.Id, note.Id);
-        var updatedNote = (await api.UpdateNoteAsync(editor, new UpdateNoteCommand(noteRef, new ProjectNoteUpdateRequest("Changed."), note.Etag), None)).Value;
+        ProjectNoteResponse note = (await api.CreateNoteAsync(editor, new CreateNoteCommand(projectRef, F.NoteRequest()), None)).Value;
+        NoteRef noteRef = new(Vessels.Nasha, project.Id, note.Id);
+        ProjectNoteResponse updatedNote = (await api.UpdateNoteAsync(editor, new UpdateNoteCommand(noteRef, new ProjectNoteUpdateRequest("Changed."), note.Etag), None)).Value;
         await api.DeleteNoteAsync(editor, new DeleteNoteCommand(noteRef, updatedNote.Etag), None);
         await api.DeleteProjectAsync(editor, new DeleteProjectCommand(projectRef, updatedProject.Etag), None);
 
-        var entries = fixture.Audit.Entries;
+        IReadOnlyList<AuditEntry> entries = fixture.Audit.Entries;
         Assert.Equal(
             [
                 AuditActions.ProjectCreate, AuditActions.ProjectUpdate, AuditActions.TaskCreate, AuditActions.TaskUpdate, AuditActions.TaskDelete,
@@ -81,7 +83,7 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task ACreateListsTheFieldsItSet()
     {
-        var fixture = new F();
+        F fixture = new();
 
         await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(new ProjectMoney(1m))), None);
 
@@ -94,15 +96,15 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AuditEntriesCarryFieldNamesNeverValues()
     {
-        var fixture = new F();
-        var request = F.ProjectRequest(new ProjectMoney(98765.43m)) with { Title = "Secret refit", Description = "Private words" };
+        F fixture = new();
+        ProjectRequest request = F.ProjectRequest(new ProjectMoney(98765.43m)) with { Title = "Secret refit", Description = "Private words" };
 
-        var project = (await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
+        ProjectResponse project = (await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
         await fixture.Api.CreateNoteAsync(
             F.Owner, new CreateNoteCommand(new ProjectRef(Vessels.Nasha, project.Id), F.NoteRequest("Diary entry text")), None);
 
-        var json = JsonSerializer.Serialize(fixture.Audit.Entries, _web);
-        foreach (var value in new[] { "Secret refit", "Private words", "98765", "12.34", "Diary entry text", "Plumbing", "navin" })
+        string json = JsonSerializer.Serialize(fixture.Audit.Entries, _web);
+        foreach (string? value in new[] { "Secret refit", "Private words", "98765", "12.34", "Diary entry text", "Plumbing", "navin" })
         {
             Assert.DoesNotContain(value, json, StringComparison.Ordinal);
         }
@@ -111,8 +113,8 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task ANoOpUpdateIsStillAuditedWithNothingChanged()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
         await fixture.Api.UpdateNoteAsync(F.Editor, new UpdateNoteCommand(seed.NoteRef, new ProjectNoteUpdateRequest(seed.Note.Value.Text), seed.Note.ETag), None);
 
@@ -125,8 +127,8 @@ public partial class LogbookApiFacts
     // Each write as an Editor on the seed, given the request token.
     private static Func<CancellationToken, Task<Result>> Write(F fixture, LogbookSeed seed, string write)
     {
-        var api = fixture.Api;
-        var editor = F.Editor;
+        LogbookApi api = fixture.Api;
+        NashaPrincipal editor = F.Editor;
         return write switch
         {
             "CreateProject" => async token => await api.CreateProjectAsync(editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest()), token),
@@ -148,13 +150,13 @@ public partial class LogbookApiFacts
     [MemberData(nameof(EveryWrite))]
     public async Task AFailedAuditAppendThrowsAndIsLoggedAtError(string write)
     {
-        var fixture = new F(new ThrowingAuditLog());
-        var seed = await fixture.SeedAsync();
+        F fixture = new(new ThrowingAuditLog());
+        LogbookSeed seed = await fixture.SeedAsync();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Write(fixture, seed, write)(None));
 
         // The step line (decision #73) is Information; the failed append is the one error.
-        var record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Level >= LogLevel.Warning);
+        FakeLogRecord record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Level >= LogLevel.Warning);
         Assert.Equal(LogLevel.Error, record.Level);
         Assert.NotNull(record.Exception);
         Assert.DoesNotContain("Secret", record.Message, StringComparison.Ordinal);
@@ -165,13 +167,13 @@ public partial class LogbookApiFacts
     [MemberData(nameof(EveryWrite))]
     public async Task ACancelledRequestAfterTheWriteIsStillAudited(string write)
     {
-        var audit = new CancellationRespectingAuditLog();
-        var fixture = new F(audit);
-        var seed = await fixture.SeedAsync();
-        using var disconnected = new CancellationTokenSource();
+        CancellationRespectingAuditLog audit = new();
+        F fixture = new(audit);
+        LogbookSeed seed = await fixture.SeedAsync();
+        using CancellationTokenSource disconnected = new CancellationTokenSource();
         await disconnected.CancelAsync();
 
-        var result = await Write(fixture, seed, write)(disconnected.Token);
+        Result result = await Write(fixture, seed, write)(disconnected.Token);
 
         Assert.True(result.IsSuccess, result.ToString());
         Assert.Single(audit.Inner.Entries);

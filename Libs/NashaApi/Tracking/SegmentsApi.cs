@@ -47,45 +47,45 @@ public sealed class SegmentsApi(
         ArgumentNullException.ThrowIfNull(principal);
         ArgumentNullException.ThrowIfNull(query);
 
-        var vesselId = string.IsNullOrWhiteSpace(query.Vessel) ? Vessels.Nasha : query.Vessel;
+        string vesselId = string.IsNullOrWhiteSpace(query.Vessel) ? Vessels.Nasha : query.Vessel;
         if (!Vessels.IsKnown(vesselId))
         {
             return Error.NotFound("There is no such vessel.");
         }
 
         // Same guards as the tracks (A8, S6): Crew and Lookout and up; Guest is refused, and sim needs Editor.
-        var vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
+        Result<IReadOnlySet<Role>> vessel = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (vessel.IsFailure)
         {
             return vessel.Error;
         }
 
-        var access = roleGuard.RequireLocationAccess(principal);
+        Result<IReadOnlySet<Role>> access = roleGuard.RequireLocationAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var parsed = ParseQuery(query, timeProvider.GetUtcNow(), options.CurrentValue);
+        Result<(DateTimeOffset From, DateTimeOffset Until)> parsed = ParseQuery(query, timeProvider.GetUtcNow(), options.CurrentValue);
         if (parsed.IsFailure)
         {
             return parsed.Error;
         }
 
-        var (from, until) = parsed.Value;
-        var listed = await segmentStore.ListAsync(vesselId, new SegmentRange(from, until), cancellationToken);
+        (DateTimeOffset from, DateTimeOffset until) = parsed.Value;
+        Result<IReadOnlyList<Segment>> listed = await segmentStore.ListAsync(vesselId, new SegmentRange(from, until), cancellationToken);
         if (listed.IsFailure)
         {
             return listed.Error;
         }
 
-        var segments = listed.Value;
+        IReadOnlyList<Segment> segments = listed.Value;
         if (segments.Count > options.CurrentValue.ApiMaxSegments)
         {
             return Error.Validation("from", $"That range holds more than {options.CurrentValue.ApiMaxSegments} segments; narrow it.");
         }
 
-        var tracks = await TracksAsync(vesselId, segments, cancellationToken);
+        Result<Dictionary<string, SegmentTrackResponse>> tracks = await TracksAsync(vesselId, segments, cancellationToken);
         if (tracks.IsFailure)
         {
             return tracks.Error;
@@ -99,14 +99,14 @@ public sealed class SegmentsApi(
     private async Task<Result<Dictionary<string, SegmentTrackResponse>>> TracksAsync(
         string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken)
     {
-        var legs = segments.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
-        var tracks = new Dictionary<string, SegmentTrackResponse>(StringComparer.Ordinal);
+        List<Segment> legs = segments.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
+        Dictionary<string, SegmentTrackResponse> tracks = new(StringComparer.Ordinal);
         if (legs.Count == 0)
         {
             return tracks;
         }
 
-        var read = await gpsFixStore.ReadAsync(
+        Result<IReadOnlyList<GpsFix>> read = await gpsFixStore.ReadAsync(
             new GpsFixRangeQuery(vesselId, legs.Min(leg => leg.Start), legs.Max(leg => leg.End).AddMilliseconds(1)), cancellationToken);
         if (read.IsFailure)
         {
@@ -118,14 +118,14 @@ public sealed class SegmentsApi(
             return Error.Validation("from", $"That range holds more than {TrackingApi.MaxGpsFixes} positions; narrow it.");
         }
 
-        var accepted = PositionLogCleaner.Clean(read.Value, options.CurrentValue).Accepted;
-        var legGpsFixes = legs
+        IReadOnlyList<GpsFix> accepted = PositionLogCleaner.Clean(read.Value, options.CurrentValue).Accepted;
+        List<IReadOnlyList<GpsFix>> legGpsFixes = legs
             .Select(leg => (IReadOnlyList<GpsFix>)[.. accepted.Where(gpsFix => gpsFix.Time >= leg.Start && gpsFix.Time <= leg.End)])
             .ToList();
-        var simplified = TrackingApi.Simplify(legGpsFixes);
-        for (var legIdx = 0; legIdx < legs.Count; legIdx++)
+        List<IReadOnlyList<GpsFix>> simplified = TrackingApi.Simplify(legGpsFixes);
+        for (int legIdx = 0; legIdx < legs.Count; legIdx++)
         {
-            var kept = simplified[legIdx];
+            IReadOnlyList<GpsFix> kept = simplified[legIdx];
             if (kept.Count >= 2)
             {
                 tracks[legs[legIdx].Id] = new SegmentTrackResponse(
@@ -163,8 +163,8 @@ public sealed class SegmentsApi(
 
     private static Result<(DateTimeOffset From, DateTimeOffset Until)> ParseQuery(SegmentsQuery query, DateTimeOffset now, SegmentOptions settings)
     {
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        var until = now;
+        Dictionary<string, string[]> errors = new(StringComparer.Ordinal);
+        DateTimeOffset until = now;
         if (!string.IsNullOrWhiteSpace(query.Until) && !TrackingApi.TryParseTime(query.Until, out until))
         {
             errors["until"] = ["Use a UTC date and time such as 2026-01-31T00:00:00Z."];
@@ -172,7 +172,7 @@ public sealed class SegmentsApi(
         }
 
         // A failed parse leaves default(DateTimeOffset), which can't be subtracted from, so the default never leans on it.
-        var from = until > GpsFix.Earliest + TimeSpan.FromDays(settings.ApiRangeDays) ? until - TimeSpan.FromDays(settings.ApiRangeDays) : GpsFix.Earliest;
+        DateTimeOffset from = until > GpsFix.Earliest + TimeSpan.FromDays(settings.ApiRangeDays) ? until - TimeSpan.FromDays(settings.ApiRangeDays) : GpsFix.Earliest;
         if (!string.IsNullOrWhiteSpace(query.From) && !TrackingApi.TryParseTime(query.From, out from))
         {
             errors["from"] = ["Use a UTC date and time such as 2026-01-01T00:00:00Z."];

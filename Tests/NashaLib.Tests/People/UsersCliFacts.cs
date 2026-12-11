@@ -45,21 +45,21 @@ public class UsersCliFacts
     [InlineData("users roles", false)]
     public void ApplyIsWhatCountsAsWriting(string commandLine, bool writes)
     {
-        var cli = NewCli();
+        NashaCli cli = NewCli();
 
-        var parsed = Parse(cli, commandLine);
+        ParseResult parsed = Parse(cli, commandLine);
 
         Assert.Empty(parsed.Errors);
-        var action = Assert.IsType<GuardedVerbAction>(parsed.CommandResult.Command.Action);
+        GuardedVerbAction action = Assert.IsType<GuardedVerbAction>(parsed.CommandResult.Command.Action);
         Assert.Equal(writes, action.WritesFor(parsed));
     }
 
     [Fact]
     public void EveryUsersVerbIsRegisteredBehindTheGuard()
     {
-        var cli = NewCli();
+        NashaCli cli = NewCli();
 
-        var users = cli.RootCommand.Subcommands.Single(command => command.Name == "users");
+        Command users = cli.RootCommand.Subcommands.Single(command => command.Name == "users");
 
         Assert.Equal(
             ["assign", "close-window", "create", "finish", "invite", "list", "open-window", "remove", "roles", "set-role", "status", "unassign"],
@@ -70,7 +70,7 @@ public class UsersCliFacts
     [Fact]
     public void NamingAnEnvironmentIsRefused()
     {
-        var cli = NewCli();
+        NashaCli cli = NewCli();
 
         Assert.NotNull(UsersSession.RefuseEnv(cli, Parse(cli, "users status --env prod")));
         Assert.Null(UsersSession.RefuseEnv(cli, Parse(cli, "users status")));

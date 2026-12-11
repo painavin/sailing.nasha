@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.Routing;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 
 namespace NashaWeb.Apis;
@@ -54,7 +55,7 @@ public static class ApiEndpoints
     // in front of it, so outside Local anyone could post it made-up claims.
     public static IEndpointRouteBuilder MapNashaApis(this IEndpointRouteBuilder endpoints, bool isLocal)
     {
-        var api = endpoints.MapGroup(Prefix);
+        RouteGroupBuilder api = endpoints.MapGroup(Prefix);
 
         api.MapGet(HealthApi.Route, (HealthApi healthApi) => TypedResults.Ok(healthApi.Get())).WithName("GetHealth");
 
@@ -77,8 +78,8 @@ public static class ApiEndpoints
         api.MapPost(ClientLogApi.Route, (ClientLogRequest request, HttpContext context, PrincipalReader reader, ClientLogApi clientLogApi) =>
         {
             PerUserResponse.MarkNoStore(context.Response);
-            var principal = reader.Read(context.Request);
-            var recorded = clientLogApi.Record(principal, request);
+            NashaPrincipal principal = reader.Read(context.Request);
+            Result<ClientLogOutcome> recorded = clientLogApi.Record(principal, request);
             if (recorded.IsFailure)
             {
                 return (Results<NoContent, StatusCodeHttpResult, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(recorded.Error, principal.IsAuthenticated));

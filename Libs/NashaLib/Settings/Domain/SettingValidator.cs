@@ -67,8 +67,8 @@ public static class SettingValidator
 
     private static Result<JsonNode?> Whole(SettingDefinition definition, JsonNode value)
     {
-        var element = Element(value);
-        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt64(out var number))
+        JsonElement element = Element(value);
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt64(out long number))
         {
             return Error.Validation($"\"{definition.Label}\" must be a whole number{UnitSuffix(definition)}.");
         }
@@ -79,8 +79,8 @@ public static class SettingValidator
 
     private static Result<JsonNode?> Decimal(SettingDefinition definition, JsonNode value)
     {
-        var element = Element(value);
-        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDecimal(out var number))
+        JsonElement element = Element(value);
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDecimal(out decimal number))
         {
             return Error.Validation($"\"{definition.Label}\" must be a number{UnitSuffix(definition)}.");
         }
@@ -96,7 +96,7 @@ public static class SettingValidator
             return Error.Validation($"\"{definition.Label}\" must be text.");
         }
 
-        var text = element.GetString()!.Trim();
+        string text = element.GetString()!.Trim();
         if (text.Length == 0 && !definition.AllowEmpty)
         {
             return Error.Validation($"\"{definition.Label}\" can't be empty.");
@@ -127,7 +127,7 @@ public static class SettingValidator
             return Error.Validation($"\"{definition.Label}\" must be one of the choices.");
         }
 
-        var choice = element.GetString()!;
+        string choice = element.GetString()!;
         if (definition.ChoiceList is not null)
         {
             // The list is far too long to print in a message; the page offers it as a menu.
@@ -136,7 +136,7 @@ public static class SettingValidator
                 : Error.Validation($"\"{definition.Label}\" must be picked from the list of time zones.");
         }
 
-        var allowed = dynamicChoices is null ? definition.Choices ?? [] : [.. (definition.Choices ?? []), .. dynamicChoices];
+        IReadOnlyList<string> allowed = dynamicChoices is null ? definition.Choices ?? [] : [.. (definition.Choices ?? []), .. dynamicChoices];
         return allowed.Contains(choice, StringComparer.Ordinal)
             ? Result.Success<JsonNode?>(JsonValue.Create(choice))
             : Error.Validation($"\"{definition.Label}\" must be one of: {string.Join(", ", allowed.Select(allowedChoice => allowedChoice.Length == 0 ? "(none)" : allowedChoice))}.");
@@ -145,7 +145,7 @@ public static class SettingValidator
     private static Result<JsonNode?> Instant(SettingDefinition definition, JsonNode value)
     {
         if (Element(value) is not { ValueKind: JsonValueKind.String } element
-            || !DateTimeOffset.TryParseExact(element.GetString(), InstantFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var instant)
+            || !DateTimeOffset.TryParseExact(element.GetString(), InstantFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset instant)
             || instant < DateTimeOffset.UnixEpoch)
         {
             return Error.Validation($"\"{definition.Label}\" must be a UTC time like 2025-01-01T00:00:00Z, from 1970 on.");
@@ -174,7 +174,7 @@ public static class SettingValidator
         switch (definition.ListShape)
         {
             case ListShape.Zones:
-                var zones = PrivacyZones.Parse(array);
+                Result<IReadOnlyList<PrivacyZone>> zones = PrivacyZones.Parse(array);
                 return zones.IsFailure ? zones.Error : Result.Success<JsonNode?>(PrivacyZones.ToNode(zones.Value));
             case ListShape.Toggles:
                 return Toggles(definition, array);
@@ -185,12 +185,12 @@ public static class SettingValidator
 
     private static Result<JsonNode?> Strings(SettingDefinition definition, JsonArray array)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = new List<JsonNode?>(array.Count);
-        for (var entryIdx = 0; entryIdx < array.Count; entryIdx++)
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<JsonNode?> items = new(array.Count);
+        for (int entryIdx = 0; entryIdx < array.Count; entryIdx++)
         {
             // Messages name the position, never the text: a recipient address must not reach a log (Sensitive, decision #88).
-            var item = array[entryIdx];
+            JsonNode? item = array[entryIdx];
             if (item is null || Element(item) is not { ValueKind: JsonValueKind.String } element || element.GetString()!.Trim() is not { Length: > 0 and <= 100 } text || HasControlCharacters(text))
             {
                 return Error.Validation($"Entry {entryIdx + 1} in \"{definition.Label}\" must be text of 1 to 100 characters.");
@@ -214,13 +214,13 @@ public static class SettingValidator
 
     private static Result<JsonNode?> Toggles(SettingDefinition definition, JsonArray array)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = new List<JsonNode?>(array.Count);
-        for (var entryIdx = 0; entryIdx < array.Count; entryIdx++)
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<JsonNode?> items = new(array.Count);
+        for (int entryIdx = 0; entryIdx < array.Count; entryIdx++)
         {
-            var item = array[entryIdx];
-            var nameNode = (item as JsonObject)?["name"];
-            var onNode = (item as JsonObject)?["on"];
+            JsonNode? item = array[entryIdx];
+            JsonNode? nameNode = (item as JsonObject)?["name"];
+            JsonNode? onNode = (item as JsonObject)?["on"];
             if (nameNode is null || Element(nameNode) is not { ValueKind: JsonValueKind.String } name || name.GetString()!.Trim() is not { Length: > 0 and <= 100 } text
                 || onNode is null || Element(onNode) is not { ValueKind: JsonValueKind.True or JsonValueKind.False } on)
             {

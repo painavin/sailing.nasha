@@ -90,24 +90,24 @@ public sealed class RequestTimer
     // Makes this the current timer for the async flow; dispose the result to put the previous one back.
     public IDisposable MakeCurrent()
     {
-        var previous = _current.Value;
+        RequestTimer? previous = _current.Value;
         _current.Value = this;
         return new Scope(() => _current.Value = previous);
     }
 
     public IDisposable Phase(string name)
     {
-        var started = _clock.GetTimestamp();
+        long started = _clock.GetTimestamp();
         return new Scope(() => AddPhase(name, _clock.GetElapsedTime(started)));
     }
 
     // Phases of overlapping calls add up, so a phase can exceed the total when reads run in parallel.
     public void AddPhase(string name, TimeSpan elapsed)
     {
-        var safeName = Sanitize(name);
+        string safeName = Sanitize(name);
         lock (_gate)
         {
-            if (!_phases.TryGetValue(safeName, out var existing) && _phases.Count >= MaxPhases)
+            if (!_phases.TryGetValue(safeName, out (long Ticks, int Count) existing) && _phases.Count >= MaxPhases)
             {
                 return;
             }
@@ -119,13 +119,13 @@ public sealed class RequestTimer
     // e.g. "coldstart;dur=812, cosmos;dur=120, total;dur=951"
     public string ToServerTiming()
     {
-        var header = new StringBuilder();
+        StringBuilder header = new();
         if (ColdStart is { } coldStart)
         {
             Append(header, ColdStartName, coldStart);
         }
 
-        foreach (var phase in Phases.OrderBy(phase => phase.Key, StringComparer.Ordinal))
+        foreach (KeyValuePair<string, (TimeSpan Total, int Count)> phase in Phases.OrderBy(phase => phase.Key, StringComparer.Ordinal))
         {
             Append(header, phase.Key, phase.Value.Total);
         }
@@ -154,7 +154,7 @@ public sealed class RequestTimer
     // Server-Timing names are HTTP tokens; keep to lower-case letters and digits so nothing odd is ever echoed.
     private static string Sanitize(string name)
     {
-        var clean = new string([.. name.ToLowerInvariant().Where(char.IsAsciiLetterOrDigit).Take(24)]);
+        string clean = new([.. name.ToLowerInvariant().Where(char.IsAsciiLetterOrDigit).Take(24)]);
         return clean.Length == 0 ? "other" : clean;
     }
 

@@ -13,6 +13,7 @@
  *      Navin Pai
  *
  */
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,6 +23,7 @@ using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 namespace NashaFn.Apis.Http;
 
@@ -33,14 +35,14 @@ public sealed class ProcessPositions(PrincipalReader reader, ProcessApi processA
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var access = processApi.CheckAccess(principal);
+        NashaPrincipal principal = reader.Read(request);
+        Result<IReadOnlySet<Role>> access = processApi.CheckAccess(principal);
         if (access.IsFailure)
         {
             return LogbookHttp.Problem(access.Error, principal);
         }
 
-        var read = await LogbookHttp.ReadBodyAsync<ProcessPositionsRequest>(request, principal, cancellationToken, ProcessRoutes.MaxRequestBytes);
+        BodyRead<ProcessPositionsRequest> read = await LogbookHttp.ReadBodyAsync<ProcessPositionsRequest>(request, principal, cancellationToken, ProcessRoutes.MaxRequestBytes);
         if (read.Body is not { } body)
         {
             return read.Refusal!;
@@ -58,7 +60,7 @@ public sealed class GetLastProcessRun(PrincipalReader reader, ProcessApi process
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
+        NashaPrincipal principal = reader.Read(request);
         return LogbookHttp.ToHttp(await processApi.LastAsync(principal, cancellationToken), principal);
     }
 }

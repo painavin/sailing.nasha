@@ -30,7 +30,7 @@ public class RoleGuardFacts
     {
         Assert.True(_guard.RequireRole(NashaPrincipal.Anonymous, Role.Public).IsSuccess);
 
-        var crew = _guard.RequireRole(NashaPrincipal.Anonymous, Role.Crew);
+        Result<IReadOnlySet<Role>> crew = _guard.RequireRole(NashaPrincipal.Anonymous, Role.Crew);
         Assert.Equal(ErrorKind.Forbidden, crew.Error?.Kind);
         Assert.Contains("Sign in", crew.Error?.Message, StringComparison.Ordinal);
     }
@@ -39,7 +39,7 @@ public class RoleGuardFacts
     public void AnAnonymousPrincipalCarryingRolesStillHasNone()
     {
         // Roles without an account can't come from Static Web Apps, so they never count.
-        var odd = NashaPrincipal.Anonymous with { Roles = new HashSet<Role> { Role.Owner } };
+        NashaPrincipal odd = NashaPrincipal.Anonymous with { Roles = new HashSet<Role> { Role.Owner } };
 
         Assert.Empty(_guard.GetEffectiveRoles(odd));
         Assert.Equal(ErrorKind.Forbidden, _guard.RequireRole(odd, Role.Owner).Error?.Kind);
@@ -48,10 +48,10 @@ public class RoleGuardFacts
     [Fact]
     public void GuestIsForbiddenWhereAnonymousIsAndAllowedWhereAnonymousIs()
     {
-        var guest = ApiHarness.SignedIn(ApiHarness.CrewId);
+        NashaPrincipal guest = ApiHarness.SignedIn(ApiHarness.CrewId);
 
         Assert.Equal(new HashSet<Role> { Role.Guest }, guest.Roles);
-        foreach (var required in new[] { Role.Public, Role.Crew, Role.Lookout, Role.Editor, Role.Owner })
+        foreach (Role required in new[] { Role.Public, Role.Crew, Role.Lookout, Role.Editor, Role.Owner })
         {
             Assert.Equal(
                 _guard.RequireRole(NashaPrincipal.Anonymous, required).IsSuccess,
@@ -62,7 +62,7 @@ public class RoleGuardFacts
     [Fact]
     public void SignedInWithoutAnAppRoleIsForbiddenEverythingButPublic()
     {
-        var principal = ApiHarness.SignedIn(ApiHarness.CrewId);
+        NashaPrincipal principal = ApiHarness.SignedIn(ApiHarness.CrewId);
 
         Assert.True(_guard.RequireRole(principal, Role.Public).IsSuccess);
         Assert.All([Role.Crew, Role.Lookout, Role.Editor, Role.Owner], role =>
@@ -80,7 +80,7 @@ public class RoleGuardFacts
     [InlineData(Role.Lookout, Role.Lookout)]
     public void AHeldRoleAndTheRolesItIncludesAreAllowed(Role held, Role required)
     {
-        var result = _guard.RequireRole(ApiHarness.SignedIn(ApiHarness.OwnerId, held), required);
+        Result<IReadOnlySet<Role>> result = _guard.RequireRole(ApiHarness.SignedIn(ApiHarness.OwnerId, held), required);
 
         Assert.True(result.IsSuccess);
         Assert.Contains(held, result.Value);
@@ -97,7 +97,7 @@ public class RoleGuardFacts
     [Fact]
     public void ForbiddenNamesTheMissingRole()
     {
-        var result = _guard.RequireRole(ApiHarness.SignedIn(ApiHarness.CrewId, Role.Crew), Role.Owner);
+        Result<IReadOnlySet<Role>> result = _guard.RequireRole(ApiHarness.SignedIn(ApiHarness.CrewId, Role.Crew), Role.Owner);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
         Assert.Contains("Owner", result.Error?.Message, StringComparison.Ordinal);
@@ -107,8 +107,8 @@ public class RoleGuardFacts
     public void ARoleRemovedInEntraCountsUntilTheNextSignIn()
     {
         // Decision #35: the principal is fixed for the session; a new sign-in brings the new roles.
-        var beforeRemoval = ApiHarness.SignedIn(ApiHarness.OwnerId, Role.Owner);
-        var afterSignInAgain = ApiHarness.SignedIn(ApiHarness.OwnerId);
+        NashaPrincipal beforeRemoval = ApiHarness.SignedIn(ApiHarness.OwnerId, Role.Owner);
+        NashaPrincipal afterSignInAgain = ApiHarness.SignedIn(ApiHarness.OwnerId);
 
         Assert.True(_guard.RequireRole(beforeRemoval, Role.Owner).IsSuccess);
         Assert.True(_guard.RequireRole(afterSignInAgain, Role.Owner).IsFailure);

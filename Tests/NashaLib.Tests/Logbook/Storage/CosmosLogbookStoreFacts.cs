@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
@@ -54,13 +55,13 @@ public class CosmosLogbookStoreFacts
     // The largest project there can be: 1 + 100 tasks + 500 notes.
     private async Task<Versioned<Project>> FullProjectAsync()
     {
-        var project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
-        foreach (var taskIdx in Enumerable.Range(0, LogbookLimits.MaxTasksPerProject))
+        Versioned<Project> project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
+        foreach (int taskIdx in Enumerable.Range(0, LogbookLimits.MaxTasksPerProject))
         {
             Assert.True((await _store.CreateTaskAsync(NewTask(project.Value, $"task-{taskIdx}"), None)).IsSuccess);
         }
 
-        foreach (var noteIdx in Enumerable.Range(0, LogbookLimits.MaxNotesPerProject))
+        foreach (int noteIdx in Enumerable.Range(0, LogbookLimits.MaxNotesPerProject))
         {
             Assert.True((await _store.CreateNoteAsync(NewNote(project.Value, $"note-{noteIdx}"), None)).IsSuccess);
         }
@@ -70,7 +71,7 @@ public class CosmosLogbookStoreFacts
 
     private async Task AssertLooksDeletedAsync(Versioned<Project> project)
     {
-        var id = project.Value.Id;
+        string id = project.Value.Id;
         Assert.Equal(ErrorKind.NotFound, (await _store.GetProjectAsync(Vessels.Nasha, id, None)).Error?.Kind);
         Assert.DoesNotContain(await _store.ListProjectsAsync(Vessels.Nasha, None), listed => listed.Value.Id == id);
         Assert.Equal(ErrorKind.NotFound, (await _store.ListTasksAsync(Vessels.Nasha, id, None)).Error?.Kind);
@@ -87,9 +88,9 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task TheLargestProjectDeletesInBatchesTheCosmosLimitAllows()
     {
-        var project = await FullProjectAsync();
+        Versioned<Project> project = await FullProjectAsync();
 
-        var deleted = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None);
+        Result deleted = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None);
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(0, _documents.Count);
@@ -100,7 +101,7 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task AnInterruptedDeleteLooksCompleteAndItsRetryFinishesIt()
     {
-        var project = await FullProjectAsync();
+        Versioned<Project> project = await FullProjectAsync();
         _documents.FailBatchesAfter = 2;
 
         await Assert.ThrowsAsync<TimeoutException>(() => _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None));
@@ -109,7 +110,7 @@ public class CosmosLogbookStoreFacts
         await AssertLooksDeletedAsync(project);
 
         _documents.FailBatchesAfter = null;
-        var retried = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None);
+        Result retried = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None);
 
         Assert.True(retried.IsSuccess);
         Assert.Equal(0, _documents.Count);
@@ -118,12 +119,12 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task SomeoneElsesDeleteOfAnInterruptedProjectFinishesItButIsNotFound()
     {
-        var project = await FullProjectAsync();
+        Versioned<Project> project = await FullProjectAsync();
         _documents.FailBatchesAfter = 0;
         await Assert.ThrowsAsync<TimeoutException>(() => _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None));
         _documents.FailBatchesAfter = null;
 
-        var other = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, "\"someone-else\"", None);
+        Result other = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, "\"someone-else\"", None);
 
         Assert.Equal(ErrorKind.NotFound, other.Error?.Kind);
         Assert.Equal(0, _documents.Count);
@@ -132,12 +133,12 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task CreatingAnInterruptedProjectsIdAgainFinishesTheDeleteFirst()
     {
-        var project = await FullProjectAsync();
+        Versioned<Project> project = await FullProjectAsync();
         _documents.FailBatchesAfter = 1;
         await Assert.ThrowsAsync<TimeoutException>(() => _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None));
         _documents.FailBatchesAfter = null;
 
-        var recreated = await _store.CreateProjectAsync(project.Value with { Title = "Second attempt" }, None);
+        Result<Versioned<Project>> recreated = await _store.CreateProjectAsync(project.Value with { Title = "Second attempt" }, None);
 
         Assert.True(recreated.IsSuccess);
         Assert.Empty((await _store.ListTasksAsync(Vessels.Nasha, project.Value.Id, None)).Value);
@@ -148,25 +149,25 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task AStaleDeleteMarksNothing()
     {
-        var created = (await _store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<Project> created = (await _store.CreateProjectAsync(NewProject(), None)).Value;
         await _store.ReplaceProjectAsync(created.Value with { Title = "Edited" }, created.ETag, None);
 
-        var stale = await _store.DeleteProjectAsync(Vessels.Nasha, created.Value.Id, created.ETag, None);
+        Result stale = await _store.DeleteProjectAsync(Vessels.Nasha, created.Value.Id, created.ETag, None);
 
         Assert.Equal(ErrorKind.Conflict, stale.Error?.Kind);
-        var raw = _documents.Raw(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(created.Value.Id))!;
+        JsonObject raw = _documents.Raw(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(created.Value.Id))!;
         Assert.False(CosmosDocumentMapping.IsDeleting(raw));
     }
 
     [Fact]
     public async Task ATaskCreatedWhileItsProjectIsDeletedIsTakenBackOut()
     {
-        var project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<Project> project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
         // The delete runs after the task's create passed its project check, and sweeps before the task lands or after.
         _documents.AfterCreate = async () =>
             Assert.True((await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None)).IsSuccess);
 
-        var created = await _store.CreateTaskAsync(NewTask(project.Value), None);
+        Result<Versioned<ProjectTask>> created = await _store.CreateTaskAsync(NewTask(project.Value), None);
 
         Assert.Equal(ErrorKind.NotFound, created.Error?.Kind);
         Assert.Equal(0, _documents.Count);
@@ -175,14 +176,14 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task ANoteCreatedWhileItsProjectIsBeingDeletedIsTakenBackOut()
     {
-        var project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<Project> project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
         await _store.CreateTaskAsync(NewTask(project.Value), None);
         // An interrupted delete: the project is marked, and its sweep fails, while the note lands.
         _documents.FailBatchesAfter = 0;
         _documents.AfterCreate = () => Assert.ThrowsAsync<TimeoutException>(
             () => _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None));
 
-        var created = await _store.CreateNoteAsync(NewNote(project.Value, "late-note"), None);
+        Result<Versioned<ProjectNote>> created = await _store.CreateNoteAsync(NewNote(project.Value, "late-note"), None);
 
         Assert.Equal(ErrorKind.NotFound, created.Error?.Kind);
         Assert.Null(_documents.Raw(Vessels.Nasha, CosmosDocumentMapping.NoteDocumentId(project.Value.Id, "late-note")));
@@ -196,7 +197,7 @@ public class CosmosLogbookStoreFacts
     [InlineData("")]
     public async Task IdsCosmosCantStoreAreRefusedOrNotFound(string id)
     {
-        var project = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        Project project = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
 
         Assert.Equal(ErrorKind.Validation, (await _store.CreateProjectAsync(NewProject(id), None)).Error?.Kind);
         Assert.Equal(ErrorKind.Validation, (await _store.CreateTaskAsync(NewTask(project, id), None)).Error?.Kind);
@@ -209,8 +210,8 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task TasksWithTheSameIdInDifferentProjectsAreDifferentRecords()
     {
-        var first = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
-        var second = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        Project first = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
+        Project second = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
 
         Assert.True((await _store.CreateTaskAsync(NewTask(first, "same"), None)).IsSuccess);
         Assert.True((await _store.CreateTaskAsync(NewTask(second, "same"), None)).IsSuccess);
@@ -220,21 +221,21 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task TwoCreatesRacingOnAMarkedIdLeaveExactlyOneProject()
     {
-        foreach (var raceIdx in Enumerable.Range(0, 20))
+        foreach (int raceIdx in Enumerable.Range(0, 20))
         {
-            var documents = new FakeLogbookDocuments();
-            var store = new CosmosLogbookStore(documents, TimeProvider.System);
-            var project = (await store.CreateProjectAsync(NewProject($"race-{raceIdx}"), None)).Value;
+            FakeLogbookDocuments documents = new();
+            CosmosLogbookStore store = new(documents, TimeProvider.System);
+            Versioned<Project> project = (await store.CreateProjectAsync(NewProject($"race-{raceIdx}"), None)).Value;
             await store.CreateTaskAsync(NewTask(project.Value), None);
             documents.FailBatchesAfter = 0;
             await Assert.ThrowsAsync<TimeoutException>(() => store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None));
             documents.FailBatchesAfter = null;
 
-            var results = await Task.WhenAll(
+            Result<Versioned<Project>>[] results = await Task.WhenAll(
                 Task.Run(() => store.CreateProjectAsync(project.Value with { Title = "First" }, None)),
                 Task.Run(() => store.CreateProjectAsync(project.Value with { Title = "Second" }, None)));
 
-            var winner = Assert.Single(results, result => result.IsSuccess);
+            Result<Versioned<Project>> winner = Assert.Single(results, result => result.IsSuccess);
             Assert.Equal(ErrorKind.Validation, Assert.Single(results, result => result.IsFailure).Error?.Kind);
             Assert.Equal(winner.Value, (await store.GetProjectAsync(Vessels.Nasha, project.Value.Id, None)).Value);
             Assert.Empty((await store.ListTasksAsync(Vessels.Nasha, project.Value.Id, None)).Value);
@@ -244,7 +245,7 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task AFinisherHoldingAnOldMarkNeverDeletesTheProjectReCreatedInItsPlace()
     {
-        var project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<Project> project = (await _store.CreateProjectAsync(NewProject(), None)).Value;
         await _store.CreateTaskAsync(NewTask(project.Value), None);
         _documents.FailBatchesAfter = 0;
         await Assert.ThrowsAsync<TimeoutException>(() => _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None));
@@ -258,7 +259,7 @@ public class CosmosLogbookStoreFacts
             await _store.CreateTaskAsync(NewTask(replacement.Value, "new-task"), None);
         };
 
-        var retried = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None);
+        Result retried = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, None);
 
         Assert.True(retried.IsSuccess);
         Assert.Equal(replacement, (await _store.GetProjectAsync(Vessels.Nasha, project.Value.Id, None)).Value);
@@ -268,15 +269,15 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task ACallerWhoGivesUpAfterTheMarkStillGetsTheDeleteFinished()
     {
-        var project = await FullProjectAsync();
-        using var caller = new CancellationTokenSource();
+        Versioned<Project> project = await FullProjectAsync();
+        using CancellationTokenSource caller = new CancellationTokenSource();
         _documents.AfterReplace = () =>
         {
             caller.Cancel();
             return Task.CompletedTask;
         };
 
-        var deleted = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, caller.Token);
+        Result deleted = await _store.DeleteProjectAsync(Vessels.Nasha, project.Value.Id, project.ETag, caller.Token);
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(0, _documents.Count);
@@ -285,7 +286,7 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task AListThatADeleteSweptHalfwayIsNotFound()
     {
-        var project = await FullProjectAsync();
+        Versioned<Project> project = await FullProjectAsync();
         _documents.AfterQuery = async query =>
         {
             if (query.Kind == LogbookQueryKind.Notes)
@@ -294,7 +295,7 @@ public class CosmosLogbookStoreFacts
             }
         };
 
-        var listed = await _store.ListNotesAsync(Vessels.Nasha, project.Value.Id, None);
+        Result<IReadOnlyList<Versioned<ProjectNote>>> listed = await _store.ListNotesAsync(Vessels.Nasha, project.Value.Id, None);
 
         Assert.Equal(ErrorKind.NotFound, listed.Error?.Kind);
     }
@@ -302,8 +303,8 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task AnUnusableIfMatchNeverReachesCosmos()
     {
-        var project = NewProject();
-        var before = _documents.Calls;
+        Project project = NewProject();
+        int before = _documents.Calls;
 
         Assert.Equal(ErrorKind.Conflict, (await _store.ReplaceProjectAsync(project, "*", None)).Error?.Kind);
         Assert.Equal(ErrorKind.Conflict, (await _store.DeleteProjectAsync(Vessels.Nasha, project.Id, " ", None)).Error?.Kind);
@@ -315,9 +316,9 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task ETagsAreCosmosETags()
     {
-        var created = (await _store.CreateProjectAsync(NewProject(), None)).Value;
+        Versioned<Project> created = (await _store.CreateProjectAsync(NewProject(), None)).Value;
 
-        var raw = _documents.Raw(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(created.Value.Id))!;
+        JsonObject raw = _documents.Raw(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(created.Value.Id))!;
 
         Assert.Equal((string?)raw["_etag"], created.ETag);
     }
@@ -326,21 +327,21 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task ManyProjectsTasksAndNoteTalliesAreOneQueryEach()
     {
-        var projects = new List<Project>();
-        foreach (var projectIdx in Enumerable.Range(0, 30))
+        List<Project> projects = new();
+        foreach (int projectIdx in Enumerable.Range(0, 30))
         {
-            var project = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
+            Project project = (await _store.CreateProjectAsync(NewProject(), None)).Value.Value;
             await _store.CreateTaskAsync(NewTask(project), None);
             await _store.CreateNoteAsync(NewNote(project), None);
             projects.Add(project);
         }
 
-        var ids = projects.Select(project => project.Id).ToList();
-        var before = _documents.Calls;
-        var tasks = await _store.ListTasksOfProjectsAsync(Vessels.Nasha, ids, None);
-        var afterTasks = _documents.Calls;
-        var tallies = await _store.TallyNotesAsync(Vessels.Nasha, ids, None);
-        var afterTallies = _documents.Calls;
+        List<string> ids = projects.Select(project => project.Id).ToList();
+        int before = _documents.Calls;
+        IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = await _store.ListTasksOfProjectsAsync(Vessels.Nasha, ids, None);
+        int afterTasks = _documents.Calls;
+        IReadOnlyDictionary<string, NoteTally> tallies = await _store.TallyNotesAsync(Vessels.Nasha, ids, None);
+        int afterTallies = _documents.Calls;
 
         Assert.Equal(1, afterTasks - before);
         Assert.Equal(1, afterTallies - afterTasks);
@@ -351,18 +352,18 @@ public class CosmosLogbookStoreFacts
     [Fact]
     public async Task AFirstPageThatHoldsTheWholeSectionNeedsNoOrderingRead()
     {
-        foreach (var projectIdx in Enumerable.Range(0, 5))
+        foreach (int projectIdx in Enumerable.Range(0, 5))
         {
             await _store.CreateProjectAsync(NewProject(), None);
         }
 
-        var filter = ProjectSections.FilterOf(ProjectSection.Planned);
-        var before = _documents.Calls;
-        var all = await _store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(filter, ProjectOrder.PriorityThenUpdatedDesc, 10), None);
-        var allCalls = _documents.Calls - before;
+        ProjectFilter filter = ProjectSections.FilterOf(ProjectSection.Planned);
+        int before = _documents.Calls;
+        ProjectPage all = await _store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(filter, ProjectOrder.PriorityThenUpdatedDesc, 10), None);
+        int allCalls = _documents.Calls - before;
         before = _documents.Calls;
-        var partial = await _store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(filter, ProjectOrder.PriorityThenUpdatedDesc, 2), None);
-        var partialCalls = _documents.Calls - before;
+        ProjectPage partial = await _store.QueryProjectsAsync(Vessels.Nasha, new ProjectPageRequest(filter, ProjectOrder.PriorityThenUpdatedDesc, 2), None);
+        int partialCalls = _documents.Calls - before;
 
         // A count and one read of the documents, against a count, the ordering rows and the page's documents.
         Assert.Equal((5, null), (all.Items.Count, all.Next));

@@ -37,24 +37,24 @@ public static class NoteLinks
     // Wire names: links[n].url, links[n].title, and links for the count. otherAttachments are the note's files, counted toward the limit.
     public static Result<IReadOnlyList<NoteAttachment>> Build(IReadOnlyList<NoteLinkInput?>? inputs, int otherAttachments)
     {
-        var links = inputs ?? [];
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        IReadOnlyList<NoteLinkInput?> links = inputs ?? [];
+        Dictionary<string, string[]> errors = new(StringComparer.Ordinal);
         if (links.Count + otherAttachments > LogbookLimits.MaxAttachmentsPerNote)
         {
             errors["links"] = [$"A note can have at most {LogbookLimits.MaxAttachmentsPerNote} attachments, links included."];
         }
 
-        var built = new List<NoteAttachment>(links.Count);
-        for (var linkIdx = 0; linkIdx < links.Count; linkIdx++)
+        List<NoteAttachment> built = new(links.Count);
+        for (int linkIdx = 0; linkIdx < links.Count; linkIdx++)
         {
-            var link = links[linkIdx];
-            var urlProblem = UrlProblem(link?.Url, out var uri);
+            NoteLinkInput? link = links[linkIdx];
+            string? urlProblem = UrlProblem(link?.Url, out Uri? uri);
             if (urlProblem is not null)
             {
                 errors[$"links[{linkIdx}].url"] = [urlProblem];
             }
 
-            var title = link?.Title?.Trim();
+            string? title = link?.Title?.Trim();
             if (title is { Length: > LogbookLimits.MaxLinkTitleLength })
             {
                 errors[$"links[{linkIdx}].title"] = [$"A link title can be at most {LogbookLimits.MaxLinkTitleLength} characters."];
@@ -89,13 +89,13 @@ public static class NoteLinks
             return $"A link title can be at most {LogbookLimits.MaxLinkTitleLength} characters.";
         }
 
-        var problem = UrlProblem(link.Url, out var uri);
+        string? problem = UrlProblem(link.Url, out Uri? uri);
         if (problem is not null || uri is null)
         {
             return problem;
         }
 
-        var expected = Make(link.Id, uri, link.Title);
+        NoteAttachment expected = Make(link.Id, uri, link.Title);
         return expected.Kind == link.Kind && expected.VideoId == link.VideoId
             ? null
             : "The link's kind or video id doesn't match its address.";
@@ -124,7 +124,7 @@ public static class NoteLinks
         }
         else
         {
-            var prefix = _youTubePathPrefixes.FirstOrDefault(known => uri.AbsolutePath.StartsWith(known, StringComparison.Ordinal));
+            string? prefix = _youTubePathPrefixes.FirstOrDefault(known => uri.AbsolutePath.StartsWith(known, StringComparison.Ordinal));
             candidate = prefix is null ? null : FirstSegment(uri.AbsolutePath[prefix.Length..]);
         }
 
@@ -133,7 +133,7 @@ public static class NoteLinks
 
     private static NoteAttachment Make(string id, Uri uri, string? title)
     {
-        var videoId = YouTubeId(uri);
+        string? videoId = YouTubeId(uri);
         return new NoteAttachment(
             id, videoId is null ? NoteAttachmentKind.Link : NoteAttachmentKind.YouTube, string.Empty, string.Empty, 0, false, NoteAttachmentStatus.Ready)
         {
@@ -147,7 +147,7 @@ public static class NoteLinks
     private static string? UrlProblem(string? url, out Uri? uri)
     {
         uri = null;
-        var text = url?.Trim();
+        string? text = url?.Trim();
         if (string.IsNullOrEmpty(text))
         {
             return "Enter a web address.";
@@ -168,7 +168,7 @@ public static class NoteLinks
             return "A web address can't contain spaces, control characters or backslashes.";
         }
 
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(parsed.Host))
+        if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? parsed) || parsed.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(parsed.Host))
         {
             return "That isn't a valid web address.";
         }

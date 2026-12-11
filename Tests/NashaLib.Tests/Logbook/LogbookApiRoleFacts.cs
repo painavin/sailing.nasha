@@ -22,6 +22,7 @@ using Microsoft.AspNetCore.Http;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
+using NashaLib.Logbook;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -61,12 +62,12 @@ public class LogbookApiRoleFacts
 
     public static TheoryData<LogbookOperation, LogbookCaller, string> EveryCall()
     {
-        var data = new TheoryData<LogbookOperation, LogbookCaller, string>();
-        foreach (var operation in Enum.GetValues<LogbookOperation>())
+        TheoryData<LogbookOperation, LogbookCaller, string> data = new();
+        foreach (LogbookOperation operation in Enum.GetValues<LogbookOperation>())
         {
-            foreach (var caller in Enum.GetValues<LogbookCaller>())
+            foreach (LogbookCaller caller in Enum.GetValues<LogbookCaller>())
             {
-                foreach (var vessel in _vessels)
+                foreach (string vessel in _vessels)
                 {
                     data.Add(operation, caller, vessel);
                 }
@@ -92,7 +93,7 @@ public class LogbookApiRoleFacts
             _ => [404, 404, 404, 404, 404, 404],
         };
 
-        var status = row[(int)caller];
+        int status = row[(int)caller];
         if (status != Allowed)
         {
             return status;
@@ -111,18 +112,18 @@ public class LogbookApiRoleFacts
 
     private static async Task<Result> CallAsync(LogbookApiFixture fixture, Call call)
     {
-        var (operation, principal, vessel) = call;
+        (LogbookOperation operation, NashaPrincipal? principal, string? vessel) = call;
 
         // An unknown vessel reuses the real boat's ids, so only the vessel can be why it's refused.
-        var seed = await fixture.SeedAsync(vessel == LogbookApiFixture.UnknownVessel ? Vessels.Nasha : vessel);
-        var project = seed.ProjectRef with { VesselId = vessel };
-        var task = seed.TaskRef with { VesselId = vessel };
-        var note = seed.NoteRef with { VesselId = vessel };
-        var projectETag = call.IfMatch ?? seed.Project.ETag;
-        var taskETag = call.IfMatch ?? seed.Task.ETag;
-        var noteETag = call.IfMatch ?? seed.Note.ETag;
-        var api = fixture.Api;
-        var none = CancellationToken.None;
+        LogbookSeed seed = await fixture.SeedAsync(vessel == LogbookApiFixture.UnknownVessel ? Vessels.Nasha : vessel);
+        ProjectRef project = seed.ProjectRef with { VesselId = vessel };
+        TaskRef task = seed.TaskRef with { VesselId = vessel };
+        NoteRef note = seed.NoteRef with { VesselId = vessel };
+        string projectETag = call.IfMatch ?? seed.Project.ETag;
+        string taskETag = call.IfMatch ?? seed.Task.ETag;
+        string noteETag = call.IfMatch ?? seed.Note.ETag;
+        LogbookApi api = fixture.Api;
+        CancellationToken none = CancellationToken.None;
 
         return operation switch
         {
@@ -155,15 +156,15 @@ public class LogbookApiRoleFacts
 
     public static TheoryData<LogbookOperation, LogbookCaller> StaleWritesByRefusedCallers()
     {
-        var data = new TheoryData<LogbookOperation, LogbookCaller>();
+        TheoryData<LogbookOperation, LogbookCaller> data = new();
         LogbookOperation[] withIfMatch =
         [
             LogbookOperation.UpdateProject, LogbookOperation.DeleteProject, LogbookOperation.UpdateTask,
             LogbookOperation.DeleteTask, LogbookOperation.UpdateNote, LogbookOperation.DeleteNote,
         ];
-        foreach (var operation in withIfMatch)
+        foreach (LogbookOperation operation in withIfMatch)
         {
-            foreach (var caller in new[] { LogbookCaller.Anonymous, LogbookCaller.Guest, LogbookCaller.Lookout, LogbookCaller.Crew })
+            foreach (LogbookCaller caller in new[] { LogbookCaller.Anonymous, LogbookCaller.Guest, LogbookCaller.Lookout, LogbookCaller.Crew })
             {
                 data.Add(operation, caller);
             }
@@ -177,10 +178,10 @@ public class LogbookApiRoleFacts
     [MemberData(nameof(StaleWritesByRefusedCallers))]
     public async Task ARefusedCallerWithAStaleETagIsRefusedNot412(LogbookOperation operation, LogbookCaller caller)
     {
-        var fixture = new LogbookApiFixture();
-        var principal = LogbookApiFixture.As(caller);
+        LogbookApiFixture fixture = new();
+        NashaPrincipal principal = LogbookApiFixture.As(caller);
 
-        var result = await CallAsync(fixture, new Call(operation, principal, Vessels.Nasha) { IfMatch = "\"999\"" });
+        Result result = await CallAsync(fixture, new Call(operation, principal, Vessels.Nasha) { IfMatch = "\"999\"" });
 
         Assert.Equal(caller == LogbookCaller.Anonymous ? 401 : 403, StatusOf(result, principal));
     }
@@ -194,10 +195,10 @@ public class LogbookApiRoleFacts
     [MemberData(nameof(EveryCall))]
     public async Task EveryOperationChecksTheVesselThenTheArea(LogbookOperation operation, LogbookCaller caller, string vessel)
     {
-        var fixture = new LogbookApiFixture();
-        var principal = LogbookApiFixture.As(caller);
+        LogbookApiFixture fixture = new();
+        NashaPrincipal principal = LogbookApiFixture.As(caller);
 
-        var result = await CallAsync(fixture, new Call(operation, principal, vessel));
+        Result result = await CallAsync(fixture, new Call(operation, principal, vessel));
 
         Assert.Equal(Expected(operation, caller, vessel), StatusOf(result, principal));
     }
@@ -206,11 +207,11 @@ public class LogbookApiRoleFacts
     [MemberData(nameof(EveryCall))]
     public async Task OnlyASuccessfulWriteIsAudited(LogbookOperation operation, LogbookCaller caller, string vessel)
     {
-        var fixture = new LogbookApiFixture();
+        LogbookApiFixture fixture = new();
 
-        var result = await CallAsync(fixture, new Call(operation, LogbookApiFixture.As(caller), vessel));
+        Result result = await CallAsync(fixture, new Call(operation, LogbookApiFixture.As(caller), vessel));
 
-        var expectedEntries = result.IsSuccess && IsWrite(operation) ? 1 : 0;
+        int expectedEntries = result.IsSuccess && IsWrite(operation) ? 1 : 0;
         Assert.Equal(expectedEntries, fixture.Audit.Entries.Count);
     }
 
@@ -218,20 +219,20 @@ public class LogbookApiRoleFacts
     [MemberData(nameof(EveryCall))]
     public async Task ARefusedWriteChangesNothing(LogbookOperation operation, LogbookCaller caller, string vessel)
     {
-        var fixture = new LogbookApiFixture();
-        var principal = LogbookApiFixture.As(caller);
-        var seedVessel = vessel == LogbookApiFixture.UnknownVessel ? Vessels.Nasha : vessel;
+        LogbookApiFixture fixture = new();
+        NashaPrincipal principal = LogbookApiFixture.As(caller);
+        string seedVessel = vessel == LogbookApiFixture.UnknownVessel ? Vessels.Nasha : vessel;
 
-        var result = await CallAsync(fixture, new Call(operation, principal, vessel));
+        Result result = await CallAsync(fixture, new Call(operation, principal, vessel));
         if (result.IsSuccess)
         {
             return;
         }
 
-        var projects = await fixture.Store.ListProjectsAsync(seedVessel, CancellationToken.None);
-        var project = Assert.Single(projects);
-        var tasks = await fixture.Store.ListTasksAsync(seedVessel, project.Value.Id, CancellationToken.None);
-        var notes = await fixture.Store.ListNotesAsync(seedVessel, project.Value.Id, CancellationToken.None);
+        IReadOnlyList<Versioned<Project>> projects = await fixture.Store.ListProjectsAsync(seedVessel, CancellationToken.None);
+        Versioned<Project> project = Assert.Single(projects);
+        Result<IReadOnlyList<Versioned<ProjectTask>>> tasks = await fixture.Store.ListTasksAsync(seedVessel, project.Value.Id, CancellationToken.None);
+        Result<IReadOnlyList<Versioned<ProjectNote>>> notes = await fixture.Store.ListNotesAsync(seedVessel, project.Value.Id, CancellationToken.None);
         Assert.Single(tasks.Value);
         Assert.Single(notes.Value);
 
@@ -242,13 +243,13 @@ public class LogbookApiRoleFacts
     [Fact]
     public void TheMatrixCoversEveryOperationOnTheApi()
     {
-        var operations = typeof(LogbookApi).GetMethods()
+        List<string> operations = typeof(LogbookApi).GetMethods()
             .Where(method => method.DeclaringType == typeof(LogbookApi) && method.Name.EndsWith("Async", StringComparison.Ordinal))
             .Select(method => method.Name[..^"Async".Length])
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        var covered = Enum.GetNames<LogbookOperation>().Order(StringComparer.Ordinal).ToList();
+        List<string> covered = Enum.GetNames<LogbookOperation>().Order(StringComparer.Ordinal).ToList();
 
         Assert.Equal(covered, operations);
     }
@@ -257,9 +258,9 @@ public class LogbookApiRoleFacts
     [Fact]
     public void EveryRoleThatCanSeeMoneyCanReadTheLogbook()
     {
-        foreach (var caller in Enum.GetValues<LogbookCaller>())
+        foreach (LogbookCaller caller in Enum.GetValues<LogbookCaller>())
         {
-            var roles = LogbookApiFixture.As(caller).Roles;
+            IReadOnlySet<Role> roles = LogbookApiFixture.As(caller).Roles;
             Assert.True(!AreaRules.CanRead(roles, Area.Money) || AreaRules.CanRead(roles, Area.Logbook), caller.ToString());
         }
     }

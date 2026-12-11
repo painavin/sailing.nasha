@@ -51,15 +51,15 @@ public abstract class CarryOverCostsContract
     // A project as an old deployment stored it: the typed write, then the legacy property put back into the raw document.
     private async Task<string> SeedLegacyAsync(JsonNode? actualCost, string currency = "USD", bool legacyProperty = true)
     {
-        var id = LogbookIds.NewId();
-        var stamp = new AuditStamp("actor", _then, "actor", _then);
-        var project = new Project(
+        string id = LogbookIds.NewId();
+        AuditStamp stamp = new("actor", _then, "actor", _then);
+        Project project = new(
             id, Vessels.Nasha, "Watermaker install", null, "Plumbing", ProjectPriority.Normal, ProjectStatus.Active, null, null, null, null,
             new ProjectMoney(5000m, currency), stamp);
         Assert.True((await Store.CreateProjectAsync(project, _none)).IsSuccess);
         if (legacyProperty)
         {
-            var raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!;
+            StoredDocument raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!;
             raw.Body["money"]!["actualCost"] = actualCost;
             Assert.Equal(DocumentStatus.Ok, (await Documents.ReplaceAsync(Vessels.Nasha, raw.Body, raw.ETag, _none)).Status);
         }
@@ -77,9 +77,9 @@ public abstract class CarryOverCostsContract
     [Fact]
     public async Task ADryRunReportsAndWritesNothing()
     {
-        var id = await SeedLegacyAsync(JsonValue.Create(1234.5m));
+        string id = await SeedLegacyAsync(JsonValue.Create(1234.5m));
 
-        var result = await RunAsync(apply: false);
+        Result result = await RunAsync(apply: false);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("USD: 1234.50 over 1 project(s)", _console.OutWriter.ToString(), StringComparison.Ordinal);
@@ -92,13 +92,13 @@ public abstract class CarryOverCostsContract
     [Fact]
     public async Task ApplyAddsOneNoteWithTheCostAndDropsTheLegacyField()
     {
-        var id = await SeedLegacyAsync(JsonValue.Create(1234.5m));
-        var before = (await Store.GetProjectAsync(Vessels.Nasha, id, _none)).Value;
+        string id = await SeedLegacyAsync(JsonValue.Create(1234.5m));
+        Versioned<Project> before = (await Store.GetProjectAsync(Vessels.Nasha, id, _none)).Value;
 
-        var result = await RunAsync(apply: true);
+        Result result = await RunAsync(apply: true);
 
         Assert.True(result.IsSuccess);
-        var note = Assert.Single((await Store.ListNotesAsync(Vessels.Nasha, id, _none)).Value).Value;
+        ProjectNote note = Assert.Single((await Store.ListNotesAsync(Vessels.Nasha, id, _none)).Value).Value;
         Assert.Equal(1234.5m, note.Cost);
         Assert.Equal(CarryOverCostsCommand.NoteText, note.Text);
         Assert.Equal(_run, note.RecordedAt);
@@ -110,7 +110,7 @@ public abstract class CarryOverCostsContract
         Assert.Equal(1234.5m, (await Store.TallyNotesAsync(Vessels.Nasha, [id], _none))[id].Cost);
         Assert.Equal(before.Value.Stamp, (await Store.GetProjectAsync(Vessels.Nasha, id, _none)).Value.Value.Stamp);
         Assert.Equal(5000m, (await Store.GetProjectAsync(Vessels.Nasha, id, _none)).Value.Value.Money?.Budget);
-        var entry = Assert.Single(_audit.Entries);
+        AuditEntry entry = Assert.Single(_audit.Entries);
         Assert.Equal((ImportActor.Id, AuditActions.ProjectUpdate, id), (entry.Actor, entry.Action, entry.TargetId));
         Assert.Contains("cost", entry.ChangedFields);
     }
@@ -118,11 +118,11 @@ public abstract class CarryOverCostsContract
     [Fact]
     public async Task ARerunAddsNothing()
     {
-        var id = await SeedLegacyAsync(JsonValue.Create(80m));
+        string id = await SeedLegacyAsync(JsonValue.Create(80m));
         await RunAsync(apply: true);
-        var audited = _audit.Entries.Count;
+        int audited = _audit.Entries.Count;
 
-        var again = await RunAsync(apply: true);
+        Result again = await RunAsync(apply: true);
 
         Assert.True(again.IsSuccess);
         Assert.Single((await Store.ListNotesAsync(Vessels.Nasha, id, _none)).Value);
@@ -132,8 +132,8 @@ public abstract class CarryOverCostsContract
     [Fact]
     public async Task ARunThatStoppedAfterTheNoteStillCleansWithoutAddingASecondNote()
     {
-        var id = await SeedLegacyAsync(JsonValue.Create(80m));
-        var note = new ProjectNote(
+        string id = await SeedLegacyAsync(JsonValue.Create(80m));
+        ProjectNote note = new(
             CarryOverCostsCommand.NoteIdFor(Vessels.Nasha, id), Vessels.Nasha, id, CarryOverCostsCommand.NoteText, _run, [], Role.Editor,
             new AuditStamp(ImportActor.Id, _run, ImportActor.Id, _run))
         {
@@ -153,7 +153,7 @@ public abstract class CarryOverCostsContract
     [InlineData(null)]
     public async Task AZeroOrNullCostIsOnlyCleaned(int? stored)
     {
-        var id = await SeedLegacyAsync(stored is null ? null : JsonValue.Create(stored.Value));
+        string id = await SeedLegacyAsync(stored is null ? null : JsonValue.Create(stored.Value));
 
         await RunAsync(apply: true);
 
@@ -165,7 +165,7 @@ public abstract class CarryOverCostsContract
     [Fact]
     public async Task AProjectWithoutTheLegacyFieldIsLeftAlone()
     {
-        var id = await SeedLegacyAsync(null, legacyProperty: false);
+        string id = await SeedLegacyAsync(null, legacyProperty: false);
 
         await RunAsync(apply: true);
 
@@ -186,9 +186,9 @@ public abstract class CarryOverCostsContract
     [Fact]
     public async Task WithoutStoredDocumentsItRefuses()
     {
-        var command = new CarryOverCostsCommand(Store, _audit, _console, TimeProvider.System);
+        CarryOverCostsCommand command = new(Store, _audit, _console, TimeProvider.System);
 
-        var result = await command.RunAsync(new CarryOverCostsOptions { Apply = true }, _none);
+        Result result = await command.RunAsync(new CarryOverCostsOptions { Apply = true }, _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
     }

@@ -80,7 +80,7 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
 
     public async Task<bool> ExistsAsync(CancellationToken cancellationToken)
     {
-        using var response = await _container.ReadContainerStreamAsync(cancellationToken: cancellationToken);
+        using ResponseMessage response = await _container.ReadContainerStreamAsync(cancellationToken: cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return false;
@@ -94,8 +94,8 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        using var content = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(document, GpsFixDocument.JsonOptions), writable: false);
-        using var response = await _container.CreateItemStreamAsync(
+        using MemoryStream content = new(JsonSerializer.SerializeToUtf8Bytes(document, GpsFixDocument.JsonOptions), writable: false);
+        using ResponseMessage response = await _container.CreateItemStreamAsync(
             content,
             PartitionKeyOf(document.VesselId, document.Day),
             new ItemRequestOptions { EnableContentResponseOnWrite = false },
@@ -107,16 +107,16 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
     {
         ArgumentNullException.ThrowIfNull(documents);
 
-        var batch = _container.CreateTransactionalBatch(PartitionKeyOf(vesselId, day));
-        foreach (var document in documents)
+        TransactionalBatch batch = _container.CreateTransactionalBatch(PartitionKeyOf(vesselId, day));
+        foreach (GpsFixDocument document in documents)
         {
             batch.CreateItemStream(
                 new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(document, GpsFixDocument.JsonOptions), writable: false),
                 new TransactionalBatchItemRequestOptions { EnableContentResponseOnWrite = false });
         }
 
-        using var response = await batch.ExecuteAsync(cancellationToken);
-        var operationStatuses = response.Select(operation => operation.StatusCode);
+        using TransactionalBatchResponse response = await batch.ExecuteAsync(cancellationToken);
+        IEnumerable<HttpStatusCode> operationStatuses = response.Select(operation => operation.StatusCode);
         return ClassifyBatch(response.StatusCode, operationStatuses, response.RetryAfter);
     }
 
@@ -125,7 +125,7 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
     {
         ArgumentNullException.ThrowIfNull(operationStatuses);
 
-        var statuses = operationStatuses.Append(batchStatus).ToList();
+        List<HttpStatusCode> statuses = operationStatuses.Append(batchStatus).ToList();
         if ((int)batchStatus is >= 200 and < 300)
         {
             return new GpsFixItemResult(GpsFixItemStatus.Ok);
@@ -146,23 +146,23 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
 
     public async Task<GpsFixItemResult> DeleteAsync(string vesselId, string day, string id, CancellationToken cancellationToken)
     {
-        using var response = await _container.DeleteItemStreamAsync(id, PartitionKeyOf(vesselId, day), cancellationToken: cancellationToken);
+        using ResponseMessage response = await _container.DeleteItemStreamAsync(id, PartitionKeyOf(vesselId, day), cancellationToken: cancellationToken);
         return ToResult(response);
     }
 
     public async Task<IReadOnlyList<JsonObject>> QueryAsync(string vesselId, QueryDefinition query, CancellationToken cancellationToken)
     {
-        var items = new List<JsonObject>();
-        using var iterator = _container.GetItemQueryStreamIterator(
+        List<JsonObject> items = new();
+        using FeedIterator iterator = _container.GetItemQueryStreamIterator(
             query, requestOptions: new QueryRequestOptions { PartitionKey = VesselPrefix(vesselId) });
         while (iterator.HasMoreResults)
         {
-            using var page = await iterator.ReadNextAsync(cancellationToken);
+            using ResponseMessage page = await iterator.ReadNextAsync(cancellationToken);
             page.EnsureSuccessStatusCode();
-            var parsed = await JsonNode.ParseAsync(page.Content, cancellationToken: cancellationToken);
-            var documents = parsed?["Documents"] as JsonArray
+            JsonNode? parsed = await JsonNode.ParseAsync(page.Content, cancellationToken: cancellationToken);
+            JsonArray documents = parsed?["Documents"] as JsonArray
                 ?? throw new InvalidDataException("A telemetry query page had no Documents.");
-            foreach (var item in documents)
+            foreach (JsonNode? item in documents)
             {
                 items.Add(item as JsonObject ?? throw new InvalidDataException("A telemetry query returned something other than an object."));
             }
@@ -176,10 +176,10 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var text = query.Source is null
+        string text = query.Source is null
             ? "SELECT * FROM c WHERE c.time >= @from AND c.time < @to ORDER BY c.time"
             : "SELECT * FROM c WHERE c.time >= @from AND c.time < @to AND c.source = @source ORDER BY c.time";
-        var definition = new QueryDefinition(text)
+        QueryDefinition definition = new QueryDefinition(text)
             .WithParameter("@from", query.From.ToUnixTimeMilliseconds())
             .WithParameter("@to", query.To.ToUnixTimeMilliseconds());
         return query.Source is null ? definition : definition.WithParameter("@source", query.Source);
@@ -194,7 +194,7 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
 
     // The service's wait, in milliseconds, in x-ms-retry-after-ms; null when it sent none.
     private static TimeSpan? RetryAfterOf(ResponseMessage response) =>
-        double.TryParse(response.Headers["x-ms-retry-after-ms"], NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds)
+        double.TryParse(response.Headers["x-ms-retry-after-ms"], NumberStyles.Float, CultureInfo.InvariantCulture, out double milliseconds)
             ? TimeSpan.FromMilliseconds(milliseconds)
             : null;
 

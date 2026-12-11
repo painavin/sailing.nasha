@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -58,12 +59,12 @@ internal sealed class RetirePersonCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var person = new Option<string>("--person") { Description = "The person's email or object id.", Required = true };
-        var leftAt = new Option<DateTimeOffset?>("--left-at") { Description = "When they left (default: now)." };
-        var erase = new Option<bool>("--erase") { Description = "Also remove their name and email for good. Can't be undone." };
-        var apply = new Option<bool>("--apply") { Description = "Write to the logbook. Without it nothing is written." };
-        var vessel = new Option<string>("--vessel") { Description = "The vessel whose references are counted.", DefaultValueFactory = _ => Vessels.Nasha };
-        var verb = new Command(VerbName, "Mark a person as former, keeping their name on their history (dry run unless --apply).")
+        Option<string> person = new("--person") { Description = "The person's email or object id.", Required = true };
+        Option<DateTimeOffset?> leftAt = new("--left-at") { Description = "When they left (default: now)." };
+        Option<bool> erase = new("--erase") { Description = "Also remove their name and email for good. Can't be undone." };
+        Option<bool> apply = new("--apply") { Description = "Write to the logbook. Without it nothing is written." };
+        Option<string> vessel = new("--vessel") { Description = "The vessel whose references are counted.", DefaultValueFactory = _ => Vessels.Nasha };
+        Command verb = new(VerbName, "Mark a person as former, keeping their name on their history (dry run unless --apply).")
         {
             person,
             leftAt,
@@ -100,27 +101,27 @@ internal sealed class RetirePersonCommand(
             return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
         }
 
-        var now = timeProvider.GetUtcNow();
+        DateTimeOffset now = timeProvider.GetUtcNow();
         if (options.LeftAt is { } requested && requested > now)
         {
             return Error.Validation("--left-at can't be in the future.");
         }
 
-        var found = await FindAsync(options.Person, cancellationToken);
+        Result<(StoredDocument Stored, PersonRecord Record)> found = await FindAsync(options.Person, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var (stored, record) = found.Value;
-        var erased = record.DisplayName == PersonNames.ErasedName && record.Email is null;
-        var retire = record.LeftAt is null;
-        var erase = options.Erase && !erased;
-        var allReferences = await PersonReferences.CountAsync(documents, options.VesselId, cancellationToken);
-        var references = allReferences.GetValueOrDefault(record.Id, PersonReferences.None);
-        var leftAt = (options.LeftAt ?? now).ToUniversalTime();
+        (StoredDocument? stored, PersonRecord? record) = found.Value;
+        bool erased = record.DisplayName == PersonNames.ErasedName && record.Email is null;
+        bool retire = record.LeftAt is null;
+        bool erase = options.Erase && !erased;
+        IReadOnlyDictionary<string, PersonReferences> allReferences = await PersonReferences.CountAsync(documents, options.VesselId, cancellationToken);
+        PersonReferences references = allReferences.GetValueOrDefault(record.Id, PersonReferences.None);
+        DateTimeOffset leftAt = (options.LeftAt ?? now).ToUniversalTime();
 
-        var output = console.Out;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(
             $"{(options.Apply ? "Retiring" : "Would retire")}: {record.DisplayName}, {(record.Email is null ? "(no email)" : record.Email)}, id {LogbookPeopleCommand.ShortId(record.Id)}; "
             + $"{references.Projects} projects, {references.Tasks} tasks and {references.Notes} notes in vessel {options.VesselId} point at them and stay as they are.");
@@ -151,20 +152,20 @@ internal sealed class RetirePersonCommand(
 
         if (erase)
         {
-            var confirmed = await ConfirmEraseAsync(record.Id, cancellationToken);
+            Result confirmed = await ConfirmEraseAsync(record.Id, cancellationToken);
             if (confirmed.IsFailure)
             {
                 return confirmed;
             }
         }
 
-        var updated = record with
+        PersonRecord updated = record with
         {
             LeftAt = retire ? leftAt : record.LeftAt,
             DisplayName = erase ? PersonNames.ErasedName : record.DisplayName,
             Email = erase ? null : record.Email,
         };
-        var replaced = await documents.ReplaceAsync(Vessels.Nasha, CosmosDocumentMapping.ToDocument(updated), stored.ETag, cancellationToken);
+        DocumentWrite replaced = await documents.ReplaceAsync(Vessels.Nasha, CosmosDocumentMapping.ToDocument(updated), stored.ETag, cancellationToken);
         if (replaced.Status != DocumentStatus.Ok)
         {
             return Error.Conflict($"The person changed or vanished while this ran ({replaced.Status}); run it again.");
@@ -182,7 +183,7 @@ internal sealed class RetirePersonCommand(
             fields.AddRange(["displayName", "email"]);
         }
 
-        var personKey = PersonKeys.For(IdentityKey.ForObjectId(Guid.Parse(record.Id)));
+        string personKey = PersonKeys.For(IdentityKey.ForObjectId(Guid.Parse(record.Id)));
         await auditLog.AppendAsync(new AuditEntry(now, ImportActor.Id, Vessels.Nasha, AuditActions.PersonRetire, "person", personKey, fields), cancellationToken);
         await output.WriteLineAsync(erase ? "Applied: marked as former and erased." : "Applied: marked as former.");
         return Result.Success();
@@ -193,10 +194,10 @@ internal sealed class RetirePersonCommand(
     // An email or an object id; an email that two records share is refused, so the right one is named by id.
     private async Task<Result<(StoredDocument Stored, PersonRecord Record)>> FindAsync(string person, CancellationToken cancellationToken)
     {
-        var stored = await documents!.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken);
-        var people = stored.Select(document => (Stored: document, Record: CosmosDocumentMapping.ToPerson(document.Body))).ToList();
+        IReadOnlyList<StoredDocument> stored = await documents!.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken);
+        List<(StoredDocument Stored, PersonRecord Record)> people = stored.Select(document => (Stored: document, Record: CosmosDocumentMapping.ToPerson(document.Body))).ToList();
         List<(StoredDocument Stored, PersonRecord Record)> matches;
-        if (IdentityKey.TryParse(person, out var id))
+        if (IdentityKey.TryParse(person, out IdentityKey? id))
         {
             matches = [.. people.Where(entry => entry.Record.Id == id.Value)];
         }
@@ -219,14 +220,14 @@ internal sealed class RetirePersonCommand(
 
     private async Task<Result> ConfirmEraseAsync(string objectId, CancellationToken cancellationToken)
     {
-        var expected = $"{EraseWord} {LogbookPeopleCommand.ShortId(objectId)}";
+        string expected = $"{EraseWord} {LogbookPeopleCommand.ShortId(objectId)}";
         if (!console.IsInputInteractive)
         {
             return Error.Forbidden("--erase needs a typed confirmation, but input is redirected. Run it in a terminal.");
         }
 
         await console.Out.WriteAsync($"This erases the person's name and email and can't be undone. Type '{expected}' to continue: ");
-        var answer = await console.ReadLineAsync(cancellationToken);
+        string? answer = await console.ReadLineAsync(cancellationToken);
         return string.Equals(answer?.Trim(), expected, StringComparison.Ordinal) ? Result.Success() : Error.Forbidden("Erase was not confirmed; nothing was written.");
     }
 }

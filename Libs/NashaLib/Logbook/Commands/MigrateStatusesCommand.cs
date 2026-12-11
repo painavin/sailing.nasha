@@ -16,6 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -48,9 +49,9 @@ internal sealed class MigrateStatusesCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var apply = new Option<bool>("--apply") { Description = "Write to the logbook. Without it nothing is written." };
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var verb = new Command(VerbName, "Rewrite projects stored as InProgress or Testing as Active (dry run unless --apply).")
+        Option<bool> apply = new("--apply") { Description = "Write to the logbook. Without it nothing is written." };
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Command verb = new(VerbName, "Rewrite projects stored as InProgress or Testing as Active (dry run unless --apply).")
         {
             apply,
             vessel,
@@ -78,12 +79,12 @@ internal sealed class MigrateStatusesCommand(
             return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
         }
 
-        var stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
-        var legacy = new List<(StoredDocument Document, string ProjectId, string Name)>();
-        var alreadyActive = 0;
-        foreach (var document in stored)
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
+        List<(StoredDocument Document, string ProjectId, string Name)> legacy = new();
+        int alreadyActive = 0;
+        foreach (StoredDocument document in stored)
         {
-            var name = (string?)document.Body["status"] ?? string.Empty;
+            string name = (string?)document.Body["status"] ?? string.Empty;
             if (_retiredNames.Contains(name, StringComparer.Ordinal))
             {
                 legacy.Add((document, (string?)document.Body["projectId"] ?? throw new InvalidOperationException("A project document has no projectId."), name));
@@ -94,9 +95,9 @@ internal sealed class MigrateStatusesCommand(
             }
         }
 
-        var output = console.Out;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Status migration summary" : "Dry run summary");
-        foreach (var legacyName in _retiredNames)
+        foreach (string legacyName in _retiredNames)
         {
             await output.WriteLineAsync($"  {legacyName}: {legacy.Count(item => item.Name == legacyName)}");
         }
@@ -108,10 +109,10 @@ internal sealed class MigrateStatusesCommand(
             return Result.Success();
         }
 
-        var now = timeProvider.GetUtcNow();
-        foreach (var (document, projectId, _) in legacy)
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        foreach ((StoredDocument? document, string? projectId, string _) in legacy)
         {
-            var result = await RewriteAsync(options.VesselId, document, projectId, now, cancellationToken);
+            Result result = await RewriteAsync(options.VesselId, document, projectId, now, cancellationToken);
             if (result.IsFailure)
             {
                 return result.Error;
@@ -125,9 +126,9 @@ internal sealed class MigrateStatusesCommand(
     // Only the status changes; the stamp is untouched so "Recently updated" keeps its order.
     private async Task<Result> RewriteAsync(string vesselId, StoredDocument document, string projectId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var body = (JsonObject)document.Body.DeepClone();
+        JsonObject body = (JsonObject)document.Body.DeepClone();
         body["status"] = nameof(ProjectStatus.Active);
-        var replaced = await documents!.ReplaceAsync(vesselId, body, document.ETag, cancellationToken);
+        DocumentWrite replaced = await documents!.ReplaceAsync(vesselId, body, document.ETag, cancellationToken);
         if (replaced.Status != DocumentStatus.Ok)
         {
             return Error.Conflict($"Project {projectId} changed or vanished during the migration ({replaced.Status}); run it again.");

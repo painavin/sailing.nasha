@@ -32,13 +32,13 @@ public sealed record ServiceIdentity(string Name, string Version)
     {
         ArgumentNullException.ThrowIfNull(assembly);
 
-        var assemblyName = assembly.GetName();
-        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        AssemblyName assemblyName = assembly.GetName();
+        string version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? assemblyName.Version?.ToString()
             ?? "0.0.0";
 
         // A stamp that is present but malformed is a build bug, so ParseExact throws rather than hiding it.
-        var buildDate = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        string? buildDate = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attribute => attribute.Key == BuildDateKey)?.Value;
 
         return new ServiceIdentity(assemblyName.Name ?? "unknown", version)

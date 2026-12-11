@@ -37,8 +37,8 @@ public sealed class CompleteAttachmentUpload(PrincipalReader reader, LogbookApi 
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var target = new AttachmentRef(vesselId, projectId, noteId, attachmentId);
+        NashaPrincipal principal = reader.Read(request);
+        AttachmentRef target = new(vesselId, projectId, noteId, attachmentId);
         return LogbookHttp.ToHttp(await logbookApi.CompleteUploadAsync(principal, target, cancellationToken), principal);
     }
 }

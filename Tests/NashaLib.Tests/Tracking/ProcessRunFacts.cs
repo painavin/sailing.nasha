@@ -1,6 +1,7 @@
 // The processing run (D8): the lock and lease, the three steps in order, the budget, the audit-first rule, the request flag and the queue handler.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -74,11 +75,11 @@ internal sealed class ProcessHarness
         Time = new FakeTimeProvider(Now);
         Audit = audit ?? new InMemoryAuditLog();
         ProcessOptions = processOptions ?? new ProcessOptions();
-        var gpsFixes = readHook is null ? (IGpsFixStore)GpsFixes : new HookedGpsFixStore(GpsFixes, readHook);
-        var segmentOptions = new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC" });
-        var publicMonitor = new TestOptionsMonitor<PublicTrackingOptions>(publicOptions ?? WithZone());
-        var stats = new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions());
-        var settings = new SettingsReader(new InMemorySettingsStore(), Time);
+        IGpsFixStore gpsFixes = readHook is null ? (IGpsFixStore)GpsFixes : new HookedGpsFixStore(GpsFixes, readHook);
+        TestOptionsMonitor<SegmentOptions> segmentOptions = new(new SegmentOptions { BoatTimeZone = "UTC" });
+        TestOptionsMonitor<PublicTrackingOptions> publicMonitor = new(publicOptions ?? WithZone());
+        TestOptionsMonitor<LifetimeStatsOptions> stats = new(new LifetimeStatsOptions());
+        SettingsReader settings = new(new InMemorySettingsStore(), Time);
         Runner = new ProcessRunner(
             RunStore,
             new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time),
@@ -131,7 +132,7 @@ internal sealed class ProcessHarness
     public async Task SeedAsync()
     {
         // Two nights and a leg between them, a few days before "now".
-        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
+        SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
         await GpsFixes.WriteAsync(track.GpsFixes, CancellationToken.None);
     }
 
@@ -150,10 +151,10 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task ARunDoesTheThreeStepsInOrderAndWritesOneAuditEntryOfFieldNames()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Done, summary.Status);
         Assert.Equal(["Passage log", "Public passages", "Lifetime stats"], summary.Steps.Select(step => step.Name));
@@ -163,11 +164,11 @@ public sealed class ProcessRunFacts
         Assert.NotEmpty((await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
         Assert.NotNull((await harness.PublicStore.GetAsync(Vessels.Nasha, None)).Value);
         Assert.NotNull((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value);
-        var audit = ((InMemoryAuditLog)harness.Audit).Entries.Where(entry => entry.Action == AuditActions.TrackingProcessRun).ToList();
-        var entry = Assert.Single(audit);
+        List<AuditEntry> audit = ((InMemoryAuditLog)harness.Audit).Entries.Where(entry => entry.Action == AuditActions.TrackingProcessRun).ToList();
+        AuditEntry entry = Assert.Single(audit);
         Assert.Equal(("owner-1", "tracking-run:nasha"), (entry.Actor, entry.TargetId));
         Assert.Contains("source:button", entry.ChangedFields);
-        var stored = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        TrackingRun stored = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
         Assert.Equal(ProcessRunState.Idle, stored.State);
         Assert.Equal(ProcessRunStatus.Done, stored.LastSummary!.Status);
     }
@@ -175,10 +176,10 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task ARunWithTheRulesOffNeedsNoPrivacyZoneAndRefreshesThePublicRecord()
     {
-        var harness = new ProcessHarness(publicOptions: new PublicTrackingOptions { DelayMinutes = 0 });
+        ProcessHarness harness = new(publicOptions: new PublicTrackingOptions { DelayMinutes = 0 });
         await harness.SeedAsync();
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Done, summary.Status);
         Assert.Equal(ProcessStepStatus.Done, summary.Steps[1].Status);
@@ -188,10 +189,10 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task ARunWithNoPrivacyZoneSkipsThePublicStepInPlainWordsAndStillDoesTheStats()
     {
-        var harness = new ProcessHarness(publicOptions: new PublicTrackingOptions());
+        ProcessHarness harness = new(publicOptions: new PublicTrackingOptions());
         await harness.SeedAsync();
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Done, summary.Status);
         Assert.Equal(ProcessStepStatus.Skipped, summary.Steps[1].Status);
@@ -201,7 +202,7 @@ public sealed class ProcessRunFacts
         Assert.Contains("no privacy zone", summary.Message, StringComparison.Ordinal);
 
         // The stats come from the segments alone: the Leg's miles are stored although nothing was published.
-        var stats = (await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value!;
+        LifetimeStats stats = (await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value!;
         Assert.True(stats.MilesSailedNm > 0);
         Assert.Equal(1, summary.Steps[2].Counts["legsRead"]);
     }
@@ -209,10 +210,10 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task AFailedPublicStepIsReportedButTheStatsStepStillRunsOnTheSegments()
     {
-        var harness = new ProcessHarness(failingPublicStore: new FailingPublicPassagesStore());
+        ProcessHarness harness = new(failingPublicStore: new FailingPublicPassagesStore());
         await harness.SeedAsync();
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal((ProcessRunStatus.Failed, 2), (summary.Status, summary.FailedStep));
         Assert.StartsWith("Failed at step 2 (Public passages)", summary.Message, StringComparison.Ordinal);
@@ -223,9 +224,9 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task AnEmptyLogIsSkippedWithAReason()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Skipped, summary.Status);
         Assert.Equal(ProcessRunner.NoPositionsMessage, summary.Message);
@@ -234,13 +235,13 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task AFailedStepStopsTheChainAndNamesTheStep()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         // A stored segment of another splitter version makes step 1 refuse without a rebuild.
-        var old = SegmentStoreContract.Make(-5000, version: "old");
+        Segment old = SegmentStoreContract.Make(-5000, version: "old");
         await harness.Segments.UpsertAsync(Vessels.Nasha, [old], None);
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Failed, summary.Status);
         Assert.Equal(1, summary.FailedStep);
@@ -253,12 +254,12 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task ARebuildFromTheQueueIsRefusedAndOneFromTheButtonReplacesTheOldVersion()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000, version: "old")], None);
 
-        var refused = await harness.Runner.RunAsync(Vessels.Nasha, new ProcessRunRequest("system", ProcessRunSource.Queue) { Rebuild = true }, None);
-        var rebuilt = (await harness.Runner.RunAsync(Vessels.Nasha, new ProcessRunRequest("owner-1", ProcessRunSource.Button) { Rebuild = true }, None)).Value;
+        Result<ProcessRunSummary> refused = await harness.Runner.RunAsync(Vessels.Nasha, new ProcessRunRequest("system", ProcessRunSource.Queue) { Rebuild = true }, None);
+        ProcessRunSummary rebuilt = (await harness.Runner.RunAsync(Vessels.Nasha, new ProcessRunRequest("owner-1", ProcessRunSource.Button) { Rebuild = true }, None)).Value;
 
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
         Assert.Equal(ProcessRunStatus.Done, rebuilt.Status);
@@ -268,10 +269,10 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task ALiveRunMakesASecondRequestFailAsAlreadyRunning()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         Result<ProcessRunSummary>? second = null;
-        var inner = new ProcessHarness(readHook: null);
+        ProcessHarness inner = new(readHook: null);
         _ = inner;
         await harness.RunStore.TryWriteAsync(
             Vessels.Nasha,
@@ -289,7 +290,7 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task AnExpiredLeaseIsTakenOverAndTheTakeoverIsAudited()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.RunStore.TryWriteAsync(
             Vessels.Nasha,
@@ -297,7 +298,7 @@ public sealed class ProcessRunFacts
             null,
             None);
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Done, summary.Status);
         Assert.Contains(((InMemoryAuditLog)harness.Audit).Entries, entry => entry.Action == AuditActions.TrackingProcessTakeover);
@@ -306,15 +307,15 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task TheLeaseSettingDecidesHowLongALockHolds()
     {
-        var harness = new ProcessHarness(processOptions: new ProcessOptions { RunLeaseMinutes = 2 });
+        ProcessHarness harness = new(processOptions: new ProcessOptions { RunLeaseMinutes = 2 });
         await harness.SeedAsync();
-        var held = new TrackingRun(Vessels.Nasha, ProcessRunState.Running) { StartedAt = ProcessHarness.Now, LeaseUntil = ProcessHarness.Now.AddMinutes(2) };
+        TrackingRun held = new(Vessels.Nasha, ProcessRunState.Running) { StartedAt = ProcessHarness.Now, LeaseUntil = ProcessHarness.Now.AddMinutes(2) };
         await harness.RunStore.TryWriteAsync(Vessels.Nasha, held, null, None);
 
         harness.Time.Advance(TimeSpan.FromMinutes(1));
-        var busy = await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
+        Result<ProcessRunSummary> busy = await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
         harness.Time.Advance(TimeSpan.FromMinutes(2));
-        var free = await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
+        Result<ProcessRunSummary> free = await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
 
         Assert.Equal(ErrorKind.Conflict, busy.Error!.Kind);
         Assert.True(free.IsSuccess);
@@ -331,7 +332,7 @@ public sealed class ProcessRunFacts
         });
         await harness.SeedAsync();
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Stopped, summary.Status);
         Assert.StartsWith("Stopped after step", summary.Message, StringComparison.Ordinal);
@@ -343,7 +344,7 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task AnAuditThatCantBeWrittenFailsTheRunBeforeAnythingIsWritten()
     {
-        var harness = new ProcessHarness(audit: new ThrowingAuditLog());
+        ProcessHarness harness = new(audit: new ThrowingAuditLog());
         await harness.SeedAsync();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None));
@@ -357,13 +358,13 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task NoSummaryLogLineOrAuditEntryHoldsAPositionOrAZone()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
 
-        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
-        var everything = string.Join("\n", harness.EveryText().Append(JsonSerializer.Serialize(summary)));
+        string everything = string.Join("\n", harness.EveryText().Append(JsonSerializer.Serialize(summary)));
         Assert.DoesNotContain("Hidden Berth", everything, StringComparison.Ordinal);
         Assert.DoesNotContain("40.1234", everything, StringComparison.Ordinal);
         Assert.DoesNotContain("70.6543", everything, StringComparison.Ordinal);
@@ -375,9 +376,9 @@ public sealed class ProcessRunFacts
     [Fact]
     public async Task AnUnknownVesselIsNotFound()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
 
-        var result = await harness.Runner.RunAsync("atlantis", harness.Request(), None);
+        Result<ProcessRunSummary> result = await harness.Runner.RunAsync("atlantis", harness.Request(), None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
     }
@@ -391,14 +392,14 @@ public sealed class ProcessRequestFacts
 
     private static (GpsFixIngest Ingest, ProcessHarness Harness) Build(IProcessRequests? requests = null)
     {
-        var harness = new ProcessHarness();
-        var ingest = new GpsFixIngest(harness.GpsFixes, new InMemoryRawPayloadStore(), harness.Audit, harness.Time, requests ?? harness.Requests);
+        ProcessHarness harness = new();
+        GpsFixIngest ingest = new(harness.GpsFixes, new InMemoryRawPayloadStore(), harness.Audit, harness.Time, requests ?? harness.Requests);
         return (ingest, harness);
     }
 
     private static IReadOnlyList<GpsFix> MakeGpsFixes(int from, int count)
     {
-        var track = new SyntheticTrack().Start().Sail(count * 5);
+        SyntheticTrack track = new SyntheticTrack().Start().Sail(count * 5);
         return [.. track.GpsFixes.Skip(from).Take(count)];
     }
 
@@ -408,12 +409,12 @@ public sealed class ProcessRequestFacts
     [Fact]
     public async Task TwoWritesInARowSendOneMessageWithTheDelaySettingAsItsDelay()
     {
-        var (ingest, harness) = Build();
+        (GpsFixIngest ingest, ProcessHarness harness) = Build();
 
         await Ingest(ingest, MakeGpsFixes(0, 3));
         await Ingest(ingest, MakeGpsFixes(3, 3));
 
-        var sent = Assert.Single(harness.Queue.Sent);
+        (string Vessel, TimeSpan Delay) sent = Assert.Single(harness.Queue.Sent);
         Assert.Equal((Vessels.Nasha, TimeSpan.FromMinutes(5)), sent);
         Assert.True((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.Requested);
     }
@@ -421,10 +422,10 @@ public sealed class ProcessRequestFacts
     [Fact]
     public async Task AWriteOfOnlyDuplicatesRequestsNothing()
     {
-        var (ingest, harness) = Build();
+        (GpsFixIngest ingest, ProcessHarness harness) = Build();
         await Ingest(ingest, MakeGpsFixes(0, 3));
         await harness.Requests.RequestAsync(Vessels.Nasha, None);
-        var stored = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!;
+        StoredRun stored = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!;
         await harness.RunStore.TryWriteAsync(Vessels.Nasha, stored.Run with { Requested = false }, stored.ETag, None);
         harness.Queue.Sent.Clear();
 
@@ -437,7 +438,7 @@ public sealed class ProcessRequestFacts
     [Fact]
     public async Task ADryRunRequestsNothing()
     {
-        var (ingest, harness) = Build();
+        (GpsFixIngest ingest, ProcessHarness harness) = Build();
 
         await ingest.IngestAsync(new GpsFixIngestRequest(_source, MakeGpsFixes(0, 3), "cli") { DryRun = true }, None);
 
@@ -447,7 +448,7 @@ public sealed class ProcessRequestFacts
     [Fact]
     public async Task ManyRequestsAtOnceSendAtMostOneMessage()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => harness.Requests.RequestAsync(Vessels.Nasha, None)));
 
@@ -457,9 +458,9 @@ public sealed class ProcessRequestFacts
     [Fact]
     public async Task ALostEtagRaceMeansSomeoneElseSetTheFlagSoNothingIsSent()
     {
-        var harness = new ProcessHarness();
-        var racing = new RaceRunStore(harness.RunStore);
-        var requests = new ProcessRequests(racing, harness.Queue, harness.Audit, new TestOptionsMonitor<ProcessOptions>(new ProcessOptions()), harness.Time);
+        ProcessHarness harness = new();
+        RaceRunStore racing = new(harness.RunStore);
+        ProcessRequests requests = new(racing, harness.Queue, harness.Audit, new TestOptionsMonitor<ProcessOptions>(new ProcessOptions()), harness.Time);
 
         await requests.RequestAsync(Vessels.Nasha, None);
 
@@ -470,7 +471,7 @@ public sealed class ProcessRequestFacts
     [Fact]
     public async Task AFailedSendFailsLoudlyAuditsItAndUnsetsTheFlag()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         harness.Queue.Fail = true;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Requests.RequestAsync(Vessels.Nasha, None));
@@ -485,7 +486,7 @@ public sealed class ProcessRequestFacts
     [Fact]
     public async Task TheDelaySettingChangesTheMessageDelay()
     {
-        var harness = new ProcessHarness(processOptions: new ProcessOptions { DelayMinutes = 17 });
+        ProcessHarness harness = new(processOptions: new ProcessOptions { DelayMinutes = 17 });
 
         await harness.Requests.RequestAsync(Vessels.Nasha, None);
 
@@ -496,7 +497,7 @@ public sealed class ProcessRequestFacts
     public async Task GpsFixesArrivingDuringARunSetTheFlagAgainAndQueueANewMessage()
     {
         ProcessHarness? harness = null;
-        var armed = true;
+        bool armed = true;
         harness = new ProcessHarness(readHook: async () =>
         {
             if (armed)
@@ -512,7 +513,7 @@ public sealed class ProcessRequestFacts
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
         Assert.Single(harness.Queue.Sent);
-        var run = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        TrackingRun run = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
         Assert.True(run.Requested);
         Assert.Equal(ProcessRunState.Idle, run.State);
     }
@@ -520,7 +521,7 @@ public sealed class ProcessRequestFacts
     [Fact]
     public void TheMessageBodyIsOnlyTheVessel()
     {
-        var json = new ProcessMessage("nasha").ToJson();
+        string json = new ProcessMessage("nasha").ToJson();
 
         Assert.Equal("""{"vessel":"nasha"}""", json);
         Assert.Equal("nasha", ProcessMessage.Parse(json)!.Vessel);
@@ -547,7 +548,7 @@ public sealed class ProcessHandlerFacts
     [Fact]
     public async Task AHeldLockPutsTheMessageBackAfterTheDelayAndStops()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.RunStore.TryWriteAsync(
             Vessels.Nasha,
@@ -555,7 +556,7 @@ public sealed class ProcessHandlerFacts
             null,
             None);
 
-        var handling = await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        ProcessHandling handling = await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
         Assert.Equal(ProcessHandling.Requeued, handling);
         Assert.Equal((Vessels.Nasha, TimeSpan.FromMinutes(5)), Assert.Single(harness.Queue.Sent));
@@ -566,13 +567,13 @@ public sealed class ProcessHandlerFacts
     [Fact]
     public async Task ARunFromTheQueueClearsTheFlagAndRunsAsSystem()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.Requests.RequestAsync(Vessels.Nasha, None);
 
-        var handling = await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        ProcessHandling handling = await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
-        var run = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        TrackingRun run = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
         Assert.Equal(ProcessHandling.Handled, handling);
         Assert.False(run.Requested);
         Assert.Equal(("system", ProcessRunSource.Queue), (run.Actor, run.Source));
@@ -581,16 +582,16 @@ public sealed class ProcessHandlerFacts
     [Fact]
     public async Task AFailingStepThrowsSoTheQueueRetriesAndTheThirdTryLogsThePoisonLine()
     {
-        var harness = new ProcessHarness();
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000, version: "old")], None);
 
-        var first = await Assert.ThrowsAsync<ProcessStepFailedException>(() => harness.Handler.HandleAsync(Vessels.Nasha, 1, None));
+        ProcessStepFailedException first = await Assert.ThrowsAsync<ProcessStepFailedException>(() => harness.Handler.HandleAsync(Vessels.Nasha, 1, None));
         Assert.Equal(1, first.Step);
         Assert.DoesNotContain(harness.HandlerLog.Collector.GetSnapshot(), record => record.Message.Contains("ProcessRequestPoisoned", StringComparison.Ordinal));
 
         await Assert.ThrowsAsync<ProcessStepFailedException>(() => harness.Handler.HandleAsync(Vessels.Nasha, 3, None));
-        var poison = Assert.Single(harness.HandlerLog.Collector.GetSnapshot(), record => record.Message.Contains("ProcessRequestPoisoned", StringComparison.Ordinal));
+        FakeLogRecord poison = Assert.Single(harness.HandlerLog.Collector.GetSnapshot(), record => record.Message.Contains("ProcessRequestPoisoned", StringComparison.Ordinal));
         Assert.Contains("nasha", poison.Message, StringComparison.Ordinal);
         Assert.Contains("step 1", poison.Message, StringComparison.Ordinal);
     }
@@ -598,7 +599,7 @@ public sealed class ProcessHandlerFacts
     [Fact]
     public async Task AFailingAuditOnTheLastTryAlsoLogsThePoisonLine()
     {
-        var harness = new ProcessHarness(audit: new ThrowingAuditLog());
+        ProcessHarness harness = new(audit: new ThrowingAuditLog());
         await harness.SeedAsync();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Handler.HandleAsync(Vessels.Nasha, ProcessRequestHandler.MaxAttempts, None));
@@ -609,13 +610,13 @@ public sealed class ProcessHandlerFacts
     [Fact]
     public void TheMaxDequeueCountInHostJsonMatchesTheRetryRule()
     {
-        var directory = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null && !System.IO.File.Exists(System.IO.Path.Combine(directory.FullName, "Nasha.sln")))
         {
             directory = directory.Parent;
         }
 
-        using var host = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(directory!.FullName, "Webs", "NashaFn", "host.json")));
+        using JsonDocument host = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(directory!.FullName, "Webs", "NashaFn", "host.json")));
 
         Assert.Equal(ProcessRequestHandler.MaxAttempts, host.RootElement.GetProperty("extensions").GetProperty("queues").GetProperty("maxDequeueCount").GetInt32());
     }
@@ -626,7 +627,7 @@ public sealed class ProcessOptionsFacts
     [Fact]
     public void TheDefaultsAreFiveMinutesFiveMinutesAndFortyFiveSeconds()
     {
-        var options = new ProcessOptions();
+        ProcessOptions options = new();
 
         Assert.Equal((5, 5, 45), (options.DelayMinutes, options.RunLeaseMinutes, options.RunBudgetSeconds));
         Assert.True(new ProcessOptionsValidator().Validate(null, options).Succeeded);
@@ -646,7 +647,7 @@ public sealed class ProcessOptionsFacts
     [InlineData("RunBudgetSeconds", 56, false)]
     public void EachSettingIsValidatedAtItsEdges(string field, int value, bool valid)
     {
-        var options = new ProcessOptions();
+        ProcessOptions options = new();
         typeof(ProcessOptions).GetProperty(field)!.SetValue(options, value);
 
         Assert.Equal(valid, new ProcessOptionsValidator().Validate(null, options).Succeeded);
@@ -669,11 +670,11 @@ public abstract class ProcessRunStoreContract
     [Fact]
     public async Task ACreateThenAMatchingReplaceWorkAndAStaleOneLosesTheRace()
     {
-        var created = await Store.TryWriteAsync(Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Idle) { Requested = true }, null, None);
-        var second = await Store.TryWriteAsync(Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Idle), null, None);
-        var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
-        var replaced = await Store.TryWriteAsync(Vessels.Nasha, read.Run with { Requested = false }, read.ETag, None);
-        var stale = await Store.TryWriteAsync(Vessels.Nasha, read.Run with { Actor = "x" }, read.ETag, None);
+        Result<bool> created = await Store.TryWriteAsync(Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Idle) { Requested = true }, null, None);
+        Result<bool> second = await Store.TryWriteAsync(Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Idle), null, None);
+        StoredRun read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
+        Result<bool> replaced = await Store.TryWriteAsync(Vessels.Nasha, read.Run with { Requested = false }, read.ETag, None);
+        Result<bool> stale = await Store.TryWriteAsync(Vessels.Nasha, read.Run with { Actor = "x" }, read.ETag, None);
 
         Assert.True(created.Value);
         Assert.False(second.Value);
@@ -685,13 +686,13 @@ public abstract class ProcessRunStoreContract
     [Fact]
     public async Task EveryFieldRoundTripsWithMillisecondTimes()
     {
-        var summary = new ProcessRunSummary(
+        ProcessRunSummary summary = new(
             ProcessRunStatus.Stopped,
             ProcessHarness.Now,
             ProcessHarness.Now.AddSeconds(3),
             "Stopped after step 1.",
             [new ProcessStepSummary("Passage log", ProcessStepStatus.Done, "ok", new Dictionary<string, int> { ["legs"] = 2 })]);
-        var run = new TrackingRun(Vessels.Nasha, ProcessRunState.Running)
+        TrackingRun run = new(Vessels.Nasha, ProcessRunState.Running)
         {
             StartedAt = ProcessHarness.Now,
             LeaseUntil = ProcessHarness.Now.AddMinutes(5),
@@ -703,7 +704,7 @@ public abstract class ProcessRunStoreContract
         };
 
         await Store.TryWriteAsync(Vessels.Nasha, run, null, None);
-        var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        TrackingRun read = (await Store.GetAsync(Vessels.Nasha, None)).Value!.Run;
 
         Assert.Equal(run.State, read.State);
         Assert.Equal((run.Actor, run.Source, run.Requested, run.StartedAt, run.LeaseUntil), (read.Actor, read.Source, read.Requested, read.StartedAt, read.LeaseUntil));

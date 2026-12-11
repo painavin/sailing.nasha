@@ -45,27 +45,27 @@ internal static class SettingsCommands
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var key = new Argument<string>("key") { Description = "The setting key, such as Nasha:Public:DelayMinutes." };
-        var value = new Argument<string?>("value") { Description = "The new value: JSON for numbers, plain text for text. For a list use --file.", Arity = ArgumentArity.ZeroOrOne };
-        var file = new Option<FileInfo?>("--file") { Description = "Read the value (JSON) from this file, for lists such as privacy zones; keeps coordinates out of shell history." };
-        var apply = new Option<bool>("--apply") { Description = "Save it. Without it nothing is written." };
-        var ifMatch = new Option<string?>("--if-match") { Description = "The etag the dry run printed; --apply needs it, so a change made meanwhile is refused." };
-        var confirm = new Option<bool>("--confirm") { Description = "Confirm a change that needs it (alarm settings, lowering the public delay, removing or shrinking a privacy zone)." };
-        var category = new Option<string?>("--category") { Description = "Only this category slug: general, public, map, projects, media, people, alerts, advanced, about." };
+        Argument<string> key = new("key") { Description = "The setting key, such as Nasha:Public:DelayMinutes." };
+        Argument<string?> value = new("value") { Description = "The new value: JSON for numbers, plain text for text. For a list use --file.", Arity = ArgumentArity.ZeroOrOne };
+        Option<FileInfo?> file = new("--file") { Description = "Read the value (JSON) from this file, for lists such as privacy zones; keeps coordinates out of shell history." };
+        Option<bool> apply = new("--apply") { Description = "Save it. Without it nothing is written." };
+        Option<string?> ifMatch = new("--if-match") { Description = "The etag the dry run printed; --apply needs it, so a change made meanwhile is refused." };
+        Option<bool> confirm = new("--confirm") { Description = "Confirm a change that needs it (alarm settings, lowering the public delay, removing or shrinking a privacy zone)." };
+        Option<string?> category = new("--category") { Description = "Only this category slug: general, public, map, projects, media, people, alerts, advanced, about." };
 
-        var list = new Command("list", "List the settings with their values.") { category };
+        Command list = new("list", "List the settings with their values.") { category };
         cli.SetVerbAction<SettingsCommand>(list, (command, parse, token) => command.ListAsync(parse.GetValue(category), token));
 
-        var get = new Command("get", "Show one setting and its etag.") { key };
+        Command get = new("get", "Show one setting and its etag.") { key };
         cli.SetVerbAction<SettingsCommand>(get, (command, parse, token) => command.GetAsync(parse.GetValue(key)!, token));
 
-        var set = new Command("set", "Change a setting (dry run unless --apply).") { key, value, file, apply, ifMatch, confirm };
+        Command set = new("set", "Change a setting (dry run unless --apply).") { key, value, file, apply, ifMatch, confirm };
         cli.SetVerbAction<SettingsCommand>(
             set,
             (command, parse, token) => command.SetAsync(parse.GetValue(key)!, parse.GetValue(value), parse.GetValue(file), parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
             writes: parse => parse.GetValue(apply));
 
-        var reset = new Command("reset", "Reset a setting to its default (dry run unless --apply).") { key, apply, ifMatch, confirm };
+        Command reset = new("reset", "Reset a setting to its default (dry run unless --apply).") { key, apply, ifMatch, confirm };
         cli.SetVerbAction<SettingsCommand>(
             reset,
             (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
@@ -83,13 +83,13 @@ internal sealed class SettingsCommand(
 {
     public async Task<Result> ListAsync(string? category, CancellationToken cancellationToken)
     {
-        var listed = await service.ListAsync(SettingsCommands.OwnerRoles, cancellationToken);
+        Result<IReadOnlyList<SettingState>> listed = await service.ListAsync(SettingsCommands.OwnerRoles, cancellationToken);
         if (listed.IsFailure)
         {
             return listed.Error;
         }
 
-        foreach (var state in listed.Value.Where(state => category is null || state.Definition.Area == category))
+        foreach (SettingState? state in listed.Value.Where(state => category is null || state.Definition.Area == category))
         {
             await console.Out.WriteLineAsync(Line(state));
         }
@@ -99,7 +99,7 @@ internal sealed class SettingsCommand(
 
     public async Task<Result> GetAsync(string key, CancellationToken cancellationToken)
     {
-        var got = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
+        Result<SettingState> got = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
         if (got.IsFailure)
         {
             return got.Error;
@@ -112,24 +112,24 @@ internal sealed class SettingsCommand(
 
     public async Task<Result> SetAsync(string key, string? text, FileInfo? file, bool apply, string? ifMatch, bool confirm, CancellationToken cancellationToken)
     {
-        if (!SettingsCatalog.TryGet(key, out var definition))
+        if (!SettingsCatalog.TryGet(key, out SettingDefinition? definition))
         {
             return Error.NotFound("There is no such setting.");
         }
 
-        var parsed = await ParseAsync(definition, text, file, cancellationToken);
+        Result<JsonNode?> parsed = await ParseAsync(definition, text, file, cancellationToken);
         if (parsed.IsFailure)
         {
             return parsed.Error;
         }
 
-        var checkedValue = await service.ValidateAsync(SettingsCommands.OwnerRoles, key, parsed.Value, cancellationToken);
+        Result<JsonNode?> checkedValue = await service.ValidateAsync(SettingsCommands.OwnerRoles, key, parsed.Value, cancellationToken);
         if (checkedValue.IsFailure)
         {
             return checkedValue.Error;
         }
 
-        var current = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
+        Result<SettingState> current = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
         if (current.IsFailure)
         {
             return current.Error;
@@ -141,7 +141,7 @@ internal sealed class SettingsCommand(
             return Result.Success();
         }
 
-        var saved = await service.SaveAsync(Edit(key, ifMatch, confirm), parsed.Value, cancellationToken);
+        Result<SettingState> saved = await service.SaveAsync(Edit(key, ifMatch, confirm), parsed.Value, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error;
@@ -153,7 +153,7 @@ internal sealed class SettingsCommand(
 
     public async Task<Result> ResetAsync(string key, bool apply, string? ifMatch, bool confirm, CancellationToken cancellationToken)
     {
-        var current = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
+        Result<SettingState> current = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
         if (current.IsFailure)
         {
             return current.Error;
@@ -165,7 +165,7 @@ internal sealed class SettingsCommand(
             return Result.Success();
         }
 
-        var reset = await service.ResetAsync(Edit(key, ifMatch, confirm), cancellationToken);
+        Result<SettingState> reset = await service.ResetAsync(Edit(key, ifMatch, confirm), cancellationToken);
         if (reset.IsFailure)
         {
             return reset.Error;
@@ -187,11 +187,11 @@ internal sealed class SettingsCommand(
     // Sensitive values (zones, recipients) are shown as a count, so a terminal log never holds a coordinate or an address.
     private static string Line(SettingState state)
     {
-        var definition = state.Definition;
-        var shown = definition.Sensitive && state.Value is JsonArray array
+        SettingDefinition definition = state.Definition;
+        string shown = definition.Sensitive && state.Value is JsonArray array
             ? $"{array.Count} entries (hidden)"
             : definition.Sensitive && state.Value is not null ? "(hidden)" : state.Value?.ToJsonString() ?? string.Empty;
-        var flags = string.Join(' ', new[] { state.IsDefault ? "default" : "set", definition.Wired ? null : "coming-soon", definition.Provisional ? "provisional" : null }.Where(flag => flag is not null));
+        string flags = string.Join(' ', new[] { state.IsDefault ? "default" : "set", definition.Wired ? null : "coming-soon", definition.Provisional ? "provisional" : null }.Where(flag => flag is not null));
         return $"{definition.Key} = {shown} [{flags}]";
     }
 

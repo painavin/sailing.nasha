@@ -58,16 +58,16 @@ public static class PrivacyZones
             return Error.Validation($"There can be at most {MaxZones} privacy zones.");
         }
 
-        var zones = new List<PrivacyZone>(array.Count);
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var zoneIdx = 0; zoneIdx < array.Count; zoneIdx++)
+        List<PrivacyZone> zones = new(array.Count);
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        for (int zoneIdx = 0; zoneIdx < array.Count; zoneIdx++)
         {
             if (array[zoneIdx] is not JsonObject item)
             {
                 return Error.Validation($"Zone {zoneIdx + 1} must be an object with a name, a latitude and a longitude.");
             }
 
-            var parsed = ParseOne(item, zoneIdx + 1);
+            Result<PrivacyZone> parsed = ParseOne(item, zoneIdx + 1);
             if (parsed.IsFailure)
             {
                 return parsed.Error;
@@ -96,13 +96,13 @@ public static class PrivacyZones
 
     public static ZoneChanges Diff(IReadOnlyList<PrivacyZone> before, IReadOnlyList<PrivacyZone> after)
     {
-        var old = before.ToDictionary(zone => zone.Name, StringComparer.OrdinalIgnoreCase);
-        var added = new List<string>();
-        var changed = new List<string>();
-        var shrunk = new List<string>();
-        foreach (var zone in after)
+        Dictionary<string, PrivacyZone> old = before.ToDictionary(zone => zone.Name, StringComparer.OrdinalIgnoreCase);
+        List<string> added = new();
+        List<string> changed = new();
+        List<string> shrunk = new();
+        foreach (PrivacyZone zone in after)
         {
-            if (!old.Remove(zone.Name, out var previous))
+            if (!old.Remove(zone.Name, out PrivacyZone? previous))
             {
                 added.Add(zone.Name);
                 continue;
@@ -125,7 +125,7 @@ public static class PrivacyZones
 
     private static Result<PrivacyZone> ParseOne(JsonObject item, int position)
     {
-        var name = Text(item["name"])?.Trim();
+        string? name = Text(item["name"])?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength)
         {
             return Error.Validation($"Zone {position} needs a name of 1 to {MaxNameLength} characters.");
@@ -141,7 +141,7 @@ public static class PrivacyZones
             return Error.Validation($"Zone {position}: longitude must be a number from -180 to 180.");
         }
 
-        var radius = DefaultRadiusNm;
+        decimal radius = DefaultRadiusNm;
         if (item["radiusNm"] is { } radiusNode)
         {
             if (Number(radiusNode) is not { } parsed)
@@ -158,7 +158,7 @@ public static class PrivacyZones
     }
 
     private static string? Text(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+        node is JsonValue value && value.TryGetValue<string>(out string? text) ? text : null;
 
     private static double? Number(JsonNode? node)
     {
@@ -167,7 +167,7 @@ public static class PrivacyZones
             return null;
         }
 
-        var element = JsonSerializer.SerializeToElement(node);
-        return element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;
+        JsonElement element = JsonSerializer.SerializeToElement(node);
+        return element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out double number) && double.IsFinite(number) ? number : null;
     }
 }

@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -48,9 +49,9 @@ internal sealed class MigrateDatesCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var apply = new Option<bool>("--apply") { Description = "Write to the logbook. Without it nothing is written." };
-        var vessel = new Option<string?>("--vessel") { Description = "One vessel id (default: every vessel)." };
-        var verb = new Command(VerbName, "Rewrite stored ISO dates as epoch milliseconds (dry run unless --apply).")
+        Option<bool> apply = new("--apply") { Description = "Write to the logbook. Without it nothing is written." };
+        Option<string?> vessel = new("--vessel") { Description = "One vessel id (default: every vessel)." };
+        Command verb = new(VerbName, "Rewrite stored ISO dates as epoch milliseconds (dry run unless --apply).")
         {
             apply,
             vessel,
@@ -78,11 +79,11 @@ internal sealed class MigrateDatesCommand(
             return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
         }
 
-        var output = console.Out;
+        TextWriter output = console.Out;
         await output.WriteLineAsync(options.Apply ? "Date migration summary" : "Dry run summary");
         await output.WriteLineAsync("Warning: until --apply finishes, the app refuses to read a document that still holds ISO text, and Cosmos sorts numbers before text. Run it at a quiet time.");
-        var conflicts = 0;
-        foreach (var vesselId in options.VesselId is null ? Vessels.All : [options.VesselId])
+        int conflicts = 0;
+        foreach (string vesselId in options.VesselId is null ? Vessels.All : [options.VesselId])
         {
             conflicts += await RunVesselAsync(vesselId, options.Apply, cancellationToken);
         }
@@ -99,17 +100,17 @@ internal sealed class MigrateDatesCommand(
 
     private async Task<int> RunVesselAsync(string vesselId, bool apply, CancellationToken cancellationToken)
     {
-        var output = console.Out;
-        var stored = await documents!.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
-        var perType = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var perField = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var plan = new List<(StoredDocument Document, JsonObject Converted, int Values)>();
-        var untouched = 0;
-        foreach (var document in stored)
+        TextWriter output = console.Out;
+        IReadOnlyList<StoredDocument> stored = await documents!.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
+        SortedDictionary<string, int> perType = new(StringComparer.Ordinal);
+        SortedDictionary<string, int> perField = new(StringComparer.Ordinal);
+        List<(StoredDocument Document, JsonObject Converted, int Values)> plan = new();
+        int untouched = 0;
+        foreach (StoredDocument document in stored)
         {
-            var converted = (JsonObject)document.Body.DeepClone();
-            var fields = new Dictionary<string, int>(StringComparer.Ordinal);
-            var changedValues = DateMigrationRules.Convert(converted, fields);
+            JsonObject converted = (JsonObject)document.Body.DeepClone();
+            Dictionary<string, int> fields = new(StringComparer.Ordinal);
+            int changedValues = DateMigrationRules.Convert(converted, fields);
             if (changedValues == 0)
             {
                 untouched++;
@@ -117,22 +118,22 @@ internal sealed class MigrateDatesCommand(
             }
 
             plan.Add((document, converted, changedValues));
-            var type = (string?)document.Body[CosmosDocumentMapping.TypeProperty] ?? "(no type)";
+            string type = (string?)document.Body[CosmosDocumentMapping.TypeProperty] ?? "(no type)";
             perType[type] = perType.GetValueOrDefault(type) + 1;
-            foreach (var (field, count) in fields)
+            foreach ((string? field, int count) in fields)
             {
                 perField[field] = perField.GetValueOrDefault(field) + count;
             }
         }
 
-        var verb = apply ? "to convert" : "would convert";
+        string verb = apply ? "to convert" : "would convert";
         await output.WriteLineAsync($"  Vessel {vesselId}: {plan.Count} document(s) {verb}, {untouched} with no ISO date left.");
-        foreach (var (type, count) in perType)
+        foreach ((string? type, int count) in perType)
         {
             await output.WriteLineAsync($"    {type}: {count} document(s)");
         }
 
-        foreach (var (field, count) in perField)
+        foreach ((string? field, int count) in perField)
         {
             await output.WriteLineAsync($"    {field}: {count} value(s)");
         }
@@ -142,14 +143,14 @@ internal sealed class MigrateDatesCommand(
             return 0;
         }
 
-        var done = 0;
-        var values = 0;
-        var conflicts = 0;
+        int done = 0;
+        int values = 0;
+        int conflicts = 0;
         try
         {
-            foreach (var (document, converted, count) in plan)
+            foreach ((StoredDocument? document, JsonObject? converted, int count) in plan)
             {
-                var replaced = await documents.ReplaceAsync(vesselId, converted, document.ETag, cancellationToken);
+                DocumentWrite replaced = await documents.ReplaceAsync(vesselId, converted, document.ETag, cancellationToken);
                 if (replaced.Status == DocumentStatus.Ok)
                 {
                     done++;
@@ -199,19 +200,19 @@ internal static class DateMigrationRules
     {
         ArgumentNullException.ThrowIfNull(fields);
 
-        var changed = 0;
+        int changed = 0;
         switch (node)
         {
             case JsonObject properties:
-                foreach (var (name, value) in properties.ToList())
+                foreach ((string? name, JsonNode? value) in properties.ToList())
                 {
-                    var childPath = path.Length == 0 ? name : $"{path}.{name}";
+                    string childPath = path.Length == 0 ? name : $"{path}.{name}";
                     if (_textFields.Contains(name))
                     {
                         continue;
                     }
 
-                    if (value is JsonValue text && text.TryGetValue<string>(out var iso) && StoredInstant.IsStoredIso(iso))
+                    if (value is JsonValue text && text.TryGetValue<string>(out string? iso) && StoredInstant.IsStoredIso(iso))
                     {
                         properties[name] = StoredInstant.ToEpochMilliseconds(StoredInstant.ParseIso(iso));
                         fields[childPath] = fields.GetValueOrDefault(childPath) + 1;
@@ -225,10 +226,10 @@ internal static class DateMigrationRules
 
                 break;
             case JsonArray items:
-                for (var itemIdx = 0; itemIdx < items.Count; itemIdx++)
+                for (int itemIdx = 0; itemIdx < items.Count; itemIdx++)
                 {
-                    var itemPath = path + "[]";
-                    if (items[itemIdx] is JsonValue text && text.TryGetValue<string>(out var iso) && StoredInstant.IsStoredIso(iso))
+                    string itemPath = path + "[]";
+                    if (items[itemIdx] is JsonValue text && text.TryGetValue<string>(out string? iso) && StoredInstant.IsStoredIso(iso))
                     {
                         items[itemIdx] = StoredInstant.ToEpochMilliseconds(StoredInstant.ParseIso(iso));
                         fields[itemPath] = fields.GetValueOrDefault(itemPath) + 1;

@@ -13,6 +13,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -28,8 +29,8 @@ public sealed class AcsInviteMailer(Microsoft.Extensions.Options.IOptions<EntraO
 {
     public Result CheckSettings()
     {
-        var missing = new System.Collections.Generic.List<string>();
-        if (!Uri.TryCreate(options.Value.AcsEndpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps)
+        List<string> missing = new();
+        if (!Uri.TryCreate(options.Value.AcsEndpoint, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme != Uri.UriSchemeHttps)
         {
             missing.Add($"{EntraOptions.AcsEndpointKey} (https:// plus: az communication show -n svnasha-acs -g svnasha-rg --subscription sub-free --query hostName -o tsv)");
         }
@@ -49,16 +50,16 @@ public sealed class AcsInviteMailer(Microsoft.Extensions.Options.IOptions<EntraO
     {
         ArgumentNullException.ThrowIfNull(email);
 
-        var settings = CheckSettings();
+        Result settings = CheckSettings();
         if (settings.IsFailure)
         {
             return settings;
         }
 
-        var client = new EmailClient(new Uri(options.Value.AcsEndpoint!), credential);
-        var content = new EmailContent(email.Subject) { PlainText = email.PlainText, Html = email.Html };
-        var message = new EmailMessage(options.Value.EmailSender!.Trim(), email.To, content);
-        for (var attemptIdx = 1; ; attemptIdx++)
+        EmailClient client = new(new Uri(options.Value.AcsEndpoint!), credential);
+        EmailContent content = new(email.Subject) { PlainText = email.PlainText, Html = email.Html };
+        EmailMessage message = new(options.Value.EmailSender!.Trim(), email.To, content);
+        for (int attemptIdx = 1; ; attemptIdx++)
         {
             try
             {

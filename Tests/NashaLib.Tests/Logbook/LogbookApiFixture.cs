@@ -118,7 +118,7 @@ internal sealed class LogbookApiFixture
     // The first bytes a real file of that type begins with, then zeros up to the size.
     public static byte[] FileBytes(string contentType, int size)
     {
-        var bytes = new byte[size];
+        byte[] bytes = new byte[size];
         byte[] head = contentType switch
         {
             NoteMedia.JpegType => [0xFF, 0xD8, 0xFF, 0xE0],
@@ -202,16 +202,16 @@ internal sealed class LogbookApiFixture
     // Directly in the store, so the audit log starts empty. The note carries a receipt (money) and a photo.
     public async Task<LogbookSeed> SeedAsync(string vesselId = Vessels.Nasha)
     {
-        var project = new Project(
+        Project project = new(
             LogbookIds.NewId(), vesselId, "Rigging inspection", null, "Rigging", ProjectPriority.Normal, ProjectStatus.Planned,
             null, null, null, null, new ProjectMoney(SeededBudget),
             Stamp(OwnerId, Now.AddDays(-10)));
-        var storedProject = (await Store.CreateProjectAsync(project, CancellationToken.None)).Value;
+        Versioned<Project> storedProject = (await Store.CreateProjectAsync(project, CancellationToken.None)).Value;
 
-        var task = new ProjectTask(
+        ProjectTask task = new(
             LogbookIds.NewId(), vesselId, project.Id, "Book the rigger", ProjectTaskStatus.ToDo, null, EditorId.ToString("D"), null,
             Stamp(EditorId, Now.AddDays(-10)));
-        var storedTask = (await Store.CreateTaskAsync(task, CancellationToken.None)).Value;
+        Versioned<ProjectTask> storedTask = (await Store.CreateTaskAsync(task, CancellationToken.None)).Value;
 
         // Real files: the receipt (money) and the photo are Ready with their bytes stored, the other photo is Pending with its bytes uploaded.
         IReadOnlyList<NoteAttachment> attachments =
@@ -227,10 +227,10 @@ internal sealed class LogbookApiFixture
                 RequestedAt = Now.AddMinutes(-5),
             },
         ];
-        var note = new ProjectNote(
+        ProjectNote note = new(
             LogbookIds.NewId(), vesselId, project.Id, "Quote in from the rigger.", Now.AddDays(-9), attachments, Role.Owner,
             Stamp(OwnerId, Now.AddDays(-9)));
-        var storedNote = (await Store.CreateNoteAsync(note, CancellationToken.None)).Value;
+        Versioned<ProjectNote> storedNote = (await Store.CreateNoteAsync(note, CancellationToken.None)).Value;
         Media.Put(NoteMedia.BlobName(vesselId, note.Id, ReceiptId), FileBytes(NoteMedia.PdfType, 2048));
         Media.Put(NoteMedia.BlobName(vesselId, note.Id, PhotoId), FileBytes(NoteMedia.JpegType, 4096));
         Media.Put(NoteMedia.BlobName(vesselId, note.Id, PendingId), FileBytes(NoteMedia.JpegType, 1000));

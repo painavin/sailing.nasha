@@ -36,9 +36,9 @@ public sealed class ApiTiming(TimeProvider clock, ProcessInfo process, ILogger<A
     {
         ArgumentNullException.ThrowIfNull(timer);
 
-        var elapsed = timer.Elapsed;
-        var totalMs = (long)elapsed.TotalMilliseconds;
-        var phases = timer.PhaseSummary();
+        TimeSpan elapsed = timer.Elapsed;
+        long totalMs = (long)elapsed.TotalMilliseconds;
+        string phases = timer.PhaseSummary();
 
         if (elapsed > SlowThreshold)
         {
@@ -66,8 +66,8 @@ public sealed class ApiTiming(TimeProvider clock, ProcessInfo process, ILogger<A
             return;
         }
 
-        var level = statusCode is 401 or 403 or >= 500 ? LogLevel.Warning : LogLevel.Information;
-        var refusal = timer.Refusal;
+        LogLevel level = statusCode is 401 or 403 or >= 500 ? LogLevel.Warning : LogLevel.Information;
+        RequestRefusal? refusal = timer.Refusal;
         logger.Log(
             level,
             "ApiOutcome {FunctionName} {Outcome} status {StatusCode} kind {ErrorKind} fields {Fields} reason {Reason} took {TotalMs} ms",

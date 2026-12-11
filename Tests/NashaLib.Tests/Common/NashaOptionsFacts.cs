@@ -28,21 +28,21 @@ public class NashaOptionsFacts
 {
     private static ServiceProvider BuildServices(IDictionary<string, string?> settings)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         return new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
     }
 
     [Fact]
     public async Task BindsEnvironmentAndSiteRoot()
     {
-        using var services = BuildServices(new Dictionary<string, string?>
+        using ServiceProvider services = BuildServices(new Dictionary<string, string?>
         {
             [NashaOptions.EnvironmentKey] = "Test",
             ["Nasha:SiteRoot"] = "/tmp/site",
         });
 
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
-        var options = services.GetRequiredService<IOptions<NashaOptions>>().Value;
+        NashaOptions options = services.GetRequiredService<IOptions<NashaOptions>>().Value;
 
         Assert.Equal(NashaEnvironment.Test, options.Environment);
         Assert.Equal("/tmp/site", options.SiteRoot);
@@ -51,9 +51,9 @@ public class NashaOptionsFacts
     [Fact]
     public async Task MissingEnvironmentFailsStartupValidation()
     {
-        using var services = BuildServices(new Dictionary<string, string?>());
+        using ServiceProvider services = BuildServices(new Dictionary<string, string?>());
 
-        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+        OptionsValidationException exception = await Assert.ThrowsAsync<OptionsValidationException>(
             () => services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
         Assert.Contains(NashaOptions.EnvironmentKey, exception.Message);
     }
@@ -61,7 +61,7 @@ public class NashaOptionsFacts
     [Fact]
     public async Task UnknownEnvironmentFailsStartup()
     {
-        using var services = BuildServices(new Dictionary<string, string?>
+        using ServiceProvider services = BuildServices(new Dictionary<string, string?>
         {
             [NashaOptions.EnvironmentKey] = "Production",
         });
@@ -73,7 +73,7 @@ public class NashaOptionsFacts
     [Fact]
     public void RegistersTheSystemClock()
     {
-        using var services = BuildServices(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = "Local" });
+        using ServiceProvider services = BuildServices(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = "Local" });
 
         Assert.Same(TimeProvider.System, services.GetRequiredService<TimeProvider>());
     }

@@ -38,9 +38,9 @@ public class CleanPendingFacts
     // Seeds the note with one Pending upload requested at the given time, plus the fixture's Ready files.
     private static async Task<(LogbookSeed Seed, string StaleId)> SeedAsync(F fixture, TimeSpan age)
     {
-        var seed = await fixture.SeedAsync();
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
-        var stale = new NoteAttachment(LogbookIds.NewId(), NoteAttachmentKind.Photo, "old.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Pending)
+        LogbookSeed seed = await fixture.SeedAsync();
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        NoteAttachment stale = new(LogbookIds.NewId(), NoteAttachmentKind.Photo, "old.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Pending)
         {
             RequestedAt = F.Now - age,
         };
@@ -55,12 +55,12 @@ public class CleanPendingFacts
     [Fact]
     public async Task ADryRunReportsAndWritesNothing()
     {
-        var fixture = new F();
-        var (seed, staleId) = await SeedAsync(fixture, TimeSpan.FromHours(30));
-        var before = await NoteAsync(fixture, seed);
-        var blobs = fixture.Media.Count;
+        F fixture = new();
+        (LogbookSeed? seed, string? staleId) = await SeedAsync(fixture, TimeSpan.FromHours(30));
+        ProjectNote before = await NoteAsync(fixture, seed);
+        int blobs = fixture.Media.Count;
 
-        var result = await Command(fixture).RunAsync(new CleanPendingOptions(), None);
+        Result result = await Command(fixture).RunAsync(new CleanPendingOptions(), None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("Dry run", _console.OutWriter.ToString(), StringComparison.Ordinal);
@@ -74,19 +74,19 @@ public class CleanPendingFacts
     [Fact]
     public async Task ApplyRemovesOnlyTheStalePendingFilesAndTheirBlobs()
     {
-        var fixture = new F();
-        var (seed, staleId) = await SeedAsync(fixture, TimeSpan.FromHours(30));
+        F fixture = new();
+        (LogbookSeed? seed, string? staleId) = await SeedAsync(fixture, TimeSpan.FromHours(30));
 
-        var result = await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
+        Result result = await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
 
         Assert.True(result.IsSuccess);
-        var note = await NoteAsync(fixture, seed);
+        ProjectNote note = await NoteAsync(fixture, seed);
         Assert.DoesNotContain(note.Attachments, attachment => attachment.Id == staleId);
         // The Ready receipt and photo stay, and so does the recent Pending one (requested five minutes ago).
         Assert.Equal([F.ReceiptId, F.PhotoId, F.PendingId], note.Attachments.Select(attachment => attachment.Id));
         Assert.False(fixture.Media.Contains(NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, staleId)));
         Assert.True(fixture.Media.Contains(NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, F.PendingId)));
-        var entry = Assert.Single(fixture.Audit.Entries);
+        AuditEntry entry = Assert.Single(fixture.Audit.Entries);
         Assert.Equal(AuditActions.NoteAttachmentRemove, entry.Action);
         Assert.Equal(["attachments"], entry.ChangedFields);
     }
@@ -94,16 +94,16 @@ public class CleanPendingFacts
     [Fact]
     public async Task ATextlessNoteWhoseOnlyFileIsStaleIsDeletedNotLeftEmpty()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
-        var stale = new NoteAttachment(LogbookIds.NewId(), NoteAttachmentKind.Photo, "old.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Pending)
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        NoteAttachment stale = new(LogbookIds.NewId(), NoteAttachmentKind.Photo, "old.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Pending)
         {
             RequestedAt = F.Now - TimeSpan.FromHours(30),
         };
         await fixture.Store.ReplaceNoteAsync(stored.Value with { Text = "", Attachments = [stale] }, stored.ETag, None);
 
-        var result = await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
+        Result result = await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ErrorKind.NotFound, (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Error?.Kind);
@@ -115,8 +115,8 @@ public class CleanPendingFacts
     [InlineData(25, true)]
     public async Task OnlyAnUploadOlderThanTheStaleAgeCounts(int hours, bool removed)
     {
-        var fixture = new F();
-        var (seed, staleId) = await SeedAsync(fixture, TimeSpan.FromHours(hours));
+        F fixture = new();
+        (LogbookSeed? seed, string? staleId) = await SeedAsync(fixture, TimeSpan.FromHours(hours));
 
         await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
 
@@ -126,12 +126,12 @@ public class CleanPendingFacts
     [Fact]
     public async Task ARerunFindsNothing()
     {
-        var fixture = new F();
+        F fixture = new();
         await SeedAsync(fixture, TimeSpan.FromHours(48));
         await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
-        var entries = fixture.Audit.Entries.Count;
+        int entries = fixture.Audit.Entries.Count;
 
-        var again = await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
+        Result again = await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
 
         Assert.True(again.IsSuccess);
         Assert.Equal(entries, fixture.Audit.Entries.Count);
@@ -141,14 +141,14 @@ public class CleanPendingFacts
     [Fact]
     public async Task LinksAreNeverTouchedAndAnUnknownVesselIsRefused()
     {
-        var fixture = new F();
-        var (seed, _) = await SeedAsync(fixture, TimeSpan.FromHours(48));
-        var link = NoteLinks.Build([new NoteLinkInput("https://example.com", null)], 0).Value.Single();
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        F fixture = new();
+        (LogbookSeed? seed, string _) = await SeedAsync(fixture, TimeSpan.FromHours(48));
+        NoteAttachment link = NoteLinks.Build([new NoteLinkInput("https://example.com", null)], 0).Value.Single();
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
         await fixture.Store.ReplaceNoteAsync(stored.Value with { Attachments = [.. stored.Value.Attachments, link with { Status = NoteAttachmentStatus.Pending }] }, stored.ETag, None);
 
         await Command(fixture).RunAsync(new CleanPendingOptions { Apply = true }, None);
-        var unknown = await Command(fixture).RunAsync(new CleanPendingOptions { VesselId = "atlantis" }, None);
+        Result unknown = await Command(fixture).RunAsync(new CleanPendingOptions { VesselId = "atlantis" }, None);
 
         Assert.Contains((await NoteAsync(fixture, seed)).Attachments, attachment => attachment.Kind == NoteAttachmentKind.Link);
         Assert.Equal(ErrorKind.NotFound, unknown.Error?.Kind);

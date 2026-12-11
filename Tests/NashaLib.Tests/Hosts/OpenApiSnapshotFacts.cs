@@ -23,6 +23,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using NashaLib.Common;
 using NashaWeb.Helpers;
 using Xunit;
 
@@ -38,15 +39,15 @@ public class OpenApiSnapshotFacts
 
     private static async Task<JsonNode> PublishedDocumentAsync()
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
 
-        await using var app = built.Value;
+        await using WebApplication app = built.Value;
         await app.StartAsync();
-        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
-        var document = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json"))!.AsObject();
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        JsonObject document = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json"))!.AsObject();
 
         // The test server's address isn't part of the contract.
         document.Remove("servers");
@@ -56,8 +57,8 @@ public class OpenApiSnapshotFacts
     [Fact]
     public async Task CommittedDocumentMatchesWhatNashaWebPublishes()
     {
-        var published = await PublishedDocumentAsync();
-        var path = SiteFiles.ResolveSiteRoot(SnapshotPath);
+        JsonNode published = await PublishedDocumentAsync();
+        string path = SiteFiles.ResolveSiteRoot(SnapshotPath);
 
         if (Environment.GetEnvironmentVariable(UpdateVariable) == "1")
         {
@@ -66,7 +67,7 @@ public class OpenApiSnapshotFacts
         }
 
         Assert.True(File.Exists(path), $"No OpenAPI snapshot at {path}. Run the tests once with {UpdateVariable}=1.");
-        var committed = JsonNode.Parse(await File.ReadAllTextAsync(path));
+        JsonNode? committed = JsonNode.Parse(await File.ReadAllTextAsync(path));
         Assert.True(
             JsonNode.DeepEquals(published, committed),
             $"The API changed but {SnapshotPath} wasn't updated. Run `{UpdateVariable}=1 dotnet test -m:1`, then `pnpm api:types` in Webs/NashaSite, and commit both.");

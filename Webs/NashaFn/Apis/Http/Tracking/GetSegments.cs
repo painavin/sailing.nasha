@@ -32,8 +32,8 @@ public sealed class GetSegments(PrincipalReader reader, SegmentsApi segmentsApi)
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var query = new SegmentsQuery
+        NashaPrincipal principal = reader.Read(request);
+        SegmentsQuery query = new()
         {
             Vessel = request.Query["vessel"],
             From = request.Query["from"],

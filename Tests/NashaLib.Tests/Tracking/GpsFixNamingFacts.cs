@@ -46,7 +46,7 @@ public sealed partial class GpsFixNamingFacts
 
     private static string RepoRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "global.json")) && Directory.Exists(Path.Combine(directory.FullName, "docs")))
             {
@@ -59,7 +59,7 @@ public sealed partial class GpsFixNamingFacts
 
     private static IEnumerable<string> Files(string root, string directory)
     {
-        foreach (var file in Directory.EnumerateFiles(directory))
+        foreach (string file in Directory.EnumerateFiles(directory))
         {
             if (_extensions.Contains(Path.GetExtension(file), StringComparer.Ordinal))
             {
@@ -67,12 +67,12 @@ public sealed partial class GpsFixNamingFacts
             }
         }
 
-        foreach (var child in Directory.EnumerateDirectories(directory))
+        foreach (string child in Directory.EnumerateDirectories(directory))
         {
-            var relative = Path.GetRelativePath(root, child).Replace('\\', '/');
+            string relative = Path.GetRelativePath(root, child).Replace('\\', '/');
             if (!_skipDirectories.Any(skip => relative == skip || relative.EndsWith("/" + skip, StringComparison.Ordinal) || relative.StartsWith(skip + "/", StringComparison.Ordinal)))
             {
-                foreach (var file in Files(root, child))
+                foreach (string file in Files(root, child))
                 {
                     yield return file;
                 }
@@ -83,20 +83,20 @@ public sealed partial class GpsFixNamingFacts
     [Fact]
     public void NoGpsFixIsCalledJustAFixAnywhereInTheRepository()
     {
-        var root = RepoRoot();
-        var found = new List<string>();
-        foreach (var file in Files(root, root))
+        string root = RepoRoot();
+        List<string> found = new();
+        foreach (string file in Files(root, root))
         {
-            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             if (_skipFiles.Contains(relative, StringComparer.Ordinal) || relative.StartsWith("Webs/NashaSite/src/api/", StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var lines = File.ReadAllLines(file);
-            for (var lineIdx = 0; lineIdx < lines.Length; lineIdx++)
+            string[] lines = File.ReadAllLines(file);
+            for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
             {
-                var line = lines[lineIdx];
+                string line = lines[lineIdx];
                 if ((!BareWord().IsMatch(line) && !InIdentifier().IsMatch(line))
                     || _allowedText.Any(text => line.Contains(text, StringComparison.Ordinal)))
                 {

@@ -43,7 +43,7 @@ public static class PersonNames
         ArgumentNullException.ThrowIfNull(roles);
 
         // A name claim that is an address is not a name: use its local part, as for a missing claim.
-        var claim = Clean(nameClaim);
+        string? claim = Clean(nameClaim);
         if (claim is not null && !claim.Equals(UnknownName, StringComparison.OrdinalIgnoreCase))
         {
             return claim.Contains('@') ? LocalPart(claim) ?? FromRole(roles) : claim;
@@ -55,33 +55,33 @@ public static class PersonNames
     // Trimmed and lower case; null for anything that isn't shaped like an address, so odd input is never stored.
     public static string? NormalizeEmail(string? email)
     {
-        var text = email?.Trim();
+        string? text = email?.Trim();
         if (string.IsNullOrEmpty(text) || text.Length > MaxEmailLength || text.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)))
         {
             return null;
         }
 
-        var at = text.IndexOf('@', StringComparison.Ordinal);
+        int at = text.IndexOf('@', StringComparison.Ordinal);
         return at > 0 && at < text.Length - 1 && at == text.LastIndexOf('@') ? text.ToLowerInvariant() : null;
     }
 
     // The part before the "@" of a well-formed address; the address itself is never the name.
     private static string? LocalPart(string? email)
     {
-        var normalized = NormalizeEmail(email);
+        string? normalized = NormalizeEmail(email);
         return normalized is null ? null : Clean(normalized[..normalized.IndexOf('@', StringComparison.Ordinal)]);
     }
 
     // The highest role's name ("Owner"), so a name is never hard-coded and never blank.
     private static string FromRole(IReadOnlySet<Role> roles)
     {
-        var known = roles.Where(role => role != Role.Public).ToList();
+        List<Role> known = roles.Where(role => role != Role.Public).ToList();
         return known.Count == 0 ? Unnamed : known.Max().ToString();
     }
 
     private static string? Clean(string? text)
     {
-        var cleaned = new string((text ?? string.Empty).Where(character => !char.IsControl(character)).ToArray()).Trim();
+        string cleaned = new string((text ?? string.Empty).Where(character => !char.IsControl(character)).ToArray()).Trim();
         if (cleaned.Length > MaxNameLength)
         {
             cleaned = cleaned[..MaxNameLength].TrimEnd();

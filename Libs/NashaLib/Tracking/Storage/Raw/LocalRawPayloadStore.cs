@@ -35,9 +35,9 @@ public sealed class LocalRawPayloadStore : RawPayloadStoreBase
 
     protected override async Task<bool> CreateIfAbsentCoreAsync(string name, byte[] compressed, CancellationToken cancellationToken)
     {
-        var path = FileFor(name);
+        string path = FileFor(name);
         System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         await File.WriteAllBytesAsync(temporary, compressed, cancellationToken);
         try
         {
@@ -55,7 +55,7 @@ public sealed class LocalRawPayloadStore : RawPayloadStoreBase
 
     protected override Task<Stream?> OpenCoreAsync(string name, CancellationToken cancellationToken)
     {
-        var path = FileFor(name);
+        string path = FileFor(name);
         return Task.FromResult<Stream?>(File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true) : null);
     }
 

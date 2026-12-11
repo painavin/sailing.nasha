@@ -52,14 +52,14 @@ public abstract class MigrateStatusesContract
     // The typed write, then the status put back as an old deployment stored it.
     private async Task<string> SeedAsync(ProjectStatus status, string? storedAs = null, ProjectPriority priority = ProjectPriority.Normal, int day = 0)
     {
-        var id = LogbookIds.NewId();
-        var stamp = new AuditStamp("actor", _then.AddDays(day), "actor", _then.AddDays(day));
-        var project = new Project(
+        string id = LogbookIds.NewId();
+        AuditStamp stamp = new("actor", _then.AddDays(day), "actor", _then.AddDays(day));
+        Project project = new(
             id, Vessels.Nasha, $"Project {id}", null, "Rigging", priority, status, status == ProjectStatus.Blocked ? "Parts" : null, null, null, null, null, stamp);
         Assert.True((await Store.CreateProjectAsync(project, _none)).IsSuccess);
         if (storedAs is not null)
         {
-            var raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!;
+            StoredDocument raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!;
             raw.Body["status"] = storedAs;
             Assert.Equal(DocumentStatus.Ok, (await Documents.ReplaceAsync(Vessels.Nasha, raw.Body, raw.ETag, _none)).Status);
         }
@@ -72,13 +72,13 @@ public abstract class MigrateStatusesContract
 
     private async Task<string> StoredStampAsync(string id)
     {
-        var body = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!.Body;
+        JsonObject body = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.ProjectDocumentId(id), _none))!.Body;
         return body["stamp"]?.ToJsonString() ?? throw new InvalidOperationException("The project has no stamp.");
     }
 
     private async Task<Dictionary<string, string>> SeedMixAsync()
     {
-        var ids = new Dictionary<string, string>
+        Dictionary<string, string> ids = new()
         {
             ["inprogress"] = await SeedAsync(ProjectStatus.Active, "InProgress", day: 3),
             ["testing"] = await SeedAsync(ProjectStatus.Active, "Testing", ProjectPriority.High, day: 2),
@@ -94,7 +94,7 @@ public abstract class MigrateStatusesContract
     [Fact]
     public async Task ARetiredStoredNameIsNotSilentlyAcceptedByTheTypedReads()
     {
-        var ids = await SeedMixAsync();
+        Dictionary<string, string> ids = await SeedMixAsync();
 
         await Assert.ThrowsAnyAsync<Exception>(() => Store.GetProjectAsync(Vessels.Nasha, ids["inprogress"], _none));
         await Assert.ThrowsAnyAsync<Exception>(() => Store.CountProjectsAsync(Vessels.Nasha, new ProjectFilter([ProjectStatus.Active]), _none));
@@ -103,9 +103,9 @@ public abstract class MigrateStatusesContract
     [Fact]
     public async Task AnUnknownStoredNameIsLeftAloneByTheMigration()
     {
-        var id = await SeedAsync(ProjectStatus.Active, "Bogus");
+        string id = await SeedAsync(ProjectStatus.Active, "Bogus");
 
-        var result = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
+        Result result = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Bogus", await StoredStatusAsync(id));
@@ -115,12 +115,12 @@ public abstract class MigrateStatusesContract
     [Fact]
     public async Task ADryRunReportsCountsAndWritesNothing()
     {
-        var ids = await SeedMixAsync();
+        Dictionary<string, string> ids = await SeedMixAsync();
 
-        var result = await Command().RunAsync(new MigrateStatusesOptions(), _none);
+        Result result = await Command().RunAsync(new MigrateStatusesOptions(), _none);
 
         Assert.True(result.IsSuccess);
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.Contains("InProgress: 1", output, StringComparison.Ordinal);
         Assert.Contains("Testing: 1", output, StringComparison.Ordinal);
         Assert.Contains("Already Active: 1", output, StringComparison.Ordinal);
@@ -134,11 +134,11 @@ public abstract class MigrateStatusesContract
     [Fact]
     public async Task ApplyRewritesOnlyTheLegacyProjectsLeavingTheStampAndEverythingElseAlone()
     {
-        var ids = await SeedMixAsync();
-        var stampBefore = await StoredStampAsync(ids["inprogress"]);
-        var untouched = await StoredStatusAsync(ids["planned"]);
+        Dictionary<string, string> ids = await SeedMixAsync();
+        string stampBefore = await StoredStampAsync(ids["inprogress"]);
+        string? untouched = await StoredStatusAsync(ids["planned"]);
 
-        var result = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
+        Result result = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Active", await StoredStatusAsync(ids["inprogress"]));
@@ -162,14 +162,14 @@ public abstract class MigrateStatusesContract
     {
         await SeedMixAsync();
         await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
-        var audited = _audit.Entries.Count;
+        int audited = _audit.Entries.Count;
 
-        var again = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
-        var dry = await Command().RunAsync(new MigrateStatusesOptions(), _none);
+        Result again = await Command().RunAsync(new MigrateStatusesOptions { Apply = true }, _none);
+        Result dry = await Command().RunAsync(new MigrateStatusesOptions(), _none);
 
         Assert.True(again.IsSuccess && dry.IsSuccess);
         Assert.Equal(audited, _audit.Entries.Count);
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.Contains("Applied: 0 projects", output, StringComparison.Ordinal);
         Assert.Contains("  InProgress: 0", output, StringComparison.Ordinal);
         Assert.Contains("Already Active: 3", output, StringComparison.Ordinal);
@@ -178,8 +178,8 @@ public abstract class MigrateStatusesContract
     [Fact]
     public async Task AnUnknownVesselIsNotFoundAndWithoutStoredDocumentsItRefuses()
     {
-        var unknown = await Command().RunAsync(new MigrateStatusesOptions { VesselId = "nope" }, _none);
-        var without = await new MigrateStatusesCommand(_audit, _console, TimeProvider.System).RunAsync(new MigrateStatusesOptions(), _none);
+        Result unknown = await Command().RunAsync(new MigrateStatusesOptions { VesselId = "nope" }, _none);
+        Result without = await new MigrateStatusesCommand(_audit, _console, TimeProvider.System).RunAsync(new MigrateStatusesOptions(), _none);
 
         Assert.Equal(ErrorKind.NotFound, unknown.Error?.Kind);
         Assert.Equal(ErrorKind.Validation, without.Error?.Kind);

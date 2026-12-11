@@ -46,7 +46,7 @@ public sealed class SystemConsole : INashaConsole
         {
             try
             {
-                return Console.WindowWidth is > 0 and var width ? width : DefaultWidth;
+                return Console.WindowWidth is > 0 and int width ? width : DefaultWidth;
             }
             catch (IOException)
             {

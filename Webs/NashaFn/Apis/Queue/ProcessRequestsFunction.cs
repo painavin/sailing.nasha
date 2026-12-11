@@ -34,7 +34,7 @@ public sealed class ProcessRequestsFunction(ProcessRequestHandler handler)
         [QueueTrigger(AzureQueueNames.Requests, Connection = "NashaQueue")] QueueMessage message,
         CancellationToken cancellationToken)
     {
-        var parsed = ProcessMessage.Parse(message.Body.ToString())
+        ProcessMessage parsed = ProcessMessage.Parse(message.Body.ToString())
             ?? throw new InvalidOperationException("A processing request had no readable vessel.");
         await handler.HandleAsync(parsed.Vessel, (int)message.DequeueCount, cancellationToken);
     }

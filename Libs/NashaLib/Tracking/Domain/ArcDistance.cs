@@ -26,21 +26,21 @@ public static class ArcDistance
     // Metres from the point to the nearest place on the arc from `from` to `to` (the shorter arc).
     public static double ToPointMetres(double fromLat, double fromLon, double toLat, double toLon, double pointLat, double pointLon)
     {
-        var a = Unit(fromLat, fromLon);
-        var b = Unit(toLat, toLon);
-        var c = Unit(pointLat, pointLon);
-        var nearestEnd = Math.Min(Angle(a, c), Angle(b, c));
-        var normal = Cross(a, b);
-        var length = Length(normal);
+        (double X, double Y, double Z) a = Unit(fromLat, fromLon);
+        (double X, double Y, double Z) b = Unit(toLat, toLon);
+        (double X, double Y, double Z) c = Unit(pointLat, pointLon);
+        double nearestEnd = Math.Min(Angle(a, c), Angle(b, c));
+        (double X, double Y, double Z) normal = Cross(a, b);
+        double length = Length(normal);
         if (length < Tiny)
         {
             return nearestEnd * EarthRadiusM;
         }
 
         normal = Scale(normal, 1 / length);
-        var along = Dot(c, normal);
-        var foot = Sub(c, Scale(normal, along));
-        var footLength = Length(foot);
+        double along = Dot(c, normal);
+        (double X, double Y, double Z) foot = Sub(c, Scale(normal, along));
+        double footLength = Length(foot);
         if (footLength < Tiny)
         {
             // The point is the pole of the arc's circle: every place on the arc is the same distance away.
@@ -48,14 +48,14 @@ public static class ArcDistance
         }
 
         foot = Scale(foot, 1 / footLength);
-        var onArc = Dot(Cross(a, foot), normal) >= 0 && Dot(Cross(foot, b), normal) >= 0;
+        bool onArc = Dot(Cross(a, foot), normal) >= 0 && Dot(Cross(foot, b), normal) >= 0;
         return (onArc ? Math.Asin(Math.Min(1, Math.Abs(along))) : nearestEnd) * EarthRadiusM;
     }
 
     internal static (double X, double Y, double Z) Unit(double lat, double lon)
     {
-        var latRad = lat * Math.PI / 180;
-        var lonRad = lon * Math.PI / 180;
+        double latRad = lat * Math.PI / 180;
+        double lonRad = lon * Math.PI / 180;
         return (Math.Cos(latRad) * Math.Cos(lonRad), Math.Cos(latRad) * Math.Sin(lonRad), Math.Sin(latRad));
     }
 
@@ -75,7 +75,7 @@ public static class ArcDistance
 
     internal static (double Latitude, double Longitude) ToLatLon((double X, double Y, double Z) vector)
     {
-        var length = Length(vector);
+        double length = Length(vector);
         return (Math.Asin(Math.Clamp(vector.Z / length, -1, 1)) * 180 / Math.PI, Math.Atan2(vector.Y, vector.X) * 180 / Math.PI);
     }
 }

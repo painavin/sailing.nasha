@@ -54,28 +54,28 @@ internal sealed class OrphanScanner(ILogbookStore store, IMediaStore media, Time
     public async Task<Result<OrphanReport>> ScanAsync(string vesselId, TimeSpan minAge, CancellationToken cancellationToken)
     {
         await settings.RefreshAsync(cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var youngerThan = now - minAge;
-        var staleBefore = now - mediaOptions.CurrentValue.StalePendingAge;
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        DateTimeOffset youngerThan = now - minAge;
+        DateTimeOffset staleBefore = now - mediaOptions.CurrentValue.StalePendingAge;
 
-        var notes = new Dictionary<string, Dictionary<string, (NoteAttachmentStatus Status, DateTimeOffset RequestedAt)>>(StringComparer.Ordinal);
-        foreach (var project in await store.ListProjectsAsync(vesselId, cancellationToken))
+        Dictionary<string, Dictionary<string, (NoteAttachmentStatus Status, DateTimeOffset RequestedAt)>> notes = new(StringComparer.Ordinal);
+        foreach (Versioned<Project> project in await store.ListProjectsAsync(vesselId, cancellationToken))
         {
-            var listed = await store.ListNotesAsync(vesselId, project.Value.Id, cancellationToken);
+            Result<IReadOnlyList<Versioned<ProjectNote>>> listed = await store.ListNotesAsync(vesselId, project.Value.Id, cancellationToken);
             if (listed.IsFailure)
             {
                 return Error.Conflict("The notes of a project could not be read, so no file can be judged an orphan. Nothing was deleted.");
             }
 
-            foreach (var note in listed.Value)
+            foreach (Versioned<ProjectNote> note in listed.Value)
             {
                 notes[note.Value.Id] = note.Value.Attachments.Where(file => !NoteLinks.IsLink(file.Kind)).ToDictionary(
                     file => file.Id, file => (file.Status, file.RequestedAt ?? note.Value.Stamp.CreatedAt), StringComparer.Ordinal);
             }
         }
 
-        var blobs = new List<MediaBlobEntry>();
-        await foreach (var blob in media.ListAsync(vesselId + "/", cancellationToken))
+        List<MediaBlobEntry> blobs = new();
+        await foreach (MediaBlobEntry blob in media.ListAsync(vesselId + "/", cancellationToken))
         {
             blobs.Add(blob);
         }
@@ -86,11 +86,11 @@ internal sealed class OrphanScanner(ILogbookStore store, IMediaStore media, Time
             return Error.Conflict($"The logbook returned no notes but the media container holds {blobs.Count} file(s): that looks like a failed read. Nothing was deleted.");
         }
 
-        var orphans = new List<OrphanBlob>();
+        List<OrphanBlob> orphans = new();
         int live = 0, young = 0, pending = 0, unrecognised = 0;
-        foreach (var blob in blobs)
+        foreach (MediaBlobEntry blob in blobs)
         {
-            if (!NoteMedia.TryParseBlobName(blob.Name, out var noteId, out var fileId))
+            if (!NoteMedia.TryParseBlobName(blob.Name, out string? noteId, out string? fileId))
             {
                 unrecognised++;
             }
@@ -98,11 +98,11 @@ internal sealed class OrphanScanner(ILogbookStore store, IMediaStore media, Time
             {
                 young++;
             }
-            else if (!notes.TryGetValue(noteId, out var files))
+            else if (!notes.TryGetValue(noteId, out Dictionary<string, (NoteAttachmentStatus Status, DateTimeOffset RequestedAt)>? files))
             {
                 orphans.Add(new OrphanBlob(blob.Name, OrphanReason.MissingNote, blob.SizeBytes));
             }
-            else if (!files.TryGetValue(fileId, out var file))
+            else if (!files.TryGetValue(fileId, out (NoteAttachmentStatus Status, DateTimeOffset RequestedAt) file))
             {
                 orphans.Add(new OrphanBlob(blob.Name, OrphanReason.MissingAttachment, blob.SizeBytes));
             }

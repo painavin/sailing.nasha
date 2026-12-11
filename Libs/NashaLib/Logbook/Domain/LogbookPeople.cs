@@ -38,7 +38,7 @@ public static class PersonKeys
     {
         ArgumentNullException.ThrowIfNull(objectId);
 
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Prefix + objectId.Value));
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(Prefix + objectId.Value));
         return Base64Url.EncodeToString(hash.AsSpan(0, KeyBytes));
     }
 }
@@ -68,7 +68,7 @@ public sealed class LogbookPeople
         _nameByObjectId = nameByObjectId;
         _assignableByKey = assignableByKey;
         _formerObjectIds = formerObjectIds;
-        _formerKeys = [.. formerObjectIds.Select(objectId => PersonKeys.For(IdentityKey.TryParse(objectId, out var id) ? id : throw new InvalidOperationException("A stored object id no longer parses.")))];
+        _formerKeys = [.. formerObjectIds.Select(objectId => PersonKeys.For(IdentityKey.TryParse(objectId, out IdentityKey? id) ? id : throw new InvalidOperationException("A stored object id no longer parses.")))];
         Assignable = assignable;
     }
 
@@ -81,19 +81,19 @@ public sealed class LogbookPeople
         ArgumentNullException.ThrowIfNull(people);
         ArgumentNullException.ThrowIfNull(options);
 
-        var assignableRoles = options.EffectiveAssignableRoles.ToHashSet(StringComparer.Ordinal);
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        var assignableByKey = new Dictionary<string, IdentityKey>(StringComparer.Ordinal);
-        var former = new HashSet<string>(StringComparer.Ordinal);
-        var assignable = new List<LogbookAssignable>();
-        foreach (var person in people)
+        HashSet<string> assignableRoles = options.EffectiveAssignableRoles.ToHashSet(StringComparer.Ordinal);
+        Dictionary<string, string> names = new(StringComparer.Ordinal);
+        Dictionary<string, IdentityKey> assignableByKey = new(StringComparer.Ordinal);
+        HashSet<string> former = new(StringComparer.Ordinal);
+        List<LogbookAssignable> assignable = new();
+        foreach (PortalPerson? person in people)
         {
-            if (person is null || !IdentityKey.TryParse(person.ObjectId, out var id) || names.ContainsKey(id.Value))
+            if (person is null || !IdentityKey.TryParse(person.ObjectId, out IdentityKey? id) || names.ContainsKey(id.Value))
             {
                 continue;
             }
 
-            var name = string.IsNullOrWhiteSpace(person.DisplayName) ? UnnamedMember : person.DisplayName;
+            string name = string.IsNullOrWhiteSpace(person.DisplayName) ? UnnamedMember : person.DisplayName;
             names[id.Value] = name;
 
             // Decision #63: a former person keeps their name on their history but is never offered for new work.
@@ -105,13 +105,13 @@ public sealed class LogbookPeople
 
             if ((person.Roles ?? []).Any(assignableRoles.Contains))
             {
-                var key = PersonKeys.For(id);
+                string key = PersonKeys.For(id);
                 assignableByKey[key] = id;
                 assignable.Add(new LogbookAssignable(key, name));
             }
         }
 
-        var sorted = assignable
+        List<LogbookAssignable> sorted = assignable
             .OrderBy(person => person.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(person => person.Key, StringComparer.Ordinal)
             .ToList();
@@ -124,10 +124,10 @@ public sealed class LogbookPeople
     public IdentityKey? AssignableObjectId(string? key) => key is not null ? _assignableByKey.GetValueOrDefault(key) : null;
 
     // True for someone retired from the people list (decision #63); false for anyone else, listed or not.
-    public bool IsFormer(string? objectId) => IdentityKey.TryParse(objectId, out var id) && _formerObjectIds.Contains(id.Value);
+    public bool IsFormer(string? objectId) => IdentityKey.TryParse(objectId, out IdentityKey? id) && _formerObjectIds.Contains(id.Value);
 
     // Anyone the directory lists, assignable or not; null once they're gone from it.
     public string? NameOf(string? objectId) =>
-        IdentityKey.TryParse(objectId, out var id) ? _nameByObjectId.GetValueOrDefault(id.Value) : null;
+        IdentityKey.TryParse(objectId, out IdentityKey? id) ? _nameByObjectId.GetValueOrDefault(id.Value) : null;
 }
 

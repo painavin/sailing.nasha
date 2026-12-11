@@ -37,16 +37,16 @@ public sealed class BasemapTilesChoiceSource(Lazy<BlobServiceClient> lazyService
 
     public async Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)
     {
-        var files = new List<string>();
+        List<string> files = new();
         if (nasha.Value.Environment == NashaEnvironment.Local)
         {
             return files;
         }
 
-        var container = lazyService.Value.GetBlobContainerClient(options.Value.ContainerName);
+        BlobContainerClient container = lazyService.Value.GetBlobContainerClient(options.Value.ContainerName);
 
         // A listing failure is infrastructure: it throws, and the host answers 500 rather than showing an empty list.
-        await foreach (var blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, FilePrefix, cancellationToken))
+        await foreach (BlobItem blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, FilePrefix, cancellationToken))
         {
             if (blob.Name.EndsWith(FileSuffix, StringComparison.Ordinal) && !blob.Name.Contains('/', StringComparison.Ordinal))
             {

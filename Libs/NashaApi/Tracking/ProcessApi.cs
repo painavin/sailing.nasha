@@ -74,7 +74,7 @@ public sealed class ProcessApi(
 
     public async Task<Result<ProcessRunResponse>> RunAsync(NashaPrincipal principal, ProcessPositionsRequest? request, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;
@@ -90,8 +90,8 @@ public sealed class ProcessApi(
             return Error.Validation("confirm", ConfirmMessage);
         }
 
-        var actor = principal.User?.Value ?? throw new InvalidOperationException("A processing run reached the service without a signed-in actor.");
-        var ran = await runner.RunAsync(
+        string actor = principal.User?.Value ?? throw new InvalidOperationException("A processing run reached the service without a signed-in actor.");
+        Result<ProcessRunSummary> ran = await runner.RunAsync(
             Vessels.Nasha, new ProcessRunRequest(actor, ProcessRunSource.Button) { Rebuild = request.Rebuild }, cancellationToken);
         if (ran.IsFailure)
         {
@@ -104,20 +104,20 @@ public sealed class ProcessApi(
 
     public async Task<Result<ProcessLastResponse>> LastAsync(NashaPrincipal principal, CancellationToken cancellationToken)
     {
-        var access = CheckAccess(principal);
+        Result<IReadOnlySet<Role>> access = CheckAccess(principal);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var read = await store.GetAsync(Vessels.Nasha, cancellationToken);
+        Result<StoredRun?> read = await store.GetAsync(Vessels.Nasha, cancellationToken);
         if (read.IsFailure)
         {
             return read.Error;
         }
 
-        var run = read.Value?.Run;
-        var running = run is { State: ProcessRunState.Running, LeaseUntil: { } until } && until > timeProvider.GetUtcNow();
+        TrackingRun? run = read.Value?.Run;
+        bool running = run is { State: ProcessRunState.Running, LeaseUntil: { } until } && until > timeProvider.GetUtcNow();
         return new ProcessLastResponse(
             run?.LastSummary is { } summary ? ToResponse(summary) : null,
             running,
@@ -140,7 +140,7 @@ public sealed class ProcessApi(
     {
         ArgumentNullException.ThrowIfNull(summary);
 
-        var steps = summary.Steps;
+        IReadOnlyList<ProcessStepSummary> steps = summary.Steps;
         switch (summary.Status)
         {
             case ProcessRunStatus.Done:
@@ -148,8 +148,8 @@ public sealed class ProcessApi(
             case ProcessRunStatus.Skipped:
                 return ProcessRunner.NoPositionsMessage;
             case ProcessRunStatus.Stopped:
-                var finished = steps.Count(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped);
-                var where = finished == 0 ? "before the first step finished" : string.Create(CultureInfo.InvariantCulture, $"after step {finished} of 3");
+                int finished = steps.Count(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped);
+                string where = finished == 0 ? "before the first step finished" : string.Create(CultureInfo.InvariantCulture, $"after step {finished} of 3");
                 return $"Stopped {where} because the time ran out. Press Process positions again to do the rest.";
             default:
                 return summary.FailedStep is { } failed
@@ -162,14 +162,14 @@ public sealed class ProcessApi(
 
     private static string DoneWords(IReadOnlyList<ProcessStepSummary> steps)
     {
-        var log = steps.FirstOrDefault(step => step.Name == ProcessRunner.PassageLogStep);
-        var published = steps.FirstOrDefault(step => step.Name == ProcessRunner.PublicPassagesStep);
-        var legs = log?.Counts.GetValueOrDefault("legs") ?? 0;
-        var stays = log?.Counts.GetValueOrDefault("stays") ?? 0;
-        var text = string.Create(CultureInfo.InvariantCulture, $"Done: {legs} {Plural(legs, "leg")} and {stays} {Plural(stays, "stay")}");
+        ProcessStepSummary? log = steps.FirstOrDefault(step => step.Name == ProcessRunner.PassageLogStep);
+        ProcessStepSummary? published = steps.FirstOrDefault(step => step.Name == ProcessRunner.PublicPassagesStep);
+        int legs = log?.Counts.GetValueOrDefault("legs") ?? 0;
+        int stays = log?.Counts.GetValueOrDefault("stays") ?? 0;
+        string text = string.Create(CultureInfo.InvariantCulture, $"Done: {legs} {Plural(legs, "leg")} and {stays} {Plural(stays, "stay")}");
         if (published is { Status: ProcessStepStatus.Done })
         {
-            var count = published.Counts.GetValueOrDefault("published");
+            int count = published.Counts.GetValueOrDefault("published");
             text += string.Create(CultureInfo.InvariantCulture, $"; {count} public {Plural(count, "passage")}");
         }
 

@@ -40,7 +40,7 @@ public sealed class PassageLogProcessorFacts
     private async Task SeedAsync()
     {
         // Two stays and the leg between them, over two UTC days, so the windowed read crosses a day boundary.
-        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
+        SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
         await _gpsFixes.WriteAsync(track.GpsFixes, None);
     }
 
@@ -49,7 +49,7 @@ public sealed class PassageLogProcessorFacts
     {
         await SeedAsync();
 
-        var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha), None)).Value;
+        SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha), None)).Value;
 
         Assert.False(run.Applied);
         Assert.Equal((1, 2), (run.Split.Legs, run.Split.Stays));
@@ -63,11 +63,11 @@ public sealed class PassageLogProcessorFacts
     {
         await SeedAsync();
 
-        var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
+        SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
         Assert.Equal(3, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Count);
         Assert.Equal(new SegmentWriteCounts(3, 0, 0), run.Written);
-        var entry = Assert.Single(_audit.Entries);
+        AuditEntry entry = Assert.Single(_audit.Entries);
         Assert.Equal((AuditActions.TrackingSegmentsCompute, "segments:nasha", Vessels.Nasha), (entry.Action, entry.TargetId, entry.VesselId));
         Assert.Equal(["created"], entry.ChangedFields);
     }
@@ -77,9 +77,9 @@ public sealed class PassageLogProcessorFacts
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-        var before = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        IReadOnlyList<Segment> before = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
 
-        var second = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
+        SegmentsRun second = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
         Assert.Equal(new SegmentWriteCounts(0, 0, 3), second.Written);
         Assert.Equal(0, second.Removed);
@@ -92,10 +92,10 @@ public sealed class PassageLogProcessorFacts
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1560);
+        SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1560);
         await _gpsFixes.WriteAsync(track.GpsFixes, None);
 
-        var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
+        SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
         Assert.Equal(new SegmentWriteCounts(0, 1, 2), run.Written);
         Assert.Equal(3, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Count);
@@ -106,17 +106,17 @@ public sealed class PassageLogProcessorFacts
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-        var changed = new SegmentOptions { BoatTimeZone = "UTC", MinLegGpsFixes = 30 };
+        SegmentOptions changed = new() { BoatTimeZone = "UTC", MinLegGpsFixes = 30 };
 
-        var dry = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha), None)).Value;
-        var refused = await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
+        SegmentsRun dry = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha), None)).Value;
+        Result<SegmentsRun> refused = await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
 
         Assert.Equal(0, dry.Removed);
         Assert.Equal(ErrorKind.Conflict, refused.Error!.Kind);
 
         // Same starts keep their ids (overwritten); any other old segment is removed.
-        var rebuilt = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true }, None)).Value;
-        var stored = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        SegmentsRun rebuilt = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true }, None)).Value;
+        IReadOnlyList<Segment> stored = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
 
         Assert.Equal(rebuilt.Split.Segments.Count, stored.Count);
         Assert.All(stored, segment => Assert.Equal(changed.SplitterVersion, segment.SplitterVersion));
@@ -130,7 +130,7 @@ public sealed class PassageLogProcessorFacts
         await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
         await _gpsFixes.WriteAsync(new SyntheticTrack().Start().Stay(840).GpsFixes, None);
 
-        var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
+        SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
         Assert.Equal(2, run.Removed);
         Assert.Single((await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
@@ -139,7 +139,7 @@ public sealed class PassageLogProcessorFacts
     [Fact]
     public async Task AnEmptyStoreGivesNoSegments()
     {
-        var run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
+        SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
         Assert.Empty(run.Split.Segments);
         Assert.Equal(0, run.Split.GpsFixesRead);
@@ -148,7 +148,7 @@ public sealed class PassageLogProcessorFacts
     [Fact]
     public async Task AnUnknownVesselIsNotFound()
     {
-        var run = await Processor().RunAsync(new SegmentRunRequest("nope"), None);
+        Result<SegmentsRun> run = await Processor().RunAsync(new SegmentRunRequest("nope"), None);
 
         Assert.Equal(ErrorKind.NotFound, run.Error!.Kind);
     }
@@ -166,11 +166,11 @@ public sealed class PassageLogProcessorFacts
     public async Task TheVerbPrintsCountsDurationsAndTookButNeverAPosition()
     {
         await SeedAsync();
-        var command = new ProcessCommand(Processor(), _console);
+        ProcessCommand command = new(Processor(), _console);
 
-        var result = await command.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
+        Result result = await command.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
 
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
         Assert.Contains("GPS fixes read: ", output, StringComparison.Ordinal);
         Assert.Contains("Legs: 1; Stays: 2; gaps: 0", output, StringComparison.Ordinal);
@@ -190,7 +190,7 @@ public sealed class SegmentOptionsFacts
     [Fact]
     public void TheDefaultsAreTheDecidedOnes()
     {
-        var options = new SegmentOptions();
+        SegmentOptions options = new();
 
         Assert.Equal((400.0, 30, 0.5, 10, 1.0, 20.0), (options.StayDiameterM, options.StayMinMinutes, options.MovingSpeedKn, options.MovingMinutes, options.GapHours, options.MaxPlausibleSpeedKn));
         Assert.True(new SegmentOptionsValidator().Validate(null, options).Succeeded);
@@ -210,7 +210,7 @@ public sealed class SegmentOptionsFacts
     [InlineData("MaxPlausibleSpeedKn", 100, true)]
     public void EachThresholdIsValidatedAtItsEdges(string field, double value, bool valid)
     {
-        var options = new SegmentOptions();
+        SegmentOptions options = new();
         typeof(SegmentOptions).GetProperty(field)!.SetValue(options, value);
 
         Assert.Equal(valid, new SegmentOptionsValidator().Validate(null, options).Succeeded);
@@ -224,7 +224,7 @@ public sealed class SegmentOptionsFacts
     [InlineData("MovingMinutes", 60, true)]
     public void TheMinuteThresholdsAreValidatedAtTheirEdges(string field, int value, bool valid)
     {
-        var options = new SegmentOptions();
+        SegmentOptions options = new();
         typeof(SegmentOptions).GetProperty(field)!.SetValue(options, value);
 
         Assert.Equal(valid, new SegmentOptionsValidator().Validate(null, options).Succeeded);
@@ -243,7 +243,7 @@ public sealed class SegmentOptionsFacts
     [InlineData("ApiMaxSegments", 20001, false)]
     public void TheCountAndRangeThresholdsAreValidatedAtTheirEdges(string field, int value, bool valid)
     {
-        var options = new SegmentOptions();
+        SegmentOptions options = new();
         typeof(SegmentOptions).GetProperty(field)!.SetValue(options, value);
 
         Assert.Equal(valid, new SegmentOptionsValidator().Validate(null, options).Succeeded);
@@ -260,11 +260,11 @@ public sealed class SegmentOptionsFacts
     [Fact]
     public void ConfigurationBindsAndABadValueStopsStartup()
     {
-        var good = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Tracking:Segments:GapHours"] = "1.5" }).Build();
+        IConfigurationRoot good = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Tracking:Segments:GapHours"] = "1.5" }).Build();
         Assert.Equal(1.5, new ServiceCollection().AddNashaLib(good).BuildServiceProvider().GetRequiredService<IOptions<SegmentOptions>>().Value.GapHours);
 
-        var bad = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Tracking:Segments:GapHours"] = "0" }).Build();
-        var provider = new ServiceCollection().AddNashaLib(bad).BuildServiceProvider();
+        IConfigurationRoot bad = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Tracking:Segments:GapHours"] = "0" }).Build();
+        ServiceProvider provider = new ServiceCollection().AddNashaLib(bad).BuildServiceProvider();
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<SegmentOptions>>().Value);
     }
 }

@@ -32,18 +32,18 @@ public static class PositionLogCleaner
         ArgumentNullException.ThrowIfNull(gpsFixes);
         ArgumentNullException.ThrowIfNull(options);
 
-        var ordered = new List<GpsFix>(gpsFixes);
+        List<GpsFix> ordered = new(gpsFixes);
         ordered.Sort((left, right) =>
         {
-            var byTime = left.Time.CompareTo(right.Time);
+            int byTime = left.Time.CompareTo(right.Time);
             return byTime != 0 ? byTime : string.CompareOrdinal(left.Id, right.Id);
         });
 
-        var accepted = new List<GpsFix>(ordered.Count);
-        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        List<GpsFix> accepted = new(ordered.Count);
+        HashSet<string> seenIds = new(StringComparer.Ordinal);
         int invalid = 0, duplicates = 0, outliers = 0;
-        var gateMps = options.MaxPlausibleSpeedKn * MetresPerSecondPerKnot;
-        foreach (var gpsFix in ordered)
+        double gateMps = options.MaxPlausibleSpeedKn * MetresPerSecondPerKnot;
+        foreach (GpsFix gpsFix in ordered)
         {
             if (!gpsFix.Valid)
             {
@@ -51,7 +51,7 @@ public static class PositionLogCleaner
                 continue;
             }
 
-            var last = accepted.Count > 0 ? accepted[^1] : null;
+            GpsFix? last = accepted.Count > 0 ? accepted[^1] : null;
             if (!seenIds.Add(gpsFix.Id) || last is not null && gpsFix.Time == last.Time)
             {
                 duplicates++;

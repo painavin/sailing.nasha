@@ -23,7 +23,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-
+using Microsoft.Extensions.Primitives;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
@@ -46,7 +46,7 @@ internal static class LogbookHttp
 
     public static IActionResult Problem(Error error, NashaPrincipal principal)
     {
-        var problem = ApiProblems.ToProblemDetails(error, principal.IsAuthenticated);
+        ProblemDetails problem = ApiProblems.ToProblemDetails(error, principal.IsAuthenticated);
         return ProblemResult(problem);
     }
 
@@ -60,7 +60,7 @@ internal static class LogbookHttp
             return new BodyRead<T>(null, Problem(Error.Validation("The request needs a JSON body."), principal));
         }
 
-        var bytes = await ReadBoundedAsync(request.Body, maxBytes, cancellationToken);
+        byte[]? bytes = await ReadBoundedAsync(request.Body, maxBytes, cancellationToken);
         if (bytes is null)
         {
             return new BodyRead<T>(null, ProblemResult(new ProblemDetails
@@ -73,7 +73,7 @@ internal static class LogbookHttp
 
         try
         {
-            var body = JsonSerializer.Deserialize<T>(bytes, SerializerOptions(request));
+            T? body = JsonSerializer.Deserialize<T>(bytes, SerializerOptions(request));
             return body is null
                 ? new BodyRead<T>(null, Problem(Error.Validation("The request needs a JSON body."), principal))
                 : new BodyRead<T>(body, null);
@@ -87,7 +87,7 @@ internal static class LogbookHttp
     // More than one value can't be the single ETag the caller read; LogbookApi refuses the empty string.
     public static string IfMatch(HttpRequest request)
     {
-        var values = request.Headers[LogbookRoutes.IfMatchHeader];
+        StringValues values = request.Headers[LogbookRoutes.IfMatchHeader];
         return values.Count == 1 ? values[0] ?? string.Empty : string.Empty;
     }
 
@@ -97,8 +97,8 @@ internal static class LogbookHttp
     // Null when the body is longer than maxBytes; stops reading as soon as it is.
     private static async Task<byte[]?> ReadBoundedAsync(Stream body, int maxBytes, CancellationToken cancellationToken)
     {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
+        using MemoryStream buffer = new();
+        byte[] chunk = new byte[ReadChunkBytes];
         int read;
         while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
         {

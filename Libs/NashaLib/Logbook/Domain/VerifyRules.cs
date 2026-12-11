@@ -54,10 +54,10 @@ public static class VerifyRules
     {
         ArgumentNullException.ThrowIfNull(documents);
 
-        var people = new HashSet<string>(otherPeople ?? [], StringComparer.Ordinal);
+        HashSet<string> people = new(otherPeople ?? [], StringComparer.Ordinal);
         people.UnionWith(Of(documents, CosmosDocumentMapping.PersonType).Select(person => Text(person, "objectId") ?? string.Empty));
-        var projects = Of(documents, CosmosDocumentMapping.ProjectType).ToList();
-        var projectIds = projects.Select(project => Text(project, "projectId") ?? string.Empty).ToHashSet(StringComparer.Ordinal);
+        List<JsonObject> projects = Of(documents, CosmosDocumentMapping.ProjectType).ToList();
+        HashSet<string> projectIds = projects.Select(project => Text(project, "projectId") ?? string.Empty).ToHashSet(StringComparer.Ordinal);
 
         return new VerifyReport(
         [
@@ -75,25 +75,25 @@ public static class VerifyRules
     // 1: only the five current names; InProgress and Testing are the retired ones migrate-statuses rewrites (decision #54).
     private static VerifyCheck ProjectStatuses(List<JsonObject> projects)
     {
-        var bad = projects.Where(project => Text(project, "status") is not { } status || !_statuses.Contains(status)).ToList();
-        var legacy = bad.Count(project => Text(project, "status") is "InProgress" or "Testing");
+        List<JsonObject> bad = projects.Where(project => Text(project, "status") is not { } status || !_statuses.Contains(status)).ToList();
+        int legacy = bad.Count(project => Text(project, "status") is "InProgress" or "Testing");
         return Check(1, "Project statuses", bad.Select(IdOf), legacy > 0 ? [$"{legacy} use a retired name; run logbook migrate-statuses."] : []);
     }
 
     // 2: partition key and a known type, so nothing is invisible to the typed reads.
     private static VerifyCheck Envelopes(string vesselId, IReadOnlyList<JsonObject> documents)
     {
-        var bad = documents.Where(document => Text(document, "vesselId") != vesselId || !_knownTypes.Contains(Text(document, "type") ?? string.Empty, StringComparer.Ordinal));
-        var counts = documents.GroupBy(document => Text(document, "type") ?? "(none)", StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal);
+        IEnumerable<JsonObject> bad = documents.Where(document => Text(document, "vesselId") != vesselId || !_knownTypes.Contains(Text(document, "type") ?? string.Empty, StringComparer.Ordinal));
+        IOrderedEnumerable<IGrouping<string, JsonObject>> counts = documents.GroupBy(document => Text(document, "type") ?? "(none)", StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal);
         return Check(2, "Vessel id and document type", bad.Select(IdOf), [$"Documents: {documents.Count} ({string.Join(", ", counts.Select(group => $"{group.Key} {group.Count()}"))})"]);
     }
 
     // 3: owners must be known people; unowned projects and unassigned tasks are only counted.
     private static VerifyCheck Assignees(IReadOnlyList<JsonObject> documents, List<JsonObject> projects, HashSet<string> people)
     {
-        var tasks = Of(documents, CosmosDocumentMapping.TaskType).ToList();
-        var bad = projects.Concat(tasks).Where(item => Text(item, "assignedTo") is { Length: > 0 } owner && !people.Contains(owner.ToLowerInvariant()));
-        var notes = new[]
+        List<JsonObject> tasks = Of(documents, CosmosDocumentMapping.TaskType).ToList();
+        IEnumerable<JsonObject> bad = projects.Concat(tasks).Where(item => Text(item, "assignedTo") is { Length: > 0 } owner && !people.Contains(owner.ToLowerInvariant()));
+        string[] notes = new[]
         {
             $"Projects with no owner: {projects.Count(project => string.IsNullOrEmpty(Text(project, "assignedTo")))}",
             $"Tasks with no assignee: {tasks.Count(task => string.IsNullOrEmpty(Text(task, "assignedTo")))}",
@@ -104,33 +104,33 @@ public static class VerifyRules
     // 4: a child with no project can't be reached from the site.
     private static VerifyCheck Parents(IReadOnlyList<JsonObject> documents, HashSet<string> projectIds)
     {
-        var children = Of(documents, CosmosDocumentMapping.TaskType).Concat(Of(documents, CosmosDocumentMapping.NoteType));
-        var orphans = children.Where(child => Text(child, "projectId") is not { } parent || !projectIds.Contains(parent));
+        IEnumerable<JsonObject> children = Of(documents, CosmosDocumentMapping.TaskType).Concat(Of(documents, CosmosDocumentMapping.NoteType));
+        IEnumerable<JsonObject> orphans = children.Where(child => Text(child, "projectId") is not { } parent || !projectIds.Contains(parent));
         return Check(4, "Every task and note has its project", orphans.Select(IdOf), []);
     }
 
     // 5: the legacy actualCost is gone (decision #52); a budget or a note cost needs a currency, and neither is negative.
     private static VerifyCheck Money(IReadOnlyList<JsonObject> documents, List<JsonObject> projects)
     {
-        var bad = new List<string>();
-        var hasCurrency = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var project in projects)
+        List<string> bad = new();
+        Dictionary<string, bool> hasCurrency = new(StringComparer.Ordinal);
+        foreach (JsonObject project in projects)
         {
-            var money = project["money"] as JsonObject;
-            var currencySet = !string.IsNullOrEmpty(Text(money, "currency"));
+            JsonObject? money = project["money"] as JsonObject;
+            bool currencySet = !string.IsNullOrEmpty(Text(money, "currency"));
             hasCurrency[Text(project, "projectId") ?? string.Empty] = currencySet;
-            var budgetSet = money?["budget"] is not null;
-            var budget = Number(money, "budget");
+            bool budgetSet = money?["budget"] is not null;
+            decimal? budget = Number(money, "budget");
             if (money?.ContainsKey("actualCost") == true || (budgetSet && !currencySet) || budget < 0 || (budgetSet && budget is null))
             {
                 bad.Add(IdOf(project));
             }
         }
 
-        foreach (var note in Of(documents, CosmosDocumentMapping.NoteType).Where(note => note["cost"] is not null))
+        foreach (JsonObject? note in Of(documents, CosmosDocumentMapping.NoteType).Where(note => note["cost"] is not null))
         {
-            var cost = Number(note, "cost");
-            var currencyKnown = Text(note, "projectId") is { } parent && hasCurrency.GetValueOrDefault(parent);
+            decimal? cost = Number(note, "cost");
+            bool currencyKnown = Text(note, "projectId") is { } parent && hasCurrency.GetValueOrDefault(parent);
             if (cost is null || cost < 0 || !currencyKnown)
             {
                 bad.Add(IdOf(note));
@@ -143,30 +143,30 @@ public static class VerifyRules
     // 6: ids are unique in the partition, match their record id, and imported ones are 32-character hashes.
     private static VerifyCheck Identifiers(IReadOnlyList<JsonObject> documents)
     {
-        var duplicates = documents.GroupBy(IdOf, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key);
-        var mismatched = documents.Where(document => !IdMatchesRecord(document)).Select(IdOf);
-        var badImports = documents.Where(IsImported).Where(document => !IsHashedId(document)).Select(IdOf);
+        IEnumerable<string> duplicates = documents.GroupBy(IdOf, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key);
+        IEnumerable<string> mismatched = documents.Where(document => !IdMatchesRecord(document)).Select(IdOf);
+        IEnumerable<string> badImports = documents.Where(IsImported).Where(document => !IsHashedId(document)).Select(IdOf);
         return Check(6, "Unique ids, imported ids deterministic", duplicates.Concat(mismatched).Concat(badImports).Distinct(StringComparer.Ordinal), []);
     }
 
     // 7: every date is epoch milliseconds (old ISO text is a problem, fixed by migrate-dates, decision #83), created not after updated, and a count of Complete projects with no date (informational, decision #74).
     private static VerifyCheck Dates(IReadOnlyList<JsonObject> documents)
     {
-        var bad = new List<string>();
-        var undated = 0;
-        var leftoverIso = 0;
-        foreach (var document in documents)
+        List<string> bad = new();
+        int undated = 0;
+        int leftoverIso = 0;
+        foreach (JsonObject document in documents)
         {
-            var stamp = document["stamp"] as JsonObject;
+            JsonObject? stamp = document["stamp"] as JsonObject;
             // The command's own rules on a copy, so a date anywhere in the document (an attachment's capture) counts.
-            var hasIso = NashaLib.Logbook.DateMigrationRules.Convert(document.DeepClone(), []) > 0;
+            bool hasIso = NashaLib.Logbook.DateMigrationRules.Convert(document.DeepClone(), []) > 0;
             if (hasIso)
             {
                 leftoverIso++;
             }
 
-            var unparsable = _dateFields.Any(name => !IsUtcDate(name is "createdAt" or "updatedAt" ? stamp?[name] : document[name]));
-            var outOfOrder = StoredInstant.TryRead(stamp?["createdAt"], out var created) && StoredInstant.TryRead(stamp?["updatedAt"], out var updated) && created > updated;
+            bool unparsable = _dateFields.Any(name => !IsUtcDate(name is "createdAt" or "updatedAt" ? stamp?[name] : document[name]));
+            bool outOfOrder = StoredInstant.TryRead(stamp?["createdAt"], out DateTimeOffset created) && StoredInstant.TryRead(stamp?["updatedAt"], out DateTimeOffset updated) && created > updated;
             if (Text(document, "type") == CosmosDocumentMapping.ProjectType
                 && Text(document, "status") == nameof(ProjectStatus.Complete)
                 && (document["completedDate"] is null || Text(document, "completedDate") == string.Empty))
@@ -181,7 +181,7 @@ public static class VerifyRules
         }
 
         // The app reads a missing completion date as the last update (CompletedAt), so this is only a count.
-        var notes = new List<string>();
+        List<string> notes = new();
         if (leftoverIso > 0)
         {
             notes.Add($"{leftoverIso} document(s) still hold old ISO date text, which the app refuses to read: run `NashaApp logbook migrate-dates --apply`");
@@ -198,7 +198,7 @@ public static class VerifyRules
     // 8: the email is only tested for presence and never reported.
     private static VerifyCheck People(IReadOnlyList<JsonObject> documents)
     {
-        var bad = Of(documents, CosmosDocumentMapping.PersonType).Where(person =>
+        IEnumerable<JsonObject> bad = Of(documents, CosmosDocumentMapping.PersonType).Where(person =>
             string.IsNullOrEmpty(Text(person, "vesselId"))
             || string.IsNullOrEmpty(Text(person, "objectId"))
             || IdOf(person) != CosmosDocumentMapping.PersonDocumentId(Text(person, "objectId") ?? string.Empty)
@@ -208,13 +208,13 @@ public static class VerifyRules
 
     private static VerifyCheck Check(int number, string name, IEnumerable<string> ids, IEnumerable<string> notes)
     {
-        var all = ids.ToList();
+        List<string> all = ids.ToList();
         return new VerifyCheck(number, name, all.Count, [.. all.Take(MaxExamples)], [.. notes]);
     }
 
     private static bool IdMatchesRecord(JsonObject document)
     {
-        var projectId = Text(document, "projectId") ?? string.Empty;
+        string projectId = Text(document, "projectId") ?? string.Empty;
         return Text(document, "type") switch
         {
             CosmosDocumentMapping.ProjectType => IdOf(document) == CosmosDocumentMapping.ProjectDocumentId(projectId),
@@ -230,7 +230,7 @@ public static class VerifyRules
 
     private static bool IsHashedId(JsonObject document)
     {
-        var recordId = Text(document, Text(document, "type") == CosmosDocumentMapping.ProjectType ? "projectId" : "noteId") ?? string.Empty;
+        string recordId = Text(document, Text(document, "type") == CosmosDocumentMapping.ProjectType ? "projectId" : "noteId") ?? string.Empty;
         return recordId.Length == 32 && recordId.All(char.IsAsciiHexDigitLower);
     }
 
@@ -245,8 +245,8 @@ public static class VerifyRules
     private static string IdOf(JsonObject document) => Text(document, "id") ?? "(no id)";
 
     private static string? Text(JsonObject? document, string name) =>
-        document?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+        document?[name] is JsonValue value && value.TryGetValue<string>(out string? text) ? text : null;
 
     private static decimal? Number(JsonObject? document, string name) =>
-        document?[name] is JsonValue value && value.TryGetValue<decimal>(out var number) ? number : null;
+        document?[name] is JsonValue value && value.TryGetValue<decimal>(out decimal number) ? number : null;
 }

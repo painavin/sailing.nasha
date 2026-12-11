@@ -10,6 +10,7 @@
  *      Navin Pai
  *
  */
+using System.Collections.Generic;
 using System.Threading;
 
 using Microsoft.AspNetCore.Builder;
@@ -31,7 +32,7 @@ public static class SettingsEndpoints
 {
     public static RouteGroupBuilder MapSettingsApis(this RouteGroupBuilder api)
     {
-        var settings = api.MapGroup(string.Empty)
+        RouteGroupBuilder settings = api.MapGroup(string.Empty)
             .WithTags("Settings")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -41,46 +42,46 @@ public static class SettingsEndpoints
 
         settings.MapGet(SettingsRoutes.List, async (HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
+            NashaPrincipal principal = reader.Read(http.Request);
             return ToHttp(await settingsApi.ListAsync(principal, cancellationToken), principal);
         }).WithName("ListSettings");
 
         settings.MapGet(SettingsRoutes.Changes, async (HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
+            NashaPrincipal principal = reader.Read(http.Request);
             return ToHttp(await settingsApi.ChangesAsync(principal, cancellationToken), principal);
         }).WithName("ListSettingChanges");
 
         settings.MapGet(SettingsRoutes.TimeZoneChoices, (HttpContext http, PrincipalReader reader, SettingsApi settingsApi) =>
         {
-            var principal = reader.Read(http.Request);
+            NashaPrincipal principal = reader.Read(http.Request);
             return ToHttp(settingsApi.TimeZoneChoices(principal), principal);
         }).WithName("ListTimeZoneChoices");
 
         // Every parameter is text so a bad number can't be refused before the role check (SettingsApi.PeopleAsync).
         settings.MapGet(SettingsRoutes.People, async ([FromQuery] string? role, [FromQuery(Name = "q")] string? search, [FromQuery] string? take, [FromQuery] string? after, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
+            NashaPrincipal principal = reader.Read(http.Request);
             return ToHttp(await settingsApi.PeopleAsync(principal, role, search, take, after, cancellationToken), principal);
         }).WithName("ListSettingPeople");
 
         settings.MapGet(SettingsRoutes.One, async (string key, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
+            NashaPrincipal principal = reader.Read(http.Request);
             return ToHttp(await settingsApi.GetAsync(principal, key, cancellationToken), principal);
         }).WithName("GetSetting");
 
         // The role is checked before the body is read (as in NashaFn), and the read is bounded whatever Content-Length says.
         settings.MapPut(SettingsRoutes.One, async (string key, [FromHeader(Name = SettingsRoutes.IfMatchHeader)] string? ifMatch, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
-            var access = settingsApi.CheckAccess(principal, edit: true);
+            NashaPrincipal principal = reader.Read(http.Request);
+            Result<IReadOnlySet<Role>> access = settingsApi.CheckAccess(principal, edit: true);
             if (access.IsFailure)
             {
                 return (Results<Ok<SettingView>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
             }
 
-            var read = await BoundedJson.ReadAsync<SaveSettingRequest>(http.Request, SettingsApi.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
+            BoundedBody<SaveSettingRequest> read = await BoundedJson.ReadAsync<SaveSettingRequest>(http.Request, SettingsApi.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
             switch (read.Problem)
             {
                 case BoundedBodyProblem.TooLarge:
@@ -97,7 +98,7 @@ public static class SettingsEndpoints
         // DELETE is reset to default.
         settings.MapDelete(SettingsRoutes.One, async (string key, [FromQuery] bool? confirm, [FromHeader(Name = SettingsRoutes.IfMatchHeader)] string? ifMatch, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {
-            var principal = reader.Read(http.Request);
+            NashaPrincipal principal = reader.Read(http.Request);
             return ToHttp(await settingsApi.ResetAsync(principal, key, ifMatch, confirm ?? false, cancellationToken), principal);
         }).WithName("ResetSetting").ProducesProblem(StatusCodes.Status412PreconditionFailed);
 

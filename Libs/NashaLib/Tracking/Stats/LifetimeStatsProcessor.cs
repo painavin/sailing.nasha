@@ -62,42 +62,42 @@ public sealed class LifetimeStatsProcessor(
         }
 
         // The start date and the delay are the owner's settings: reload them, and stop if the store can't be read or never loaded.
-        var loaded = await settings.RefreshAsync(cancellationToken);
+        SettingsSnapshot loaded = await settings.RefreshAsync(cancellationToken);
         if (!loaded.HasLoaded)
         {
             throw new InvalidOperationException("The owner's settings never loaded; refusing to compute the public stats on the catalog defaults.");
         }
 
-        var now = Trim(timeProvider.GetUtcNow());
-        var since = statsOptions.CurrentValue.Since;
+        DateTimeOffset now = Trim(timeProvider.GetUtcNow());
+        DateTimeOffset since = statsOptions.CurrentValue.Since;
 
-        var listed = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
+        Result<IReadOnlyList<Segment>> listed = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
         if (listed.IsFailure)
         {
             return listed.Error;
         }
 
         // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Legs of another splitter version would overlap the current ones.
-        var legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
+        List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
         if (legs.Any(leg => leg.SplitterVersion != segmentOptions.CurrentValue.SplitterVersion))
         {
             return Error.Conflict(PublicPassagesProcessor.OtherVersionMessage);
         }
 
-        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now));
-        var newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
+        LifetimeStats stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now));
+        Result<List<GpsFix>> newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
         if (newest.IsFailure)
         {
             return newest.Error;
         }
 
-        var previous = await statsStore.GetAsync(vesselId, cancellationToken);
+        Result<LifetimeStats?> previous = await statsStore.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
         {
             return previous.Error;
         }
 
-        var run = new LifetimeStatsRun(stats, previous.Value, legs.Count, apply)
+        LifetimeStatsRun run = new(stats, previous.Value, legs.Count, apply)
         {
             RecordId = $"{LifetimeStats.DocumentType}:{vesselId}",
             Freshness = SegmentFreshness.Of(listed.Value, newest.Value),
@@ -107,7 +107,7 @@ public sealed class LifetimeStatsProcessor(
             return run;
         }
 
-        var saved = await statsStore.UpsertAsync(vesselId, stats, cancellationToken);
+        Result saved = await statsStore.UpsertAsync(vesselId, stats, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error;
@@ -124,7 +124,7 @@ public sealed class LifetimeStatsProcessor(
 
     private static List<string> ChangedCounters(LifetimeStats stats, LifetimeStats? previous)
     {
-        var changed = new List<string>();
+        List<string> changed = new();
         void Add(string counter, bool differs)
         {
             if (differs)

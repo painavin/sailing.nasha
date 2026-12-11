@@ -35,7 +35,7 @@ internal static class StorageJson
 internal sealed class UtcDateTimeOffsetConverter : JsonConverter<DateTimeOffset>
 {
     public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var milliseconds) && StoredInstant.TryFromMilliseconds(milliseconds, out var instant)
+        reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out long milliseconds) && StoredInstant.TryFromMilliseconds(milliseconds, out DateTimeOffset instant)
             ? instant
             : throw new JsonException(StoredInstant.NotEpoch("a date field", reader.TokenType == JsonTokenType.String ? reader.GetString()! : reader.TokenType.ToString()).Message);
 

@@ -46,7 +46,7 @@ public sealed record IdentityKey
 
         // No trimming: surrounding whitespace means the value didn't come from Entra.
         if (string.IsNullOrEmpty(text) || text.Any(char.IsWhiteSpace)
-            || !Guid.TryParse(text, out var objectId) || objectId == Guid.Empty)
+            || !Guid.TryParse(text, out Guid objectId) || objectId == Guid.Empty)
         {
             return false;
         }

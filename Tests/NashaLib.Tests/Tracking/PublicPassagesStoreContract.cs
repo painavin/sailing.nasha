@@ -57,7 +57,7 @@ public abstract class PublicPassagesStoreContract
     [Fact]
     public async Task NothingStoredReadsAsNull()
     {
-        var read = await Store.GetAsync(Vessels.Nasha, None);
+        Result<PublicPassagesRecord?> read = await Store.GetAsync(Vessels.Nasha, None);
 
         Assert.True(read.IsSuccess);
         Assert.Null(read.Value);
@@ -66,10 +66,10 @@ public abstract class PublicPassagesStoreContract
     [Fact]
     public async Task AStoredRecordReadsBackWithEveryField()
     {
-        var record = Record();
+        PublicPassagesRecord record = Record();
 
         Assert.True((await Store.UpsertAsync(Vessels.Nasha, record, None)).IsSuccess);
-        var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
+        PublicPassagesRecord read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
 
         Assert.Equal((record.Since, record.ComputedThrough, record.ComputedAt), (read.Since, read.ComputedThrough, read.ComputedAt));
         Assert.True(record.SameResultAs(read));
@@ -82,7 +82,7 @@ public abstract class PublicPassagesStoreContract
         await Store.UpsertAsync(Vessels.Nasha, Record(1), None);
         await Store.UpsertAsync(Vessels.Nasha, Record(3, _since.AddDays(200)), None);
 
-        var read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
+        PublicPassagesRecord read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
 
         Assert.Equal((3, _since.AddDays(200)), (read.Passages.Count, read.ComputedAt));
     }
@@ -115,7 +115,7 @@ public abstract class PublicPassagesStoreContract
     [Fact]
     public async Task SubMillisecondTicksAreDroppedLikeEveryOtherStoredDate()
     {
-        var record = Record(1);
+        PublicPassagesRecord record = Record(1);
         record = record with { Passages = [record.Passages[0] with { Points = [record.Passages[0].Points[0] with { Time = _since.AddTicks(1234) }, record.Passages[0].Points[1]] }] };
 
         await Store.UpsertAsync(Vessels.Nasha, record, None);
@@ -150,10 +150,10 @@ public sealed class PublicPassagesDocumentFacts
     [Fact]
     public async Task TheDocumentIsOneRecordInTheVesselPartitionWithEpochMillisecondDates()
     {
-        var documents = new FakeLogbookDocuments();
+        FakeLogbookDocuments documents = new();
         await new CosmosPublicPassagesStore(documents).UpsertAsync(Vessels.Nasha, PublicPassagesStoreContract.Record(), None);
 
-        var body = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!.Body;
+        JsonObject body = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!.Body;
 
         Assert.Equal(("public-passages", Vessels.Nasha), ((string?)body["type"], (string?)body["vesselId"]));
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long)body["since"]!);
@@ -164,16 +164,16 @@ public sealed class PublicPassagesDocumentFacts
     [Fact]
     public async Task AFullRecordStaysWellUnderTheDocumentSizeLimit()
     {
-        var points = Enumerable.Range(0, PublicPassagesBuilder.MaxPointsPerPassage)
+        List<PublicPoint> points = Enumerable.Range(0, PublicPassagesBuilder.MaxPointsPerPassage)
             .Select(pointIdx => new PublicPoint(new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero).AddMinutes(pointIdx), 12.123456789012345 + pointIdx * 0.001, -123.123456789012345))
             .ToList();
-        var passage = new PublicPassage(points[0].Time, points[^1].Time, 123456, points);
-        var record = new PublicPassagesRecord([.. Enumerable.Repeat(passage, PublicPassagesBuilder.MaxPassages)], new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), points[^1].Time, points[^1].Time);
-        var documents = new FakeLogbookDocuments();
+        PublicPassage passage = new(points[0].Time, points[^1].Time, 123456, points);
+        PublicPassagesRecord record = new([.. Enumerable.Repeat(passage, PublicPassagesBuilder.MaxPassages)], new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), points[^1].Time, points[^1].Time);
+        FakeLogbookDocuments documents = new();
 
         await new CosmosPublicPassagesStore(documents).UpsertAsync(Vessels.Nasha, record, None);
 
-        var size = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!.Body.ToJsonString().Length;
+        int size = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!.Body.ToJsonString().Length;
         // Cosmos allows 2 MB a document; the cap keeps the worst case under 1 MB.
         Assert.InRange(size, 1, 1_000_000);
     }
@@ -181,15 +181,15 @@ public sealed class PublicPassagesDocumentFacts
     [Fact]
     public async Task ARecordStoredWithTheRetiredDroppedOldestPropertyStillReadsBack()
     {
-        var documents = new FakeLogbookDocuments();
-        var store = new CosmosPublicPassagesStore(documents);
+        FakeLogbookDocuments documents = new();
+        CosmosPublicPassagesStore store = new(documents);
         await store.UpsertAsync(Vessels.Nasha, PublicPassagesStoreContract.Record(), None);
-        var stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
-        var oldShape = (JsonObject)stored.Body.DeepClone();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
+        JsonObject oldShape = (JsonObject)stored.Body.DeepClone();
         oldShape["droppedOldestDistanceM"] = 12345.6;
         await documents.ReplaceAsync(Vessels.Nasha, oldShape, stored.ETag, None);
 
-        var read = await store.GetAsync(Vessels.Nasha, None);
+        Result<PublicPassagesRecord?> read = await store.GetAsync(Vessels.Nasha, None);
 
         Assert.True(read.IsSuccess);
         Assert.NotNull(read.Value);
@@ -199,14 +199,14 @@ public sealed class PublicPassagesDocumentFacts
     [Fact]
     public async Task ADateStoredAsIsoTextIsRefusedNamingTheDocument()
     {
-        var documents = new FakeLogbookDocuments();
+        FakeLogbookDocuments documents = new();
         await new CosmosPublicPassagesStore(documents).UpsertAsync(Vessels.Nasha, PublicPassagesStoreContract.Record(), None);
-        var stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
-        var text = (JsonObject)stored.Body.DeepClone();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
+        JsonObject text = (JsonObject)stored.Body.DeepClone();
         text["computedAt"] = "2025-01-01T00:00:00.0000000Z";
         await documents.ReplaceAsync(Vessels.Nasha, text, stored.ETag, None);
 
-        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosPublicPassagesStore(documents).GetAsync(Vessels.Nasha, None));
+        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosPublicPassagesStore(documents).GetAsync(Vessels.Nasha, None));
 
         Assert.Contains("public-passages:nasha", refused.Message, StringComparison.Ordinal);
     }
@@ -214,9 +214,9 @@ public sealed class PublicPassagesDocumentFacts
     [Fact]
     public void TheVerifyCommandKnowsTheDocumentType()
     {
-        var document = new JsonObject { ["id"] = "public-passages:nasha", ["type"] = PublicPassagesRecord.DocumentType, ["vesselId"] = Vessels.Nasha };
+        JsonObject document = new() { ["id"] = "public-passages:nasha", ["type"] = PublicPassagesRecord.DocumentType, ["vesselId"] = Vessels.Nasha };
 
-        var report = VerifyRules.Verify(Vessels.Nasha, [document]);
+        VerifyReport report = VerifyRules.Verify(Vessels.Nasha, [document]);
 
         Assert.Equal(0, report.Checks.Single(check => check.Number == 2).Problems);
     }

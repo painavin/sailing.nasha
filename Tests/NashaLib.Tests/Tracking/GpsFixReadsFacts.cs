@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,7 +40,7 @@ public class GpsFixReadsFacts
     {
         await _gpsFixes.WriteAsync([MakeGpsFix("old", _now.AddDays(-5), 10), MakeGpsFix("recent", _now.AddDays(-3).AddHours(-8), 10.1), MakeGpsFix("newest", _now.AddDays(-1), 10.2)], None);
 
-        var read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now.AddDays(-4), _now, None);
+        Result<List<GpsFix>> read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now.AddDays(-4), _now, None);
 
         Assert.Equal(["recent", "newest"], read.Value.Select(gpsFix => gpsFix.SourceGpsFixId));
     }
@@ -49,7 +50,7 @@ public class GpsFixReadsFacts
     {
         await _gpsFixes.WriteAsync([MakeGpsFix("old", _now.AddDays(-5), 10), MakeGpsFix("newest", _now.AddDays(-2), 10.2)], None);
 
-        var read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now, _now, None);
+        Result<List<GpsFix>> read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now, _now, None);
 
         Assert.Equal(["newest"], read.Value.Select(gpsFix => gpsFix.SourceGpsFixId));
     }
@@ -59,7 +60,7 @@ public class GpsFixReadsFacts
     {
         await _gpsFixes.WriteAsync([MakeGpsFix("real", _now.AddDays(-60), 10), MakeGpsFix("glitch", _now.AddHours(20), 30)], None);
 
-        var read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now.AddDays(-1), _now, None);
+        Result<List<GpsFix>> read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now.AddDays(-1), _now, None);
 
         Assert.Equal(["real", "glitch"], read.Value.Select(gpsFix => gpsFix.SourceGpsFixId));
     }
@@ -67,10 +68,10 @@ public class GpsFixReadsFacts
     [Fact]
     public async Task AGpsFixDatedLaterTheSameDayDoesNotHideTheRealNewestGpsFixOfAStaleFeed()
     {
-        var earlyToday = new DateTimeOffset(2026, 12, 10, 1, 0, 0, TimeSpan.Zero);
+        DateTimeOffset earlyToday = new(2026, 12, 10, 1, 0, 0, TimeSpan.Zero);
         await _gpsFixes.WriteAsync([MakeGpsFix("real", earlyToday.AddDays(-60), 10.01), MakeGpsFix("glitch", earlyToday.AddHours(10), 30)], None);
 
-        var read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, earlyToday.AddDays(-1), earlyToday, None);
+        Result<List<GpsFix>> read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, earlyToday.AddDays(-1), earlyToday, None);
 
         Assert.Equal(["real", "glitch"], read.Value.Select(gpsFix => gpsFix.SourceGpsFixId));
     }
@@ -78,7 +79,7 @@ public class GpsFixReadsFacts
     [Fact]
     public async Task AnEmptyStoreReadsNothing()
     {
-        var read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now, _now, None);
+        Result<List<GpsFix>> read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now, _now, None);
 
         Assert.Empty(read.Value);
     }

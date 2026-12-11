@@ -23,7 +23,7 @@ public class ResultFacts
     [Fact]
     public void SuccessHasNoError()
     {
-        var result = Result.Success();
+        Result result = Result.Success();
 
         Assert.True(result.IsSuccess);
         Assert.False(result.IsFailure);
@@ -65,9 +65,9 @@ public class ResultFacts
     [Fact]
     public void ReadingTheValueOfAFailureThrows()
     {
-        var result = Result.Failure<int>(Error.BoatOffline("no check-in for 2h"));
+        Result<int> result = Result.Failure<int>(Error.BoatOffline("no check-in for 2h"));
 
-        var exception = Assert.Throws<InvalidOperationException>(() => result.Value);
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => result.Value);
         Assert.Contains("BoatOffline", exception.Message);
     }
 

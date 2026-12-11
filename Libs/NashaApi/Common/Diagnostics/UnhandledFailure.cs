@@ -41,7 +41,7 @@ public static class UnhandledFailure
             return;
         }
 
-        var traceId = TraceReference.Of(context);
+        string traceId = TraceReference.Of(context);
         logger.LogError(exception, "Unhandled failure on {Method} {Path} (trace {TraceId}).", context.Request.Method, context.Request.Path, traceId);
         if (context.Response.HasStarted)
         {
@@ -52,7 +52,7 @@ public static class UnhandledFailure
         PerUserResponse.MarkNoStore(context.Response);
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/problem+json";
-        var problem = new ProblemDetails { Status = StatusCodes.Status500InternalServerError, Title = "Internal Server Error", Detail = Detail };
+        ProblemDetails problem = new() { Status = StatusCodes.Status500InternalServerError, Title = "Internal Server Error", Detail = Detail };
         problem.Extensions["traceId"] = traceId;
         await context.Response.WriteAsJsonAsync(problem, context.RequestAborted);
     }

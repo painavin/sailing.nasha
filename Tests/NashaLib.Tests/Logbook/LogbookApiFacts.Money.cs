@@ -21,6 +21,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using Xunit;
@@ -38,12 +39,12 @@ public partial class LogbookApiFacts
     [InlineData(LogbookCaller.Owner, true)]
     public async Task MoneyIsOnlyInTheListForThoseWhoMaySeeIt(LogbookCaller caller, bool seesMoney)
     {
-        var fixture = new F();
+        F fixture = new();
         await fixture.SeedAsync();
 
-        var list = (await fixture.Api.ListProjectsAsync(F.As(caller), new ListProjectsQuery(Vessels.Nasha), None)).Value;
+        ProjectListResponse list = (await fixture.Api.ListProjectsAsync(F.As(caller), new ListProjectsQuery(Vessels.Nasha), None)).Value;
 
-        var item = Assert.Single(list.AllItems());
+        ProjectListItemResponse item = Assert.Single(list.AllItems());
         Assert.Equal(seesMoney ? F.SeededBudget : null, item.Project.Money?.Budget);
 
         // The seeded note has a receipt (money) and a photo: Crew count only the photo.
@@ -56,19 +57,19 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task EachListItemCarriesItsTaskSummariesAndCounts()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var empty = await CreateAsync(fixture, F.ProjectRequest());
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectResponse empty = await CreateAsync(fixture, F.ProjectRequest());
         await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()), None);
 
-        var list = (await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
+        ProjectListResponse list = (await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
 
-        var seeded = list.AllItems().Single(item => item.Project.Id == seed.Project.Value.Id);
-        var task = Assert.Single(seeded.Tasks);
+        ProjectListItemResponse seeded = list.AllItems().Single(item => item.Project.Id == seed.Project.Value.Id);
+        ProjectTaskSummaryResponse task = Assert.Single(seeded.Tasks);
         Assert.Equal(new ProjectTaskSummaryResponse(seed.Task.Value.Id, "Book the rigger", ProjectTaskStatus.ToDo, F.KeyOf(F.EditorId), "Shannon", null), task);
         Assert.Equal(1, seeded.TasksTotal);
         Assert.Equal(2, seeded.NoteCount);
-        var fresh = list.AllItems().Single(item => item.Project.Id == empty.Id);
+        ProjectListItemResponse fresh = list.AllItems().Single(item => item.Project.Id == empty.Id);
         Assert.Empty(fresh.Tasks);
         Assert.Equal((0, 0, 0, 0), (fresh.TasksTotal, fresh.NoteCount, fresh.PhotoCount, fresh.DocumentCount));
     }
@@ -76,14 +77,14 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task TheListCarriesEveryTaskUpToTheLimit()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        for (var taskIdx = 1; taskIdx < LogbookLimits.MaxTasksPerProject; taskIdx++)
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        for (int taskIdx = 1; taskIdx < LogbookLimits.MaxTasksPerProject; taskIdx++)
         {
             await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, F.TaskRequest() with { Name = $"Task {taskIdx}" }), None);
         }
 
-        var item = Assert.Single((await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value.AllItems());
+        ProjectListItemResponse item = Assert.Single((await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value.AllItems());
 
         Assert.Equal(LogbookLimits.MaxTasksPerProject, item.TasksTotal);
         Assert.Equal(LogbookLimits.TasksOnProjectList, item.Tasks.Count);
@@ -92,10 +93,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task SettingsCarryTheBoatTimeZone()
     {
-        var fixture = new F();
+        F fixture = new();
         fixture.Settings.BoatTimeZone = "Pacific/Auckland";
 
-        var settings = (await fixture.Api.GetSettingsAsync(F.Crew, Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Crew, Vessels.Nasha, None)).Value;
 
         Assert.Equal("Pacific/Auckland", settings.BoatTimeZone);
         Assert.Equal("America/New_York", new LogbookOptions().BoatTimeZone);
@@ -107,13 +108,13 @@ public partial class LogbookApiFacts
     [InlineData(LogbookCaller.Owner, true)]
     public async Task MoneyIsOnlyInTheDetailForThoseWhoMaySeeIt(LogbookCaller caller, bool seesMoney)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var detail = (await fixture.Api.GetProjectAsync(F.As(caller), seed.ProjectRef, None)).Value;
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.As(caller), seed.ProjectRef, None)).Value;
 
         Assert.Equal(seesMoney ? F.SeededBudget : null, detail.Project.Money?.Budget);
-        var note = Assert.Single(detail.LatestNotes);
+        ProjectNoteResponse note = Assert.Single(detail.LatestNotes);
         Assert.Equal(seesMoney ? [F.ReceiptId, F.PhotoId, F.PendingId] : [F.PhotoId, F.PendingId], note.Attachments.Select(attachment => attachment.Id));
         Assert.Equal(1, detail.NotesTotal);
         AssertMoneyAbsentFromJson(detail, seesMoney);
@@ -124,12 +125,12 @@ public partial class LogbookApiFacts
     [InlineData(LogbookCaller.Editor, true)]
     public async Task MoneyIsOnlyOnTheDashboardForThoseWhoMaySeeIt(LogbookCaller caller, bool seesMoney)
     {
-        var fixture = new F();
+        F fixture = new();
         await fixture.SeedAsync();
 
-        var dashboard = (await fixture.Api.GetDashboardAsync(F.As(caller), Vessels.Nasha, None)).Value;
+        DashboardResponse dashboard = (await fixture.Api.GetDashboardAsync(F.As(caller), Vessels.Nasha, None)).Value;
 
-        var shown = dashboard.Panels.SelectMany(panel => panel.Projects).ToList();
+        List<ProjectResponse> shown = dashboard.Panels.SelectMany(panel => panel.Projects).ToList();
         Assert.NotEmpty(shown);
         Assert.All(shown, project => Assert.Equal(seesMoney, project.Money is not null));
         AssertMoneyAbsentFromJson(dashboard, seesMoney);
@@ -141,12 +142,12 @@ public partial class LogbookApiFacts
     [InlineData(LogbookCaller.Owner, true)]
     public async Task MoneyAttachmentsAreOnlyInTheNotesForThoseWhoMaySeeThem(LogbookCaller caller, bool seesMoney)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var notes = (await fixture.Api.ListNotesAsync(F.As(caller), seed.ProjectRef, None)).Value;
+        ProjectNoteListResponse notes = (await fixture.Api.ListNotesAsync(F.As(caller), seed.ProjectRef, None)).Value;
 
-        var note = Assert.Single(notes.Notes);
+        ProjectNoteResponse note = Assert.Single(notes.Notes);
         Assert.Equal(seesMoney ? [F.ReceiptId, F.PhotoId, F.PendingId] : [F.PhotoId, F.PendingId], note.Attachments.Select(attachment => attachment.Id));
         Assert.Equal(seesMoney, JsonSerializer.Serialize(notes, _web).Contains("rigger-quote.pdf", StringComparison.Ordinal));
     }
@@ -155,10 +156,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task WriteResponsesShowMoneyToThoseWhoMaySeeIt()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var updated = await fixture.Api.UpdateProjectAsync(
+        Result<ProjectResponse> updated = await fixture.Api.UpdateProjectAsync(
             F.Owner, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(new ProjectMoney(900m)), seed.Project.ETag), None);
 
         Assert.Equal(900m, updated.Value.Money?.Budget);
@@ -166,7 +167,7 @@ public partial class LogbookApiFacts
 
     private static void AssertMoneyAbsentFromJson(object response, bool seesMoney)
     {
-        var json = JsonSerializer.Serialize(response, _web);
+        string json = JsonSerializer.Serialize(response, _web);
         Assert.Equal(seesMoney, json.Contains("4321.5", StringComparison.Ordinal));
         Assert.Equal(seesMoney, json.Contains("\"budget\"", StringComparison.Ordinal));
     }
@@ -175,14 +176,14 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task NoResponseToCrewCarriesAnyMoney()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(777.25m)));
-        var api = fixture.Api;
-        var crew = F.Crew;
+        LogbookApi api = fixture.Api;
+        NashaPrincipal crew = F.Crew;
 
-        var settings = (await api.GetSettingsAsync(crew, Vessels.Nasha, None)).Value;
-        var dashboard = (await api.GetDashboardAsync(crew, Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse settings = (await api.GetSettingsAsync(crew, Vessels.Nasha, None)).Value;
+        DashboardResponse dashboard = (await api.GetDashboardAsync(crew, Vessels.Nasha, None)).Value;
         object[] responses =
         [
             settings,
@@ -194,10 +195,10 @@ public partial class LogbookApiFacts
 
         Assert.False(settings.CanSeeMoney);
         Assert.Null(dashboard.Money);
-        foreach (var response in responses)
+        foreach (object response in responses)
         {
-            var json = JsonSerializer.Serialize(response, response.GetType(), _web);
-            foreach (var leak in new[] { "4321.5", "777.25", "333.5", "\"budget\"", "\"spent\"", "\"currency\"", "rigger-quote.pdf", "\"isMoney\":true" })
+            string json = JsonSerializer.Serialize(response, response.GetType(), _web);
+            foreach (string? leak in new[] { "4321.5", "777.25", "333.5", "\"budget\"", "\"spent\"", "\"currency\"", "rigger-quote.pdf", "\"isMoney\":true" })
             {
                 Assert.False(json.Contains(leak, StringComparison.Ordinal), $"{response.GetType().Name} leaks {leak}");
             }
@@ -209,16 +210,16 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task CrewSendingMoneyIsRefusedAndNothingIsStored()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var money = new ProjectMoney(1m);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectMoney money = new(1m);
 
-        var created = await fixture.Api.CreateProjectAsync(F.Crew, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(money)), None);
-        var updated = await fixture.Api.UpdateProjectAsync(F.Crew, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(money), seed.Project.ETag), None);
+        Result<ProjectResponse> created = await fixture.Api.CreateProjectAsync(F.Crew, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(money)), None);
+        Result<ProjectResponse> updated = await fixture.Api.UpdateProjectAsync(F.Crew, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(money), seed.Project.ETag), None);
 
         Assert.Equal(ErrorKind.Forbidden, created.Error?.Kind);
         Assert.Equal(ErrorKind.Forbidden, updated.Error?.Kind);
-        var stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, seed.Project.Value.Id, None)).Value.Value;
+        Project stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, seed.Project.Value.Id, None)).Value.Value;
         Assert.Equal(F.SeededBudget, stored.Money?.Budget);
         Assert.Empty(fixture.Audit.Entries);
     }
@@ -226,11 +227,11 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task CrewAttachingAReceiptIsRefused()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var request = new ProjectNoteRequest("Receipt", [new(NoteAttachmentKind.Document, "r.pdf", "application/pdf", 10, IsMoney: true)]);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteRequest request = new("Receipt", [new(NoteAttachmentKind.Document, "r.pdf", "application/pdf", 10, IsMoney: true)]);
 
-        var result = await fixture.Api.CreateNoteAsync(F.Crew, new CreateNoteCommand(seed.ProjectRef, request), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(F.Crew, new CreateNoteCommand(seed.ProjectRef, request), None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
     }
@@ -238,11 +239,11 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task EditorsSetAndClearMoney()
     {
-        var fixture = new F();
+        F fixture = new();
 
-        var created = (await fixture.Api.CreateProjectAsync(
+        ProjectResponse created = (await fixture.Api.CreateProjectAsync(
             F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest(new ProjectMoney(500m))), None)).Value;
-        var cleared = await fixture.Api.UpdateProjectAsync(
+        Result<ProjectResponse> cleared = await fixture.Api.UpdateProjectAsync(
             F.Editor, new UpdateProjectCommand(new ProjectRef(Vessels.Nasha, created.Id), F.ProjectRequest(), created.Etag), None);
 
         Assert.Equal(500m, created.Money?.Budget);

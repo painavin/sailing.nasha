@@ -80,7 +80,7 @@ public static partial class UserRules
     public static bool TryNormaliseEmail(string? text, out string email)
     {
         email = string.Empty;
-        var trimmed = text?.Trim();
+        string? trimmed = text?.Trim();
         if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 254 || !PlainAddress().IsMatch(trimmed))
         {
             return false;
@@ -93,7 +93,7 @@ public static partial class UserRules
     public static bool TryParseRole(string? text, out string role)
     {
         role = string.Empty;
-        var match = RoleRules.SiteRoleNames.FirstOrDefault(name => string.Equals(name, text?.Trim(), StringComparison.OrdinalIgnoreCase));
+        string? match = RoleRules.SiteRoleNames.FirstOrDefault(name => string.Equals(name, text?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (match is null)
         {
             return false;
@@ -109,7 +109,7 @@ public static partial class UserRules
         ArgumentNullException.ThrowIfNull(user);
 
         IdentityKind[] priority = [IdentityKind.CodeAccount, IdentityKind.MicrosoftAccount, IdentityKind.Google, IdentityKind.PasswordAccount];
-        var kinds = user.Identities.Select(KindOf).ToHashSet();
+        HashSet<IdentityKind> kinds = user.Identities.Select(KindOf).ToHashSet();
         return priority.FirstOrDefault(kinds.Contains);
     }
 
@@ -127,7 +127,7 @@ public static partial class UserRules
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        var address = user.Identities.Where(CarriesEmail).Select(identity => identity.IssuerAssignedId).FirstOrDefault(id => !string.IsNullOrEmpty(id));
+        string? address = user.Identities.Where(CarriesEmail).Select(identity => identity.IssuerAssignedId).FirstOrDefault(id => !string.IsNullOrEmpty(id));
         return address ?? user.Mail;
     }
 
@@ -142,24 +142,24 @@ public static partial class UserRules
     public static bool TryDeriveUpnPattern(string sampleEmail, string sampleUpn, out string pattern)
     {
         pattern = string.Empty;
-        var at = sampleEmail.LastIndexOf('@');
+        int at = sampleEmail.LastIndexOf('@');
         if (at < 1 || at == sampleEmail.Length - 1)
         {
             return false;
         }
 
-        var local = sampleEmail[..at];
-        var domain = sampleEmail[(at + 1)..];
+        string local = sampleEmail[..at];
+        string domain = sampleEmail[(at + 1)..];
         // A bare local part under four letters would match inside the tenant's own domain, so it is not trusted.
-        foreach (var (token, placeholder) in new[] { (sampleEmail, "{email}"), ($"{local}_{domain}", "{local}_{domain}"), (local, "{local}") })
+        foreach ((string? token, string? placeholder) in new[] { (sampleEmail, "{email}"), ($"{local}_{domain}", "{local}_{domain}"), (local, "{local}") })
         {
-            var position = sampleUpn.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+            int position = sampleUpn.IndexOf(token, StringComparison.OrdinalIgnoreCase);
             if (position < 0 || (placeholder == "{local}" && local.Length < 4))
             {
                 continue;
             }
 
-            var candidate = sampleUpn[..position] + placeholder + sampleUpn[(position + token.Length)..];
+            string candidate = sampleUpn[..position] + placeholder + sampleUpn[(position + token.Length)..];
             if (string.Equals(ApplyUpnPattern(candidate, sampleEmail, Guid.Empty), sampleUpn, StringComparison.OrdinalIgnoreCase))
             {
                 pattern = candidate;
@@ -174,7 +174,7 @@ public static partial class UserRules
     public static bool TryDeriveGuidPattern(string sampleUpn, string defaultDomain, out string pattern)
     {
         pattern = string.Empty;
-        var at = sampleUpn.LastIndexOf('@');
+        int at = sampleUpn.LastIndexOf('@');
         if (at < 1 || !string.Equals(sampleUpn[(at + 1)..], defaultDomain, StringComparison.OrdinalIgnoreCase)
             || !Guid.TryParseExact(sampleUpn[..at], "D", out _))
         {
@@ -189,17 +189,17 @@ public static partial class UserRules
     // Shows a sign-in name's shape only: letters become 'a', digits '9', the domain stays.
     public static string MaskUpnShape(string upn)
     {
-        var at = upn.LastIndexOf('@');
-        var local = at < 0 ? upn : upn[..at];
-        var shape = new string(local.Select(character => char.IsDigit(character) ? '9' : char.IsLetter(character) ? 'a' : character).ToArray());
+        int at = upn.LastIndexOf('@');
+        string local = at < 0 ? upn : upn[..at];
+        string shape = new(local.Select(character => char.IsDigit(character) ? '9' : char.IsLetter(character) ? 'a' : character).ToArray());
         return at < 0 ? shape : shape + upn[at..];
     }
 
     public static string ApplyUpnPattern(string pattern, string email, Guid freshGuid)
     {
-        var at = email.LastIndexOf('@');
-        var local = email[..at];
-        var domain = email[(at + 1)..];
+        int at = email.LastIndexOf('@');
+        string local = email[..at];
+        string domain = email[(at + 1)..];
         return pattern.Replace("{guid}", freshGuid.ToString("D"), StringComparison.Ordinal)
             .Replace("{email}", email, StringComparison.Ordinal)
             .Replace("{local}_{domain}", $"{local}_{domain}", StringComparison.Ordinal)

@@ -34,7 +34,7 @@ public static class SettingsCodec
             return wire?.DeepClone();
         }
 
-        var instant = DateTimeOffset.ParseExact(wire.GetValue<string>(), "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        DateTimeOffset instant = DateTimeOffset.ParseExact(wire.GetValue<string>(), "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
         return JsonValue.Create(StoredInstant.ToEpochMilliseconds(instant));
     }
 
@@ -57,7 +57,7 @@ public static class SettingsCodec
             return DefaultETag;
         }
 
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(wire.ToJsonString()));
+        byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(wire.ToJsonString()));
         return $"\"{Convert.ToHexString(bytes, 0, 8).ToLowerInvariant()}\"";
     }
 
@@ -69,7 +69,7 @@ public static class SettingsCodec
 
     private static string Normalise(string etag)
     {
-        var text = etag.Trim();
+        string text = etag.Trim();
         if (text.StartsWith("W/", StringComparison.Ordinal))
         {
             text = text[2..];

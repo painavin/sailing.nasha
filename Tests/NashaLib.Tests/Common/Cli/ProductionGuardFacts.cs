@@ -31,9 +31,9 @@ public class ProductionGuardFacts
     [InlineData(NashaEnvironment.Test)]
     public async Task NonProductionNeedsNoConfirmation(NashaEnvironment environment)
     {
-        var console = new FakeConsole(isInputInteractive: false);
+        FakeConsole console = new(isInputInteractive: false);
 
-        var result = await Guard(console).ConfirmAsync(environment, CancellationToken.None);
+        Result result = await Guard(console).ConfirmAsync(environment, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0, console.LinesRead);
@@ -44,9 +44,9 @@ public class ProductionGuardFacts
     [InlineData("  prod  ")]
     public async Task ProdIsAllowedWhenConfirmed(string answer)
     {
-        var console = new FakeConsole(isInputInteractive: true, answer);
+        FakeConsole console = new(isInputInteractive: true, answer);
 
-        var result = await Guard(console).ConfirmAsync(NashaEnvironment.Prod, CancellationToken.None);
+        Result result = await Guard(console).ConfirmAsync(NashaEnvironment.Prod, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("PRODUCTION", console.OutWriter.ToString());
@@ -62,9 +62,9 @@ public class ProductionGuardFacts
     [InlineData(null)]
     public async Task ProdIsRefusedOnAnyOtherAnswer(string? answer)
     {
-        var console = new FakeConsole(isInputInteractive: true, answer);
+        FakeConsole console = new(isInputInteractive: true, answer);
 
-        var result = await Guard(console).ConfirmAsync(NashaEnvironment.Prod, CancellationToken.None);
+        Result result = await Guard(console).ConfirmAsync(NashaEnvironment.Prod, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
@@ -74,9 +74,9 @@ public class ProductionGuardFacts
     public async Task ProdIsRefusedWhenInputIsRedirected()
     {
         // Even a scripted "prod" on a pipe must not count as a person confirming.
-        var console = new FakeConsole(isInputInteractive: false, "prod");
+        FakeConsole console = new(isInputInteractive: false, "prod");
 
-        var result = await Guard(console).ConfirmAsync(NashaEnvironment.Prod, CancellationToken.None);
+        Result result = await Guard(console).ConfirmAsync(NashaEnvironment.Prod, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
@@ -91,9 +91,9 @@ public class ProductionGuardFacts
     [Fact]
     public async Task AWritingVerbOnProdRunsWhenTheSignedInIdentityIsTheOwner()
     {
-        var console = new FakeConsole(isInputInteractive: true, "prod");
+        FakeConsole console = new(isInputInteractive: true, "prod");
 
-        var result = await Guard(console, owner: OwnerId.ToUpperInvariant()).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
+        Result result = await Guard(console, owner: OwnerId.ToUpperInvariant()).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
     }
@@ -101,10 +101,10 @@ public class ProductionGuardFacts
     [Fact]
     public async Task AWritingVerbOnProdIsRefusedForAnotherIdentityWithoutPrintingIds()
     {
-        var console = new FakeConsole(isInputInteractive: true, "prod");
-        var other = "99999999-2222-3333-4444-555555555555";
+        FakeConsole console = new(isInputInteractive: true, "prod");
+        string other = "99999999-2222-3333-4444-555555555555";
 
-        var result = await Guard(console, new FakeTokenCredential(other), OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
+        Result result = await Guard(console, new FakeTokenCredential(other), OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Forbidden, result.Error.Kind);
@@ -117,9 +117,9 @@ public class ProductionGuardFacts
     [InlineData("  ")]
     public async Task AWritingVerbOnProdIsRefusedWithoutAConfiguredOwner(string? owner)
     {
-        var console = new FakeConsole(isInputInteractive: true, "prod");
+        FakeConsole console = new(isInputInteractive: true, "prod");
 
-        var result = await Guard(console, owner: owner).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
+        Result result = await Guard(console, owner: owner).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Contains("NASHA_OWNER_OBJECT_ID", result.Error.Message, StringComparison.Ordinal);
@@ -128,9 +128,9 @@ public class ProductionGuardFacts
     [Fact]
     public async Task AWritingVerbOnProdIsRefusedWhenTheTokenCannotBeRead()
     {
-        var console = new FakeConsole(isInputInteractive: true, "prod");
+        FakeConsole console = new(isInputInteractive: true, "prod");
 
-        var result = await Guard(console, new FakeTokenCredential(null), OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
+        Result result = await Guard(console, new FakeTokenCredential(null), OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.DoesNotContain(OwnerId, result.Error.Message, StringComparison.Ordinal);
@@ -139,9 +139,9 @@ public class ProductionGuardFacts
     [Fact]
     public async Task ARightIdentityStillNeedsTheTypedConfirmation()
     {
-        var console = new FakeConsole(isInputInteractive: true, "no");
+        FakeConsole console = new(isInputInteractive: true, "no");
 
-        var result = await Guard(console, owner: OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
+        Result result = await Guard(console, owner: OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
 
         Assert.True(result.IsFailure);
     }
@@ -149,9 +149,9 @@ public class ProductionGuardFacts
     [Fact]
     public async Task ANonWritingVerbOnProdNeverReadsTheIdentity()
     {
-        var console = new FakeConsole(isInputInteractive: true, "prod");
+        FakeConsole console = new(isInputInteractive: true, "prod");
 
-        var result = await Guard(console, new FakeTokenCredential(null)).ConfirmAsync(NashaEnvironment.Prod, writes: false, CancellationToken.None);
+        Result result = await Guard(console, new FakeTokenCredential(null)).ConfirmAsync(NashaEnvironment.Prod, writes: false, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
     }
@@ -159,11 +159,11 @@ public class ProductionGuardFacts
     [Fact]
     public async Task ThePromptAppearsBeforeTheAzureCall()
     {
-        var console = new FakeConsole(isInputInteractive: true, "prod");
+        FakeConsole console = new(isInputInteractive: true, "prod");
         string? outputAtCall = null;
-        var credential = new FakeTokenCredential(OwnerId) { OnCall = () => outputAtCall = console.OutWriter.ToString() };
+        FakeTokenCredential credential = new(OwnerId) { OnCall = () => outputAtCall = console.OutWriter.ToString() };
 
-        var result = await Guard(console, credential, OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
+        Result result = await Guard(console, credential, OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("Type 'prod' to continue", outputAtCall, StringComparison.Ordinal);
@@ -174,10 +174,10 @@ public class ProductionGuardFacts
     [Fact]
     public async Task ASlowTokenTimesOutWithAPlainMessage()
     {
-        var console = new FakeConsole(isInputInteractive: true, "prod");
-        var credential = new FakeTokenCredential(OwnerId) { Hang = true };
+        FakeConsole console = new(isInputInteractive: true, "prod");
+        FakeTokenCredential credential = new(OwnerId) { Hang = true };
 
-        var result = await Guard(console, credential, OwnerId, TimeSpan.FromMilliseconds(50)).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
+        Result result = await Guard(console, credential, OwnerId, TimeSpan.FromMilliseconds(50)).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Contains("Timed out", result.Error.Message, StringComparison.Ordinal);
@@ -187,8 +187,8 @@ public class ProductionGuardFacts
     [Fact]
     public async Task ADryRunSkipsTheIdentityCheckAndAnApplyDoesIt()
     {
-        var dryRun = new FakeTokenCredential(OwnerId);
-        var apply = new FakeTokenCredential(OwnerId);
+        FakeTokenCredential dryRun = new(OwnerId);
+        FakeTokenCredential apply = new(OwnerId);
 
         await Guard(new FakeConsole(isInputInteractive: true, "prod"), dryRun, OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: false, CancellationToken.None);
         await Guard(new FakeConsole(isInputInteractive: true, "prod"), apply, OwnerId).ConfirmAsync(NashaEnvironment.Prod, writes: true, CancellationToken.None);

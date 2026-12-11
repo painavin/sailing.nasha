@@ -31,14 +31,14 @@ internal sealed class SettingsProcess : IDisposable
     public SettingsProcess(ISettingsStore? store = null, IDictionary<string, string?>? appsettings = null)
     {
         Store = store ?? new InMemorySettingsStore();
-        var values = new Dictionary<string, string?> { ["Nasha:Environment"] = "Local" };
-        foreach (var (key, value) in appsettings ?? new Dictionary<string, string?>())
+        Dictionary<string, string?> values = new() { ["Nasha:Environment"] = "Local" };
+        foreach ((string key, string? value) in appsettings ?? new Dictionary<string, string?>())
         {
             values[key] = value;
         }
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        var services = new ServiceCollection();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        ServiceCollection services = new();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)));
         services.AddSingleton<IAuditLog>(new InMemoryAuditLog());
@@ -64,15 +64,15 @@ internal sealed class SettingsProcess : IDisposable
 
     public async Task<Result> TrySaveAsync(string key, JsonNode value, bool confirm = false)
     {
-        var service = _provider.GetRequiredService<SettingsService>();
-        var etag = (await service.GetAsync(_owner, key, CancellationToken.None)).Value.ETag;
-        var saved = await service.SaveAsync(new SettingsEdit("owner", _owner, key, etag) { Confirm = confirm }, value, CancellationToken.None);
+        SettingsService service = _provider.GetRequiredService<SettingsService>();
+        string etag = (await service.GetAsync(_owner, key, CancellationToken.None)).Value.ETag;
+        Result<SettingState> saved = await service.SaveAsync(new SettingsEdit("owner", _owner, key, etag) { Confirm = confirm }, value, CancellationToken.None);
         return saved.IsSuccess ? Result.Success() : saved.Error;
     }
 
     public async Task SaveAsync(string key, JsonNode value)
     {
-        var saved = await TrySaveAsync(key, value);
+        Result saved = await TrySaveAsync(key, value);
         Assert.True(saved.IsSuccess, saved.ToString());
     }
 

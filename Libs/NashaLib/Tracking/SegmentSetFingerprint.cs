@@ -32,7 +32,7 @@ public sealed class SegmentSetFingerprint(ISegmentStore segments)
 {
     public async Task<Result<string>> ComputeAsync(string vesselId, CancellationToken cancellationToken)
     {
-        var listed = await segments.ListAsync(vesselId, new SegmentRange(), cancellationToken);
+        Result<IReadOnlyList<Segment>> listed = await segments.ListAsync(vesselId, new SegmentRange(), cancellationToken);
         return listed.IsFailure ? listed.Error : Of(listed.Value);
     }
 
@@ -40,7 +40,7 @@ public sealed class SegmentSetFingerprint(ISegmentStore segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
-        var lines = segments
+        IOrderedEnumerable<string> lines = segments
             .Where(segment => segment.Kind == SegmentKind.Leg && !segment.Open)
             .Select(segment => string.Create(CultureInfo.InvariantCulture, $"{segment.Id}|{segment.End.ToUnixTimeMilliseconds()}"))
             .Order(StringComparer.Ordinal);

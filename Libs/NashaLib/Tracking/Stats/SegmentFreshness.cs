@@ -30,8 +30,8 @@ public sealed record SegmentFreshness(DateTimeOffset? SegmentsEndAt, DateTimeOff
         ArgumentNullException.ThrowIfNull(segments);
         ArgumentNullException.ThrowIfNull(newestGpsFixes);
 
-        var ends = segments.Select(segment => (DateTimeOffset?)segment.End).ToList();
-        var times = newestGpsFixes.Where(gpsFix => gpsFix.Valid).Select(gpsFix => (DateTimeOffset?)gpsFix.Time).ToList();
+        List<DateTimeOffset?> ends = segments.Select(segment => (DateTimeOffset?)segment.End).ToList();
+        List<DateTimeOffset?> times = newestGpsFixes.Where(gpsFix => gpsFix.Valid).Select(gpsFix => (DateTimeOffset?)gpsFix.Time).ToList();
         return new SegmentFreshness(ends.Max(), times.Max());
     }
 

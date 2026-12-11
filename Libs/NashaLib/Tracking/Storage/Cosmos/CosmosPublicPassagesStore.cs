@@ -39,7 +39,7 @@ internal sealed class CosmosPublicPassagesStore(ILogbookDocuments documents) : I
             return error;
         }
 
-        var stored = await documents.ReadAsync(vesselId, PublicPassagesDocument.IdOf(vesselId), cancellationToken);
+        StoredDocument? stored = await documents.ReadAsync(vesselId, PublicPassagesDocument.IdOf(vesselId), cancellationToken);
         return Result.Success<PublicPassagesRecord?>(stored is null ? null : PublicPassagesDocument.FromDocument(stored.Body));
     }
 
@@ -51,12 +51,12 @@ internal sealed class CosmosPublicPassagesStore(ILogbookDocuments documents) : I
             return error;
         }
 
-        var id = PublicPassagesDocument.IdOf(vesselId);
-        var document = PublicPassagesDocument.ToDocument(vesselId, record);
-        for (var attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
+        string id = PublicPassagesDocument.IdOf(vesselId);
+        JsonObject document = PublicPassagesDocument.ToDocument(vesselId, record);
+        for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
-            var stored = await documents.ReadAsync(vesselId, id, cancellationToken);
-            var written = stored is null
+            StoredDocument? stored = await documents.ReadAsync(vesselId, id, cancellationToken);
+            DocumentWrite written = stored is null
                 ? await documents.CreateAsync(vesselId, document, cancellationToken)
                 : await documents.ReplaceAsync(vesselId, document, stored.ETag, cancellationToken);
 
@@ -77,9 +77,9 @@ internal static class PublicPassagesDocument
 
     public static JsonObject ToDocument(string vesselId, PublicPassagesRecord record)
     {
-        var body = JsonSerializer.SerializeToNode(record, StorageJson.Options)?.AsObject()
+        JsonObject body = JsonSerializer.SerializeToNode(record, StorageJson.Options)?.AsObject()
             ?? throw new InvalidOperationException("The public passages serialised to nothing.");
-        var document = new JsonObject
+        JsonObject document = new()
         {
             [CosmosDocumentMapping.IdProperty] = IdOf(vesselId),
             [CosmosDocumentMapping.TypeProperty] = PublicPassagesRecord.DocumentType,
@@ -87,7 +87,7 @@ internal static class PublicPassagesDocument
             // The container's partition key is /vesselId.
             [CosmosDocumentMapping.VesselIdProperty] = vesselId,
         };
-        foreach (var (name, value) in body.ToList())
+        foreach ((string? name, JsonNode? value) in body.ToList())
         {
             body.Remove(name);
             document[name] = value;
@@ -100,8 +100,8 @@ internal static class PublicPassagesDocument
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var body = new JsonObject();
-        foreach (var (name, value) in document)
+        JsonObject body = new();
+        foreach ((string? name, JsonNode? value) in document)
         {
             if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty or CosmosDocumentMapping.VesselIdProperty || name.StartsWith('_'))
             {
@@ -112,7 +112,7 @@ internal static class PublicPassagesDocument
         }
 
         // A stamp with a missing or wrong field reads as no stamp: the record is never served, and the next run rewrites it.
-        var unreadable = false;
+        bool unreadable = false;
         if (body["stamp"] is { } stampNode && !TryReadStamp(stampNode))
         {
             body.Remove("stamp");
@@ -121,7 +121,7 @@ internal static class PublicPassagesDocument
 
         try
         {
-            var record = body.Deserialize<PublicPassagesRecord>(StorageJson.Options)
+            PublicPassagesRecord record = body.Deserialize<PublicPassagesRecord>(StorageJson.Options)
                 ?? throw new InvalidDataException($"Document {document[CosmosDocumentMapping.IdProperty]} is empty.");
             return unreadable ? record with { StampUnreadable = true } : record;
         }

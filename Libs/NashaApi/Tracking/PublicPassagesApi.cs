@@ -98,7 +98,7 @@ public sealed partial class PublicPassagesApi(
 
     public async Task<Result<PublicPassagesResponse>> GetAsync(string? callerAddress, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
+        DateTimeOffset now = timeProvider.GetUtcNow();
         if (!limiter.TryAcquire(RateLimitPolicies.PublicPassages, callerAddress, site.CurrentValue.PublicRateLimitPerMinute, now))
         {
             return Error.RateLimited("Too many requests; try again in a minute.");
@@ -118,7 +118,7 @@ public sealed partial class PublicPassagesApi(
                 return raced.Replay();
             }
 
-            var entry = await ReadAsync(now, cancellationToken);
+            CacheEntry entry = await ReadAsync(now, cancellationToken);
             _cached = entry;
             return entry.Replay();
         }
@@ -132,7 +132,7 @@ public sealed partial class PublicPassagesApi(
     {
         try
         {
-            var stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
+            Result<PublicPassagesRecord?> stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
             if (stored.IsFailure)
             {
                 return new CacheEntry(null, stored.Error, null, now);
@@ -148,7 +148,7 @@ public sealed partial class PublicPassagesApi(
             // or the segment set) empties the answer until tracking public is run again: a bigger zone or delay, or a rebuilt
             // log, must retract what was published, and a smaller one must not be trusted. An old record with no stamp is treated
             // the same. Only the hash of the segments is read here, never a position.
-            var record = stored.Value;
+            PublicPassagesRecord? record = stored.Value;
             if (record is { StampUnreadable: true })
             {
                 LogUnreadableStamp(logger);
@@ -157,7 +157,7 @@ public sealed partial class PublicPassagesApi(
 
             if (record is not null)
             {
-                var segmentsHash = await fingerprint.ComputeAsync(Vessels.Nasha, cancellationToken);
+                Result<string> segmentsHash = await fingerprint.ComputeAsync(Vessels.Nasha, cancellationToken);
                 if (segmentsHash.IsFailure)
                 {
                     return new CacheEntry(null, segmentsHash.Error, null, now);
@@ -182,7 +182,7 @@ public sealed partial class PublicPassagesApi(
     // A clock that moved back counts as stale, so a bad clock can't pin an old answer.
     private CacheEntry? Fresh(DateTimeOffset now)
     {
-        var cached = _cached;
+        CacheEntry? cached = _cached;
         if (cached is null || now < cached.At)
         {
             return null;
@@ -225,7 +225,7 @@ public sealed partial class PublicPassagesApi(
 
     private static DateTimeOffset ToSeconds(DateTimeOffset time)
     {
-        var utc = time.ToUniversalTime();
+        DateTimeOffset utc = time.ToUniversalTime();
         return new DateTimeOffset(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, utc.Second, TimeSpan.Zero);
     }
 }

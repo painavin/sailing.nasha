@@ -22,6 +22,7 @@ using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 
 namespace NashaFn.Apis.Http;
@@ -37,20 +38,20 @@ public sealed class RequestAttachmentUpload(PrincipalReader reader, LogbookApi l
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var access = logbookApi.CheckAccess(principal, vesselId, edit: true);
+        NashaPrincipal principal = reader.Read(request);
+        Result access = logbookApi.CheckAccess(principal, vesselId, edit: true);
         if (access.IsFailure)
         {
             return LogbookHttp.Problem(access.Error, principal);
         }
 
-        var read = await LogbookHttp.ReadBodyAsync<UploadAttachmentRequest>(request, principal, cancellationToken);
+        BodyRead<UploadAttachmentRequest> read = await LogbookHttp.ReadBodyAsync<UploadAttachmentRequest>(request, principal, cancellationToken);
         if (read.Body is not { } body)
         {
             return read.Refusal!;
         }
 
-        var command = new UploadAttachmentCommand(new NoteRef(vesselId, projectId, noteId), body);
+        UploadAttachmentCommand command = new(new NoteRef(vesselId, projectId, noteId), body);
         return LogbookHttp.ToHttp(await logbookApi.RequestUploadAsync(principal, command, cancellationToken), principal);
     }
 }

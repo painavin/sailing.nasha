@@ -15,6 +15,7 @@
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Linq;
 using System.Threading;
@@ -64,17 +65,17 @@ public sealed class NashaCli
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var parseResult = RootCommand.Parse(args);
+        ParseResult parseResult = RootCommand.Parse(args);
 
         // A command action not set through SetVerbAction would skip the production guard.
-        var commandAction = parseResult.CommandResult.Command.Action;
+        CommandLineAction? commandAction = parseResult.CommandResult.Command.Action;
         if (commandAction is not null && ReferenceEquals(parseResult.Action, commandAction) && commandAction is not GuardedVerbAction)
         {
             throw new InvalidOperationException(
                 $"Command '{parseResult.CommandResult.Command.Name}' has an action that bypasses the production guard.");
         }
 
-        var exitCode = await parseResult.InvokeAsync(configuration, cancellationToken);
+        int exitCode = await parseResult.InvokeAsync(configuration, cancellationToken);
         return parseResult.Errors.Count > 0 ? ExitCodes.Usage : exitCode;
     }
 
@@ -96,7 +97,7 @@ public sealed class NashaCli
 
     private static Option<NashaEnvironment> CreateEnvOption()
     {
-        var option = new Option<NashaEnvironment>(EnvOptionName)
+        Option<NashaEnvironment> option = new(EnvOptionName)
         {
             Description = "The data environment to act on. prod asks you to type 'prod' first.",
             HelpName = "local|test|prod",
@@ -106,8 +107,8 @@ public sealed class NashaCli
             // Names only, so "--env 3" can't mean Prod.
             CustomParser = result =>
             {
-                var text = result.Tokens.Count == 1 ? result.Tokens[0].Value : null;
-                if (NashaEnvironments.TryParse(text, out var environment))
+                string? text = result.Tokens.Count == 1 ? result.Tokens[0].Value : null;
+                if (NashaEnvironments.TryParse(text, out NashaEnvironment environment))
                 {
                     return environment;
                 }
@@ -122,7 +123,7 @@ public sealed class NashaCli
 
     private RootCommand CreateRootCommand()
     {
-        var root = new RootCommand("SV Nasha utilities. Production needs --env prod and a typed confirmation.")
+        RootCommand root = new("SV Nasha utilities. Production needs --env prod and a typed confirmation.")
         {
             EnvOption,
         };

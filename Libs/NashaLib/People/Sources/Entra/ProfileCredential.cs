@@ -31,7 +31,7 @@ public sealed class ProfileCredential(string? configDir, TokenCredential inner) 
     public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
     {
         _gate.Wait(cancellationToken);
-        var previous = Environment.GetEnvironmentVariable(ConfigDirVariable);
+        string? previous = Environment.GetEnvironmentVariable(ConfigDirVariable);
         try
         {
             Environment.SetEnvironmentVariable(ConfigDirVariable, configDir);
@@ -47,7 +47,7 @@ public sealed class ProfileCredential(string? configDir, TokenCredential inner) 
     public override async ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
-        var previous = Environment.GetEnvironmentVariable(ConfigDirVariable);
+        string? previous = Environment.GetEnvironmentVariable(ConfigDirVariable);
         try
         {
             Environment.SetEnvironmentVariable(ConfigDirVariable, configDir);

@@ -67,7 +67,7 @@ public sealed record ProcessRunSummary(
     {
         get
         {
-            for (var stepIdx = 0; stepIdx < Steps.Count; stepIdx++)
+            for (int stepIdx = 0; stepIdx < Steps.Count; stepIdx++)
             {
                 if (Steps[stepIdx].Status == ProcessStepStatus.Failed)
                 {

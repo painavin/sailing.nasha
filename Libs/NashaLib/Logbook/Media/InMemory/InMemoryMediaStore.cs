@@ -54,7 +54,7 @@ public sealed class InMemoryMediaStore : LocalMediaStoreBase
     public override Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken)
     {
         CheckPrefix(prefix);
-        foreach (var name in _blobs.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        foreach (string? name in _blobs.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToList())
         {
             _blobs.TryRemove(name, out _);
             _created.TryRemove(name, out _);
@@ -65,7 +65,7 @@ public sealed class InMemoryMediaStore : LocalMediaStoreBase
 
     public override async IAsyncEnumerable<MediaBlobEntry> ListAsync(string prefix, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        foreach (var (name, bytes) in _blobs.Where(blob => blob.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        foreach ((string? name, byte[]? bytes) in _blobs.Where(blob => blob.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
         {
             cancellationToken.ThrowIfCancellationRequested();
             yield return new MediaBlobEntry(name, _created.GetValueOrDefault(name, _clock.GetUtcNow()), bytes.Length);
@@ -82,7 +82,7 @@ public sealed class InMemoryMediaStore : LocalMediaStoreBase
     }
 
     protected override Task<byte[]?> LoadAsync(string blobName, CancellationToken cancellationToken) =>
-        Task.FromResult(_blobs.TryGetValue(blobName, out var bytes) ? bytes : null);
+        Task.FromResult(_blobs.TryGetValue(blobName, out byte[]? bytes) ? bytes : null);
 
     protected override Task<bool> RemoveAsync(string blobName, CancellationToken cancellationToken) =>
         Task.FromResult(_blobs.TryRemove(blobName, out _) | _created.TryRemove(blobName, out _));

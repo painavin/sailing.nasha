@@ -44,7 +44,7 @@ public class TrackingHostFacts
 
     private static async Task<WebApplication> StartAsync()
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
@@ -54,7 +54,7 @@ public class TrackingHostFacts
 
     private static HttpClient ClientFor(WebApplication app, string? devUser)
     {
-        var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
         if (devUser is not null)
         {
             client.DefaultRequestHeaders.Add("Cookie", $"nasha_dev_user={devUser}");
@@ -69,10 +69,10 @@ public class TrackingHostFacts
     [InlineData("owner")]
     public async Task TheOldTracksRouteIsGone(string? devUser)
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
 
-        using var response = await client.GetAsync(RemovedTracks);
+        using HttpResponseMessage response = await client.GetAsync(RemovedTracks);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -84,10 +84,10 @@ public class TrackingHostFacts
     [InlineData("crew", HttpStatusCode.NotFound)]
     public async Task TheLatestGpsFixIsNoStoreAndRefusalsAreProblemDetails(string? devUser, HttpStatusCode expected)
     {
-        await using var app = await StartAsync();
-        using var client = ClientFor(app, devUser);
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
 
-        using var response = await client.GetAsync("/api/tracking/latest");
+        using HttpResponseMessage response = await client.GetAsync("/api/tracking/latest");
 
         Assert.Equal(expected, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore, "Cache-Control: no-store");
@@ -101,22 +101,22 @@ public class TrackingHostFacts
     [InlineData(LogbookCaller.Crew, 200)]
     public async Task TheLatestGpsFixTriggerReadsThePrincipal(LogbookCaller caller, int expected)
     {
-        var store = new InMemoryGpsFixStore();
+        InMemoryGpsFixStore store = new();
         await store.WriteAsync(
             [new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, "a", new DateTimeOffset(2026, 1, 1, 6, 0, 0, TimeSpan.Zero), 1.0, -30.0, true)],
             CancellationToken.None);
-        var api = new TrackingApi(store, new RoleGuard(), new FakeLogger<TrackingApi>());
-        var context = new DefaultHttpContext();
-        var principal = LogbookApiFixture.As(caller);
+        TrackingApi api = new(store, new RoleGuard(), new FakeLogger<TrackingApi>());
+        DefaultHttpContext context = new();
+        NashaPrincipal principal = LogbookApiFixture.As(caller);
         if (principal.User is { } user)
         {
             context.Request.Headers[ClientPrincipalHeader.Name] =
                 ClientPrincipalHeader.Encode(SignInProviders.Entra, user.Value, user.Value, principal.Roles);
         }
 
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
 
-        var result = await new NashaFn.Apis.Http.GetLatestGpsFix(reader, api).Run(context.Request, CancellationToken.None);
+        IActionResult result = await new NashaFn.Apis.Http.GetLatestGpsFix(reader, api).Run(context.Request, CancellationToken.None);
 
         Assert.Equal(expected, Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode ?? 200);
         Assert.Equal(PerUserResponse.CacheControl, context.Response.Headers.CacheControl.ToString());

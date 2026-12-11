@@ -43,7 +43,7 @@ public class UnhandledFailureFacts
 
     private static DefaultHttpContext NewContext(CancellationToken aborted = default)
     {
-        var context = new DefaultHttpContext { RequestAborted = aborted };
+        DefaultHttpContext context = new() { RequestAborted = aborted };
         context.Response.Body = new MemoryStream();
         context.Request.Method = "GET";
         context.Request.Path = "/api/vessels/nasha/logbook/dashboard";
@@ -55,13 +55,13 @@ public class UnhandledFailureFacts
     [Fact]
     public async Task TheClientGetsAFixedBodyAndNeverTheExceptionOrItsStack()
     {
-        var context = NewContext();
-        var logger = new CapturingLogger();
-        var secret = new InvalidOperationException("Requested value 'Active' was not found at /home/runner/CosmosDocumentMapping.cs:114");
+        DefaultHttpContext context = NewContext();
+        CapturingLogger logger = new();
+        InvalidOperationException secret = new("Requested value 'Active' was not found at /home/runner/CosmosDocumentMapping.cs:114");
 
         await UnhandledFailure.WriteAsync(context, secret, logger);
 
-        var body = BodyOf(context);
+        string body = BodyOf(context);
         Assert.Equal(500, context.Response.StatusCode);
         Assert.Equal("no-store", context.Response.Headers.CacheControl);
         Assert.Contains(UnhandledFailure.Detail, body, StringComparison.Ordinal);
@@ -75,10 +75,10 @@ public class UnhandledFailureFacts
     [Fact]
     public async Task ACancelledRequestIsA499WarningWithNoBody()
     {
-        using var aborted = new CancellationTokenSource();
+        using CancellationTokenSource aborted = new CancellationTokenSource();
         await aborted.CancelAsync();
-        var context = NewContext(aborted.Token);
-        var logger = new CapturingLogger();
+        DefaultHttpContext context = NewContext(aborted.Token);
+        CapturingLogger logger = new();
 
         await UnhandledFailure.WriteAsync(context, new OperationCanceledException(aborted.Token), logger);
 
@@ -90,8 +90,8 @@ public class UnhandledFailureFacts
     [Fact]
     public async Task ACancellationNobodyAskedForIsStillAnError()
     {
-        var context = NewContext();
-        var logger = new CapturingLogger();
+        DefaultHttpContext context = NewContext();
+        CapturingLogger logger = new();
 
         await UnhandledFailure.WriteAsync(context, new TaskCanceledException("timeout"), logger);
 

@@ -73,7 +73,7 @@ public sealed class LifetimeStatsProcessorFacts
     // One stored segment of 1 km (0.5 nm) by default, ten minutes long, starting at start.
     private async Task SeedPairAsync(string id, DateTimeOffset start, double distanceM = 1000, SegmentKind kind = SegmentKind.Leg, string? version = null, bool open = false)
     {
-        var segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddMinutes(10), distanceM, kind, open) with { SplitterVersion = version ?? new SegmentOptions().SplitterVersion };
+        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddMinutes(10), distanceM, kind, open) with { SplitterVersion = version ?? new SegmentOptions().SplitterVersion };
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
         Assert.NotEmpty(id);
     }
@@ -86,7 +86,7 @@ public sealed class LifetimeStatsProcessorFacts
     {
         await SeedPairAsync("x", _now.AddDays(-10));
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+        LifetimeStatsRun run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
         Assert.Equal((0.5, false, "lifetime-stats:nasha"), (run.Stats.MilesSailedNm, run.Applied, run.RecordId));
         Assert.Null((await _stats.GetAsync(Vessels.Nasha, None)).Value);
@@ -98,11 +98,11 @@ public sealed class LifetimeStatsProcessorFacts
     {
         await SeedPairAsync("x", _now.AddDays(-10));
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
+        LifetimeStatsRun run = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
 
         Assert.True(run.Applied);
         Assert.Equal(0.5, (await _stats.GetAsync(Vessels.Nasha, None)).Value!.MilesSailedNm);
-        var entry = Assert.Single(_audit.Entries);
+        AuditEntry entry = Assert.Single(_audit.Entries);
         Assert.Equal((AuditActions.StatsLifetimeCompute, "lifetime-stats:nasha", Vessels.Nasha), (entry.Action, entry.TargetId, entry.VesselId));
         Assert.Contains(LifetimeCounters.MilesSailed, entry.ChangedFields);
     }
@@ -111,10 +111,10 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task RunningTwiceWithTheSameGpsFixesChangesNothingButTheComputedTimes()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
-        var first = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
+        LifetimeStatsRun first = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
 
         _time.Advance(TimeSpan.FromMinutes(5));
-        var second = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
+        LifetimeStatsRun second = (await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None)).Value;
 
         Assert.True(first.Changed);
         Assert.False(second.Changed);
@@ -131,7 +131,7 @@ public sealed class LifetimeStatsProcessorFacts
         await SeedPairAsync("justEnded", _now.AddMinutes(-11));
         await SeedPairAsync("open", _now.AddMinutes(-5), distanceM: 5000, open: true);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+        LifetimeStatsRun run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
         Assert.Equal(Math.Round((1000 + 5000) / 1852.0, 1), run.Stats.MilesSailedNm);
     }
@@ -143,7 +143,7 @@ public sealed class LifetimeStatsProcessorFacts
         await SeedPairAsync("leg", _now.AddDays(-10));
         await _gpsFixes.WriteAsync([MakeGpsFix("a", _now.AddDays(-11), 0), MakeGpsFix("b", _now.AddDays(-11).AddMinutes(10), 500_000)], None);
 
-        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+        LifetimeStatsRun run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
         Assert.Equal(0.5, run.Stats.MilesSailedNm);
     }
@@ -162,10 +162,10 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task TheStoredPublicRecordMakesNoDifferenceEvenWhenItIsStaleOrMismatched()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
-        var without = await MilesAsync();
-        var published = new InMemoryPublicPassagesStore();
-        var passage = new PublicPassage(_now.AddDays(-10), _now.AddDays(-10).AddMinutes(10), 99_999, [new PublicPoint(_now.AddDays(-10), 10, 20), new PublicPoint(_now.AddDays(-10).AddMinutes(10), 10.1, 20)]);
-        var stale = new PublicPassagesRecord([passage], LifetimeStatsOptions.DefaultSince, _now, _now) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 7 }, "other", "other") };
+        double without = await MilesAsync();
+        InMemoryPublicPassagesStore published = new();
+        PublicPassage passage = new(_now.AddDays(-10), _now.AddDays(-10).AddMinutes(10), 99_999, [new PublicPoint(_now.AddDays(-10), 10, 20), new PublicPoint(_now.AddDays(-10).AddMinutes(10), 10.1, 20)]);
+        PublicPassagesRecord stale = new([passage], LifetimeStatsOptions.DefaultSince, _now, _now) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 7 }, "other", "other") };
         Assert.True((await published.UpsertAsync(Vessels.Nasha, stale, None)).IsSuccess);
 
         Assert.Equal((0.5, 0.5), (without, await MilesAsync()));
@@ -175,9 +175,9 @@ public sealed class LifetimeStatsProcessorFacts
     public void NeitherTheProcessorNorTheCalculatorTakesAnythingFromThePublicPassages()
     {
         // The stats are true miles from the segments; a public-record input must not creep back in.
-        foreach (var type in new[] { typeof(LifetimeStatsProcessor), typeof(LifetimeStatsCalculator), typeof(LifetimeStatsRequest) })
+        foreach (Type type in new[] { typeof(LifetimeStatsProcessor), typeof(LifetimeStatsCalculator), typeof(LifetimeStatsRequest) })
         {
-            var members = type.GetConstructors().SelectMany(ctor => ctor.GetParameters().Select(parameter => parameter.ParameterType))
+            IEnumerable<Type> members = type.GetConstructors().SelectMany(ctor => ctor.GetParameters().Select(parameter => parameter.ParameterType))
                 .Concat(type.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Select(field => field.FieldType))
                 .Concat(type.GetProperties(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Select(property => property.PropertyType))
                 .Concat(type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).SelectMany(method => method.GetParameters().Select(parameter => parameter.ParameterType)));
@@ -190,7 +190,7 @@ public sealed class LifetimeStatsProcessorFacts
     {
         await SeedPairAsync("old", _now.AddDays(-10), version: "0;old");
 
-        var run = await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
+        Result<LifetimeStatsRun> run = await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
 
         Assert.Equal(ErrorKind.Conflict, run.Error!.Kind);
         Assert.Empty(_audit.Entries);
@@ -210,7 +210,7 @@ public sealed class LifetimeStatsProcessorFacts
     [InlineData("  ")]
     public async Task ApplyWithoutAnActorIsRefusedAndWritesNothing(string actor)
     {
-        var run = await Processor().RunAsync(Vessels.Nasha, apply: true, actor, None);
+        Result<LifetimeStatsRun> run = await Processor().RunAsync(Vessels.Nasha, apply: true, actor, None);
 
         Assert.Equal(ErrorKind.Validation, run.Error!.Kind);
         Assert.Empty(_audit.Entries);
@@ -228,7 +228,7 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task TheVerbAuditsTheVerifiedOwnerOnProd()
     {
-        var guard = await VerifiedGuardAsync("11111111-2222-3333-4444-555555555555");
+        ProductionGuard guard = await VerifiedGuardAsync("11111111-2222-3333-4444-555555555555");
 
         await Command(NashaEnvironment.Prod, guard).RunAsync(Vessels.Nasha, apply: true, None);
 
@@ -238,7 +238,7 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task OnProdWithoutAVerifiedSignInNothingIsWritten()
     {
-        var result = await Command(NashaEnvironment.Prod).RunAsync(Vessels.Nasha, apply: true, None);
+        Result result = await Command(NashaEnvironment.Prod).RunAsync(Vessels.Nasha, apply: true, None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Empty(_audit.Entries);
@@ -247,8 +247,8 @@ public sealed class LifetimeStatsProcessorFacts
 
     private async Task<ProductionGuard> VerifiedGuardAsync(string objectId)
     {
-        var console = new FakeConsole(isInputInteractive: true, ProductionGuard.ConfirmationWord);
-        var guard = new ProductionGuard(console, new FakeTokenCredential(objectId), Options.Create(new ProductionGuardOptions { OwnerObjectId = objectId }));
+        FakeConsole console = new(isInputInteractive: true, ProductionGuard.ConfirmationWord);
+        ProductionGuard guard = new(console, new FakeTokenCredential(objectId), Options.Create(new ProductionGuardOptions { OwnerObjectId = objectId }));
         Assert.True((await guard.ConfirmAsync(NashaEnvironment.Prod, writes: true, None)).IsSuccess);
         return guard;
     }
@@ -256,12 +256,12 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task NothingBeforeTheConfiguredStartIsCounted()
     {
-        var since = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset since = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
         await SeedPairAsync("old", since.AddMinutes(-20));
         await SeedPairAsync("new", since.AddDays(5));
         await SeedPairAsync("startsOnSince", since, distanceM: 1852);
 
-        var run = (await Processor(since: since).RunAsync(Vessels.Nasha, false, "tester", None)).Value;
+        LifetimeStatsRun run = (await Processor(since: since).RunAsync(Vessels.Nasha, false, "tester", None)).Value;
 
         Assert.Equal((1.5, since), (run.Stats.MilesSailedNm, run.Stats.Since));
     }
@@ -269,12 +269,12 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task LegsSpreadOverYearsAreAllCounted()
     {
-        for (var legIdx = 0; legIdx < 8; legIdx++)
+        for (int legIdx = 0; legIdx < 8; legIdx++)
         {
             await SeedPairAsync($"w{legIdx}", _now.AddDays(-400 + 45 * legIdx));
         }
 
-        var run = (await Processor(since: _now.AddDays(-401)).RunAsync(Vessels.Nasha, false, "tester", None)).Value;
+        LifetimeStatsRun run = (await Processor(since: _now.AddDays(-401)).RunAsync(Vessels.Nasha, false, "tester", None)).Value;
 
         Assert.Equal((8, 4.3), (run.LegsRead, run.Stats.MilesSailedNm));
     }
@@ -282,7 +282,7 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task AnUnknownVesselIsNotFoundAndNothingIsWritten()
     {
-        var run = await Processor().RunAsync("atlantis", apply: true, "tester", None);
+        Result<LifetimeStatsRun> run = await Processor().RunAsync("atlantis", apply: true, "tester", None);
 
         Assert.Equal(ErrorKind.NotFound, run.Error!.Kind);
         Assert.Empty(_audit.Entries);
@@ -291,7 +291,7 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
-        var processor = new LifetimeStatsProcessor(
+        LifetimeStatsProcessor processor = new(
             _gpsFixes, _segments, _stats, new ThrowingAudit(), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, "tester", None));
@@ -301,11 +301,11 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task TheVerbPrintsAggregatesTheLiveNoteAndTheRecordId()
     {
         await SeedPairAsync("x", _now.AddDays(-10));
-        var command = Command();
+        StatsCommand command = Command();
 
-        var result = await command.RunAsync(Vessels.Nasha, apply: true, None);
+        Result result = await command.RunAsync(Vessels.Nasha, apply: true, None);
 
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
         Assert.Contains("Miles sailed: 0.5 nm (stored-legs-2)", output, StringComparison.Ordinal);
         Assert.Contains("Passages: 0 (pending)", output, StringComparison.Ordinal);
@@ -323,7 +323,7 @@ public sealed class LifetimeStatsProcessorFacts
 
         await Command().RunAsync(Vessels.Nasha, apply: false, None);
 
-        var output = _console.OutWriter.ToString();
+        string output = _console.OutWriter.ToString();
         Assert.Contains("Segments last built through 2026-11-30 12:10 UTC.", output, StringComparison.Ordinal);
         Assert.Contains("Warning: the segments are older than the newest GPS fix. Run NashaApp tracking process first", output, StringComparison.Ordinal);
     }
@@ -342,7 +342,7 @@ public sealed class LifetimeStatsProcessorFacts
     [Fact]
     public async Task TheVerbDryRunSaysNothingWasWritten()
     {
-        var command = Command();
+        StatsCommand command = Command();
 
         await command.RunAsync(Vessels.Nasha, apply: false, None);
 
@@ -368,7 +368,7 @@ public sealed class PublicOptionsFacts
     [InlineData(PublicTrackingOptions.MaxDelayMinutes + 1, false)]
     public void TheDelayIsAnyWholeMinuteFromZeroTo72Hours(int hours, bool valid)
     {
-        var result = new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayMinutes = hours });
+        ValidateOptionsResult result = new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { DelayMinutes = hours });
 
         Assert.Equal(valid, result.Succeeded);
     }
@@ -378,10 +378,10 @@ public sealed class PublicOptionsFacts
     {
         Assert.Equal(1440, new PublicTrackingOptions().DelayMinutes);
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), new LifetimeStatsOptions().Since);
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayMinutes"] = "2880", ["Nasha:Stats:Since"] = "2025-03-01T00:00:00Z" })
             .Build();
-        var provider = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
+        ServiceProvider provider = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
 
         Assert.Equal(2880, provider.GetRequiredService<IOptions<PublicTrackingOptions>>().Value.DelayMinutes);
         Assert.Equal(new DateTimeOffset(2025, 3, 1, 0, 0, 0, TimeSpan.Zero), provider.GetRequiredService<IOptions<LifetimeStatsOptions>>().Value.Since);
@@ -390,10 +390,10 @@ public sealed class PublicOptionsFacts
     [Fact]
     public void ABadDelayStopsStartup()
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayMinutes"] = "-5" })
             .Build();
-        var provider = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
+        ServiceProvider provider = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
 
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<PublicTrackingOptions>>().Value);
     }
@@ -401,7 +401,7 @@ public sealed class PublicOptionsFacts
     [Fact]
     public void ASinceWithALocalOffsetOrBefore1970IsRefused()
     {
-        var validator = new LifetimeStatsOptionsValidator();
+        LifetimeStatsOptionsValidator validator = new();
 
         Assert.True(validator.Validate(null, new LifetimeStatsOptions()).Succeeded);
         Assert.False(validator.Validate(null, new LifetimeStatsOptions { Since = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.FromHours(2)) }).Succeeded);

@@ -16,6 +16,7 @@
 using System;
 using System.CommandLine;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -32,10 +33,10 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        var apply = new Option<bool>("--apply") { Description = "Store the result. Without it nothing is written." };
-        var allowNoZones = new Option<bool>("--allow-no-zones") { Description = "Apply even though no privacy zone is configured (the home berth then shows)." };
-        var verb = new Command(VerbName, "Recompute the public passages from the stored GPS fixes (dry run unless --apply).")
+        Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
+        Option<bool> apply = new("--apply") { Description = "Store the result. Without it nothing is written." };
+        Option<bool> allowNoZones = new("--allow-no-zones") { Description = "Apply even though no privacy zone is configured (the home berth then shows)." };
+        Command verb = new(VerbName, "Recompute the public passages from the stored GPS fixes (dry run unless --apply).")
         {
             vessel,
             apply,
@@ -54,20 +55,20 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
     public async Task<Result> RunAsync(string vesselId, PublicPassagesRunOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var apply = options.Apply;
-        var ran = await processor.RunAsync(vesselId, options, cancellationToken);
+        bool apply = options.Apply;
+        Result<PublicPassagesRun> ran = await processor.RunAsync(vesselId, options, cancellationToken);
         if (ran.IsFailure)
         {
             return ran.Error;
         }
 
-        var run = ran.Value;
-        var counts = run.Counts;
-        var output = console.Out;
-        var number = CultureInfo.InvariantCulture;
+        PublicPassagesRun run = ran.Value;
+        PublicPassagesResult counts = run.Counts;
+        TextWriter output = console.Out;
+        CultureInfo number = CultureInfo.InvariantCulture;
         await output.WriteLineAsync(apply ? "Public passages" : "Dry run: public passages");
         await output.WriteLineAsync(string.Create(number, $"  {run.GpsFixesRead} GPS fix(es) read; {counts.LegsFound} stored leg(s) found."));
-        foreach (var line in run.Freshness.Lines())
+        foreach (string line in run.Freshness.Lines())
         {
             await output.WriteLineAsync(line);
         }

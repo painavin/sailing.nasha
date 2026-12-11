@@ -28,6 +28,7 @@ using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Azure.Functions.Worker;
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaFn.Apis.Http;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using Xunit;
@@ -97,9 +98,9 @@ public class LogbookFnTriggerFacts
 
     private static DefaultHttpContext Request(LogbookSeed seed, TriggerCall call)
     {
-        var spec = _triggers[call.Name];
-        var context = new DefaultHttpContext();
-        var principal = F.As(call.Caller);
+        TriggerSpec spec = _triggers[call.Name];
+        DefaultHttpContext context = new();
+        NashaPrincipal principal = F.As(call.Caller);
         if (principal.User is { } user)
         {
             context.Request.Headers[ClientPrincipalHeader.Name] =
@@ -111,7 +112,7 @@ public class LogbookFnTriggerFacts
             context.Request.QueryString = new QueryString(call.Query);
         }
 
-        var body = call.Body ?? (spec.BodyKind is { } kind ? ValidBody(kind) : null);
+        string? body = call.Body ?? (spec.BodyKind is { } kind ? ValidBody(kind) : null);
         if (body is not null)
         {
             context.Request.ContentType = call.ContentType;
@@ -133,13 +134,13 @@ public class LogbookFnTriggerFacts
 
     private static async Task<(int Status, HttpContext Context)> RunAsync(F fixture, LogbookSeed seed, TriggerCall call)
     {
-        var type = _functions.GetType($"NashaFn.Apis.Http.{call.Name}", throwOnError: true)!;
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
-        var trigger = Activator.CreateInstance(type, reader, fixture.Api)!;
-        var run = type.GetMethod("Run")!;
-        var context = Request(seed, call);
+        Type type = _functions.GetType($"NashaFn.Apis.Http.{call.Name}", throwOnError: true)!;
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        object trigger = Activator.CreateInstance(type, reader, fixture.Api)!;
+        MethodInfo run = type.GetMethod("Run")!;
+        DefaultHttpContext context = Request(seed, call);
 
-        var arguments = run.GetParameters().Select(parameter => parameter.Name switch
+        object[] arguments = run.GetParameters().Select(parameter => parameter.Name switch
         {
             "request" => (object)context.Request,
             "vesselId" => seed.Project.Value.VesselId,
@@ -151,16 +152,16 @@ public class LogbookFnTriggerFacts
             _ => throw new InvalidOperationException($"{call.Name} has an unexpected parameter {parameter.Name}."),
         }).ToArray();
 
-        var result = await (Task<IActionResult>)run.Invoke(trigger, arguments)!;
-        var status = Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode ?? 200;
+        IActionResult result = await (Task<IActionResult>)run.Invoke(trigger, arguments)!;
+        int status = Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode ?? 200;
         return (status, context);
     }
 
     private static async Task<(int Status, HttpContext Context, F Fixture)> RunAsync(TriggerCall call)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var (status, context) = await RunAsync(fixture, seed, call);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        (int status, HttpContext context) = await RunAsync(fixture, seed, call);
         return (status, context, fixture);
     }
 
@@ -170,7 +171,7 @@ public class LogbookFnTriggerFacts
     [Fact]
     public void TheListCoversEveryLogbookTrigger()
     {
-        var logbookTriggers = _functions.GetTypes()
+        IOrderedEnumerable<string> logbookTriggers = _functions.GetTypes()
             .Where(type => type.GetMethod("Run")?.GetCustomAttribute<FunctionAttribute>() is not null)
             .Where(type => type.GetMethod("Run")!.GetParameters()
                 .Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()?.Route)
@@ -185,7 +186,7 @@ public class LogbookFnTriggerFacts
     [MemberData(nameof(EveryTrigger))]
     public async Task AnEditorsValidCallSucceedsAndIsNoStore(string name)
     {
-        var (status, context, fixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor));
+        (int status, HttpContext context, F fixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor));
 
         Assert.Equal(name.StartsWith("Delete", StringComparison.Ordinal) && name != "DeleteAttachment" ? 204 : 200, status);
         AssertNoStore(context);
@@ -196,8 +197,8 @@ public class LogbookFnTriggerFacts
     [MemberData(nameof(EveryTrigger))]
     public async Task TheTriggerReadsThePrincipal(string name)
     {
-        var (anonymous, anonymousContext, _) = await RunAsync(new TriggerCall(name, LogbookCaller.Anonymous));
-        var (crew, crewContext, crewFixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew));
+        (int anonymous, HttpContext anonymousContext, F _) = await RunAsync(new TriggerCall(name, LogbookCaller.Anonymous));
+        (int crew, HttpContext crewContext, F crewFixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew));
 
         Assert.Equal(401, anonymous);
         Assert.Equal(_triggers[name].Write ? 403 : 200, crew);
@@ -210,10 +211,10 @@ public class LogbookFnTriggerFacts
     [MemberData(nameof(BodyTriggers))]
     public async Task ABadBodyIsA400OnlyAfterTheRoleCheck(string name)
     {
-        var (editor, editorContext, editorFixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { Body = "{\"name\": " });
-        var (crew, _, _) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew) { Body = "{\"name\": " });
-        var (anonymous, _, _) = await RunAsync(new TriggerCall(name, LogbookCaller.Anonymous) { Body = "{\"name\": " });
-        var (notJson, _, _) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { ContentType = "text/plain" });
+        (int editor, HttpContext editorContext, F editorFixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { Body = "{\"name\": " });
+        (int crew, HttpContext _, F _) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew) { Body = "{\"name\": " });
+        (int anonymous, HttpContext _, F _) = await RunAsync(new TriggerCall(name, LogbookCaller.Anonymous) { Body = "{\"name\": " });
+        (int notJson, HttpContext _, F _) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { ContentType = "text/plain" });
 
         Assert.Equal(400, editor);
         Assert.Equal(403, crew);
@@ -227,10 +228,10 @@ public class LogbookFnTriggerFacts
     [MemberData(nameof(BodyTriggers))]
     public async Task ABodyOverTheCapIsA413AndUnreadForRefusedCallers(string name)
     {
-        var oversized = "{\"text\":\"" + new string('x', LogbookApi.MaxRequestBytes) + "\"}";
+        string oversized = "{\"text\":\"" + new string('x', LogbookApi.MaxRequestBytes) + "\"}";
 
-        var (editor, editorContext, _) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { Body = oversized });
-        var (crew, crewContext, _) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew) { Body = oversized });
+        (int editor, HttpContext editorContext, F _) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { Body = oversized });
+        (int crew, HttpContext crewContext, F _) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew) { Body = oversized });
 
         Assert.Equal(413, editor);
         Assert.Equal(403, crew);
@@ -242,16 +243,16 @@ public class LogbookFnTriggerFacts
     [Fact]
     public async Task AValidationFailureCarriesTheErrorsMap()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
-        var trigger = new NashaFn.Apis.Http.CreateProject(reader, fixture.Api);
-        var context = Request(seed, new TriggerCall("CreateProject", LogbookCaller.Editor)
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        CreateProject trigger = new(reader, fixture.Api);
+        DefaultHttpContext context = Request(seed, new TriggerCall("CreateProject", LogbookCaller.Editor)
         {
             Body = JsonSerializer.Serialize(F.ProjectRequest() with { Title = "", Category = "Sails" }, _web),
         });
 
-        var result = Assert.IsType<ObjectResult>(await trigger.Run(context.Request, Vessels.Nasha, CancellationToken.None));
+        ObjectResult result = Assert.IsType<ObjectResult>(await trigger.Run(context.Request, Vessels.Nasha, CancellationToken.None));
 
         Assert.Equal(400, result.StatusCode);
         Assert.Contains("application/problem+json", result.ContentTypes);
@@ -283,12 +284,12 @@ public class LogbookFnTriggerFacts
     [MemberData(nameof(MalformedPrincipals))]
     public async Task AMalformedPrincipalIsA401(string why, string[] headerValues)
     {
-        var fixture = new F();
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
-        var context = new DefaultHttpContext();
+        F fixture = new();
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        DefaultHttpContext context = new();
         context.Request.Headers[ClientPrincipalHeader.Name] = new Microsoft.Extensions.Primitives.StringValues(headerValues);
 
-        var result = await new NashaFn.Apis.Http.GetLogbookSettings(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
+        IActionResult result = await new NashaFn.Apis.Http.GetLogbookSettings(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
 
         Assert.True(Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode == 401, why);
         Assert.False(reader.Read(context.Request).IsAuthenticated, why);
@@ -297,7 +298,7 @@ public class LogbookFnTriggerFacts
     [Fact]
     public async Task AValidPrincipalWithoutTheRoleIs403Not401()
     {
-        var (status, _, _) = await RunAsync(new TriggerCall("GetLogbookSettings", LogbookCaller.Guest));
+        (int status, HttpContext _, F _) = await RunAsync(new TriggerCall("GetLogbookSettings", LogbookCaller.Guest));
 
         Assert.Equal(403, status);
     }
@@ -306,8 +307,8 @@ public class LogbookFnTriggerFacts
     [MemberData(nameof(IfMatchTriggers))]
     public async Task AMissingIfMatchIsA400ForEditorsAnd403ForCrew(string name)
     {
-        var (editor, _, fixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { SendIfMatch = false });
-        var (crew, _, _) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew) { SendIfMatch = false });
+        (int editor, HttpContext _, F fixture) = await RunAsync(new TriggerCall(name, LogbookCaller.Editor) { SendIfMatch = false });
+        (int crew, HttpContext _, F _) = await RunAsync(new TriggerCall(name, LogbookCaller.Crew) { SendIfMatch = false });
 
         Assert.Equal(400, editor);
         Assert.Equal(403, crew);
@@ -318,14 +319,14 @@ public class LogbookFnTriggerFacts
     [Fact]
     public async Task ListProjectsReadsTheSectionCursorAndLimitFromTheQueryString()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest() with { Status = ProjectStatus.Planned, Priority = ProjectPriority.Normal }), CancellationToken.None);
 
-        var (status, context) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = "?section=planned&limit=1" });
-        var section = Assert.Single(await ReadListAsync(fixture, seed, "?section=planned&limit=1"));
-        var (more, _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = $"?section=planned&cursor={section.NextCursor}" });
-        var (everything, _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew));
+        (int status, HttpContext context) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = "?section=planned&limit=1" });
+        ProjectSectionResponse section = Assert.Single(await ReadListAsync(fixture, seed, "?section=planned&limit=1"));
+        (int more, HttpContext _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = $"?section=planned&cursor={section.NextCursor}" });
+        (int everything, HttpContext _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew));
 
         Assert.Equal((200, 200, 200), (status, more, everything));
         Assert.Equal((1, 2), (section.Items.Count, section.Total));
@@ -336,13 +337,13 @@ public class LogbookFnTriggerFacts
     [Fact]
     public async Task ListProjectsReadsTheViewFromTheQueryString()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest() with { Status = ProjectStatus.Planned, Priority = ProjectPriority.Normal }), CancellationToken.None);
 
-        var (status, context) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = "?view=open&limit=1" });
-        var pane = await ReadPaneAsync(fixture, seed, "?view=open&limit=1");
-        var (more, _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = $"?view=open&cursor={pane.NextCursor}" });
+        (int status, HttpContext context) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = "?view=open&limit=1" });
+        ProjectPaneResponse pane = await ReadPaneAsync(fixture, seed, "?view=open&limit=1");
+        (int more, HttpContext _) = await RunAsync(fixture, seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = $"?view=open&cursor={pane.NextCursor}" });
 
         Assert.Equal((200, 200), (status, more));
         Assert.Equal((ProjectView.Open, 1, 2), (pane.View, pane.Items.Count, pane.Total));
@@ -359,9 +360,9 @@ public class LogbookFnTriggerFacts
     [InlineData("?limit=5")]
     public async Task ListProjectsRefusesABadQueryOnlyAfterTheRoleCheck(string query)
     {
-        var (crew, crewContext, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
-        var (anonymous, _, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Anonymous) { Query = query });
-        var (shore, _, _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Lookout) { Query = query });
+        (int crew, HttpContext crewContext, F _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
+        (int anonymous, HttpContext _, F _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Anonymous) { Query = query });
+        (int shore, HttpContext _, F _) = await RunAsync(new TriggerCall("ListProjects", LogbookCaller.Lookout) { Query = query });
 
         Assert.Equal((400, 401, 403), (crew, anonymous, shore));
         AssertNoStore(crewContext);
@@ -369,17 +370,17 @@ public class LogbookFnTriggerFacts
 
     private static async Task<ProjectPaneResponse> ReadPaneAsync(F fixture, LogbookSeed seed, string query)
     {
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
-        var context = Request(seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
-        var result = await new NashaFn.Apis.Http.ListProjects(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        DefaultHttpContext context = Request(seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
+        IActionResult result = await new NashaFn.Apis.Http.ListProjects(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
         return Assert.IsType<ProjectListResponse>(Assert.IsType<OkObjectResult>(result).Value).Pane!;
     }
 
     private static async Task<IReadOnlyList<ProjectSectionResponse>> ReadListAsync(F fixture, LogbookSeed seed, string query)
     {
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
-        var context = Request(seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
-        var result = await new NashaFn.Apis.Http.ListProjects(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        DefaultHttpContext context = Request(seed, new TriggerCall("ListProjects", LogbookCaller.Crew) { Query = query });
+        IActionResult result = await new NashaFn.Apis.Http.ListProjects(reader, fixture.Api).Run(context.Request, Vessels.Nasha, CancellationToken.None);
         return Assert.IsType<ProjectListResponse>(Assert.IsType<OkObjectResult>(result).Value).Sections;
     }
 }

@@ -25,9 +25,9 @@ internal sealed class CosmosWarmUp(Container container) : IStorageWarmUp
     {
         // Token, account and container metadata, then a one-row query to open the data connections.
         await container.ReadContainerAsync(cancellationToken: cancellationToken);
-        using var feed = container.GetItemQueryStreamIterator(
+        using FeedIterator feed = container.GetItemQueryStreamIterator(
             new QueryDefinition("SELECT TOP 1 c.id FROM c"), requestOptions: new QueryRequestOptions { MaxItemCount = 1 });
-        using var response = await feed.ReadNextAsync(cancellationToken);
+        using ResponseMessage response = await feed.ReadNextAsync(cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 }

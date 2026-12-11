@@ -13,6 +13,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,7 +32,7 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var access = AuthorizeProject(principal, command.Project, edit: true);
+        Result<IReadOnlySet<Role>> access = AuthorizeProject(principal, command.Project, edit: true);
         if (access.IsFailure)
         {
             return access.Error;
@@ -42,20 +43,20 @@ public sealed partial class LogbookApi
             return MissingBody();
         }
 
-        var now = timeProvider.GetUtcNow();
-        var actor = Actor(principal);
-        var blank = new ProjectTask(
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        string actor = Actor(principal);
+        ProjectTask blank = new(
             LogbookIds.NewId(), command.Project.VesselId, command.Project.ProjectId, string.Empty, ProjectTaskStatus.ToDo,
             null, null, null, new AuditStamp(actor, now, actor, now));
-        var people = await PeopleAsync(cancellationToken);
-        var built = BuildTask(blank, command.Request, people);
+        LogbookPeople people = await PeopleAsync(cancellationToken);
+        Result<ProjectTask> built = BuildTask(blank, command.Request, people);
         if (built.IsFailure)
         {
             return built.Error;
         }
 
-        var task = built.Value;
-        var created = await store.CreateTaskAsync(task, cancellationToken);
+        ProjectTask task = built.Value;
+        Result<Versioned<ProjectTask>> created = await store.CreateTaskAsync(task, cancellationToken);
         if (created.IsFailure)
         {
             return created.Error;
@@ -71,8 +72,8 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var target = command.Task;
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.TaskId]);
+        TaskRef target = command.Task;
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.TaskId]);
         if (access.IsFailure)
         {
             return access.Error;
@@ -83,13 +84,13 @@ public sealed partial class LogbookApi
             return MissingBody();
         }
 
-        var allowed = CheckIfMatch(command.IfMatch);
+        Result allowed = CheckIfMatch(command.IfMatch);
         if (allowed.IsFailure)
         {
             return allowed.Error;
         }
 
-        var stored = await store.GetTaskAsync(target.VesselId, target.ProjectId, target.TaskId, cancellationToken);
+        Result<Versioned<ProjectTask>> stored = await store.GetTaskAsync(target.VesselId, target.ProjectId, target.TaskId, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
@@ -100,18 +101,18 @@ public sealed partial class LogbookApi
             return Changed();
         }
 
-        var now = timeProvider.GetUtcNow();
-        var actor = Actor(principal);
-        var before = stored.Value.Value;
-        var people = await PeopleAsync(cancellationToken);
-        var built = BuildTask(before with { Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } }, command.Request, people);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        string actor = Actor(principal);
+        ProjectTask before = stored.Value.Value;
+        LogbookPeople people = await PeopleAsync(cancellationToken);
+        Result<ProjectTask> built = BuildTask(before with { Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now } }, command.Request, people);
         if (built.IsFailure)
         {
             return built.Error;
         }
 
-        var task = built.Value;
-        var replaced = await store.ReplaceTaskAsync(task, command.IfMatch, cancellationToken);
+        ProjectTask task = built.Value;
+        Result<Versioned<ProjectTask>> replaced = await store.ReplaceTaskAsync(task, command.IfMatch, cancellationToken);
         if (replaced.IsFailure)
         {
             return replaced.Error;
@@ -127,20 +128,20 @@ public sealed partial class LogbookApi
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var target = command.Task;
-        var access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.TaskId]);
+        TaskRef target = command.Task;
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(principal, target.VesselId, [target.ProjectId, target.TaskId]);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        var allowed = CheckIfMatch(command.IfMatch);
+        Result allowed = CheckIfMatch(command.IfMatch);
         if (allowed.IsFailure)
         {
             return allowed.Error;
         }
 
-        var deleted = await store.DeleteTaskAsync(target.VesselId, target.ProjectId, target.TaskId, command.IfMatch, cancellationToken);
+        Result deleted = await store.DeleteTaskAsync(target.VesselId, target.ProjectId, target.TaskId, command.IfMatch, cancellationToken);
         if (deleted.IsFailure)
         {
             return deleted.Error;

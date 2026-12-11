@@ -30,12 +30,12 @@ internal sealed record PersonReferences(int Projects, int Tasks, int Notes)
     public static async Task<IReadOnlyDictionary<string, PersonReferences>> CountAsync(
         ILogbookDocuments documents, string vesselId, CancellationToken cancellationToken)
     {
-        var counts = new Dictionary<string, PersonReferences>(StringComparer.Ordinal);
-        var stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
-        foreach (var document in stored)
+        Dictionary<string, PersonReferences> counts = new(StringComparer.Ordinal);
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
+        foreach (StoredDocument document in stored)
         {
-            var type = (string?)document.Body[CosmosDocumentMapping.TypeProperty];
-            var personId = type switch
+            string? type = (string?)document.Body[CosmosDocumentMapping.TypeProperty];
+            string? personId = type switch
             {
                 CosmosDocumentMapping.ProjectType or CosmosDocumentMapping.TaskType => (string?)document.Body["assignedTo"],
                 CosmosDocumentMapping.NoteType => (string?)(document.Body["stamp"] as JsonObject)?["createdBy"],
@@ -46,8 +46,8 @@ internal sealed record PersonReferences(int Projects, int Tasks, int Notes)
                 continue;
             }
 
-            var key = personId.ToLowerInvariant();
-            var current = counts.GetValueOrDefault(key, None);
+            string key = personId.ToLowerInvariant();
+            PersonReferences current = counts.GetValueOrDefault(key, None);
             counts[key] = type switch
             {
                 CosmosDocumentMapping.ProjectType => current with { Projects = current.Projects + 1 },

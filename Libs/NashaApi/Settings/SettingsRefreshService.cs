@@ -30,7 +30,7 @@ public sealed class SettingsRefreshService(ISettingsReader reader, TimeProvider 
     {
         // Yield first, so a slow store never delays the host from starting.
         await Task.Yield();
-        using var timer = new PeriodicTimer(SettingsReader.CacheLifetime, timeProvider);
+        using PeriodicTimer timer = new(SettingsReader.CacheLifetime, timeProvider);
         try
         {
             do

@@ -36,8 +36,8 @@ public sealed class GetProject(PrincipalReader reader, LogbookApi logbookApi)
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var command = new ProjectRef(vesselId, projectId);
+        NashaPrincipal principal = reader.Read(request);
+        ProjectRef command = new(vesselId, projectId);
         return LogbookHttp.ToHttp(await logbookApi.GetProjectAsync(principal, command, cancellationToken), principal);
     }
 }

@@ -20,6 +20,7 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -61,7 +62,7 @@ public sealed class SettingsService(
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        var snapshot = await reader.GetAsync(cancellationToken);
+        SettingsSnapshot snapshot = await reader.GetAsync(cancellationToken);
         return Result.Success<IReadOnlyList<SettingState>>(
             _catalog.Where(definition => RoleRules.Satisfies(roles, definition.ReadRole)).Select(definition => StateOf(definition, snapshot)).ToList());
     }
@@ -70,7 +71,7 @@ public sealed class SettingsService(
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        var found = Find(key, roles, edit: false);
+        Result<SettingDefinition> found = Find(key, roles, edit: false);
         return found.IsFailure ? found.Error : StateOf(found.Value, await reader.GetAsync(cancellationToken));
     }
 
@@ -79,10 +80,10 @@ public sealed class SettingsService(
     {
         ArgumentNullException.ThrowIfNull(definition);
 
-        var choices = new List<string>(definition.Choices ?? []);
+        List<string> choices = new(definition.Choices ?? []);
         if (definition.ChoiceSource is { } name)
         {
-            var source = choiceSources.FirstOrDefault(candidate => candidate.Name == name)
+            ISettingChoiceSource source = choiceSources.FirstOrDefault(candidate => candidate.Name == name)
                 ?? throw new InvalidOperationException($"No choice source '{name}' is registered for {definition.Key}.");
             choices.AddRange((await source.ListAsync(cancellationToken)).Where(choice => !choices.Contains(choice, StringComparer.Ordinal)));
         }
@@ -102,13 +103,13 @@ public sealed class SettingsService(
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        var found = Find(key, roles, edit: true);
+        Result<SettingDefinition> found = Find(key, roles, edit: true);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var editable = CheckEditable(found.Value);
+        Error? editable = CheckEditable(found.Value);
         return editable is not null ? editable : await ValidateValueAsync(found.Value, proposed, cancellationToken);
     }
 
@@ -116,21 +117,21 @@ public sealed class SettingsService(
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        var read = await store.ReadAsync(Vessels.Nasha, SettingDocuments.ChangesId, cancellationToken);
+        Result<JsonObject?> read = await store.ReadAsync(Vessels.Nasha, SettingDocuments.ChangesId, cancellationToken);
         if (read.IsFailure)
         {
             return read.Error;
         }
 
-        var changes = new List<SettingChange>();
+        List<SettingChange> changes = new();
         if (read.Value?["entries"] is JsonArray entries)
         {
-            foreach (var entry in entries.OfType<JsonObject>())
+            foreach (JsonObject entry in entries.OfType<JsonObject>())
             {
-                var key = entry["key"]?.GetValue<string>() ?? string.Empty;
+                string key = entry["key"]?.GetValue<string>() ?? string.Empty;
 
                 // Only what the caller could read; a key this build doesn't know is skipped.
-                var definition = _catalog.FirstOrDefault(candidate => candidate.Key == key);
+                SettingDefinition? definition = _catalog.FirstOrDefault(candidate => candidate.Key == key);
                 if (definition is not null && RoleRules.Satisfies(roles, definition.ReadRole))
                 {
                     changes.Add(new SettingChange(
@@ -149,20 +150,20 @@ public sealed class SettingsService(
     private static SettingState StateOf(SettingDefinition definition, SettingsSnapshot snapshot) =>
         definition.Kind != SettingKind.Value
             ? new SettingState(definition, definition.Default?.DeepClone(), true, SettingsCodec.DefaultETag)
-            : snapshot.Stored.TryGetValue(definition.Key, out var stored)
+            : snapshot.Stored.TryGetValue(definition.Key, out JsonNode? stored)
                 ? new SettingState(definition, stored?.DeepClone(), false, SettingsCodec.ETagOf(stored))
                 : new SettingState(definition, definition.Default?.DeepClone(), true, SettingsCodec.DefaultETag);
 
     // 404 when it isn't a setting; 403 when the role is too low. The catalog is public knowledge to the owner only.
     private Result<SettingDefinition> Find(string key, IReadOnlySet<Role> roles, bool edit)
     {
-        var definition = _catalog.FirstOrDefault(candidate => candidate.Key == key);
+        SettingDefinition? definition = _catalog.FirstOrDefault(candidate => candidate.Key == key);
         if (definition is null)
         {
             return Error.NotFound("There is no such setting.");
         }
 
-        var required = edit ? definition.EditRole : definition.ReadRole;
+        Role required = edit ? definition.EditRole : definition.ReadRole;
         return RoleRules.Satisfies(roles, required) ? definition : Error.Forbidden($"This needs the {required} role.");
     }
 
@@ -188,26 +189,26 @@ public sealed class SettingsService(
             return Error.Validation($"The choices for \"{definition.Label}\" can only be listed by the site; use the settings page.");
         }
 
-        var validated = SettingValidator.Validate(definition, proposed, definition.ChoiceSource is null ? null : await ChoicesAsync(definition, cancellationToken));
+        Result<JsonNode?> validated = SettingValidator.Validate(definition, proposed, definition.ChoiceSource is null ? null : await ChoicesAsync(definition, cancellationToken));
         if (validated.IsFailure)
         {
             return validated;
         }
 
-        var optionsFailure = CheckOptions(definition, validated.Value, await reader.GetAsync(cancellationToken));
+        Error? optionsFailure = CheckOptions(definition, validated.Value, await reader.GetAsync(cancellationToken));
         return optionsFailure is not null ? optionsFailure : validated;
     }
 
     private Error? CheckOptions(SettingDefinition definition, JsonNode? normalised, SettingsSnapshot snapshot)
     {
-        var check = optionsChecks.FirstOrDefault(candidate => definition.Key.StartsWith(candidate.SectionName + ":", StringComparison.Ordinal));
+        ISettingsOptionsCheck? check = optionsChecks.FirstOrDefault(candidate => definition.Key.StartsWith(candidate.SectionName + ":", StringComparison.Ordinal));
         if (check is null)
         {
             return null;
         }
 
-        var candidateValues = new Dictionary<string, JsonNode?>(snapshot.Stored, StringComparer.Ordinal) { [definition.Key] = normalised };
-        var checkedValues = check.Check(candidateValues);
+        Dictionary<string, JsonNode?> candidateValues = new(snapshot.Stored, StringComparer.Ordinal) { [definition.Key] = normalised };
+        Result checkedValues = check.Check(candidateValues);
         return checkedValues.IsFailure ? Error.Validation("value", checkedValues.Error.Message) : null;
     }
 
@@ -215,14 +216,14 @@ public sealed class SettingsService(
     {
         ArgumentNullException.ThrowIfNull(edit);
 
-        var found = Find(edit.Key, edit.Roles, edit: true);
+        Result<SettingDefinition> found = Find(edit.Key, edit.Roles, edit: true);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        var definition = found.Value;
-        var editable = CheckEditable(definition);
+        SettingDefinition definition = found.Value;
+        Error? editable = CheckEditable(definition);
         if (editable is not null)
         {
             return editable;
@@ -236,7 +237,7 @@ public sealed class SettingsService(
         JsonNode? normalised = null;
         if (!reset)
         {
-            var validated = await ValidateValueAsync(definition, proposed, cancellationToken);
+            Result<JsonNode?> validated = await ValidateValueAsync(definition, proposed, cancellationToken);
             if (validated.IsFailure)
             {
                 return validated.Error;
@@ -246,39 +247,39 @@ public sealed class SettingsService(
         }
 
         // Check against what is stored right now, and decide the audit detail from it, before anything is written.
-        var area = SettingDocuments.IdOf(definition.Area);
-        var read = await store.ReadAsync(Vessels.Nasha, area, cancellationToken);
+        string area = SettingDocuments.IdOf(definition.Area);
+        Result<JsonObject?> read = await store.ReadAsync(Vessels.Nasha, area, cancellationToken);
         if (read.IsFailure)
         {
             return read.Error;
         }
 
-        var before = StoredValue(definition, read.Value);
-        var verdict = Judge(edit, definition, before, reset ? definition.Default : normalised, reset);
+        JsonNode? before = StoredValue(definition, read.Value);
+        Verdict verdict = Judge(edit, definition, before, reset ? definition.Default : normalised, reset);
         if (verdict.Failure is not null)
         {
             return verdict.Failure;
         }
 
-        var after = reset ? null : normalised;
-        var now = timeProvider.GetUtcNow();
+        JsonNode? after = reset ? null : normalised;
+        DateTimeOffset now = timeProvider.GetUtcNow();
         if (verdict.NoChange)
         {
             return StateOfValue(definition, before);
         }
 
         // 1. Intent: audited before it can take effect. If this throws, nothing has been written and the request fails (X4).
-        var effectiveBefore = before ?? definition.Default;
-        var effectiveAfter = reset ? definition.Default : normalised;
-        var detail = AuditDetail(definition, effectiveBefore, effectiveAfter);
+        JsonNode? effectiveBefore = before ?? definition.Default;
+        JsonNode? effectiveAfter = reset ? definition.Default : normalised;
+        List<string> detail = AuditDetail(definition, effectiveBefore, effectiveAfter);
         await auditLog.AppendAsync(Entry(edit, now, AuditActions.SettingIntent, definition, [$"intent: {ActionName(definition, reset)}", .. detail]), cancellationToken);
 
         // 2. The write re-checks the ETag against the fresh document, so a racing save is a conflict, never a lost update.
         Error? raced = null;
-        var written = await store.UpdateAsync(Vessels.Nasha, area, body =>
+        Result written = await store.UpdateAsync(Vessels.Nasha, area, body =>
         {
-            var values = body[ValuesProperty] as JsonObject ?? new JsonObject();
-            var current = values.TryGetPropertyValue(definition.Key, out var node) && node is not null ? SettingsCodec.Decode(definition, node) : null;
+            JsonObject values = body[ValuesProperty] as JsonObject ?? new JsonObject();
+            JsonNode? current = values.TryGetPropertyValue(definition.Key, out JsonNode? node) && node is not null ? SettingsCodec.Decode(definition, node) : null;
             if (!SettingsCodec.SameETag(edit.IfMatch, SettingsCodec.ETagOf(current)) || !SettingsCodec.SameValue(current, before))
             {
                 raced = Error.Conflict("Someone else changed this since you read it.") with { Details = StateOfValue(definition, current) };
@@ -319,7 +320,7 @@ public sealed class SettingsService(
             : new SettingState(definition, stored.DeepClone(), false, SettingsCodec.ETagOf(stored));
 
     private static JsonNode? StoredValue(SettingDefinition definition, JsonObject? body) =>
-        body?[ValuesProperty] is JsonObject values && values.TryGetPropertyValue(definition.Key, out var node) && node is not null
+        body?[ValuesProperty] is JsonObject values && values.TryGetPropertyValue(definition.Key, out JsonNode? node) && node is not null
             ? SettingsCodec.Decode(definition, node)
             : null;
 
@@ -332,14 +333,14 @@ public sealed class SettingsService(
             return new Verdict(Error.Conflict("Someone else changed this since you read it.") with { Details = StateOfValue(definition, before) }, false);
         }
 
-        var effectiveBefore = before ?? definition.Default;
-        var confirmation = RequiredConfirmation(definition, effectiveBefore, effectiveAfter);
+        JsonNode? effectiveBefore = before ?? definition.Default;
+        string? confirmation = RequiredConfirmation(definition, effectiveBefore, effectiveAfter);
         if (confirmation is not null && !edit.Confirm)
         {
             return new Verdict(Error.Validation("confirm", confirmation), false);
         }
 
-        var same = SettingsCodec.SameValue(effectiveBefore, effectiveAfter) && (reset ? before is null : before is not null);
+        bool same = SettingsCodec.SameValue(effectiveBefore, effectiveAfter) && (reset ? before is null : before is not null);
         return new Verdict(null, same);
     }
 
@@ -355,8 +356,8 @@ public sealed class SettingsService(
             case SettingConfirmation.Always:
                 return $"\"{definition.Label}\" is an alarm setting. Send confirm to change it; the change is audited.";
             case SettingConfirmation.OnRemoveOrShrink:
-                var oldZones = PrivacyZones.Parse(before);
-                var newZones = PrivacyZones.Parse(after);
+                Result<IReadOnlyList<PrivacyZone>> oldZones = PrivacyZones.Parse(before);
+                Result<IReadOnlyList<PrivacyZone>> newZones = PrivacyZones.Parse(after);
 
                 // A stored list that doesn't parse is replaced only knowingly: it may hide zones nobody can read any more.
                 if (oldZones.IsFailure || newZones.IsFailure || PrivacyZones.Diff(oldZones.Value, newZones.Value).NeedsConfirmation)
@@ -390,8 +391,8 @@ public sealed class SettingsService(
             return 0m;
         }
 
-        var element = System.Text.Json.JsonSerializer.SerializeToElement(node);
-        return element.ValueKind == System.Text.Json.JsonValueKind.Number && element.TryGetDecimal(out var number) ? number : 0m;
+        JsonElement element = System.Text.Json.JsonSerializer.SerializeToElement(node);
+        return element.ValueKind == System.Text.Json.JsonValueKind.Number && element.TryGetDecimal(out decimal number) ? number : 0m;
     }
 
     private static string ActionName(SettingDefinition definition, bool reset) =>
@@ -416,7 +417,7 @@ public sealed class SettingsService(
     // Names and plain numbers only. A zone is named, never located; recipients are counted and hashed, never listed.
     private static List<string> AuditDetail(SettingDefinition definition, JsonNode? before, JsonNode? after)
     {
-        var fields = new List<string>();
+        List<string> fields = new();
         if (definition.Confirmation == SettingConfirmation.Always)
         {
             fields.Add("confirmed");
@@ -433,11 +434,11 @@ public sealed class SettingsService(
         }
         else if (definition.ListShape == ListShape.Zones && definition.Type == SettingType.List)
         {
-            var oldZones = PrivacyZones.Parse(before);
-            var newZones = PrivacyZones.Parse(after);
+            Result<IReadOnlyList<PrivacyZone>> oldZones = PrivacyZones.Parse(before);
+            Result<IReadOnlyList<PrivacyZone>> newZones = PrivacyZones.Parse(after);
             if (oldZones.IsSuccess && newZones.IsSuccess)
             {
-                var diff = PrivacyZones.Diff(oldZones.Value, newZones.Value);
+                ZoneChanges diff = PrivacyZones.Diff(oldZones.Value, newZones.Value);
                 fields.AddRange(diff.Added.Select(name => "zone added: " + name));
                 fields.AddRange(diff.Removed.Select(name => "zone removed: " + name));
                 fields.AddRange(diff.Changed.Select(name => "zone changed: " + name));
@@ -478,17 +479,17 @@ public sealed class SettingsService(
 
     private async Task AddChangeAsync(SettingDefinition definition, bool reset, JsonNode? before, JsonNode? after, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var entry = new JsonObject
+        JsonObject entry = new()
         {
             ["key"] = definition.Key,
             ["at"] = StoredInstant.ToEpochMilliseconds(now),
             ["kind"] = reset ? "reset" : "updated",
             ["summary"] = Summary(definition, reset, before, after),
         };
-        var done = await store.UpdateAsync(Vessels.Nasha, SettingDocuments.ChangesId, body =>
+        Result done = await store.UpdateAsync(Vessels.Nasha, SettingDocuments.ChangesId, body =>
         {
-            var entries = new JsonArray { entry.DeepClone() };
-            foreach (var old in (body["entries"] as JsonArray ?? []).Take(MaxChanges - 1))
+            JsonArray entries = new() { entry.DeepClone() };
+            foreach (JsonNode? old in (body["entries"] as JsonArray ?? []).Take(MaxChanges - 1))
             {
                 entries.Add(old?.DeepClone());
             }
@@ -511,7 +512,7 @@ public sealed class SettingsService(
             return "Reset to default";
         }
 
-        var isNumber = definition.Type is SettingType.Int or SettingType.Duration or SettingType.ClockDuration or SettingType.Decimal;
+        bool isNumber = definition.Type is SettingType.Int or SettingType.Duration or SettingType.ClockDuration or SettingType.Decimal;
         if ((definition.Sensitive && !isNumber) || definition.Type == SettingType.List)
         {
             return "Updated";
@@ -522,12 +523,12 @@ public sealed class SettingsService(
 
     private static string Show(JsonNode? value, SettingDefinition definition)
     {
-        if (definition.Type == SettingType.ClockDuration && Number(value) is var minutes and >= 0)
+        if (definition.Type == SettingType.ClockDuration && Number(value) is decimal minutes and >= 0)
         {
             return string.Create(CultureInfo.InvariantCulture, $"{(int)minutes / 60:00}:{(int)minutes % 60:00}");
         }
 
-        var text = value?.ToString() ?? string.Empty;
+        string text = value?.ToString() ?? string.Empty;
         text = text.Length > 40 ? text[..40] + "…" : text;
         return definition.Unit is { Length: > 0 } unit ? $"{text} {unit}" : text;
     }

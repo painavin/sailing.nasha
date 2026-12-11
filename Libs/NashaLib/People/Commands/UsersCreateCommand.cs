@@ -46,14 +46,14 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
 {
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
-        var email = UsersCommands.EmailOption();
-        var displayName = new Option<string>("--display-name") { Description = "The person's name.", Required = true };
-        var role = UsersCommands.RoleOption();
-        var experimental = new Option<bool>("--experimental") { Description = "Required: you accept this method is unproven." };
-        var apply = UsersCommands.ApplyOption();
-        var yes = UsersCommands.YesOption();
-        var verb = new Command("create", "EXPERIMENTAL: create a person without the sign-up window (dry run unless --apply).")
+        UsersConnectionOptions connection = new();
+        Option<string> email = UsersCommands.EmailOption();
+        Option<string> displayName = new("--display-name") { Description = "The person's name.", Required = true };
+        Option<string> role = UsersCommands.RoleOption();
+        Option<bool> experimental = new("--experimental") { Description = "Required: you accept this method is unproven." };
+        Option<bool> apply = UsersCommands.ApplyOption();
+        Option<bool> yes = UsersCommands.YesOption();
+        Command verb = new("create", "EXPERIMENTAL: create a person without the sign-up window (dry run unless --apply).")
         {
             email,
             displayName,
@@ -91,13 +91,13 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
                 + "Use 'users invite' instead, or pass --experimental to try it."));
         }
 
-        var person = UsersCommands.ParsePerson(options.Email, options.Role);
+        Result<(string Email, string Role)> person = UsersCommands.ParsePerson(options.Email, options.Role);
         if (person.IsFailure)
         {
             return Task.FromResult<Result>(person.Error);
         }
 
-        var name = options.DisplayName.Trim();
+        string name = options.DisplayName.Trim();
         if (name.Length == 0 || name.Length > 100)
         {
             return Task.FromResult<Result>(Error.Validation("--display-name must be from 1 to 100 characters."));
@@ -106,13 +106,13 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
         return session.GuardAsync(async () =>
         {
             await console.Out.WriteLineAsync("EXPERIMENTAL: this method is unproven and may produce an email-with-password account.");
-            var connected = await session.ConnectAsync(options.Connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(options.Connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            Result<PeopleSnapshot> snapshot = await connected.Value.People.LoadAsync(cancellationToken);
             if (snapshot.IsFailure)
             {
                 return snapshot;
@@ -128,13 +128,13 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
                 return Error.Validation("Someone in the tenant already has that email; use 'users assign' or 'users set-role'.");
             }
 
-            var pattern = DerivePattern(snapshot.Value.Users, connected.Value.Context.DefaultDomain);
+            Result<(string Pattern, string SampleEmail)> pattern = DerivePattern(snapshot.Value.Users, connected.Value.Context.DefaultDomain);
             if (pattern.IsFailure)
             {
                 return pattern.Error;
             }
 
-            var upn = UserRules.ApplyUpnPattern(pattern.Value.Pattern, person.Value.Email, guids.NewGuid());
+            string upn = UserRules.ApplyUpnPattern(pattern.Value.Pattern, person.Value.Email, guids.NewGuid());
             await console.Out.WriteLineAsync($"Sign-in name pattern copied from {pattern.Value.SampleEmail}: {pattern.Value.Pattern}");
             await console.Out.WriteLineAsync($"Would create: {name}, Member, enabled, no password, identities: federated/mail (the email) and userPrincipalName/{connected.Value.Context.DefaultDomain} (sign-in name in the shape {UserRules.MaskUpnShape(upn)}), then give the role '{person.Value.Role}'.");
             if (!options.Apply)
@@ -143,14 +143,14 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
                 return Result.Success();
             }
 
-            var confirmed = await session.ConfirmAsync("This creates an account by an unproven method.", "yes", options.Yes, cancellationToken);
+            Result confirmed = await session.ConfirmAsync("This creates an account by an unproven method.", "yes", options.Yes, cancellationToken);
             if (confirmed.IsFailure)
             {
                 return confirmed;
             }
 
-            var directory = connected.Value.People.Directory;
-            var created = await directory.CreateUserAsync(
+            IEntraDirectory directory = connected.Value.People.Directory;
+            DirectoryUser created = await directory.CreateUserAsync(
                 new NewMember(
                     name,
                     [
@@ -158,7 +158,7 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
                         new DirectoryIdentity("userPrincipalName", connected.Value.Context.DefaultDomain, upn),
                     ]),
                 cancellationToken);
-            var change = PeopleAdmin.PlanAssign(snapshot.Value, created, person.Value.Role);
+            Result<RoleChange> change = PeopleAdmin.PlanAssign(snapshot.Value, created, person.Value.Role);
             if (change.IsFailure)
             {
                 return change;
@@ -178,22 +178,22 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
     private static Result<(string Pattern, string SampleEmail)> DerivePattern(IEnumerable<DirectoryUser> users, string defaultDomain)
     {
         string? firstShape = null;
-        foreach (var user in users.Where(candidate => UserRules.Classify(candidate) == IdentityKind.CodeAccount))
+        foreach (DirectoryUser? user in users.Where(candidate => UserRules.Classify(candidate) == IdentityKind.CodeAccount))
         {
-            var email = user.Identities.FirstOrDefault(identity => identity.SignInType == "federated" && identity.Issuer == "mail")?.IssuerAssignedId;
-            var upn = user.Identities.FirstOrDefault(identity => identity.SignInType == "userPrincipalName")?.IssuerAssignedId;
+            string? email = user.Identities.FirstOrDefault(identity => identity.SignInType == "federated" && identity.Issuer == "mail")?.IssuerAssignedId;
+            string? upn = user.Identities.FirstOrDefault(identity => identity.SignInType == "userPrincipalName")?.IssuerAssignedId;
             if (email is null || upn is null)
             {
                 continue;
             }
 
             firstShape ??= UserRules.MaskUpnShape(upn);
-            if (UserRules.TryDeriveGuidPattern(upn, defaultDomain, out var guidPattern))
+            if (UserRules.TryDeriveGuidPattern(upn, defaultDomain, out string? guidPattern))
             {
                 return (guidPattern, email);
             }
 
-            if (UserRules.TryDeriveUpnPattern(email, upn, out var pattern))
+            if (UserRules.TryDeriveUpnPattern(email, upn, out string? pattern))
             {
                 return (pattern, email);
             }

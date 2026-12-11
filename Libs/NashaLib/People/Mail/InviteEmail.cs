@@ -57,9 +57,9 @@ public static class InviteEmailBuilder
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var inviter = CleanName(request.InvitedBy);
-        var role = RoleInWords(request.Role);
-        var until = WhenText(request.LinkWorksUntil, request.BoatTimeZone);
+        string inviter = CleanName(request.InvitedBy);
+        string role = RoleInWords(request.Role);
+        string until = WhenText(request.LinkWorksUntil, request.BoatTimeZone);
         string[] steps =
         [
             "Open the link above.",
@@ -69,7 +69,7 @@ public static class InviteEmailBuilder
             "Wait for the confirmation from Navin, then sign in again.",
         ];
 
-        var text = new StringBuilder()
+        StringBuilder text = new StringBuilder()
             .AppendLine("Hello,")
             .AppendLine()
             .AppendLine($"{inviter} has invited you to SV Nasha, the boat's website and logbook, as {role}.")
@@ -80,14 +80,14 @@ public static class InviteEmailBuilder
             .AppendLine($"This link works until about {until}. After that, ask Navin to invite you again.")
             .AppendLine()
             .AppendLine("What to do:");
-        foreach (var (step, stepIdx) in steps.Select((step, stepIdx) => (step, stepIdx)))
+        foreach ((string? step, int stepIdx) in steps.Select((step, stepIdx) => (step, stepIdx)))
         {
             text.AppendLine($"{stepIdx + 1}. {step}");
         }
 
         text.AppendLine().AppendLine("If you weren't expecting this, you can ignore it.").AppendLine().AppendLine("SV Nasha");
 
-        var html = new StringBuilder()
+        StringBuilder html = new StringBuilder()
             .AppendLine("<!doctype html>")
             .AppendLine("<html lang=\"en\"><head><meta charset=\"utf-8\"><title>You're invited to SV Nasha</title></head>")
             .AppendLine("<body style=\"font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.5; color: #1a1a1a;\">")
@@ -97,7 +97,7 @@ public static class InviteEmailBuilder
             .AppendLine($"<p>This link works until about {Html(until)}. After that, ask Navin to invite you again.</p>")
             .AppendLine("<p>What to do:</p>")
             .AppendLine("<ol>");
-        foreach (var step in steps)
+        foreach (string step in steps)
         {
             html.AppendLine($"<li>{Html(step)}</li>");
         }
@@ -124,9 +124,9 @@ public static class InviteEmailBuilder
     {
         ArgumentNullException.ThrowIfNull(zone);
 
-        var local = TimeZoneInfo.ConvertTime(when, zone);
-        var offset = local.Offset;
-        var sign = offset < TimeSpan.Zero ? "-" : "+";
+        DateTimeOffset local = TimeZoneInfo.ConvertTime(when, zone);
+        TimeSpan offset = local.Offset;
+        string sign = offset < TimeSpan.Zero ? "-" : "+";
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{local:HH:mm} boat time ({zone.Id}, UTC{sign}{offset.Duration():hh\\:mm})");
@@ -135,7 +135,7 @@ public static class InviteEmailBuilder
     // An inviter that looks like an address is not shown: the email never carries a personal address.
     public static string CleanName(string? name)
     {
-        var cleaned = new string((name ?? string.Empty).Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
+        string cleaned = new string((name ?? string.Empty).Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
         if (cleaned.Length == 0 || cleaned.Contains('@', StringComparison.Ordinal))
         {
             return "The SV Nasha owner";

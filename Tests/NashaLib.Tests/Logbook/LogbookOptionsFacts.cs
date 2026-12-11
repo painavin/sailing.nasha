@@ -28,15 +28,15 @@ public class LogbookOptionsFacts
     private static LogbookOptions Bind(IDictionary<string, string?> settings)
     {
         settings[NashaOptions.EnvironmentKey] = "Local";
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        using var services = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        using ServiceProvider services = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
         return services.GetRequiredService<IOptions<LogbookOptions>>().Value;
     }
 
     private static Dictionary<string, string?> Roles(params string[] roles)
     {
-        var settings = new Dictionary<string, string?>();
-        for (var roleIdx = 0; roleIdx < roles.Length; roleIdx++)
+        Dictionary<string, string?> settings = new();
+        for (int roleIdx = 0; roleIdx < roles.Length; roleIdx++)
         {
             settings[$"Nasha:Logbook:AssignableRoles:{roleIdx}"] = roles[roleIdx];
         }

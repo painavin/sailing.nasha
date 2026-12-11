@@ -49,8 +49,8 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
 
     public async Task<MediaGrant> GrantUploadAsync(string blobName, CancellationToken cancellationToken)
     {
-        var expires = timeProvider.GetUtcNow() + options.CurrentValue.UploadUrlLifetime;
-        var sas = new BlobSasBuilder(BlobSasPermissions.Create | BlobSasPermissions.Write, expires);
+        DateTimeOffset expires = timeProvider.GetUtcNow() + options.CurrentValue.UploadUrlLifetime;
+        BlobSasBuilder sas = new(BlobSasPermissions.Create | BlobSasPermissions.Write, expires);
         return await SignAsync(blobName, sas, expires, cancellationToken);
     }
 
@@ -58,8 +58,8 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
-        var sas = new BlobSasBuilder(BlobSasPermissions.Read, expires)
+        DateTimeOffset expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
+        BlobSasBuilder sas = new(BlobSasPermissions.Read, expires)
         {
             ContentType = request.ContentType,
             ContentDisposition = NoteMedia.ContentDisposition(request.FileName),
@@ -72,7 +72,7 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
     {
         try
         {
-            var properties = await container.GetBlobClient(blobName).GetPropertiesAsync(cancellationToken: cancellationToken);
+            Response<BlobProperties> properties = await container.GetBlobClient(blobName).GetPropertiesAsync(cancellationToken: cancellationToken);
             return new MediaBlobInfo(properties.Value.ContentLength);
         }
         catch (RequestFailedException missing) when (missing.Status == 404)
@@ -83,10 +83,10 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
 
     public async Task<byte[]> ReadHeadAsync(string blobName, int count, CancellationToken cancellationToken)
     {
-        var download = await container.GetBlobClient(blobName).DownloadStreamingAsync(
+        Response<BlobDownloadStreamingResult> download = await container.GetBlobClient(blobName).DownloadStreamingAsync(
             new BlobDownloadOptions { Range = new HttpRange(0, count) }, cancellationToken);
-        using var content = download.Value.Content;
-        using var buffer = new MemoryStream();
+        using Stream content = download.Value.Content;
+        using MemoryStream buffer = new();
         await content.CopyToAsync(buffer, cancellationToken);
         return buffer.ToArray();
     }
@@ -96,7 +96,7 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
 
     public async Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken)
     {
-        await foreach (var blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken))
+        await foreach (BlobItem blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken))
         {
             await container.GetBlobClient(blob.Name).DeleteIfExistsAsync(cancellationToken: cancellationToken);
         }
@@ -104,7 +104,7 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
 
     public async IAsyncEnumerable<MediaBlobEntry> ListAsync(string prefix, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken))
+        await foreach (BlobItem blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken))
         {
             yield return new MediaBlobEntry(blob.Name, blob.Properties.CreatedOn ?? DateTimeOffset.MaxValue, blob.Properties.ContentLength ?? 0);
         }
@@ -122,8 +122,8 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
         sas.Resource = "b";
         sas.Protocol = SasProtocol.Https;
         sas.StartsOn = timeProvider.GetUtcNow() - ClockSkew;
-        var key = await KeyAsync(expires, cancellationToken);
-        var query = sas.ToSasQueryParameters(key, service.AccountName).ToString();
+        UserDelegationKey key = await KeyAsync(expires, cancellationToken);
+        string query = sas.ToSasQueryParameters(key, service.AccountName).ToString();
         return new MediaGrant(new UriBuilder(container.GetBlobClient(blobName).Uri) { Query = query }.Uri.AbsoluteUri, expires);
     }
 
@@ -138,8 +138,8 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
                 return cached;
             }
 
-            var now = timeProvider.GetUtcNow();
-            var fresh = await service.GetUserDelegationKeyAsync(now - ClockSkew, now + KeyLifetime, cancellationToken);
+            DateTimeOffset now = timeProvider.GetUtcNow();
+            Response<UserDelegationKey> fresh = await service.GetUserDelegationKeyAsync(now - ClockSkew, now + KeyLifetime, cancellationToken);
             _key = fresh.Value;
             return _key;
         }

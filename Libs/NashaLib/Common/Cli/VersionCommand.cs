@@ -30,7 +30,7 @@ public sealed class VersionCommand(ServiceIdentity identity, IOptions<NashaOptio
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        var command = new Command(Name, "Print the version, build date and selected environment.");
+        Command command = new(Name, "Print the version, build date and selected environment.");
         cli.SetVerbAction<VersionCommand>(command, (verb, _, cancellationToken) => verb.RunAsync(cancellationToken));
         return command;
     }
@@ -39,7 +39,7 @@ public sealed class VersionCommand(ServiceIdentity identity, IOptions<NashaOptio
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var buildDate = identity.BuildDate?.ToUniversalTime().ToString(ServiceIdentity.BuildDateFormat, CultureInfo.InvariantCulture) ?? "unknown";
+        string buildDate = identity.BuildDate?.ToUniversalTime().ToString(ServiceIdentity.BuildDateFormat, CultureInfo.InvariantCulture) ?? "unknown";
 
         await console.Out.WriteLineAsync($"{identity.Name} {identity.Version}");
         await console.Out.WriteLineAsync($"Built: {buildDate}");

@@ -44,7 +44,7 @@ public abstract class RawPayloadStoreContract
     [Fact]
     public async Task TheNameIsDerivedFromTheContentHashSourceAndDate()
     {
-        var stored = (await Store.PutAsync(Upload(), None)).Value;
+        StoredRawPayload stored = (await Store.PutAsync(Upload(), None)).Value;
 
         Assert.Matches(@"^raw/inreach-1/2025/06/[0-9a-f]{16}\.kml\.gz$", stored.Name);
         Assert.Equal(Encoding.UTF8.GetByteCount("<kml>synthetic</kml>"), stored.Bytes);
@@ -54,8 +54,8 @@ public abstract class RawPayloadStoreContract
     [Fact]
     public async Task TheSameContentIsStoredOnceAndTheNameIsStable()
     {
-        var first = (await Store.PutAsync(Upload(), None)).Value;
-        var second = (await Store.PutAsync(Upload(), None)).Value;
+        StoredRawPayload first = (await Store.PutAsync(Upload(), None)).Value;
+        StoredRawPayload second = (await Store.PutAsync(Upload(), None)).Value;
 
         Assert.Equal(first.Name, second.Name);
         Assert.True(second.AlreadyStored);
@@ -65,8 +65,8 @@ public abstract class RawPayloadStoreContract
     [Fact]
     public async Task DifferentContentGetsADifferentName()
     {
-        var first = (await Store.PutAsync(Upload("a"), None)).Value;
-        var second = (await Store.PutAsync(Upload("b"), None)).Value;
+        StoredRawPayload first = (await Store.PutAsync(Upload("a"), None)).Value;
+        StoredRawPayload second = (await Store.PutAsync(Upload("b"), None)).Value;
 
         Assert.NotEqual(first.Name, second.Name);
     }
@@ -74,18 +74,18 @@ public abstract class RawPayloadStoreContract
     [Fact]
     public async Task ItReadsBackTheOriginalBytesAndExistsSaysSo()
     {
-        var name = (await Store.PutAsync(Upload("hello raw"), None)).Value.Name;
+        string name = (await Store.PutAsync(Upload("hello raw"), None)).Value.Name;
 
         Assert.True((await Store.ExistsAsync(name, None)).Value);
-        await using var stream = (await Store.OpenReadAsync(name, None)).Value;
-        using var reader = new StreamReader(stream);
+        await using Stream stream = (await Store.OpenReadAsync(name, None)).Value;
+        using StreamReader reader = new(stream);
         Assert.Equal("hello raw", await reader.ReadToEndAsync());
     }
 
     [Fact]
     public async Task AMissingPayloadIsNotFoundAndDoesNotExist()
     {
-        var name = "raw/inreach-1/2025/06/0123456789abcdef.kml.gz";
+        string name = "raw/inreach-1/2025/06/0123456789abcdef.kml.gz";
 
         Assert.False((await Store.ExistsAsync(name, None)).Value);
         Assert.Equal(ErrorKind.NotFound, (await Store.OpenReadAsync(name, None)).Error!.Kind);
@@ -117,7 +117,7 @@ public abstract class RawPayloadStoreContract
     [InlineData(null, "application/octet-stream", "bin")]
     public void TheExtensionComesFromTheFileNameThenTheContentType(string? fileName, string contentType, string expected)
     {
-        var name = RawPayloadName.For(new RawPayloadUpload("inreach-1", _noon, new RawPayload(new byte[] { 1 }, contentType) { FileName = fileName }));
+        string name = RawPayloadName.For(new RawPayloadUpload("inreach-1", _noon, new RawPayload(new byte[] { 1 }, contentType) { FileName = fileName }));
 
         Assert.EndsWith($".{expected}.gz", name, StringComparison.Ordinal);
     }
@@ -125,9 +125,9 @@ public abstract class RawPayloadStoreContract
     [Fact]
     public void TheDateIsTheUtcDateOfTheGivenInstant()
     {
-        var late = new DateTimeOffset(2025, 6, 30, 23, 30, 0, TimeSpan.FromHours(-5));
+        DateTimeOffset late = new(2025, 6, 30, 23, 30, 0, TimeSpan.FromHours(-5));
 
-        var name = RawPayloadName.For(new RawPayloadUpload("inreach-1", late, new RawPayload(new byte[] { 1 }, "text/plain")));
+        string name = RawPayloadName.For(new RawPayloadUpload("inreach-1", late, new RawPayload(new byte[] { 1 }, "text/plain")));
 
         Assert.Contains("/2025/07/", name, StringComparison.Ordinal);
     }
@@ -147,9 +147,9 @@ public sealed class LocalRawPayloadStoreFacts : RawPayloadStoreContract, IDispos
     [Fact]
     public async Task TheFileLivesUnderTheNameAndIsReadOnly()
     {
-        var name = (await Store.PutAsync(new RawPayloadUpload("inreach-1", new DateTimeOffset(2025, 6, 15, 0, 0, 0, TimeSpan.Zero), new RawPayload(new byte[] { 1, 2 }, "text/plain")), CancellationToken.None)).Value.Name;
+        string name = (await Store.PutAsync(new RawPayloadUpload("inreach-1", new DateTimeOffset(2025, 6, 15, 0, 0, 0, TimeSpan.Zero), new RawPayload(new byte[] { 1, 2 }, "text/plain")), CancellationToken.None)).Value.Name;
 
-        var path = Path.Combine(_folder, name["raw/".Length..].Replace('/', Path.DirectorySeparatorChar));
+        string path = Path.Combine(_folder, name["raw/".Length..].Replace('/', Path.DirectorySeparatorChar));
         Assert.True(File.Exists(path));
         Assert.True(File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly));
         Assert.Empty(System.IO.Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
@@ -159,7 +159,7 @@ public sealed class LocalRawPayloadStoreFacts : RawPayloadStoreContract, IDispos
     {
         if (System.IO.Directory.Exists(_folder))
         {
-            foreach (var file in System.IO.Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
+            foreach (string file in System.IO.Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
             {
                 File.SetAttributes(file, FileAttributes.Normal);
             }
@@ -195,7 +195,7 @@ public sealed class BlobRawPayloadStoreFacts : RawPayloadStoreContract
         }
 
         public Task<Stream?> OpenReadAsync(string name, CancellationToken cancellationToken) =>
-            Task.FromResult<Stream?>(Blobs.TryGetValue(name, out var bytes) ? new MemoryStream(bytes) : null);
+            Task.FromResult<Stream?>(Blobs.TryGetValue(name, out byte[]? bytes) ? new MemoryStream(bytes) : null);
     }
 
     internal override IRawPayloadStore CreateStore() => new BlobRawPayloadStore(new FakeRawBlobContainer());
@@ -203,9 +203,9 @@ public sealed class BlobRawPayloadStoreFacts : RawPayloadStoreContract
     [Fact]
     public async Task TheSameContentIsNeverUploadedTwice()
     {
-        var container = new FakeRawBlobContainer();
-        var store = new BlobRawPayloadStore(container);
-        var upload = new RawPayloadUpload("inreach-1", _noonFor, new RawPayload(new byte[] { 1, 2, 3 }, "text/plain"));
+        FakeRawBlobContainer container = new();
+        BlobRawPayloadStore store = new(container);
+        RawPayloadUpload upload = new("inreach-1", _noonFor, new RawPayload(new byte[] { 1, 2, 3 }, "text/plain"));
 
         await store.PutAsync(upload, CancellationToken.None);
         await store.PutAsync(upload, CancellationToken.None);
@@ -217,10 +217,10 @@ public sealed class BlobRawPayloadStoreFacts : RawPayloadStoreContract
     [Fact]
     public async Task LosingTheCreateRaceToAnIdenticalWriterIsCountedAsAlreadyStoredNotAnError()
     {
-        var container = new FakeRawBlobContainer { LoseRaceOnce = true };
-        var store = new BlobRawPayloadStore(container);
+        FakeRawBlobContainer container = new() { LoseRaceOnce = true };
+        BlobRawPayloadStore store = new(container);
 
-        var stored = await store.PutAsync(new RawPayloadUpload("inreach-1", _noonFor, new RawPayload(new byte[] { 9 }, "text/plain")), CancellationToken.None);
+        Result<StoredRawPayload> stored = await store.PutAsync(new RawPayloadUpload("inreach-1", _noonFor, new RawPayload(new byte[] { 9 }, "text/plain")), CancellationToken.None);
 
         Assert.True(stored.Value.AlreadyStored);
         Assert.Single(container.Blobs);
@@ -229,13 +229,13 @@ public sealed class BlobRawPayloadStoreFacts : RawPayloadStoreContract
     [Fact]
     public async Task TheBlobHoldsGzipNotThePlainContent()
     {
-        var container = new FakeRawBlobContainer();
-        var store = new BlobRawPayloadStore(container);
-        var plain = new byte[2000];
+        FakeRawBlobContainer container = new();
+        BlobRawPayloadStore store = new(container);
+        byte[] plain = new byte[2000];
 
-        var name = (await store.PutAsync(new RawPayloadUpload("inreach-1", _noonFor, new RawPayload(plain, "text/plain")), CancellationToken.None)).Value.Name;
+        string name = (await store.PutAsync(new RawPayloadUpload("inreach-1", _noonFor, new RawPayload(plain, "text/plain")), CancellationToken.None)).Value.Name;
 
-        var blob = container.Blobs[name];
+        byte[] blob = container.Blobs[name];
         Assert.True(blob.Length < plain.Length);
         Assert.Equal([0x1f, 0x8b], blob[..2]);
     }

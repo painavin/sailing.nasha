@@ -38,9 +38,9 @@ public partial class LogbookApiFacts
     [InlineData(LogbookCaller.Owner, true, true)]
     public async Task SettingsTellTheSiteWhatTheCallerMayDo(LogbookCaller caller, bool canEdit, bool canSeeMoney)
     {
-        var fixture = new F();
+        F fixture = new();
 
-        var settings = (await fixture.Api.GetSettingsAsync(F.As(caller), Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.As(caller), Vessels.Nasha, None)).Value;
 
         Assert.Equal(canEdit, settings.CanEdit);
         Assert.Equal(canSeeMoney, settings.CanSeeMoney);
@@ -54,15 +54,15 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task SettingsListAssignablePeopleByKeyNeverObjectId()
     {
-        var fixture = new F();
+        F fixture = new();
 
-        var settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
-        var json = JsonSerializer.Serialize(settings, _web);
+        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
+        string json = JsonSerializer.Serialize(settings, _web);
 
         Assert.Equal(
             [("Alex Crew", F.KeyOf(F.CrewId)), ("Navin", F.KeyOf(F.OwnerId)), ("Shannon", F.KeyOf(F.EditorId))],
             settings.Assignees.Select(assignee => (assignee.Name, assignee.Key)));
-        foreach (var objectId in new[] { F.OwnerId, F.EditorId, F.CrewId, F.ShoreId })
+        foreach (Guid objectId in new[] { F.OwnerId, F.EditorId, F.CrewId, F.ShoreId })
         {
             Assert.DoesNotContain(objectId.ToString("D"), json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(objectId.ToString("N"), json, StringComparison.OrdinalIgnoreCase);

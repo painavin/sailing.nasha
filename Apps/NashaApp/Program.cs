@@ -38,7 +38,7 @@ internal static class Program
     private static ServiceProvider BuildServices(NashaEnvironment environment)
     {
         // Nasha__Storage__* settings for test and prod come from the environment; --env, added last, still wins.
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddEnvironmentVariables()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

@@ -17,8 +17,8 @@ public sealed class TimeZonesFacts
     [Fact]
     public void EveryIdResolvesOnThisPlatformAndHasAnIanaId()
     {
-        var unresolved = new List<string>();
-        foreach (var id in TimeZones.Ids)
+        List<string> unresolved = new();
+        foreach (string id in TimeZones.Ids)
         {
             try
             {
@@ -42,7 +42,7 @@ public sealed class TimeZonesFacts
         Assert.Equal(TimeZones.Ids.Count, TimeZones.Ids.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.True(TimeZones.Ids.Count >= 400, $"Expected the whole zone.tab list; it has {TimeZones.Ids.Count}.");
         Assert.All(TimeZones.Ids, id => Assert.Equal(id.Trim(), id));
-        foreach (var region in new[] { "Africa/", "America/", "Antarctica/", "Asia/", "Atlantic/", "Australia/", "Europe/", "Indian/", "Pacific/" })
+        foreach (string region in new[] { "Africa/", "America/", "Antarctica/", "Asia/", "Atlantic/", "Australia/", "Europe/", "Indian/", "Pacific/" })
         {
             Assert.Contains(TimeZones.Ids, id => id.StartsWith(region, StringComparison.Ordinal));
         }
@@ -69,7 +69,7 @@ public sealed class TimeZonesFacts
     [Fact]
     public void EveryTimeZoneSettingIsAChoiceWhoseDefaultIsListed()
     {
-        var zoneSettings = SettingsCatalog.All.Where(setting => setting.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal)).ToList();
+        List<SettingDefinition> zoneSettings = SettingsCatalog.All.Where(setting => setting.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal)).ToList();
 
         Assert.Equal(2, zoneSettings.Count);
         Assert.All(zoneSettings, setting =>

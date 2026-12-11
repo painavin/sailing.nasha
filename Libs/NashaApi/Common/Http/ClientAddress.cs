@@ -32,18 +32,18 @@ public static class ClientAddress
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var last = request.Headers[ForwardedFor].ToString().Split(',')[^1].Trim();
+        string last = request.Headers[ForwardedFor].ToString().Split(',')[^1].Trim();
         return Normalise(last) ?? request.HttpContext.Connection.RemoteIpAddress?.ToString();
     }
 
     // Accepts "addr" or "addr:port" (IPv6 as "[addr]:port"); anything that isn't an address is ignored, not trusted as a key.
     public static string? Normalise(string value)
     {
-        if (IPAddress.TryParse(value, out var address))
+        if (IPAddress.TryParse(value, out IPAddress? address))
         {
             return address.ToString();
         }
 
-        return IPEndPoint.TryParse(value, out var endpoint) ? endpoint.Address.ToString() : null;
+        return IPEndPoint.TryParse(value, out IPEndPoint? endpoint) ? endpoint.Address.ToString() : null;
     }
 }

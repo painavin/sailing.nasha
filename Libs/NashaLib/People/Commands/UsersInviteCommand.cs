@@ -15,6 +15,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
 using System.Net.Http;
@@ -68,19 +69,19 @@ internal sealed class UsersInviteCommand(
 
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
-        var email = UsersCommands.EmailOption();
-        var role = UsersCommands.RoleOption();
-        var minutes = new Option<int>("--window-minutes")
+        UsersConnectionOptions connection = new();
+        Option<string> email = UsersCommands.EmailOption();
+        Option<string> role = UsersCommands.RoleOption();
+        Option<int> minutes = new("--window-minutes")
         {
             Description = $"How long sign-up stays open, 1 to {InviteOptions.LongestWindowMinutes}.",
             DefaultValueFactory = _ => InviteOptions.DefaultWindowMinutes,
         };
-        var apply = UsersCommands.ApplyOption();
-        var yes = UsersCommands.YesOption();
-        var noEmail = new Option<bool>("--no-email") { Description = "Don't send the invitation email; the link is printed to share by hand." };
-        var wait = new Option<bool>("--wait") { Description = "Stay and wait for them to sign up, then give the role and close sign-up (default: return, then run 'users finish')." };
-        var verb = new Command("invite", "Invite a person: open sign-up and email them a link; then run 'users finish' (dry run unless --apply).")
+        Option<bool> apply = UsersCommands.ApplyOption();
+        Option<bool> yes = UsersCommands.YesOption();
+        Option<bool> noEmail = new("--no-email") { Description = "Don't send the invitation email; the link is printed to share by hand." };
+        Option<bool> wait = new("--wait") { Description = "Stay and wait for them to sign up, then give the role and close sign-up (default: return, then run 'users finish')." };
+        Command verb = new("invite", "Invite a person: open sign-up and email them a link; then run 'users finish' (dry run unless --apply).")
         {
             email,
             role,
@@ -112,7 +113,7 @@ internal sealed class UsersInviteCommand(
 
     public Task<Result> RunAsync(InviteOptions options, CancellationToken cancellationToken)
     {
-        var person = UsersCommands.ParsePerson(options.Email, options.Role);
+        Result<(string Email, string Role)> person = UsersCommands.ParsePerson(options.Email, options.Role);
         if (person.IsFailure)
         {
             return Task.FromResult<Result>(person.Error);
@@ -124,7 +125,7 @@ internal sealed class UsersInviteCommand(
         }
 
         // Settings are checked before the window opens, so a missing one never leaves it open for nothing.
-        var settings = options.NoEmail || !options.Apply ? Result.Success() : mailer.CheckSettings();
+        Result settings = options.NoEmail || !options.Apply ? Result.Success() : mailer.CheckSettings();
         if (settings.IsFailure)
         {
             return Task.FromResult(settings);
@@ -134,13 +135,13 @@ internal sealed class UsersInviteCommand(
         {
             // The email states the link deadline in the boat time zone, which the owner may have changed.
             await ownerSettings.RefreshAsync(cancellationToken);
-            var connected = await session.ConnectAsync(options.Connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(options.Connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            Result<PeopleSnapshot> snapshot = await connected.Value.People.LoadAsync(cancellationToken);
             if (snapshot.IsFailure)
             {
                 return snapshot;
@@ -156,18 +157,18 @@ internal sealed class UsersInviteCommand(
                 return Error.Validation("Someone in the tenant already has that email; use 'users assign' or 'users set-role' instead.");
             }
 
-            var flow = await connected.Value.People.GetFlowAsync(cancellationToken);
+            Result<SignUpFlow> flow = await connected.Value.People.GetFlowAsync(cancellationToken);
             if (flow.IsFailure)
             {
                 return flow;
             }
 
-            var request = new InviteEmailRequest(
+            InviteEmailRequest request = new(
                 person.Value.Role,
                 connected.Value.Context.AdminName,
                 timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes),
                 TimeZoneInfo.FindSystemTimeZoneById(logbook.CurrentValue.BoatTimeZone));
-            var email = InviteEmailBuilder.Build(person.Value.Email, request);
+            InviteEmail email = InviteEmailBuilder.Build(person.Value.Email, request);
             await PrintPlanAsync(options, person.Value, flow.Value, email, cancellationToken);
             if (!options.Apply)
             {
@@ -175,7 +176,7 @@ internal sealed class UsersInviteCommand(
                 return Result.Success();
             }
 
-            var confirmed = await session.ConfirmAsync("This opens sign-up to anyone for a while.", "yes", options.Yes, cancellationToken);
+            Result confirmed = await session.ConfirmAsync("This opens sign-up to anyone for a while.", "yes", options.Yes, cancellationToken);
             if (confirmed.IsFailure)
             {
                 return confirmed;
@@ -208,7 +209,7 @@ internal sealed class UsersInviteCommand(
             return;
         }
 
-        var settings = mailer.CheckSettings();
+        Result settings = mailer.CheckSettings();
         if (settings.IsFailure)
         {
             await console.Out.WriteLineAsync($"  (The email can't be sent yet: {settings.Error.Message})");
@@ -231,14 +232,14 @@ internal sealed class UsersInviteCommand(
         try
         {
             // The close is owed from here: even a failed open may have gone through.
-            var opened = await connected.People.SetWindowAsync(true, cancellationToken);
+            Result<SignUpFlow> opened = await connected.People.SetWindowAsync(true, cancellationToken);
             if (opened.IsFailure)
             {
                 outcome = opened;
             }
             else
             {
-                var expiresAt = timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes);
+                DateTimeOffset expiresAt = timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes);
                 await console.Out.WriteLineAsync($"Sign-up is ON until about {expiresAt:HH:mm} UTC at the latest; it will be closed afterwards.");
                 await SendInviteAsync(options, person, connected, expiresAt, cancellationToken);
                 await console.Out.WriteLineAsync(
@@ -284,15 +285,15 @@ internal sealed class UsersInviteCommand(
     {
         try
         {
-            var opened = await connected.People.SetWindowAsync(true, cancellationToken);
+            Result<SignUpFlow> opened = await connected.People.SetWindowAsync(true, cancellationToken);
             if (opened.IsFailure)
             {
                 await SignUpCloser.CloseAsync(console, connected.People);
                 return opened;
             }
 
-            var expiresAt = timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes);
-            var deadline = TimeZoneInfo.ConvertTime(expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.CurrentValue.BoatTimeZone));
+            DateTimeOffset expiresAt = timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes);
+            DateTimeOffset deadline = TimeZoneInfo.ConvertTime(expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.CurrentValue.BoatTimeZone));
             await console.Out.WriteLineAsync($"Sign-up is ON. It should be closed by {deadline:HH:mm} boat time ({options.WindowMinutes} minutes).");
             await SendInviteAsync(options, person, connected, expiresAt, cancellationToken);
             await console.Out.WriteLineAsync(
@@ -318,7 +319,7 @@ internal sealed class UsersInviteCommand(
             return;
         }
 
-        var email = InviteEmailBuilder.Build(
+        InviteEmail email = InviteEmailBuilder.Build(
             person.Email,
             new InviteEmailRequest(person.Role, connected.Context.AdminName, expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.CurrentValue.BoatTimeZone)));
         await console.Out.WriteLineAsync($"Sending the invitation to {person.Email}...");
@@ -349,7 +350,7 @@ internal sealed class UsersInviteCommand(
         DirectoryUser user;
         while (true)
         {
-            var matches = (await connected.People.Directory.ListUsersAsync(cancellationToken))
+            List<DirectoryUser> matches = (await connected.People.Directory.ListUsersAsync(cancellationToken))
                 .Where(candidate => UserRules.HasEmail(candidate, person.Email))
                 .ToList();
             if (matches.Count > 1)
@@ -372,14 +373,14 @@ internal sealed class UsersInviteCommand(
         }
 
         await console.Out.WriteLineAsync("They signed up. Giving the role...");
-        var change = PeopleAdmin.PlanAssign(snapshot, user, person.Role);
+        Result<RoleChange> change = PeopleAdmin.PlanAssign(snapshot, user, person.Role);
         if (change.IsFailure)
         {
             return change;
         }
 
         // A new account can take a moment to be visible to the assignment call.
-        for (var attemptIdx = 1; ; attemptIdx++)
+        for (int attemptIdx = 1; ; attemptIdx++)
         {
             try
             {

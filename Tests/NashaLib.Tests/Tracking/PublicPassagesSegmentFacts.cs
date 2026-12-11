@@ -37,7 +37,7 @@ public class PublicPassagesSegmentFacts
 
     private static PublicLeg Leg(DateTimeOffset start, double lat, double lon, bool open = false, DateTimeOffset? end = null)
     {
-        var line = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix(start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
+        List<GpsFix> line = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix(start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
         return new PublicLeg(start, end ?? line[^1].Time, open, line);
     }
 
@@ -47,11 +47,11 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void AnOpenLegIsNeverPublicEvenWhenItEndedLongAgoAndItsGpsFixesStillHoldBackOlderLegs()
     {
-        var old = Leg(_t0, 0, -30);
-        var open = Leg(_t0.AddDays(2), 0.1, -30, open: true);
-        var later = Leg(_t0.AddDays(10), 20, 100);
+        PublicLeg old = Leg(_t0, 0, -30);
+        PublicLeg open = Leg(_t0.AddDays(2), 0.1, -30, open: true);
+        PublicLeg later = Leg(_t0.AddDays(10), 20, 100);
 
-        var result = Build([old, open, later]);
+        PublicPassagesResult result = Build([old, open, later]);
 
         // The open one and the latest one are withheld; the old one is near the open leg's GPS fixes, so it is held back too.
         Assert.Empty(result.Passages);
@@ -62,10 +62,10 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void AnOpenLegFarFromEverythingStillIsNotPublishedAndTheOthersAre()
     {
-        var old = Leg(_t0, 0, -30);
-        var open = Leg(_t0.AddDays(2), 30, 100, open: true);
+        PublicLeg old = Leg(_t0, 0, -30);
+        PublicLeg open = Leg(_t0.AddDays(2), 30, 100, open: true);
 
-        var result = Build([old, open]);
+        PublicPassagesResult result = Build([old, open]);
 
         Assert.Single(result.Passages);
         Assert.Equal(1, result.WithheldLatest);
@@ -74,11 +74,11 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void ALegIsJudgedByTheEndOfItsSegmentNotJustItsLastGpsFix()
     {
-        var onTime = Leg(_t0, 0, -30);
-        var endsLater = Leg(_t0.AddDays(1), 10, -50, end: _t0.AddDays(30));
-        var latest = Leg(_t0.AddDays(35), 40, 100);
+        PublicLeg onTime = Leg(_t0, 0, -30);
+        PublicLeg endsLater = Leg(_t0.AddDays(1), 10, -50, end: _t0.AddDays(30));
+        PublicLeg latest = Leg(_t0.AddDays(35), 40, 100);
 
-        var result = Build([onTime, endsLater, latest], cutoff: _t0.AddDays(10));
+        PublicPassagesResult result = Build([onTime, endsLater, latest], cutoff: _t0.AddDays(10));
 
         Assert.Single(result.Passages);
         Assert.Equal(1, result.WithheldTooRecent);
@@ -87,13 +87,13 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void ALegWithAnUntrustedTimeIsNeverTheLatestKeepsItsPositionAsAReferenceAndIsNeverPublic()
     {
-        var now = _t0.AddDays(20);
-        var real = Leg(_t0, 0, -30);
-        var current = Leg(now.AddDays(-3), 20, 100);
+        DateTimeOffset now = _t0.AddDays(20);
+        PublicLeg real = Leg(_t0, 0, -30);
+        PublicLeg current = Leg(now.AddDays(-3), 20, 100);
         // A glitch: dated 3 days ahead, sitting where the real old leg is.
-        var glitch = Leg(now.AddDays(3), 0.1, -30);
+        PublicLeg glitch = Leg(now.AddDays(3), 0.1, -30);
 
-        var result = Build([real, current, glitch], now: now, cutoff: now.AddDays(-1));
+        PublicPassagesResult result = Build([real, current, glitch], now: now, cutoff: now.AddDays(-1));
 
         // The glitch is not the latest, so the real latest (the current leg) still is; the old leg is near the glitch's position.
         Assert.Empty(result.Passages);
@@ -105,11 +105,11 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void ALegEndingOnTheCutoffIsPublicAndOneMillisecondLaterIsNot()
     {
-        var on = Leg(_t0, 0, -30);
-        var late = Leg(_t0.AddDays(1), 10, -50);
-        var latest = Leg(_t0.AddDays(5), 40, 100);
+        PublicLeg on = Leg(_t0, 0, -30);
+        PublicLeg late = Leg(_t0.AddDays(1), 10, -50);
+        PublicLeg latest = Leg(_t0.AddDays(5), 40, 100);
 
-        var result = Build([on, late, latest], cutoff: on.End);
+        PublicPassagesResult result = Build([on, late, latest], cutoff: on.End);
 
         Assert.Single(result.Passages);
         Assert.Equal(1, result.WithheldTooRecent);
@@ -118,13 +118,13 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void ThePublicPointsAreRoundedToFourDecimalsAndWholeSecondsAndAreNeverMoved()
     {
-        var start = _t0.AddMilliseconds(789);
-        var line = new[] { MakeGpsFix(start, 1.234567, -30.987654), MakeGpsFix(start.AddHours(1).AddMilliseconds(999), 1.334567, -30.987654) };
-        var leg = new PublicLeg(start, line[^1].Time, false, line);
+        DateTimeOffset start = _t0.AddMilliseconds(789);
+        GpsFix[] line = new[] { MakeGpsFix(start, 1.234567, -30.987654), MakeGpsFix(start.AddHours(1).AddMilliseconds(999), 1.334567, -30.987654) };
+        PublicLeg leg = new(start, line[^1].Time, false, line);
 
-        var result = Build([leg, Leg(_t0.AddDays(5), 40, 100)]);
+        PublicPassagesResult result = Build([leg, Leg(_t0.AddDays(5), 40, 100)]);
 
-        var passage = Assert.Single(result.Passages);
+        PublicPassage passage = Assert.Single(result.Passages);
         Assert.Equal([1.2346, 1.3346], passage.Points.Select(point => point.Latitude));
         Assert.Equal([-30.9877, -30.9877], passage.Points.Select(point => point.Longitude));
         Assert.All(passage.Points, point => Assert.Equal(0, point.Time.Millisecond));
@@ -135,14 +135,14 @@ public class PublicPassagesSegmentFacts
     public void ARealGpsFixJustOutsideTheMarginStaysOutsideAfterRoundingAndRoundingMovesItUnder11Metres()
     {
         // The zone margin is the only guard after rounding to 4 decimals, so a kept GPS fix must still be beyond the zone when published.
-        var zone = new PrivacyZoneArea(10, 20, 5);
-        var edgeLat = 10 + (5 + PublicPassagesBuilder.ZoneSegmentMarginNm) / 60 + 0.00005;
-        var line = new[] { MakeGpsFix(_t0, edgeLat, 20.000049), MakeGpsFix(_t0.AddHours(1), edgeLat + 0.1, 20.000049) };
-        var leg = new PublicLeg(_t0, line[^1].Time, false, line);
+        PrivacyZoneArea zone = new(10, 20, 5);
+        double edgeLat = 10 + (5 + PublicPassagesBuilder.ZoneSegmentMarginNm) / 60 + 0.00005;
+        GpsFix[] line = new[] { MakeGpsFix(_t0, edgeLat, 20.000049), MakeGpsFix(_t0.AddHours(1), edgeLat + 0.1, 20.000049) };
+        PublicLeg leg = new(_t0, line[^1].Time, false, line);
 
-        var result = PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, Leg(_t0.AddDays(5), 40, 100)], [], _since, _t0.AddDays(60)) { Zones = [zone] });
+        PublicPassagesResult result = PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, Leg(_t0.AddDays(5), 40, 100)], [], _since, _t0.AddDays(60)) { Zones = [zone] });
 
-        var points = Assert.Single(result.Passages).Points;
+        IReadOnlyList<PublicPoint> points = Assert.Single(result.Passages).Points;
         Assert.Equal(2, points.Count);
         Assert.All(points, point => Assert.True(
             TrackSimplifier.DistanceMetres(point.Latitude, point.Longitude, 10, 20) > (5 + PublicPassagesBuilder.ZoneSegmentMarginNm) * 1852 - 11));
@@ -154,12 +154,12 @@ public class PublicPassagesSegmentFacts
     {
         // The limit is the leg's own distance from the newest GPS fix as the builder measures it (the smaller of the point and the run
         // measure), so a `<` instead of `<=` would let the leg through.
-        var leg = new PublicLeg(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)]);
-        var newest = MakeGpsFix(_t0.AddDays(5), 0.0, -30);
-        var exactM = Math.Min(
+        PublicLeg leg = new(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)]);
+        GpsFix newest = MakeGpsFix(_t0.AddDays(5), 0.0, -30);
+        double exactM = Math.Min(
             TrackSimplifier.DistanceMetres(leg.Line[0], newest),
             ArcDistance.ToPointMetres(leg.Line[0].Latitude, leg.Line[0].Longitude, leg.Line[1].Latitude, leg.Line[1].Longitude, newest.Latitude, newest.Longitude));
-        var limitNm = exactM / LifetimeStatsCalculator.MetresPerNauticalMile;
+        double limitNm = exactM / LifetimeStatsCalculator.MetresPerNauticalMile;
         while (limitNm * LifetimeStatsCalculator.MetresPerNauticalMile < exactM)
         {
             limitNm = Math.BitIncrement(limitNm);
@@ -171,7 +171,7 @@ public class PublicPassagesSegmentFacts
         }
 
         Assert.Equal(exactM, limitNm * LifetimeStatsCalculator.MetresPerNauticalMile);
-        var later = Leg(_t0.AddDays(3), 40, 100);
+        PublicLeg later = Leg(_t0.AddDays(3), 40, 100);
 
         PublicPassagesResult Run(double holdBackNm) =>
             PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, later], [newest], _since, _t0.AddDays(60)) { HoldBackNm = holdBackNm });
@@ -186,17 +186,17 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void TheHoldBackLimitIsInclusiveForTheNearestPointAndForTheNearestRunBitForBit()
     {
-        var leg = new PublicLeg(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)]);
-        var later = Leg(_t0.AddDays(3), 40, 100);
+        PublicLeg leg = new(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)]);
+        PublicLeg later = Leg(_t0.AddDays(3), 40, 100);
         int pointOwned = 0, runOwned = 0;
-        for (var stepIdx = 0; stepIdx < 80; stepIdx++)
+        for (int stepIdx = 0; stepIdx < 80; stepIdx++)
         {
-            var newest = MakeGpsFix(_t0.AddDays(5), 0.19 - stepIdx * 0.0037, -30 + stepIdx * 0.0011);
-            var pointM = leg.Line.Min(gpsFix => TrackSimplifier.DistanceMetres(gpsFix, newest));
-            var runM = ArcDistance.ToPointMetres(leg.Line[0].Latitude, leg.Line[0].Longitude, leg.Line[1].Latitude, leg.Line[1].Longitude, newest.Latitude, newest.Longitude);
+            GpsFix newest = MakeGpsFix(_t0.AddDays(5), 0.19 - stepIdx * 0.0037, -30 + stepIdx * 0.0011);
+            double pointM = leg.Line.Min(gpsFix => TrackSimplifier.DistanceMetres(gpsFix, newest));
+            double runM = ArcDistance.ToPointMetres(leg.Line[0].Latitude, leg.Line[0].Longitude, leg.Line[1].Latitude, leg.Line[1].Longitude, newest.Latitude, newest.Longitude);
             pointOwned += pointM < runM ? 1 : 0;
             runOwned += runM < pointM ? 1 : 0;
-            var limitNm = ExactNm(Math.Min(pointM, runM));
+            double limitNm = ExactNm(Math.Min(pointM, runM));
 
             PublicPassagesResult Run(double holdBackNm) =>
                 PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, later], [newest], _since, _t0.AddDays(60)) { HoldBackNm = holdBackNm });
@@ -211,7 +211,7 @@ public class PublicPassagesSegmentFacts
     // The smallest hold-back in nautical miles that the builder turns into exactly these metres.
     private static double ExactNm(double metres)
     {
-        var nm = metres / LifetimeStatsCalculator.MetresPerNauticalMile;
+        double nm = metres / LifetimeStatsCalculator.MetresPerNauticalMile;
         while (nm * LifetimeStatsCalculator.MetresPerNauticalMile < metres)
         {
             nm = Math.BitIncrement(nm);
@@ -229,10 +229,10 @@ public class PublicPassagesSegmentFacts
     public void ALegWhoseLastGpsFixIsLaterThanItsSegmentEndIsJudgedByTheLastGpsFix()
     {
         // The segment says it ended an hour in, but its line runs three hours: with the cutoff at two hours it is too recent.
-        var line = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix(_t0.AddHours(stepIdx), stepIdx * 0.05, -30)).ToList();
-        var leg = new PublicLeg(_t0, _t0.AddHours(1), false, line);
+        List<GpsFix> line = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix(_t0.AddHours(stepIdx), stepIdx * 0.05, -30)).ToList();
+        PublicLeg leg = new(_t0, _t0.AddHours(1), false, line);
 
-        var result = Build([leg, Leg(_t0.AddDays(5), 40, 100)], cutoff: _t0.AddHours(2));
+        PublicPassagesResult result = Build([leg, Leg(_t0.AddDays(5), 40, 100)], cutoff: _t0.AddHours(2));
 
         Assert.Empty(result.Passages);
         Assert.Equal(1, result.WithheldTooRecent);
@@ -241,7 +241,7 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void NoLegsGivesAnEmptyAnswerWhateverTheReferences()
     {
-        var result = Build([], references: [MakeGpsFix(_t0, 0, 0)]);
+        PublicPassagesResult result = Build([], references: [MakeGpsFix(_t0, 0, 0)]);
 
         Assert.Empty(result.Passages);
         Assert.Equal(0, result.LegsFound);

@@ -46,7 +46,7 @@ public class ServiceIdentityFacts
     [Fact]
     public void VersionAndBuildDateComeFromTheSameInstant()
     {
-        var expected = "0." + _identity.BuildDate!.Value.ToString("yy.MMdd.HHmm", CultureInfo.InvariantCulture);
+        string expected = "0." + _identity.BuildDate!.Value.ToString("yy.MMdd.HHmm", CultureInfo.InvariantCulture);
 
         Assert.Equal(expected, _identity.Version);
     }

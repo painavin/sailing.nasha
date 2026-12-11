@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
 using System.Threading;
@@ -39,17 +40,17 @@ internal sealed class ProductionPersonRetirer(NashaCli cli) : IPersonRetirer
 {
     public async Task<Result> RetireAsync(RetirePersonOptions options, CancellationToken cancellationToken)
     {
-        var services = cli.BuildServices(NashaEnvironment.Prod);
+        IServiceProvider services = cli.BuildServices(NashaEnvironment.Prod);
         try
         {
             await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(cancellationToken);
-            var configured = services.GetRequiredService<IOptions<NashaOptions>>().Value.Environment;
+            NashaEnvironment configured = services.GetRequiredService<IOptions<NashaOptions>>().Value.Environment;
             if (configured != NashaEnvironment.Prod)
             {
                 throw new InvalidOperationException($"The host configured {configured}, but production was asked for.");
             }
 
-            var confirmed = await services.GetRequiredService<ProductionGuard>().ConfirmAsync(NashaEnvironment.Prod, options.Apply, cancellationToken);
+            Result confirmed = await services.GetRequiredService<ProductionGuard>().ConfirmAsync(NashaEnvironment.Prod, options.Apply, cancellationToken);
             return confirmed.IsFailure ? confirmed : await services.GetRequiredService<RetirePersonCommand>().RunAsync(options, cancellationToken);
         }
         finally
@@ -92,12 +93,12 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
 
     public static Command Build(NashaCli cli)
     {
-        var connection = new UsersConnectionOptions();
-        var email = UsersCommands.EmailOption();
-        var apply = UsersCommands.ApplyOption();
-        var noPurge = new Option<bool>("--no-purge") { Description = "Leave the deleted account in Entra's deleted items (kept 30 days)." };
-        var noRetire = new Option<bool>("--no-retire") { Description = "Don't also mark them as former in the logbook (decision #66)." };
-        var verb = new Command(
+        UsersConnectionOptions connection = new();
+        Option<string> email = UsersCommands.EmailOption();
+        Option<bool> apply = UsersCommands.ApplyOption();
+        Option<bool> noPurge = new("--no-purge") { Description = "Leave the deleted account in Entra's deleted items (kept 30 days)." };
+        Option<bool> noRetire = new("--no-retire") { Description = "Don't also mark them as former in the logbook (decision #66)." };
+        Command verb = new(
             "remove",
             "Delete a person and their roles, then mark them as former in the production logbook; you type their email to confirm (dry run unless --apply).")
         {
@@ -126,50 +127,50 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
 
     public Task<Result> RunAsync(RemoveOptions options, CancellationToken cancellationToken)
     {
-        if (!UserRules.TryNormaliseEmail(options.Email, out var email))
+        if (!UserRules.TryNormaliseEmail(options.Email, out string? email))
         {
             return Task.FromResult<Result>(Error.Validation("--email must be a plain address such as name@example.com."));
         }
 
         return session.GuardAsync(async () =>
         {
-            var connected = await session.ConnectAsync(options.Connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(options.Connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            Result<PeopleSnapshot> snapshot = await connected.Value.People.LoadAsync(cancellationToken);
             if (snapshot.IsFailure)
             {
                 return snapshot;
             }
 
-            var found = PeopleAdmin.FindPerson(snapshot.Value.Users, email);
+            Result<DirectoryUser> found = PeopleAdmin.FindPerson(snapshot.Value.Users, email);
             if (found.IsFailure)
             {
                 return found;
             }
 
-            var user = found.Value;
+            DirectoryUser user = found.Value;
             if (string.Equals(user.Id, connected.Value.Context.AdminObjectId, StringComparison.OrdinalIgnoreCase))
             {
                 return Error.Forbidden("That is the account you are signed in with; it can't remove itself.");
             }
 
-            var assignments = snapshot.Value.Assignments.Where(assignment => assignment.PrincipalId == user.Id).ToList();
+            List<RoleAssignment> assignments = snapshot.Value.Assignments.Where(assignment => assignment.PrincipalId == user.Id).ToList();
             if (PeopleAdmin.GuardLastOwner(snapshot.Value, user, assignments) is { } lastOwner)
             {
                 return lastOwner;
             }
 
-            var roles = snapshot.Value.RolesOf(user.Id);
+            IReadOnlyList<string> roles = snapshot.Value.RolesOf(user.Id);
             await console.Out.WriteLineAsync(
                 $"Would remove: {user.DisplayName ?? "(no name)"}, {email}, sign-in {UserRules.Describe(UserRules.Classify(user))}, "
                 + $"roles {(roles.Count == 0 ? "none" : string.Join(", ", roles))}; {(options.NoPurge ? "kept in deleted items" : "then purged from deleted items")}.");
             // Read before the delete: a Guest (no site role) can't have made entries or been assigned work, so there is nothing to retire (#66).
-            var isGuest = !UserRules.HoldsSiteRole(roles);
-            var retireCommand = RetireCommandFor(email);
+            bool isGuest = !UserRules.HoldsSiteRole(roles);
+            string retireCommand = RetireCommandFor(email);
             if (!options.Apply)
             {
                 if (isGuest)
@@ -184,7 +185,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
                 {
                     // Reads production, so the typed prod confirmation applies to a dry run too.
                     await console.Out.WriteLineAsync("Then they would be marked as former in the production logbook; preview:");
-                    var preview = await options.Retirer.RetireAsync(new RetirePersonOptions(user.Id), cancellationToken);
+                    Result preview = await options.Retirer.RetireAsync(new RetirePersonOptions(user.Id), cancellationToken);
                     if (preview.IsFailure)
                     {
                         await console.Out.WriteLineAsync(NoRecordOrFailure(preview.Error, email));
@@ -195,21 +196,21 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
                 return Result.Success();
             }
 
-            var confirmed = await session.ConfirmAsync("This deletes the person.", email, skip: false, cancellationToken);
+            Result confirmed = await session.ConfirmAsync("This deletes the person.", email, skip: false, cancellationToken);
             if (confirmed.IsFailure)
             {
                 return confirmed;
             }
 
-            var directory = connected.Value.People.Directory;
-            foreach (var assignment in assignments)
+            IEntraDirectory directory = connected.Value.People.Directory;
+            foreach (RoleAssignment assignment in assignments)
             {
                 await directory.RemoveAssignmentAsync(snapshot.Value.App.ServicePrincipalId, assignment.Id, cancellationToken);
             }
 
             await directory.DeleteUserAsync(user.Id, cancellationToken);
             await console.Out.WriteLineAsync("Deleted.");
-            var purged = options.NoPurge ? Result.Success() : await PurgeAsync(directory, user.Id, cancellationToken);
+            Result purged = options.NoPurge ? Result.Success() : await PurgeAsync(directory, user.Id, cancellationToken);
 
             // Decisions #63, #66: only now is the person retired, so a failed delete never leaves a retired person with a live account.
             if (isGuest)
@@ -225,7 +226,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
                 return purged;
             }
 
-            var retired = await options.Retirer.RetireAsync(new RetirePersonOptions(user.Id) { Apply = true }, cancellationToken);
+            Result retired = await options.Retirer.RetireAsync(new RetirePersonOptions(user.Id) { Apply = true }, cancellationToken);
             if (retired.IsSuccess)
             {
                 return purged;
@@ -238,7 +239,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
             }
 
             // Fail loudly: the account is gone but the person is not retired.
-            var message =
+            string message =
                 $"The Entra account IS deleted but {email} is NOT retired in the logbook ({retired.Error.Message}) "
                 + $"Run `{retireCommand}` to finish.";
             await console.Error.WriteLineAsync($"WARNING: {message}");
@@ -254,7 +255,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
     // The deleted item can take a moment to appear, so a not-found waits and tries again.
     private async Task<Result> PurgeAsync(IEntraDirectory directory, string userId, CancellationToken cancellationToken)
     {
-        for (var attemptIdx = 1; ; attemptIdx++)
+        for (int attemptIdx = 1; ; attemptIdx++)
         {
             try
             {

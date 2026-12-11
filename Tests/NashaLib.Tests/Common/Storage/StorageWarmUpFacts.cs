@@ -55,9 +55,9 @@ public class StorageWarmUpFacts
     [Fact]
     public async Task StartReturnsWhileTheWarmUpIsStillRunningAndItRunsOnce()
     {
-        var release = new TaskCompletionSource();
-        var warmUp = new FakeWarmUp(_ => release.Task);
-        using var service = new StorageWarmUpService(warmUp, new CapturingLogger());
+        TaskCompletionSource release = new();
+        FakeWarmUp warmUp = new(_ => release.Task);
+        using StorageWarmUpService service = new StorageWarmUpService(warmUp, new CapturingLogger());
 
         await service.StartAsync(CancellationToken.None);
         Assert.False(service.ExecuteTask!.IsCompleted);
@@ -70,9 +70,9 @@ public class StorageWarmUpFacts
     [Fact]
     public async Task AFailedWarmUpIsLoggedAsAnErrorAndNeverStopsTheHost()
     {
-        var logger = new CapturingLogger();
-        var boom = new InvalidOperationException("no token");
-        using var service = new StorageWarmUpService(new FakeWarmUp(_ => Task.FromException(boom)), logger);
+        CapturingLogger logger = new();
+        InvalidOperationException boom = new("no token");
+        using StorageWarmUpService service = new StorageWarmUpService(new FakeWarmUp(_ => Task.FromException(boom)), logger);
 
         await service.StartAsync(CancellationToken.None);
         await service.ExecuteTask!;
@@ -83,8 +83,8 @@ public class StorageWarmUpFacts
     [Fact]
     public async Task StoppingTheHostMidWarmUpIsNotAnError()
     {
-        var logger = new CapturingLogger();
-        using var service = new StorageWarmUpService(new FakeWarmUp(async token => await Task.Delay(Timeout.Infinite, token)), logger);
+        CapturingLogger logger = new();
+        using StorageWarmUpService service = new StorageWarmUpService(new FakeWarmUp(async token => await Task.Delay(Timeout.Infinite, token)), logger);
 
         await service.StartAsync(CancellationToken.None);
         await service.StopAsync(CancellationToken.None);
@@ -95,12 +95,12 @@ public class StorageWarmUpFacts
     [Fact]
     public void LocalGetsANoOpAndTheApiRegistersTheService()
     {
-        var configuration = new ConfigurationBuilder()
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = "Local" })
             .Build();
-        var services = new ServiceCollection().AddNashaLib(configuration).AddNashaStorage(configuration);
+        IServiceCollection services = new ServiceCollection().AddNashaLib(configuration).AddNashaStorage(configuration);
 
-        using var provider = services.BuildServiceProvider();
+        using ServiceProvider provider = services.BuildServiceProvider();
 
         Assert.Equal("NoStorageWarmUp", provider.GetRequiredService<IStorageWarmUp>().GetType().Name);
     }
@@ -108,8 +108,8 @@ public class StorageWarmUpFacts
     [Fact]
     public void AddNashaApiRegistersTheWarmUpAsAHostedService()
     {
-        var services = new ServiceCollection();
-        var configuration = new ConfigurationBuilder()
+        ServiceCollection services = new();
+        IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = "Local" })
             .Build();
 

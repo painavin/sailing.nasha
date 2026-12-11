@@ -55,11 +55,11 @@ internal sealed class UsersSession(IEntraConnector connector, IOptions<EntraOpti
 
     public async Task<Result<UsersConnected>> ConnectAsync(UsersConnection fromCommandLine, CancellationToken cancellationToken)
     {
-        var tenant = Pick(fromCommandLine.TenantId, options.Value.TenantId);
-        var connection = new UsersConnection(tenant, Pick(fromCommandLine.ConfigDir, options.Value.ConfigDir));
+        string? tenant = Pick(fromCommandLine.TenantId, options.Value.TenantId);
+        UsersConnection connection = new(tenant, Pick(fromCommandLine.ConfigDir, options.Value.ConfigDir));
 
         await console.Out.WriteLineAsync("Signing in to the svnasha tenant with your Azure CLI profile...");
-        var directory = await connector.ConnectAsync(connection, cancellationToken);
+        Result<IEntraDirectory> directory = await connector.ConnectAsync(connection, cancellationToken);
         if (directory.IsFailure)
         {
             return directory.Error;
@@ -124,7 +124,7 @@ internal sealed class UsersSession(IEntraConnector connector, IOptions<EntraOpti
         }
 
         await console.Out.WriteAsync($"{prompt} Type '{expected}' to continue: ");
-        var answer = await console.ReadLineAsync(cancellationToken);
+        string? answer = await console.ReadLineAsync(cancellationToken);
         return string.Equals(answer?.Trim(), expected, StringComparison.Ordinal)
             ? Result.Success()
             : Error.Forbidden("Not confirmed; nothing was done.");

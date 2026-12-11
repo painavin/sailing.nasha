@@ -16,6 +16,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -23,7 +24,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using Xunit;
@@ -42,7 +45,7 @@ public class LogbookMediaFacts
 
     private static Func<string, string?> QueryOf(string url)
     {
-        var query = HttpUtility.ParseQueryString(new Uri("http://localhost" + url).Query);
+        NameValueCollection query = HttpUtility.ParseQueryString(new Uri("http://localhost" + url).Query);
         return name => query[name];
     }
 
@@ -51,13 +54,13 @@ public class LogbookMediaFacts
     // What the browser does with the link: one PUT of the bytes.
     private static async Task UploadAsync(F fixture, UploadGrantResponse grant, byte[] bytes)
     {
-        var put = await fixture.Media.PutAsync(BlobOf(grant.Url), QueryOf(grant.Url), new MemoryStream(bytes), None);
+        Result put = await fixture.Media.PutAsync(BlobOf(grant.Url), QueryOf(grant.Url), new MemoryStream(bytes), None);
         Assert.True(put.IsSuccess, put.ToString());
     }
 
     private static async Task<UploadAttachmentResponse> RequestAsync(F fixture, LogbookSeed seed, UploadAttachmentRequest? request = null)
     {
-        var result = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, request ?? F.UploadRequest()), None);
+        Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, request ?? F.UploadRequest()), None);
         Assert.True(result.IsSuccess, result.ToString());
         return result.Value;
     }
@@ -70,10 +73,10 @@ public class LogbookMediaFacts
     [Fact]
     public async Task ARequestUploadCompleteReadDeleteFlowWorks()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var requested = await RequestAsync(fixture, seed, F.UploadRequest(900) with { Caption = "  New winch  ", Capture = _capture });
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, F.UploadRequest(900) with { Caption = "  New winch  ", Capture = _capture });
 
         Assert.Equal(NoteAttachmentStatus.Pending, requested.Attachment.Status);
         Assert.Equal("New winch", requested.Attachment.Caption);
@@ -85,19 +88,19 @@ public class LogbookMediaFacts
         Assert.Equal(fixture.MediaSettings.BlockSizeBytes, requested.Upload.BlockSizeBytes);
 
         await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 900));
-        var completed = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> completed = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
-        var ready = completed.Value.Attachments.Single(attachment => attachment.Id == requested.Attachment.Id);
+        NoteAttachmentResponse ready = completed.Value.Attachments.Single(attachment => attachment.Id == requested.Attachment.Id);
         Assert.Equal(NoteAttachmentStatus.Ready, ready.Status);
 
-        var read = await fixture.Api.GetAttachmentReadAsync(F.Crew, Ref(seed, requested.Attachment.Id), None);
+        Result<AttachmentReadResponse> read = await fixture.Api.GetAttachmentReadAsync(F.Crew, Ref(seed, requested.Attachment.Id), None);
         Assert.Equal(F.Now.AddMinutes(fixture.MediaSettings.ReadUrlMinutes), read.Value.ExpiresAt);
-        var file = await fixture.Media.GetAsync(BlobOf(read.Value.Url), QueryOf(read.Value.Url), None);
+        Result<LocalMediaFile> file = await fixture.Media.GetAsync(BlobOf(read.Value.Url), QueryOf(read.Value.Url), None);
         Assert.Equal(900, file.Value.Bytes.Length);
         Assert.Equal("image/jpeg", file.Value.ContentType);
         Assert.Equal("winch.jpg", file.Value.FileName);
 
-        var deleted = await fixture.Api.DeleteAttachmentAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> deleted = await fixture.Api.DeleteAttachmentAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         Assert.DoesNotContain(deleted.Value.Attachments, attachment => attachment.Id == requested.Attachment.Id);
         Assert.Null(await fixture.Media.GetInfoAsync(NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, requested.Attachment.Id), None));
@@ -109,12 +112,12 @@ public class LogbookMediaFacts
     [Fact]
     public async Task ThePhotoFlowAlsoTakesWebpAndAPdfTakesItsOwnLimit()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var webp = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Photo, "w.webp", "image/webp", 500, false));
+        UploadAttachmentResponse webp = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Photo, "w.webp", "image/webp", 500, false));
         await UploadAsync(fixture, webp.Upload, F.FileBytes(NoteMedia.WebpType, 500));
-        var pdf = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Document, "m.pdf", "application/pdf", 20_000_000, true));
+        UploadAttachmentResponse pdf = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Document, "m.pdf", "application/pdf", 20_000_000, true));
         await UploadAsync(fixture, pdf.Upload, F.FileBytes(NoteMedia.PdfType, 20_000_000));
 
         Assert.True((await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, webp.Attachment.Id), None)).IsSuccess);
@@ -124,30 +127,30 @@ public class LogbookMediaFacts
     [Fact]
     public async Task TheServerChoosesTheBlobNameAndTheLinkIsForThatOneBlob()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var requested = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Photo, "../../other.jpg", "image/jpeg", 100, false));
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Photo, "../../other.jpg", "image/jpeg", 100, false));
 
-        var blob = BlobOf(requested.Upload.Url);
+        string blob = BlobOf(requested.Upload.Url);
         Assert.Equal(NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, requested.Attachment.Id), blob);
         Assert.Equal("w", QueryOf(requested.Upload.Url)("sp"));
 
-        var elsewhere = NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, F.PhotoId);
-        var refused = await fixture.Media.PutAsync(elsewhere, QueryOf(requested.Upload.Url), new MemoryStream([1]), None);
+        string elsewhere = NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, F.PhotoId);
+        Result refused = await fixture.Media.PutAsync(elsewhere, QueryOf(requested.Upload.Url), new MemoryStream([1]), None);
         Assert.Equal(ErrorKind.Forbidden, refused.Error?.Kind);
     }
 
     [Fact]
     public async Task AnUploadLinkIsWriteOnlyAndAReadLinkIsReadOnly()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed);
-        var read = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, F.PhotoId), None);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
+        Result<AttachmentReadResponse> read = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, F.PhotoId), None);
 
-        var readWithUploadLink = await fixture.Media.GetAsync(BlobOf(requested.Upload.Url), QueryOf(requested.Upload.Url), None);
-        var writeWithReadLink = await fixture.Media.PutAsync(BlobOf(read.Value.Url), QueryOf(read.Value.Url), new MemoryStream([1]), None);
+        Result<LocalMediaFile> readWithUploadLink = await fixture.Media.GetAsync(BlobOf(requested.Upload.Url), QueryOf(requested.Upload.Url), None);
+        Result writeWithReadLink = await fixture.Media.PutAsync(BlobOf(read.Value.Url), QueryOf(read.Value.Url), new MemoryStream([1]), None);
 
         Assert.Equal(ErrorKind.Forbidden, readWithUploadLink.Error?.Kind);
         Assert.Equal(ErrorKind.Forbidden, writeWithReadLink.Error?.Kind);
@@ -163,10 +166,10 @@ public class LogbookMediaFacts
     [InlineData("image/jpeg", LogbookLimits.MaxPhotoBytes + 1, "sizeBytes")]
     public async Task ABadPhotoGetsNoSlotAndChangesNothing(string type, long size, string field)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var result = await fixture.Api.RequestUploadAsync(
+        Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(
             F.Editor, new UploadAttachmentCommand(seed.NoteRef, new UploadAttachmentRequest(NoteAttachmentKind.Photo, "a.jpg", type, size, false)), None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
@@ -178,10 +181,10 @@ public class LogbookMediaFacts
     [Fact]
     public async Task AnInvalidCaptureIsRefusedWithoutEchoingIt()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var result = await fixture.Api.RequestUploadAsync(
+        Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(
             F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest() with { Capture = new AttachmentCapture(F.Now, 91.5, 10) }), None);
 
         Assert.Contains("capture.latitude", result.Error!.FieldErrors!.Keys);
@@ -195,11 +198,11 @@ public class LogbookMediaFacts
     [InlineData(LogbookCaller.Anonymous, 401)]
     public async Task OnlyEditorsAndTheOwnerCanRequestAnUploadWithOrWithoutCapture(LogbookCaller caller, int status)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var principal = F.As(caller);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        NashaPrincipal principal = F.As(caller);
 
-        var result = await fixture.Api.RequestUploadAsync(principal, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest() with { Capture = _capture }), None);
+        Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(principal, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest() with { Capture = _capture }), None);
 
         Assert.Equal(status, NashaApi.Helpers.ApiProblems.StatusCodeFor(result.Error!, principal.IsAuthenticated));
         Assert.Equal(3, (await StoredAsync(fixture, seed)).Attachments.Count);
@@ -208,14 +211,14 @@ public class LogbookMediaFacts
     [Fact]
     public async Task ASlotNeedsAnExistingNoteAndAKnownVessel()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var noNote = await fixture.Api.RequestUploadAsync(
+        Result<UploadAttachmentResponse> noNote = await fixture.Api.RequestUploadAsync(
             F.Editor, new UploadAttachmentCommand(seed.NoteRef with { NoteId = LogbookIds.NewId() }, F.UploadRequest()), None);
-        var badId = await fixture.Api.RequestUploadAsync(
+        Result<UploadAttachmentResponse> badId = await fixture.Api.RequestUploadAsync(
             F.Editor, new UploadAttachmentCommand(seed.NoteRef with { NoteId = "../x" }, F.UploadRequest()), None);
-        var noBody = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, null!), None);
+        Result<UploadAttachmentResponse> noBody = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, null!), None);
 
         Assert.Equal(ErrorKind.NotFound, noNote.Error?.Kind);
         Assert.Equal(ErrorKind.NotFound, badId.Error?.Kind);
@@ -227,28 +230,28 @@ public class LogbookMediaFacts
     [Fact]
     public async Task APendingFileCannotBeReadAndIsNotCounted()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
 
-        var read = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
-        var list = await fixture.Api.ListProjectsAsync(F.Owner, new ListProjectsQuery(Vessels.Nasha), None);
+        Result<AttachmentReadResponse> read = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectListResponse> list = await fixture.Api.ListProjectsAsync(F.Owner, new ListProjectsQuery(Vessels.Nasha), None);
 
         Assert.Equal(ErrorKind.NotFound, read.Error?.Kind);
-        var item = list.Value.AllItems().Single();
+        ProjectListItemResponse item = list.Value.AllItems().Single();
         Assert.Equal((1, 1), (item.PhotoCount, item.DocumentCount));
     }
 
     [Fact]
     public async Task CompletingBeforeTheUploadIsA400ThatKeepsTheSlot()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
 
-        var early = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> early = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
         await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
-        var later = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> later = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         Assert.Equal(ErrorKind.Validation, early.Error?.Kind);
         Assert.True(later.IsSuccess);
@@ -257,13 +260,13 @@ public class LogbookMediaFacts
     [Fact]
     public async Task CompletingTwiceIsHarmless()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
         await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
 
-        var first = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
-        var second = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> first = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> second = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         Assert.True(first.IsSuccess && second.IsSuccess);
         Assert.Equal(2, fixture.Audit.Entries.Count);
@@ -274,12 +277,12 @@ public class LogbookMediaFacts
     [Fact]
     public async Task AFileOfTheWrongSizeIsDeletedAndTheAttachmentRemoved()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, F.UploadRequest(1000));
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, F.UploadRequest(1000));
         await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1001));
 
-        var result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         AssertRefusedAndGone(fixture, seed, requested, result);
     }
@@ -287,12 +290,12 @@ public class LogbookMediaFacts
     [Fact]
     public async Task APhotoThatIsReallyAnotherFormatIsDeletedAndTheAttachmentRemoved()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, F.UploadRequest(64));
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, F.UploadRequest(64));
         await UploadAsync(fixture, requested.Upload, [0x89, 0x50, 0x4E, 0x47, .. new byte[60]]);
 
-        var result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         AssertRefusedAndGone(fixture, seed, requested, result);
     }
@@ -300,12 +303,12 @@ public class LogbookMediaFacts
     [Fact]
     public async Task APdfThatIsReallyAPhotoIsDeletedAndTheAttachmentRemoved()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Document, "x.pdf", "application/pdf", 64, false));
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Document, "x.pdf", "application/pdf", 64, false));
         await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 64));
 
-        var result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         AssertRefusedAndGone(fixture, seed, requested, result);
     }
@@ -315,7 +318,7 @@ public class LogbookMediaFacts
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
         Assert.Contains("attachments", result.Error!.FieldErrors!.Keys);
         Assert.False(fixture.Media.Contains(NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, requested.Attachment.Id)));
-        var stored = fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None).Result.Value.Value;
+        ProjectNote stored = fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None).Result.Value.Value;
         Assert.DoesNotContain(stored.Attachments, attachment => attachment.Id == requested.Attachment.Id);
         Assert.Equal(AuditActions.NoteAttachmentRemove, fixture.Audit.Entries[^1].Action);
     }
@@ -325,16 +328,16 @@ public class LogbookMediaFacts
     [Fact]
     public async Task AFreshLinkCanBeAskedForWhileTheFileIsPendingAndNotAfter()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
         fixture.Clock.Now = requested.Upload.ExpiresAt.AddMinutes(1);
-        var expired = await fixture.Media.PutAsync(BlobOf(requested.Upload.Url), QueryOf(requested.Upload.Url), new MemoryStream([1]), None);
+        Result expired = await fixture.Media.PutAsync(BlobOf(requested.Upload.Url), QueryOf(requested.Upload.Url), new MemoryStream([1]), None);
 
-        var renewed = await fixture.Api.RenewUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<UploadAttachmentResponse> renewed = await fixture.Api.RenewUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
         await UploadAsync(fixture, renewed.Value.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
-        var afterwards = await fixture.Api.RenewUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
+        Result<UploadAttachmentResponse> afterwards = await fixture.Api.RenewUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         Assert.Equal(ErrorKind.Forbidden, expired.Error?.Kind);
         Assert.Equal(fixture.Clock.Now.AddMinutes(fixture.MediaSettings.UploadUrlMinutes), renewed.Value.Upload.ExpiresAt);
@@ -346,16 +349,16 @@ public class LogbookMediaFacts
     [Fact]
     public async Task ThePerNoteLimitOf1000IncludesFilesLinksAndPendingUploads()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
-        var filler = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote - 4)
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        List<NoteAttachment> filler = Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote - 4)
             .Select(fileIdx => new NoteAttachment(LogbookIds.NewId(), NoteAttachmentKind.Photo, $"p{fileIdx}.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Ready))
             .ToList();
         await fixture.Store.ReplaceNoteAsync(stored.Value with { Attachments = [.. stored.Value.Attachments, .. filler] }, stored.ETag, None);
 
-        var atTheLimit = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()), None);
-        var overTheLimit = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()), None);
+        Result<UploadAttachmentResponse> atTheLimit = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()), None);
+        Result<UploadAttachmentResponse> overTheLimit = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()), None);
 
         Assert.True(atTheLimit.IsSuccess, atTheLimit.ToString());
         Assert.Equal(LogbookLimits.MaxAttachmentsPerNote, (await StoredAsync(fixture, seed)).Attachments.Count);
@@ -369,12 +372,12 @@ public class LogbookMediaFacts
     [Fact]
     public async Task AReceiptIsInTheMoneyAreaAndNobodyBelowEditorCanFindIt()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var asCrew = await fixture.Api.GetAttachmentReadAsync(F.Crew, Ref(seed, F.ReceiptId), None);
-        var asEditor = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, F.ReceiptId), None);
-        var notes = await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None);
+        Result<AttachmentReadResponse> asCrew = await fixture.Api.GetAttachmentReadAsync(F.Crew, Ref(seed, F.ReceiptId), None);
+        Result<AttachmentReadResponse> asEditor = await fixture.Api.GetAttachmentReadAsync(F.Editor, Ref(seed, F.ReceiptId), None);
+        Result<ProjectNoteListResponse> notes = await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None);
 
         Assert.Equal(ErrorKind.NotFound, asCrew.Error?.Kind);
         Assert.True(asEditor.IsSuccess);
@@ -391,17 +394,17 @@ public class LogbookMediaFacts
     [InlineData(LogbookCaller.Crew, false)]
     public async Task CaptureIsOnlyInTheNoteResponsesOfOwnerAndEditors(LogbookCaller caller, bool seesCapture)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var principal = F.As(caller);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        NashaPrincipal principal = F.As(caller);
 
-        var list = (await fixture.Api.ListNotesAsync(principal, seed.ProjectRef, None)).Value;
-        var detail = (await fixture.Api.GetProjectAsync(principal, seed.ProjectRef, None)).Value;
-        var updated = principal.Roles.Contains(Role.Editor) || principal.Roles.Contains(Role.Owner)
+        ProjectNoteListResponse list = (await fixture.Api.ListNotesAsync(principal, seed.ProjectRef, None)).Value;
+        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(principal, seed.ProjectRef, None)).Value;
+        ProjectNoteResponse? updated = principal.Roles.Contains(Role.Editor) || principal.Roles.Contains(Role.Owner)
             ? (await fixture.Api.UpdateNoteAsync(principal, new UpdateNoteCommand(seed.NoteRef, new ProjectNoteUpdateRequest("Edited") { Cost = null }, seed.Note.ETag), None)).Value
             : null;
 
-        var responses = new List<NoteAttachmentResponse>
+        List<NoteAttachmentResponse> responses = new()
         {
             list.Notes.Single().Attachments.Single(attachment => attachment.Id == F.PhotoId),
             detail.LatestNotes.Single().Attachments.Single(attachment => attachment.Id == F.PhotoId),
@@ -411,13 +414,13 @@ public class LogbookMediaFacts
             responses.Add(updated.Attachments.Single(attachment => attachment.Id == F.PhotoId));
         }
 
-        foreach (var response in responses)
+        foreach (NoteAttachmentResponse response in responses)
         {
             Assert.Equal("Chainplate before", response.Caption);
             Assert.Equal(seesCapture ? F.SeededCapture : null, response.Capture);
         }
 
-        foreach (var body in new[] { Json(list), Json(detail), updated is null ? string.Empty : Json(updated) })
+        foreach (string? body in new[] { Json(list), Json(detail), updated is null ? string.Empty : Json(updated) })
         {
             Assert.Equal(seesCapture, body.Contains("26.12345", StringComparison.Ordinal) || (body.Length == 0 && seesCapture));
             if (!seesCapture)
@@ -433,12 +436,12 @@ public class LogbookMediaFacts
     [InlineData(LogbookCaller.Anonymous)]
     public async Task LookoutAndThePublicAndAnonymousCallersGetNoNoteAtAll(LogbookCaller caller)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var list = await fixture.Api.ListNotesAsync(F.As(caller), seed.ProjectRef, None);
-        var detail = await fixture.Api.GetProjectAsync(F.As(caller), seed.ProjectRef, None);
-        var read = await fixture.Api.GetAttachmentReadAsync(F.As(caller), Ref(seed, F.PhotoId), None);
+        Result<ProjectNoteListResponse> list = await fixture.Api.ListNotesAsync(F.As(caller), seed.ProjectRef, None);
+        Result<ProjectDetailResponse> detail = await fixture.Api.GetProjectAsync(F.As(caller), seed.ProjectRef, None);
+        Result<AttachmentReadResponse> read = await fixture.Api.GetAttachmentReadAsync(F.As(caller), Ref(seed, F.PhotoId), None);
 
         Assert.True(list.IsFailure && detail.IsFailure && read.IsFailure);
     }
@@ -446,10 +449,10 @@ public class LogbookMediaFacts
     [Fact]
     public async Task CaptureTravelsWithTheRequestUploadResponseToAnEditorAndIsStored()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var requested = await RequestAsync(fixture, seed, F.UploadRequest() with { Capture = _capture });
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, F.UploadRequest() with { Capture = _capture });
 
         Assert.Equal(_capture, requested.Attachment.Capture);
         Assert.Equal(_capture, (await StoredAsync(fixture, seed)).Attachments.Single(attachment => attachment.Id == requested.Attachment.Id).Capture);
@@ -458,18 +461,18 @@ public class LogbookMediaFacts
     [Fact]
     public async Task NeitherTheLogsNorTheAuditLogHoldACoordinateOrACaptureTime()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var requested = await RequestAsync(fixture, seed, F.UploadRequest() with { Caption = "Winch", Capture = _capture });
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse requested = await RequestAsync(fixture, seed, F.UploadRequest() with { Caption = "Winch", Capture = _capture });
         await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
         await fixture.Api.GetAttachmentReadAsync(F.Crew, Ref(seed, requested.Attachment.Id), None);
         await fixture.Api.DeleteAttachmentAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
-        var logged = string.Join('\n', fixture.Logger.Collector.GetSnapshot().Select(record => record.Message + record.Exception));
-        var audited = string.Join('\n', fixture.Audit.Entries.Select(entry => JsonSerializer.Serialize(entry)));
+        string logged = string.Join('\n', fixture.Logger.Collector.GetSnapshot().Select(record => record.Message + record.Exception));
+        string audited = string.Join('\n', fixture.Audit.Entries.Select(entry => JsonSerializer.Serialize(entry)));
 
-        foreach (var text in new[] { logged, audited })
+        foreach (string? text in new[] { logged, audited })
         {
             Assert.DoesNotContain("26.98765", text, StringComparison.Ordinal);
             Assert.DoesNotContain("-80.12345", text, StringComparison.Ordinal);
@@ -484,11 +487,11 @@ public class LogbookMediaFacts
     [Fact]
     public async Task DeletingANoteDeletesItsFiles()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         Assert.Equal(3, fixture.Media.Count);
 
-        var deleted = await fixture.Api.DeleteNoteAsync(F.Editor, new DeleteNoteCommand(seed.NoteRef, seed.Note.ETag), None);
+        Result deleted = await fixture.Api.DeleteNoteAsync(F.Editor, new DeleteNoteCommand(seed.NoteRef, seed.Note.ETag), None);
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(0, fixture.Media.Count);
@@ -497,10 +500,10 @@ public class LogbookMediaFacts
     [Fact]
     public async Task DeletingAProjectDeletesTheFilesOfItsNotes()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var deleted = await fixture.Api.DeleteProjectAsync(F.Editor, new DeleteProjectCommand(seed.ProjectRef, seed.Project.ETag), None);
+        Result deleted = await fixture.Api.DeleteProjectAsync(F.Editor, new DeleteProjectCommand(seed.ProjectRef, seed.Project.ETag), None);
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(0, fixture.Media.Count);
@@ -509,16 +512,16 @@ public class LogbookMediaFacts
     [Fact]
     public async Task AFailureDeletingFilesAfterTheNoteIsGoneIsLoggedNotHidden()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var api = new LogbookApi(
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        LogbookApi api = new(
             fixture.Store, new ThrowingMediaStore(), new TestOptionsMonitor<MediaOptions>(fixture.MediaSettings), fixture.Audit, fixture.Directory,
             new NashaApi.Helpers.RoleGuard(), new TestOptionsMonitor<LogbookOptions>(fixture.Settings), fixture.Clock, fixture.Logger);
 
-        var deleted = await api.DeleteNoteAsync(F.Editor, new DeleteNoteCommand(seed.NoteRef, seed.Note.ETag), None);
+        Result deleted = await api.DeleteNoteAsync(F.Editor, new DeleteNoteCommand(seed.NoteRef, seed.Note.ETag), None);
 
         Assert.True(deleted.IsSuccess);
-        var record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Error);
+        FakeLogRecord record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Error);
         Assert.Contains(seed.Note.Value.Id, record.Message, StringComparison.Ordinal);
         Assert.Single(fixture.Audit.Entries);
     }
@@ -526,10 +529,10 @@ public class LogbookMediaFacts
     [Fact]
     public async Task AnAttachmentCannotBeAddedToAnotherVesselsNote()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var result = await fixture.Api.RequestUploadAsync(
+        Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(
             F.Editor, new UploadAttachmentCommand(seed.NoteRef with { VesselId = Vessels.Sim }, F.UploadRequest()), None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);

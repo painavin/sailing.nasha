@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Common;
+using NashaLib.Logbook;
 using NashaLib.Settings;
 
 using Xunit;
@@ -32,12 +33,12 @@ public sealed class SettingsStoreFacts
     [MemberData(nameof(Stores))]
     public async Task ADocumentThatDoesNotExistReadsAsNullAndAWriteCreatesIt(Func<ISettingsStore> make)
     {
-        var store = make();
+        ISettingsStore store = make();
         Assert.Null((await store.ReadAsync(Vessels.Nasha, "settings:public", CancellationToken.None)).Value);
 
         Assert.True((await store.UpdateAsync(Vessels.Nasha, "settings:public", body => Put(body, 1), CancellationToken.None)).IsSuccess);
 
-        var read = (await store.ReadAsync(Vessels.Nasha, "settings:public", CancellationToken.None)).Value!;
+        JsonObject read = (await store.ReadAsync(Vessels.Nasha, "settings:public", CancellationToken.None)).Value!;
         Assert.Equal(1, read["values"]!["k"]!.GetValue<int>());
         Assert.False(read.ContainsKey("id"));
         Assert.False(read.ContainsKey("vesselId"));
@@ -47,10 +48,10 @@ public sealed class SettingsStoreFacts
     [MemberData(nameof(Stores))]
     public async Task AMutationThatRefusesWritesNothingAndComesBackUnchanged(Func<ISettingsStore> make)
     {
-        var store = make();
+        ISettingsStore store = make();
         await store.UpdateAsync(Vessels.Nasha, "settings:public", body => Put(body, 1), CancellationToken.None);
 
-        var refused = await store.UpdateAsync(Vessels.Nasha, "settings:public", body =>
+        Result refused = await store.UpdateAsync(Vessels.Nasha, "settings:public", body =>
         {
             Put(body, 2);
             return Error.Conflict("no");
@@ -64,7 +65,7 @@ public sealed class SettingsStoreFacts
     [MemberData(nameof(Stores))]
     public async Task AnUnknownVesselIsNotFound(Func<ISettingsStore> make)
     {
-        var store = make();
+        ISettingsStore store = make();
         Assert.Equal(ErrorKind.NotFound, (await store.ReadAsync("nope", "settings:public", CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, (await store.UpdateAsync("nope", "settings:public", body => Put(body, 1), CancellationToken.None)).Error!.Kind);
     }
@@ -72,12 +73,12 @@ public sealed class SettingsStoreFacts
     [Fact]
     public async Task TheCosmosStoreWritesTheDocumentShapeTheContainerNeeds()
     {
-        var documents = new FakeLogbookDocuments();
-        var store = new CosmosSettingsStore(documents);
+        FakeLogbookDocuments documents = new();
+        CosmosSettingsStore store = new(documents);
 
         await store.UpdateAsync(Vessels.Nasha, "settings:public", body => Put(body, 1), CancellationToken.None);
 
-        var raw = documents.Raw(Vessels.Nasha, "settings:public")!;
+        JsonObject raw = documents.Raw(Vessels.Nasha, "settings:public")!;
         Assert.Equal("setting", raw["type"]!.GetValue<string>());
         Assert.Equal("settings:public", raw["id"]!.GetValue<string>());
         Assert.Equal(Vessels.Nasha, raw["vesselId"]!.GetValue<string>());
@@ -86,14 +87,14 @@ public sealed class SettingsStoreFacts
     [Fact]
     public async Task ARacingWriteMakesTheCosmosStoreReadAgainAndRunTheMutationOnWhatIsThereNow()
     {
-        var documents = new FakeLogbookDocuments();
-        var store = new CosmosSettingsStore(documents);
+        FakeLogbookDocuments documents = new();
+        CosmosSettingsStore store = new(documents);
         await store.UpdateAsync(Vessels.Nasha, "settings:public", body => Put(body, 1), CancellationToken.None);
-        var raced = false;
+        bool raced = false;
         documents.AfterReplace = () => Task.CompletedTask;
 
-        var runs = 0;
-        var result = await store.UpdateAsync(Vessels.Nasha, "settings:public", body =>
+        int runs = 0;
+        Result result = await store.UpdateAsync(Vessels.Nasha, "settings:public", body =>
         {
             runs++;
             if (!raced)
@@ -101,8 +102,8 @@ public sealed class SettingsStoreFacts
                 raced = true;
 
                 // Another writer gets in between our read and our write.
-                var other = documents.ReadAsync(Vessels.Nasha, "settings:public", CancellationToken.None).GetAwaiter().GetResult()!;
-                var changed = (JsonObject)other.Body.DeepClone();
+                StoredDocument other = documents.ReadAsync(Vessels.Nasha, "settings:public", CancellationToken.None).GetAwaiter().GetResult()!;
+                JsonObject changed = (JsonObject)other.Body.DeepClone();
                 changed["values"] = new JsonObject { ["k"] = 5 };
                 documents.ReplaceAsync(Vessels.Nasha, changed, other.ETag, CancellationToken.None).GetAwaiter().GetResult();
             }

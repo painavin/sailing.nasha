@@ -19,6 +19,8 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using NashaApi.Apis;
 using NashaLib.Common;
@@ -35,16 +37,16 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task TheServerSetsTheIdTheStampsAndTheETag()
     {
-        var fixture = new F();
+        F fixture = new();
 
-        var created = (await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest()), None)).Value;
+        ProjectResponse created = (await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest()), None)).Value;
 
-        Assert.True(Guid.TryParseExact(created.Id, "N", out var id));
+        Assert.True(Guid.TryParseExact(created.Id, "N", out Guid id));
         Assert.Equal(7, id.Version);
         Assert.Equal(F.Now, created.CreatedAt);
         Assert.Equal(F.Now, created.UpdatedAt);
         Assert.False(string.IsNullOrEmpty(created.Etag));
-        var stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, created.Id, None)).Value;
+        Versioned<Project> stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, created.Id, None)).Value;
         Assert.Equal(created.Etag, stored.ETag);
         Assert.Equal(F.EditorId.ToString("D"), stored.Value.Stamp.CreatedBy);
         Assert.Equal(F.EditorId.ToString("D"), stored.Value.Stamp.UpdatedBy);
@@ -54,12 +56,12 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task DatesAreStoredInUtc()
     {
-        var fixture = new F();
-        var eastern = new DateTimeOffset(2026, 12, 1, 7, 30, 0, TimeSpan.FromHours(-5));
-        var request = F.ProjectRequest() with { StartDate = eastern, DueDate = eastern.AddDays(3), CompletedDate = eastern.AddDays(1) };
+        F fixture = new();
+        DateTimeOffset eastern = new(2026, 12, 1, 7, 30, 0, TimeSpan.FromHours(-5));
+        ProjectRequest request = F.ProjectRequest() with { StartDate = eastern, DueDate = eastern.AddDays(3), CompletedDate = eastern.AddDays(1) };
 
-        var created = (await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
-        var task = (await fixture.Api.CreateTaskAsync(
+        ProjectResponse created = (await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
+        ProjectTaskResponse task = (await fixture.Api.CreateTaskAsync(
             F.Editor, new CreateTaskCommand(new ProjectRef(Vessels.Nasha, created.Id), F.TaskRequest() with { DueDate = eastern }), None)).Value;
 
         Assert.All(new[] { created.StartDate, created.DueDate, created.CompletedDate, task.DueDate }, date => Assert.Equal(TimeSpan.Zero, date!.Value.Offset));
@@ -71,11 +73,11 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task DateOrderIsCheckedAsInstants()
     {
-        var fixture = new F();
-        var start = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
-        var request = F.ProjectRequest() with { StartDate = start, CompletedDate = new DateTimeOffset(2026, 12, 1, 16, 59, 0, TimeSpan.FromHours(5)) };
+        F fixture = new();
+        DateTimeOffset start = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        ProjectRequest request = F.ProjectRequest() with { StartDate = start, CompletedDate = new DateTimeOffset(2026, 12, 1, 16, 59, 0, TimeSpan.FromHours(5)) };
 
-        var result = await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None);
+        Result<ProjectResponse> result = await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
     }
@@ -95,11 +97,11 @@ public partial class LogbookApiFacts
     [MemberData(nameof(InvalidProjects))]
     public async Task AnInvalidProjectIsA400AndChangesNothing(string why, ProjectRequest request)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
-        var created = await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None);
-        var updated = await fixture.Api.UpdateProjectAsync(F.Editor, new UpdateProjectCommand(seed.ProjectRef, request, seed.Project.ETag), None);
+        Result<ProjectResponse> created = await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None);
+        Result<ProjectResponse> updated = await fixture.Api.UpdateProjectAsync(F.Editor, new UpdateProjectCommand(seed.ProjectRef, request, seed.Project.ETag), None);
 
         Assert.True(created.Error?.Kind == ErrorKind.Validation, why);
         Assert.True(updated.Error?.Kind == ErrorKind.Validation, why);
@@ -111,8 +113,8 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AMissingBodyIsA400()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
 
         Assert.Equal(ErrorKind.Validation, (await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, null!), None)).Error?.Kind);
         Assert.Equal(ErrorKind.Validation, (await fixture.Api.CreateTaskAsync(F.Editor, new CreateTaskCommand(seed.ProjectRef, null!), None)).Error?.Kind);
@@ -124,14 +126,14 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task UpdateKeepsWhenAndByWhomItWasCreated()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         fixture.Clock.Now = F.Now.AddHours(2);
 
-        var updated = (await fixture.Api.UpdateProjectAsync(
+        ProjectResponse updated = (await fixture.Api.UpdateProjectAsync(
             F.Editor, new UpdateProjectCommand(seed.ProjectRef, F.ProjectRequest(), seed.Project.ETag), None)).Value;
 
-        var stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, seed.Project.Value.Id, None)).Value.Value;
+        Project stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, seed.Project.Value.Id, None)).Value.Value;
         Assert.Equal(seed.Project.Value.Stamp.CreatedAt, updated.CreatedAt);
         Assert.Equal(F.Now.AddHours(2), updated.UpdatedAt);
         Assert.Equal(seed.Project.Value.Stamp.CreatedBy, stored.Stamp.CreatedBy);
@@ -144,8 +146,8 @@ public partial class LogbookApiFacts
     [InlineData("0193a0b0c0d07000800000000000000a")]
     public async Task AnUnknownProjectIsA404(string projectId)
     {
-        var fixture = new F();
-        var project = new ProjectRef(Vessels.Nasha, projectId);
+        F fixture = new();
+        ProjectRef project = new(Vessels.Nasha, projectId);
 
         Assert.Equal(ErrorKind.NotFound, (await fixture.Api.GetProjectAsync(F.Crew, project, None)).Error?.Kind);
         Assert.Equal(ErrorKind.NotFound, (await fixture.Api.ListNotesAsync(F.Crew, project, None)).Error?.Kind);
@@ -160,10 +162,10 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task VesselsAreKeptApart()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync(Vessels.Nasha);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync(Vessels.Nasha);
 
-        var result = await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef with { VesselId = Vessels.Sim }, None);
+        Result<ProjectDetailResponse> result = await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef with { VesselId = Vessels.Sim }, None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);
     }
@@ -173,12 +175,12 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task AnInvalidRequestNamesEveryBadField()
     {
-        var fixture = new F();
-        var request = F.ProjectRequest(new ProjectMoney(-5m)) with { Title = "", Category = "Sails" };
+        F fixture = new();
+        ProjectRequest request = F.ProjectRequest(new ProjectMoney(-5m)) with { Title = "", Category = "Sails" };
 
-        var result = await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None);
+        Result<ProjectResponse> result = await fixture.Api.CreateProjectAsync(F.Editor, new CreateProjectCommand(Vessels.Nasha, request), None);
 
-        var problem = Assert.IsType<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(
+        HttpValidationProblemDetails problem = Assert.IsType<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(
             NashaApi.Helpers.ApiProblems.ToProblemDetails(result.Error!, signedIn: true));
         Assert.Equal(400, problem.Status);
         Assert.Equal(["title", "category", "money.budget"], problem.Errors.Keys);
@@ -188,9 +190,9 @@ public partial class LogbookApiFacts
     [Fact]
     public void EveryValidationProblemHasAnErrorsMapAndOthersDont()
     {
-        var plain = NashaApi.Helpers.ApiProblems.ToProblemDetails(Error.Validation("The request needs a body."), signedIn: true);
-        var ifMatch = NashaApi.Helpers.ApiProblems.ToProblemDetails(Error.Validation("If-Match", "Send the etag."), signedIn: true);
-        var notFound = NashaApi.Helpers.ApiProblems.ToProblemDetails(Error.NotFound("Gone."), signedIn: true);
+        ProblemDetails plain = NashaApi.Helpers.ApiProblems.ToProblemDetails(Error.Validation("The request needs a body."), signedIn: true);
+        ProblemDetails ifMatch = NashaApi.Helpers.ApiProblems.ToProblemDetails(Error.Validation("If-Match", "Send the etag."), signedIn: true);
+        ProblemDetails notFound = NashaApi.Helpers.ApiProblems.ToProblemDetails(Error.NotFound("Gone."), signedIn: true);
 
         Assert.Empty(Assert.IsType<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(plain).Errors);
         Assert.Equal(["Send the etag."], Assert.IsType<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(ifMatch).Errors["If-Match"]);
@@ -202,11 +204,11 @@ public partial class LogbookApiFacts
     [Fact]
     public async Task DeletingAProjectTakesItsTasksAndNotes()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var kept = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        LogbookSeed kept = await fixture.SeedAsync();
 
-        var deleted = await fixture.Api.DeleteProjectAsync(F.Owner, new DeleteProjectCommand(seed.ProjectRef, seed.Project.ETag), None);
+        Result deleted = await fixture.Api.DeleteProjectAsync(F.Owner, new DeleteProjectCommand(seed.ProjectRef, seed.Project.ETag), None);
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(ErrorKind.NotFound, (await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)).Error?.Kind);

@@ -36,7 +36,7 @@ internal sealed class CosmosProcessRunStore(ILogbookDocuments documents) : IProc
             return error;
         }
 
-        var stored = await documents.ReadAsync(vesselId, TrackingRun.IdOf(vesselId), cancellationToken);
+        StoredDocument? stored = await documents.ReadAsync(vesselId, TrackingRun.IdOf(vesselId), cancellationToken);
         return Result.Success<StoredRun?>(stored is null ? null : new StoredRun(ProcessRunDocument.FromDocument(vesselId, stored.Body), stored.ETag));
     }
 
@@ -48,8 +48,8 @@ internal sealed class CosmosProcessRunStore(ILogbookDocuments documents) : IProc
             return error;
         }
 
-        var document = ProcessRunDocument.ToDocument(vesselId, ProcessRunChecks.ToStoredPrecision(run));
-        var written = ifMatch is null
+        JsonObject document = ProcessRunDocument.ToDocument(vesselId, ProcessRunChecks.ToStoredPrecision(run));
+        DocumentWrite written = ifMatch is null
             ? await documents.CreateAsync(vesselId, document, cancellationToken)
             : await documents.ReplaceAsync(vesselId, document, ifMatch, cancellationToken);
         return written.Status == DocumentStatus.Ok;
@@ -60,15 +60,15 @@ internal static class ProcessRunDocument
 {
     public static JsonObject ToDocument(string vesselId, TrackingRun run)
     {
-        var body = JsonSerializer.SerializeToNode(run, StorageJson.Options)?.AsObject()
+        JsonObject body = JsonSerializer.SerializeToNode(run, StorageJson.Options)?.AsObject()
             ?? throw new InvalidOperationException("The run record serialised to nothing.");
-        var document = new JsonObject
+        JsonObject document = new()
         {
             [CosmosDocumentMapping.IdProperty] = TrackingRun.IdOf(vesselId),
             [CosmosDocumentMapping.TypeProperty] = TrackingRun.DocumentType,
             [CosmosDocumentMapping.VesselIdProperty] = vesselId,
         };
-        foreach (var (name, value) in body.ToList())
+        foreach ((string? name, JsonNode? value) in body.ToList())
         {
             if (name is CosmosDocumentMapping.VesselIdProperty)
             {
@@ -86,9 +86,9 @@ internal static class ProcessRunDocument
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var id = document[CosmosDocumentMapping.IdProperty]?.ToString() ?? "(no id)";
-        var body = new JsonObject();
-        foreach (var (name, value) in document)
+        string id = document[CosmosDocumentMapping.IdProperty]?.ToString() ?? "(no id)";
+        JsonObject body = new();
+        foreach ((string? name, JsonNode? value) in document)
         {
             if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty || name.StartsWith('_'))
             {

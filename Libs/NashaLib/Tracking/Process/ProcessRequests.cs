@@ -75,21 +75,21 @@ public sealed class ProcessRequests(
 
     public async Task RequestAsync(string vesselId, CancellationToken cancellationToken)
     {
-        var read = await store.GetAsync(vesselId, cancellationToken);
+        Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
         if (read.IsFailure)
         {
             throw new InvalidOperationException($"The run record couldn't be read: {read.Error.Message}");
         }
 
-        var current = read.Value;
+        StoredRun? current = read.Value;
         if (current?.Run.Requested == true)
         {
             return;
         }
 
-        var now = timeProvider.GetUtcNow();
-        var flagged = (current?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle)) with { Requested = true, RequestedAt = now };
-        var written = await store.TryWriteAsync(vesselId, flagged, current?.ETag, cancellationToken);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        TrackingRun flagged = (current?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle)) with { Requested = true, RequestedAt = now };
+        Result<bool> written = await store.TryWriteAsync(vesselId, flagged, current?.ETag, cancellationToken);
         if (written.IsFailure)
         {
             throw new InvalidOperationException($"The run record couldn't be written: {written.Error.Message}");
@@ -121,7 +121,7 @@ public sealed class ProcessRequests(
     {
         try
         {
-            var read = await store.GetAsync(vesselId, cancellationToken);
+            Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
             if (read.IsSuccess && read.Value is { } stored && stored.Run.Requested)
             {
                 await store.TryWriteAsync(vesselId, stored.Run with { Requested = false, RequestedAt = null }, stored.ETag, cancellationToken);

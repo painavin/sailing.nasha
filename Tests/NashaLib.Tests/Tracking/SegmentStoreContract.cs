@@ -54,7 +54,7 @@ public abstract class SegmentStoreContract
     [Fact]
     public async Task NothingStoredListsAsEmpty()
     {
-        var listed = await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None);
+        Result<IReadOnlyList<Segment>> listed = await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None);
 
         Assert.True(listed.IsSuccess);
         Assert.Empty(listed.Value);
@@ -63,10 +63,10 @@ public abstract class SegmentStoreContract
     [Fact]
     public async Task StoredSegmentsReadBackWithEveryFieldOldestFirst()
     {
-        var stay = Make(0, SegmentKind.Stay);
-        var leg = Make(3);
+        Segment stay = Make(0, SegmentKind.Stay);
+        Segment leg = Make(3);
 
-        var written = await Store.UpsertAsync(Vessels.Nasha, [leg, stay], None);
+        Result<SegmentWriteCounts> written = await Store.UpsertAsync(Vessels.Nasha, [leg, stay], None);
 
         Assert.Equal(new SegmentWriteCounts(2, 0, 0), written.Value);
         Assert.Equal([stay, leg], (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
@@ -77,7 +77,7 @@ public abstract class SegmentStoreContract
     {
         await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
 
-        var again = await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
+        Result<SegmentWriteCounts> again = await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
 
         Assert.Equal(new SegmentWriteCounts(0, 0, 2), again.Value);
     }
@@ -87,8 +87,8 @@ public abstract class SegmentStoreContract
     {
         await Store.UpsertAsync(Vessels.Nasha, [Make(0)], None);
 
-        var changed = Make(0) with { End = SyntheticTrack.Origin.AddHours(5), Open = true };
-        var written = await Store.UpsertAsync(Vessels.Nasha, [changed], None);
+        Segment changed = Make(0) with { End = SyntheticTrack.Origin.AddHours(5), Open = true };
+        Result<SegmentWriteCounts> written = await Store.UpsertAsync(Vessels.Nasha, [changed], None);
 
         Assert.Equal(new SegmentWriteCounts(0, 1, 0), written.Value);
         Assert.Equal([changed], (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
@@ -100,9 +100,9 @@ public abstract class SegmentStoreContract
         await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(10), Make(20)], None);
 
         // [10h, 12h] overlaps a query from 12h exactly (touching counts), but not one from 12h + 1 ms; Until is exclusive.
-        var from12 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(From: SyntheticTrack.Origin.AddHours(12)), None)).Value;
-        var after12 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(From: SyntheticTrack.Origin.AddHours(12).AddMilliseconds(1)), None)).Value;
-        var until10 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(Until: SyntheticTrack.Origin.AddHours(10)), None)).Value;
+        IReadOnlyList<Segment> from12 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(From: SyntheticTrack.Origin.AddHours(12)), None)).Value;
+        IReadOnlyList<Segment> after12 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(From: SyntheticTrack.Origin.AddHours(12).AddMilliseconds(1)), None)).Value;
+        IReadOnlyList<Segment> until10 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(Until: SyntheticTrack.Origin.AddHours(10)), None)).Value;
 
         Assert.Equal(2, from12.Count);
         Assert.Single(after12);
@@ -113,10 +113,10 @@ public abstract class SegmentStoreContract
     [Fact]
     public async Task DeleteRemovesTheNamedOnesAndSkipsIdsAlreadyGone()
     {
-        var first = Make(0);
+        Segment first = Make(0);
         await Store.UpsertAsync(Vessels.Nasha, [first, Make(3)], None);
 
-        var removed = await Store.DeleteAsync(Vessels.Nasha, [first.Id, "segment:nasha:leg:1"], None);
+        Result<int> removed = await Store.DeleteAsync(Vessels.Nasha, [first.Id, "segment:nasha:leg:1"], None);
 
         Assert.Equal(1, removed.Value);
         Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
@@ -145,7 +145,7 @@ public abstract class SegmentStoreContract
         await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
         await Store.UpsertAsync(Vessels.Sim, [Make(0, vessel: Vessels.Sim)], None);
 
-        var removed = await Store.DeleteAllAsync(Vessels.Nasha, None);
+        Result<int> removed = await Store.DeleteAllAsync(Vessels.Nasha, None);
 
         Assert.Equal(2, removed.Value);
         Assert.Empty((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
@@ -159,7 +159,7 @@ public abstract class SegmentStoreContract
         await Store.UpsertAsync(Vessels.Nasha, [Make(0, version: "v1"), Make(3, version: "v1")], None);
 
         await Store.UpsertAsync(Vessels.Nasha, [Make(0, version: "v2")], None);
-        var listed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        IReadOnlyList<Segment> listed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
 
         Assert.Equal(["v2", "v1"], listed.Select(segment => segment.SplitterVersion));
     }
@@ -190,8 +190,8 @@ public sealed class SegmentDocumentFacts
 
     private static async Task<(FakeLogbookDocuments Documents, Segment Segment)> StoredOneAsync()
     {
-        var documents = new FakeLogbookDocuments();
-        var segment = SegmentStoreContract.Make(0, SegmentKind.Stay);
+        FakeLogbookDocuments documents = new();
+        Segment segment = SegmentStoreContract.Make(0, SegmentKind.Stay);
         await new CosmosSegmentStore(documents).UpsertAsync(Vessels.Nasha, [segment], None);
         return (documents, segment);
     }
@@ -199,12 +199,12 @@ public sealed class SegmentDocumentFacts
     [Fact]
     public async Task DeleteAllRemovesADocumentInAnOldShapeThatCannotBeRead()
     {
-        var (documents, segment) = await StoredOneAsync();
-        var body = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.Body;
-        var old = (JsonObject)body.DeepClone();
+        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
+        JsonObject body = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.Body;
+        JsonObject old = (JsonObject)body.DeepClone();
         old.Remove("gpsFixes");
         await documents.ReplaceAsync(Vessels.Nasha, old, (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.ETag, None);
-        var store = new CosmosSegmentStore(documents);
+        CosmosSegmentStore store = new(documents);
 
         Assert.Throws<InvalidDataException>(() => store.ListAsync(Vessels.Nasha, new SegmentRange(), None).GetAwaiter().GetResult());
         Assert.Equal(1, (await store.DeleteAllAsync(Vessels.Nasha, None)).Value);
@@ -214,9 +214,9 @@ public sealed class SegmentDocumentFacts
     [Fact]
     public async Task TheDocumentIsTypedSegmentInTheVesselPartitionWithEpochMillisecondDates()
     {
-        var (documents, segment) = await StoredOneAsync();
+        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
 
-        var body = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.Body;
+        JsonObject body = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.Body;
 
         Assert.Equal(("segment", Vessels.Nasha, "Stay"), ((string?)body["type"], (string?)body["vesselId"], (string?)body["kind"]));
         Assert.Equal(segment.Start.ToUnixTimeMilliseconds(), (long)body["start"]!);
@@ -229,13 +229,13 @@ public sealed class SegmentDocumentFacts
     [InlineData("end")]
     public async Task ADateStoredAsTextIsRefusedNamingTheDocument(string field)
     {
-        var (documents, segment) = await StoredOneAsync();
-        var stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
-        var text = (JsonObject)stored.Body.DeepClone();
+        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        JsonObject text = (JsonObject)stored.Body.DeepClone();
         text[field] = "2030-01-01T00:00:00Z";
         await documents.ReplaceAsync(Vessels.Nasha, text, stored.ETag, None);
 
-        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None));
+        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None));
 
         Assert.Contains(segment.Id, refused.Message, StringComparison.Ordinal);
     }
@@ -243,13 +243,13 @@ public sealed class SegmentDocumentFacts
     [Fact]
     public async Task AMissingFieldIsRefusedNamingTheDocumentAndField()
     {
-        var (documents, segment) = await StoredOneAsync();
-        var stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
-        var missing = (JsonObject)stored.Body.DeepClone();
+        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        JsonObject missing = (JsonObject)stored.Body.DeepClone();
         missing.Remove("startPosition");
         await documents.ReplaceAsync(Vessels.Nasha, missing, stored.ETag, None);
 
-        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None));
+        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None));
 
         Assert.Contains("startPosition", refused.Message, StringComparison.Ordinal);
         Assert.Contains(segment.Id, refused.Message, StringComparison.Ordinal);
@@ -258,9 +258,9 @@ public sealed class SegmentDocumentFacts
     [Fact]
     public void TheVerifyCommandKnowsTheDocumentType()
     {
-        var document = new JsonObject { ["id"] = "segment:nasha:leg:1", ["type"] = Segment.DocumentType, ["vesselId"] = Vessels.Nasha };
+        JsonObject document = new() { ["id"] = "segment:nasha:leg:1", ["type"] = Segment.DocumentType, ["vesselId"] = Vessels.Nasha };
 
-        var report = VerifyRules.Verify(Vessels.Nasha, [document]);
+        VerifyReport report = VerifyRules.Verify(Vessels.Nasha, [document]);
 
         Assert.Equal(0, report.Checks.Single(check => check.Number == 2).Problems);
     }

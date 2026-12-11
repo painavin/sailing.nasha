@@ -39,8 +39,8 @@ public static class LifetimeStatsCalculator
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var metres = 0.0;
-        foreach (var segment in request.Segments)
+        double metres = 0.0;
+        foreach (Segment segment in request.Segments)
         {
             if (segment.Kind == SegmentKind.Leg && segment.Start >= request.Since)
             {
@@ -48,8 +48,8 @@ public static class LifetimeStatsCalculator
             }
         }
 
-        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var counter in LifetimeCounters.All)
+        Dictionary<string, string> sources = new(StringComparer.Ordinal);
+        foreach (string counter in LifetimeCounters.All)
         {
             sources[counter] = counter == LifetimeCounters.MilesSailed ? LifetimeSources.StoredLegs2 : LifetimeSources.Pending;
         }

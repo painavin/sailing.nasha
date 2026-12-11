@@ -36,8 +36,8 @@ public sealed class DeleteTask(PrincipalReader reader, LogbookApi logbookApi)
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var command = new DeleteTaskCommand(new TaskRef(vesselId, projectId, taskId), LogbookHttp.IfMatch(request));
+        NashaPrincipal principal = reader.Read(request);
+        DeleteTaskCommand command = new(new TaskRef(vesselId, projectId, taskId), LogbookHttp.IfMatch(request));
         return LogbookHttp.ToHttp(await logbookApi.DeleteTaskAsync(principal, command, cancellationToken), principal);
     }
 }

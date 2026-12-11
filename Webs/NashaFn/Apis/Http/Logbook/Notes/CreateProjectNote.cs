@@ -22,6 +22,7 @@ using Microsoft.Azure.Functions.Worker;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
+using NashaLib.Common;
 
 
 namespace NashaFn.Apis.Http;
@@ -36,20 +37,20 @@ public sealed class CreateProjectNote(PrincipalReader reader, LogbookApi logbook
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var access = logbookApi.CheckAccess(principal, vesselId, edit: true);
+        NashaPrincipal principal = reader.Read(request);
+        Result access = logbookApi.CheckAccess(principal, vesselId, edit: true);
         if (access.IsFailure)
         {
             return LogbookHttp.Problem(access.Error, principal);
         }
 
-        var read = await LogbookHttp.ReadBodyAsync<ProjectNoteRequest>(request, principal, cancellationToken);
+        BodyRead<ProjectNoteRequest> read = await LogbookHttp.ReadBodyAsync<ProjectNoteRequest>(request, principal, cancellationToken);
         if (read.Body is not { } body)
         {
             return read.Refusal!;
         }
 
-        var command = new CreateNoteCommand(new ProjectRef(vesselId, projectId), body);
+        CreateNoteCommand command = new(new ProjectRef(vesselId, projectId), body);
         return LogbookHttp.ToHttp(await logbookApi.CreateNoteAsync(principal, command, cancellationToken), principal);
     }
 }

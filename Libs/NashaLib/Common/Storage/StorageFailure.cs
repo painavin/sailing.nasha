@@ -42,7 +42,7 @@ public sealed record StorageFailure(string ExceptionType, StorageFailureKind Kin
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        for (var cursor = exception; cursor is not null; cursor = cursor.InnerException)
+        for (Exception? cursor = exception; cursor is not null; cursor = cursor.InnerException)
         {
             if (cursor is CosmosException cosmos)
             {
@@ -57,7 +57,7 @@ public sealed record StorageFailure(string ExceptionType, StorageFailureKind Kin
             }
         }
 
-        for (var cursor = exception; cursor is not null; cursor = cursor.InnerException)
+        for (Exception? cursor = exception; cursor is not null; cursor = cursor.InnerException)
         {
             if (cursor is OperationCanceledException)
             {

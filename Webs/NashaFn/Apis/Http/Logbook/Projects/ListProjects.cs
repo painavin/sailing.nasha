@@ -34,8 +34,8 @@ public sealed class ListProjects(PrincipalReader reader, LogbookApi logbookApi)
         CancellationToken cancellationToken)
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        var principal = reader.Read(request);
-        var query = new ListProjectsQuery(vesselId)
+        NashaPrincipal principal = reader.Read(request);
+        ListProjectsQuery query = new(vesselId)
         {
             Section = request.Query[LogbookRoutes.SectionParameter],
             View = request.Query[LogbookRoutes.ViewParameter],

@@ -67,9 +67,9 @@ public sealed class InMemoryLogbookStore : ILogbookStore
 
         lock (_gate)
         {
-            var matching = Matching(vesselId, request.Filter).ToList();
-            var slice = ProjectSections.Page(matching.Select(ToRow), request.Order, request.After, request.Limit);
-            var byId = matching.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
+            List<Versioned<Project>> matching = Matching(vesselId, request.Filter).ToList();
+            ProjectSlice slice = ProjectSections.Page(matching.Select(ToRow), request.Order, request.After, request.Limit);
+            Dictionary<string, Versioned<Project>> byId = matching.ToDictionary(project => project.Value.Id, StringComparer.Ordinal);
             return Task.FromResult(new ProjectPage([.. slice.Ids.Select(id => byId[id])], matching.Count, slice.Next));
         }
     }
@@ -93,7 +93,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
         {
             IReadOnlyList<Versioned<Project>> projects = [.. projectIds
                 .Distinct(StringComparer.Ordinal)
-                .Select(id => _projects.TryGetValue((vesselId, id), out var project) ? project : null)
+                .Select(id => _projects.TryGetValue((vesselId, id), out Versioned<Project>? project) ? project : null)
                 .OfType<Versioned<Project>>()
                 .OrderBy(project => project.Value.Id, StringComparer.Ordinal)];
             return Task.FromResult(projects);
@@ -130,7 +130,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                     id => id,
                     id =>
                     {
-                        var notes = NotesOf(vesselId, id).ToList();
+                        List<Versioned<ProjectNote>> notes = NotesOf(vesselId, id).ToList();
                         return NoteTally.Of(notes.Count, notes.SelectMany(note => note.Value.Attachments ?? []), notes.Select(note => note.Value.Cost));
                     },
                     StringComparer.Ordinal);
@@ -155,7 +155,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     {
         lock (_gate)
         {
-            return Task.FromResult(_projects.TryGetValue((vesselId, projectId), out var project)
+            return Task.FromResult(_projects.TryGetValue((vesselId, projectId), out Versioned<Project>? project)
                 ? Result.Success(project)
                 : Result.Failure<Versioned<Project>>(ProjectNotFound(projectId)));
         }
@@ -167,13 +167,13 @@ public sealed class InMemoryLogbookStore : ILogbookStore
 
         lock (_gate)
         {
-            var key = (project.VesselId, project.Id);
+            (string VesselId, string Id) key = (project.VesselId, project.Id);
             if (_projects.ContainsKey(key))
             {
                 return Task.FromResult(Result.Failure<Versioned<Project>>(LogbookStoreErrors.AlreadyExists("Project", project.Id)));
             }
 
-            var stored = new Versioned<Project>(project, NextETag());
+            Versioned<Project> stored = new(project, NextETag());
             _projects[key] = stored;
             return Task.FromResult(Result.Success(stored));
         }
@@ -185,8 +185,8 @@ public sealed class InMemoryLogbookStore : ILogbookStore
 
         lock (_gate)
         {
-            var key = (project.VesselId, project.Id);
-            if (!_projects.TryGetValue(key, out var current))
+            (string VesselId, string Id) key = (project.VesselId, project.Id);
+            if (!_projects.TryGetValue(key, out Versioned<Project>? current))
             {
                 return Task.FromResult(Result.Failure<Versioned<Project>>(ProjectNotFound(project.Id)));
             }
@@ -196,7 +196,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                 return Task.FromResult(Result.Failure<Versioned<Project>>(Changed()));
             }
 
-            var stored = new Versioned<Project>(project, NextETag());
+            Versioned<Project> stored = new(project, NextETag());
             _projects[key] = stored;
             return Task.FromResult(Result.Success(stored));
         }
@@ -206,7 +206,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     {
         lock (_gate)
         {
-            if (!_projects.TryGetValue((vesselId, projectId), out var current))
+            if (!_projects.TryGetValue((vesselId, projectId), out Versioned<Project>? current))
             {
                 return Task.FromResult(Result.Failure(ProjectNotFound(projectId)));
             }
@@ -217,12 +217,12 @@ public sealed class InMemoryLogbookStore : ILogbookStore
             }
 
             _projects.Remove((vesselId, projectId));
-            foreach (var taskKey in _tasks.Keys.Where(key => key.VesselId == vesselId && key.ProjectId == projectId).ToList())
+            foreach ((string VesselId, string ProjectId, string TaskId) taskKey in _tasks.Keys.Where(key => key.VesselId == vesselId && key.ProjectId == projectId).ToList())
             {
                 _tasks.Remove(taskKey);
             }
 
-            foreach (var noteKey in _notes.Keys.Where(key => key.VesselId == vesselId && key.ProjectId == projectId).ToList())
+            foreach ((string VesselId, string ProjectId, string NoteId) noteKey in _notes.Keys.Where(key => key.VesselId == vesselId && key.ProjectId == projectId).ToList())
             {
                 _notes.Remove(noteKey);
             }
@@ -253,7 +253,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     {
         lock (_gate)
         {
-            return Task.FromResult(_tasks.TryGetValue((vesselId, projectId, taskId), out var task)
+            return Task.FromResult(_tasks.TryGetValue((vesselId, projectId, taskId), out Versioned<ProjectTask>? task)
                 ? Result.Success(task)
                 : Result.Failure<Versioned<ProjectTask>>(TaskNotFound(taskId)));
         }
@@ -270,7 +270,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                 return Task.FromResult(Result.Failure<Versioned<ProjectTask>>(ProjectNotFound(task.ProjectId)));
             }
 
-            var key = (task.VesselId, task.ProjectId, task.Id);
+            (string VesselId, string ProjectId, string Id) key = (task.VesselId, task.ProjectId, task.Id);
             if (_tasks.ContainsKey(key))
             {
                 return Task.FromResult(Result.Failure<Versioned<ProjectTask>>(LogbookStoreErrors.AlreadyExists("Task", task.Id)));
@@ -282,7 +282,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                     LogbookStoreErrors.TooMany("tasks", LogbookLimits.MaxTasksPerProject)));
             }
 
-            var stored = new Versioned<ProjectTask>(task, NextETag());
+            Versioned<ProjectTask> stored = new(task, NextETag());
             _tasks[key] = stored;
             return Task.FromResult(Result.Success(stored));
         }
@@ -294,8 +294,8 @@ public sealed class InMemoryLogbookStore : ILogbookStore
 
         lock (_gate)
         {
-            var key = (task.VesselId, task.ProjectId, task.Id);
-            if (!_tasks.TryGetValue(key, out var current))
+            (string VesselId, string ProjectId, string Id) key = (task.VesselId, task.ProjectId, task.Id);
+            if (!_tasks.TryGetValue(key, out Versioned<ProjectTask>? current))
             {
                 return Task.FromResult(Result.Failure<Versioned<ProjectTask>>(TaskNotFound(task.Id)));
             }
@@ -305,7 +305,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                 return Task.FromResult(Result.Failure<Versioned<ProjectTask>>(Changed()));
             }
 
-            var stored = new Versioned<ProjectTask>(task, NextETag());
+            Versioned<ProjectTask> stored = new(task, NextETag());
             _tasks[key] = stored;
             return Task.FromResult(Result.Success(stored));
         }
@@ -316,8 +316,8 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     {
         lock (_gate)
         {
-            var key = (vesselId, projectId, taskId);
-            if (!_tasks.TryGetValue(key, out var current))
+            (string vesselId, string projectId, string taskId) key = (vesselId, projectId, taskId);
+            if (!_tasks.TryGetValue(key, out Versioned<ProjectTask>? current))
             {
                 return Task.FromResult(Result.Failure(TaskNotFound(taskId)));
             }
@@ -355,7 +355,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     {
         lock (_gate)
         {
-            return Task.FromResult(_notes.TryGetValue((vesselId, projectId, noteId), out var note)
+            return Task.FromResult(_notes.TryGetValue((vesselId, projectId, noteId), out Versioned<ProjectNote>? note)
                 ? Result.Success(note)
                 : Result.Failure<Versioned<ProjectNote>>(NoteNotFound(noteId)));
         }
@@ -372,7 +372,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                 return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(ProjectNotFound(note.ProjectId)));
             }
 
-            var key = (note.VesselId, note.ProjectId, note.Id);
+            (string VesselId, string ProjectId, string Id) key = (note.VesselId, note.ProjectId, note.Id);
             if (_notes.ContainsKey(key))
             {
                 return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(LogbookStoreErrors.AlreadyExists("Note", note.Id)));
@@ -384,7 +384,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                     LogbookStoreErrors.TooMany("notes", LogbookLimits.MaxNotesPerProject)));
             }
 
-            var stored = new Versioned<ProjectNote>(note, NextETag());
+            Versioned<ProjectNote> stored = new(note, NextETag());
             _notes[key] = stored;
             return Task.FromResult(Result.Success(stored));
         }
@@ -396,8 +396,8 @@ public sealed class InMemoryLogbookStore : ILogbookStore
 
         lock (_gate)
         {
-            var key = (note.VesselId, note.ProjectId, note.Id);
-            if (!_notes.TryGetValue(key, out var current))
+            (string VesselId, string ProjectId, string Id) key = (note.VesselId, note.ProjectId, note.Id);
+            if (!_notes.TryGetValue(key, out Versioned<ProjectNote>? current))
             {
                 return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(NoteNotFound(note.Id)));
             }
@@ -407,7 +407,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
                 return Task.FromResult(Result.Failure<Versioned<ProjectNote>>(Changed()));
             }
 
-            var stored = new Versioned<ProjectNote>(note, NextETag());
+            Versioned<ProjectNote> stored = new(note, NextETag());
             _notes[key] = stored;
             return Task.FromResult(Result.Success(stored));
         }
@@ -418,8 +418,8 @@ public sealed class InMemoryLogbookStore : ILogbookStore
     {
         lock (_gate)
         {
-            var key = (vesselId, projectId, noteId);
-            if (!_notes.TryGetValue(key, out var current))
+            (string vesselId, string projectId, string noteId) key = (vesselId, projectId, noteId);
+            if (!_notes.TryGetValue(key, out Versioned<ProjectNote>? current))
             {
                 return Task.FromResult(Result.Failure(NoteNotFound(noteId)));
             }

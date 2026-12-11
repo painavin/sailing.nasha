@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -32,10 +32,10 @@ public sealed class SettingsApiFacts
 
     public SettingsApiFacts()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
-        var store = new InMemorySettingsStore();
-        var reader = new SettingsReader(store, time);
-        var service = new SettingsService(store, reader, _audit, [], [new FakeTiles()], time);
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+        InMemorySettingsStore store = new();
+        SettingsReader reader = new(store, time);
+        SettingsService service = new(store, reader, _audit, [], [new FakeTiles()], time);
         _api = new SettingsApi(
             service,
             new RoleGuard(),
@@ -49,7 +49,7 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task AnonymousIsRefusedForEveryCall()
     {
-        var anonymous = NashaPrincipal.Anonymous;
+        NashaPrincipal anonymous = NashaPrincipal.Anonymous;
         Assert.Equal(ErrorKind.Forbidden, (await _api.ListAsync(anonymous, CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(anonymous, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await _api.ChangesAsync(anonymous, CancellationToken.None)).Error!.Kind);
@@ -64,7 +64,7 @@ public sealed class SettingsApiFacts
     [InlineData(Role.Guest)]
     public async Task CrewLookoutAndGuestSeeNothing(Role role)
     {
-        var principal = ApiHarness.SignedIn(_someone, role);
+        NashaPrincipal principal = ApiHarness.SignedIn(_someone, role);
         Assert.Equal(ErrorKind.Forbidden, (await _api.ListAsync(principal, CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(principal, SettingKeys.PublicPrivacyZones, CancellationToken.None)).Error!.Kind);
     }
@@ -72,9 +72,9 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task AnEditorReadsOnlyTheRowsMarkedForEditorsAndNeverTheZonesOrAlarms()
     {
-        var editor = ApiHarness.SignedIn(_someone, Role.Editor);
+        NashaPrincipal editor = ApiHarness.SignedIn(_someone, Role.Editor);
 
-        var listed = (await _api.ListAsync(editor, CancellationToken.None)).Value;
+        SettingsResponse listed = (await _api.ListAsync(editor, CancellationToken.None)).Value;
         Assert.Equal(["Nasha:People:Roles", "Nasha:People:RoleList", "Nasha:People:SignupWindow"], listed.Settings.Select(view => view.Key).ToArray());
         Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(editor, SettingKeys.PublicPrivacyZones, CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(editor, SettingKeys.AlertRecipients, CancellationToken.None)).Error!.Kind);
@@ -85,7 +85,7 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task TheOwnerGetsTheWholeCatalogWithCategoriesAndNoZoneInTheEditorView()
     {
-        var response = (await _api.ListAsync(Owner, CancellationToken.None)).Value;
+        SettingsResponse response = (await _api.ListAsync(Owner, CancellationToken.None)).Value;
         Assert.Equal(9, response.Categories.Count);
         Assert.True(response.Settings.Count >= 105);
         Assert.Contains(response.Settings, view => view.Key == SettingKeys.PublicPrivacyZones && view.Sensitive);
@@ -97,9 +97,9 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task EachTimeZoneRowNamesTheSharedListAndCarriesNoChoicesSoTheResponseStaysSmall()
     {
-        var response = (await _api.ListAsync(Owner, CancellationToken.None)).Value;
+        SettingsResponse response = (await _api.ListAsync(Owner, CancellationToken.None)).Value;
 
-        var rows = response.Settings.Where(view => view.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal)).ToList();
+        List<SettingView> rows = response.Settings.Where(view => view.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row =>
         {
@@ -114,12 +114,12 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task AnOwnerSavesAListedTimeZoneAndAnUnlistedOneIsRefusedWithAPlainMessage()
     {
-        var key = "Nasha:Tracking:Segments:BoatTimeZone";
-        var saved = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Asia/Kolkata")), SettingsCodec.DefaultETag, CancellationToken.None);
+        string key = "Nasha:Tracking:Segments:BoatTimeZone";
+        Result<SettingView> saved = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Asia/Kolkata")), SettingsCodec.DefaultETag, CancellationToken.None);
         Assert.True(saved.IsSuccess, saved.Error?.Message);
         Assert.Equal("Asia/Kolkata", saved.Value.Value!.GetValue<string>());
 
-        var refused = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Not/AZone")), saved.Value.ETag, CancellationToken.None);
+        Result<SettingView> refused = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Not/AZone")), saved.Value.ETag, CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
         Assert.Contains("list of time zones", refused.Error.Message, StringComparison.Ordinal);
     }
@@ -135,12 +135,12 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task TheRoleListHoldsTheCountsAndFirstPagesWithNoEmailAndNoFormerPeople()
     {
-        var view = (await _api.GetAsync(Owner, SettingKeys.PeopleRoleList, CancellationToken.None)).Value;
+        SettingView view = (await _api.GetAsync(Owner, SettingKeys.PeopleRoleList, CancellationToken.None)).Value;
 
-        var list = Assert.IsType<JsonObject>(view.Value);
+        JsonObject list = Assert.IsType<JsonObject>(view.Value);
         Assert.Equal(1, list["total"]!.GetValue<int>());
-        var groups = (JsonArray)list["groups"]!;
-        var owners = Assert.IsType<JsonObject>(groups[0]);
+        JsonArray groups = (JsonArray)list["groups"]!;
+        JsonObject owners = Assert.IsType<JsonObject>(groups[0]);
         Assert.Equal("owner", owners["role"]!.GetValue<string>());
         Assert.Equal("Test Person", Assert.IsType<JsonObject>(Assert.Single((JsonArray)owners["people"]!))["name"]!.GetValue<string>());
         Assert.DoesNotContain("example.com", view.Value!.ToJsonString(), StringComparison.Ordinal);
@@ -154,7 +154,7 @@ public sealed class SettingsApiFacts
     public async Task OwnersAndEditorsMayReadThePeopleListAndNobodyElseMay(Role allowed)
     {
         Assert.True((await _api.PeopleAsync(ApiHarness.SignedIn(_someone, allowed), null, null, null, null, CancellationToken.None)).IsSuccess);
-        foreach (var refused in new[] { NashaPrincipal.Anonymous, ApiHarness.SignedIn(_someone, Role.Crew), ApiHarness.SignedIn(_someone, Role.Lookout), ApiHarness.SignedIn(_someone) })
+        foreach (NashaPrincipal refused in new[] { NashaPrincipal.Anonymous, ApiHarness.SignedIn(_someone, Role.Crew), ApiHarness.SignedIn(_someone, Role.Lookout), ApiHarness.SignedIn(_someone) })
         {
             Assert.Equal(ErrorKind.Forbidden, (await _api.PeopleAsync(refused, null, null, null, null, CancellationToken.None)).Error!.Kind);
         }
@@ -163,7 +163,7 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task TheRoleIsCheckedBeforeAnyQueryTextIsRead()
     {
-        var crew = ApiHarness.SignedIn(_someone, Role.Crew);
+        NashaPrincipal crew = ApiHarness.SignedIn(_someone, Role.Crew);
 
         Assert.Equal(ErrorKind.Forbidden, (await _api.PeopleAsync(crew, "nonsense", "x", "abc", "!!", CancellationToken.None)).Error!.Kind);
         Assert.Equal(ErrorKind.Validation, (await _api.PeopleAsync(Owner, "nonsense", null, null, null, CancellationToken.None)).Error!.Kind);
@@ -176,9 +176,9 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task TheQueryNamesTheRoleSearchAndPageSize()
     {
-        var list = (await _api.PeopleAsync(Owner, "owner", "TEST", "1", null, CancellationToken.None)).Value;
+        PeopleList list = (await _api.PeopleAsync(Owner, "owner", "TEST", "1", null, CancellationToken.None)).Value;
 
-        var owners = Assert.Single(list.Groups);
+        PeopleGroupPage owners = Assert.Single(list.Groups);
         Assert.Equal("Test Person", Assert.Single(owners.People).Name);
         Assert.Equal(1, list.Matching);
     }
@@ -190,17 +190,17 @@ public sealed class SettingsApiFacts
     [InlineData("Nasha:People:SignupWindow")]
     public async Task NoPutOrDeleteAcceptsTheRoleAndSignUpRows(string key)
     {
-        var view = (await _api.GetAsync(Owner, key, CancellationToken.None)).Value;
+        SettingView view = (await _api.GetAsync(Owner, key, CancellationToken.None)).Value;
         Assert.False(view.Wired);
 
-        var put = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("closed"), Confirm: true), view.ETag, CancellationToken.None);
+        Result<SettingView> put = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("closed"), Confirm: true), view.ETag, CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, put.Error!.Kind);
         Assert.Contains("Entra admin center", put.Error.Message, StringComparison.Ordinal);
 
-        var delete = await _api.ResetAsync(Owner, key, view.ETag, confirm: true, CancellationToken.None);
+        Result<SettingView> delete = await _api.ResetAsync(Owner, key, view.ETag, confirm: true, CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, delete.Error!.Kind);
         Assert.Empty(_audit.Entries);
-        Assert.True(SettingsCatalog.TryGet(key, out var definition));
+        Assert.True(SettingsCatalog.TryGet(key, out SettingDefinition? definition));
         Assert.True(definition.ReadOnly);
         Assert.False(definition.IsEditable);
         Assert.Equal(Role.Editor, definition.ReadRole);
@@ -209,17 +209,17 @@ public sealed class SettingsApiFacts
     [Fact]
     public async Task ASaveThenAStaleSaveGivesTheConflictErrorWithTheCurrentView()
     {
-        var first = (await _api.GetAsync(Owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value;
-        var saved = await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(1800)), first.ETag, CancellationToken.None);
+        SettingView first = (await _api.GetAsync(Owner, SettingKeys.PublicDelayMinutes, CancellationToken.None)).Value;
+        Result<SettingView> saved = await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(1800)), first.ETag, CancellationToken.None);
         Assert.True(saved.IsSuccess, saved.ToString());
 
-        var stale = await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(2880)), first.ETag, CancellationToken.None);
+        Result<SettingView> stale = await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(2880)), first.ETag, CancellationToken.None);
 
         Assert.Equal(ErrorKind.Conflict, stale.Error!.Kind);
-        var current = Assert.IsType<SettingView>(stale.Error.Details);
+        SettingView current = Assert.IsType<SettingView>(stale.Error.Details);
         Assert.Equal(1800, current.Value!.GetValue<int>());
         Assert.Equal(saved.Value.ETag, current.ETag);
-        var problem = ApiProblems.ToProblemDetails(stale.Error, signedIn: true);
+        ProblemDetails problem = ApiProblems.ToProblemDetails(stale.Error, signedIn: true);
         Assert.Equal(412, problem.Status);
         Assert.Same(current, problem.Extensions["current"]);
     }
@@ -230,14 +230,14 @@ public sealed class SettingsApiFacts
         Assert.Equal(ErrorKind.Validation, (await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, null, SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
 
         await _api.SaveAsync(Owner, SettingKeys.PublicDelayMinutes, new SaveSettingRequest(JsonValue.Create(1800)), SettingsCodec.DefaultETag, CancellationToken.None);
-        var changes = (await _api.ChangesAsync(Owner, CancellationToken.None)).Value.Changes;
+        IReadOnlyList<SettingChangeView> changes = (await _api.ChangesAsync(Owner, CancellationToken.None)).Value.Changes;
         Assert.Equal("Public delay after departure", Assert.Single(changes).Label);
     }
 
     [Fact]
     public void TheApiProjectNeverReferencesTheFunctionsSdk()
     {
-        var references = typeof(SettingsApi).Assembly.GetReferencedAssemblies().Select(name => name.Name ?? string.Empty);
+        IEnumerable<string> references = typeof(SettingsApi).Assembly.GetReferencedAssemblies().Select(name => name.Name ?? string.Empty);
         Assert.DoesNotContain(references, name => name.StartsWith("Microsoft.Azure.Functions", StringComparison.Ordinal));
     }
 

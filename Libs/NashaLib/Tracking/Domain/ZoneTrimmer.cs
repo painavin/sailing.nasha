@@ -39,8 +39,8 @@ internal static class ZoneTrimmer
         ArgumentNullException.ThrowIfNull(zones);
         ArgumentNullException.ThrowIfNull(counts);
 
-        var pieces = new List<List<GpsFix>>();
-        var current = new List<GpsFix>();
+        List<List<GpsFix>> pieces = new();
+        List<GpsFix> current = new();
         void Close()
         {
             if (current.Count >= 2)
@@ -55,7 +55,7 @@ internal static class ZoneTrimmer
             current = [];
         }
 
-        foreach (var gpsFix in line)
+        foreach (GpsFix gpsFix in line)
         {
             if (zones.Any(zone => Within(zone, gpsFix.Latitude, gpsFix.Longitude)))
             {

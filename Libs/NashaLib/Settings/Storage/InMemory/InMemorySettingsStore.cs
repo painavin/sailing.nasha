@@ -37,7 +37,7 @@ internal sealed class InMemorySettingsStore : ISettingsStore
 
         lock (_gate)
         {
-            return Task.FromResult(Result.Success<JsonObject?>(_documents.TryGetValue(Key(vesselId, documentId), out var body) ? (JsonObject)body.DeepClone() : null));
+            return Task.FromResult(Result.Success<JsonObject?>(_documents.TryGetValue(Key(vesselId, documentId), out JsonObject? body) ? (JsonObject)body.DeepClone() : null));
         }
     }
 
@@ -52,9 +52,9 @@ internal sealed class InMemorySettingsStore : ISettingsStore
 
         lock (_gate)
         {
-            var key = Key(vesselId, documentId);
-            var body = _documents.TryGetValue(key, out var stored) ? (JsonObject)stored.DeepClone() : new JsonObject();
-            var changed = mutate(body);
+            string key = Key(vesselId, documentId);
+            JsonObject body = _documents.TryGetValue(key, out JsonObject? stored) ? (JsonObject)stored.DeepClone() : new JsonObject();
+            Result changed = mutate(body);
             if (changed.IsSuccess)
             {
                 _documents[key] = body;

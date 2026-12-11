@@ -38,18 +38,18 @@ public static class TrackSimplifier
             return [.. gpsFixes];
         }
 
-        var keep = new bool[gpsFixes.Count];
+        bool[] keep = new bool[gpsFixes.Count];
         keep[0] = keep[^1] = true;
-        var pending = new Stack<(int First, int Last)>();
+        Stack<(int First, int Last)> pending = new();
         pending.Push((0, gpsFixes.Count - 1));
         while (pending.Count > 0)
         {
-            var (first, last) = pending.Pop();
-            var worstDistance = -1.0;
-            var worstIdx = -1;
-            for (var gpsFixIdx = first + 1; gpsFixIdx < last; gpsFixIdx++)
+            (int first, int last) = pending.Pop();
+            double worstDistance = -1.0;
+            int worstIdx = -1;
+            for (int gpsFixIdx = first + 1; gpsFixIdx < last; gpsFixIdx++)
             {
-                var distance = OffLineMetres(gpsFixes[gpsFixIdx], gpsFixes[first], gpsFixes[last]);
+                double distance = OffLineMetres(gpsFixes[gpsFixIdx], gpsFixes[first], gpsFixes[last]);
                 if (distance > worstDistance)
                 {
                     worstDistance = distance;
@@ -65,8 +65,8 @@ public static class TrackSimplifier
             }
         }
 
-        var kept = new List<GpsFix>();
-        for (var gpsFixIdx = 0; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
+        List<GpsFix> kept = new();
+        for (int gpsFixIdx = 0; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
         {
             if (keep[gpsFixIdx])
             {
@@ -81,8 +81,8 @@ public static class TrackSimplifier
     {
         ArgumentNullException.ThrowIfNull(gpsFixes);
 
-        var total = 0.0;
-        for (var gpsFixIdx = 1; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
+        double total = 0.0;
+        for (int gpsFixIdx = 1; gpsFixIdx < gpsFixes.Count; gpsFixIdx++)
         {
             total += DistanceMetres(gpsFixes[gpsFixIdx - 1], gpsFixes[gpsFixIdx]);
         }
@@ -101,31 +101,31 @@ public static class TrackSimplifier
 
     public static double DistanceMetres(double fromLatitude, double fromLongitude, double toLatitude, double toLongitude)
     {
-        var fromLat = ToRadians(fromLatitude);
-        var toLat = ToRadians(toLatitude);
-        var halfLat = Math.Sin((toLat - fromLat) / 2);
-        var halfLon = Math.Sin(ToRadians(toLongitude - fromLongitude) / 2);
-        var half = halfLat * halfLat + Math.Cos(fromLat) * Math.Cos(toLat) * halfLon * halfLon;
+        double fromLat = ToRadians(fromLatitude);
+        double toLat = ToRadians(toLatitude);
+        double halfLat = Math.Sin((toLat - fromLat) / 2);
+        double halfLon = Math.Sin(ToRadians(toLongitude - fromLongitude) / 2);
+        double half = halfLat * halfLat + Math.Cos(fromLat) * Math.Cos(toLat) * halfLon * halfLon;
         return 2 * EarthRadiusM * Math.Asin(Math.Min(1, Math.Sqrt(half)));
     }
 
     // A flat projection around the chord's start, with longitude wrapped so a track over the antimeridian still works.
     private static double OffLineMetres(GpsFix point, GpsFix start, GpsFix end)
     {
-        var scaleX = Math.Cos(ToRadians(start.Latitude)) * MetresPerDegree;
-        var endX = Wrap(end.Longitude - start.Longitude) * scaleX;
-        var endY = (end.Latitude - start.Latitude) * MetresPerDegree;
-        var pointX = Wrap(point.Longitude - start.Longitude) * scaleX;
-        var pointY = (point.Latitude - start.Latitude) * MetresPerDegree;
-        var lengthSquared = endX * endX + endY * endY;
+        double scaleX = Math.Cos(ToRadians(start.Latitude)) * MetresPerDegree;
+        double endX = Wrap(end.Longitude - start.Longitude) * scaleX;
+        double endY = (end.Latitude - start.Latitude) * MetresPerDegree;
+        double pointX = Wrap(point.Longitude - start.Longitude) * scaleX;
+        double pointY = (point.Latitude - start.Latitude) * MetresPerDegree;
+        double lengthSquared = endX * endX + endY * endY;
         if (lengthSquared == 0)
         {
             return Math.Sqrt(pointX * pointX + pointY * pointY);
         }
 
-        var along = Math.Clamp((pointX * endX + pointY * endY) / lengthSquared, 0, 1);
-        var offX = pointX - along * endX;
-        var offY = pointY - along * endY;
+        double along = Math.Clamp((pointX * endX + pointY * endY) / lengthSquared, 0, 1);
+        double offX = pointX - along * endX;
+        double offY = pointY - along * endY;
         return Math.Sqrt(offX * offX + offY * offY);
     }
 

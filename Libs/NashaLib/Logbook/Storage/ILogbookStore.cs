@@ -49,7 +49,7 @@ public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPh
         ArgumentNullException.ThrowIfNull(attachments);
 
         // A Pending upload isn't a photo or a document yet (decision #58); links aren't counted either.
-        var all = attachments.Where(attachment => attachment.Status == NoteAttachmentStatus.Ready).ToList();
+        List<NoteAttachment> all = attachments.Where(attachment => attachment.Status == NoteAttachmentStatus.Ready).ToList();
         return new NoteTally(
             notes,
             all.Count(attachment => attachment.Kind == NoteAttachmentKind.Photo && !attachment.IsMoney),
@@ -63,7 +63,7 @@ public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPh
 
     public static decimal? SumOf(IEnumerable<decimal?>? costs)
     {
-        var present = costs?.OfType<decimal>().ToList() ?? [];
+        List<decimal> present = costs?.OfType<decimal>().ToList() ?? [];
         return present.Count == 0 ? null : present.Sum();
     }
 }

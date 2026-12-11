@@ -52,7 +52,7 @@ public sealed record BoatCalendar(TimeZoneInfo Zone, DateTimeOffset Now)
     {
         get
         {
-            var midnight = Today.ToDateTime(TimeOnly.MinValue);
+            DateTime midnight = Today.ToDateTime(TimeOnly.MinValue);
 
             // A zone that skips midnight starts its day at the first valid time; one that repeats it starts at the earlier.
             while (Zone.IsInvalidTime(midnight))
@@ -60,7 +60,7 @@ public sealed record BoatCalendar(TimeZoneInfo Zone, DateTimeOffset Now)
                 midnight = midnight.AddMinutes(1);
             }
 
-            var offset = Zone.IsAmbiguousTime(midnight) ? Zone.GetAmbiguousTimeOffsets(midnight).Max() : Zone.GetUtcOffset(midnight);
+            TimeSpan offset = Zone.IsAmbiguousTime(midnight) ? Zone.GetAmbiguousTimeOffsets(midnight).Max() : Zone.GetUtcOffset(midnight);
             return new DateTimeOffset(midnight, offset).ToUniversalTime();
         }
     }
@@ -74,7 +74,7 @@ public static class LogbookRules
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(options);
 
-        var errors = new FieldErrors();
+        FieldErrors errors = new();
         if (string.IsNullOrWhiteSpace(project.Title))
         {
             errors.Add("title", "A project needs a title.");
@@ -120,7 +120,7 @@ public static class LogbookRules
     {
         ArgumentNullException.ThrowIfNull(task);
 
-        var errors = new FieldErrors();
+        FieldErrors errors = new();
         if (string.IsNullOrWhiteSpace(task.Name))
         {
             errors.Add("name", "A task needs a name.");
@@ -162,7 +162,7 @@ public static class LogbookRules
     {
         ArgumentNullException.ThrowIfNull(note);
 
-        var errors = new FieldErrors();
+        FieldErrors errors = new();
         if (IsEmpty(note) && !filesFollow)
         {
             errors.Add("text", "A note needs some text or an attachment.");
@@ -188,7 +188,7 @@ public static class LogbookRules
             errors.Add("cost", "The cost can't be negative.");
         }
 
-        var attachments = note.Attachments ?? [];
+        IReadOnlyList<NoteAttachment> attachments = note.Attachments ?? [];
         if (attachments.Count > LogbookLimits.MaxAttachmentsPerNote)
         {
             errors.Add("attachments", $"A note can have at most {LogbookLimits.MaxAttachmentsPerNote} attachments.");
@@ -199,7 +199,7 @@ public static class LogbookRules
             errors.Add("attachments", "The attachments' names, captions and addresses are too long to store together on one note.");
         }
 
-        for (var attachmentIdx = 0; attachmentIdx < attachments.Count; attachmentIdx++)
+        for (int attachmentIdx = 0; attachmentIdx < attachments.Count; attachmentIdx++)
         {
             if (AttachmentProblem(attachments[attachmentIdx]) is { } problem)
             {
@@ -259,7 +259,7 @@ public static class LogbookRules
             return (null, null);
         }
 
-        return IdentityKey.TryParse(assignedTo, out var id)
+        return IdentityKey.TryParse(assignedTo, out IdentityKey? id)
             ? (PersonKeys.For(id), people.NameOf(id.Value) ?? LogbookPeople.FormerMember)
             : (null, LogbookPeople.FormerMember);
     }
@@ -270,7 +270,7 @@ public static class LogbookRules
         ArgumentNullException.ThrowIfNull(note);
         ArgumentNullException.ThrowIfNull(effectiveRoles);
 
-        var attachments = note.Attachments ?? [];
+        IReadOnlyList<NoteAttachment> attachments = note.Attachments ?? [];
         return AreaRules.CanRead(effectiveRoles, Area.Money)
             ? attachments
             : attachments.Where(attachment => !attachment.IsMoney).ToList();
@@ -281,7 +281,7 @@ public static class LogbookRules
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        var panels = new HashSet<DashboardPanel> { DashboardPanel.RecentlyUpdated };
+        HashSet<DashboardPanel> panels = new() { DashboardPanel.RecentlyUpdated };
         switch (project.Status)
         {
             case ProjectStatus.Active:
@@ -368,7 +368,7 @@ public static class LogbookRules
 
     private static void AddDateErrors(FieldErrors errors, Project project)
     {
-        foreach (var (field, date) in new[] { ("startDate", project.StartDate), ("completedDate", project.CompletedDate), ("dueDate", project.DueDate) })
+        foreach ((string? field, DateTimeOffset? date) in new[] { ("startDate", project.StartDate), ("completedDate", project.CompletedDate), ("dueDate", project.DueDate) })
         {
             if (!IsUtcOrNull(date))
             {
@@ -430,7 +430,7 @@ public static class LogbookRules
 
         public void Add(string field, string message)
         {
-            if (!_byField.TryGetValue(field, out var messages))
+            if (!_byField.TryGetValue(field, out List<string>? messages))
             {
                 messages = [];
                 _byField[field] = messages;

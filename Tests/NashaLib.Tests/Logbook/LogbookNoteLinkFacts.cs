@@ -41,7 +41,7 @@ public class LogbookNoteLinkFacts
     [InlineData("https://example.com:8443/x?y=1#z", "https://example.com:8443/x?y=1#z")]
     public void AnHttpsAddressIsAccepted(string url, string stored)
     {
-        var link = Assert.Single(Build(url).Value);
+        NoteAttachment link = Assert.Single(Build(url).Value);
 
         Assert.Equal(NoteAttachmentKind.Link, link.Kind);
         Assert.Equal(stored, link.Url);
@@ -73,7 +73,7 @@ public class LogbookNoteLinkFacts
     [InlineData("https://")]
     public void AnythingButAPlainHttpsAddressIsRejected(string? url)
     {
-        var result = Build(url);
+        Result<IReadOnlyList<NoteAttachment>> result = Build(url);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
         Assert.Contains("links[0].url", result.Error!.FieldErrors!.Keys);
@@ -82,8 +82,8 @@ public class LogbookNoteLinkFacts
     [Fact]
     public void TheAddressLengthLimitIsInclusive()
     {
-        var prefix = "https://example.com/";
-        var atLimit = prefix + new string('a', LogbookLimits.MaxLinkUrlLength - prefix.Length);
+        string prefix = "https://example.com/";
+        string atLimit = prefix + new string('a', LogbookLimits.MaxLinkUrlLength - prefix.Length);
 
         Assert.True(Build(atLimit).IsSuccess);
         Assert.True(Build(atLimit + "a").IsFailure);
@@ -96,14 +96,14 @@ public class LogbookNoteLinkFacts
         Assert.Null(Assert.Single(Build("https://example.com", "   ").Value).Title);
         Assert.True(Build("https://example.com", new string('t', LogbookLimits.MaxLinkTitleLength)).IsSuccess);
 
-        var tooLong = Build("https://example.com", new string('t', LogbookLimits.MaxLinkTitleLength + 1));
+        Result<IReadOnlyList<NoteAttachment>> tooLong = Build("https://example.com", new string('t', LogbookLimits.MaxLinkTitleLength + 1));
         Assert.Contains("links[0].title", tooLong.Error!.FieldErrors!.Keys);
     }
 
     [Fact]
     public void EveryBadLinkIsReportedByItsPosition()
     {
-        var result = NoteLinks.Build([new("https://example.com", null), new("http://example.com", null), new("https://example.org", new string('t', 121))], 0);
+        Result<IReadOnlyList<NoteAttachment>> result = NoteLinks.Build([new("https://example.com", null), new("http://example.com", null), new("https://example.org", new string('t', 121))], 0);
 
         Assert.Equal(["links[1].url", "links[2].title"], result.Error!.FieldErrors!.Keys.Order(StringComparer.Ordinal));
     }
@@ -115,9 +115,9 @@ public class LogbookNoteLinkFacts
     [InlineData(4, LogbookLimits.MaxAttachmentsPerNote - 3, false)]
     public void AFileAndLinkTogetherMakeAtMostTheLimitOfAttachments(int files, int links, bool allowed)
     {
-        var inputs = Enumerable.Range(0, links).Select(linkIdx => new NoteLinkInput($"https://example.com/{linkIdx}", null)).ToList<NoteLinkInput?>();
+        List<NoteLinkInput?> inputs = Enumerable.Range(0, links).Select(linkIdx => new NoteLinkInput($"https://example.com/{linkIdx}", null)).ToList<NoteLinkInput?>();
 
-        var result = NoteLinks.Build(inputs, files);
+        Result<IReadOnlyList<NoteAttachment>> result = NoteLinks.Build(inputs, files);
 
         Assert.Equal(allowed, result.IsSuccess);
         if (!allowed)
@@ -139,7 +139,7 @@ public class LogbookNoteLinkFacts
     [InlineData("https://YouTu.be/" + VideoId)]
     public void AYouTubeAddressGetsItsVideoId(string url)
     {
-        var link = Assert.Single(Build(url).Value);
+        NoteAttachment link = Assert.Single(Build(url).Value);
 
         Assert.Equal(NoteAttachmentKind.YouTube, link.Kind);
         Assert.Equal(VideoId, link.VideoId);
@@ -159,7 +159,7 @@ public class LogbookNoteLinkFacts
     [InlineData("https://vimeo.com/" + VideoId)]
     public void ALinkWithoutAValidYouTubeIdIsAPlainLink(string url)
     {
-        var link = Assert.Single(Build(url).Value);
+        NoteAttachment link = Assert.Single(Build(url).Value);
 
         Assert.Equal(NoteAttachmentKind.Link, link.Kind);
         Assert.Null(link.VideoId);
@@ -168,17 +168,17 @@ public class LogbookNoteLinkFacts
     [Fact]
     public async Task ANoteIsCreatedWithLinksAndTheServerSetsTheKind()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var request = F.NoteRequest() with { Links = [new("https://youtu.be/" + VideoId, " Install video "), new("https://example.com/manual.pdf", null)] };
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteRequest request = F.NoteRequest() with { Links = [new("https://youtu.be/" + VideoId, " Install video "), new("https://example.com/manual.pdf", null)] };
 
-        var created = (await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, request), None)).Value;
+        ProjectNoteResponse created = (await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, request), None)).Value;
 
         Assert.Equal([NoteAttachmentKind.YouTube, NoteAttachmentKind.Link], created.Attachments.Select(attachment => attachment.Kind));
         Assert.Equal(VideoId, created.Attachments[0].VideoId);
         Assert.Equal("Install video", created.Attachments[0].Title);
         Assert.Equal("https://example.com/manual.pdf", created.Attachments[1].Url);
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, created.Id, None)).Value.Value;
+        ProjectNote stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, created.Id, None)).Value.Value;
         Assert.Equal(2, stored.Attachments.Count);
         Assert.Contains("links", fixture.Audit.Entries[^1].ChangedFields);
     }
@@ -186,12 +186,12 @@ public class LogbookNoteLinkFacts
     [Fact]
     public async Task LinksCanBeReadByCrewWhoSeeNotes()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         await fixture.Api.CreateNoteAsync(
             F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest() with { Links = [new("https://example.com", null)] }), None);
 
-        var asCrew = (await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)).Value;
+        ProjectNoteListResponse asCrew = (await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)).Value;
 
         Assert.Contains(asCrew.Notes, note => note.Attachments.Any(attachment => attachment.Url == "https://example.com/"));
     }
@@ -202,12 +202,12 @@ public class LogbookNoteLinkFacts
     [InlineData(LogbookCaller.Lookout)]
     public async Task SomeoneWhoCannotReadTheNoteNeverGetsItsLinks(LogbookCaller caller)
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
         await fixture.Api.CreateNoteAsync(
             F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest() with { Links = [new("https://example.com", null)] }), None);
 
-        var result = await fixture.Api.ListNotesAsync(F.As(caller), seed.ProjectRef, None);
+        Result<ProjectNoteListResponse> result = await fixture.Api.ListNotesAsync(F.As(caller), seed.ProjectRef, None);
 
         Assert.True(result.IsFailure);
     }
@@ -215,11 +215,11 @@ public class LogbookNoteLinkFacts
     [Fact]
     public async Task AnInvalidLinkRefusesTheWholeNote()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var request = F.NoteRequest() with { Links = [new("https://example.com", null), new("javascript:alert(1)", null)] };
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteRequest request = F.NoteRequest() with { Links = [new("https://example.com", null), new("javascript:alert(1)", null)] };
 
-        var result = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, request), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, request), None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
         Assert.Contains("links[1].url", result.Error!.FieldErrors!.Keys);
@@ -230,14 +230,14 @@ public class LogbookNoteLinkFacts
     [Fact]
     public async Task FilesSentWithTheNoteAreRefusedWithAMessagePointingToTheUploadRoute()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var request = new ProjectNoteRequest("Text", [new(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 10, false)])
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteRequest request = new("Text", [new(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 10, false)])
         {
             Links = [new("https://example.com", null)],
         };
 
-        var result = await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, request), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, request), None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
         Assert.Contains("upload route", result.Error!.Message);
@@ -247,11 +247,11 @@ public class LogbookNoteLinkFacts
     [Fact]
     public async Task AFileRequestCannotSmuggleInALinkKind()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var request = new ProjectNoteRequest("Text", [new(NoteAttachmentKind.YouTube, "x", "x", 1, false)]);
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteRequest request = new("Text", [new(NoteAttachmentKind.YouTube, "x", "x", 1, false)]);
 
-        var result = await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, request), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, request), None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
     }
@@ -259,17 +259,17 @@ public class LogbookNoteLinkFacts
     [Fact]
     public async Task EditingReplacesTheLinksAndKeepsFilesWhileOmittingLinksChangesNothing()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var created = (await fixture.Api.CreateNoteAsync(
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectNoteResponse created = (await fixture.Api.CreateNoteAsync(
             F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest() with { Links = [new("https://example.com/one", null)] }), None)).Value;
 
-        var untouched = (await fixture.Api.UpdateNoteAsync(
+        ProjectNoteResponse untouched = (await fixture.Api.UpdateNoteAsync(
             F.Editor, new UpdateNoteCommand(new NoteRef(Vessels.Nasha, seed.Project.Value.Id, created.Id), new ProjectNoteUpdateRequest("Edited"), created.Etag), None)).Value;
         Assert.Equal("https://example.com/one", Assert.Single(untouched.Attachments).Url);
         Assert.DoesNotContain("links", fixture.Audit.Entries[^1].ChangedFields);
 
-        var replaced = (await fixture.Api.UpdateNoteAsync(
+        ProjectNoteResponse replaced = (await fixture.Api.UpdateNoteAsync(
             F.Editor,
             new UpdateNoteCommand(
                 new NoteRef(Vessels.Nasha, seed.Project.Value.Id, created.Id),
@@ -279,7 +279,7 @@ public class LogbookNoteLinkFacts
         Assert.Equal(NoteAttachmentKind.YouTube, Assert.Single(replaced.Attachments).Kind);
         Assert.Contains("links", fixture.Audit.Entries[^1].ChangedFields);
 
-        var cleared = (await fixture.Api.UpdateNoteAsync(
+        ProjectNoteResponse cleared = (await fixture.Api.UpdateNoteAsync(
             F.Editor,
             new UpdateNoteCommand(
                 new NoteRef(Vessels.Nasha, seed.Project.Value.Id, created.Id), new ProjectNoteUpdateRequest("Edited") { Links = [] }, replaced.Etag),
@@ -290,22 +290,22 @@ public class LogbookNoteLinkFacts
     [Fact]
     public async Task EditingKeepsStoredFilesAndCountsThemAgainstTheLimit()
     {
-        var fixture = new F();
-        var seed = await fixture.SeedAsync();
-        var files = Enumerable.Range(0, 4)
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        List<NoteAttachment> files = Enumerable.Range(0, 4)
             .Select(fileIdx => new NoteAttachment($"f{fileIdx}", NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Ready))
             .ToList();
-        var stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
-        var withFiles = (await fixture.Store.ReplaceNoteAsync(stored.Value with { Attachments = files }, stored.ETag, None)).Value;
-        var noteRef = new NoteRef(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id);
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        Versioned<ProjectNote> withFiles = (await fixture.Store.ReplaceNoteAsync(stored.Value with { Attachments = files }, stored.ETag, None)).Value;
+        NoteRef noteRef = new(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id);
 
-        var tooMany = await fixture.Api.UpdateNoteAsync(
+        Result<ProjectNoteResponse> tooMany = await fixture.Api.UpdateNoteAsync(
             F.Editor,
             new UpdateNoteCommand(
                 noteRef, new ProjectNoteUpdateRequest("x") { Links = [.. Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote - 3).Select(linkIdx => new NoteLinkRequest($"https://example.com/{linkIdx}", null))] },
                 withFiles.ETag),
             None);
-        var allowed = await fixture.Api.UpdateNoteAsync(
+        Result<ProjectNoteResponse> allowed = await fixture.Api.UpdateNoteAsync(
             F.Editor,
             new UpdateNoteCommand(
                 noteRef, new ProjectNoteUpdateRequest("x") { Links = [.. Enumerable.Range(0, LogbookLimits.MaxAttachmentsPerNote - 4).Select(linkIdx => new NoteLinkRequest($"https://example.com/{linkIdx}", null))] },
@@ -320,8 +320,8 @@ public class LogbookNoteLinkFacts
     [Fact]
     public void AStoredLinkThatBreaksTheRulesFailsNoteValidation()
     {
-        var note = new ProjectNote("n", "v", "p", "text", F.Now, [], Role.Editor, new AuditStamp("a", F.Now, "a", F.Now));
-        var good = Assert.Single(Build("https://example.com").Value);
+        ProjectNote note = new("n", "v", "p", "text", F.Now, [], Role.Editor, new AuditStamp("a", F.Now, "a", F.Now));
+        NoteAttachment good = Assert.Single(Build("https://example.com").Value);
 
         Assert.True(LogbookRules.ValidateNote(note with { Attachments = [good] }).IsSuccess);
         Assert.True(LogbookRules.ValidateNote(note with { Attachments = [good with { Url = "http://example.com" }] }).IsFailure);

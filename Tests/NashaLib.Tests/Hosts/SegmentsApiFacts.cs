@@ -1,5 +1,7 @@
 // The segments route (D0): private to Crew and up through the API, NashaWeb and the Functions trigger; never anonymous.
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -42,10 +44,10 @@ public sealed class SegmentsApiFacts
 
     private async Task SeedAsync(string vessel = Vessels.Nasha)
     {
-        var track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
-        var gpsFixes = track.GpsFixes.Select(gpsFix => gpsFix with { VesselId = vessel }).ToList();
+        SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
+        List<GpsFix> gpsFixes = track.GpsFixes.Select(gpsFix => gpsFix with { VesselId = vessel }).ToList();
         await _gpsFixes.WriteAsync(gpsFixes, CancellationToken.None);
-        var split = new LegStaySplitter().Split(vessel, gpsFixes, _options);
+        LegStaySplit split = new LegStaySplitter().Split(vessel, gpsFixes, _options);
         await _segments.UpsertAsync(vessel, split.Segments, CancellationToken.None);
     }
 
@@ -55,7 +57,7 @@ public sealed class SegmentsApiFacts
     {
         await SeedAsync(vessel);
 
-        var result = await Api.GetSegmentsAsync(LogbookApiFixture.As(caller), new SegmentsQuery { Vessel = vessel }, CancellationToken.None);
+        Result<SegmentListResponse> result = await Api.GetSegmentsAsync(LogbookApiFixture.As(caller), new SegmentsQuery { Vessel = vessel }, CancellationToken.None);
 
         Assert.Equal(allowed, result.IsSuccess);
         if (!allowed)
@@ -69,11 +71,11 @@ public sealed class SegmentsApiFacts
     {
         await SeedAsync();
 
-        var result = await Api.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
+        Result<SegmentListResponse> result = await Api.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
 
-        var list = result.Value.Segments;
+        IReadOnlyList<SegmentResponse> list = result.Value.Segments;
         Assert.Equal(["Stay", "Leg", "Stay"], list.Select(segment => segment.Kind));
-        var leg = list[1];
+        SegmentResponse leg = list[1];
         Assert.InRange(leg.DistanceNm, 9, 11);
         Assert.InRange(leg.MaxSogKn, 4.9, 5.1);
         Assert.NotNull(leg.Track);
@@ -91,12 +93,12 @@ public sealed class SegmentsApiFacts
     {
         await SeedAsync();
 
-        var onlyEnd = await Api.GetSegmentsAsync(
+        Result<SegmentListResponse> onlyEnd = await Api.GetSegmentsAsync(
             LogbookApiFixture.Crew,
             new SegmentsQuery { From = SyntheticTrack.Origin.AddHours(5).ToString("o"), Until = SyntheticTrack.Origin.AddHours(9).ToString("o") },
             CancellationToken.None);
-        var bad = await Api.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery { From = "yesterday-ish" }, CancellationToken.None);
-        var tooWide = await Api.GetSegmentsAsync(
+        Result<SegmentListResponse> bad = await Api.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery { From = "yesterday-ish" }, CancellationToken.None);
+        Result<SegmentListResponse> tooWide = await Api.GetSegmentsAsync(
             LogbookApiFixture.Crew, new SegmentsQuery { From = "2020-01-01T00:00:00Z", Until = "2022-01-01T00:00:00Z" }, CancellationToken.None);
 
         Assert.Equal(["Stay"], onlyEnd.Value.Segments.Select(segment => segment.Kind));
@@ -108,12 +110,12 @@ public sealed class SegmentsApiFacts
     public async Task TheLimitsAreSettings()
     {
         await SeedAsync();
-        var tight = new SegmentsApi(
+        SegmentsApi tight = new(
             _segments, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC", ApiRangeDays = 1, ApiMaxRangeDays = 2 }),
             new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
-        var defaultRange = await tight.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
-        var tooWide = await tight.GetSegmentsAsync(
+        Result<SegmentListResponse> defaultRange = await tight.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
+        Result<SegmentListResponse> tooWide = await tight.GetSegmentsAsync(
             LogbookApiFixture.Crew, new SegmentsQuery { From = "2030-01-01T00:00:00Z", Until = "2030-01-05T00:00:00Z" }, CancellationToken.None);
 
         // One day back from "now" (two days after the origin) starts at the origin's day plus one: only the last stay overlaps.
@@ -124,7 +126,7 @@ public sealed class SegmentsApiFacts
     [Fact]
     public async Task AnUnknownVesselIsNotFound()
     {
-        var result = await Api.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery { Vessel = "atlantis" }, CancellationToken.None);
+        Result<SegmentListResponse> result = await Api.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery { Vessel = "atlantis" }, CancellationToken.None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
     }
@@ -136,7 +138,7 @@ public sealed class SegmentsHostFacts
 
     private static async Task<WebApplication> StartAsync()
     {
-        var built = NashaWeb.Program.TryBuild(
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
@@ -153,14 +155,14 @@ public sealed class SegmentsHostFacts
     [InlineData("owner", HttpStatusCode.OK)]
     public async Task SegmentsAreNoStoreAndNeverAnonymous(string? devUser, HttpStatusCode expected)
     {
-        await using var app = await StartAsync();
-        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
         if (devUser is not null)
         {
             client.DefaultRequestHeaders.Add("Cookie", $"nasha_dev_user={devUser}");
         }
 
-        using var response = await client.GetAsync(Route);
+        using HttpResponseMessage response = await client.GetAsync(Route);
 
         Assert.Equal(expected, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore, "Cache-Control: no-store");
@@ -181,24 +183,24 @@ public sealed class SegmentsHostFacts
     [InlineData(LogbookCaller.Crew, 200)]
     public async Task TheTriggerReadsThePrincipal(LogbookCaller caller, int expected)
     {
-        var api = new SegmentsApi(
+        SegmentsApi api = new(
             new InMemorySegmentStore(),
             new InMemoryGpsFixStore(),
             new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { BoatTimeZone = "UTC" }),
             new RoleGuard(),
             new FixedTimeProvider(new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero)),
             new FakeLogger<SegmentsApi>());
-        var context = new DefaultHttpContext();
-        var principal = LogbookApiFixture.As(caller);
+        DefaultHttpContext context = new();
+        NashaPrincipal principal = LogbookApiFixture.As(caller);
         if (principal.User is { } user)
         {
             context.Request.Headers[ClientPrincipalHeader.Name] =
                 ClientPrincipalHeader.Encode(SignInProviders.Entra, user.Value, user.Value, principal.Roles);
         }
 
-        var reader = new PrincipalReader(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
+        PrincipalReader reader = new(Microsoft.Extensions.Options.Options.Create(new NashaOptions { Environment = NashaEnvironment.Prod }));
 
-        var result = await new NashaFn.Apis.Http.GetSegments(reader, api).Run(context.Request, CancellationToken.None);
+        IActionResult result = await new NashaFn.Apis.Http.GetSegments(reader, api).Run(context.Request, CancellationToken.None);
 
         Assert.Equal(expected, Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult>(result).StatusCode ?? 200);
         Assert.Equal(PerUserResponse.CacheControl, context.Response.Headers.CacheControl.ToString());
@@ -207,15 +209,15 @@ public sealed class SegmentsHostFacts
     [Fact]
     public void TheStaticWebAppConfigGatesTheRouteToCrewLookoutEditorAndOwner()
     {
-        var root = AppContext.BaseDirectory;
-        var directory = new System.IO.DirectoryInfo(root);
+        string root = AppContext.BaseDirectory;
+        DirectoryInfo? directory = new(root);
         while (directory is not null && !System.IO.File.Exists(System.IO.Path.Combine(directory.FullName, "Nasha.sln")))
         {
             directory = directory.Parent;
         }
 
-        var config = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(directory!.FullName, "Webs", "NashaSite", "public", "staticwebapp.config.json")));
-        var rule = config.RootElement.GetProperty("routes").EnumerateArray().First(route => route.GetProperty("route").GetString() == Route);
+        JsonDocument config = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(directory!.FullName, "Webs", "NashaSite", "public", "staticwebapp.config.json")));
+        JsonElement rule = config.RootElement.GetProperty("routes").EnumerateArray().First(route => route.GetProperty("route").GetString() == Route);
 
         Assert.Equal(["crew", "lookout", "editor", "owner"], rule.GetProperty("allowedRoles").EnumerateArray().Select(role => role.GetString()));
     }

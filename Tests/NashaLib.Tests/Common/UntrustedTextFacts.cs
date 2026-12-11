@@ -37,7 +37,7 @@ public class UntrustedTextFacts
     [Fact]
     public void CapsTheLengthWithAnEllipsis()
     {
-        var result = UntrustedText.ForLog(new string('a', 1000));
+        string result = UntrustedText.ForLog(new string('a', 1000));
 
         Assert.Equal(UntrustedText.MaxLogLength + 1, result.Length);
         Assert.EndsWith("…", result, System.StringComparison.Ordinal);
@@ -46,7 +46,7 @@ public class UntrustedTextFacts
     [Fact]
     public void ExactlyTheLimitIsKeptWhole()
     {
-        var text = new string('a', UntrustedText.MaxLogLength);
+        string text = new('a', UntrustedText.MaxLogLength);
 
         Assert.Equal(text, UntrustedText.ForLog(text));
     }
@@ -55,9 +55,9 @@ public class UntrustedTextFacts
     public void NeverSplitsASurrogatePair()
     {
         // 127 ASCII characters, then an emoji that needs two UTF-16 units: it doesn't fit, so it's dropped whole.
-        var text = new string('a', UntrustedText.MaxLogLength - 1) + "\U0001F600";
+        string text = new string('a', UntrustedText.MaxLogLength - 1) + "\U0001F600";
 
-        var result = UntrustedText.ForLog(text);
+        string result = UntrustedText.ForLog(text);
 
         Assert.Equal(new string('a', UntrustedText.MaxLogLength - 1) + "…", result);
     }

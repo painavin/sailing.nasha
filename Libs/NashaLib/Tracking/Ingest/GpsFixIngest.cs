@@ -45,8 +45,8 @@ public sealed partial class GpsFixIngest(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var startedAt = timeProvider.GetTimestamp();
-        var now = timeProvider.GetUtcNow();
+        long startedAt = timeProvider.GetTimestamp();
+        DateTimeOffset now = timeProvider.GetUtcNow();
 
         // 1: a bad request or GPS fix refuses everything before anything is read or written.
         if (Validate(request) is { } invalid)
@@ -54,22 +54,22 @@ public sealed partial class GpsFixIngest(
             return invalid;
         }
 
-        var accepted = Classify(request, now);
-        var ready = await store.CheckReadyAsync(cancellationToken);
+        Accepted accepted = Classify(request, now);
+        Result ready = await store.CheckReadyAsync(cancellationToken);
         if (ready.IsFailure)
         {
             return ready.Error;
         }
 
         // 2
-        var stored = await ReadStoredIdsAsync(request.Source, accepted.GpsFixes, cancellationToken);
+        Result<HashSet<string>> stored = await ReadStoredIdsAsync(request.Source, accepted.GpsFixes, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;
         }
 
-        var toWrite = accepted.GpsFixes.Where(gpsFix => !stored.Value.Contains(gpsFix.Id)).ToList();
-        var result = new GpsFixIngestResult
+        List<GpsFix> toWrite = accepted.GpsFixes.Where(gpsFix => !stored.Value.Contains(gpsFix.Id)).ToList();
+        GpsFixIngestResult result = new()
         {
             DryRun = request.DryRun,
             Received = request.GpsFixes.Count,
@@ -87,7 +87,7 @@ public sealed partial class GpsFixIngest(
         }
 
         // 4 comes before 3: a written GPS fix must point at a payload that exists, and the name is the content hash so a retry reuses it.
-        var raw = await KeepRawAsync(request, now, cancellationToken);
+        Result<StoredRawPayload?> raw = await KeepRawAsync(request, now, cancellationToken);
         if (raw.IsFailure)
         {
             return raw.Error;
@@ -99,14 +99,14 @@ public sealed partial class GpsFixIngest(
         }
 
         // 3
-        var writeStartedAt = timeProvider.GetTimestamp();
-        var written = await WriteInChunksAsync(toWrite, cancellationToken);
+        long writeStartedAt = timeProvider.GetTimestamp();
+        Result<GpsFixWriteCounts> written = await WriteInChunksAsync(toWrite, cancellationToken);
         if (written.IsFailure)
         {
             return written.Error;
         }
 
-        var writeElapsed = timeProvider.GetElapsedTime(writeStartedAt);
+        TimeSpan writeElapsed = timeProvider.GetElapsedTime(writeStartedAt);
 
         // 5
         await AppendAuditAsync(request, written.Value.Written, now, cancellationToken);
@@ -149,13 +149,13 @@ public sealed partial class GpsFixIngest(
             return Error.Validation($"A raw payload must be 1 byte to {MaxRawPayloadBytes} bytes.");
         }
 
-        var broken = request.GpsFixes.Select(gpsFix => RuleBroken(gpsFix, request.Source)).OfType<string>().ToList();
+        List<string> broken = request.GpsFixes.Select(gpsFix => RuleBroken(gpsFix, request.Source)).OfType<string>().ToList();
         if (broken.Count == 0)
         {
             return null;
         }
 
-        var rules = string.Join(
+        string rules = string.Join(
             " ",
             broken.GroupBy(message => message, StringComparer.Ordinal)
                 .OrderByDescending(group => group.Count())
@@ -177,10 +177,10 @@ public sealed partial class GpsFixIngest(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var rejected = new SortedDictionary<GpsFixRejectReason, int>();
-        var kept = new List<GpsFix>(request.GpsFixes.Count);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var gpsFix in request.GpsFixes.OrderBy(gpsFix => gpsFix.Time).ThenBy(gpsFix => gpsFix.Id, StringComparer.Ordinal))
+        SortedDictionary<GpsFixRejectReason, int> rejected = new();
+        List<GpsFix> kept = new(request.GpsFixes.Count);
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (GpsFix? gpsFix in request.GpsFixes.OrderBy(gpsFix => gpsFix.Time).ThenBy(gpsFix => gpsFix.Id, StringComparer.Ordinal))
         {
             if (request.NotBefore is { } cutoff && gpsFix.Time < cutoff)
             {
@@ -213,9 +213,9 @@ public sealed partial class GpsFixIngest(
         }
 
         // Stored times are whole milliseconds, so the span is cut to them; To is exclusive.
-        var from = DateTimeOffset.FromUnixTimeMilliseconds(oldestFirst[0].Time.ToUnixTimeMilliseconds());
-        var to = DateTimeOffset.FromUnixTimeMilliseconds(oldestFirst[^1].Time.ToUnixTimeMilliseconds()).AddMilliseconds(1);
-        var existing = await store.ReadAsync(new GpsFixRangeQuery(source.VesselId, from, to) { Source = source.Source }, cancellationToken);
+        DateTimeOffset from = DateTimeOffset.FromUnixTimeMilliseconds(oldestFirst[0].Time.ToUnixTimeMilliseconds());
+        DateTimeOffset to = DateTimeOffset.FromUnixTimeMilliseconds(oldestFirst[^1].Time.ToUnixTimeMilliseconds()).AddMilliseconds(1);
+        Result<IReadOnlyList<GpsFix>> existing = await store.ReadAsync(new GpsFixRangeQuery(source.VesselId, from, to) { Source = source.Source }, cancellationToken);
         return existing.IsFailure
             ? existing.Error
             : existing.Value.Select(gpsFix => gpsFix.Id).ToHashSet(StringComparer.Ordinal);
@@ -223,10 +223,10 @@ public sealed partial class GpsFixIngest(
 
     internal async Task<Result<GpsFixWriteCounts>> WriteInChunksAsync(IReadOnlyList<GpsFix> gpsFixes, CancellationToken cancellationToken)
     {
-        var total = new GpsFixWriteCounts(0, 0);
-        for (var chunkStart = 0; chunkStart < gpsFixes.Count; chunkStart += ChunkSize)
+        GpsFixWriteCounts total = new(0, 0);
+        for (int chunkStart = 0; chunkStart < gpsFixes.Count; chunkStart += ChunkSize)
         {
-            var written = await store.WriteAsync(gpsFixes.Skip(chunkStart).Take(ChunkSize).ToList(), cancellationToken);
+            Result<GpsFixWriteCounts> written = await store.WriteAsync(gpsFixes.Skip(chunkStart).Take(ChunkSize).ToList(), cancellationToken);
             if (written.IsFailure)
             {
                 return written.Error;
@@ -246,8 +246,8 @@ public sealed partial class GpsFixIngest(
             return (StoredRawPayload?)null;
         }
 
-        var date = request.GpsFixes.Count > 0 ? request.GpsFixes.Min(gpsFix => gpsFix.Time) : now;
-        var stored = await rawStore.PutAsync(new RawPayloadUpload(request.Source.Source, date, payload), cancellationToken);
+        DateTimeOffset date = request.GpsFixes.Count > 0 ? request.GpsFixes.Min(gpsFix => gpsFix.Time) : now;
+        Result<StoredRawPayload> stored = await rawStore.PutAsync(new RawPayloadUpload(request.Source.Source, date, payload), cancellationToken);
         return stored.IsFailure ? stored.Error : (StoredRawPayload?)stored.Value;
     }
 

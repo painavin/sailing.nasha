@@ -14,6 +14,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
 using System.Threading;
@@ -46,7 +47,7 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
 {
     public Task<Result> RunAsync(RoleChangeRequest request, CancellationToken cancellationToken)
     {
-        var person = UsersCommands.ParsePerson(request.Email, request.Role);
+        Result<(string Email, string Role)> person = UsersCommands.ParsePerson(request.Email, request.Role);
         if (person.IsFailure)
         {
             return Task.FromResult<Result>(person.Error);
@@ -54,31 +55,31 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
 
         return session.GuardAsync(async () =>
         {
-            var connected = await session.ConnectAsync(request.Connection, cancellationToken);
+            Result<UsersConnected> connected = await session.ConnectAsync(request.Connection, cancellationToken);
             if (connected.IsFailure)
             {
                 return connected;
             }
 
-            var snapshot = await connected.Value.People.LoadAsync(cancellationToken);
+            Result<PeopleSnapshot> snapshot = await connected.Value.People.LoadAsync(cancellationToken);
             if (snapshot.IsFailure)
             {
                 return snapshot;
             }
 
-            var user = PeopleAdmin.FindPerson(snapshot.Value.Users, person.Value.Email);
+            Result<DirectoryUser> user = PeopleAdmin.FindPerson(snapshot.Value.Users, person.Value.Email);
             if (user.IsFailure)
             {
                 return user;
             }
 
-            var change = request.Plan(snapshot.Value, user.Value, person.Value.Role);
+            Result<RoleChange> change = request.Plan(snapshot.Value, user.Value, person.Value.Role);
             if (change.IsFailure)
             {
                 return change;
             }
 
-            var current = snapshot.Value.RolesOf(user.Value.Id);
+            IReadOnlyList<string> current = snapshot.Value.RolesOf(user.Value.Id);
             await console.Out.WriteLineAsync($"{person.Value.Email} has: {(current.Count == 0 ? UserRules.GuestLabel : string.Join(", ", current))}");
             await console.Out.WriteLineAsync(
                 change.Value.IsEmpty
@@ -95,7 +96,7 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
                 return Result.Success();
             }
 
-            var confirmed = await session.ConfirmAsync($"This will {request.Wording} {person.Value.Email}.", "yes", request.Yes, cancellationToken);
+            Result confirmed = await session.ConfirmAsync($"This will {request.Wording} {person.Value.Email}.", "yes", request.Yes, cancellationToken);
             if (confirmed.IsFailure)
             {
                 return confirmed;
@@ -109,7 +110,7 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
 
     private static string Join(System.Collections.Generic.IEnumerable<string> roles)
     {
-        var list = roles.ToList();
+        List<string> list = roles.ToList();
         return list.Count == 0 ? "nothing" : string.Join(", ", list);
     }
 }
@@ -179,12 +180,12 @@ internal static class RoleVerb
         NashaCli cli, string name, string description, Func<TVerb, RoleVerbInput, CancellationToken, Task<Result>> run)
         where TVerb : notnull
     {
-        var connection = new UsersConnectionOptions();
-        var email = UsersCommands.EmailOption();
-        var role = UsersCommands.RoleOption();
-        var apply = UsersCommands.ApplyOption();
-        var yes = UsersCommands.YesOption();
-        var verb = new Command(name, description) { email, role, apply, yes };
+        UsersConnectionOptions connection = new();
+        Option<string> email = UsersCommands.EmailOption();
+        Option<string> role = UsersCommands.RoleOption();
+        Option<bool> apply = UsersCommands.ApplyOption();
+        Option<bool> yes = UsersCommands.YesOption();
+        Command verb = new(name, description) { email, role, apply, yes };
         connection.AddTo(verb);
         cli.SetVerbAction<TVerb>(
             verb,

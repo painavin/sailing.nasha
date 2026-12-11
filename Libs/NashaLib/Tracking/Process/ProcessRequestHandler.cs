@@ -85,11 +85,11 @@ public sealed class ProcessRequestHandler(
             throw new ProcessStepFailedException(vesselId, null, ran.Error.Message);
         }
 
-        var summary = ran.Value;
+        ProcessRunSummary summary = ran.Value;
         if (summary.Status == ProcessRunStatus.Failed)
         {
-            var step = summary.FailedStep;
-            var stepText = step?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
+            int? step = summary.FailedStep;
+            string stepText = step?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
             _logger.LogError(
                 "Processing failed for {Vessel} at step {Step} (attempt {Attempt} of {MaxAttempts})", vesselId, stepText, dequeueCount, MaxAttempts);
             if (dequeueCount >= MaxAttempts)

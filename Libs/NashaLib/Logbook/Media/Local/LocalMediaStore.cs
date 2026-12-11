@@ -41,7 +41,7 @@ public sealed class LocalMediaStore : LocalMediaStoreBase
     {
         CheckPrefix(prefix);
 
-        var folder = FileFor(prefix.TrimEnd('/'));
+        string folder = FileFor(prefix.TrimEnd('/'));
         if (System.IO.Directory.Exists(folder))
         {
             System.IO.Directory.Delete(folder, recursive: true);
@@ -58,13 +58,13 @@ public sealed class LocalMediaStore : LocalMediaStoreBase
             yield break;
         }
 
-        foreach (var path in System.IO.Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        foreach (string path in System.IO.Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var name = Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/');
+            string name = Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/');
             if (name.StartsWith(prefix, StringComparison.Ordinal) && NoteMedia.IsValidBlobName(name))
             {
-                var info = new FileInfo(path);
+                FileInfo info = new(path);
                 yield return new MediaBlobEntry(name, new DateTimeOffset(info.CreationTimeUtc, TimeSpan.Zero), info.Length);
             }
         }
@@ -74,22 +74,22 @@ public sealed class LocalMediaStore : LocalMediaStoreBase
 
     protected override async Task StoreAsync(string blobName, byte[] bytes, CancellationToken cancellationToken)
     {
-        var path = FileFor(blobName);
+        string path = FileFor(blobName);
         System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
         File.Move(temporary, path, overwrite: true);
     }
 
     protected override async Task<byte[]?> LoadAsync(string blobName, CancellationToken cancellationToken)
     {
-        var path = FileFor(blobName);
+        string path = FileFor(blobName);
         return File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellationToken) : null;
     }
 
     protected override Task<bool> RemoveAsync(string blobName, CancellationToken cancellationToken)
     {
-        var path = FileFor(blobName);
+        string path = FileFor(blobName);
         if (!File.Exists(path))
         {
             return Task.FromResult(false);

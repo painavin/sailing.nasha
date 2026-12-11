@@ -34,7 +34,7 @@ public class ProjectSheetImportFacts
 
     private static ProjectImportPlan Plan(string rows, string header = Header)
     {
-        var plan = ProjectSheetImport.Plan(header + rows, new ProjectSheetImportOptions(_logbook));
+        Result<ProjectImportPlan> plan = ProjectSheetImport.Plan(header + rows, new ProjectSheetImportOptions(_logbook));
         Assert.True(plan.IsSuccess, plan.ToString());
         return plan.Value;
     }
@@ -44,11 +44,11 @@ public class ProjectSheetImportFacts
     [Fact]
     public void ReadsQuotedFieldsWithEmbeddedNewlinesAndDoubledQuotesAfterABom()
     {
-        var plan = Plan("2025-Nov-18,Fix \"the\" hatch,P1,Navin,In progress,\"Line one\nline \"\"two\"\", with comma\"\n", "\uFEFF" + Header);
+        ProjectImportPlan plan = Plan("2025-Nov-18,Fix \"the\" hatch,P1,Navin,In progress,\"Line one\nline \"\"two\"\", with comma\"\n", "\uFEFF" + Header);
 
-        var planned = Assert.Single(plan.Projects);
+        PlannedProject planned = Assert.Single(plan.Projects);
         Assert.Equal("Fix \"the\" hatch", planned.Project.Title);
-        var note = Assert.Single(planned.Notes);
+        ProjectNote note = Assert.Single(planned.Notes);
         Assert.EndsWith("Line one\nline \"two\", with comma", note.Text, StringComparison.Ordinal);
         Assert.Equal(1, plan.RowCount);
     }
@@ -56,7 +56,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void StatusComesFromTheLatestDateEvenWhenRowsAreOutOfOrder()
     {
-        var project = OnlyProject(
+        Project project = OnlyProject(
             "2025-Nov-24,Hatch,P1,Navin,Completed,done\n" +
             "2025-Nov-18,Hatch,P1,Navin,In progress,started\n");
 
@@ -68,7 +68,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void ALaterRowInTheFileBreaksADateTie()
     {
-        var project = OnlyProject(
+        Project project = OnlyProject(
             "2025-Nov-18,Hatch,P1,Navin,Completed,a\n" +
             "2025-Nov-18,Hatch,P1,Navin,In progress,b\n");
 
@@ -85,7 +85,7 @@ public class ProjectSheetImportFacts
     [InlineData("Looking for Parts", ProjectStatus.Blocked, "Looking for parts")]
     public void MapsEverySheetStatus(string sheet, ProjectStatus status, string? reason)
     {
-        var project = OnlyProject($"2025-Nov-18,Hatch,P2,Navin,{sheet},x\n");
+        Project project = OnlyProject($"2025-Nov-18,Hatch,P2,Navin,{sheet},x\n");
 
         Assert.Equal(status, project.Status);
         Assert.Equal(reason, project.BlockedReason);
@@ -100,7 +100,7 @@ public class ProjectSheetImportFacts
     [InlineData("P4", ProjectPriority.Low)]
     public void MapsEverySheetPriorityAndKeepsTheOriginalInTheFirstNote(string sheet, ProjectPriority priority)
     {
-        var planned = Assert.Single(Plan($"2025-Nov-18,Hatch,{sheet},Navin,Completed,body\n").Projects);
+        PlannedProject planned = Assert.Single(Plan($"2025-Nov-18,Hatch,{sheet},Navin,Completed,body\n").Projects);
 
         Assert.Equal(priority, planned.Project.Priority);
         Assert.StartsWith($"Priority in the sheet: {sheet}\n", planned.Notes[0].Text, StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void FlagsUnknownStatusAndPriorityAndSkipsThoseProjects()
     {
-        var plan = Plan(
+        ProjectImportPlan plan = Plan(
             "2025-Nov-18,Odd status,P1,Navin,Maybe,x\n" +
             "2025-Nov-19,Odd priority,P9,Navin,Completed,x\n" +
             "2025-Nov-20,Fine,P1,Navin,Completed,x\n");
@@ -121,7 +121,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void FlagsABadDateAndLeavesTheWholeProjectOut()
     {
-        var plan = Plan("2025-Nov-18,Hatch,P1,Navin,Completed,x\n18/11/2025,Hatch,P1,Navin,Completed,y\n");
+        ProjectImportPlan plan = Plan("2025-Nov-18,Hatch,P1,Navin,Completed,x\n18/11/2025,Hatch,P1,Navin,Completed,y\n");
 
         Assert.Empty(plan.Projects);
         Assert.Equal(2, Assert.Single(plan.Flags).RowNumber);
@@ -130,7 +130,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void AnEmptyNoteStillRecordsTheStatus()
     {
-        var planned = Assert.Single(Plan("2025-Nov-18,Hatch,P1,Navin,Completed,\n2025-Nov-19,Hatch,P1,Navin,Completed,\n").Projects);
+        PlannedProject planned = Assert.Single(Plan("2025-Nov-18,Hatch,P1,Navin,Completed,\n2025-Nov-19,Hatch,P1,Navin,Completed,\n").Projects);
 
         Assert.EndsWith("Status: Completed", planned.Notes[0].Text, StringComparison.Ordinal);
         Assert.Equal("Status: Completed", planned.Notes[1].Text);
@@ -140,9 +140,9 @@ public class ProjectSheetImportFacts
     [Fact]
     public void TheRenameLeavesTheImportIdsAsTheyWere()
     {
-        var plan = Plan("2025-Nov-18,Hatch,P1,Navin,In progress,started\n");
+        ProjectImportPlan plan = Plan("2025-Nov-18,Hatch,P1,Navin,In progress,started\n");
 
-        var expected = new Guid(System.Security.Cryptography.SHA256.HashData(
+        string expected = new Guid(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes("svnasha.import.projects.v1:project:nasha:HATCH")).AsSpan(0, 16)).ToString("N");
         Assert.Equal(expected, plan.Projects[0].Project.Id);
         Assert.Equal(ProjectStatus.Active, plan.Projects[0].Project.Status);
@@ -152,7 +152,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void ATaskDifferingInCaseOrTrailingSpaceIsOneProject()
     {
-        var plan = Plan("2025-Nov-18,Hatch,P1,Navin,Completed,a\n2025-Nov-19,hatch ,P1,Navin,Completed,b\n");
+        ProjectImportPlan plan = Plan("2025-Nov-18,Hatch,P1,Navin,Completed,a\n2025-Nov-19,hatch ,P1,Navin,Completed,b\n");
 
         Assert.Equal(2, Assert.Single(plan.Projects).Notes.Count);
         Assert.Equal(ProjectSheetImport.ProjectIdFor(Vessels.Nasha, "HATCH"), plan.Projects[0].Project.Id);
@@ -165,9 +165,9 @@ public class ProjectSheetImportFacts
     [InlineData("WATER LEAK FROM MAST")]
     public void NamesDifferingOnlyInWhitespaceOrCaseAreOneProject(string variant)
     {
-        var rows = $"2025-Nov-18,Water leak from Mast,P1,Navin,Completed,a\n2025-Nov-19,\"{variant.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\\t", "\t", StringComparison.Ordinal)}\",P1,Navin,Completed,b\n";
+        string rows = $"2025-Nov-18,Water leak from Mast,P1,Navin,Completed,a\n2025-Nov-19,\"{variant.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\\t", "\t", StringComparison.Ordinal)}\",P1,Navin,Completed,b\n";
 
-        var planned = Assert.Single(Plan(rows).Projects);
+        PlannedProject planned = Assert.Single(Plan(rows).Projects);
 
         Assert.Equal("Water leak from Mast", planned.Project.Title);
         Assert.Equal(2, planned.Notes.Count);
@@ -177,7 +177,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void ANameWithAnEmbeddedNewlineIsShownOnOneLine()
     {
-        var project = OnlyProject("2025-Nov-18,\"Water leak during squall \nfrom Mast\",P1,Navin,Completed,a\n");
+        Project project = OnlyProject("2025-Nov-18,\"Water leak during squall \nfrom Mast\",P1,Navin,Completed,a\n");
 
         Assert.Equal("Water leak during squall from Mast", project.Title);
     }
@@ -185,7 +185,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void FirstNoteRecordsTheSheetAssignee()
     {
-        var planned = Assert.Single(Plan("2025-Nov-18,Hatch,P1,Shannon,Completed,a\n2025-Nov-19,Hatch,P1,Shannon,Completed,b\n").Projects);
+        PlannedProject planned = Assert.Single(Plan("2025-Nov-18,Hatch,P1,Shannon,Completed,a\n2025-Nov-19,Hatch,P1,Shannon,Completed,b\n").Projects);
 
         Assert.Contains("Assigned in the sheet: Shannon", planned.Notes[0].Text, StringComparison.Ordinal);
         Assert.DoesNotContain("Assigned in the sheet", planned.Notes[1].Text, StringComparison.Ordinal);
@@ -194,7 +194,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void SheetDatesBecomeNoonBoatTimeInUtcAcrossDaylightSaving()
     {
-        var plan = Plan("2025-Jan-10,Winter,P1,Navin,Completed,a\n2025-Jul-10,Summer,P1,Navin,Completed,b\n");
+        ProjectImportPlan plan = Plan("2025-Jan-10,Winter,P1,Navin,Completed,a\n2025-Jul-10,Summer,P1,Navin,Completed,b\n");
 
         // America/New_York: UTC-5 in January, UTC-4 in July.
         Assert.Equal(new DateTimeOffset(2025, 1, 10, 17, 0, 0, TimeSpan.Zero), plan.Projects[0].Notes[0].RecordedAt);
@@ -206,8 +206,8 @@ public class ProjectSheetImportFacts
     {
         const string Rows = "2025-Nov-18,Hatch,P1,Navin,In progress,first\n2025-Nov-18,Hatch,P1,Navin,In progress,second\n2025-Nov-18,Hatch,P1,Navin,Completed,third\n";
 
-        var notes = Assert.Single(Plan(Rows).Projects).Notes;
-        var again = Assert.Single(Plan(Rows).Projects).Notes;
+        IReadOnlyList<ProjectNote> notes = Assert.Single(Plan(Rows).Projects).Notes;
+        IReadOnlyList<ProjectNote> again = Assert.Single(Plan(Rows).Projects).Notes;
 
         Assert.EndsWith("first", notes[0].Text, StringComparison.Ordinal);
         Assert.Equal(["first", "second", "third"], notes.OrderBy(note => note.RecordedAt).Select(note => note.Text.Split('\n')[^1]));
@@ -221,8 +221,8 @@ public class ProjectSheetImportFacts
     {
         const string Rows = "2025-Nov-18,Hatch,P1,Navin,Completed,same\n2025-Nov-18,Hatch,P1,Navin,Completed,same\n";
 
-        var first = Assert.Single(Plan(Rows).Projects);
-        var second = Assert.Single(Plan(Rows).Projects);
+        PlannedProject first = Assert.Single(Plan(Rows).Projects);
+        PlannedProject second = Assert.Single(Plan(Rows).Projects);
 
         Assert.Equal(first.Notes.Select(note => note.Id), second.Notes.Select(note => note.Id));
         Assert.Equal(2, first.Notes.Select(note => note.Id).Distinct().Count());
@@ -231,7 +231,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void RefusesASheetWithoutTheSixColumns()
     {
-        var plan = ProjectSheetImport.Plan("Date,Task\n2025-Nov-18,Hatch\n", new ProjectSheetImportOptions(_logbook));
+        Result<ProjectImportPlan> plan = ProjectSheetImport.Plan("Date,Task\n2025-Nov-18,Hatch\n", new ProjectSheetImportOptions(_logbook));
 
         Assert.True(plan.IsFailure);
         Assert.Equal(ErrorKind.Validation, plan.Error.Kind);
@@ -240,7 +240,7 @@ public class ProjectSheetImportFacts
     [Fact]
     public void ImportedNotesShowTheImportAuthor()
     {
-        var note = Assert.Single(Assert.Single(Plan("2025-Nov-18,Hatch,P1,Navin,Completed,a\n").Projects).Notes);
+        ProjectNote note = Assert.Single(Assert.Single(Plan("2025-Nov-18,Hatch,P1,Navin,Completed,a\n").Projects).Notes);
 
         Assert.Equal("Import", LogbookRules.AuthorName(note, LogbookPeople.From([], _logbook)));
     }
@@ -267,14 +267,14 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task DryRunWritesNothingAndPrintsCounts()
     {
-        var fixture = Create();
+        Fixture fixture = Create();
 
-        var result = await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv"));
+        Result result = await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv"));
 
         Assert.True(result.IsSuccess);
         Assert.Empty(await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None));
         Assert.Empty(fixture.Audit.Entries);
-        var output = fixture.Console.OutWriter.ToString();
+        string output = fixture.Console.OutWriter.ToString();
         Assert.Contains("  Projects  2", output, StringComparison.Ordinal);
         Assert.Contains("  Notes     3", output, StringComparison.Ordinal);
         Assert.Contains("  Complete  1", output, StringComparison.Ordinal);
@@ -286,28 +286,28 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task ApplyWritesProjectsNotesAndOneAuditEntryEach()
     {
-        var fixture = Create();
+        Fixture fixture = Create();
 
-        var result = await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv") { Apply = true });
+        Result result = await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv") { Apply = true });
 
         Assert.True(result.IsSuccess);
-        var projects = await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None);
+        IReadOnlyList<Versioned<Project>> projects = await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None);
         Assert.Equal(2, projects.Count);
         Assert.Equal(2, fixture.Audit.Entries.Count);
         Assert.All(fixture.Audit.Entries, entry => Assert.Equal(ImportActor.Id, entry.Actor));
-        var hatch = projects.Single(project => project.Value.Title == "Hatch").Value;
-        var notes = await fixture.Store.ListNotesAsync(Vessels.Nasha, hatch.Id, CancellationToken.None);
+        Project hatch = projects.Single(project => project.Value.Title == "Hatch").Value;
+        Result<IReadOnlyList<Versioned<ProjectNote>>> notes = await fixture.Store.ListNotesAsync(Vessels.Nasha, hatch.Id, CancellationToken.None);
         Assert.Equal(2, notes.Value.Count);
     }
 
     [Fact]
     public async Task ASecondApplyCreatesNothingMore()
     {
-        var fixture = Create();
-        var options = new ImportProjectsOptions("x.csv") { Apply = true };
+        Fixture fixture = Create();
+        ImportProjectsOptions options = new("x.csv") { Apply = true };
         await fixture.RunAsync(Sheet, options);
 
-        var again = await fixture.RunAsync(Sheet, options);
+        Result again = await fixture.RunAsync(Sheet, options);
 
         Assert.True(again.IsSuccess);
         Assert.Equal(2, (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Count);
@@ -319,15 +319,15 @@ public class ImportProjectsCommandFacts
     public async Task FlaggedRowsBlockApplyUnlessSkipFlaggedIsGiven()
     {
         const string Flagged = Sheet + "2025-Nov-25,Odd,P1,Navin,Maybe,x\n";
-        var fixture = Create();
+        Fixture fixture = Create();
 
-        var blocked = await fixture.RunAsync(Flagged, new ImportProjectsOptions("x.csv") { Apply = true });
+        Result blocked = await fixture.RunAsync(Flagged, new ImportProjectsOptions("x.csv") { Apply = true });
 
         Assert.True(blocked.IsFailure);
         Assert.Empty(await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None));
         Assert.Contains("Row 4: Odd: Unknown status", fixture.Console.OutWriter.ToString(), StringComparison.Ordinal);
 
-        var skipped = await fixture.RunAsync(Flagged, new ImportProjectsOptions("x.csv") { Apply = true, SkipFlagged = true });
+        Result skipped = await fixture.RunAsync(Flagged, new ImportProjectsOptions("x.csv") { Apply = true, SkipFlagged = true });
 
         Assert.True(skipped.IsSuccess);
         Assert.Equal(2, (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Count);
@@ -336,18 +336,18 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task ReportsAssigneeMatchNoMatchAndAmbiguous()
     {
-        var fixture = Create(
+        Fixture fixture = Create(
             new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]),
             new PortalPerson(Guid.NewGuid().ToString(), "Shannon Lee", ["editor"]),
             new PortalPerson(Guid.NewGuid().ToString(), "shannon Roe", ["editor"]));
 
         await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv"));
 
-        var output = fixture.Console.OutWriter.ToString();
+        string output = fixture.Console.OutWriter.ToString();
         Assert.Contains("Navin (matched)", output, StringComparison.Ordinal);
         Assert.Contains("Shannon (ambiguous)", output, StringComparison.Ordinal);
 
-        var none = Create();
+        Fixture none = Create();
         await none.RunAsync(Sheet, new ImportProjectsOptions("x.csv"));
         Assert.Contains("Navin (no match)", none.Console.OutWriter.ToString(), StringComparison.Ordinal);
     }
@@ -357,7 +357,7 @@ public class ImportProjectsCommandFacts
 
     private async Task<Fixture> ImportedAsync(params PortalPerson[] people)
     {
-        var fixture = Create(people);
+        Fixture fixture = Create(people);
         await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv") { Apply = true });
         fixture.Console.OutWriter.GetStringBuilder().Clear();
         return fixture;
@@ -374,15 +374,15 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task AssignOwnersDryRunCountsWhatWouldChangeAndWhyTheRestWouldNot()
     {
-        var fixture = await ImportedAsync(
+        Fixture fixture = await ImportedAsync(
             new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]),
             new PortalPerson(Guid.NewGuid().ToString(), "Shannon Lee", ["editor"]),
             new PortalPerson(Guid.NewGuid().ToString(), "shannon Roe", ["editor"]));
 
-        var result = await fixture.RunAsync(Sheet, Backfill());
+        Result result = await fixture.RunAsync(Sheet, Backfill());
 
         Assert.True(result.IsSuccess);
-        var output = fixture.Console.OutWriter.ToString();
+        string output = fixture.Console.OutWriter.ToString();
         Assert.Contains("Would assign", output, StringComparison.Ordinal);
         Assert.Contains("'Shannon' on 1 project(s): ambiguous", output, StringComparison.Ordinal);
         Assert.Contains("Dry run: nothing was written", output, StringComparison.Ordinal);
@@ -393,18 +393,18 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task AssignOwnersApplyMatchesByFirstNameAndAuditsOnlyTheChange()
     {
-        var shannonId = Guid.NewGuid();
-        var fixture = await ImportedAsync(
+        Guid shannonId = Guid.NewGuid();
+        Fixture fixture = await ImportedAsync(
             new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]),
             new PortalPerson(shannonId.ToString(), "Shannon Lee", ["editor"]));
-        var before = await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None);
-        var notesBefore = (await fixture.Store.ListNotesAsync(Vessels.Nasha, (await ProjectAsync(fixture, "Hatch")).Id, CancellationToken.None)).Value.Count;
+        IReadOnlyList<Versioned<Project>> before = await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None);
+        int notesBefore = (await fixture.Store.ListNotesAsync(Vessels.Nasha, (await ProjectAsync(fixture, "Hatch")).Id, CancellationToken.None)).Value.Count;
 
-        var result = await fixture.RunAsync(Sheet, Backfill(apply: true));
+        Result result = await fixture.RunAsync(Sheet, Backfill(apply: true));
 
         Assert.True(result.IsSuccess);
-        var hatch = await ProjectAsync(fixture, "Hatch");
-        var faucet = await ProjectAsync(fixture, "Faucet");
+        Project hatch = await ProjectAsync(fixture, "Hatch");
+        Project faucet = await ProjectAsync(fixture, "Faucet");
         Assert.Equal(_navinId.ToString(), hatch.AssignedTo);
         Assert.Equal(shannonId.ToString(), faucet.AssignedTo);
         Assert.Equal(before.Single(project => project.Value.Title == "Hatch").Value with { AssignedTo = hatch.AssignedTo }, hatch);
@@ -420,9 +420,9 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task AssignOwnersLeavesUnmatchedProjectsAndNeverOverwritesAnOwner()
     {
-        var fixture = await ImportedAsync(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
-        var hatch = (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == "Hatch");
-        var handSet = Guid.NewGuid().ToString();
+        Fixture fixture = await ImportedAsync(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
+        Versioned<Project> hatch = (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == "Hatch");
+        string handSet = Guid.NewGuid().ToString();
         await fixture.Store.ReplaceProjectAsync(hatch.Value with { AssignedTo = handSet }, hatch.ETag, CancellationToken.None);
 
         await fixture.RunAsync(Sheet, Backfill(apply: true));
@@ -436,12 +436,12 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task AssignOwnersAppliedTwiceChangesNothingTheSecondTime()
     {
-        var fixture = await ImportedAsync(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
+        Fixture fixture = await ImportedAsync(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
         await fixture.RunAsync(Sheet, Backfill(apply: true));
-        var firstEtag = (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == "Hatch").ETag;
-        var entriesBefore = fixture.Audit.Entries.Count;
+        string firstEtag = (await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None)).Single(project => project.Value.Title == "Hatch").ETag;
+        int entriesBefore = fixture.Audit.Entries.Count;
 
-        var again = await fixture.RunAsync(Sheet, Backfill(apply: true));
+        Result again = await fixture.RunAsync(Sheet, Backfill(apply: true));
 
         Assert.True(again.IsSuccess);
         Assert.Equal(entriesBefore, fixture.Audit.Entries.Count);
@@ -451,9 +451,9 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task AssignOwnersCreatesNothingWhenTheProjectsWereNeverImported()
     {
-        var fixture = Create(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
+        Fixture fixture = Create(new PortalPerson(_navinId.ToString(), "Navin Pai", ["owner"]));
 
-        var result = await fixture.RunAsync(Sheet, Backfill(apply: true));
+        Result result = await fixture.RunAsync(Sheet, Backfill(apply: true));
 
         Assert.True(result.IsSuccess);
         Assert.Empty(await fixture.Store.ListProjectsAsync(Vessels.Nasha, CancellationToken.None));
@@ -469,7 +469,7 @@ public class ImportProjectsCommandFacts
     [InlineData("navin+boat", "Navin (matched)")]
     public async Task MatchesTheSheetNameToTheFirstTokenOfTheDisplayName(string displayName, string expected)
     {
-        var fixture = Create(new PortalPerson(Guid.NewGuid().ToString(), displayName, ["owner"]));
+        Fixture fixture = Create(new PortalPerson(Guid.NewGuid().ToString(), displayName, ["owner"]));
 
         await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv"));
 
@@ -479,14 +479,14 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task TwoPeopleWithTheSameFirstNameAreAmbiguousAndAPrefixIsNotAMatch()
     {
-        var fixture = Create(
+        Fixture fixture = Create(
             new PortalPerson(Guid.NewGuid().ToString(), "navin.pai", ["owner"]),
             new PortalPerson(Guid.NewGuid().ToString(), "Navin Other", ["editor"]),
             new PortalPerson(Guid.NewGuid().ToString(), "shannonette", ["editor"]));
 
         await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv"));
 
-        var output = fixture.Console.OutWriter.ToString();
+        string output = fixture.Console.OutWriter.ToString();
         Assert.Contains("Navin (ambiguous)", output, StringComparison.Ordinal);
         Assert.Contains("Shannon (no match)", output, StringComparison.Ordinal);
     }
@@ -498,11 +498,11 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task TheTableListsEveryProjectOnOneLineWithoutNotesOrIds()
     {
-        var fixture = Create();
+        Fixture fixture = Create();
 
         await fixture.RunAsync(ManyRows(8), new ImportProjectsOptions("x.csv"));
 
-        var output = fixture.Console.OutWriter.ToString();
+        string output = fixture.Console.OutWriter.ToString();
         Assert.Contains("Created     Status      Priority  Notes  Name", output, StringComparison.Ordinal);
         Assert.Contains("2025-11-18  Complete    High          1  Task 8", output, StringComparison.Ordinal);
         Assert.Contains("8 projects, 8 notes", output, StringComparison.Ordinal);
@@ -514,13 +514,13 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task TheTableShowsTheBoatsCalendarDayAndTruncatesLongNames()
     {
-        var fixture = Create();
+        Fixture fixture = Create();
         fixture.Console.Width = 60;
-        var longName = new string('x', 80);
+        string longName = new('x', 80);
 
         await fixture.RunAsync($"Date,Task,Priority,Assigned,Status,Notes\n2025-Nov-18,{longName},P1,Navin,Completed,b\n", new ImportProjectsOptions("x.csv"));
 
-        var line = fixture.Console.OutWriter.ToString().Split('\n').Single(text => text.StartsWith("2025-11-18", StringComparison.Ordinal));
+        string line = fixture.Console.OutWriter.ToString().Split('\n').Single(text => text.StartsWith("2025-11-18", StringComparison.Ordinal));
         Assert.True(line.TrimEnd('\r').Length <= 60, line);
         Assert.EndsWith("\u2026", line.TrimEnd('\r'), StringComparison.Ordinal);
     }
@@ -528,15 +528,15 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task AllPrintsEachProjectsNotesWrappedToTheWidthWithTheSheetLinesFirst()
     {
-        var fixture = Create();
+        Fixture fixture = Create();
         fixture.Console.Width = 40;
 
         await fixture.RunAsync(
             "Date,Task,Priority,Assigned,Status,Notes\n2025-Nov-18,Hatch,P1,Navin,Completed,one two three four five six seven eight nine ten eleven twelve\n",
             new ImportProjectsOptions("x.csv") { All = true });
 
-        var lines = fixture.Console.OutWriter.ToString().Split('\n').Select(text => text.TrimEnd('\r')).ToList();
-        var noteIdx = lines.IndexOf("    2025-11-18");
+        List<string> lines = fixture.Console.OutWriter.ToString().Split('\n').Select(text => text.TrimEnd('\r')).ToList();
+        int noteIdx = lines.IndexOf("    2025-11-18");
         Assert.True(noteIdx > 0);
         Assert.Equal("    Priority in the sheet: P1", lines[noteIdx + 1]);
         Assert.Equal("    Assigned in the sheet: Navin", lines[noteIdx + 2]);
@@ -547,27 +547,27 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task IdsAppearOnlyWhenAsked()
     {
-        var fixture = Create();
-        var withIds = Create();
-        var projectId = ProjectSheetImport.ProjectIdFor(Vessels.Nasha, "Task 1");
+        Fixture fixture = Create();
+        Fixture withIds = Create();
+        string projectId = ProjectSheetImport.ProjectIdFor(Vessels.Nasha, "Task 1");
 
         await fixture.RunAsync(ManyRows(1), new ImportProjectsOptions("x.csv") { All = true });
         await withIds.RunAsync(ManyRows(1), new ImportProjectsOptions("x.csv") { All = true, Ids = true });
 
         Assert.DoesNotContain(projectId, fixture.Console.OutWriter.ToString(), StringComparison.Ordinal);
         Assert.Contains(projectId, withIds.Console.OutWriter.ToString(), StringComparison.Ordinal);
-        var note = Assert.Single(Assert.Single(ProjectSheetImport.Plan(ManyRows(1), new ProjectSheetImportOptions(new LogbookOptions())).Value.Projects).Notes);
+        ProjectNote note = Assert.Single(Assert.Single(ProjectSheetImport.Plan(ManyRows(1), new ProjectSheetImportOptions(new LogbookOptions())).Value.Projects).Notes);
         Assert.Contains(note.Id, withIds.Console.OutWriter.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task FlaggedRowsHaveTheirOwnBlockWithRowTaskAndReason()
     {
-        var fixture = Create();
+        Fixture fixture = Create();
 
         await fixture.RunAsync(Sheet + "2025-Nov-25,Odd,P9,Navin,Completed,x\n", new ImportProjectsOptions("x.csv"));
 
-        var output = fixture.Console.OutWriter.ToString();
+        string output = fixture.Console.OutWriter.ToString();
         Assert.Contains("Flagged rows\n", output.Replace("\r", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains("Row 4: Odd: Unknown priority 'P9'", output, StringComparison.Ordinal);
         Assert.DoesNotContain("No flagged rows.", output, StringComparison.Ordinal);
@@ -576,9 +576,9 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task AMissingFileNamesTheExpandedPath()
     {
-        var fixture = Create();
+        Fixture fixture = Create();
 
-        var result = await fixture.Command.RunAsync(new ImportProjectsOptions("/nasha-test/$NASHA_NOT_SET/none.csv"), CancellationToken.None);
+        Result result = await fixture.Command.RunAsync(new ImportProjectsOptions("/nasha-test/$NASHA_NOT_SET/none.csv"), CancellationToken.None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);
         Assert.Contains("File not found: /nasha-test/$NASHA_NOT_SET/none.csv", result.Error!.Message, StringComparison.Ordinal);
@@ -587,9 +587,9 @@ public class ImportProjectsCommandFacts
     [Fact]
     public async Task ASlowPeopleListTimesOutWithAPlainMessageAfterAProgressLine()
     {
-        var fixture = new Fixture([], new HangingPeople());
+        Fixture fixture = new([], new HangingPeople());
 
-        var result = await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv") { AzureTimeout = TimeSpan.FromMilliseconds(50) });
+        Result result = await fixture.RunAsync(Sheet, new ImportProjectsOptions("x.csv") { AzureTimeout = TimeSpan.FromMilliseconds(50) });
 
         Assert.True(result.IsFailure);
         Assert.Contains("Timed out", result.Error.Message, StringComparison.Ordinal);
@@ -611,8 +611,8 @@ public class ImportProjectsCommandFacts
     {
         public Fixture(PortalPerson[] people, IPeopleDirectory? slowDirectory = null)
         {
-            var directory = new InMemoryPeopleStore(TimeProvider.System);
-            foreach (var person in people)
+            InMemoryPeopleStore directory = new(TimeProvider.System);
+            foreach (PortalPerson person in people)
             {
                 directory.RecordAsync(new PersonSignIn(person.ObjectId, person.DisplayName, null, person.Roles), CancellationToken.None).GetAwaiter().GetResult();
             }

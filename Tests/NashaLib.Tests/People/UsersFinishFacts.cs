@@ -16,6 +16,7 @@
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using NashaLib.Common;
 using NashaLib.People;
 using Xunit;
 
@@ -27,7 +28,7 @@ public class UsersFinishFacts
 
     private static UsersHarness Harness(bool signedUp = true, bool signUpOn = true, string? heldRole = null)
     {
-        var harness = new UsersHarness(true);
+        UsersHarness harness = new(true);
         harness.Directory.WithUser(
             FakeEntraDirectory.CodeUser("owner-1", "navin@example.com", "navin_example.com#EXT#@svnasha.onmicrosoft.com", "Navin"), FakeEntraDirectory.OwnerRole);
         if (signedUp)
@@ -47,9 +48,9 @@ public class UsersFinishFacts
     [Fact]
     public async Task AnExistingPersonGetsTheRoleAndSignUpCloses()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.ToString());
         Assert.Equal([$"add-assignment:new-1:{FakeEntraDirectory.CrewRole}", "set-signup:False"], harness.Directory.Writes);
@@ -62,9 +63,9 @@ public class UsersFinishFacts
     [Fact]
     public async Task APersonWhoHasNotSignedUpLeavesEverythingAsItWas()
     {
-        var harness = Harness(signedUp: false);
+        UsersHarness harness = Harness(signedUp: false);
 
-        var result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Directory.Writes);
@@ -77,7 +78,7 @@ public class UsersFinishFacts
     [Fact]
     public async Task AMissingPersonWithSignUpOffSaysOff()
     {
-        var harness = Harness(signedUp: false, signUpOn: false);
+        UsersHarness harness = Harness(signedUp: false, signUpOn: false);
 
         await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
 
@@ -88,9 +89,9 @@ public class UsersFinishFacts
     [Fact]
     public async Task ARoleAlreadyHeldIsNotGivenAgainButSignUpStillCloses()
     {
-        var harness = Harness(heldRole: FakeEntraDirectory.CrewRole);
+        UsersHarness harness = Harness(heldRole: FakeEntraDirectory.CrewRole);
 
-        var result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsSuccess, result.ToString());
         Assert.DoesNotContain(harness.Directory.Calls, call => call.StartsWith("add-assignment", System.StringComparison.Ordinal));
@@ -101,9 +102,9 @@ public class UsersFinishFacts
     [Fact]
     public async Task ADryRunWritesNothingAndSaysTheState()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Finish().RunAsync(Options(harness, apply: false), CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(Options(harness, apply: false), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Directory.Writes);
@@ -115,9 +116,9 @@ public class UsersFinishFacts
     [Fact]
     public async Task KeepOpenGivesTheRoleAndLeavesSignUpOn()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Finish().RunAsync(Options(harness, keepOpen: true), CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(Options(harness, keepOpen: true), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains($"add-assignment:new-1:{FakeEntraDirectory.CrewRole}", harness.Directory.Calls);
@@ -129,10 +130,10 @@ public class UsersFinishFacts
     [Fact]
     public async Task ACloseThatCannotBeConfirmedIsLoud()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.IgnoreClose = true;
 
-        var result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Contains("SIGN-UP MAY STILL BE ON", harness.Errors);
@@ -142,10 +143,10 @@ public class UsersFinishFacts
     [Fact]
     public async Task AFailedRoleAssignmentFailsAndSaysSignUpIsStillOn()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
         harness.Directory.AssignFailures = 5;
 
-        var result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(Options(harness), CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.True(harness.Directory.SignUpAllowed);
@@ -155,9 +156,9 @@ public class UsersFinishFacts
     [Fact]
     public async Task AnUnknownRoleIsRefusedBeforeAnythingChanges()
     {
-        var harness = Harness();
+        UsersHarness harness = Harness();
 
-        var result = await harness.Finish().RunAsync(new FinishOptions(harness.Connection, Email, "captain") { Apply = true, Yes = true }, CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(new FinishOptions(harness.Connection, Email, "captain") { Apply = true, Yes = true }, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Empty(harness.Directory.Writes);

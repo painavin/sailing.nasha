@@ -19,11 +19,13 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
@@ -72,7 +74,7 @@ public class PersonNamesFacts
     [Fact]
     public void ALongOrControlLadenNameIsCleaned()
     {
-        var name = PersonNames.Derive("A\u0007B" + new string('x', 300), null, _none);
+        string name = PersonNames.Derive("A\u0007B" + new string('x', 300), null, _none);
 
         Assert.StartsWith("ABx", name, StringComparison.Ordinal);
         Assert.Equal(PersonNames.MaxNameLength, name.Length);
@@ -102,15 +104,15 @@ public class PeopleStoreFacts
 
     private static Store Make(string kind)
     {
-        var clock = new FixedTimeProvider(_start);
+        FixedTimeProvider clock = new(_start);
         if (kind == "memory")
         {
-            var memory = new InMemoryPeopleStore(clock);
+            InMemoryPeopleStore memory = new(clock);
             return new Store(memory, memory, () => memory.Writes, clock);
         }
 
-        var documents = new CountingDocuments();
-        var cosmos = new CosmosPeopleStore(documents, clock);
+        CountingDocuments documents = new();
+        CosmosPeopleStore cosmos = new(documents, clock);
         return new Store(cosmos, cosmos, () => documents.Writes, clock);
     }
 
@@ -118,11 +120,11 @@ public class PeopleStoreFacts
     [MemberData(nameof(Stores))]
     public async Task AFirstSignInIsStoredAndListed(string kind)
     {
-        var store = Make(kind);
+        Store store = Make(kind);
 
         await store.Recorder.RecordAsync(SignIn(roles: ["owner", "crew", "crew"]), CancellationToken.None);
 
-        var person = Assert.Single(await store.Directory.ListAsync(CancellationToken.None));
+        PortalPerson person = Assert.Single(await store.Directory.ListAsync(CancellationToken.None));
         Assert.Equal(Id, person.ObjectId);
         Assert.Equal("Sam", person.DisplayName);
         Assert.Equal("sam@example.invalid", person.Email);
@@ -134,7 +136,7 @@ public class PeopleStoreFacts
     [MemberData(nameof(Stores))]
     public async Task AnUnchangedSignInWithinADayWritesNothing(string kind)
     {
-        var store = Make(kind);
+        Store store = Make(kind);
         await store.Recorder.RecordAsync(SignIn(), CancellationToken.None);
 
         store.Clock.Now = _start + PersonRecord.RefreshAfter;
@@ -147,7 +149,7 @@ public class PeopleStoreFacts
     [MemberData(nameof(Stores))]
     public async Task ASignInMoreThanADayLaterRefreshesLastSeen(string kind)
     {
-        var store = Make(kind);
+        Store store = Make(kind);
         await store.Recorder.RecordAsync(SignIn(), CancellationToken.None);
 
         store.Clock.Now = _start + PersonRecord.RefreshAfter + TimeSpan.FromSeconds(1);
@@ -160,7 +162,7 @@ public class PeopleStoreFacts
     [MemberData(nameof(Stores))]
     public async Task AClockThatMovedBackWritesNothing(string kind)
     {
-        var store = Make(kind);
+        Store store = Make(kind);
         await store.Recorder.RecordAsync(SignIn(), CancellationToken.None);
 
         store.Clock.Now = _start.AddDays(-3);
@@ -173,7 +175,7 @@ public class PeopleStoreFacts
     [MemberData(nameof(Stores))]
     public async Task AChangedNameEmailOrRolesIsWritten(string kind)
     {
-        var store = Make(kind);
+        Store store = Make(kind);
         await store.Recorder.RecordAsync(SignIn(), CancellationToken.None);
 
         await store.Recorder.RecordAsync(SignIn(name: "Sam R"), CancellationToken.None);
@@ -181,7 +183,7 @@ public class PeopleStoreFacts
         await store.Recorder.RecordAsync(SignIn(name: "Sam R", email: "new@example.invalid", roles: "editor"), CancellationToken.None);
 
         Assert.Equal(4, store.Writes());
-        var person = Assert.Single(await store.Directory.ListAsync(CancellationToken.None));
+        PortalPerson person = Assert.Single(await store.Directory.ListAsync(CancellationToken.None));
         Assert.Equal(("Sam R", "new@example.invalid", "editor"), (person.DisplayName, person.Email, Assert.Single(person.Roles)));
     }
 
@@ -189,7 +191,7 @@ public class PeopleStoreFacts
     [MemberData(nameof(Stores))]
     public async Task RolesInADifferentOrderAreNotAChange(string kind)
     {
-        var store = Make(kind);
+        Store store = Make(kind);
         await store.Recorder.RecordAsync(SignIn(roles: ["owner", "crew"]), CancellationToken.None);
 
         await store.Recorder.RecordAsync(SignIn(roles: ["crew", "owner"]), CancellationToken.None);
@@ -200,12 +202,12 @@ public class PeopleStoreFacts
     [Fact]
     public async Task TheCosmosDocumentIsPersonColonObjectIdInTheNashaPartition()
     {
-        var documents = new FakeLogbookDocuments();
-        var store = new CosmosPeopleStore(documents, new FixedTimeProvider(_start));
+        FakeLogbookDocuments documents = new();
+        CosmosPeopleStore store = new(documents, new FixedTimeProvider(_start));
 
         await store.RecordAsync(SignIn(), CancellationToken.None);
 
-        var raw = documents.Raw(Vessels.Nasha, $"person:{Id}");
+        JsonObject? raw = documents.Raw(Vessels.Nasha, $"person:{Id}");
         Assert.NotNull(raw);
         Assert.Equal("person", (string?)raw["type"]);
         Assert.Equal(Vessels.Nasha, (string?)raw["vesselId"]);
@@ -219,9 +221,9 @@ public class PeopleStoreFacts
     [Fact]
     public void TheMappingRoundTripsAndRefusesAnotherType()
     {
-        var record = new PersonRecord(Id, "Sam", null, ["crew"], _start);
+        PersonRecord record = new(Id, "Sam", null, ["crew"], _start);
 
-        var document = CosmosDocumentMapping.ToDocument(record);
+        JsonObject document = CosmosDocumentMapping.ToDocument(record);
 
         Assert.Equal(record.DisplayName, CosmosDocumentMapping.ToPerson(document).DisplayName);
         document["type"] = "task";
@@ -231,13 +233,13 @@ public class PeopleStoreFacts
     [Fact]
     public async Task OnlyPeopleHoldingAnAssignableRoleAreAssignableAndTheRestKeepTheirNames()
     {
-        var store = Make("memory");
-        var crewId = "cccccccc-0000-4000-8000-0000000000c1";
-        var shoreId = "cccccccc-0000-4000-8000-0000000000c2";
+        Store store = Make("memory");
+        string crewId = "cccccccc-0000-4000-8000-0000000000c1";
+        string shoreId = "cccccccc-0000-4000-8000-0000000000c2";
         await store.Recorder.RecordAsync(new PersonSignIn(crewId, "Alex", null, ["crew"]), CancellationToken.None);
         await store.Recorder.RecordAsync(new PersonSignIn(shoreId, "Sam Shore", null, ["lookout"]), CancellationToken.None);
 
-        var people = LogbookPeople.From(await store.Directory.ListAsync(CancellationToken.None), new LogbookOptions());
+        LogbookPeople people = LogbookPeople.From(await store.Directory.ListAsync(CancellationToken.None), new LogbookOptions());
 
         Assert.Equal(["Alex"], people.Assignable.Select(person => person.Name));
         Assert.Equal("Sam Shore", people.NameOf(shoreId));
@@ -308,24 +310,24 @@ public class RecordingInRolesApiFacts
     [Fact]
     public async Task ASignInIsRecordedWithItsDerivedNameAndRoles()
     {
-        var store = new InMemoryPeopleStore(TimeProvider.System);
+        InMemoryPeopleStore store = new(TimeProvider.System);
 
-        var result = await Api(store, new()).GetRolesAsync(
+        GetRolesResponse result = await Api(store, new()).GetRolesAsync(
             Body("entra", _objectId, ("name", "Pat"), ("email", Address), ("roles", "editor")), CancellationToken.None);
 
         Assert.Equal(["editor"], result.Roles);
-        var person = Assert.Single(await store.ListAsync(CancellationToken.None));
+        PortalPerson person = Assert.Single(await store.ListAsync(CancellationToken.None));
         Assert.Equal(("Pat", Address, "editor"), (person.DisplayName, person.Email, Assert.Single(person.Roles)));
     }
 
     [Fact]
     public async Task APersonWithNoNameClaimGetsTheEmailsLocalPartAndNoRoleIsStillRecorded()
     {
-        var store = new InMemoryPeopleStore(TimeProvider.System);
+        InMemoryPeopleStore store = new(TimeProvider.System);
 
         await Api(store, new()).GetRolesAsync(Body("entra", _objectId, ("email", Address)), CancellationToken.None);
 
-        var person = Assert.Single(await store.ListAsync(CancellationToken.None));
+        PortalPerson person = Assert.Single(await store.ListAsync(CancellationToken.None));
         Assert.Equal("private.person", person.DisplayName);
         Assert.Empty(person.Roles);
     }
@@ -333,9 +335,9 @@ public class RecordingInRolesApiFacts
     [Fact]
     public async Task AnUnacceptedProviderAnInconsistentIdentityOrJunkRecordsNobody()
     {
-        var store = new InMemoryPeopleStore(TimeProvider.System);
-        var api = Api(store, new());
-        var other = Guid.NewGuid();
+        InMemoryPeopleStore store = new(TimeProvider.System);
+        RolesApi api = Api(store, new());
+        Guid other = Guid.NewGuid();
 
         await api.GetRolesAsync(Body("github", _objectId, ("roles", "owner")), CancellationToken.None);
         await api.GetRolesAsync(Body("dev", _objectId, ("roles", "owner")), CancellationToken.None);
@@ -349,13 +351,13 @@ public class RecordingInRolesApiFacts
     [Fact]
     public async Task AFailureToRecordStillReturnsTheRolesAndLogsAWarningNamingThePersonButNotTheMessage()
     {
-        var logger = new FakeLogger<RolesApi>();
+        FakeLogger<RolesApi> logger = new();
 
-        var result = await Api(new ThrowingRecorder(), logger).GetRolesAsync(
+        GetRolesResponse result = await Api(new ThrowingRecorder(), logger).GetRolesAsync(
             Body("entra", _objectId, ("name", "Pat"), ("email", Address), ("roles", "owner")), CancellationToken.None);
 
         Assert.Equal(["owner"], result.Roles);
-        var warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+        FakeLogRecord warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
         Assert.Contains("InvalidOperationException", warning.Message, StringComparison.Ordinal);
         Assert.Contains(Address, warning.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Pat", warning.Message, StringComparison.Ordinal);
@@ -372,7 +374,7 @@ public class RecordingInRolesApiFacts
     [Fact]
     public async Task ACancelledRecordIsNotSwallowed()
     {
-        using var cancelled = new CancellationTokenSource();
+        using CancellationTokenSource cancelled = new();
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Api(new InMemoryPeopleStore(TimeProvider.System), new()).GetRolesAsync(
@@ -391,7 +393,7 @@ public class StoredEmailStaysPrivateFacts
     [InlineData(Role.Crew)]
     public async Task NoResponseCarriesAStoredEmail(Role role)
     {
-        var fixture = new LogbookApiFixture();
+        LogbookApiFixture fixture = new();
         fixture.Directory.People.Clear();
         fixture.Directory.People.AddRange(
         [
@@ -399,15 +401,15 @@ public class StoredEmailStaysPrivateFacts
             new PortalPerson(LogbookApiFixture.EditorId.ToString("D"), "Shannon", ["editor"], Address),
             new PortalPerson(LogbookApiFixture.CrewId.ToString("D"), "Alex", ["crew"], Address),
         ]);
-        var caller = ApiHarness.SignedIn(LogbookApiFixture.OwnerId, role);
+        NashaPrincipal caller = ApiHarness.SignedIn(LogbookApiFixture.OwnerId, role);
 
-        var settings = await fixture.Api.GetSettingsAsync(caller, Vessels.Nasha, CancellationToken.None);
-        var dashboard = await fixture.Api.GetDashboardAsync(caller, Vessels.Nasha, CancellationToken.None);
-        var list = await fixture.Api.ListProjectsAsync(caller, new ListProjectsQuery(Vessels.Nasha), CancellationToken.None);
+        Result<LogbookSettingsResponse> settings = await fixture.Api.GetSettingsAsync(caller, Vessels.Nasha, CancellationToken.None);
+        Result<DashboardResponse> dashboard = await fixture.Api.GetDashboardAsync(caller, Vessels.Nasha, CancellationToken.None);
+        Result<ProjectListResponse> list = await fixture.Api.ListProjectsAsync(caller, new ListProjectsQuery(Vessels.Nasha), CancellationToken.None);
 
-        foreach (var response in new object?[] { settings.Value, dashboard.Value, list.Value })
+        foreach (object? response in new object?[] { settings.Value, dashboard.Value, list.Value })
         {
-            var json = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            string json = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             Assert.DoesNotContain(Address, json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("email", json, StringComparison.OrdinalIgnoreCase);
         }

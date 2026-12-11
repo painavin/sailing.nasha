@@ -52,9 +52,9 @@ public class UsersGraphFacts
 
     private static (GraphEntraDirectory Directory, FakePause Pause) Client(ScriptedHandler handler)
     {
-        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.Zero));
-        var pause = new FakePause(clock);
-        var directory = new GraphEntraDirectory(
+        FixedTimeProvider clock = new(new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.Zero));
+        FakePause pause = new(clock);
+        GraphEntraDirectory directory = new(
             new HttpClient(handler), _ => Task.FromResult("test-token"), new SignedInAdmin("t", "admin-1", "Admin"), pause, clock);
         return (directory, pause);
     }
@@ -64,12 +64,12 @@ public class UsersGraphFacts
     [Fact]
     public async Task ARateLimitedCallWaitsForRetryAfterThenSucceeds()
     {
-        var limited = Json("""{"error":{"code":"TooManyRequests","message":"slow down"}}""", HttpStatusCode.TooManyRequests);
+        HttpResponseMessage limited = Json("""{"error":{"code":"TooManyRequests","message":"slow down"}}""", HttpStatusCode.TooManyRequests);
         limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(7));
-        var handler = new ScriptedHandler(_ => limited, _ => Json($$"""{"value":[{{OneUser}}]}"""));
-        var (directory, pause) = Client(handler);
+        ScriptedHandler handler = new(_ => limited, _ => Json($$"""{"value":[{{OneUser}}]}"""));
+        (GraphEntraDirectory directory, FakePause pause) = Client(handler);
 
-        var users = await directory.ListUsersAsync(CancellationToken.None);
+        IReadOnlyList<DirectoryUser> users = await directory.ListUsersAsync(CancellationToken.None);
 
         Assert.Single(users);
         Assert.Equal(2, handler.Requests.Count);
@@ -79,10 +79,10 @@ public class UsersGraphFacts
     [Fact]
     public async Task AnUnavailableServiceIsRetriedWithBackoffAndGivesUpAfterFourTries()
     {
-        var handler = new ScriptedHandler(_ => Json("{}", HttpStatusCode.ServiceUnavailable));
-        var (directory, pause) = Client(handler);
+        ScriptedHandler handler = new(_ => Json("{}", HttpStatusCode.ServiceUnavailable));
+        (GraphEntraDirectory directory, FakePause pause) = Client(handler);
 
-        var failure = await Assert.ThrowsAsync<EntraDirectoryException>(() => directory.ListUsersAsync(CancellationToken.None));
+        EntraDirectoryException failure = await Assert.ThrowsAsync<EntraDirectoryException>(() => directory.ListUsersAsync(CancellationToken.None));
 
         Assert.Equal(503, failure.StatusCode);
         Assert.Equal(GraphEntraDirectory.MaxTries, handler.Requests.Count);
@@ -92,12 +92,12 @@ public class UsersGraphFacts
     [Fact]
     public async Task PagesAreFollowedThroughNextLink()
     {
-        var handler = new ScriptedHandler(
+        ScriptedHandler handler = new(
             _ => Json($$"""{"value":[{{OneUser}}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/users?$skiptoken=abc"}"""),
             _ => Json($$"""{"value":[{{OneUser.Replace("u1", "u2", StringComparison.Ordinal)}}]}"""));
-        var (directory, _) = Client(handler);
+        (GraphEntraDirectory directory, FakePause _) = Client(handler);
 
-        var users = await directory.ListUsersAsync(CancellationToken.None);
+        IReadOnlyList<DirectoryUser> users = await directory.ListUsersAsync(CancellationToken.None);
 
         Assert.Equal(["u1", "u2"], users.Select(user => user.Id));
         Assert.Equal("https://graph.microsoft.com/v1.0/users?$skiptoken=abc", handler.Requests[1].Url);
@@ -107,10 +107,10 @@ public class UsersGraphFacts
     [Fact]
     public async Task AFailureNamesTheStatusAndNeverTheToken()
     {
-        var handler = new ScriptedHandler(_ => Json("""{"error":{"code":"Authorization_RequestDenied","message":"Insufficient privileges."}}""", HttpStatusCode.Forbidden));
-        var (directory, _) = Client(handler);
+        ScriptedHandler handler = new(_ => Json("""{"error":{"code":"Authorization_RequestDenied","message":"Insufficient privileges."}}""", HttpStatusCode.Forbidden));
+        (GraphEntraDirectory directory, FakePause _) = Client(handler);
 
-        var failure = await Assert.ThrowsAsync<EntraDirectoryException>(() => directory.ListUsersAsync(CancellationToken.None));
+        EntraDirectoryException failure = await Assert.ThrowsAsync<EntraDirectoryException>(() => directory.ListUsersAsync(CancellationToken.None));
 
         Assert.Equal(403, failure.StatusCode);
         Assert.Contains("Authorization_RequestDenied", failure.Message);
@@ -120,20 +120,20 @@ public class UsersGraphFacts
     [Fact]
     public async Task TheSignUpFlowIsFoundByNameAndTogglingSendsTheBetaBody()
     {
-        var handler = new ScriptedHandler(
+        ScriptedHandler handler = new(
             _ => Json("""{"value":[{"id":"f1","displayName":"other"},{"id":"f2","displayName":"svnasha-signin"}]}"""),
             _ => Json("""{"id":"f2","onInteractiveAuthFlowStart":{"isSignUpAllowed":true}}"""),
             _ => new HttpResponseMessage(HttpStatusCode.NoContent));
-        var (directory, _) = Client(handler);
+        (GraphEntraDirectory directory, FakePause _) = Client(handler);
 
-        var flow = await directory.FindSignUpFlowAsync("svnasha-signin", CancellationToken.None);
+        SignUpFlow? flow = await directory.FindSignUpFlowAsync("svnasha-signin", CancellationToken.None);
         await directory.SetSignUpAllowedAsync("f2", false, CancellationToken.None);
 
         Assert.Equal(new SignUpFlow("f2", "svnasha-signin", true), flow);
-        var patch = handler.Requests[2];
+        (HttpMethod Method, string Url, string? Body) patch = handler.Requests[2];
         Assert.Equal(HttpMethod.Patch, patch.Method);
         Assert.Equal("https://graph.microsoft.com/beta/identity/authenticationEventsFlows/f2", patch.Url);
-        var body = JsonNode.Parse(patch.Body!)!;
+        JsonNode body = JsonNode.Parse(patch.Body!)!;
         Assert.Equal("#microsoft.graph.externalUsersSelfServiceSignUpEventsFlow", body["@odata.type"]!.GetValue<string>());
         Assert.Equal("#microsoft.graph.onInteractiveAuthFlowStartExternalUsersSelfServiceSignUp", body["onInteractiveAuthFlowStart"]!["@odata.type"]!.GetValue<string>());
         Assert.False(body["onInteractiveAuthFlowStart"]!["isSignUpAllowed"]!.GetValue<bool>());
@@ -142,12 +142,12 @@ public class UsersGraphFacts
     [Fact]
     public async Task CreatingAUserSendsNoPasswordProfile()
     {
-        var handler = new ScriptedHandler(_ => Json(OneUser, HttpStatusCode.Created));
-        var (directory, _) = Client(handler);
+        ScriptedHandler handler = new(_ => Json(OneUser, HttpStatusCode.Created));
+        (GraphEntraDirectory directory, FakePause _) = Client(handler);
 
         await directory.CreateUserAsync(new NewMember("A", [new DirectoryIdentity("federated", "mail", "a@example.com")]), CancellationToken.None);
 
-        var body = JsonNode.Parse(handler.Requests[0].Body!)!;
+        JsonNode body = JsonNode.Parse(handler.Requests[0].Body!)!;
         Assert.Null(body["passwordProfile"]);
         Assert.Equal("Member", body["userType"]!.GetValue<string>());
         Assert.True(body["accountEnabled"]!.GetValue<bool>());
@@ -162,7 +162,7 @@ public class UsersGraphFacts
     [InlineData("userPrincipalName", "svnasha.onmicrosoft.com", "a#EXT#@svnasha.onmicrosoft.com", IdentityKind.Other)]
     public void IdentitiesAreClassifiedByIssuer(string signInType, string issuer, string id, IdentityKind expected)
     {
-        var user = new DirectoryUser("u", null, null, null, null, [new DirectoryIdentity(signInType, issuer, id)]);
+        DirectoryUser user = new("u", null, null, null, null, [new DirectoryIdentity(signInType, issuer, id)]);
 
         Assert.Equal(expected, UserRules.Classify(user));
     }
@@ -177,14 +177,14 @@ public class UsersGraphFacts
     [InlineData("", false, "")]
     public void EmailsMustBePlainAddresses(string text, bool valid, string normalised)
     {
-        Assert.Equal(valid, UserRules.TryNormaliseEmail(text, out var email));
+        Assert.Equal(valid, UserRules.TryNormaliseEmail(text, out string? email));
         Assert.Equal(normalised, email);
     }
 
     [Fact]
     public void TheUpnShapeIsLearnedFromACodeAccountAndReappliedExactly()
     {
-        Assert.True(UserRules.TryDeriveUpnPattern("shannon.sample@outlook.com", "shannon.sample_outlook.com#EXT#@svnasha.onmicrosoft.com", out var pattern));
+        Assert.True(UserRules.TryDeriveUpnPattern("shannon.sample@outlook.com", "shannon.sample_outlook.com#EXT#@svnasha.onmicrosoft.com", out string? pattern));
         Assert.Equal("{local}_{domain}#EXT#@svnasha.onmicrosoft.com", pattern);
         Assert.Equal("pat_example.org#EXT#@svnasha.onmicrosoft.com", UserRules.ApplyUpnPattern(pattern, "pat@example.org", Guid.Empty));
     }
@@ -194,10 +194,10 @@ public class UsersGraphFacts
     [Fact]
     public void AGuidShapedUpnIsLearnedAsGuidAndEachApplyUsesTheFreshGuid()
     {
-        Assert.True(UserRules.TryDeriveGuidPattern($"{TemplateGuid}@svnasha.onmicrosoft.com", "svnasha.onmicrosoft.com", out var pattern));
+        Assert.True(UserRules.TryDeriveGuidPattern($"{TemplateGuid}@svnasha.onmicrosoft.com", "svnasha.onmicrosoft.com", out string? pattern));
         Assert.Equal("{guid}@svnasha.onmicrosoft.com", pattern);
-        var first = UserRules.ApplyUpnPattern(pattern, "pat@example.org", new Guid("00000000-0000-4000-8000-000000000001"));
-        var second = UserRules.ApplyUpnPattern(pattern, "pat@example.org", new Guid("00000000-0000-4000-8000-000000000002"));
+        string first = UserRules.ApplyUpnPattern(pattern, "pat@example.org", new Guid("00000000-0000-4000-8000-000000000001"));
+        string second = UserRules.ApplyUpnPattern(pattern, "pat@example.org", new Guid("00000000-0000-4000-8000-000000000002"));
         Assert.Equal("00000000-0000-4000-8000-000000000001@svnasha.onmicrosoft.com", first);
         Assert.NotEqual(first, second);
         Assert.DoesNotContain(TemplateGuid, first, StringComparison.Ordinal);
@@ -223,9 +223,9 @@ public class UsersGraphFacts
     [Fact]
     public void ARealCodeAccountAndAMicrosoftAdminAreClassifiedApart()
     {
-        var code = new DirectoryUser("u1", "A", null, "Member", null,
+        DirectoryUser code = new("u1", "A", null, "Member", null,
             [new DirectoryIdentity("federated", "mail", "a@example.org"), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", $"{TemplateGuid}@svnasha.onmicrosoft.com")]);
-        var admin = new DirectoryUser("u2", "B", null, "Member", null,
+        DirectoryUser admin = new("u2", "B", null, "Member", null,
             [new DirectoryIdentity("federated", "MicrosoftAccount", "b@outlook.com"), new DirectoryIdentity("userPrincipalName", "svnasha.onmicrosoft.com", "b_outlook.com#EXT#@svnasha.onmicrosoft.com")]);
 
         Assert.Equal(IdentityKind.CodeAccount, UserRules.Classify(code));
@@ -245,10 +245,10 @@ public class UsersGraphFacts
     [Fact]
     public void TheEmailHasTheLinkTheRoleInWordsTheDeadlineAndTheSteps()
     {
-        var email = InviteEmailBuilder.Build("pat@example.org", Request());
+        InviteEmail email = InviteEmailBuilder.Build("pat@example.org", Request());
 
         Assert.Equal("You're invited to SV Nasha", email.Subject);
-        foreach (var body in new[] { email.PlainText, email.Html })
+        foreach (string body in new[] { email.PlainText, email.Html })
         {
             Assert.Contains("Navin", body);
             Assert.Contains("Crew (can read the logbook and crew documents)", body);
@@ -267,16 +267,16 @@ public class UsersGraphFacts
     [Fact]
     public void ValuesAreHtmlEscapedAndAnInviterThatLooksLikeAnAddressIsHidden()
     {
-        var hostile = InviteEmailBuilder.Build("pat@example.org", Request("<script>alert(\"x\")</script> & Co"));
+        InviteEmail hostile = InviteEmailBuilder.Build("pat@example.org", Request("<script>alert(\"x\")</script> & Co"));
         Assert.DoesNotContain("<script>", hostile.Html);
         Assert.Contains("&lt;script&gt;", hostile.Html);
         Assert.Contains("&quot;", hostile.Html);
 
-        var address = InviteEmailBuilder.Build("pat@example.org", Request("navin@example.com"));
+        InviteEmail address = InviteEmailBuilder.Build("pat@example.org", Request("navin@example.com"));
         Assert.DoesNotContain("navin@example.com", address.PlainText);
         Assert.Contains("The SV Nasha owner", address.PlainText);
 
-        var multiline = InviteEmailBuilder.Build("pat@example.org", Request("Navin\nBcc: someone"));
+        InviteEmail multiline = InviteEmailBuilder.Build("pat@example.org", Request("Navin\nBcc: someone"));
         Assert.DoesNotContain("\nBcc", multiline.PlainText);
     }
 
@@ -297,13 +297,13 @@ public class UsersGraphFacts
     [Fact]
     public async Task TheProfileCredentialSetsTheVariableOnlyWhileFetchingAndRestoresIt()
     {
-        var before = Environment.GetEnvironmentVariable(ProfileCredential.ConfigDirVariable);
+        string? before = Environment.GetEnvironmentVariable(ProfileCredential.ConfigDirVariable);
         Environment.SetEnvironmentVariable(ProfileCredential.ConfigDirVariable, "/original");
         try
         {
-            var probe = new ProbeCredential();
-            var tenantProfile = new ProfileCredential("/tenant-profile", probe);
-            var defaultProfile = new ProfileCredential(null, probe);
+            ProbeCredential probe = new();
+            ProfileCredential tenantProfile = new("/tenant-profile", probe);
+            ProfileCredential defaultProfile = new(null, probe);
 
             await tenantProfile.GetTokenAsync(new TokenRequestContext(["scope"]), CancellationToken.None);
             tenantProfile.GetToken(new TokenRequestContext(["scope"]), CancellationToken.None);
@@ -321,11 +321,11 @@ public class UsersGraphFacts
     [Fact]
     public async Task TheProfileCredentialRestoresTheVariableWhenTheFetchFails()
     {
-        var before = Environment.GetEnvironmentVariable(ProfileCredential.ConfigDirVariable);
+        string? before = Environment.GetEnvironmentVariable(ProfileCredential.ConfigDirVariable);
         try
         {
             Environment.SetEnvironmentVariable(ProfileCredential.ConfigDirVariable, "/original");
-            var failing = new ProfileCredential("/tenant-profile", new FailingCredential());
+            ProfileCredential failing = new("/tenant-profile", new FailingCredential());
 
             await Assert.ThrowsAsync<InvalidOperationException>(async () => await failing.GetTokenAsync(new TokenRequestContext(["scope"]), CancellationToken.None));
 
@@ -355,17 +355,17 @@ public class UsersGraphFacts
 
     private static EntraConnector ConnectorFor(string tokenTenant)
     {
-        var clock = new FixedTimeProvider(DateTimeOffset.UnixEpoch);
+        FixedTimeProvider clock = new(DateTimeOffset.UnixEpoch);
         return new EntraConnector(new FakePause(clock), clock, (_, _) => new FixedCredential(tokenTenant));
     }
 
     [Fact]
     public async Task ATokenFromAnotherTenantIsRefused()
     {
-        var folder = System.IO.Directory.CreateTempSubdirectory().FullName;
+        string folder = System.IO.Directory.CreateTempSubdirectory().FullName;
         try
         {
-            var result = await ConnectorFor("other-tenant").ConnectAsync(new UsersConnection("svnasha-tenant", folder), CancellationToken.None);
+            Result<IEntraDirectory> result = await ConnectorFor("other-tenant").ConnectAsync(new UsersConnection("svnasha-tenant", folder), CancellationToken.None);
 
             Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
             Assert.Contains("different tenant", result.Error!.Message);
@@ -381,10 +381,10 @@ public class UsersGraphFacts
     [Fact]
     public async Task ATokenFromTheRightTenantConnects()
     {
-        var folder = System.IO.Directory.CreateTempSubdirectory().FullName;
+        string folder = System.IO.Directory.CreateTempSubdirectory().FullName;
         try
         {
-            var result = await ConnectorFor("svnasha-tenant").ConnectAsync(new UsersConnection("SVNASHA-TENANT", folder), CancellationToken.None);
+            Result<IEntraDirectory> result = await ConnectorFor("svnasha-tenant").ConnectAsync(new UsersConnection("SVNASHA-TENANT", folder), CancellationToken.None);
 
             Assert.True(result.IsSuccess);
         }
@@ -397,9 +397,9 @@ public class UsersGraphFacts
     [Fact]
     public async Task AMissingProfileFolderSaysHowToLogIn()
     {
-        var missing = Path.Combine(Path.GetTempPath(), "nasha-missing-" + Guid.NewGuid().ToString("N"));
+        string missing = Path.Combine(Path.GetTempPath(), "nasha-missing-" + Guid.NewGuid().ToString("N"));
 
-        var result = await ConnectorFor("t").ConnectAsync(new UsersConnection("t", missing), CancellationToken.None);
+        Result<IEntraDirectory> result = await ConnectorFor("t").ConnectAsync(new UsersConnection("t", missing), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Contains("az login --allow-no-subscriptions --tenant", result.Error!.Message);
@@ -409,10 +409,10 @@ public class UsersGraphFacts
     [Fact]
     public async Task AMissingTenantIsAskedFor()
     {
-        var folder = System.IO.Directory.CreateTempSubdirectory().FullName;
+        string folder = System.IO.Directory.CreateTempSubdirectory().FullName;
         try
         {
-            var result = await ConnectorFor("t").ConnectAsync(new UsersConnection(null, folder), CancellationToken.None);
+            Result<IEntraDirectory> result = await ConnectorFor("t").ConnectAsync(new UsersConnection(null, folder), CancellationToken.None);
 
             Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
             Assert.Contains("NASHA_ENTRA_TENANT_ID", result.Error!.Message);
@@ -426,9 +426,9 @@ public class UsersGraphFacts
     [Fact]
     public void TheAcsMailerNamesEverySettingThatIsMissing()
     {
-        var mailer = new AcsInviteMailer(Microsoft.Extensions.Options.Options.Create(new EntraOptions()), new FixedCredential("t"));
+        AcsInviteMailer mailer = new(Microsoft.Extensions.Options.Options.Create(new EntraOptions()), new FixedCredential("t"));
 
-        var result = mailer.CheckSettings();
+        Result result = mailer.CheckSettings();
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Contains("NASHA_ACS_ENDPOINT", result.Error!.Message);

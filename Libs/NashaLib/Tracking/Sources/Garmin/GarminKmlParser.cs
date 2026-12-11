@@ -114,7 +114,7 @@ public static partial class GarminKmlParser
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(options);
 
-        var settings = new XmlReaderSettings
+        XmlReaderSettings settings = new()
         {
             Async = true,
             DtdProcessing = DtdProcessing.Prohibit,
@@ -122,21 +122,21 @@ public static partial class GarminKmlParser
             IgnoreWhitespace = true,
             IgnoreComments = true,
         };
-        var gpsFixes = new List<GpsFix>();
-        var events = new List<GarminSourceEvent>();
-        var skipped = new Dictionary<GarminSkipReason, int>();
-        var seenIds = new HashSet<string>(StringComparer.Ordinal);
-        var placemarks = 0;
+        List<GpsFix> gpsFixes = new();
+        List<GarminSourceEvent> events = new();
+        Dictionary<GarminSkipReason, int> skipped = new();
+        HashSet<string> seenIds = new(StringComparer.Ordinal);
+        int placemarks = 0;
         try
         {
-            using var reader = XmlReader.Create(stream, settings);
-            var sawKml = false;
+            using XmlReader reader = XmlReader.Create(stream, settings);
+            bool sawKml = false;
             while (!reader.EOF)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "Placemark")
                 {
-                    var placemark = await XNode.ReadFromAsync(reader, cancellationToken) as XElement
+                    XElement placemark = await XNode.ReadFromAsync(reader, cancellationToken) as XElement
                         ?? throw new InvalidDataException("A placemark was not an element.");
                     placemarks++;
                     ReadPlacemark(placemark, options, seenIds, gpsFixes, events, skipped);
@@ -173,7 +173,7 @@ public static partial class GarminKmlParser
         List<GarminSourceEvent> events,
         Dictionary<GarminSkipReason, int> skipped)
     {
-        var when = Child(Child(placemark, "TimeStamp"), "when")?.Value.Trim();
+        string? when = Child(Child(placemark, "TimeStamp"), "when")?.Value.Trim();
         if (when is null)
         {
             Skip(skipped, placemark.Descendants().Any(element => element.Name.LocalName == "LineString")
@@ -183,13 +183,13 @@ public static partial class GarminKmlParser
         }
 
         // The ISO `when` is the time; the 12-hour "Time UTC" text is never read.
-        if (!DateTimeOffset.TryParseExact(when, _timeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time))
+        if (!DateTimeOffset.TryParseExact(when, _timeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset time))
         {
             Skip(skipped, GarminSkipReason.BadTimestamp);
             return;
         }
 
-        var data = DataOf(placemark);
+        Dictionary<string, string> data = DataOf(placemark);
         events.Add(new GarminSourceEvent(KindOf(data.GetValueOrDefault("Event")), time));
 
         if (!string.Equals(data.GetValueOrDefault("Valid GPS Fix")?.Trim(), "True", StringComparison.OrdinalIgnoreCase))
@@ -198,15 +198,15 @@ public static partial class GarminKmlParser
             return;
         }
 
-        var id = data.GetValueOrDefault("Id")?.Trim();
+        string? id = data.GetValueOrDefault("Id")?.Trim();
         if (string.IsNullOrEmpty(id))
         {
             Skip(skipped, GarminSkipReason.MissingId);
             return;
         }
 
-        var coordinates = Child(Child(placemark, "Point"), "coordinates")?.Value;
-        if (!TryParseCoordinates(coordinates, out var latitude, out var longitude))
+        string? coordinates = Child(Child(placemark, "Point"), "coordinates")?.Value;
+        if (!TryParseCoordinates(coordinates, out double latitude, out double longitude))
         {
             Skip(skipped, GarminSkipReason.BadCoordinates);
             return;
@@ -218,9 +218,9 @@ public static partial class GarminKmlParser
             return;
         }
 
-        var altitude = ParseQuantity(data.GetValueOrDefault("Elevation"), ElevationPattern());
-        var speed = ParseQuantity(data.GetValueOrDefault("Velocity"), VelocityPattern());
-        var course = ParseQuantity(data.GetValueOrDefault("Course"), CoursePattern());
+        Quantity altitude = ParseQuantity(data.GetValueOrDefault("Elevation"), ElevationPattern());
+        Quantity speed = ParseQuantity(data.GetValueOrDefault("Velocity"), VelocityPattern());
+        Quantity course = ParseQuantity(data.GetValueOrDefault("Course"), CoursePattern());
         if (altitude.IsBad || speed.IsBad || course.IsBad || speed.Value is < 0 || course.Value is < 0 or > 360)
         {
             Skip(skipped, GarminSkipReason.BadNumber);
@@ -244,10 +244,10 @@ public static partial class GarminKmlParser
     // Only the few fields we use are copied out, so the device id and message text never leave the XML.
     private static Dictionary<string, string> DataOf(XElement placemark)
     {
-        var data = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in placemark.Descendants().Where(element => element.Name.LocalName == "Data"))
+        Dictionary<string, string> data = new(StringComparer.Ordinal);
+        foreach (XElement? item in placemark.Descendants().Where(element => element.Name.LocalName == "Data"))
         {
-            var name = (string?)item.Attribute("name");
+            string? name = (string?)item.Attribute("name");
             if (name is not null && _wantedData.Contains(name) && Child(item, "value") is { } value)
             {
                 data.TryAdd(name, value.Value);
@@ -267,7 +267,7 @@ public static partial class GarminKmlParser
     private static bool TryParseCoordinates(string? text, out double latitude, out double longitude)
     {
         latitude = longitude = 0;
-        var parts = text?.Trim().Split(',');
+        string[]? parts = text?.Trim().Split(',');
         return parts is { Length: >= 2 }
             && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out longitude)
             && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out latitude)
@@ -284,9 +284,9 @@ public static partial class GarminKmlParser
             return new Quantity(null, IsBad: false);
         }
 
-        var match = pattern.Match(text.Trim());
+        Match match = pattern.Match(text.Trim());
         return match.Success
-            && double.TryParse(match.Groups["n"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && double.TryParse(match.Groups["n"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
             && double.IsFinite(number)
                 ? new Quantity(number, IsBad: false)
                 : new Quantity(null, IsBad: true);
@@ -294,7 +294,7 @@ public static partial class GarminKmlParser
 
     private static GarminEventKind KindOf(string? text)
     {
-        var name = text?.Trim() ?? string.Empty;
+        string name = text?.Trim() ?? string.Empty;
         return name switch
         {
             _ when name.StartsWith("Tracking message", StringComparison.OrdinalIgnoreCase) => GarminEventKind.TrackingMessage,

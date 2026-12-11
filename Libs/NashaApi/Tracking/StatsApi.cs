@@ -65,13 +65,13 @@ public sealed class StatsApi(
     // The query string is never read: it cannot change the answer or the cache key (F6).
     public async Task<Result<LifetimeStatsResponse>> GetLifetimeAsync(string? callerAddress, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
+        DateTimeOffset now = timeProvider.GetUtcNow();
         if (!limiter.TryAcquire(RateLimitPolicies.PublicStats, callerAddress, site.CurrentValue.PublicRateLimitPerMinute, now))
         {
             return Error.RateLimited("Too many requests; try again in a minute.");
         }
 
-        var stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
+        Result<LifetimeStats?> stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
         if (stored.IsFailure)
         {
             return stored.Error;

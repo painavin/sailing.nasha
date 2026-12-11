@@ -69,7 +69,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     {
         lock (_gate)
         {
-            return _documents.TryGetValue((vesselId, id), out var stored) ? (JsonObject)stored.Body.DeepClone() : null;
+            return _documents.TryGetValue((vesselId, id), out StoredDocument? stored) ? (JsonObject)stored.Body.DeepClone() : null;
         }
     }
 
@@ -78,7 +78,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         Called(cancellationToken);
         lock (_gate)
         {
-            return Task.FromResult(_documents.TryGetValue((vesselId, id), out var stored) ? Copy(stored) : null);
+            return Task.FromResult(_documents.TryGetValue((vesselId, id), out StoredDocument? stored) ? Copy(stored) : null);
         }
     }
 
@@ -88,7 +88,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         DocumentWrite written;
         lock (_gate)
         {
-            var key = (vesselId, IdOf(document));
+            (string vesselId, string) key = (vesselId, IdOf(document));
             written = _documents.ContainsKey(key) ? new DocumentWrite(DocumentStatus.AlreadyExists) : Store(key, document);
         }
 
@@ -107,8 +107,8 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         DocumentWrite written;
         lock (_gate)
         {
-            var key = (vesselId, IdOf(document));
-            written = !_documents.TryGetValue(key, out var current)
+            (string vesselId, string) key = (vesselId, IdOf(document));
+            written = !_documents.TryGetValue(key, out StoredDocument? current)
                 ? new DocumentWrite(DocumentStatus.NotFound)
                 : current.ETag != ifMatch ? new DocumentWrite(DocumentStatus.PreconditionFailed) : Store(key, document);
         }
@@ -127,7 +127,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         Called(cancellationToken);
         lock (_gate)
         {
-            if (!_documents.TryGetValue((vesselId, id), out var current))
+            if (!_documents.TryGetValue((vesselId, id), out StoredDocument? current))
             {
                 return Task.FromResult(new DocumentWrite(DocumentStatus.NotFound));
             }
@@ -164,7 +164,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                 return Task.FromResult(new DocumentWrite(DocumentStatus.NotFound));
             }
 
-            foreach (var id in ids)
+            foreach (string id in ids)
             {
                 _documents.Remove((vesselId, id));
             }
@@ -176,7 +176,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     public async Task<IReadOnlyList<StoredDocument>> QueryAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken)
     {
         Called(cancellationToken);
-        var result = Query(vesselId, query);
+        IReadOnlyList<StoredDocument> result = Query(vesselId, query);
         if (AfterQuery is { } afterQuery)
         {
             AfterQuery = null;
@@ -190,7 +190,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     {
         lock (_gate)
         {
-            var matches = Matching(vesselId, query);
+            IEnumerable<StoredDocument> matches = Matching(vesselId, query);
             IEnumerable<StoredDocument> ordered = query.Kind switch
             {
                 LogbookQueryKind.Notes => matches
@@ -198,7 +198,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                     .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
                 LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
                 LogbookQueryKind.Segments => matches
-                    .OrderBy(stored => stored.Body["start"] is JsonValue start && start.TryGetValue<long>(out var startMs) ? startMs : 0)
+                    .OrderBy(stored => stored.Body["start"] is JsonValue start && start.TryGetValue<long>(out long startMs) ? startMs : 0)
                     .ThenBy(stored => IdOf(stored.Body), StringComparer.Ordinal),
                 LogbookQueryKind.ProjectRows => matches.Select(stored => new StoredDocument(
                     new JsonObject
@@ -274,8 +274,8 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     // As Cosmos does: a new _etag on every write, system properties added, the body a copy of what was sent.
     private DocumentWrite Store((string VesselId, string Id) key, JsonObject document)
     {
-        var etag = $"\"{(++_version).ToString("x8", CultureInfo.InvariantCulture)}-0000-0000-0000-000000000000\"";
-        var body = (JsonObject)JsonNode.Parse(document.ToJsonString())!;
+        string etag = $"\"{(++_version).ToString("x8", CultureInfo.InvariantCulture)}-0000-0000-0000-000000000000\"";
+        JsonObject body = (JsonObject)JsonNode.Parse(document.ToJsonString())!;
         body["_etag"] = etag;
         body["_ts"] = 1_765_000_000 + _version;
         _documents[key] = new StoredDocument(body, etag);

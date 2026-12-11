@@ -39,7 +39,7 @@ internal sealed class InMemoryLifetimeStatsStore : ILifetimeStatsStore
 
         lock (_gate)
         {
-            return Task.FromResult(Result.Success<LifetimeStats?>(_stats.TryGetValue(vesselId, out var stored) ? LifetimeStatsChecks.Copy(stored) : null));
+            return Task.FromResult(Result.Success<LifetimeStats?>(_stats.TryGetValue(vesselId, out LifetimeStats? stored) ? LifetimeStatsChecks.Copy(stored) : null));
         }
     }
 
