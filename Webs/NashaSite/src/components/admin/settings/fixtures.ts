@@ -45,6 +45,7 @@ export function sampleSetting(overrides: Overrides): SettingView {
     max: null,
     unit: null,
     choices: null,
+    choiceList: null,
     maxLength: 500,
     allowEmpty: false,
     maxItems: 100,
@@ -80,6 +81,18 @@ export const sampleSettingList: SettingView[] = [
     value: 'Seattle, WA',
     wired: false,
     provisional: true,
+  }),
+  sampleSetting({
+    key: 'Nasha:Logbook:BoatTimeZone',
+    category: 'general',
+    label: 'Boat time zone',
+    help: 'Times on the site are shown in this zone. Stored times stay in UTC.',
+    section: 'The boat',
+    type: 'choice',
+    value: 'America/New_York',
+    default: 'America/New_York',
+    choiceList: 'time-zones',
+    keywords: ['clock', 'timezone'],
   }),
   sampleSetting({
     key: 'Nasha:Public:DelayHours',
@@ -143,6 +156,16 @@ export const sampleChanges: ChangeView[] = [
     kind: 'updated',
     summary: '48 hours to 24 hours',
   },
+];
+
+// A small stand-in for the server's list, in the order the server sends it; the real one has about 420.
+export const sampleTimeZones: string[] = [
+  'America/Los_Angeles',
+  'America/New_York',
+  'Asia/Kathmandu',
+  'Asia/Kolkata',
+  'Europe/London',
+  'UTC',
 ];
 
 export function sampleResponse(): SettingsResponse {

@@ -51,6 +51,12 @@ public static class SettingsEndpoints
             return ToHttp(await settingsApi.ChangesAsync(principal, cancellationToken), principal);
         }).WithName("ListSettingChanges");
 
+        settings.MapGet(SettingsRoutes.TimeZoneChoices, (HttpContext http, PrincipalReader reader, SettingsApi settingsApi) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(settingsApi.TimeZoneChoices(principal), principal);
+        }).WithName("ListTimeZoneChoices");
+
         settings.MapGet(SettingsRoutes.One, async (string key, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {
             var principal = reader.Read(http.Request);

@@ -1,6 +1,6 @@
 # Owner settings (the store and its API)
 
-> Status: **DRAFT** (2026-12-10). Decision [#88](../decisions/README.md). Plan and build order: [admin-settings plan](../plan/admin-settings.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
+> Status: **DRAFT** (2026-12-11). Decision [#88](../decisions/README.md). Plan and build order: [admin-settings plan](../plan/admin-settings.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
 
 ## 1. What it is
 
@@ -103,10 +103,21 @@ All under `/api`, `no-store`, with `staticwebapp.config.json` allowing the `owne
 | `PUT /api/settings/{key}` | Body `{ "value": ..., "confirm": false }`, header `If-Match`; 200 with the new view, 400 (validation, "confirm" or "coming soon"), 412 (stale, with `current`) |
 | `DELETE /api/settings/{key}?confirm=` | Reset to default; header `If-Match` |
 | `GET /api/settings/changes` | The last 20 changes (key, label, time, kind, a plain summary) for the Home page |
+| `GET /api/settings/choices/time-zones` | The fixed list of time zone ids (section 8a); Editor and Owner; `no-store` |
 
 `NashaApp settings list|get|set|reset` does the same from a terminal. `set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict), `--confirm` where the setting needs it, `--env prod` with the production guard. A list value (zones) comes from `--file`, so it never lands in shell history; a bad value is described, never echoed; sensitive lists print as a count. The audit actor is the owner's object id (`NASHA_OWNER_OBJECT_ID`) on Prod and `local:<user>` elsewhere.
 
 **Hosts:** NashaWeb and NashaFn both check the role **before** the body is read, refuse a body over `SettingsApi.MaxRequestBytes` (32 KB, enforced whatever Content-Length says) with 413, and answer 400 for a missing or `*` `If-Match`. `SettingsHostFacts` tests this on both.
+
+## 8a. Time zone settings (a menu, not typing)
+
+`Nasha:Tracking:Segments:BoatTimeZone` ("Time zone for nights", the zone the [passage log](passage-log.md) uses to find local midnights) and `Nasha:Logbook:BoatTimeZone` ("Boat time zone", the zone the site shows times in) are **Choice** settings, built by `SettingsCatalog.TimeZone(...)`. Nobody types an id.
+
+- **The list** is [`TimeZones`](../../Libs/NashaLib/Settings/Domain/TimeZones.cs): the IANA tz database's `zone.tab` (release 2026f, public domain; one canonical id per country region, so Europe/Amsterdam is there) plus `UTC`, 419 ids, committed. It is fixed so the page and the server agree on every machine; `TimeZonesFacts` checks each id resolves with `TimeZoneInfo.FindSystemTimeZoneById` on the machine running the tests (CI on Linux, macOS here), that none repeats, and that both defaults are in it. To refresh it, regenerate from a newer `zone.tab` and run those tests.
+- **Validation:** a save is accepted only if the id is in the list, compared exactly (the platform's own lookup is case-sensitive on Linux and not on macOS, so the list is the one rule). The refusal says "must be picked from the list of time zones". The `LogbookOptions` and `SegmentOptions` validators are unchanged and still check a configured value is a real IANA id. A value stored earlier that is not in the list (an alias such as `US/Eastern`) is skipped like any invalid stored value and the default applies, with the setting key in the log.
+- **On the wire** the two rows carry `choices: null` and `choiceList: "time-zones"`; the page fetches the list once from `GET /api/settings/choices/time-zones` (about 8 KB, once per page load). Sending the ids in each row would add about 8 KB to every settings list per time zone row; a shared list in the settings response would add it to every list even when no row needs it. The route is the smaller design. It follows the other settings routes: role checked by `SettingsApi`, `no-store`, in NashaWeb and NashaFn.
+- **The menu** (`TimeZoneCtl.tsx`, `time-zones.ts`) is a native labelled `<select>` with one `<optgroup>` per region (Africa, America, Antarctica, Asia, Atlantic, Australia, Europe, Indian, Pacific, then Other for UTC). Each option reads `(UTC-05:00) New York (America/New_York)`, and the value saved is the id. Inside a region options are sorted by offset, then city. The offset is the **current** one, worked out in the browser when the menu is built, so a zone in daylight saving shows its summer offset in summer. A native menu has no search, so a keyboard user types the start of the label (the offset) or scrolls.
+- **Later the zone will come from the boat:** the menu is the manual setting until the boat reports its own zone. Nothing else changes: the settings keep the same keys and the same stored value (an IANA id).
 
 ## 10. Not done yet
 

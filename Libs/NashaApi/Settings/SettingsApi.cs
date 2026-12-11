@@ -33,6 +33,8 @@ public static class SettingsRoutes
 
     public const string Changes = "settings/changes";
 
+    public const string TimeZoneChoices = "settings/choices/time-zones";
+
     public const string One = "settings/{key}";
 
     public const string IfMatchHeader = "If-Match";
@@ -58,6 +60,7 @@ public sealed record SettingView(
     decimal? Max,
     string? Unit,
     IReadOnlyList<string>? Choices,
+    string? ChoiceList,
     int MaxLength,
     bool AllowEmpty,
     int MaxItems,
@@ -72,6 +75,8 @@ public sealed record SettingView(
 public sealed record SettingsResponse(IReadOnlyList<SettingCategoryView> Categories, IReadOnlyList<SettingView> Settings);
 
 public sealed record SettingChangeView(string Key, string Label, DateTimeOffset At, string Kind, string Summary);
+
+public sealed record TimeZoneChoicesResponse(IReadOnlyList<string> TimeZones);
 
 public sealed record SettingChangesResponse(IReadOnlyList<SettingChangeView> Changes);
 
@@ -187,6 +192,13 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             : new SettingChangesResponse([.. changes.Value.Select(change => new SettingChangeView(change.Key, change.Label, change.At, change.Kind, change.Summary))]);
     }
 
+    // The fixed list behind every time zone setting, sent once instead of with each row (about 8 KB).
+    public Result<TimeZoneChoicesResponse> TimeZoneChoices(NashaPrincipal principal)
+    {
+        var access = CheckAccess(principal, edit: false);
+        return access.IsFailure ? access.Error : new TimeZoneChoicesResponse(TimeZones.Ids);
+    }
+
     private static string Actor(NashaPrincipal principal) =>
         principal.User?.Value ?? throw new InvalidOperationException("A settings write reached the service without a signed-in actor.");
 
@@ -206,7 +218,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
     private async Task<SettingView> ViewAsync(SettingState state, CancellationToken cancellationToken)
     {
         var definition = state.Definition;
-        var choices = definition.Type == SettingType.Choice ? await service.ChoicesAsync(definition, cancellationToken) : null;
+        var choices = definition.Type == SettingType.Choice && definition.ChoiceList is null ? await service.ChoicesAsync(definition, cancellationToken) : null;
         var value = state.Value;
         if (definition.Category == SettingCategory.About)
         {
@@ -243,6 +255,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             definition.Max,
             definition.Unit,
             choices,
+            definition.ChoiceList,
             definition.MaxLength,
             definition.AllowEmpty,
             definition.MaxItems,

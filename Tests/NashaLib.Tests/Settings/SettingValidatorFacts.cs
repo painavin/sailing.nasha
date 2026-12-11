@@ -72,6 +72,36 @@ public sealed class SettingValidatorFacts
         Assert.True(SettingValidator.Validate(Of("Nasha:General:DefaultTheme"), JsonValue.Create("Purple")).IsFailure);
     }
 
+    [Theory]
+    [InlineData("Segments", "America/New_York", true)]
+    [InlineData("Segments", "Asia/Kolkata", true)]
+    [InlineData("Segments", "UTC", true)]
+    [InlineData("Segments", "america/new_york", false)]
+    [InlineData("Segments", "Eastern Standard Time", false)]
+    [InlineData("Segments", "Mars/Olympus_Mons", false)]
+    [InlineData("Segments", "", false)]
+    [InlineData("Segments", " America/New_York", false)]
+    [InlineData("Logbook", "Europe/London", true)]
+    [InlineData("Logbook", "europe/london", false)]
+    [InlineData("Logbook", "", false)]
+    public void ATimeZoneMustBeInTheFixedList(string which, string zone, bool accepted)
+    {
+        var key = (which == "Segments" ? NashaLib.Tracking.SegmentOptions.SectionName : NashaLib.Logbook.LogbookOptions.SectionName) + ":BoatTimeZone";
+        var result = SettingValidator.Validate(Of(key), JsonValue.Create(zone));
+
+        Assert.Equal(accepted, result.IsSuccess);
+        if (!accepted)
+        {
+            Assert.Contains("picked from the list of time zones", result.Error!.Message);
+            Assert.DoesNotContain("decision", result.Error!.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.True(result.Error!.Message.Length < 200, "The message must not print the list.");
+        }
+    }
+
+    [Fact]
+    public void ATimeZoneThatIsNotTextIsRefused() =>
+        Assert.True(SettingValidator.Validate(Of(NashaLib.Tracking.SegmentOptions.SectionName + ":BoatTimeZone"), JsonValue.Create(5)).IsFailure);
+
     [Fact]
     public void AnInstantIsUtcFromNineteenSeventy()
     {

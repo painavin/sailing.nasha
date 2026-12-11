@@ -95,6 +95,44 @@ public sealed class SettingsApiFacts
     }
 
     [Fact]
+    public async Task EachTimeZoneRowNamesTheSharedListAndCarriesNoChoicesSoTheResponseStaysSmall()
+    {
+        var response = (await _api.ListAsync(Owner, CancellationToken.None)).Value;
+
+        var rows = response.Settings.Where(view => view.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row =>
+        {
+            Assert.Equal("choice", row.Type);
+            Assert.Equal(TimeZones.ListName, row.ChoiceList);
+            Assert.Null(row.Choices);
+            Assert.Equal("America/New_York", row.Value!.GetValue<string>());
+        });
+        Assert.Null(response.Settings.Single(view => view.Key == "Nasha:General:DefaultTheme").ChoiceList);
+    }
+
+    [Fact]
+    public async Task AnOwnerSavesAListedTimeZoneAndAnUnlistedOneIsRefusedWithAPlainMessage()
+    {
+        var key = "Nasha:Tracking:Segments:BoatTimeZone";
+        var saved = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Asia/Kolkata")), SettingsCodec.DefaultETag, CancellationToken.None);
+        Assert.True(saved.IsSuccess, saved.Error?.Message);
+        Assert.Equal("Asia/Kolkata", saved.Value.Value!.GetValue<string>());
+
+        var refused = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Not/AZone")), saved.Value.ETag, CancellationToken.None);
+        Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
+        Assert.Contains("list of time zones", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTimeZoneListIsForSignedInEditorsAndOwnersOnly()
+    {
+        Assert.Equal(TimeZones.Ids, _api.TimeZoneChoices(Owner).Value.TimeZones);
+        Assert.Equal(ErrorKind.Forbidden, _api.TimeZoneChoices(NashaPrincipal.Anonymous).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, _api.TimeZoneChoices(ApiHarness.SignedIn(_someone, Role.Crew)).Error!.Kind);
+    }
+
+    [Fact]
     public async Task TheRoleListIsBuiltFromTheSignInRecordsWithNoEmailAndNoFormerPeople()
     {
         var view = (await _api.GetAsync(Owner, SettingKeys.PeopleRoleList, CancellationToken.None)).Value;

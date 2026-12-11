@@ -1,6 +1,6 @@
 # Passage log: Legs and Stays
 
-> Status: **DRAFT** (2026-12-10). Plan: [GPS tracking §3.3 (D0, D1)](../plan/gps-tracking.md). Data: [position data](../architecture/position-data.md). Segments are **private**: exact positions, never anonymous, never public (S6).
+> Status: **DRAFT** (2026-12-11). Plan: [GPS tracking §3.3 (D0, D1)](../plan/gps-tracking.md). Data: [position data](../architecture/position-data.md). Segments are **private**: exact positions, never anonymous, never public (S6).
 
 ## 1. What it is
 
@@ -19,7 +19,7 @@ All are settings in the catalog (area "Map and tracking", section "Legs and stay
 | `GapHours` | 1 h | 0.25 to 72 (fractions allowed) | silence strictly longer than this is a gap |
 | `MaxPlausibleSpeedKn` | 20 kn | 5 to 100 | the speed gate for GPS jumps |
 | `MinLegFixes` | 2 | 2 to 20 | a leg of fewer fixes is dropped and counted |
-| `BoatTimeZone` | `America/New_York` | an IANA id | the zone whose local 00:00 makes a night (see section 3) |
+| `BoatTimeZone` | `America/New_York` | a time zone from the settings menu ([settings §8a](settings.md#8a-time-zone-settings-a-menu-not-typing)) | the zone whose local 00:00 makes a night (see section 3) |
 | `ApiRangeDays` | 30 | 1 to 3660 | the segments API range when none is asked for |
 | `ApiMaxRangeDays` | 366 | 1 to 3660 (at least `ApiRangeDays`) | the widest range one request may ask for |
 | `ApiMaxSegments` | 2000 | 100 to 20000 | more than this in one answer is refused (narrow the range) |
@@ -41,7 +41,7 @@ Pure and clock-free: `ILegStaySplitter.Split(vesselId, fixes, options)` returns 
 
 **Why a diameter.** A boat on 150 m of chain swings through about 300 m. Measured from the first fix with a 200 m limit, a real night at anchor would split whenever the boat swung to the far side. The limit is now the largest distance between any two fixes (400 m: twice the anchor scope plus margin for GPS error and the boat). Example, made-up numbers: fixes 180 m east of the anchor and 180 m west of it are 360 m apart, so they are one Stay; with fixes 210 m either side (420 m) the stop is too spread to be one candidate.
 
-**The midnight.** A midnight is the local 00:00 in `BoatTimeZone` that lies in the closed time span from the candidate's first fix to its last, including any gap it contains: a stop whose last fix is at exactly 00:00 spent that midnight. Local time follows the zone's daylight saving rules (a 25 hour day at the autumn change can hold no midnight for a 24 hour stop; a 23 hour day at the spring change still holds one); `LegStaySplitterFacts.ALocalMidnightIsFoundAcrossDaylightSavingChanges` covers both. **Time zone fallback:** `GeoTimeZone` (the offline package that would pick the zone from the position) could not be added to the build in this session (the dependency change was refused), so the zone is the validated setting `BoatTimeZone`, one zone for the whole log: a crossing into another zone is not followed. Change it when the boat changes zone; a changed zone is a different splitter version and needs `--rebuild`.
+**The midnight.** A midnight is the local 00:00 in `BoatTimeZone` that lies in the closed time span from the candidate's first fix to its last, including any gap it contains: a stop whose last fix is at exactly 00:00 spent that midnight. Local time follows the zone's daylight saving rules (a 25 hour day at the autumn change can hold no midnight for a 24 hour stop; a 23 hour day at the spring change still holds one); `LegStaySplitterFacts.ALocalMidnightIsFoundAcrossDaylightSavingChanges` covers both. **Time zone fallback:** `GeoTimeZone` (the offline package that would pick the zone from the position) could not be added to the build in this session (the dependency change was refused), so the zone is the validated setting `BoatTimeZone`, one zone for the whole log: a crossing into another zone is not followed. Pick the new zone from the "Time zone for nights" menu on the settings page (Map and tracking) when the boat changes zone; the menu is the manual setting until the boat reports its own. A changed zone is a different splitter version and needs `--rebuild`.
 
 Known limits: a boat moving faster than `MovingSpeedKn` for `MovingMinutes` is a Leg even if it circles in a small area; a night whose fixes spread over more than `StayDiameterM` splits into candidates that may each miss the midnight and so become a pause; the boundary step between two Segments (about one fix interval) belongs to neither; the straight line over a gap is not distance, so a Leg with gaps reads short.
 
