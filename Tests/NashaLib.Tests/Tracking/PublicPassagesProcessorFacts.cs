@@ -186,6 +186,66 @@ public sealed class PublicPassagesProcessorFacts
     }
 
     [Fact]
+    public async Task AGpsFixDatedLaterTheSameUtcDayCannotHideTheRealNewestGpsFixOfAStaleFeed()
+    {
+        // 01:00 UTC; the feed went quiet 60 days ago next to old leg A (0.6 nm from its end); one glitch is dated 10 h ahead, the same
+        // UTC day, far away. The real newest GPS fix must still be a reference, so A stays withheld.
+        var earlyToday = new DateTimeOffset(2026, 12, 11, 1, 0, 0, TimeSpan.Zero);
+        _time.SetUtcNow(earlyToday);
+        await SeedLegAsync("a", earlyToday.AddDays(-70), 10, 20);
+        await SeedLegAsync("b", earlyToday.AddDays(-68), 10, 40);
+        await _gpsFixes.WriteAsync([MakeGpsFix("real", earlyToday.AddDays(-60), 10.16, 20), MakeGpsFix("glitch", earlyToday.AddHours(10), 30, 40)], None);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
+        Assert.Empty(run.Record.Passages);
+    }
+
+    // The slider's first steps (00:05 to 00:55) and every delay up to 24:00 keep every rule on; only 0 switches them off.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(5, true)]
+    [InlineData(55, true)]
+    [InlineData(59, true)]
+    [InlineData(60, true)]
+    [InlineData(1440, true)]
+    [InlineData(0, false)]
+    public async Task OnlyADelayOfZeroSwitchesTheRulesOffAndAnyOtherDelayKeepsThemAll(int delayMinutes, bool rulesOn)
+    {
+        // Three legs, the third the latest; a GPS fix near the end of the first; a zone across the second.
+        await SeedAsync();
+        await _gpsFixes.WriteAsync([MakeGpsFix("near", _now.AddHours(-30), 0.16, -30)], None);
+        var options = new PublicTrackingOptions
+        {
+            DelayMinutes = delayMinutes,
+            PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.075, Lon = -27, RadiusNm = 1 }],
+        };
+
+        var run = (await Processor(options).RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(rulesOn, !options.RulesOff);
+        Assert.Equal(rulesOn, run.Counts.WithheldLatest == 1);
+        Assert.Equal(rulesOn, run.Counts.WithheldNearLatestGpsFix == 1);
+        Assert.Equal(rulesOn, run.Counts.ZoneSegmentSplits + run.Counts.ZoneGpsFixesRemoved > 0);
+        Assert.Equal(delayMinutes, run.Record.Stamp!.DelayMinutes);
+    }
+
+    [Fact]
+    public async Task WithTheRulesOffAGpsFixDatedWellAheadOfTheClockIsNotPublishedThroughTheRealInputPath()
+    {
+        // The leg's last GPS fix is an hour ahead of the clock (past the 15 minute tolerance), read from the store like any other.
+        await SeedLegAsync("a", _now.AddHours(-2), 10, 20);
+
+        var run = (await Processor(new PublicTrackingOptions { DelayMinutes = 0 }).RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        var piece = Assert.Single(run.Record.Passages);
+        Assert.Equal(_now, piece.EndedAt);
+        Assert.DoesNotContain(piece.Points, point => point.Time > _now);
+        Assert.Contains(piece.Points, point => point.Time == _now);
+    }
+
+    [Fact]
     public async Task OnlyLegsArePublishedNeverAStayNorTheOpenSegment()
     {
         await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
@@ -472,6 +532,18 @@ public sealed class PublicPassagesOptionsFacts
     public void TheDelayIsAnyWholeMinuteFromZeroTo72Hours(int hours, bool valid)
     {
         Assert.Equal(valid, Valid(new PublicTrackingOptions { DelayMinutes = hours }));
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(59, false)]
+    [InlineData(60, false)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes, false)]
+    public void OnlyAnExactZeroDelayIsRulesOffAndNotEvenAnInvalidNegativeOneIs(int delayMinutes, bool rulesOff)
+    {
+        Assert.Equal(rulesOff, new PublicTrackingOptions { DelayMinutes = delayMinutes }.RulesOff);
     }
 
     [Fact]

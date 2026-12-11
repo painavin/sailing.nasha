@@ -181,6 +181,50 @@ public class PublicPassagesSegmentFacts
         Assert.Single(Run(Math.BitDecrement(limitNm)).Passages);
     }
 
+    // The two measures differ by rounding, so a sweep of reference positions finds cases where each is the strictly smaller one.
+    // A `<` in either check lets the leg through at exactly the limit, and only the case where that check owns the limit sees it.
+    [Fact]
+    public void TheHoldBackLimitIsInclusiveForTheNearestPointAndForTheNearestRunBitForBit()
+    {
+        var leg = new PublicLeg(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)]);
+        var later = Leg(_t0.AddDays(3), 40, 100);
+        int pointOwned = 0, runOwned = 0;
+        for (var stepIdx = 0; stepIdx < 80; stepIdx++)
+        {
+            var newest = MakeGpsFix(_t0.AddDays(5), 0.19 - stepIdx * 0.0037, -30 + stepIdx * 0.0011);
+            var pointM = leg.Line.Min(gpsFix => TrackSimplifier.DistanceMetres(gpsFix, newest));
+            var runM = ArcDistance.ToPointMetres(leg.Line[0].Latitude, leg.Line[0].Longitude, leg.Line[1].Latitude, leg.Line[1].Longitude, newest.Latitude, newest.Longitude);
+            pointOwned += pointM < runM ? 1 : 0;
+            runOwned += runM < pointM ? 1 : 0;
+            var limitNm = ExactNm(Math.Min(pointM, runM));
+
+            PublicPassagesResult Run(double holdBackNm) =>
+                PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, later], [newest], _since, _t0.AddDays(60)) { HoldBackNm = holdBackNm });
+
+            Assert.Equal(1, Run(limitNm).WithheldNearLatestGpsFix);
+            Assert.Single(Run(Math.BitDecrement(limitNm)).Passages);
+        }
+
+        Assert.True(pointOwned > 0 && runOwned > 0, $"The sweep must include both cases (point {pointOwned}, run {runOwned}).");
+    }
+
+    // The smallest hold-back in nautical miles that the builder turns into exactly these metres.
+    private static double ExactNm(double metres)
+    {
+        var nm = metres / LifetimeStatsCalculator.MetresPerNauticalMile;
+        while (nm * LifetimeStatsCalculator.MetresPerNauticalMile < metres)
+        {
+            nm = Math.BitIncrement(nm);
+        }
+
+        while (Math.BitDecrement(nm) * LifetimeStatsCalculator.MetresPerNauticalMile >= metres)
+        {
+            nm = Math.BitDecrement(nm);
+        }
+
+        return nm;
+    }
+
     [Fact]
     public void ALegWhoseLastGpsFixIsLaterThanItsSegmentEndIsJudgedByTheLastGpsFix()
     {

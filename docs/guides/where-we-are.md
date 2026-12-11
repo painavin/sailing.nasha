@@ -16,7 +16,7 @@ Both fill **the same boxes** at every width; only the contents differ, so nothin
 | Live (`LiveCard.tsx`) | "Last known GPS fix": time, age, position, and speed, course, heading from the last two points (see the notes below the table) | Not present |
 | Passage (`PassageCard.tsx`) | One row per Leg from `GET /api/tracking/segments` (Stays are not rows; they are markers on the map); the picked row has `aria-current` and shows distance, duration, average, from and to | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
 | Play (`PlayCard.tsx`, `use-player.ts`) | Play and pause, speeds 1x, 10x, 100x, 1000x, "Colour by speed", a 1-second-step scrubber in the boat's local time | The same controls over the picked public passage, in UTC; the same plain message when there is none |
-| Privacy (`PrivacyCard.astro`) | "How we share our position", four rules in two columns | Same, built |
+| Privacy (`PrivacyCard.astro`) | "How we share our position", four rules in two columns (past passages are real positions after a delay, never the one in progress; places near us now and our home marina are left out) | Same, built |
 
 Notes on the Live card (crew view):
 

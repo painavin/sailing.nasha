@@ -301,7 +301,7 @@ The API status badge:
 - **Words and photos live in one file**, `src/content/site.ts`: bios, photo descriptions and captions, categories, social links, specs, equipment and general plans.
   - Lines marked `PLACEHOLDER` are for Navin to rewrite.
   - A social link appears as a link once its `url` is set.
-- **Location (S2):** pages name only the region (`cruisingRegion`, "Florida"), never a place. `dist-tests/site-shell.test.ts` fails if a page's text holds a coordinate-like number.
+- **Location (S2):** pages name only the region (`cruisingRegion`, "Florida"), never a place. `dist-tests/site-shell.test.ts` fails if a page's text holds a coordinate-like number. `dist-tests/no-track-data.test.ts` fails if a page says the public sees a region only or never a point, because the public map draws real positions of past passages (the privacy card and page say so).
 - **Motion (Q13):** one short entrance for the hero text, disabled under `prefers-reduced-motion`. Smooth scrolling is disabled the same way.
 - **Keyboard:**
   - A "Skip to content" link.
