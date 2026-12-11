@@ -263,6 +263,73 @@ test.describe('the privacy zone dialog', () => {
   });
 });
 
+// The browser's position sets only where a NEW zone's map starts (browser-position.ts). The map's wrapper says which
+// view it started with ("browser" or "world"), never a coordinate; the basemap files are 404 here, so these specs prove
+// that the view was chosen and that nothing else was filled, not what the tiles show. Position values are made up.
+test.describe('the starting view of a new zone', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // Counts the asks without keeping what was answered.
+    await page.addInitScript(() => {
+      const counter = { calls: 0 };
+      (window as unknown as { __geoAsks: typeof counter }).__geoAsks = counter;
+      const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (ok, bad, options) => {
+        counter.calls += 1;
+        real(ok, bad, options);
+      };
+    });
+  });
+
+  const asks = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __geoAsks: { calls: number } }).__geoAsks.calls);
+
+  test('with the browser position granted, the map starts there and nothing is filled in', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 10.0, longitude: 20.0 });
+    await openZones(page, { zones: [] });
+    await page.getByRole('button', { name: 'Add zone' }).click();
+    const box = dialog(page, 'Add privacy zone');
+    const secure = await page.evaluate(() => window.isSecureContext);
+    test.skip(!secure, 'Geolocation needs a secure context; the serverless host is plain http.');
+    await expect(box.locator('[data-start-view]')).toHaveAttribute('data-start-view', 'browser', {
+      timeout: 20_000,
+    });
+    await expect(box.getByLabel('Latitude (-90 to 90)')).toHaveValue('');
+    await expect(box.getByLabel('Longitude (-180 to 180)')).toHaveValue('');
+    expect(await asks(page)).toBe(1);
+  });
+
+  test('with it refused, the world view stays and the dialog works', async ({ page, context }) => {
+    await context.clearPermissions();
+    await openZones(page, { zones: [] });
+    await page.getByRole('button', { name: 'Add zone' }).click();
+    const box = dialog(page, 'Add privacy zone');
+    await expect(box.locator('[data-start-view]')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => asks(page)).toBe(1);
+    await expect(box.locator('[data-start-view]')).toHaveAttribute('data-start-view', 'world');
+    await box.getByLabel('Name').fill('Typed zone');
+    await box.getByLabel('Latitude (-90 to 90)').fill('3');
+    await box.getByLabel('Longitude (-180 to 180)').fill('4');
+    await box.getByRole('button', { name: 'Save zone' }).click();
+    await expect(box).toBeHidden();
+  });
+
+  test('Edit never asks the browser for its position', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 10.0, longitude: 20.0 });
+    await openZones(page);
+    await page.getByRole('button', { name: /^Edit/ }).click();
+    const box = dialog(page, 'Edit privacy zone');
+    await expect(box.locator('[data-start-view]')).toBeVisible({ timeout: 20_000 });
+    await expect(box.locator('[data-start-view]')).toHaveAttribute('data-start-view', 'world');
+    expect(await asks(page)).toBe(0);
+  });
+});
+
 // The open dialog, in both themes at a wide, a middle and a phone width.
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [1280, 1024, 390]) {

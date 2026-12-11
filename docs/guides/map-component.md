@@ -113,7 +113,8 @@ It reuses the same basemap, token (`GET /api/basemap/token`, renewed by `use-ren
 
 - Props are `ZonePickerProps` in `types.ts`: `centre`, `radiusNm`, `onPick(lon, lat)`, `onProblem(fatal)`, plus the basemap and theme props. The caller owns the position; a click is only reported.
 - `zone-geo.ts` builds the circle as a great-circle ring (96 steps) with unwrapped longitudes, so a circle over the antimeridian is one piece, and latitudes clamped to the Web Mercator limit (a circle over a pole is drawn clamped). `zone-style.ts` adds the fill, outline and centre layers to the Protomaps style, using the track colours that already clear 3:1.
-- With no centre the map shows the whole world; with one it fits the circle. It refits only when the circle leaves the view, and respects reduced motion.
+- `startView` (the browser's position, from `browser-position.ts`) sets where an empty map starts, at zoom 8, instead of the whole world. It only sets the view: no marker, no fields. It is used in memory only, never stored or sent, ignored once a centre is set or the person has panned, and a refusal leaves the world view. The wrapper's `data-start-view` says `browser` or `world` (never a coordinate), for tests.
+- With no centre and no start view the map shows the whole world; with one it fits the circle. It refits only when the circle leaves the view, and respects reduced motion.
 - `onProblem(true)` means the map could not start (no WebGL); `false` means a tile or style piece failed. The dialog turns either into plain words and keeps the number fields.
 
 ## Accessibility (WCAG 2.2 AA)

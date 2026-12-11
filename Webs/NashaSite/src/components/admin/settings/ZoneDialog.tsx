@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } 
 import { createApiClient } from '../../../api/client';
 import { createRequestScope } from '../../../api/resilient-fetch';
 import type { BasemapAccess } from '../../map/basemap-access';
+import { browserPosition, pageGeolocation, type StartView } from '../../map/browser-position';
 import { sharedBasemapAccess } from '../../map/basemap-warm';
 import { currentTheme, watchTheme } from '../../map/theme-watch';
 import type { MapTheme, ZonePickerProps } from '../../map/types';
@@ -208,12 +209,14 @@ export interface ZoneDialogProps {
   others: readonly Zone[];
   onSave: (zone: Zone) => void;
   onCancel: () => void;
+  // True for a new zone: ask the browser where it is, once, to start the map there. Never for an edit.
+  startNearBrowser?: boolean;
   // The map to show; a test passes a stand-in.
   renderMap?: (props: ZonePickerProps) => ReactNode;
 }
 
 export function ZoneDialog(props: ZoneDialogProps) {
-  const { title, initial, others, onSave, onCancel, renderMap } = props;
+  const { title, initial, others, onSave, onCancel, startNearBrowser = false, renderMap } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef(onCancel);
   useEffect(() => {
@@ -226,7 +229,24 @@ export function ZoneDialog(props: ZoneDialogProps) {
   const [opened, setOpened] = useState(false);
   const theme = useTheme();
   const access = useAccess();
+  const [start, setStart] = useState<StartView | null>(null);
   const basemap = useRenewedBasemap(access.phase === 'ready' ? access.first : null);
+
+  // Once, after the dialog is open, so the browser's prompt never comes before it; the answer only sets the map's view.
+  useEffect(() => {
+    if (!startNearBrowser) {
+      return undefined;
+    }
+    let live = true;
+    void browserPosition(pageGeolocation()).then((found) => {
+      if (live) {
+        setStart(found);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [startNearBrowser]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -263,6 +283,7 @@ export function ZoneDialog(props: ZoneDialogProps) {
           basemapToken: basemap.token,
           basemapTilesFile: basemap.tilesFile,
           centre,
+          startView: start,
           radiusNm: shapeOf(draft)?.radiusNm ?? null,
           onPick: (lon, lat) => {
             setDraft((current) => pickedDraft(current, lon, lat));

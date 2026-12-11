@@ -115,6 +115,7 @@ export function ZonesEditor({ setting, model }: CtlProps) {
                   zones[editing] ?? { name: '', lat: 0, lon: 0, radiusNm: ZONE_DEFAULT_RADIUS_NM },
                 )
           }
+          startNearBrowser={editing === -1}
           others={zones.filter((_, index) => index !== editing)}
           onSave={save}
           onCancel={() => {
