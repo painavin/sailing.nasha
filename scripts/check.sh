@@ -5,6 +5,8 @@
 #   scripts/check.sh                    every CI job: dotnet, site, secrets
 #   scripts/check.sh dotnet site        only the jobs named (any of: dotnet, site, secrets)
 #   scripts/check.sh --skip-e2e         as above, without the Playwright tests; the summary says so
+#                                       (the Playwright tests run on the preview server, or through the serverless
+#                                       harness when no port can be opened; the log says which)
 #   scripts/check.sh live               only when asked: production refuses a forged identity (calls production)
 #
 # Needs: the .NET SDK from global.json; Node from .nvmrc (nvm) and pnpm (corepack); Microsoft Edge for
@@ -75,8 +77,36 @@ check_site() {
   if [ "$skip_e2e" = true ]; then
     step "site: end-to-end tests SKIPPED (--skip-e2e)"
   else
-    step "site: end-to-end tests${E2E_BASE_URL:+ against $E2E_BASE_URL}"
-    pnpm test:e2e --forbid-only
+    run_e2e
+  fi
+}
+
+# Only the end-to-end tests, against the dist/ already built (CI's `e2e` job builds its own first).
+check_e2e() {
+  use_site_node
+  cd "$CHECK_SITE_DIR"
+  if [ ! -d dist ]; then echo "No dist/: run 'pnpm build' in Webs/NashaSite first." >&2; return 1; fi
+  run_e2e
+}
+
+run_e2e() {
+  choose_e2e_mode
+  step "site: end-to-end tests, $E2E_MODE"
+  pnpm test:e2e --forbid-only
+}
+
+# The preview server when a port can be opened (CI, a normal terminal); otherwise, as in the Claude sandbox,
+# the serverless harness that serves dist/ through Playwright (docs/guides/dev-setup.md §4). Sets E2E_MODE.
+choose_e2e_mode() {
+  if [ -n "${E2E_BASE_URL:-}" ]; then
+    E2E_MODE="against $E2E_BASE_URL"
+  elif [ "${NASHA_E2E_SERVERLESS:-}" = 1 ]; then
+    E2E_MODE="serverless harness (forced)"
+  elif [ "${NASHA_E2E_SERVERLESS:-}" != 0 ] && ! node -e "require('net').createServer().listen(0,'127.0.0.1',function(){this.close()}).on('error',()=>process.exit(1))" 2>/dev/null; then
+    export NASHA_E2E_SERVERLESS=1
+    E2E_MODE="serverless harness (no port can be opened here, so no preview server)"
+  else
+    E2E_MODE="preview server"
   fi
 }
 
@@ -105,9 +135,9 @@ check_main() {
   local jobs=() skip_e2e=false arg
   for arg in "$@"; do
     case "$arg" in
-      dotnet|site|secrets|live) jobs+=("$arg") ;;
+      dotnet|site|e2e|secrets|live) jobs+=("$arg") ;;
       --skip-e2e) skip_e2e=true ;;
-      -h|--help) sed -n '2,12p' "${BASH_SOURCE[0]}"; return 0 ;;
+      -h|--help) sed -n '2,14p' "${BASH_SOURCE[0]}"; return 0 ;;
       *) echo "Unknown option: $arg (try --help)" >&2; return 2 ;;
     esac
   done
@@ -126,6 +156,7 @@ check_main() {
     case "$CHECK_JOB" in
       dotnet) check_dotnet ;;
       site) check_site "$skip_e2e" ;;
+      e2e) check_e2e ;;
       secrets) check_secrets ;;
       live) step "live: production refuses a forged identity"; "$CHECK_ROOT/scripts/check-live-auth.sh" ;;
     esac
@@ -141,6 +172,9 @@ check_main() {
   else
     step "PASSED what ran. NOT RUN, so CI may still fail: ${missing[*]}"
   fi
+  case "${E2E_MODE:-}" in
+    serverless*) echo "Note: the end-to-end tests ran in the serverless harness, not on the preview server CI uses." ;;
+  esac
 }
 
 # Run only when executed; publish.sh sources the functions above.

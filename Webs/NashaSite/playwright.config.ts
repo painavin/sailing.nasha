@@ -1,13 +1,26 @@
 import { defineConfig, devices } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
 
 // End-to-end tests against the built site (`pnpm build` first). Not part of `pnpm test`.
 const isCi = Boolean(process.env.CI);
 const useBundledChromium = process.env.E2E_BROWSER?.trim() === 'chromium';
 const port = 4400;
-// E2E_BASE_URL points the tests at a server that is already running (NashaWeb on 7180 in the Claude
-// sandbox, which can't open the preview port); then Playwright starts no server of its own.
+// NASHA_E2E_SERVERLESS=1 serves dist/ through Playwright routing and starts no server, for the Claude
+// sandbox, which can't open a port (e2e/serverless.ts, docs/guides/e2e-specs.md). CI keeps the preview server.
+const serverless = process.env.NASHA_E2E_SERVERLESS === '1';
+// E2E_BASE_URL points the tests at a server that is already running (NashaWeb on 7180, or the live site);
+// then Playwright starts no server of its own.
 const externalBaseUrl = process.env.E2E_BASE_URL?.trim() ?? '';
-const baseURL = externalBaseUrl || `http://localhost:${String(port)}`;
+const baseURL = serverless
+  ? 'http://nasha.test'
+  : externalBaseUrl || `http://localhost:${String(port)}`;
+
+// Edge binds a socket in a temp directory, which the sandbox refuses under the default TMPDIR (only /tmp is allowed).
+const browserTmp = '/tmp/nasha-e2e-tmp';
+if (serverless) {
+  mkdirSync(browserTmp, { recursive: true });
+  process.env.TMPDIR = browserTmp;
+}
 
 export default defineConfig({
   testDir: './e2e',
@@ -26,7 +39,7 @@ export default defineConfig({
       ? { name: 'chromium', use: { ...devices['Desktop Chrome'] } }
       : { name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
   ],
-  ...(externalBaseUrl
+  ...(serverless || externalBaseUrl
     ? {}
     : {
         webServer: {

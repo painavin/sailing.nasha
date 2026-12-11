@@ -1,5 +1,5 @@
 // Links on a note (decisions #57 and #60): added through the Attach menu, shown, removed, and the click-to-play YouTube player, against a stateful stub of the notes API.
-import { expect, test, type Page, type Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import {
   SAMPLE_NOW,
   sampleAllNotes,
@@ -7,7 +7,7 @@ import {
   sampleListItems,
   sampleSettings,
 } from '../src/components/logbook/data/fixtures';
-import { expectNoBlockingAxeViolations, stubSignIn } from './support';
+import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
 
 const API = '/api/vessels/nasha';
 const VIDEO = 'dQw4w9WgXcQ';

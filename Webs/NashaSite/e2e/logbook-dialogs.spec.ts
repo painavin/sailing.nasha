@@ -1,12 +1,12 @@
 // The Edit project dialog sits in the middle of the viewport, desktop and phone (Tailwind preflight once pinned it top left).
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   SAMPLE_NOW,
   sampleDetails,
   sampleList,
   sampleSettings,
 } from '../src/components/logbook/data/fixtures';
-import { stubSignIn } from './support';
+import { expect, stubSignIn, test } from './support';
 
 const API = '/api/vessels/nasha';
 

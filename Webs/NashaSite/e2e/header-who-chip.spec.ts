@@ -1,9 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   accountButton,
+  expect,
   expectNoBlockingAxeViolations,
+  ignoreApi,
   personName,
   stubSignIn,
+  test,
   waitForAccount,
 } from './support';
 
@@ -62,6 +65,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await stubSignIn(page, 'crew', { authMeMs: 600 });
+      await ignoreApi(page, '**/api/vessels/**'); // the logbook page asks; only the header is measured
       await page.goto('/');
       await waitForAccount(page, 'crew');
       await installSampler(page);
@@ -69,6 +73,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       for (const path of ['/logbook/', '/account/', '/']) {
         await page.goto(path);
         await expect(accountButton(page)).toBeVisible();
+        // The sampler runs on animation frames, which a busy machine delivers late: wait for the swap to be recorded.
+        await expect
+          .poll(async () => (await frames(page)).some((frame) => frame.button !== null))
+          .toBe(true);
         const seen = await frames(page);
         const firstChip = seen.findIndex((frame) => frame.chip !== null);
         const firstButton = seen.findIndex((frame) => frame.button !== null);
@@ -113,6 +121,7 @@ test('the chip shows the remembered name, is hidden from assistive tech and not 
   page,
 }) => {
   await stubSignIn(page, 'crew', { authMeMs: 1500 });
+  await ignoreApi(page, '**/api/vessels/**'); // the logbook page asks; only the header is checked
   await page.goto('/');
   await waitForAccount(page, 'crew');
   await page.goto('/logbook/', { waitUntil: 'commit' });

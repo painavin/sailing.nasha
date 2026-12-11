@@ -1,5 +1,5 @@
 // A note's cost and the project's "Spent so far" (decision #52), against a small stateful stub of the notes API.
-import { expect, test, type Page, type Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import {
   SAMPLE_NOW,
   sampleAllNotes,
@@ -7,7 +7,7 @@ import {
   sampleListItems,
   sampleSettings,
 } from '../src/components/logbook/data/fixtures';
-import { expectNoBlockingAxeViolations, stubSignIn } from './support';
+import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
 
 type Role = 'owner' | 'crew';
 
