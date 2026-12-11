@@ -15,12 +15,20 @@
 ## 2. A poisoned request
 
 1. Read the failure: Application Insights, `traces | where message has "ProcessRequestPoisoned"` (vessel and step, counts only), and the last summary in the run record (`tracking-run:nasha` in the `logbook` container, or the Process button's panel).
-2. Fix the cause. The common one is step 1 refusing because segments of another splitter version are stored: run `NashaApp tracking process --apply --rebuild --env prod` (a person, never the queue).
+2. Fix the cause.
+   The common one is step 1 refusing because segments of another splitter version are stored: run `NashaApp tracking process --apply --rebuild --env prod` (a person, never the queue).
 3. Run the three steps by hand (section 4), or press the Process button, and then delete the poison messages (Azure portal, `svnashastorage`, Queues, `process-requests-poison`; or `az storage message clear --queue-name process-requests-poison --account-name svnashastorage --auth-mode login`).
 
 ## 3. The flag is set but nothing is queued
 
-The flag blocks new requests, so a lost message would stop processing. Clear it by running once by hand (section 4): a run clears `requested` when it takes the lock from the queue; a hand run through the CLI does not, so also clear it: the next new fix finds the flag set and does nothing. If that happens, set `requested` to false in the record (`tracking-run:nasha`), or press the Process button once and then write a fix. Check the queue depth first: `az storage queue list --account-name svnashastorage --auth-mode login`.
+The flag blocks new requests, so a lost message would stop processing.
+Clear it by running once by hand (section 4):
+
+- A run clears `requested` when it takes the lock from the queue.
+- A hand run through the CLI does not, so also clear it: the next new fix finds the flag set and does nothing.
+
+If that happens, set `requested` to false in the record (`tracking-run:nasha`), or press the Process button once and then write a fix.
+Check the queue depth first: `az storage queue list --account-name svnashastorage --auth-mode login`.
 
 ## 4. Run the steps by hand
 
@@ -30,8 +38,10 @@ NashaApp tracking public --apply --env prod           # step 2, needs a privacy 
 NashaApp tracking stats --apply --env prod            # step 3, the lifetime stats
 ```
 
-Each prints counts and a `Took` line, never a position. Do them in this order.
+Each prints counts and a `Took` line, never a position.
+Do them in this order.
 
 ## 5. After a deploy
 
-`what-if` does not show app settings, so check them: `az functionapp config appsettings list -n svnasha-fn -g svnasha-rg --subscription sub-free --query "[?starts_with(name,'NashaQueue') || name=='Nasha__Storage__QueueEndpoint'].name" -o tsv`. Deploy the Bicep before publishing the API, as in the [deploy runbook](deploy.md).
+`what-if` does not show app settings, so check them: `az functionapp config appsettings list -n svnasha-fn -g svnasha-rg --subscription sub-free --query "[?starts_with(name,'NashaQueue') || name=='Nasha__Storage__QueueEndpoint'].name" -o tsv`.
+Deploy the Bicep before publishing the API, as in the [deploy runbook](deploy.md).
