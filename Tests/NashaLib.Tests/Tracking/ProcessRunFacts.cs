@@ -173,6 +173,19 @@ public sealed class ProcessRunFacts
     }
 
     [Fact]
+    public async Task ARunWithTheRulesOffNeedsNoPrivacyZoneAndRefreshesThePublicRecord()
+    {
+        var harness = new ProcessHarness(publicOptions: new PublicTrackingOptions { DelayMinutes = 0 });
+        await harness.SeedAsync();
+
+        var summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
+
+        Assert.Equal(ProcessRunStatus.Done, summary.Status);
+        Assert.Equal(ProcessStepStatus.Done, summary.Steps[1].Status);
+        Assert.NotNull((await harness.PublicStore.GetAsync(Vessels.Nasha, None)).Value);
+    }
+
+    [Fact]
     public async Task ARunWithNoPrivacyZoneSkipsThePublicStepInPlainWordsAndStillDoesTheStats()
     {
         var harness = new ProcessHarness(publicOptions: new PublicTrackingOptions());

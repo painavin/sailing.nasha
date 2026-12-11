@@ -231,9 +231,9 @@ public sealed class ProcessRunner(
             cancellationToken,
             async stepToken =>
             {
-                // The zones come from the stored settings, so reload them first; a store that can't be read stops the run.
+                // The zones and delay come from the stored settings, so reload them first; a store that can't be read stops the run. Rules off (delay 0) needs no zone.
                 await settings.RefreshAsync(stepToken);
-                if (publicOptions.CurrentValue.PrivacyZones.Count == 0)
+                if (!publicOptions.CurrentValue.RulesOff && publicOptions.CurrentValue.PrivacyZones.Count == 0)
                 {
                     return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Skipped, NoZonesMessage, Counts());
                 }

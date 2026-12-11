@@ -169,7 +169,7 @@ In words:
 | Step | Runs | Skipped or ends when |
 |---|---|---|
 | 1 Passage log | `PassageLogProcessor` with `Apply`; `Rebuild` only from the button | A failure stops the chain. |
-| 2 Public passages | `PublicPassagesProcessor` with `Apply`, `AllowNoZones = false` | **Skipped in plain words when no privacy zone is saved** (no override in the run; `ProcessRunner` makes this check before it knows about the rules-off mode, so a run with the rules off and no zone also skips step 2, see [15](#15-simplification-candidates)). A skip or a failure does **not** stop step 3; a failure still makes the run failed at step 2. |
+| 2 Public passages | `PublicPassagesProcessor` with `Apply`, `AllowNoZones = false` | **Skipped in plain words when no privacy zone is saved (not when the rules are off, delay 0, which needs no zone)** (no override in the run). A skip or a failure does **not** stop step 3; a failure still makes the run failed at step 2. |
 | 3 Lifetime stats | `LifetimeStatsProcessor` with `Apply`; reads only the Segments | A failure ends the run as failed. |
 
 - If step 1 read no GPS fixes at all, the run is `Skipped` ("no stored positions") and steps 2 and 3 are `NotRun`.

@@ -71,10 +71,6 @@
 - A "current rules" digest page was offered and not requested.
 - The `docs/plan/gps-tracking.md` row "TTL between 30 and 90 days" is still a proposal. Mark it superseded by decision #82, or leave it.
 
-### 16. Rules-off mode and the run service
-
-- `ProcessRunner` skips the public step when no privacy zone is saved. At delay 0 zones are irrelevant, so the queued run and the Process button do not refresh the public record in rules-off mode unless a zone is saved. Only `tracking public --apply` does. Small code fix: skip only when the delay is above 0 and no zone is saved. **Waits on:** Navin's go, then an agent.
-
 ### 18. Settings still to wire
 
 The owner's settings page lists every setting; those below still show "Coming soon" because nothing reads them yet ([settings reference](../guides/settings-reference.md), "Coming soon" status; how to wire one: [admin settings guide, adding a setting](../guides/admin-settings.md#3-adding-a-setting)).
@@ -94,17 +90,9 @@ The owner's settings page lists every setting; those below still show "Coming so
 - **Local lesson:** the Local environment defaults to the in-memory store, so a separate import and process lose the data; the script sets `Nasha__Storage__Provider=Sqlite` for Local and fails if the process step reads 0 GPS fixes. The first local run wrote 6,120 GPS fixes into memory.
 - **Waits on:** the push (Navin's go), then Claude runs steps 2 and 3 with the what-if shown first, and Navin runs steps 4 and 5 himself.
 
-### 31. gitleaks on the built site output
-
-- `gitleaks dir` flags the public Azurite dev-storage key in the gitignored `Webs/NashaSite/dist/_astro/browser.*.js`. Build noise, not a secret, and the history scan is clean; consider an allow-list entry in `.gitleaks.toml` so a working-tree scan is quiet. **Waits on:** Navin's go.
-
 ### 33. Pre-push rule in CLAUDE.md
 
 - Proposed sentence for "Build, Test and Change Management": "Before any push, run every CI check, not a hand-picked subset: for the site that is `pnpm check`, `lint`, `format:check` (fix with `pnpm exec prettier --write <file>`), `test`, `build`, `test:dist` and `api:types:check`, and for .NET `dotnet format Nasha.sln --verify-no-changes`. `scripts/check.sh --skip-e2e` runs all of these, so prefer it over typing the list." Also: `pnpm lint` needs `pnpm check` first on a fresh checkout (it generates the Astro types). **Waits on:** Navin's approval.
-
-### 34. The docs link check is not in CI
-
-- The link and anchor checker I run (`/tmp/fix-processing-links.py`) is not part of CI or `scripts/check.sh`, so a broken doc link or anchor is caught only when someone runs it. The settings reference has its own link test; nothing covers the rest of `docs/`. Idea: move the checker into `scripts/` and call it from `check.sh` and CI (two known `%20` PDF links need handling). **Waits on:** Navin's go.
 
 ## Closed
 
