@@ -55,3 +55,50 @@ public sealed record TrackPropertiesResponse(
 
 // The newest valid fix, for the Live card and the default window (S6, Crew and up). Time is UTC.
 public sealed record LatestFixResponse(DateTimeOffset Time, double Latitude, double Longitude);
+
+public static class SegmentRoutes
+{
+    public const string Segments = "tracking/segments";
+}
+
+// Raw query strings, parsed by SegmentsApi so both hosts answer a bad one the same way. Vessel defaults to "nasha".
+public sealed record SegmentsQuery
+{
+    public string? Vessel { get; init; }
+
+    public string? From { get; init; }
+
+    public string? Until { get; init; }
+}
+
+public sealed record SegmentPointResponse(double Latitude, double Longitude);
+
+// A Leg's simplified track as a GeoJSON Feature of a LineString, with one UTC time per coordinate. Stays carry none.
+public sealed record SegmentTrackResponse(string Type, TrackGeometryResponse Geometry, IReadOnlyList<DateTimeOffset> Times);
+
+// Distances are nautical miles, speeds knots, times UTC. Centre and RadiusM (metres) are on a Stay only; Track on a Leg only.
+// Open means its end still moves as fixes arrive. Private data: exact positions (S6).
+public sealed record SegmentResponse(
+    string Id,
+    string Kind,
+    DateTimeOffset Start,
+    DateTimeOffset End,
+    SegmentPointResponse StartPosition,
+    SegmentPointResponse EndPosition,
+    int FixCount,
+    double DistanceNm,
+    double StraightLineNm,
+    double MovingSeconds,
+    double StoppedSeconds,
+    double? AvgSogKn,
+    double MaxSogKn,
+    double? AvgCourseDegTrue,
+    int GapCount,
+    double GapSeconds,
+    bool Open,
+    string SplitterVersion,
+    SegmentPointResponse? Centre,
+    double? RadiusM,
+    SegmentTrackResponse? Track);
+
+public sealed record SegmentListResponse(IReadOnlyList<SegmentResponse> Segments);

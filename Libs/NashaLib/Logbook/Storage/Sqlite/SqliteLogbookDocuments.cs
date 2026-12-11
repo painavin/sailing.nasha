@@ -158,6 +158,9 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             LogbookQueryKind.Notes => matches
                 .OrderByDescending(stored => RecordedAtOf(stored.Body))
                 .ThenByDescending(stored => IdOf(stored.Body), StringComparer.Ordinal),
+            LogbookQueryKind.Segments => matches
+                .OrderBy(stored => SegmentTimeOf(stored.Body, "start"))
+                .ThenBy(stored => IdOf(stored.Body), StringComparer.Ordinal),
             LogbookQueryKind.Children => matches.Select(stored => new StoredDocument(new JsonObject { ["id"] = IdOf(stored.Body) }, string.Empty)),
             LogbookQueryKind.ProjectRows => matches.Select(stored => new StoredDocument(
                 new JsonObject
@@ -202,6 +205,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             LogbookQueryKind.People => [CosmosDocumentMapping.PersonType],
             LogbookQueryKind.Children => [CosmosDocumentMapping.TaskType, CosmosDocumentMapping.NoteType],
             LogbookQueryKind.All => [],
+            LogbookQueryKind.Segments => [NashaLib.Tracking.Segment.DocumentType],
             _ => throw new ArgumentOutOfRangeException(nameof(query), query.Kind, "Unknown logbook query."),
         };
         var byProject = query.Kind is LogbookQueryKind.Tasks or LogbookQueryKind.Notes or LogbookQueryKind.Children;
@@ -259,8 +263,16 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         LogbookQueryKind.TasksDueBefore => (string?)body["status"] != ProjectTaskStatus.Done.ToString()
             && StoredInstant.ReadField(body["dueDate"], IdOf(body), "dueDate") is { } due
             && StoredInstant.ToEpochMilliseconds(due) < StoredInstant.ToEpochMilliseconds(query.Before!.Value),
+        LogbookQueryKind.Segments => (query.From is not { } from || SegmentTimeOf(body, "end") >= StoredInstant.ToEpochMilliseconds(from))
+            && (query.Until is not { } until || SegmentTimeOf(body, "start") < StoredInstant.ToEpochMilliseconds(until)),
         _ => true,
     };
+
+    // A segment's times are epoch ms; text or a missing field throws, naming the document (decision #83).
+    private static long SegmentTimeOf(JsonObject body, string field) =>
+        StoredInstant.ReadField(body[field], IdOf(body), field) is { } time
+            ? StoredInstant.ToEpochMilliseconds(time)
+            : throw new InvalidDataException($"Segment {IdOf(body)} has no {field}.");
 
     // A missing date sorts last; text throws, naming the document (decision #83).
     private static long RecordedAtOf(JsonObject body) =>

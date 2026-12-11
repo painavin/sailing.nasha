@@ -231,12 +231,12 @@ public sealed class TrackingApi(IFixStore fixStore, RoleGuard roleGuard, TimePro
     }
 
     // A time with no offset counts as UTC (Q3: stored and sent in UTC).
-    private static bool TryParseTime(string text, out DateTimeOffset time) =>
+    internal static bool TryParseTime(string text, out DateTimeOffset time) =>
         DateTimeOffset.TryParse(
             text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out time);
 
     // One tolerance for every leg, doubled until the whole answer fits under MaxPoints.
-    private static List<IReadOnlyList<PositionFix>> Simplify(IReadOnlyList<IReadOnlyList<PositionFix>> legs)
+    internal static List<IReadOnlyList<PositionFix>> Simplify(IReadOnlyList<IReadOnlyList<PositionFix>> legs)
     {
         for (var toleranceM = StartToleranceM; ; toleranceM *= 2)
         {

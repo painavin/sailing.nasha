@@ -81,6 +81,8 @@ public static class NashaStorageServices
         services.TryAddSingleton<ILifetimeStatsStore>(provider => new CosmosLifetimeStatsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // S3, S9: the derived public passages, the same way.
         services.TryAddSingleton<IPublicPassagesStore>(provider => new CosmosPublicPassagesStore(provider.GetRequiredService<ILogbookDocuments>()));
+        // D0: track segments (legs and stays), private, the same way.
+        services.TryAddSingleton<ISegmentStore>(provider => new CosmosSegmentStore(provider.GetRequiredService<ILogbookDocuments>()));
         // Decision #88: owner settings, one document per area in the same container.
         services.TryAddSingleton<ISettingsStore>(provider => new CosmosSettingsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // Decision #82: position fixes in their own container, which this never creates.
@@ -154,6 +156,9 @@ public static class NashaStorageServices
         services.TryAddSingleton<IPublicPassagesStore>(provider => IsSqlite(provider)
             ? new CosmosPublicPassagesStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryPublicPassagesStore());
+        services.TryAddSingleton<ISegmentStore>(provider => IsSqlite(provider)
+            ? new CosmosSegmentStore(provider.GetRequiredService<SqliteLogbookDocuments>())
+            : new InMemorySegmentStore());
         services.TryAddSingleton<ISettingsStore>(provider => IsSqlite(provider)
             ? new CosmosSettingsStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemorySettingsStore());

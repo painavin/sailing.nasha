@@ -67,6 +67,22 @@ public static class TrackingEndpoints
             return ToHttp(result, principal);
         }).WithName("GetLatestFix");
 
+        // D0: private (Crew and up, checked in SegmentsApi); never anonymous.
+        tracking.MapGet(SegmentRoutes.Segments, async (
+            [FromQuery] string? vessel,
+            [FromQuery] string? from,
+            [FromQuery] string? until,
+            HttpContext http,
+            PrincipalReader reader,
+            SegmentsApi segmentsApi,
+            CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            var query = new SegmentsQuery { Vessel = vessel, From = from, Until = until };
+            var result = await segmentsApi.GetSegmentsAsync(principal, query, cancellationToken);
+            return ToHttp(result, principal);
+        }).WithName("GetSegments");
+
         return api;
     }
 

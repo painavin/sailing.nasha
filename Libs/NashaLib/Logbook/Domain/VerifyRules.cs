@@ -43,6 +43,7 @@ public static class VerifyRules
         CosmosDocumentMapping.PersonType,
         NashaLib.Tracking.LifetimeStats.DocumentType,
         NashaLib.Tracking.PublicPassagesRecord.DocumentType,
+        NashaLib.Tracking.Segment.DocumentType,
     ];
 
     private static readonly HashSet<string> _statuses = new(Enum.GetNames<ProjectStatus>(), StringComparer.Ordinal);

@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracking/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSegments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -744,6 +760,56 @@ export interface components {
             value: null | components["schemas"]["JsonNode"];
             /** @default false */
             confirm: boolean;
+        };
+        SegmentListResponse: {
+            segments: components["schemas"]["SegmentResponse"][];
+        };
+        SegmentPointResponse: {
+            /** Format: double */
+            latitude: number | string;
+            /** Format: double */
+            longitude: number | string;
+        };
+        SegmentResponse: {
+            id: string;
+            kind: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            startPosition: components["schemas"]["SegmentPointResponse"];
+            endPosition: components["schemas"]["SegmentPointResponse"];
+            /** Format: int32 */
+            fixCount: number | string;
+            /** Format: double */
+            distanceNm: number | string;
+            /** Format: double */
+            straightLineNm: number | string;
+            /** Format: double */
+            movingSeconds: number | string;
+            /** Format: double */
+            stoppedSeconds: number | string;
+            /** Format: double */
+            avgSogKn: null | number | string;
+            /** Format: double */
+            maxSogKn: number | string;
+            /** Format: double */
+            avgCourseDegTrue: null | number | string;
+            /** Format: int32 */
+            gapCount: number | string;
+            /** Format: double */
+            gapSeconds: number | string;
+            open: boolean;
+            splitterVersion: string;
+            centre: null | components["schemas"]["SegmentPointResponse"];
+            /** Format: double */
+            radiusM: null | number | string;
+            track: null | components["schemas"]["SegmentTrackResponse"];
+        };
+        SegmentTrackResponse: {
+            type: string;
+            geometry: components["schemas"]["TrackGeometryResponse"];
+            times: string[];
         };
         SettingCategoryView: {
             id: string;
@@ -2347,6 +2413,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LatestFixResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSegments: {
+        parameters: {
+            query?: {
+                vessel?: string;
+                from?: string;
+                until?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SegmentListResponse"];
                 };
             };
             /** @description Bad Request */

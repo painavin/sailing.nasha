@@ -114,6 +114,9 @@ public static class AuditActions
     // The derived public-passages record rewritten by tracking public (S3, S9); field names only, never a position.
     public const string PublicPassagesCompute = "public.passages.compute";
 
+    // The derived segments (legs and stays) rewritten by tracking process (D0); field names only, never a position.
+    public const string TrackingSegmentsCompute = "tracking.segments.compute";
+
     // An owner setting saved or reset on the settings page (decision #88); the entry names the setting, never the value.
     public const string SettingUpdate = "setting.update";
 

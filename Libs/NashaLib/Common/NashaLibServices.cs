@@ -52,6 +52,11 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(LifetimeStatsOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LifetimeStatsOptions>, LifetimeStatsOptionsValidator>());
+        // D1: the leg and stay splitter's thresholds (docs/guides/passage-log.md).
+        services.AddOptions<SegmentOptions>()
+            .Bind(configuration.GetSection(SegmentOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SegmentOptions>, SegmentOptionsValidator>());
 
         // Decision #88: owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
         // The store is the host's (Cosmos, SQLite or memory); a host with no storage at all reads defaults from an empty in-memory one.
@@ -66,6 +71,7 @@ public static class NashaLibServices
             provider.GetRequiredService<TimeProvider>()));
         services.AddSettingsBackedOptions<PublicTrackingOptions>(PublicTrackingOptions.SectionName);
         services.AddSettingsBackedOptions<LifetimeStatsOptions>(LifetimeStatsOptions.SectionName);
+        services.AddSettingsBackedOptions<SegmentOptions>(SegmentOptions.SectionName);
 
         // Logic takes TimeProvider so tests can drive time (safety-critical code, CLAUDE.md).
         services.TryAddSingleton(TimeProvider.System);
