@@ -115,7 +115,7 @@ public sealed partial class SettingsTextFacts
             {
                 var saved = await service.SaveAsync(edit, JsonValue.Create(1), CancellationToken.None);
                 var reset = await service.ResetAsync(edit, CancellationToken.None);
-                messages.AddRange(new[] { saved, reset }.Where(result => result.IsFailure).SelectMany(result => new[] { result.Error.Message }.Concat(result.Error.FieldErrors?.Values.SelectMany(texts => texts) ?? [])));
+                messages.AddRange(new[] { saved, reset }.Where(result => result.IsFailure).Select(result => result.Error!).SelectMany(error => new[] { error.Message }.Concat(error.FieldErrors?.Values.SelectMany(texts => texts) ?? [])));
             }
         }
 
