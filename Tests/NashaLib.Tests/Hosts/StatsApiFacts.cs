@@ -64,6 +64,7 @@ public class StatsApiFacts
         new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayHours = delayHours }),
         new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
         time ?? new FakeTimeProvider(_now),
+        TestRateLimiter.New(),
         logger ?? new FakeLogger<StatsApi>());
 
     private static Task<Result<LifetimeStatsResponse>> GetAsync(StatsApi api, string? address = "203.0.113.7") => api.GetLifetimeAsync(address, None);
@@ -194,9 +195,10 @@ public class StatsApiFacts
 
         var limited = await GetAsync(api, "198.51.100.1");
         Assert.Equal(ErrorKind.RateLimited, limited.Error!.Kind);
+        Assert.Equal("Too many requests; try again in a minute.", limited.Error.Message);
         Assert.True((await GetAsync(api, "198.51.100.2")).IsSuccess);
 
-        time.Advance(PerAddressRateLimiter.Window);
+        time.Advance(RateLimitPolicies.PublicStats.Window);
 
         Assert.True((await GetAsync(api, "198.51.100.1")).IsSuccess);
     }

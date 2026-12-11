@@ -460,7 +460,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - Details and what it protects: [basemap guide](../guides/basemap.md#in-azure-production).
 - `stats/lifetime`:
   - All zeros (pending) before the first run.
-  - Query string ignored, per-address rate limit (429).
+  - Query string ignored, per-address rate limit (429, [rate limiting](rate-limiting.md)).
   - `Cache-Control: public, max-age=3600`.
   - No positions or times finer than the start date.
   - See [lifetime stats](../guides/lifetime-stats.md).

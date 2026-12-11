@@ -54,7 +54,7 @@ The `ClientEvent` line has a fixed template, so its named properties are in `cus
 Never: a URL with a query or SAS, a token, an email, a name, note text, a file name, caption, EXIF or location.
 The report is skipped for a visitor with data-saver on, capped per page load, and sent as one request per distinct failure.
 
-The limits on `POST /api/client-log` are in `ClientLogApi` (`PerCallerLimit`, `TotalLimit`, `Window`, `MaxRequestBytes`); change them there only.
+The limits on `POST /api/client-log` are in `ClientLogApi` (`PerCallerLimit`, `TotalLimit`, `MaxRequestBytes`) and the shared window in [rate limiting](../architecture/rate-limiting.md); change them there only.
 Over the limit the endpoint answers 429 and the browser ignores it.
 
 ## 3. Queries

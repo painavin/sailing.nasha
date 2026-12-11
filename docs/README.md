@@ -310,6 +310,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Requirements](product/requirements.md) | DRAFT | All requirements, with IDs: access, brand, landing page, content, location privacy, logbook, maintenance, alarms, boat link, cameras, crew, data, platform, later phases, open questions |
 | [Architecture](architecture/architecture.md) | DRAFT | Components, request flows, the data model (Cosmos containers, blob containers), the security model, and the boat check-in contract |
 | [Technology and tools](architecture/tech-stack.md) | DRAFT | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, trials to run first |
+| [Rate limiting](architecture/rate-limiting.md) | DRAFT | The one shared rate limiter, its policies and windows, the bounded table, and how the caller's address is read |
 | [Boat data on the site](architecture/boat-data.md) | DRAFT | The front end's `BoatDataSource` contract, the `PlaceholderBoatData` rules ("Sample data", a fictional track far from the boat), and the stats bar and timelapse teaser |
 | [Site plumbing](architecture/site-plumbing.md) | DRAFT | Canonical addresses, link previews, sitemap, the Static Web Apps config (CSP, caching, 404), the analytics recommendation (Q16) and the privacy policy page (Q17) |
 | [Site design](architecture/site-design.md) | DRAFT | The site's look: colour tokens and their contrast in light and dark, type, the theme switch, interim wordmark and emblem, photos, the header with its tabs and account menu, and the tab pages |

@@ -128,6 +128,7 @@ public sealed class BasemapApiFacts
             Options.Create(new NashaOptions { Environment = environment }),
             reader ?? new SettingsReader(settingsStore ?? new InMemorySettingsStore(), clock),
             clock,
+            TestRateLimiter.New(),
             logger ?? new CapturingLogger<BasemapApi>());
         return (api, service, clock);
     }
@@ -420,12 +421,13 @@ public sealed class BasemapApiFacts
         var afterWindow = await api.GetTokenAsync("198.51.100.1", CancellationToken.None);
 
         Assert.Equal(ErrorKind.RateLimited, refused.Error!.Kind);
+        Assert.Equal("Too many map token requests; try again in a minute.", refused.Error.Message);
         Assert.True(other.IsSuccess);
         Assert.True(afterWindow.IsSuccess);
     }
 
     [Fact]
-    public async Task CallersWithNoAddressShareOneBucketAndTheTableIsBounded()
+    public async Task CallersWithNoAddressShareOneBucketAndAFloodDoesNotRefuseTheNextVisitor()
     {
         var (api, _, _) = Make(tokenOptions: new BasemapTokenOptions { RateLimitPerMinute = 2 });
 
@@ -434,12 +436,12 @@ public sealed class BasemapApiFacts
         Assert.True((await api.GetTokenAsync(null, CancellationToken.None)).IsFailure);
 
         var (flooded, _, _) = Make();
-        for (var callerIdx = 0; callerIdx < BasemapApi.MaxTrackedCallers; callerIdx++)
+        for (var callerIdx = 0; callerIdx < new RateLimiterOptions().MaxTrackedClients + 50; callerIdx++)
         {
             await flooded.GetTokenAsync($"caller-{callerIdx}", CancellationToken.None);
         }
 
-        Assert.Equal(ErrorKind.RateLimited, (await flooded.GetTokenAsync("one-more", CancellationToken.None)).Error!.Kind);
+        Assert.True((await flooded.GetTokenAsync("one-more", CancellationToken.None)).IsSuccess);
     }
 
     [Fact]
@@ -484,10 +486,10 @@ public sealed class BasemapApiFacts
         Assert.Equal(expected, ClientAddress.Normalise(value));
 
     [Fact]
-    public void TheFirstForwardedEntryIsTheCallerAndAJunkHeaderFallsBackToTheSocket()
+    public void TheLastForwardedEntryIsTheCallerAndAJunkHeaderFallsBackToTheSocket()
     {
         var context = new DefaultHttpContext();
-        context.Request.Headers[ClientAddress.ForwardedFor] = "203.0.113.9, 10.0.0.1";
+        context.Request.Headers[ClientAddress.ForwardedFor] = "10.0.0.1, 203.0.113.9";
         Assert.Equal("203.0.113.9", ClientAddress.From(context.Request));
 
         var junk = new DefaultHttpContext();

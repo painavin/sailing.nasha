@@ -55,6 +55,7 @@ public sealed class StatsApi(
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<SiteOptions> site,
     TimeProvider timeProvider,
+    IRateLimiter limiter,
     ILogger<StatsApi> logger)
 {
     // An hour: the figures change only when the processor runs, and the delay already blurs them.
@@ -63,13 +64,11 @@ public sealed class StatsApi(
     // Per client address and per instance, best effort; the hour of cache does the real work.
     public const int RateLimitPerMinute = SiteOptions.DefaultPublicRateLimitPerMinute;
 
-    private readonly PerAddressRateLimiter _limiter = new();
-
     // The query string is never read: it cannot change the answer or the cache key (F6).
     public async Task<Result<LifetimeStatsResponse>> GetLifetimeAsync(string? callerAddress, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        if (!_limiter.TryCount(callerAddress, now, site.CurrentValue.PublicRateLimitPerMinute))
+        if (!limiter.TryAcquire(RateLimitPolicies.PublicStats, callerAddress, site.CurrentValue.PublicRateLimitPerMinute, now))
         {
             return Error.RateLimited("Too many requests; try again in a minute.");
         }

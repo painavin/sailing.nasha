@@ -25,6 +25,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using NashaApi.Helpers;
+
 using NashaLib.Common;
 using NashaLib.Tracking;
 
@@ -52,7 +54,7 @@ public sealed record PublicPassagePropertiesResponse(
     double DistanceNm);
 
 public sealed partial class PublicPassagesApi(
-    IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> options, IOptionsMonitor<SiteOptions> site, TimeProvider timeProvider, ILogger<PublicPassagesApi> logger)
+    IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> options, IOptionsMonitor<SiteOptions> site, TimeProvider timeProvider, IRateLimiter limiter, ILogger<PublicPassagesApi> logger)
 {
     // Five minutes: the record changes only when the processor runs, and the delay already blurs it.
     public const string CacheControl = "public, max-age=300";
@@ -69,20 +71,7 @@ public sealed partial class PublicPassagesApi(
     // the database's request units.
     public const int RateLimitPerMinute = SiteOptions.DefaultPublicRateLimitPerMinute;
 
-    public const int MaxTrackedCallers = 10_000;
-
-    public static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
-
     private readonly SemaphoreSlim _readGate = new(1, 1);
-
-    private readonly Lock _rateGate = new();
-
-    private readonly Dictionary<string, int> _calls = new(StringComparer.Ordinal);
-
-    // Oldest caller first, so a full table drops the oldest rather than refusing a new visitor.
-    private readonly Queue<string> _callerOrder = new();
-
-    private DateTimeOffset _windowStart;
 
     // An immutable entry behind a volatile reference: a reader outside the gate sees the old one or the new one, never a mix.
     private volatile CacheEntry? _cached;
@@ -102,7 +91,7 @@ public sealed partial class PublicPassagesApi(
     public async Task<Result<PublicPassagesResponse>> GetAsync(string? callerAddress, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        if (!TryCountCall(callerAddress, now))
+        if (!limiter.TryAcquire(RateLimitPolicies.PublicPassages, callerAddress, site.CurrentValue.PublicRateLimitPerMinute, now))
         {
             return Error.RateLimited("Too many requests; try again in a minute.");
         }
@@ -176,34 +165,6 @@ public sealed partial class PublicPassagesApi(
         }
 
         return now - cached.At < (cached.Response is null ? FailureCacheLifetime : CacheLifetime) ? cached : null;
-    }
-
-    private bool TryCountCall(string? callerAddress, DateTimeOffset now)
-    {
-        lock (_rateGate)
-        {
-            if (now - _windowStart >= RateWindow || now < _windowStart)
-            {
-                _windowStart = now;
-                _calls.Clear();
-                _callerOrder.Clear();
-            }
-
-            var caller = string.IsNullOrEmpty(callerAddress) ? "unknown" : callerAddress;
-            if (!_calls.TryGetValue(caller, out var count))
-            {
-                // A flood of made-up addresses pushes out the oldest, not the next real visitor.
-                if (_calls.Count >= MaxTrackedCallers)
-                {
-                    _calls.Remove(_callerOrder.Dequeue());
-                }
-
-                _callerOrder.Enqueue(caller);
-            }
-
-            _calls[caller] = count + 1;
-            return count < site.CurrentValue.PublicRateLimitPerMinute;
-        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings (delay, hold-back or privacy zones); serving an empty list until tracking public is run again.")]

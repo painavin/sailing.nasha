@@ -44,7 +44,7 @@ public class ClientLogFacts
     {
         var clock = new FixedTimeProvider(F.Now);
         var log = new FakeLogger<ClientLogApi>();
-        return new Rig(new ClientLogApi(new RoleGuard(), clock, log), log, clock);
+        return new Rig(new ClientLogApi(new RoleGuard(), clock, TestRateLimiter.New(), log), log, clock);
     }
 
     private static ClientLogRequest Valid() => new()
@@ -247,11 +247,11 @@ public class ClientLogFacts
         }
 
         // Just inside the window: still limited.
-        rig.Clock.Now = F.Now + ClientLogApi.Window - TimeSpan.FromMilliseconds(1);
+        rig.Clock.Now = F.Now + RateLimitPolicies.ClientLog.Window - TimeSpan.FromMilliseconds(1);
         Assert.Equal(ClientLogOutcome.RateLimited, rig.Api.Record(F.Editor, Valid()).Value);
 
         // Exactly one window on: a fresh count.
-        rig.Clock.Now = F.Now + ClientLogApi.Window;
+        rig.Clock.Now = F.Now + RateLimitPolicies.ClientLog.Window;
         Assert.Equal(ClientLogOutcome.Recorded, rig.Api.Record(F.Editor, Valid()).Value);
 
         // A clock that jumped back starts a new window rather than locking everyone out.

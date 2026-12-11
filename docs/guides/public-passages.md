@@ -149,11 +149,9 @@ Cost protection (the endpoint is anonymous and the subscription has a spending l
 
 - The query string is ignored entirely and is never part of any key, so a random one cannot cause another read.
 - The stored record is cached in the API for **60 seconds** (`PublicPassagesApi.CacheLifetime`), so at most one Cosmos read a minute per host instance.
-- Each caller address is limited to 60 requests a minute (`RateLimitPerMinute`, the basemap token's pattern), over which it gets a 429 that costs no read.
-- The address is the **last** `X-Forwarded-For` entry (`ClientAddress.FromProxy`), the one the platform's proxy appended, because the first is whatever the caller sends; this assumes one trusted proxy (Static Web Apps) and **must be checked after the first deploy**.
-- The table holds `MaxTrackedCallers` (10,000); when full it drops the oldest caller rather than refusing a new visitor.
+- Each caller address is limited by the shared limiter (policy `public-passages`, limit `Nasha:Site:PublicRateLimitPerMinute`), over which it gets a 429 that costs no read.
+- The window, the table bound and how the caller's address is read (the last `X-Forwarded-For` entry, **to be checked after the next deploy**) are in [rate limiting](../architecture/rate-limiting.md).
 - A failed or corrupt read is remembered for 5 seconds (`FailureCacheLifetime`) so a failing store is not read on every request; the cached answer is one immutable object read through a volatile reference.
-- The limiter is private to this API; if the shared `PerAddressRateLimiter` from the stats hardening lands, switch to it.
 - Response compression is not added in code: Functions has none to switch on without extra code, and whether Static Web Apps compresses `/api` answers is **not verified**.
 
 Cache: `public, max-age=300` on success only, set by the hosts and by the `/api/public/passages` rule in `staticwebapp.config.json`, which comes before the `/api/*` no-store rule (`PublicPassagesApiFacts` checks the order, the exact fields, both hosts and that a failure is not cached).
