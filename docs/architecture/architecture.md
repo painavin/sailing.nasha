@@ -454,7 +454,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 - `basemap/token`:
   - It returns a container-scoped read-only user-delegation SAS for the private `basemap` container (about an hour, cached and renewed on the instance), or `/basemap` with an empty token in Local.
-  - `tilesFile` is the archive to read, named by `current.json` in the container (default `tiles.pmtiles`, cached 5 minutes).
+  - `tilesFile` is the archive to read, named by the Owner's setting `Nasha:Basemap:TilesFile`, else by the fallback `current.json` in the container (default `tiles.pmtiles`; the `current.json` read is cached 5 minutes).
   - 429 when one address asks too often (best effort, per instance).
   - Details and what it protects: [basemap guide](../guides/basemap.md#in-azure-production).
 - `stats/lifetime`:

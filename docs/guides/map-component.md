@@ -97,10 +97,10 @@ Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`; the shared limits are constants o
   Distance is haversine, within about 0.5%.
 - Logging: counts only, never a position.
 
-### Latest fix (Crew, Editor, Owner)
+### Latest fix (Crew, Lookout, Editor, Owner)
 
 `GET /api/tracking/latest` (optional `vessel`): the newest valid fix as `{ time, latitude, longitude }`, 404 when there is none.
-Same role checks as the tracks, `no-store`, nothing logged but the fact.
+Guarded by `RoleGuard.RequireLocationAccess` (Crew, Lookout, Editor or Owner, A8, S6) plus the vessel's read role, `no-store`, nothing logged but the fact.
 `TrackingApi.GetLatestAsync` finds the newest day with `IFixStore.CountAsync`, then reads that day (it tries the newest 7 days with fixes, in case the newest hold only invalid ones); there is no new store method.
 
 The page uses it for the Live card and to choose its default window.
