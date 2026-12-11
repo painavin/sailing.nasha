@@ -42,7 +42,7 @@ public static class PublicPassagesEndpoints
             }
 
             // Overrides the host's /api no-store: the one public, cacheable answer.
-            PublicPassagesApi.MarkPublicCache(http.Response);
+            PublicPassagesApi.MarkPublicCache(http.Response, result.Value.PrivacyRulesOff);
             return TypedResults.Ok(result.Value);
         }).WithName("GetPublicPassages").WithTags("Public").ProducesProblem(StatusCodes.Status429TooManyRequests);
 

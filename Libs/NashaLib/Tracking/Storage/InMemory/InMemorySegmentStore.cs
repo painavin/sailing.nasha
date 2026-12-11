@@ -98,7 +98,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
         {
             IReadOnlyList<StoredLegVisibility> found = [.. _segments
                 .Where(entry => entry.Key.VesselId == vesselId)
-                .Select(entry => new StoredLegVisibility(entry.Key.Id, entry.Value.PublicVisible))
+                .Select(entry => new StoredLegVisibility(entry.Key.Id, entry.Value.PublicVisible, entry.Value.Start, entry.Value.End))
                 .OrderBy(item => item.Id, StringComparer.Ordinal)];
             return Task.FromResult(Result.Success(found));
         }

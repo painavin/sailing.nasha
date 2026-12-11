@@ -41,7 +41,7 @@ public sealed class SegmentRunRequest(string vesselId)
     // Remove segments of other splitter versions first.
     public bool Rebuild { get; init; }
 
-    // S5: a rebuild that leaves hidden passages without a matching Leg makes them visible again; it is refused unless this is set.
+    // S5: a rebuild that leaves hidden passages without a Leg of the same id is refused unless this is set (an overlapping new Leg is hidden anyway).
     public bool ConfirmHiddenLoss { get; init; }
 }
 
@@ -64,6 +64,9 @@ public sealed record SegmentsRun(
     public int HiddenKept { get; init; }
 
     public int HiddenLost { get; init; }
+
+    // S5: Legs the run hides because their time range overlaps a Leg that was hidden before it (a split, a shifted start or a merge).
+    public int HiddenByOverlap { get; init; }
 }
 
 public sealed class PassageLogProcessor(
@@ -110,6 +113,7 @@ public sealed class PassageLogProcessor(
         int hiddenKept;
         int hiddenLost;
         Dictionary<string, Segment> existingById = [];
+        List<(DateTimeOffset Start, DateTimeOffset End)> hiddenSpans = [];
         if (request.Rebuild)
         {
             // S5: the ids and flags are read first and tolerantly (an old-shape document still lists), because the purge below removes every segment.
@@ -128,6 +132,7 @@ public sealed class PassageLogProcessor(
             }
 
             toWrite = [.. split.Segments.Select(segment => hiddenIds.Contains(segment.Id) ? segment with { PublicVisible = false } : segment)];
+            hiddenSpans = [.. flags.Value.Where(item => !item.PublicVisible && item.Start is not null && item.End is not null).Select(item => (item.Start!.Value, item.End!.Value))];
             storedCount = flags.Value.Count;
         }
         else
@@ -146,6 +151,7 @@ public sealed class PassageLogProcessor(
             List<Segment> toRemove = stale.Where(segment => segment.SplitterVersion == version).ToList();
             removeIds = [.. toRemove.Select(segment => segment.Id)];
             storedCount = toRemove.Count;
+            hiddenSpans = [.. stored.Value.Where(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible).Select(segment => (segment.Start, segment.End))];
             hiddenKept = stored.Value.Count(segment => !segment.PublicVisible && newIds.Contains(segment.Id));
             hiddenLost = toRemove.Count(segment => !segment.PublicVisible);
             if (kept > 0 && request.Apply)
@@ -168,6 +174,27 @@ public sealed class PassageLogProcessor(
             storedCount = purgedCount;
         }
 
+        // S5: a Leg that overlaps a Leg hidden before this run is hidden too (hidden wins), so a split, a shifted start or a merge never publishes it.
+        List<string> forceHidden = [];
+        int byOverlap = 0;
+        toWrite = [.. toWrite.Select(segment =>
+        {
+            if (segment.Kind != SegmentKind.Leg || !hiddenSpans.Any(span => segment.Start < span.End && span.Start < segment.End))
+            {
+                return segment;
+            }
+
+            if (existingById.TryGetValue(segment.Id, out Segment? current) ? current.PublicVisible : segment.PublicVisible)
+            {
+                byOverlap++;
+                if (existingById.ContainsKey(segment.Id))
+                {
+                    forceHidden.Add(segment.Id);
+                }
+            }
+
+            return segment with { PublicVisible = false };
+        })];
         SegmentWriteCounts plan = Plan(toWrite, existingById);
         SegmentsRun run = new(split, version, plan, storedCount, kept, request.Apply)
         {
@@ -176,6 +203,7 @@ public sealed class PassageLogProcessor(
             Shortest = split.Segments.Count == 0 ? TimeSpan.Zero : split.Segments.Min(segment => segment.End - segment.Start),
             HiddenKept = hiddenKept,
             HiddenLost = hiddenLost,
+            HiddenByOverlap = byOverlap,
         };
         if (!request.Apply)
         {
@@ -187,6 +215,16 @@ public sealed class PassageLogProcessor(
         if (written.IsFailure)
         {
             return written.Error;
+        }
+
+        foreach (string id in forceHidden)
+        {
+            // The upsert keeps a stored flag, so a stored Leg that must become hidden is set on its own.
+            Result<bool> hidden = await segmentStore.SetPublicVisibleAsync(vesselId, id, false, cancellationToken);
+            if (hidden.IsFailure)
+            {
+                return hidden.Error;
+            }
         }
 
         Result<int> removed = await segmentStore.DeleteAsync(vesselId, removeIds, cancellationToken);
@@ -207,6 +245,11 @@ public sealed class PassageLogProcessor(
             changed.Add("updated");
         }
 
+        if (byOverlap > 0)
+        {
+            changed.Add("hidden");
+        }
+
         if (removed.Value + purgedCount > 0)
         {
             changed.Add("removed");
@@ -220,7 +263,7 @@ public sealed class PassageLogProcessor(
 
     public static string HiddenLossMessage(int lost) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{lost} hidden {(lost == 1 ? "passage has" : "passages have")} no matching leg after this rebuild, so {(lost == 1 ? "it" : "they")} would be visible to the public again and would need hiding again. Confirm to rebuild anyway.");
+        $"{lost} hidden {(lost == 1 ? "passage has" : "passages have")} no matching leg after this rebuild (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to rebuild anyway.");
 
     // The day counts say where the GPS fixes are, so no start date has to be guessed.
     private async Task<Result<IReadOnlyList<GpsFix>>> ReadAllGpsFixesAsync(string vesselId, CancellationToken cancellationToken)

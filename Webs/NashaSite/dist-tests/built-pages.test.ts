@@ -105,3 +105,14 @@ describe('built pages', () => {
     });
   });
 });
+
+// A source comment may name a decision or a requirement; once it is emitted it shows in view-source for everyone.
+describe('built pages carry no decision or requirement ID in an HTML comment', () => {
+  it.each(builtPages())('$name', (page) => {
+    const comments = [...page.html.matchAll(/<!--([\s\S]*?)-->/g)].map((match) => match[1] ?? '');
+    for (const comment of comments) {
+      expect(comment).not.toMatch(/decision\s*#/i);
+      expect(comment).not.toMatch(/\b(?:CR|[STLABDXQ])\d{1,2}\b/);
+    }
+  });
+});

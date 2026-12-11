@@ -84,9 +84,7 @@
     },
     {
       "route": "/api/public/passages",
-      "headers": {
-        "Cache-Control": "public, max-age=300"
-      }
+      "methods": ["GET"]
     },
     {
       "route": "/api/tracking/segments",

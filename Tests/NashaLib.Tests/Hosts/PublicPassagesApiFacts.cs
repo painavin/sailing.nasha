@@ -157,6 +157,105 @@ public class PublicPassagesApiFacts
         Assert.DoesNotContain(parameters, parameter => parameter.ParameterType.IsAssignableTo(typeof(IGpsFixStore)) || parameter.ParameterType.IsAssignableTo(typeof(ISegmentStore)));
     }
 
+    [Theory]
+    [InlineData(false, "public, max-age=300")]
+    [InlineData(true, "no-store")]
+    public async Task TheRulesOffAnswerIsNeverEdgeCacheableOnTheFunctionsHost(bool rulesOff, string expected)
+    {
+        DefaultHttpContext context = new();
+
+        await new NashaFn.Apis.Http.GetPublicPassages(Api(Fake(rulesOff))).Run(context.Request, None);
+
+        Assert.Equal(expected, context.Response.Headers.CacheControl.ToString());
+        Assert.Equal(expected, rulesOff ? PublicPassagesApi.CacheControlRulesOff : PublicPassagesApi.CacheControl);
+    }
+
+    private sealed class ChangingSettings : ISettingsReader
+    {
+        private CancellationTokenSource _changed = new();
+
+        public SettingsSnapshot Current => throw new NotSupportedException();
+
+        public Task<SettingsSnapshot> GetAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<SettingsSnapshot> RefreshAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Microsoft.Extensions.Primitives.IChangeToken GetChangeToken() => new Microsoft.Extensions.Primitives.CancellationChangeToken(_changed.Token);
+
+        public void Change()
+        {
+            CancellationTokenSource old = _changed;
+            _changed = new CancellationTokenSource();
+            old.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task AChangedSettingDropsTheKeptAnswerSoRulesOffToOnShowsAtOnce()
+    {
+        bool rulesOff = true;
+        FakeSource source = new(() => OneSet(rulesOff));
+        ChangingSettings settings = new();
+        PublicPassagesApi api = Api(source).WatchSettings(settings);
+        PublicPassagesResponse live = (await api.GetAsync("203.0.113.9", None)).Value;
+
+        rulesOff = false;
+        PublicPassagesResponse stillKept = (await api.GetAsync("203.0.113.9", None)).Value;
+        settings.Change();
+        PublicPassagesResponse tightened = (await api.GetAsync("203.0.113.9", None)).Value;
+        settings.Change();
+        await api.GetAsync("203.0.113.9", None);
+
+        Assert.True(live.PrivacyRulesOff);
+        Assert.True(stillKept.PrivacyRulesOff);
+        Assert.False(tightened.PrivacyRulesOff);
+        Assert.Equal(3, source.Calls);
+    }
+
+    private sealed class GatedSource : IPublicPassageSource
+    {
+        private readonly TaskCompletionSource _gate = new();
+
+        public int Calls { get; private set; }
+
+        public string Answer { get; set; } = "before";
+
+        public async Task<Result<PublicPassageSet>> GetAsync(string vesselId, CancellationToken cancellationToken)
+        {
+            Calls++;
+            string seen = Answer;
+            if (Calls == 1)
+            {
+                await _gate.Task;
+            }
+
+            return seen == "before" ? OneSet() : PublicPassageSet.Empty(false);
+        }
+
+        public void Release() => _gate.SetResult();
+    }
+
+    [Fact]
+    public async Task AComputationThatBeganBeforeAClearNeverPutItsOlderAnswerBack()
+    {
+        GatedSource source = new();
+        PublicPassagesApi api = Api(source);
+        Task<Result<PublicPassagesResponse>> inFlight = api.GetAsync("203.0.113.9", None);
+        while (source.Calls == 0)
+        {
+            await Task.Yield();
+        }
+
+        source.Answer = "after";
+        api.Clear();
+        source.Release();
+        await inFlight;
+        PublicPassagesResponse next = (await api.GetAsync("203.0.113.9", None)).Value;
+
+        Assert.Equal(2, source.Calls);
+        Assert.Empty(next.Features);
+    }
+
     [Fact]
     public async Task ClearingTheKeptAnswerMakesTheNextCallComputeAgainAtOnce()
     {
@@ -230,7 +329,9 @@ public class PublicPassagesApiFacts
         int apiIdx = routes.FindIndex(route => route.Route == "/api/*");
 
         Assert.True(publicIdx >= 0 && publicIdx < apiIdx, "the specific route must come before /api/*");
-        Assert.Equal(PublicPassagesApi.CacheControl, routes[publicIdx].Cache);
+
+        // No header here: the hosts choose it per answer (the rules-off answer is never cacheable), and a static one would override them.
+        Assert.Null(routes[publicIdx].Cache);
         Assert.Equal("no-store", routes[apiIdx].Cache);
     }
 

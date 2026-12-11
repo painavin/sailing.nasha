@@ -116,11 +116,49 @@ public sealed class PassageVisibilityBuilderFacts
         Assert.Equal(1, result.WithheldNearLatestGpsFix);
     }
 
-    [Fact]
-    public void ThePublicRulesVersionWasBumpedForTheFlag()
+    public static TheoryData<double, double> BadCoordinates() => new()
     {
-        Assert.Equal("public-rules-5", PublicPassagesBuilder.RuleVersion);
+        { double.NaN, 20 },
+        { 10, double.NaN },
+        { double.PositiveInfinity, 20 },
+        { 10, double.NegativeInfinity },
+        { 90.0001, 20 },
+        { -91, 20 },
+        { 10, 180.0001 },
+        { 10, -181 },
+    };
+
+    private static PublicPassagesRequest WithReferences(IReadOnlyList<PublicLeg> legs, IReadOnlyList<GpsFix> references, GeoPoint? segmentEnd = null) =>
+        new(legs, references, _since, _t0.AddDays(60)) { Now = _t0.AddDays(61), NewestSegmentEnd = segmentEnd };
+
+    [Theory]
+    [MemberData(nameof(BadCoordinates))]
+    public void AReferenceWithABadCoordinateWithholdsEveryLegInsteadOfBeingSkipped(double lat, double lon)
+    {
+        List<PublicLeg> legs = Three();
+
+        PublicPassagesResult withBadGpsFix = PublicPassagesBuilder.Build(WithReferences(legs, [MakeGpsFix(_t0.AddDays(11), lat, lon)]));
+        PublicPassagesResult withBadSegmentEnd = PublicPassagesBuilder.Build(WithReferences(legs, [], new GeoPoint(lat, lon)));
+        PublicPassagesResult fine = PublicPassagesBuilder.Build(WithReferences(legs, [MakeGpsFix(_t0.AddDays(11), 10, 20)]));
+
+        Assert.Empty(withBadGpsFix.Passages);
+        Assert.Empty(withBadSegmentEnd.Passages);
+        Assert.NotEmpty(fine.Passages);
     }
+
+    [Theory]
+    [MemberData(nameof(BadCoordinates))]
+    public void ALegWhoseLineHoldsABadCoordinateIsWithheldWholeAndTheOthersStayPublic(double lat, double lon)
+    {
+        List<PublicLeg> legs = Three();
+        PublicLeg spoiled = legs[0] with { Line = [.. legs[0].Line, MakeGpsFix(legs[0].End.AddMinutes(1), lat, lon)] };
+
+        PublicPassagesResult result = PublicPassagesBuilder.Build(WithReferences([spoiled, legs[1], legs[2]], []));
+
+        PublicPassage only = Assert.Single(result.Passages);
+        Assert.True(only.StartedAt >= _t0.AddDays(5));
+    }
+
 }
 
 public sealed class PassageVisibilityProcessingFacts
@@ -221,13 +259,13 @@ public sealed class PassageVisibilityProcessingFacts
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
         Assert.Contains("confirm", refused.Error.FieldErrors!.Keys);
         Assert.Contains("1 hidden passage has no matching leg", refused.Error.FieldErrors["confirm"][0], StringComparison.Ordinal);
-        Assert.Contains("hiding again", refused.Error.FieldErrors["confirm"][0], StringComparison.Ordinal);
+        Assert.Contains("hide again any that you want hidden", refused.Error.FieldErrors["confirm"][0], StringComparison.Ordinal);
         Segment untouched = await LegOfAsync(_segments);
         Assert.Equal((leg.Id, false), (untouched.Id, untouched.PublicVisible));
     }
 
     [Fact]
-    public async Task AConfirmedRebuildThatLosesAHiddenLegMakesTheNewLegVisibleAndSaysSo()
+    public async Task AConfirmedRebuildThatLosesAHiddenLegIdHidesTheOverlappingNewLegAndSaysSo()
     {
         Segment leg = await SeedAndHideAsync();
         await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
@@ -237,7 +275,7 @@ public sealed class PassageVisibilityProcessingFacts
 
         Segment after = await LegOfAsync(_segments);
         Assert.NotEqual(leg.Id, after.Id);
-        Assert.True(after.PublicVisible);
+        Assert.False(after.PublicVisible);
         Assert.Equal((0, 1), (run.HiddenKept, run.HiddenLost));
     }
 
@@ -305,7 +343,7 @@ public sealed class PassageVisibilityProcessingFacts
         Assert.Contains("Add --apply --confirm", output, StringComparison.Ordinal);
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
         Assert.True(confirmed.IsSuccess);
-        Assert.True((await LegOfAsync(harness.Segments)).PublicVisible);
+        Assert.False((await LegOfAsync(harness.Segments)).PublicVisible);
     }
 
     [Fact]
@@ -348,7 +386,7 @@ public sealed class PassageVisibilityProcessingFacts
         Assert.Contains("1 hidden passage has no matching leg", first.Error.FieldErrors["confirmHidden"][0], StringComparison.Ordinal);
         Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
         Assert.True(second.IsSuccess, second.Error?.Message);
-        Assert.Contains("1 hidden passage had no matching leg and is visible again: hide it again", second.Value.Message, StringComparison.Ordinal);
+        Assert.Contains("1 hidden passage had no matching leg (a leg over the same time is hidden in its place): check the passages and hide again any you want hidden", second.Value.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -361,6 +399,183 @@ public sealed class PassageVisibilityProcessingFacts
         Result<ProcessRunResponse> ran = await api.RunAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
 
         Assert.True(ran.IsSuccess, ran.Error?.Message);
+    }
+}
+
+public sealed class PassageVisibilityOverlapFacts
+{
+    private static CancellationToken None => CancellationToken.None;
+
+    private readonly InMemoryGpsFixStore _gpsFixes = new();
+
+    private readonly LayoutSplitter _splitter = new();
+
+    // Answers a layout chosen by the test, so a split, a merge or a shifted start is exact (hours after the start of the made-up track).
+    private sealed class LayoutSplitter : ILegStaySplitter
+    {
+        public List<(int Start, int Hours)> Legs { get; set; } = [];
+
+        public LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SplitRules rules)
+        {
+            List<Segment> segments = [SegmentStoreContract.Make(0, SegmentKind.Stay, rules.SplitterVersion, hours: 1)];
+            segments.AddRange(Legs.Select(leg => SegmentStoreContract.Make(leg.Start, SegmentKind.Leg, rules.SplitterVersion, hours: leg.Hours)));
+            return new LegStaySplit(segments, gpsFixes.Count, 0, 0, 0, gpsFixes.Count, 0, 0, 0);
+        }
+    }
+
+    private async Task<(ISegmentStore Store, PassageLogProcessor Processor)> StartAsync(bool cosmos)
+    {
+        ISegmentStore store = cosmos ? new CosmosSegmentStore(new FakeLogbookDocuments()) : new InMemorySegmentStore();
+        await _gpsFixes.WriteAsync([new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, "g1", SyntheticTrack.Origin, 10, 20, true)], None);
+        return (store, new PassageLogProcessor(_gpsFixes, store, _splitter, new InMemoryAuditLog(), TestRules.Source(null, "UTC"), TimeProvider.System));
+    }
+
+    private static async Task<List<Segment>> LegsAsync(ISegmentStore store) =>
+        [.. (await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Where(segment => segment.Kind == SegmentKind.Leg)];
+
+    private static SegmentRunRequest Run(bool rebuild) => new(Vessels.Nasha) { Apply = true, Rebuild = rebuild, ConfirmHiddenLoss = true };
+
+    private async Task HideAsync(ISegmentStore store, int legIdx)
+    {
+        List<Segment> legs = await LegsAsync(store);
+        Assert.True((await store.SetPublicVisibleAsync(Vessels.Nasha, legs[legIdx].Id, false, None)).Value);
+    }
+
+    // Every case in a normal run and in a rebuild, over memory and over the Cosmos store on its fake.
+    public static TheoryData<bool, bool> Modes() => new() { { false, false }, { true, false }, { false, true }, { true, true } };
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task AHiddenLegThatSplitsIntoTwoOrThreeIsHiddenInEveryPart(bool rebuild, bool cosmos)
+    {
+        (ISegmentStore store, PassageLogProcessor processor) = await StartAsync(cosmos);
+        _splitter.Legs = [(2, 40)];
+        await processor.RunAsync(Run(false), None);
+        await HideAsync(store, 0);
+
+        _splitter.Legs = [(2, 10), (20, 22)];
+        SegmentsRun two = (await processor.RunAsync(Run(rebuild), None)).Value;
+        List<Segment> afterTwo = await LegsAsync(store);
+        _splitter.Legs = [(2, 10), (20, 10), (34, 8)];
+        SegmentsRun three = (await processor.RunAsync(Run(rebuild), None)).Value;
+        List<Segment> afterThree = await LegsAsync(store);
+
+        Assert.Equal(2, afterTwo.Count);
+        Assert.All(afterTwo, leg => Assert.False(leg.PublicVisible));
+        Assert.Equal(1, two.HiddenByOverlap);
+        Assert.Equal(3, afterThree.Count);
+        Assert.All(afterThree, leg => Assert.False(leg.PublicVisible));
+        Assert.Equal(1, three.HiddenByOverlap);
+        Assert.All((await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Where(segment => segment.Kind == SegmentKind.Stay), stay => Assert.True(stay.PublicVisible));
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task MergingAHiddenLegWithAVisibleNeighbourHidesTheWholeLegHiddenWins(bool rebuild, bool cosmos)
+    {
+        (ISegmentStore store, PassageLogProcessor processor) = await StartAsync(cosmos);
+        _splitter.Legs = [(2, 10), (20, 22)];
+        await processor.RunAsync(Run(false), None);
+        await HideAsync(store, 1);
+
+        _splitter.Legs = [(2, 40)];
+        await processor.RunAsync(Run(rebuild), None);
+
+        Segment merged = Assert.Single(await LegsAsync(store));
+        Assert.False(merged.PublicVisible);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task ALegWhoseStartMovedReplacesAHiddenOneAndIsHiddenToo(bool rebuild, bool cosmos)
+    {
+        (ISegmentStore store, PassageLogProcessor processor) = await StartAsync(cosmos);
+        _splitter.Legs = [(2, 20)];
+        await processor.RunAsync(Run(false), None);
+        Segment before = Assert.Single(await LegsAsync(store));
+        await HideAsync(store, 0);
+
+        _splitter.Legs = [(5, 20)];
+        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+
+        Segment after = Assert.Single(await LegsAsync(store));
+        Assert.NotEqual(before.Id, after.Id);
+        Assert.False(after.PublicVisible);
+        Assert.Equal(1, run.HiddenLost);
+        Assert.Equal(1, run.HiddenByOverlap);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task AHiddenLegRemovedAltogetherLeavesNothingNew(bool rebuild, bool cosmos)
+    {
+        (ISegmentStore store, PassageLogProcessor processor) = await StartAsync(cosmos);
+        _splitter.Legs = [(2, 20)];
+        await processor.RunAsync(Run(false), None);
+        await HideAsync(store, 0);
+
+        _splitter.Legs = [];
+        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+
+        Assert.Empty(await LegsAsync(store));
+        Assert.Equal(1, run.HiddenLost);
+        Assert.Equal(0, run.HiddenByOverlap);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task ANeighbourThatDoesNotOverlapStaysVisibleWhenAHiddenLegSplits(bool rebuild, bool cosmos)
+    {
+        (ISegmentStore store, PassageLogProcessor processor) = await StartAsync(cosmos);
+        _splitter.Legs = [(2, 10), (30, 20)];
+        await processor.RunAsync(Run(false), None);
+        await HideAsync(store, 1);
+
+        _splitter.Legs = [(2, 10), (30, 8), (40, 10)];
+        await processor.RunAsync(Run(rebuild), None);
+
+        List<Segment> legs = await LegsAsync(store);
+        Assert.Equal(3, legs.Count);
+        Assert.True(legs[0].PublicVisible);
+        Assert.False(legs[1].PublicVisible);
+        Assert.False(legs[2].PublicVisible);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task LegsThatMerelyTouchAHiddenOneAreNotHidden(bool rebuild, bool cosmos)
+    {
+        (ISegmentStore store, PassageLogProcessor processor) = await StartAsync(cosmos);
+        _splitter.Legs = [(2, 10), (12, 10)];
+        await processor.RunAsync(Run(false), None);
+        await HideAsync(store, 0);
+
+        _splitter.Legs = [(2, 10), (12, 11)];
+        await processor.RunAsync(Run(rebuild), None);
+
+        List<Segment> legs = await LegsAsync(store);
+        Assert.False(legs[0].PublicVisible);
+        Assert.True(legs[1].PublicVisible);
+    }
+
+    [Fact]
+    public async Task ARunTwiceChangesNothingMoreAndAShownLegStaysShown()
+    {
+        (ISegmentStore store, PassageLogProcessor processor) = await StartAsync(false);
+        _splitter.Legs = [(2, 40)];
+        await processor.RunAsync(Run(false), None);
+        await HideAsync(store, 0);
+        _splitter.Legs = [(2, 10), (20, 22)];
+        await processor.RunAsync(Run(false), None);
+        SegmentsRun again = (await processor.RunAsync(Run(false), None)).Value;
+
+        List<Segment> legs = await LegsAsync(store);
+        await store.SetPublicVisibleAsync(Vessels.Nasha, legs[1].Id, true, None);
+        SegmentsRun afterShow = (await processor.RunAsync(Run(false), None)).Value;
+
+        Assert.Equal(0, again.HiddenByOverlap);
+        Assert.False((await LegsAsync(store))[0].PublicVisible);
+        Assert.True((await LegsAsync(store))[1].PublicVisible);
     }
 }
 

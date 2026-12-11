@@ -235,7 +235,7 @@ public abstract class SegmentStoreContract
 
         IReadOnlyList<StoredLegVisibility> listed = (await Store.ListVisibilityAsync(Vessels.Nasha, None)).Value;
 
-        Assert.Equal([new StoredLegVisibility(first.Id, true), new StoredLegVisibility(second.Id, false)], listed.OrderBy(item => item.Id, StringComparer.Ordinal));
+        Assert.Equal([(first.Id, true, first.Start, first.End), (second.Id, false, second.Start, second.End)], listed.OrderBy(item => item.Id, StringComparer.Ordinal).Select(item => (item.Id, item.PublicVisible, item.Start, item.End)));
         Assert.Equal(ErrorKind.NotFound, (await Store.ListVisibilityAsync("nope", None)).Error!.Kind);
     }
 }
@@ -377,7 +377,7 @@ public sealed class SegmentDocumentFacts
 
         Result<IReadOnlyList<StoredLegVisibility>> listed = await new CosmosSegmentStore(documents).ListVisibilityAsync(Vessels.Nasha, None);
 
-        Assert.Equal([new StoredLegVisibility(segment.Id, false)], listed.Value);
+        Assert.Equal([(segment.Id, false, (DateTimeOffset?)segment.Start, (DateTimeOffset?)segment.End)], listed.Value.Select(item => (item.Id, item.PublicVisible, item.Start, item.End)));
     }
 
     [Fact]

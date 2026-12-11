@@ -101,9 +101,6 @@ public static class PublicPassagesBuilder
     [FixedLimit(FixedLimitArea.Privacy, "First simplification tolerance of a public passage; it doubles until the passage fits", "m")]
     public const double StartToleranceM = 20;
 
-    // Part of the stored record's stamp: change it when a rule here changes what is published, so old records are never served.
-    public const string RuleVersion = "public-rules-5";
-
     // A GPS fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
     [FixedLimit(FixedLimitArea.Privacy, "A GPS fix or Leg dated further ahead of the clock than this has an untrusted time")]
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
@@ -135,6 +132,13 @@ public static class PublicPassagesBuilder
         // The reference GPS fixes: where the boat may be. A GPS fix dated ahead has an untrusted time but its position still counts.
         List<GpsFix> recent = request.ReferenceGpsFixes.Where(gpsFix => gpsFix.Valid).OrderBy(gpsFix => gpsFix.Time).ToList();
         int ignoredFuture = recent.Count(gpsFix => gpsFix.Time > trusted);
+
+        // F7: a reference with a non-finite or out-of-range coordinate cannot say where the boat is, so nothing is published (fail closed, never skipped).
+        if (recent.Any(gpsFix => !IsSane(gpsFix)) || (request.NewestSegmentEnd is { } end && !IsSane(end.Latitude, end.Longitude)))
+        {
+            return new PublicPassagesResult([], request.Legs.Count, 0, 0, request.Legs.Count, 0, 0, 0, 0);
+        }
+
         List<GpsFix> references = new(recent.Where(gpsFix => gpsFix.Time > request.Cutoff));
         if (recent.LastOrDefault(gpsFix => gpsFix.Time <= trusted) is { } newest)
         {
@@ -150,7 +154,8 @@ public static class PublicPassagesBuilder
         List<LegLine> legs = request.Legs
             .Select(leg => new LegLine(leg, [.. leg.Line.Where(gpsFix => gpsFix.Valid && gpsFix.Time >= request.Since && (!request.RulesOff || gpsFix.Time <= trusted)).OrderBy(gpsFix => gpsFix.Time)]))
             .ToList();
-        List<LegLine> real = legs.Where(item => item.Line.Count >= 2).ToList();
+        // A Leg whose own line holds such a coordinate is withheld whole, not drawn without that point.
+        List<LegLine> real = legs.Where(item => item.Line.Count >= 2 && item.Line.All(IsSane)).ToList();
         int droppedShort = legs.Count - real.Count;
 
         // The leg that ends last (with a trusted time) is the one the boat is on or has just finished.
@@ -228,6 +233,11 @@ public static class PublicPassagesBuilder
             HiddenByOwner = hiddenByOwner,
         };
     }
+
+    private static bool IsSane(GpsFix gpsFix) => IsSane(gpsFix.Latitude, gpsFix.Longitude);
+
+    private static bool IsSane(double latitude, double longitude) =>
+        double.IsFinite(latitude) && double.IsFinite(longitude) && Math.Abs(latitude) <= 90 && Math.Abs(longitude) <= 180;
 
     // The segment's end, or its last GPS fix if that is later: never trust the end to be the earlier of the two.
     private sealed record LegLine(PublicLeg Leg, List<GpsFix> Line)

@@ -62,7 +62,7 @@ A corrupt document (text date, missing field, wrong id or vessel) throws `Invali
 How it works and the rebuild rule: [GPS fix processing §5.4](../architecture/gps-fix-processing.md#54-running-it-and-the-segment-store).
 
 - A dry run is the default.
-- `--rebuild` is needed after a threshold or time zone change: segments of another splitter version are removed only with it; without it an apply fails with a conflict that says so (a dry run lists them). **A rebuild keeps the Owner's hidden Legs hidden by Leg id** (S5); it prints how many hidden passages have no matching Leg afterwards, in the dry run and the apply. Those would be visible to the public again and need hiding again, so an `--apply --rebuild` with a count above zero fails unless `--confirm` is added, before anything is purged ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
+- `--rebuild` is needed after a threshold or time zone change: segments of another splitter version are removed only with it; without it an apply fails with a conflict that says so (a dry run lists them). **A rebuild keeps the Owner's hidden Legs hidden by Leg id** (S5); it prints how many hidden passages have no matching Leg afterwards, in the dry run and the apply. A new Leg over the same time is hidden in its place (the overlap rule, [§6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)); check them afterwards. An `--apply --rebuild` with a count above zero fails unless `--confirm` is added, before anything is purged ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
 - The production guard (`--env prod`, typed `prod`, owner sign-in) applies to `--apply`.
 - Output is counts, the longest and shortest duration and a `Took` line, never a position.
 
@@ -97,7 +97,7 @@ The role is checked first on both hosts and before the body is read; `rebuild` w
 Both answers are no-store, and the Static Web Apps route `/api/tracking/process*` allows only `owner`.
 
 The result is composed in `Libs/NashaApi/Tracking/ProcessApi.cs` from counts and fixed phrases only (for example "Done: 13 legs and 13 stays; stats updated.", "Stopped after step 1 of 2 because the time ran out."); the runner's own step messages, positions, times in the log and zone names never reach the page.
-The page is `Webs/NashaSite/src/components/admin/settings/ProcessPositionsCtl.tsx`: a Process button, a Rebuild button that asks "Rebuild all stored segments with the current settings?" first (and, when the rebuild would make hidden passages visible again, asks a second time with the count: "N hidden passages have no matching leg after this rebuild ...", button "Rebuild anyway"), a running state, the result, and a status line (last run, queued or going, the delay).
+The page is `Webs/NashaSite/src/components/admin/settings/ProcessPositionsCtl.tsx`: a Process button, a Rebuild button that asks "Rebuild all stored segments with the current settings?" first (and, when hidden passages would lose their Leg id, asks a second time with the count: "N hidden passages have no matching leg after this rebuild ...", button "Rebuild anyway"), a running state, the result, and a status line (last run, queued or going, the delay).
 It replaces the old "Recalculate stats" placeholder, because the stats are step 2 of the same run.
 Tests: `Tests/NashaLib.Tests/Hosts/ProcessHostFacts.cs`.
 

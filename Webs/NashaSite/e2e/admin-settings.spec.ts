@@ -133,7 +133,7 @@ async function stubProcess(
           status: 400,
           errors: {
             confirmHidden: [
-              `${String(options.hiddenLoss)} hidden passages have no matching leg after this rebuild, so they would be visible to the public again and would need hiding again. Confirm to rebuild anyway.`,
+              `${String(options.hiddenLoss)} hidden passages have no matching leg after this rebuild (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to rebuild anyway.`,
             ],
           },
         },
@@ -482,7 +482,7 @@ test.describe('settings page, desktop', () => {
     await row.getByRole('button', { name: 'Rebuild…' }).click();
     await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
     await expect(row.getByText(/^2 hidden passages have no matching leg/)).toBeVisible();
-    await expect(row.getByText(/would need hiding again/)).toBeVisible();
+    await expect(row.getByText(/hide again any that you want hidden/)).toBeVisible();
     await row.getByRole('button', { name: 'Cancel' }).click();
     await expect(row.getByText(/hidden passages have no matching leg/)).toHaveCount(0);
     expect(process.posts).toEqual([{ rebuild: true, confirm: true, confirmHidden: false }]);
