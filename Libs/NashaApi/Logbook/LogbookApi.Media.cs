@@ -274,7 +274,7 @@ public sealed partial class LogbookApi
     private sealed record UploadProblem(string Reason, string Message);
 
     private int BlockCountOf(long sizeBytes) =>
-        (int)Math.Max(1, (sizeBytes + mediaOptions.Value.BlockSizeBytes - 1) / mediaOptions.Value.BlockSizeBytes);
+        (int)Math.Max(1, (sizeBytes + mediaOptions.CurrentValue.BlockSizeBytes - 1) / mediaOptions.CurrentValue.BlockSizeBytes);
 
     // One of the note's files, among those this caller may see (a receipt is Money-area); links have no file to find.
     private async Task<Result<(Versioned<ProjectNote> Note, NoteAttachment File)>> FindFileAsync(
@@ -385,7 +385,7 @@ public sealed partial class LogbookApi
             grant.ExpiresAt,
             new Dictionary<string, string>(StringComparer.Ordinal) { ["x-ms-blob-type"] = "BlockBlob", ["x-ms-blob-content-type"] = file.ContentType },
             media.SupportsBlockUpload,
-            mediaOptions.Value.BlockSizeBytes);
+            mediaOptions.CurrentValue.BlockSizeBytes);
 
     // A note's files go with the note. The data is already gone, so a failure here is logged for the clean-up, not turned into an error.
     private async Task DeleteFilesAsync(string vesselId, string noteId)

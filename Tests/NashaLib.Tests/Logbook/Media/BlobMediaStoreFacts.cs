@@ -41,7 +41,7 @@ public class BlobMediaStoreFacts
 
     private readonly FakeService _service = new(_endpoint);
 
-    private BlobMediaStore Store => new(_service, _service.GetBlobContainerClient("media"), _clock, _options);
+    private BlobMediaStore Store => new(_service, _service.GetBlobContainerClient("media"), _clock, new TestOptionsMonitor<MediaOptions>(_options));
 
     private static string Blob() => NoteMedia.BlobName(Vessels.Nasha, LogbookIds.NewId(), LogbookIds.NewId());
 

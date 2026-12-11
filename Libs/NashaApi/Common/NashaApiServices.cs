@@ -30,6 +30,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 namespace NashaApi;
 
@@ -66,6 +67,7 @@ public static class NashaApiServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BasemapTokenOptions>, BasemapTokenOptionsValidator>());
         services.AddSingleton(provider => new Lazy<BlobServiceClient>(provider.GetRequiredService<BlobServiceClient>));
+        services.AddSettingsBackedOptions<BasemapTokenOptions>(BasemapTokenOptions.SectionName);
         services.AddSingleton<BasemapApi>();
         services.AddHostedService<BasemapWarmUpService>();
         services.AddSingleton<ClientLogApi>();

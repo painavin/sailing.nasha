@@ -24,6 +24,7 @@ using Microsoft.Extensions.Options;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tests;
@@ -285,7 +286,7 @@ internal sealed class UsersHarness
     public UsersFinishCommand Finish() => new(Session, Console);
 
     public UsersInviteCommand Invite() =>
-        new(Session, Console, Clock, Pause, Mailer, Options.Create(new LogbookOptions()));
+        new(Session, Console, Clock, Pause, Mailer, new TestOptionsMonitor<LogbookOptions>(new LogbookOptions()), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System));
 }
 
 internal sealed class FixedGuids : IGuidSource

@@ -97,7 +97,7 @@ public static class NashaStorageServices
             provider.GetRequiredService<BlobServiceClient>(),
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.MediaContainer),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IOptions<MediaOptions>>().Value));
+            provider.GetRequiredService<IOptionsMonitor<MediaOptions>>()));
 
         // Decision #84: raw position payloads in the private `raw` container.
         services.TryAddSingleton<IRawPayloadStore>(provider => new BlobRawPayloadStore(
@@ -171,8 +171,8 @@ public static class NashaStorageServices
             ? new LocalMediaStore(
                 SqliteDatabase.ResolvePath(Options(provider).MediaPath, Environment.CurrentDirectory, AppContext.BaseDirectory),
                 provider.GetRequiredService<TimeProvider>(),
-                provider.GetRequiredService<IOptions<MediaOptions>>().Value)
-            : new InMemoryMediaStore(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IOptions<MediaOptions>>().Value));
+                provider.GetRequiredService<IOptionsMonitor<MediaOptions>>())
+            : new InMemoryMediaStore(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IOptionsMonitor<MediaOptions>>()));
         services.TryAddSingleton<IMediaStore>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
         services.TryAddSingleton<ILocalMediaEndpoint>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
 

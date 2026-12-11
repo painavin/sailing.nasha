@@ -25,6 +25,7 @@ using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 
 
 namespace NashaLib.People;
@@ -58,7 +59,8 @@ internal sealed class UsersInviteCommand(
     TimeProvider timeProvider,
     IPause pause,
     IInviteMailer mailer,
-    IOptions<LogbookOptions> logbook)
+    IOptionsMonitor<LogbookOptions> logbook,
+    ISettingsReader ownerSettings)
 {
     public static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(10);
 
@@ -130,6 +132,8 @@ internal sealed class UsersInviteCommand(
 
         return session.GuardAsync(async () =>
         {
+            // The email states the link deadline in the boat time zone, which the owner may have changed.
+            await ownerSettings.RefreshAsync(cancellationToken);
             var connected = await session.ConnectAsync(options.Connection, cancellationToken);
             if (connected.IsFailure)
             {
@@ -162,7 +166,7 @@ internal sealed class UsersInviteCommand(
                 person.Value.Role,
                 connected.Value.Context.AdminName,
                 timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes),
-                TimeZoneInfo.FindSystemTimeZoneById(logbook.Value.BoatTimeZone));
+                TimeZoneInfo.FindSystemTimeZoneById(logbook.CurrentValue.BoatTimeZone));
             var email = InviteEmailBuilder.Build(person.Value.Email, request);
             await PrintPlanAsync(options, person.Value, flow.Value, email, cancellationToken);
             if (!options.Apply)
@@ -288,7 +292,7 @@ internal sealed class UsersInviteCommand(
             }
 
             var expiresAt = timeProvider.GetUtcNow().AddMinutes(options.WindowMinutes);
-            var deadline = TimeZoneInfo.ConvertTime(expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.Value.BoatTimeZone));
+            var deadline = TimeZoneInfo.ConvertTime(expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.CurrentValue.BoatTimeZone));
             await console.Out.WriteLineAsync($"Sign-up is ON. It should be closed by {deadline:HH:mm} boat time ({options.WindowMinutes} minutes).");
             await SendInviteAsync(options, person, connected, expiresAt, cancellationToken);
             await console.Out.WriteLineAsync(
@@ -316,7 +320,7 @@ internal sealed class UsersInviteCommand(
 
         var email = InviteEmailBuilder.Build(
             person.Email,
-            new InviteEmailRequest(person.Role, connected.Context.AdminName, expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.Value.BoatTimeZone)));
+            new InviteEmailRequest(person.Role, connected.Context.AdminName, expiresAt, TimeZoneInfo.FindSystemTimeZoneById(logbook.CurrentValue.BoatTimeZone)));
         await console.Out.WriteLineAsync($"Sending the invitation to {person.Email}...");
         Result sent;
         try

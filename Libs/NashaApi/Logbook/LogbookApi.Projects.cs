@@ -268,7 +268,7 @@ public sealed partial class LogbookApi
         return new ProjectDetailResponse(
             ToResponse(stored.Value, canSeeMoney, people, await SpentAsync(project.VesselId, project.ProjectId, canSeeMoney, cancellationToken)),
             [.. tasks.Value.Select(task => ToResponse(task, people))],
-            [.. notes.Value.Take(LogbookLimits.NotesOnProjectDetail).Select(note => ToResponse(note, roles, people))],
+            [.. notes.Value.Take(Settings.LatestNotes).Select(note => ToResponse(note, roles, people))],
             notes.Value.Count);
     }
 

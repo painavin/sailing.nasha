@@ -23,12 +23,14 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Options;
+
 using NashaLib.Common;
 
 
 namespace NashaLib.Logbook;
 
-public abstract class LocalMediaStoreBase(TimeProvider timeProvider, MediaOptions options) : IMediaStore, ILocalMediaEndpoint
+public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMonitor<MediaOptions> options) : IMediaStore, ILocalMediaEndpoint
 {
     private const string Upload = "w";
 
@@ -41,7 +43,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, MediaOption
     public Task<MediaGrant> GrantUploadAsync(string blobName, CancellationToken cancellationToken)
     {
         CheckName(blobName);
-        var expires = timeProvider.GetUtcNow() + options.UploadUrlLifetime;
+        var expires = timeProvider.GetUtcNow() + options.CurrentValue.UploadUrlLifetime;
         return Task.FromResult(new MediaGrant(Link(blobName, Upload, expires, string.Empty, string.Empty), expires));
     }
 
@@ -50,7 +52,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, MediaOption
         ArgumentNullException.ThrowIfNull(request);
 
         CheckName(request.BlobName);
-        var expires = timeProvider.GetUtcNow() + options.ReadUrlLifetime;
+        var expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
         return Task.FromResult(new MediaGrant(Link(request.BlobName, Read, expires, request.ContentType, request.FileName), expires));
     }
 

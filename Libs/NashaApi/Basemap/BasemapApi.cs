@@ -37,7 +37,7 @@ public sealed record BasemapTokenResponse(string BaseUrl, string Token, DateTime
 // Anonymous on purpose (the public Map card needs it). The token only keeps the raw blob URL from being hot-linked casually.
 public sealed partial class BasemapApi(
     Lazy<BlobServiceClient> lazyService,
-    IOptions<BasemapTokenOptions> options,
+    IOptionsMonitor<BasemapTokenOptions> options,
     IOptions<NashaOptions> nasha,
     ISettingsReader ownerSettings,
     TimeProvider timeProvider,
@@ -85,7 +85,7 @@ public sealed partial class BasemapApi(
 
     public async Task<Result<BasemapTokenResponse>> GetTokenAsync(string? callerAddress, CancellationToken cancellationToken)
     {
-        var settings = options.Value;
+        var settings = options.CurrentValue;
         var now = timeProvider.GetUtcNow();
         if (nasha.Value.Environment == NashaEnvironment.Local)
         {

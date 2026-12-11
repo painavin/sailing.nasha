@@ -273,14 +273,14 @@ public abstract class MediaStoreContract
 
 public sealed class InMemoryMediaStoreFacts : MediaStoreContract
 {
-    protected override LocalMediaStoreBase Create() => new InMemoryMediaStore(Clock, Options);
+    protected override LocalMediaStoreBase Create() => new InMemoryMediaStore(Clock, new TestOptionsMonitor<MediaOptions>(Options));
 }
 
 public sealed class LocalMediaStoreFacts : MediaStoreContract, IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "nasha-media-" + Guid.NewGuid().ToString("N"));
 
-    protected override LocalMediaStoreBase Create() => new LocalMediaStore(_root, Clock, Options);
+    protected override LocalMediaStoreBase Create() => new LocalMediaStore(_root, Clock, new TestOptionsMonitor<MediaOptions>(Options));
 
     [Fact]
     public async Task FilesAreOnDiskUnderTheRootAndNothingIsLeftHalfWritten()

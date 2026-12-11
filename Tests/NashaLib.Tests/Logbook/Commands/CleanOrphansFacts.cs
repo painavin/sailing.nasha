@@ -21,6 +21,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 using Xunit;
 using F = NashaLib.Tests.LogbookApiFixture;
 
@@ -35,7 +36,7 @@ public class CleanOrphansFacts
     private readonly FakeConsole _console = new(isInputInteractive: false);
 
     private OrphanScanner Scanner(F fixture, ILogbookStore? store = null) =>
-        new(store ?? fixture.Store, fixture.Media, fixture.Clock, Options.Create(fixture.MediaSettings));
+        new(store ?? fixture.Store, fixture.Media, fixture.Clock, new TestOptionsMonitor<MediaOptions>(fixture.MediaSettings), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System));
 
     private CleanOrphansCommand Command(F fixture, ILogbookStore? store = null, IMediaStore? media = null) =>
         new(Scanner(fixture, store), media ?? fixture.Media, fixture.Audit, _console, fixture.Clock);

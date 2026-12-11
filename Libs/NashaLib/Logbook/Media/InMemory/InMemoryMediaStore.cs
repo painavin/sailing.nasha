@@ -20,6 +20,8 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.Extensions.Options;
+
 
 namespace NashaLib.Logbook;
 
@@ -31,7 +33,7 @@ public sealed class InMemoryMediaStore : LocalMediaStoreBase
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> _created = new(StringComparer.Ordinal);
 
-    public InMemoryMediaStore(TimeProvider timeProvider, MediaOptions options)
+    public InMemoryMediaStore(TimeProvider timeProvider, IOptionsMonitor<MediaOptions> options)
         : base(timeProvider, options)
     {
         _clock = timeProvider;

@@ -26,6 +26,7 @@ using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
 using NashaLib.People;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Logbook;
@@ -57,7 +58,8 @@ public sealed class ImportProjectsCommand(
     ILogbookStore store,
     IAuditLog auditLog,
     IPeopleDirectory people,
-    IOptions<LogbookOptions> logbookOptions,
+    IOptionsMonitor<LogbookOptions> logbookOptions,
+    ISettingsReader settings,
     INashaConsole console,
     TimeProvider timeProvider)
 {
@@ -148,7 +150,8 @@ public sealed class ImportProjectsCommand(
         ArgumentNullException.ThrowIfNull(csvText);
         ArgumentNullException.ThrowIfNull(options);
 
-        var plan = ProjectSheetImport.Plan(csvText, new ProjectSheetImportOptions(logbookOptions.Value) { VesselId = options.VesselId });
+        await settings.RefreshAsync(cancellationToken);
+        var plan = ProjectSheetImport.Plan(csvText, new ProjectSheetImportOptions(logbookOptions.CurrentValue) { VesselId = options.VesselId });
         if (plan.IsFailure)
         {
             return plan.Error;
@@ -389,7 +392,7 @@ public sealed class ImportProjectsCommand(
     {
         var output = console.Out;
         var width = Math.Max(console.Width, MinWidth);
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(logbookOptions.Value.BoatTimeZone);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(logbookOptions.CurrentValue.BoatTimeZone);
         var projects = plan.Projects;
 
         await output.WriteLineAsync(options.Apply ? "Import summary" : "Dry run summary");

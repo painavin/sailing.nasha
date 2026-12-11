@@ -21,6 +21,7 @@ using Microsoft.Extensions.Options;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Settings;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -616,7 +617,7 @@ public class ImportProjectsCommandFacts
                 directory.RecordAsync(new PersonSignIn(person.ObjectId, person.DisplayName, null, person.Roles), CancellationToken.None).GetAwaiter().GetResult();
             }
 
-            Command = new ImportProjectsCommand(Store, Audit, slowDirectory ?? directory, Options.Create(new LogbookOptions()), Console, TimeProvider.System);
+            Command = new ImportProjectsCommand(Store, Audit, slowDirectory ?? directory, new TestOptionsMonitor<LogbookOptions>(new LogbookOptions()), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), Console, TimeProvider.System);
         }
 
         public InMemoryLogbookStore Store { get; } = new();

@@ -52,7 +52,7 @@ public sealed record PublicPassagePropertiesResponse(
     double DistanceNm);
 
 public sealed partial class PublicPassagesApi(
-    IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> options, TimeProvider timeProvider, ILogger<PublicPassagesApi> logger)
+    IPublicPassagesStore store, IOptionsMonitor<PublicTrackingOptions> options, IOptionsMonitor<SiteOptions> site, TimeProvider timeProvider, ILogger<PublicPassagesApi> logger)
 {
     // Five minutes: the record changes only when the processor runs, and the delay already blurs it.
     public const string CacheControl = "public, max-age=300";
@@ -67,7 +67,7 @@ public sealed partial class PublicPassagesApi(
 
     // Per caller address and window, the same pattern as the basemap token; an anonymous route must not be able to burn
     // the database's request units.
-    public const int RateLimitPerMinute = 60;
+    public const int RateLimitPerMinute = SiteOptions.DefaultPublicRateLimitPerMinute;
 
     public const int MaxTrackedCallers = 10_000;
 
@@ -202,7 +202,7 @@ public sealed partial class PublicPassagesApi(
             }
 
             _calls[caller] = count + 1;
-            return count < RateLimitPerMinute;
+            return count < site.CurrentValue.PublicRateLimitPerMinute;
         }
     }
 

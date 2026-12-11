@@ -55,7 +55,28 @@ public static class SettingsCatalog
 
     private const string HoursMinutes = @"^([01]\d|2[0-3]):[0-5]\d$";
 
-    private static readonly IReadOnlyList<SettingDefinition> _all = Build();
+    // Keys whose stored value a consumer reads (SettingsCatalogFacts lists each consumer). Set here so an entry's own line is untouched.
+    private static readonly HashSet<string> _wiredKeys = new(StringComparer.Ordinal)
+    {
+        LogbookOptions.SectionName + ":BoatTimeZone",
+        LogbookOptions.SectionName + ":Categories",
+        LogbookOptions.SectionName + ":AssignableRoles",
+        LogbookOptions.SectionName + ":PlannedPageSize",
+        LogbookOptions.SectionName + ":CompletedPageSize",
+        LogbookOptions.SectionName + ":OpenSectionLimit",
+        LogbookOptions.SectionName + ":MaxPageSize",
+        MediaOptions.SectionName + ":UploadUrlMinutes",
+        MediaOptions.SectionName + ":ReadUrlMinutes",
+        MediaOptions.SectionName + ":BlockSizeBytes",
+        MediaOptions.SectionName + ":StalePendingHours",
+        "Nasha:Basemap:TokenLifetimeMinutes",
+        "Nasha:Basemap:RenewalMarginMinutes",
+        "Nasha:Basemap:RateLimitPerMinute",
+        LogbookOptions.SectionName + ":LatestNotes",
+        SiteOptions.SectionName + ":PublicRateLimitPerMinute",
+    };
+
+    private static readonly IReadOnlyList<SettingDefinition> _all = [.. Build().Select(setting => _wiredKeys.Contains(setting.Key) ? setting with { Wired = true } : setting)];
 
     private static readonly Dictionary<string, SettingDefinition> _byKey = _all.ToDictionary(setting => setting.Key, StringComparer.Ordinal);
 
@@ -186,8 +207,8 @@ public static class SettingsCatalog
         Fact("Nasha:Basemap:ContainerName", Advanced, "Basemap tokens", "Basemap container", "The blob container the tiles live in.", "basemap", "BasemapTokenOptions.ContainerName"),
         Int("Nasha:Site:ApiCallsInFlight", Advanced, "Site limits", "API calls in flight per page", "Keeps a page load within the Functions app's memory.", 3, "calls", 1, 10, "site-design §8; decision #78", provisional: false),
         Fact("Nasha:Logbook:HardMaxPageSize", Advanced, "Site limits", "Hard page size limit", "No setting can raise a page above this.", LogbookOptions.HardMaxPageSize.ToString(CultureInfo.InvariantCulture), "LogbookOptions.HardMaxPageSize"),
-        Int("Nasha:Logbook:LatestNotes", Advanced, "Site limits", "Newest notes on a project", "Notes shown before \"Show older notes\".", 20, "notes", 5, 100, "architecture §8 latestNotes"),
-        Int("Nasha:Site:PublicRateLimitPerMinute", Advanced, "Site limits", "Rate limit on public pages", "Protects the site from floods of requests.", 120, "per minute per IP", 10, 1000, "Q6"),
+        Int("Nasha:Logbook:LatestNotes", Advanced, "Site limits", "Newest notes on a project", "Notes shown before \"Show older notes\".", LogbookOptions.DefaultLatestNotes, "notes", LogbookOptions.MinLatestNotes, LogbookOptions.MaxLatestNotes, "architecture §8 latestNotes"),
+        Int("Nasha:Site:PublicRateLimitPerMinute", Advanced, "Site limits", "Rate limit on public pages", "Protects the site from floods of requests.", SiteOptions.DefaultPublicRateLimitPerMinute, "per minute per IP", SiteOptions.MinPublicRateLimitPerMinute, SiteOptions.MaxPublicRateLimitPerMinute, "Q6"),
         Bool("Nasha:Testing:ShowSimulatedVessel", Advanced, "Testing", "Show simulated vessel", "Adds the simulator's boat and marks its alarms [SIM].", false, "Q12; decision #26"),
         Action("Nasha:Data:Export", Advanced, "Data", "Export everything", "A download of all logbook data you can read.", "Export", "Q17"),
         Action("Nasha:Data:Reset", Advanced, "Data", "Reset settings to defaults", "Puts every value on this page back. Asks to confirm first.", "Reset…", "new"),

@@ -64,6 +64,8 @@ Options (`Nasha:Basemap:`, [`BasemapTokenOptions`](../../Libs/NashaApi/Basemap/B
 | `RenewalMarginMinutes` | 15 | A cached token is reused until less than this remains. |
 | `RateLimitPerMinute` | 60 | Token calls per client address per minute. |
 
+The last three are owner settings ([settings guide](settings.md)): a saved value replaces the configured one within 30 seconds, with no restart. A token already cached keeps the lifetime it was signed with; the next one uses the new value.
+
 The blob endpoint is `Nasha:Storage:BlobEndpoint` (already set for the media container). **Rate limit:** best effort and per instance, in memory, keyed on the first `X-Forwarded-For` address (else the socket address; never logged). Over the limit the answer is a 429 problem; past 10,000 distinct callers in one minute new callers are refused rather than growing memory. Several instances each count separately, so it is a brake on a runaway client, not a guarantee.
 
 **Permissions.** `svnasha-fn` holds `Storage Blob Delegator` (named explicitly in [`functionAppRoles.bicep`](../../Infra/modules/functionAppRoles.bicep); Storage Blob Data Owner on the account already implies the delegation key). The Owner holds `Storage Blob Data Contributor` on the `basemap` container only, to upload.

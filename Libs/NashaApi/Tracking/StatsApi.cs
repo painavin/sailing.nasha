@@ -53,6 +53,7 @@ public sealed class StatsApi(
     ILifetimeStatsStore store,
     IOptionsMonitor<LifetimeStatsOptions> options,
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
+    IOptionsMonitor<SiteOptions> site,
     TimeProvider timeProvider,
     ILogger<StatsApi> logger)
 {
@@ -60,7 +61,7 @@ public sealed class StatsApi(
     public const string CacheControl = "public, max-age=3600";
 
     // Per client address and per instance, best effort; the hour of cache does the real work.
-    public const int RateLimitPerMinute = 60;
+    public const int RateLimitPerMinute = SiteOptions.DefaultPublicRateLimitPerMinute;
 
     private readonly PerAddressRateLimiter _limiter = new();
 
@@ -68,7 +69,7 @@ public sealed class StatsApi(
     public async Task<Result<LifetimeStatsResponse>> GetLifetimeAsync(string? callerAddress, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        if (!_limiter.TryCount(callerAddress, now, RateLimitPerMinute))
+        if (!_limiter.TryCount(callerAddress, now, site.CurrentValue.PublicRateLimitPerMinute))
         {
             return Error.RateLimited("Too many requests; try again in a minute.");
         }

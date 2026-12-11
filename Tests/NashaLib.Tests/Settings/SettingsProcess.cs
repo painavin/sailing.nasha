@@ -1,0 +1,80 @@
+// A process composed as a host composes it (fresh dependency injection, its own reader), over a shared settings store, so a test can save
+// through SettingsService and see what an IOptionsMonitor consumer sees afterwards.
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+using NashaApi.Apis;
+
+using NashaLib.Common;
+using NashaLib.Logbook;
+using NashaLib.Settings;
+
+using Xunit;
+
+
+namespace NashaLib.Tests;
+
+internal sealed class SettingsProcess : IDisposable
+{
+    private static readonly IReadOnlySet<Role> _owner = new HashSet<Role> { Role.Owner };
+
+    private readonly ServiceProvider _provider;
+
+    public SettingsProcess(ISettingsStore? store = null, IDictionary<string, string?>? appsettings = null)
+    {
+        Store = store ?? new InMemorySettingsStore();
+        var values = new Dictionary<string, string?> { ["Nasha:Environment"] = "Local" };
+        foreach (var (key, value) in appsettings ?? new Dictionary<string, string?>())
+        {
+            values[key] = value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton<TimeProvider>(new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)));
+        services.AddSingleton<IAuditLog>(new InMemoryAuditLog());
+        services.AddSingleton(Store);
+        services.AddNashaLib(configuration);
+
+        // What the storage and API registrations add for these sections, without a storage account.
+        services.AddOptions<MediaOptions>().Bind(configuration.GetSection(MediaOptions.SectionName));
+        services.AddSingleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>();
+        services.AddOptions<BasemapTokenOptions>().Bind(configuration.GetSection(BasemapTokenOptions.SectionName));
+        services.AddSingleton<IValidateOptions<BasemapTokenOptions>, BasemapTokenOptionsValidator>();
+        services.AddSettingsBackedOptions<BasemapTokenOptions>(BasemapTokenOptions.SectionName);
+        _provider = services.BuildServiceProvider();
+    }
+
+    public ISettingsStore Store { get; }
+
+    public ISettingsReader Reader => _provider.GetRequiredService<ISettingsReader>();
+
+    public IOptionsMonitor<T> Monitor<T>() => _provider.GetRequiredService<IOptionsMonitor<T>>();
+
+    public T Value<T>() => Monitor<T>().CurrentValue;
+
+    public async Task<Result> TrySaveAsync(string key, JsonNode value, bool confirm = false)
+    {
+        var service = _provider.GetRequiredService<SettingsService>();
+        var etag = (await service.GetAsync(_owner, key, CancellationToken.None)).Value.ETag;
+        var saved = await service.SaveAsync(new SettingsEdit("owner", _owner, key, etag) { Confirm = confirm }, value, CancellationToken.None);
+        return saved.IsSuccess ? Result.Success() : saved.Error;
+    }
+
+    public async Task SaveAsync(string key, JsonNode value)
+    {
+        var saved = await TrySaveAsync(key, value);
+        Assert.True(saved.IsSuccess, saved.ToString());
+    }
+
+    public void Dispose() => _provider.Dispose();
+}
