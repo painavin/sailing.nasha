@@ -6,18 +6,18 @@
 | # | Date | Decision | Status |
 |---|---|---|---|
 | 1 | 2026-12-06 | [Visual identity comes from page 4 of Shannon's concept PDF.](#decision-1) | Accepted |
-| 2 | 2026-12-06 | [Hosted on Azure](#decision-2) | Accepted |
-| 3 | 2026-12-06 | [No IoT Hub.](#decision-3) | Accepted (mutual TLS superseded by #32) |
+| 2 | 2026-12-06 | [Hosted on Azure](#decision-2) | Accepted; language replaced by [#19](#decision-19) |
+| 3 | 2026-12-06 | [No IoT Hub.](#decision-3) | Accepted; mutual TLS replaced by [#32](#decision-32) |
 | 4 | 2026-12-06 | [All connections start from the boat, and nothing on the boat accepts connections from the internet](#decision-4) | Accepted |
 | 5 | 2026-12-06 | [Pushover for alarms and for Navin's and Shannon's routine updates.](#decision-5) | Accepted |
 | 6 | 2026-12-06 | [Two independent alarm paths: the boat may alert phones directly, and the server raises the alarms only it can see, such as "boat gone silent"](#decision-6) | Accepted |
 | 7 | 2026-12-06 | [Public location shown as regions](#decision-7) | Accepted |
-| 8 | 2026-12-06 | [Hindi comes last in the landing-page meanings: Slavic → Persian → Arabic → Hindi/Urdu](#decision-8) | Accepted (order and Hindi/Urdu wording superseded by #45) |
+| 8 | 2026-12-06 | [Hindi comes last in the landing-page meanings: Slavic → Persian → Arabic → Hindi/Urdu](#decision-8) | Accepted; order and Hindi/Urdu wording replaced by [#45](#decision-45) |
 | 9 | 2026-12-06 | [Named-storm watch](#decision-9) | Accepted |
 | 10 | 2026-12-07 | [No blog comments at launch](#decision-10) | Accepted |
 | 11 | 2026-12-07 | [YouTube Live for Public camera streams.](#decision-11) | Accepted |
 | 12 | 2026-12-07 | [Domain is sailingnasha.com, which is in `sub-paid` with Azure DNS.](#decision-12) | Accepted |
-| 13 | 2026-12-07 | [All resources go in `sub-free`.](#decision-13) | Accepted (resource groups superseded by #24; subscription question closed by #28). |
+| 13 | 2026-12-07 | [All resources go in `sub-free`.](#decision-13) | Accepted; resource groups replaced by [#24](#decision-24), subscription question closed by [#28](#decision-28) |
 | 14 | 2026-12-07 | [Docs live in `docs/` with an index (`docs/README.md`), folders by type, and this decision log](#decision-14) | Accepted |
 | 15 | 2026-12-07 | [Keep the spending limit on `sub-free`.](#decision-15) | Accepted |
 | 16 | 2026-12-07 | [MCP connectors:](#decision-16) | Accepted |
@@ -27,8 +27,8 @@
 | 20 | 2026-12-07 | [Repo structure follows `paisa`:](#decision-20) | Accepted |
 | 21 | 2026-12-07 | [`<Nullable>enable</Nullable>`](#decision-21) | Accepted |
 | 22 | 2026-12-07 | [Commit directly to `main` until the code matures.](#decision-22) | Accepted |
-| 23 | 2026-12-07 | [Phase order: logbook before the boat link and alarms.](#decision-23) | Accepted (phase order changed by #37) |
-| 24 | 2026-12-07 | [One resource group for all SV Nasha resources: `rg-free-sailing-nasha` in `sub-free`.](#decision-24) | Accepted (test environment deferred by #26; names superseded by #29) |
+| 23 | 2026-12-07 | [Phase order: logbook before the boat link and alarms.](#decision-23) | Accepted; phase order changed by [#37](#decision-37) |
+| 24 | 2026-12-07 | [One resource group for all SV Nasha resources: `rg-free-sailing-nasha` in `sub-free`.](#decision-24) | Accepted; test environment deferred by [#26](#decision-26), names replaced by [#29](#decision-29) |
 | 25 | 2026-12-07 | [The website supports both light and dark themes on every page.](#decision-25) | Accepted |
 | 26 | 2026-12-07 | [Production only, no test environment in Azure for now.](#decision-26) | Accepted |
 | 27 | 2026-12-07 | [NashaApp parses its command line with `System.CommandLine`: nested verbs (`device issue`, `job run <name>`), generated help, tab completion, `@file.rsp` response files, and a `CancellationToken` for every verb's action.](#decision-27) | Accepted |
@@ -37,36 +37,36 @@
 | 30 | 2026-12-07 | [Scale assumption: a small personal site, a few visitors a day, for its whole life.](#decision-30) | Accepted |
 | 31 | 2026-12-07 | [Phase 1 (public face) runs in parallel with the end of Phase 0.](#decision-31) | Accepted |
 | 32 | 2026-12-07 | [The boat authenticates with OAuth 2.0 client credentials (Entra ID), not mutual TLS.](#decision-32) | Accepted |
-| 33 | 2026-12-07 | [Sign-in and roles.](#decision-33) | Accepted (roles superseded by #35) |
-| 34 | 2026-12-07 | [No second sign-in factor.](#decision-34) | Accepted (portal role management superseded by #35) |
+| 33 | 2026-12-07 | [Sign-in and roles.](#decision-33) | Accepted; roles replaced by [#35](#decision-35) |
+| 34 | 2026-12-07 | [No second sign-in factor.](#decision-34) | Accepted; portal role management replaced by [#35](#decision-35) |
 | 35 | 2026-12-07 | [Roles are Entra app roles](#decision-35) | Accepted |
 | 36 | 2026-12-07 | [Visibility is by area and role, not per item.](#decision-36) | Accepted |
-| 37 | 2026-12-07 | [Project tracking comes next, before publishing.](#decision-37) | Accepted (audit container superseded by #38; assignees superseded by #42) |
+| 37 | 2026-12-07 | [Project tracking comes next, before publishing.](#decision-37) | Accepted; audit container replaced by [#38](#decision-38), assignees by [#42](#decision-42) |
 | 38 | 2026-12-07 | [The audit log is write-once blob storage, not a Cosmos container.](#decision-38) | Accepted |
 | 39 | 2026-12-08 | [Project status "Waiting for Parts" becomes "Blocked", with a reason.](#decision-39) | Accepted |
-| 40 | 2026-12-08 | [Project notes are a dated log of entries, not one text box.](#decision-40) | Accepted (author names from settings superseded by #42; that an edit changes only the text superseded by #52) |
-| 41 | 2026-12-08 | [Designs approved for the build.](#decision-41) | Accepted (the landing page's single list is kept and paged by #46; #44's stacked sections were not approved) |
-| 42 | 2026-12-08 | [The logbook's people come live from Entra app role assignments, not settings.](#decision-42) | Accepted (reading people through Entra and Graph superseded by #43; the rest stands) |
-| 43 | 2026-12-08 | [The logbook's people list is built from sign-ins, not read from Entra.](#decision-43) | Accepted (the "in no log" part superseded by #47) |
-| 44 | 2026-12-08 | [The projects page loads in sections, with counts that don't need the projects.](#decision-44) | Accepted (the stacked five-section layout is superseded by #46; the paging, exact counts and cursor stand) |
+| 40 | 2026-12-08 | [Project notes are a dated log of entries, not one text box.](#decision-40) | Accepted; author names from settings replaced by [#42](#decision-42), edit changing only the text by [#52](#decision-52) |
+| 41 | 2026-12-08 | [Designs approved for the build.](#decision-41) | Accepted; single list kept and paged by [#46](#decision-46), stacked sections of #44 not approved |
+| 42 | 2026-12-08 | [The logbook's people come live from Entra app role assignments, not settings.](#decision-42) | Accepted; reading people through Entra and Graph replaced by [#43](#decision-43) |
+| 43 | 2026-12-08 | [The logbook's people list is built from sign-ins, not read from Entra.](#decision-43) | Accepted; "in no log" part replaced by [#47](#decision-47) |
+| 44 | 2026-12-08 | [The projects page loads in sections, with counts that don't need the projects.](#decision-44) | Accepted; stacked five-section layout replaced by [#46](#decision-46) |
 | 45 | 2026-12-08 | [The Our Story cards show a full sentence per language, and the fourth card is Hindi and Sanskrit.](#decision-45) | Accepted |
-| 46 | 2026-12-08 | [The logbook landing page is one list pane again, as prototype D was approved (decision #41); the paging stays.](#decision-46) | Accepted; its Show select is removed by #53 |
+| 46 | 2026-12-08 | [The logbook landing page is one list pane again, as prototype D was approved (decision #41); the paging stays.](#decision-46) | Accepted; Show select removed by [#53](#decision-53) |
 | 47 | 2026-12-09 | [Logs may carry the signed-in person's name, email and object id.](#decision-47) | Accepted |
 | 48 | 2026-12-09 | [Local can keep its data in a SQLite file.](#decision-48) | Accepted |
 | 49 | 2026-12-09 | [A project has an owner, new projects and tasks default to the signed-in person, and a task's mark is a checkbox.](#decision-49) |  |
-| 50 | 2026-12-09 | [Cached roles only decide which tabs are drawn; the server enforces access.](#decision-50) |  |
+| 50 | 2026-12-09 | [Cached roles only decide which tabs are drawn; the server enforces access.](#decision-50) | Header name and initial replaced by [#79](#decision-79) |
 | 51 | 2026-12-09 | [The logbook's HTML may be revalidated instead of never stored, and the logbook remembers its list in the tab.](#decision-51) |  |
 | 52 | 2026-12-09 | [A note can carry a cost, an edit changes the text and the cost, and what a project spent is the sum of its notes' costs, computed on read.](#decision-52) |  |
 | 53 | 2026-12-09 | [The logbook landing page loses its Show select and gains a Cancelled tile; the default stays the open projects.](#decision-53) | Accepted |
-| 54 | 2026-12-09 | [Testing is retired as a project status, `InProgress` is renamed `Active`, and stored documents are migrated by a command with a tolerance window.](#decision-54) | Accepted |
-| 55 | 2026-12-09 | [People are managed by `NashaApp users`, not by a script: it uses the Owner's own `az` login and a thin typed Graph client.](#decision-55) |  |
+| 54 | 2026-12-09 | [Testing is retired as a project status, `InProgress` is renamed `Active`, and stored documents are migrated by a command with a tolerance window.](#decision-54) | Accepted; compatibility window removed by [#56](#decision-56) |
+| 55 | 2026-12-09 | [People are managed by `NashaApp users`, not by a script: it uses the Owner's own `az` login and a thin typed Graph client.](#decision-55) | Masking rule replaced by [#64](#decision-64) |
 | 56 | 2026-12-09 | [The #54 compatibility window is removed.](#decision-56) | Accepted |
 | 57 | 2026-12-09 | [A project note can carry web links; they are https only, never fetched by the server, and YouTube plays only after a click.](#decision-57) |  |
-| 58 | 2026-12-09 | [Photos and PDFs on project notes: the browser shrinks photos, the server stores only that file, where and when a photo was taken is for Owner and Editors only, and a note holds up to 1000 attachments.](#decision-58) | Accepted |
-| 59 | 2026-12-09 | [`users invite` is detached; `users finish` gives the role and closes sign-up; nothing closes the window automatically.](#decision-59) | Accepted |
-| 60 | 2026-12-09 | [Note attachments in the site: one Attach control, photos shrunk in the browser, one upload at a time, photo grid below the text, autolinked https addresses.](#decision-60) | Accepted |
-| 61 | 2026-12-09 | [Guest is the effective role of anyone signed in with no app role; `ShoreContact` is renamed `Lookout`; "assignment required" is turned off after the code is live.](#decision-61) |  |
-| 62 | 2026-12-09 | [One human with two sign-in identities is merged by a command, `NashaApp logbook reassign-person`, not automatically.](#decision-62) | Accepted |
+| 58 | 2026-12-09 | [Photos and PDFs on project notes: the browser shrinks photos, the server stores only that file, where and when a photo was taken is for Owner and Editors only, and a note holds up to 1000 attachments.](#decision-58) | Accepted; "no EXIF or GPS" for note photos replaced by [#75](#decision-75) |
+| 59 | 2026-12-09 | [`users invite` is detached; `users finish` gives the role and closes sign-up; nothing closes the window automatically.](#decision-59) | Accepted; masked outputs replaced by [#64](#decision-64) |
+| 60 | 2026-12-09 | [Note attachments in the site: one Attach control, photos shrunk in the browser, one upload at a time, photo grid below the text, autolinked https addresses.](#decision-60) | Accepted; "no EXIF or GPS" for note photos replaced by [#75](#decision-75) |
+| 61 | 2026-12-09 | [Guest is the effective role of anyone signed in with no app role; `ShoreContact` is renamed `Lookout`; "assignment required" is turned off after the code is live.](#decision-61) | Masked outputs replaced by [#64](#decision-64) |
+| 62 | 2026-12-09 | [One human with two sign-in identities is merged by a command, `NashaApp logbook reassign-person`, not automatically.](#decision-62) | Accepted; masked outputs replaced by [#64](#decision-64) |
 | 63 | 2026-12-09 | [Retention and erasure of people: names and emails are kept so history stays correct; "former" marks who left; erasure is an explicit Owner command that keeps ids and assignments.](#decision-63) |  |
 | 64 | 2026-12-09 | [`NashaApp` prints email addresses and display names in full; API responses, audit entries and the invitation email body stay email-free.](#decision-64) | Accepted |
 | 65 | 2026-12-09 | [A signed-in Guest lands on the home page after sign-in; the account page stays reachable from the menu.](#decision-65) | Accepted |
@@ -85,19 +85,19 @@
 | 78 | 2026-12-10 | [A page load keeps its concurrent /api calls to 3 or fewer.](#decision-78) | Accepted |
 | 79 | 2026-12-10 | [The header remembers the signed-in person's display name and initial, and draws a same-size placeholder chip at first paint.](#decision-79) | Accepted |
 | 80 | 2026-12-10 | [Anchor watch runs on the boat. The server shows its state and, later, runs its own independent check that also alerts the phones, labelled as from the server.](#decision-80) | Accepted |
-| 81 | 2026-12-10 | [Every stored date is UTC epoch milliseconds (a JSON integer, int64); the API stays ISO; reads accept both forms forever.](#decision-81) |  |
+| 81 | 2026-12-10 | [Every stored date is UTC epoch milliseconds (a JSON integer, int64); the API stays ISO; reads accept both forms forever.](#decision-81) | Reads accepting both forms replaced by [#83](#decision-83) |
 | 82 | 2026-12-10 | [Position fixes go in the Cosmos `telemetry` container with a deterministic id, a hierarchical partition by the fix's own UTC day, a trimmed index, no TTL, and nothing about the device.](#decision-82) | Accepted |
 | 83 | 2026-12-10 | [Readers accept epoch milliseconds only; old ISO text is an error that names the document; `migrate-dates` stays as the repair tool.](#decision-83) | Accepted |
 | 84 | 2026-12-10 | [One ingest core for every position door; raw payloads are content-addressed, compressed and write-once; dedupe, validation and audit live only in the core.](#decision-84) |  |
 | 85 | 2026-12-10 | [Code is organised by feature, not by technical layer: one folder per feature (`Logbook/`, `Tracking/`, `People/`, `Boat/`) and `Common/` for what several share, with a fixed sub-folder vocabulary (`Domain/`, `Storage/`, `Sources/<System>/`, `Commands/`, and other folders only when needed); the same feature names in every project, test folder and doc.](#decision-85) |  |
 | 86 | 2026-12-10 | [Maps use MapLibre GL JS behind one narrow `TrackMap` interface; the basemap is OpenStreetMap data as PMTiles (Protomaps build) in a private blob container, read with short-lived read-only tokens from NashaApi; first region Florida and the Bahamas; the public delay after departure is 24 h and configurable; every past passage is public by default until the Owner changes it from the admin page.](#decision-86) | Decided |
-| 87 | 2026-12-10 | [Lifetime stats are computed on the server, stored as one derived `lifetime-stats:<vessel>` document in the `logbook` container, served by the anonymous `GET /api/stats/lifetime` and fetched in the browser.](#decision-87) | Decided |
+| 87 | 2026-12-10 | [Lifetime stats are computed on the server, stored as one derived `lifetime-stats:<vessel>` document in the `logbook` container, served by the anonymous `GET /api/stats/lifetime` and fetched in the browser.](#decision-87) | Decided; wording of (1) replaced by [#89](#decision-89) |
 | 88 | 2026-12-10 | [Owner settings live in the `logbook` Cosmos container, one document per area (`type: "setting"`), saved immediately per row, validated by the existing options validators, audited and ETag-checked; the admin page shows every setting we have thought of, wired or not; the basemap file name moves from `current.json` into this store.](#decision-88) | Decided |
 | 89 | 2026-12-10 | [Stays in progress and the public lifetime stats: supersedes the wording of #87 (1); the cutoff is whole UTC days.](#decision-89) | Decided |
 | 90 | 2026-12-10 | [The Lookout sees location as Crew does, in real time and always: supersedes A8's "the position during passages".](#decision-90) |  |
 | 91 | 2026-12-10 | [A Stay needs a local midnight; a silent gap never ends a segment; the stay limit is a diameter; every threshold is a setting.](#decision-91) |  |
 | 92 | 2026-12-10 | [Positions are processed when new fixes arrive, not on a timer: the ingest door asks for a run, a delayed queue message starts it.](#decision-92) |  |
-| 93 | 2026-12-11 | [Public passages and the lifetime stats will read the stored segments, not a splitter of their own; `GET /api/tracking/tracks` and `GapLegDetector` are to be removed.](#decision-93) | Zone rule superseded by #94 |
+| 93 | 2026-12-11 | [Public passages and the lifetime stats will read the stored segments, not a splitter of their own; `GET /api/tracking/tracks` and `GapLegDetector` are to be removed.](#decision-93) | Decided; zone-cut wording replaced by [#94](#decision-94) |
 | 94 | 2026-12-11 | [Location privacy is best effort: the boat's AIS is public, so the public passages use one simple zone rule and the lifetime miles are the published miles; supersedes the zone-cut wording of #93.](#decision-94) | Decided |
 | 95 | 2026-12-11 | [One shared per-client rate limiter for every anonymous or signed-in route that needs one; the client address is the last forwarded entry.](#decision-95) | Decided |
 | 96 | 2026-12-11 | [Only the Owner can press Process positions or ask for a rebuild.](#decision-96) | Decided |
@@ -1729,7 +1729,7 @@ Navin's decisions.
 Public text such as the cruising region and general plans publishes on save, with no Publish step.
 Secrets, credentials and anything in Bicep stay out and appear read-only under About.
 
-Plan: [admin-settings.md](../plan/admin-settings.md).
+Plan: [admin-settings.md](../guides/admin-settings.md#the-page-design-choices-and-categories).
 
 - **Why:** No new Azure resource, one place for every setting, per-field validation and our own audit log. Azure App Configuration was checked: its Free tier is for non-production evaluation (1,000 requests a day, no SLA) and the paid tiers charge daily, so it does not fit a handful of values (Standard First, decision #35).
 - **Rejected options:** Azure App Configuration; settings in blob files such as `current.json`; a separate Cosmos container.

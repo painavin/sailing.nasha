@@ -4,7 +4,7 @@
 > Owns the position fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command.
 > Decisions: #82, #84.
 > Requirements: T4, T5, X7 (S2-S6 and S11 govern what is later *shown*, not what is stored).
-> The wider GPS feature is planned in [../plan/gps-tracking.md](../plan/gps-tracking.md).
+> The wider GPS feature is planned in [../plan/gps-tracking.md](../plan/gps-tracking.md). What happens to a fix after it is stored (Legs, Stays, public passages, lifetime stats) is owned by [fix processing](fix-processing.md).
 > The container is declared in [`Infra/modules/cosmos.bicep`](../../Infra/modules/cosmos.bicep) and is **not deployed yet**; nothing here has run against Azure.
 
 ## 1. The fix

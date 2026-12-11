@@ -3,7 +3,8 @@
 SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system for a 2020 Lagoon 42 catamaran. Its hailing port is Seattle, WA, and it is currently in **Florida**. The name comes from **Na**vin and **Sha**nnon. This project carries alarms and remote commands for a real boat, and it publishes information about real people, so **safety and privacy rules outrank convenience**.
 
 ## Read the Docs First
-- **Start every session at `docs/README.md`**: its "Current status and next steps" section, then the table of contents. Update that status section at the end of each working session.
+- **Start every session at `docs/plan/open-items.md`** (Navin's rule, 2026-12-11): the numbered list of what is open and who each item waits on. Say which item you are working on. Anything not on the list is a tangent: add it to the list first, and when it is finished return to the next item (the rules for the list are at its top). Keep the list current as work lands, with item numbers that never change.
+- Then read **`docs/README.md`**: its "Current status and next steps" section, then the table of contents. Update that status section at the end of each working session.
 - Requirements are in `docs/product/requirements.md` and have **IDs** (`S2`, `T6`, `CR4`, and so on). Cite IDs in code comments, commits and docs; don't copy the text.
 - Technology choices are in `docs/architecture/tech-stack.md`. Decisions and their reasons are in `docs/decisions/README.md`. **Don't reopen a decision that's been made.** If something contradicts it, raise it with Navin. If Navin changes it, add a new decision entry that supersedes the old one, and never edit old entries.
 - Before changing a subsystem, read its doc. When the doc and the code disagree, the code is the truth: fix the doc in the same change.
