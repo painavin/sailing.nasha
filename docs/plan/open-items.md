@@ -44,12 +44,18 @@
 - Literals inside methods that matter and are not named constants: the 2 s delay in `AcsInviteMailer.cs:71`, `Take(24)` in `RequestTimer.cs:157`, the 90 s termination timeout in `Apps/NashaApp/Program.cs:35`, and the `toleranceM > 1_000_000` stop in `PublicPassagesBuilder.cs:301`. Naming them would make them listable.
 - **Waits on:** Navin.
 
+### 46. Settings export and import with the CLI (from #40)
+
+- Navin approved (2026-12-11): `NashaApp settings export` and `settings import --file`. The JSON is formatted (indented, stable order) with sections that mirror the settings reference (area, then section, then key). Import prints a diff and writes nothing without `--apply`; `--replace` (reset every setting not in the file) is wanted; the deploy runbook gets a step to set up the site for first use from a file in `~/.nasha-data/`. An agent is building it. Safety rules given to it: the file holds personal data (zones, alarm recipients), so it is never written inside the repo; every key passes the same validation, confirmation and audit as `set`; `--replace` never resets the alarm settings. **Waits on:** an agent, then Claude (merge, checks), then Navin's go to commit.
+
+### 47. Season timelapse on the landing page (S9, L8)
+
+- Requirement S9 (headline feature): replay a season as an animated track on the map, shown on the landing page; also a single passage and every track ever sailed, with speed controls and a draggable timeline, journal entries and photos where they were taken, optional speed and wind overlays, a share link and a later MP4 export. The public and shared versions follow the privacy rules (delayed, zones trimmed, never the current anchorage, hidden passages left out). Built today: only the crew page's Play card, which replays the one picked passage (`PlayCard.tsx`, `playback.ts`, `use-player.ts`). Not built: the season replay, the landing-page one, the public timelapse, the server-simplified tracks per passage and season, sharing and export. Needs a design first (what the landing page shows, how a season is chosen, what the server precomputes). **Waits on:** Navin (scope and design), then an agent.
+
 ### 4. Azure (each step needs Navin's approval)
 
-- DNS apex deploy: run the what-if again first. The earlier attempt hit Azure's queued operation.
-- Check that the `raw` container exists.
-- Verify the queue pieces: the poison queue alert and the function app settings.
-- The production stats and basemap steps from earlier.
+- Queue pieces: the poison queue alert and the function app queue settings exist; the queues themselves could not be listed from the sandbox (proxy 403). Proof is pressing Process positions again after a deploy. **Waits on:** Navin.
+- Basemap: in production already (fonts 1,024 files, sprites 8, `tiles.pmtiles` 130.7 GiB plus a dated copy `tiles-20261209.pmtiles`, about $5 a month in storage). Not yet verified, per the refresh runbook: the `Nasha:Basemap:TilesFile` setting and the `current.json` fallback. **Waits on:** Navin (check the setting on the settings page; I can read the blobs).
 
 ### 5. Only Navin can do these
 
@@ -63,10 +69,6 @@
 - D2 stay classification (nights at anchor, on moorings, in marinas).
 - S6 live feed: Crew and the Lookout see the exact, live position, including inside a privacy zone. Built as the last known GPS fix only; there is no live feed. Decide when the boat side can send live data.
 - The GeoTimeZone package: not added. The boat time zone setting covers it for now.
-
-### 7. Docs housekeeping
-
-- Update the status section of [docs/README.md](../README.md) at the end of each session.
 
 ### 13. Simplification candidates
 
@@ -124,3 +126,7 @@ The owner's settings page lists every setting; those below still show "Coming so
 | 38 | Requirements S2 to S4 and S8 updated to match the code (S2 to S4 in the earlier edit; S8 marks nights by kind and countries as pending); S5 is #44, the S6 live feed is in #6; the `CLAUDE.md` location line corrected | 2026-12-11 |
 | 26 | Old-name GPS fixes and the reimport: local and Azure `telemetry` reimported from the Garmin file (6,120 GPS fixes from 2025 on), segments rebuilt (13 Legs, 13 Stays), Process positions pressed, live stats and public passages checked; rebuilds now remove segments in an old stored shape unread | 2026-12-11 |
 | 39 | Borderline fixed constants added to the settings reference (47 new, 94 in all; new areas for logbook caps, timeouts and retries, audit log and command line only); leftovers are #45 | 2026-12-11 |
+| 7 | Docs housekeeping: dropped as an item; updating the status section of `docs/README.md` stays a session-end rule in `CLAUDE.md` | 2026-12-11 |
+| | DNS apex: what-if showed no real change (both hostnames Ready, apex A record present, token committed); no deploy and no redirect needed | 2026-12-11 |
+| | `raw` container exists (storage list, and the import kept its raw file there) | 2026-12-11 |
+| | Production stats (live and correct) and the basemap upload: the basemap is live from the portal world-copy runbook, so the local `basemap-upload.ps1` extract was not needed and the script is removed | 2026-12-11 |

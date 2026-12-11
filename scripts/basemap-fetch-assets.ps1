@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
-  Downloads the Protomaps glyphs (fonts) and sprites the Nasha basemap styles need.
+  LOCAL DEVELOPMENT ONLY: not used for production. Downloads the Protomaps glyphs (fonts) and sprites the Nasha basemap
+  styles need, for NashaWeb in Local mode. Production's copies were written from Azure Cloud Shell
+  (docs/runbooks/basemap-refresh.md section 3).
 
 .DESCRIPTION
   Source: https://protomaps.github.io/basemaps-assets/ (repo protomaps/basemaps-assets). Fetches only what the light and dark
