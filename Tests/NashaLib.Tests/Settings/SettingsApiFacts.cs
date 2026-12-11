@@ -1,0 +1,184 @@
+// Facts about SettingsApi: who may call what, the read-only Entra rows, the conflict body and the host wiring.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+using NashaApi.Apis;
+using NashaApi.Helpers;
+
+using NashaLib.Common;
+using NashaLib.People;
+using NashaLib.Settings;
+
+using Xunit;
+
+
+namespace NashaLib.Tests;
+
+public sealed class SettingsApiFacts
+{
+    private static readonly Guid _someone = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    private readonly InMemoryAuditLog _audit = new();
+
+    private readonly SettingsApi _api;
+
+    public SettingsApiFacts()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+        var store = new InMemorySettingsStore();
+        var reader = new SettingsReader(store, time);
+        var service = new SettingsService(store, reader, _audit, [], [new FakeTiles()], time);
+        _api = new SettingsApi(
+            service,
+            new RoleGuard(),
+            new FakePeople(),
+            new ServiceIdentity("NashaWeb", "1.2.3+abcdef012345"),
+            Options.Create(new NashaOptions { Environment = NashaEnvironment.Local }));
+    }
+
+    private static NashaPrincipal Owner => ApiHarness.SignedIn(_someone, Role.Owner);
+
+    [Fact]
+    public async Task AnonymousIsRefusedForEveryCall()
+    {
+        var anonymous = NashaPrincipal.Anonymous;
+        Assert.Equal(ErrorKind.Forbidden, (await _api.ListAsync(anonymous, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(anonymous, SettingKeys.PublicDelayHours, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.ChangesAsync(anonymous, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.SaveAsync(anonymous, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(1)), SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.ResetAsync(anonymous, SettingKeys.PublicDelayHours, SettingsCodec.DefaultETag, false, CancellationToken.None)).Error!.Kind);
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Theory]
+    [InlineData(Role.Crew)]
+    [InlineData(Role.Lookout)]
+    [InlineData(Role.Guest)]
+    public async Task CrewLookoutAndGuestSeeNothing(Role role)
+    {
+        var principal = ApiHarness.SignedIn(_someone, role);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.ListAsync(principal, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(principal, SettingKeys.PublicPrivacyZones, CancellationToken.None)).Error!.Kind);
+    }
+
+    [Fact]
+    public async Task AnEditorReadsOnlyTheRowsMarkedForEditorsAndNeverTheZonesOrAlarms()
+    {
+        var editor = ApiHarness.SignedIn(_someone, Role.Editor);
+
+        var listed = (await _api.ListAsync(editor, CancellationToken.None)).Value;
+        Assert.Equal(["Nasha:People:Roles", "Nasha:People:RoleList", "Nasha:People:SignupWindow"], listed.Settings.Select(view => view.Key).ToArray());
+        Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(editor, SettingKeys.PublicPrivacyZones, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.GetAsync(editor, SettingKeys.AlertRecipients, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.SaveAsync(editor, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(1)), SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, (await _api.ResetAsync(editor, SettingKeys.PublicDelayHours, SettingsCodec.DefaultETag, false, CancellationToken.None)).Error!.Kind);
+    }
+
+    [Fact]
+    public async Task TheOwnerGetsTheWholeCatalogWithCategoriesAndNoZoneInTheEditorView()
+    {
+        var response = (await _api.ListAsync(Owner, CancellationToken.None)).Value;
+        Assert.Equal(9, response.Categories.Count);
+        Assert.True(response.Settings.Count >= 105);
+        Assert.Contains(response.Settings, view => view.Key == SettingKeys.PublicPrivacyZones && view.Sensitive);
+        Assert.Equal("1.2.3", response.Settings.Single(view => view.Key == "Nasha:About:Version").Value!.GetValue<string>());
+        Assert.Equal("abcdef0", response.Settings.Single(view => view.Key == "Nasha:About:Build").Value!.GetValue<string>());
+        Assert.Equal("Local", response.Settings.Single(view => view.Key == "Nasha:About:Environment").Value!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task TheRoleListIsBuiltFromTheSignInRecordsWithNoEmailAndNoFormerPeople()
+    {
+        var view = (await _api.GetAsync(Owner, SettingKeys.PeopleRoleList, CancellationToken.None)).Value;
+
+        var people = (JsonArray)view.Value!;
+        var only = Assert.IsType<JsonObject>(Assert.Single(people));
+        Assert.Equal("Test Person", only["name"]!.GetValue<string>());
+        Assert.Equal(["owner"], ((JsonArray)only["roles"]!).Select(role => role!.GetValue<string>()).ToArray());
+        Assert.DoesNotContain("example.com", view.Value!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("Entra admin center", view.Help, StringComparison.Ordinal);
+    }
+
+    // Roles and sign-up stay in Entra (decision #55): no PUT and no DELETE accepts those keys, for any caller.
+    [Theory]
+    [InlineData("Nasha:People:Roles")]
+    [InlineData("Nasha:People:RoleList")]
+    [InlineData("Nasha:People:SignupWindow")]
+    public async Task NoPutOrDeleteAcceptsTheRoleAndSignUpRows(string key)
+    {
+        var view = (await _api.GetAsync(Owner, key, CancellationToken.None)).Value;
+        Assert.False(view.Wired);
+
+        var put = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("closed"), Confirm: true), view.ETag, CancellationToken.None);
+        Assert.Equal(ErrorKind.Validation, put.Error!.Kind);
+        Assert.Contains("Entra admin center", put.Error.Message, StringComparison.Ordinal);
+
+        var delete = await _api.ResetAsync(Owner, key, view.ETag, confirm: true, CancellationToken.None);
+        Assert.Equal(ErrorKind.Validation, delete.Error!.Kind);
+        Assert.Empty(_audit.Entries);
+        Assert.True(SettingsCatalog.TryGet(key, out var definition));
+        Assert.True(definition.ReadOnly);
+        Assert.False(definition.IsEditable);
+        Assert.Equal(Role.Editor, definition.ReadRole);
+    }
+
+    [Fact]
+    public async Task ASaveThenAStaleSaveGivesTheConflictErrorWithTheCurrentView()
+    {
+        var first = (await _api.GetAsync(Owner, SettingKeys.PublicDelayHours, CancellationToken.None)).Value;
+        var saved = await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(30)), first.ETag, CancellationToken.None);
+        Assert.True(saved.IsSuccess, saved.ToString());
+
+        var stale = await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(48)), first.ETag, CancellationToken.None);
+
+        Assert.Equal(ErrorKind.Conflict, stale.Error!.Kind);
+        var current = Assert.IsType<SettingView>(stale.Error.Details);
+        Assert.Equal(30, current.Value!.GetValue<int>());
+        Assert.Equal(saved.Value.ETag, current.ETag);
+        var problem = ApiProblems.ToProblemDetails(stale.Error, signedIn: true);
+        Assert.Equal(412, problem.Status);
+        Assert.Same(current, problem.Extensions["current"]);
+    }
+
+    [Fact]
+    public async Task ASaveWithNoBodyIsRefusedAndTheChangesListShowsTheLastSave()
+    {
+        Assert.Equal(ErrorKind.Validation, (await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, null, SettingsCodec.DefaultETag, CancellationToken.None)).Error!.Kind);
+
+        await _api.SaveAsync(Owner, SettingKeys.PublicDelayHours, new SaveSettingRequest(JsonValue.Create(30)), SettingsCodec.DefaultETag, CancellationToken.None);
+        var changes = (await _api.ChangesAsync(Owner, CancellationToken.None)).Value.Changes;
+        Assert.Equal("Public delay after departure", Assert.Single(changes).Label);
+    }
+
+    [Fact]
+    public void TheApiProjectNeverReferencesTheFunctionsSdk()
+    {
+        var references = typeof(SettingsApi).Assembly.GetReferencedAssemblies().Select(name => name.Name ?? string.Empty);
+        Assert.DoesNotContain(references, name => name.StartsWith("Microsoft.Azure.Functions", StringComparison.Ordinal));
+    }
+
+    private sealed class FakeTiles : ISettingChoiceSource
+    {
+        public string Name => SettingsCatalog.BasemapTilesChoiceSource;
+
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(["tiles-20261209.pmtiles"]);
+    }
+
+    private sealed class FakePeople : IPeopleDirectory
+    {
+        public Task<IReadOnlyList<PortalPerson>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PortalPerson>>(
+            [
+                new PortalPerson("p1", "Test Person", ["owner"], "person@example.com"),
+                new PortalPerson("p2", "Former Person", ["crew"], "former@example.com", LeftAt: new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+            ]);
+    }
+}

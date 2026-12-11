@@ -53,7 +53,7 @@ public class StatsApiFacts
 
     private static CancellationToken None => CancellationToken.None;
 
-    private static StatsApi Api(ILifetimeStatsStore store) => new(store, Options.Create(new LifetimeStatsOptions()));
+    private static StatsApi Api(ILifetimeStatsStore store) => new(store, new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()));
 
     private static async Task<InMemoryLifetimeStatsStore> StoreWithAsync(LifetimeStats stats)
     {

@@ -38,8 +38,8 @@ public sealed class LifetimeStatsProcessor(
     IFixStore fixStore,
     ILifetimeStatsStore statsStore,
     IAuditLog auditLog,
-    IOptions<PublicTrackingOptions> publicOptions,
-    IOptions<LifetimeStatsOptions> statsOptions,
+    IOptionsMonitor<PublicTrackingOptions> publicOptions,
+    IOptionsMonitor<LifetimeStatsOptions> statsOptions,
     TimeProvider timeProvider)
 {
     public const string Actor = "stats";
@@ -55,8 +55,8 @@ public sealed class LifetimeStatsProcessor(
         }
 
         var now = Trim(timeProvider.GetUtcNow());
-        var since = statsOptions.Value.Since;
-        var cutoff = now - publicOptions.Value.Delay;
+        var since = statsOptions.CurrentValue.Since;
+        var cutoff = now - publicOptions.CurrentValue.Delay;
 
         // S3: only fixes at least the delay old; the read end is exclusive, so one millisecond past the cutoff keeps it in.
         var fixes = new List<PositionFix>();

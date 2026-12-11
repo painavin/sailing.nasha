@@ -24,6 +24,7 @@ using NashaLib.Logbook;
 using NashaLib.People;
 using NashaLib.People.Sources.AzureEmail;
 using NashaLib.People.Sources.Entra;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 
@@ -58,6 +59,7 @@ public static class NashaCommandServices
         services.AddTransient<StatsCommand>();
         services.AddTransient<PublicPassagesProcessor>();
         services.AddTransient<PublicCommand>();
+        services.AddTransient<SettingsCommand>();
 
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();

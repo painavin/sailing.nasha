@@ -22,6 +22,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
@@ -40,6 +41,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaFn.Apis.Http;
 using NashaLib.Common;
+using NashaLib.Settings;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -115,7 +117,7 @@ public sealed class BasemapApiFacts
     }
 
     private static (BasemapApi Api, FakeService Service, FixedTimeProvider Clock) Make(
-        NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null, CapturingLogger<BasemapApi>? logger = null)
+        NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null, CapturingLogger<BasemapApi>? logger = null, ISettingsStore? settingsStore = null)
     {
         var service = new FakeService();
         var clock = new FixedTimeProvider(_start);
@@ -123,9 +125,32 @@ public sealed class BasemapApiFacts
             new Lazy<BlobServiceClient>(service),
             Options.Create(tokenOptions ?? new BasemapTokenOptions()),
             Options.Create(new NashaOptions { Environment = environment }),
+            new SettingsReader(settingsStore ?? new InMemorySettingsStore(), clock),
             clock,
             logger ?? new CapturingLogger<BasemapApi>());
         return (api, service, clock);
+    }
+
+    // Decision #88: the owner's choice replaces current.json, which stays as the fallback for one release.
+    [Fact]
+    public async Task TheOwnersChosenFileWinsOverCurrentJsonAndAnEmptyChoiceFallsBackToIt()
+    {
+        var store = new InMemorySettingsStore();
+        var (api, service, _) = Make(settingsStore: store);
+        service.CurrentJson = "{\"tiles\":\"tiles-20261101.pmtiles\"}";
+
+        Assert.Equal("tiles-20261101.pmtiles", (await api.GetTokenAsync("203.0.113.9", CancellationToken.None)).Value.TilesFile);
+
+        await store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("map"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.BasemapTilesFile] = "tiles-20261209.pmtiles" };
+            return Result.Success();
+        }, CancellationToken.None);
+        var (chosen, chosenService, _) = Make(settingsStore: store);
+        chosenService.CurrentJson = "{\"tiles\":\"tiles-20261101.pmtiles\"}";
+
+        Assert.Equal("tiles-20261209.pmtiles", (await chosen.GetTokenAsync("203.0.113.9", CancellationToken.None)).Value.TilesFile);
+        Assert.Equal(0, chosenService.CurrentReads);
     }
 
     [Fact]

@@ -59,6 +59,11 @@ public static class ApiProblems
         problem.Status = status;
         problem.Title = ReasonPhrases.GetReasonPhrase(status);
         problem.Detail = error.Message;
+        if (error.Details is not null)
+        {
+            problem.Extensions["current"] = error.Details;
+        }
+
         return problem;
     }
 }

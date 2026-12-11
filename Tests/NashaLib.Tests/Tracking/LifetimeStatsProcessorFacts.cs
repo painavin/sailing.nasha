@@ -50,8 +50,8 @@ public sealed class LifetimeStatsProcessorFacts
         _fixes,
         _stats,
         _audit,
-        Options.Create(new PublicTrackingOptions { DelayHours = delayHours }),
-        Options.Create(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
+        new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayHours = delayHours }),
+        new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
         _time);
 
     private static PositionFix Fix(string id, DateTimeOffset time, double metresNorth) =>
@@ -165,7 +165,7 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         var processor = new LifetimeStatsProcessor(
-            _fixes, _stats, new ThrowingAudit(), Options.Create(new PublicTrackingOptions()), Options.Create(new LifetimeStatsOptions()), _time);
+            _fixes, _stats, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, None));
     }

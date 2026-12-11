@@ -80,6 +80,13 @@
       }
     },
     {
+      "route": "/api/settings*",
+      "allowedRoles": ["owner", "editor"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/api/*",
       "headers": {
         "Cache-Control": "no-store"

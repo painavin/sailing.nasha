@@ -24,6 +24,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 namespace NashaLib.Common;
@@ -134,6 +135,7 @@ public sealed class NashaCli
         root.Subcommands.Add(LogbookCommands.Build(this));
         root.Subcommands.Add(UsersCommands.Build(this));
         root.Subcommands.Add(TrackingCommands.Build(this));
+        root.Subcommands.Add(SettingsCommands.Build(this));
         return root;
     }
 }

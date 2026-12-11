@@ -20,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Logbook;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 namespace NashaLib.Common;
@@ -51,6 +52,20 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(LifetimeStatsOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LifetimeStatsOptions>, LifetimeStatsOptionsValidator>());
+
+        // Decision #88: owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
+        // The store is the host's (Cosmos, SQLite or memory); a host with no storage at all reads defaults from an empty in-memory one.
+        services.TryAddSingleton<ISettingsReader>(provider => new SettingsReader(
+            provider.GetService<ISettingsStore>() ?? new InMemorySettingsStore(), provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton(provider => new SettingsService(
+            provider.GetService<ISettingsStore>() ?? new InMemorySettingsStore(),
+            provider.GetRequiredService<ISettingsReader>(),
+            provider.GetRequiredService<IAuditLog>(),
+            provider.GetServices<ISettingsOptionsCheck>(),
+            provider.GetServices<ISettingChoiceSource>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddSettingsBackedOptions<PublicTrackingOptions>(PublicTrackingOptions.SectionName);
+        services.AddSettingsBackedOptions<LifetimeStatsOptions>(LifetimeStatsOptions.SectionName);
 
         // Logic takes TimeProvider so tests can drive time (safety-critical code, CLAUDE.md).
         services.TryAddSingleton(TimeProvider.System);
