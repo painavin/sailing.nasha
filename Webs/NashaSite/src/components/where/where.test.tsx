@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { Client } from 'openapi-fetch';
+import type { paths } from '../../api/schema';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { TrackFeature } from '../map/types';
 import { windowFor } from './latest-api';
 import { LiveCard } from './LiveCard';
 import { PassageCard } from './PassageCard';
+import {
+  INITIAL_VISIBILITY,
+  requestVisibility,
+  VISIBILITY_FAILED,
+  VISIBILITY_SIGNED_OUT,
+  visibilityLabel,
+  visibilityReducer,
+} from './passage-visibility';
+import { VisibilityButton } from './VisibilityButton';
 import {
   formatAge,
   formatDegrees,
@@ -177,5 +188,169 @@ describe('LiveCard', () => {
     expect(strip).not.toContain('Follow');
     expect(none).toContain('No position has been received yet.');
     expect(none).not.toContain('Follow');
+  });
+});
+
+// Legs as the Owner gets them: the server sent each a publicVisible flag. Everyone else gets none.
+function flagged(id: string, legIdx: number, publicVisible: boolean): TrackFeature {
+  const leg = sampleLeg(id, legIdx);
+  return { ...leg, properties: { ...leg.properties, publicVisible } };
+}
+
+describe('PassageCard visibility overlay (S5)', () => {
+  const ownerLegs = [flagged('leg-0', 0, true), flagged('leg-1', 1, false)];
+  const send = () => Promise.resolve({ ok: true as const, visible: false });
+
+  const render = (legs: TrackFeature[] = ownerLegs, withCall = true) =>
+    renderToStaticMarkup(
+      <PassageCard
+        legs={legs}
+        selectedId="leg-1"
+        onSelect={() => undefined}
+        timeZone="UTC"
+        {...(withCall ? { onSetVisible: send } : {})}
+      />,
+    );
+
+  it('gives the Owner a real button on every Leg card, collapsed and expanded, with the state and the action in its name', () => {
+    const html = render();
+
+    // leg-1 is the picked, expanded card (it shows From/To); leg-0 is collapsed.
+    expect(html).toContain('From ');
+    expect(html.match(/data-visibility="/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Visible to the public. Hide it."');
+    expect(html).toContain('aria-label="Hidden from the public. Show it."');
+    expect(html).toContain('title="Hidden from the public. Show it."');
+    // Never inside the row button: no closing tag of a row button sits after an eye without its own opening.
+    expect(html.match(/<button/g)).toHaveLength(4);
+    expect(html.match(/<\/button>/g)).toHaveLength(4);
+  });
+
+  it('draws the eye when visible and the slashed eye when hidden', () => {
+    const visible = renderToStaticMarkup(
+      <VisibilityButton visible pending={false} onToggle={() => undefined} />,
+    );
+    const hidden = renderToStaticMarkup(
+      <VisibilityButton visible={false} pending={false} onToggle={() => undefined} />,
+    );
+
+    expect(visible).not.toContain('M4 4l16 16');
+    expect(hidden).toContain('M4 4l16 16');
+    expect(visible).toContain('aria-hidden="true"');
+    expect(visible).toContain('size-11');
+    expect(visible).toContain('focus-visible:outline-3');
+  });
+
+  it('disables the button while its request is in flight', () => {
+    const pending = renderToStaticMarkup(
+      <VisibilityButton visible pending onToggle={() => undefined} />,
+    );
+    const idle = renderToStaticMarkup(
+      <VisibilityButton visible pending={false} onToggle={() => undefined} />,
+    );
+
+    expect(pending).toContain('disabled=""');
+    expect(pending).toContain('aria-busy="true"');
+    expect(idle).not.toContain('disabled=""');
+  });
+
+  it('shows nothing to Crew, Lookout, Editor or the public: no call is given, so no card has an eye even with flags', () => {
+    const html = render(ownerLegs, false);
+
+    expect(html).not.toContain('data-visibility');
+    expect(html).not.toMatch(/Hide it|Show it/);
+  });
+
+  it('shows nothing on a Leg the server sent no flag for', () => {
+    const html = render([sampleLeg('leg-0', 0), flagged('leg-1', 1, true)]);
+
+    expect(html.match(/data-visibility="/g)).toHaveLength(1);
+  });
+
+  it('labels each state with the action it takes, in plain words', () => {
+    expect(visibilityLabel(true)).toBe('Visible to the public. Hide it.');
+    expect(visibilityLabel(false)).toBe('Hidden from the public. Show it.');
+    for (const text of [
+      visibilityLabel(true),
+      visibilityLabel(false),
+      VISIBILITY_FAILED,
+      VISIBILITY_SIGNED_OUT,
+    ]) {
+      expect(text).not.toMatch(/\bfix\b|decision|S5|#\d/i);
+    }
+  });
+});
+
+describe('visibilityReducer', () => {
+  it('goes pending on a click, applies only what the server confirmed, and ignores a second click meanwhile', () => {
+    const started = visibilityReducer(INITIAL_VISIBILITY, { type: 'start', id: 'leg-0' });
+    const second = visibilityReducer(started, { type: 'start', id: 'leg-1' });
+    const done = visibilityReducer(started, { type: 'done', id: 'leg-0', visible: false });
+
+    expect(started.pendingId).toBe('leg-0');
+    expect(second).toBe(started);
+    expect(done).toEqual({ pendingId: null, confirmed: { 'leg-0': false }, failed: null });
+  });
+
+  it('keeps the old state on a failure and says why in plain words, until the next try', () => {
+    const started = visibilityReducer(INITIAL_VISIBILITY, { type: 'start', id: 'leg-0' });
+    const failed = visibilityReducer(started, {
+      type: 'failed',
+      id: 'leg-0',
+      message: VISIBILITY_FAILED,
+    });
+    const retry = visibilityReducer(failed, { type: 'start', id: 'leg-0' });
+
+    expect(failed).toEqual({
+      pendingId: null,
+      confirmed: {},
+      failed: { id: 'leg-0', message: VISIBILITY_FAILED },
+    });
+    expect(retry.failed).toBeNull();
+  });
+});
+
+describe('requestVisibility', () => {
+  function clientAnswering(response: Response, data?: unknown) {
+    const put = vi.fn(() =>
+      Promise.resolve({ response, data, error: response.ok ? undefined : { title: 'x' } }),
+    );
+    return { client: { PUT: put } as unknown as Client<paths>, put };
+  }
+
+  it('sends the passage id in the path and the wanted state in the body', async () => {
+    const { client, put } = clientAnswering(new Response(null, { status: 200 }), {
+      visible: false,
+    });
+
+    const outcome = await requestVisibility(client, 'segment:nasha:leg:1', false);
+
+    expect(outcome).toEqual({ ok: true, visible: false });
+    expect(put).toHaveBeenCalledWith('/api/tracking/passages/{segmentId}/visibility', {
+      params: { path: { segmentId: 'segment:nasha:leg:1' } },
+      body: { visible: false },
+    });
+  });
+
+  it('answers a plain message for a refusal, a server error and no answer at all', async () => {
+    const forbidden = await requestVisibility(
+      clientAnswering(new Response(null, { status: 403 })).client,
+      'a',
+      true,
+    );
+    const broken = await requestVisibility(
+      clientAnswering(new Response(null, { status: 500 })).client,
+      'a',
+      true,
+    );
+    const offline = await requestVisibility(
+      { PUT: () => Promise.reject(new TypeError('offline')) } as unknown as Client<paths>,
+      'a',
+      true,
+    );
+
+    expect(forbidden).toEqual({ ok: false, message: VISIBILITY_SIGNED_OUT });
+    expect(broken).toEqual({ ok: false, message: VISIBILITY_FAILED });
+    expect(offline).toEqual({ ok: false, message: VISIBILITY_FAILED });
   });
 });

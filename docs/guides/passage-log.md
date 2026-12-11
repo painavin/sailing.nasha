@@ -68,7 +68,7 @@ How it works and the rebuild rule: [GPS fix processing §5.4](../architecture/gp
 
 ## 7. API
 
-`GET /api/tracking/segments?from=&until=` (optional `vessel`): who may call it and the role check are in [GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what); the answer is built as in [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api).
+`GET /api/tracking/segments?from=&until=` (optional `vessel`): who may call it and the role check are in [GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what); each Leg also carries `publicVisible` for the Owner only ([§6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)); the answer is built as in [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api).
 The crew Where we are page reads this route (no page calls any other track route), `no-store`, never anonymous.
 
 Shape of the answer: the Segments overlapping the range, with distances in nautical miles and speeds in knots.

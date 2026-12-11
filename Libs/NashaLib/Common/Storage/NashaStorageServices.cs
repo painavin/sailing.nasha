@@ -88,6 +88,8 @@ public static class NashaStorageServices
         services.TryAddSingleton<ILifetimeStatsStore>(provider => new CosmosLifetimeStatsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // S3, S9: the derived public passages, the same way.
         services.TryAddSingleton<IPublicPassagesStore>(provider => new CosmosPublicPassagesStore(provider.GetRequiredService<ILogbookDocuments>()));
+        // S5: the Owner's hidden passages, a document apart from the segments so a rebuild keeps it.
+        services.TryAddSingleton<IPassageVisibilityStore>(provider => new CosmosPassageVisibilityStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D0: track segments (legs and stays), private, the same way.
         services.TryAddSingleton<ISegmentStore>(provider => new CosmosSegmentStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D8: the run record (lock, lease, requested flag) in the same container.
@@ -166,6 +168,9 @@ public static class NashaStorageServices
         services.TryAddSingleton<IPublicPassagesStore>(provider => IsSqlite(provider)
             ? new CosmosPublicPassagesStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryPublicPassagesStore());
+        services.TryAddSingleton<IPassageVisibilityStore>(provider => IsSqlite(provider)
+            ? new CosmosPassageVisibilityStore(provider.GetRequiredService<SqliteLogbookDocuments>())
+            : new InMemoryPassageVisibilityStore());
         services.TryAddSingleton<ISegmentStore>(provider => IsSqlite(provider)
             ? new CosmosSegmentStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemorySegmentStore());

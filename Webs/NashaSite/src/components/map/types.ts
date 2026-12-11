@@ -21,6 +21,8 @@ export interface TrackProperties {
   legIdx: number;
   // The leg's length in metres before it was simplified; absent when unknown.
   distanceM?: number;
+  // The Owner's choice to hide this passage from the public (S5); sent to the Owner only, so absent for everyone else.
+  publicVisible?: boolean;
 }
 
 export interface TrackFeature {

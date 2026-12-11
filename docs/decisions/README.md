@@ -104,6 +104,7 @@
 | 97 | 2026-12-11 | [The site's own pages may ask the browser for its location; only the new-zone map does.](#decision-97) | Decided |
 | 98 | 2026-12-11 | [The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live: no delay, the open Leg counts; supersedes the published-miles point of #94 and the whole-day cutoff of #89.](#decision-98) | Decided |
 | 99 | 2026-12-11 | [The lifetime Passages counter counts Legs: a passage is one Leg.](#decision-99) | Decided |
+| 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the hidden set is stored apart from the segments and hides by time span.](#decision-100) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -1937,4 +1938,20 @@ Its `Sources` entry is `stored-legs-2`, the same string as the miles; the other 
 
 - **Why:** With the midnight rule (#91) a Stay needs a local midnight, so a Leg is a journey with no night in between, and the where-we-are page already shows each Leg as a passage.
 - **Rejected options:** A passage as a whole journey made of several Legs and Stays.
+- **Status:** Decided
+
+<a id="decision-100"></a>
+
+### 100. The Owner can hide a single passage from the public; the hidden set is stored apart from the segments and hides by time span.
+
+*2026-12-11*
+
+Navin decided that the Owner can hide any one passage (a Leg, #99) from the public, and show it again, with one click on an eye in the corner of its card (S5, the hide half; the override text is not built).
+The hidden set is its own document, `passage-visibility:{vessel}`, in the logbook container (an ETag-checked read-modify-write, like the other derived records, with a cap of `HiddenPassages.MaxHidden`).
+Each entry keeps the Leg's start, end and id, and the public builder removes every Leg whose span overlaps a hidden span, last of all, also with the rules off (#98) and without changing what the hold-back and newest-GPS-fix rules use as references.
+The public record's stamp holds a hash of the hidden spans and the rule version is `public-rules-5`, so a record built for another hidden set is never served and the public list is empty until the queued run has rebuilt it.
+The segments answer tells the Owner, and no one else, which Legs are hidden.
+
+- **Why:** An applied rebuild deletes and rewrites every segment, so a flag on the segment would be lost, and a changed splitter setting can split or merge Legs and change their ids, so an id alone could stop matching and publish a passage the Owner hid; a time span survives both. Hiding must fail safe: it is the Owner's explicit privacy choice, so it applies with the rules off and a stale record is never served.
+- **Rejected options:** A field on the segment (a rebuild deletes it); a catalog setting holding a list (a setting is for a value and the list grows with the voyage, and the settings page is not the place to pick a passage); hiding by id only (a re-split Leg would become public); publishing straight away after a toggle by running step 2 in the request (the existing queue and lock own processing).
 - **Status:** Decided

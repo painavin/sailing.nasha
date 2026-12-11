@@ -59,6 +59,9 @@ function legOf(segment: Segment, legIdx: number): TrackFeature | null {
       times,
       legIdx,
       ...(distanceNm === null ? {} : { distanceM: distanceNm * METRES_PER_NAUTICAL_MILE }),
+      ...(typeof segment.publicVisible === 'boolean'
+        ? { publicVisible: segment.publicVisible }
+        : {}),
     },
   };
 }
