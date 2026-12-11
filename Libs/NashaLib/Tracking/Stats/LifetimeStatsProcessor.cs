@@ -48,6 +48,8 @@ public sealed class LifetimeStatsProcessor(
     ISettingsReader settings,
     TimeProvider timeProvider)
 {
+    public const string OtherVersionMessage = "Segments of another splitter version are stored; run tracking process with --rebuild before the lifetime stats.";
+
     public async Task<Result<LifetimeStatsRun>> RunAsync(string vesselId, bool apply, string actor, CancellationToken cancellationToken)
     {
         if (!Vessels.IsKnown(vesselId))
@@ -81,7 +83,7 @@ public sealed class LifetimeStatsProcessor(
         List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
         if (legs.Any(leg => leg.SplitterVersion != rulesSource.Current.SplitterVersion))
         {
-            return Error.Conflict(PublicPassagesProcessor.OtherVersionMessage);
+            return Error.Conflict(OtherVersionMessage);
         }
 
         LifetimeStats stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now));

@@ -79,9 +79,9 @@ public static class SettingsCatalog
     // The class that reads each wired key, shown in docs/guides/settings-reference.md; SettingsCatalogFacts checks it against the real types.
     private static readonly Dictionary<string, string> _consumers = new(StringComparer.Ordinal)
     {
-        [SettingKeys.PublicDelayMinutes] = "PublicPassagesProcessor",
-        [SettingKeys.PublicHoldBackNm] = "PublicPassagesProcessor",
-        [SettingKeys.PublicPrivacyZones] = "PublicPassagesProcessor",
+        [SettingKeys.PublicDelayMinutes] = "PublicPassageSource",
+        [SettingKeys.PublicHoldBackNm] = "PublicPassageSource",
+        [SettingKeys.PublicPrivacyZones] = "PublicPassageSource",
         [SettingKeys.StatsSince] = "LifetimeStatsProcessor",
         [SettingKeys.BasemapTilesFile] = "BasemapApi",
         [SegmentOptions.SectionName + ":GapHours"] = "PassageLogProcessor",

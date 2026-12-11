@@ -86,8 +86,6 @@ public static class NashaStorageServices
         services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<CosmosPeopleStore>());
         // L9: the derived lifetime stats are one document in the same container, in the vessel's partition.
         services.TryAddSingleton<ILifetimeStatsStore>(provider => new CosmosLifetimeStatsStore(provider.GetRequiredService<ILogbookDocuments>()));
-        // S3, S9: the derived public passages, the same way.
-        services.TryAddSingleton<IPublicPassagesStore>(provider => new CosmosPublicPassagesStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D0: track segments (legs and stays), private, the same way.
         services.TryAddSingleton<ISegmentStore>(provider => new CosmosSegmentStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D8: the run record (lock, lease, requested flag) in the same container.
@@ -163,9 +161,6 @@ public static class NashaStorageServices
         services.TryAddSingleton<ILifetimeStatsStore>(provider => IsSqlite(provider)
             ? new CosmosLifetimeStatsStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryLifetimeStatsStore());
-        services.TryAddSingleton<IPublicPassagesStore>(provider => IsSqlite(provider)
-            ? new CosmosPublicPassagesStore(provider.GetRequiredService<SqliteLogbookDocuments>())
-            : new InMemoryPublicPassagesStore());
         services.TryAddSingleton<ISegmentStore>(provider => IsSqlite(provider)
             ? new CosmosSegmentStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemorySegmentStore());

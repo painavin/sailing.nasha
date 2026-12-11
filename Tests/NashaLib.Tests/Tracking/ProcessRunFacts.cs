@@ -1,4 +1,4 @@
-// The processing run (D8): the lock and lease, the three steps in order, the budget, the audit-first rule, the request flag and the queue handler.
+// The processing run (D8): the lock and lease, the two steps in order, the budget, the audit-first rule, the request flag and the queue handler.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,16 +38,6 @@ internal sealed class RecordingQueue : IProcessQueue
     }
 }
 
-// A public record store that refuses every call, so the public step fails.
-internal sealed class FailingPublicPassagesStore : IPublicPassagesStore
-{
-    public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken) =>
-        Task.FromResult<Result<PublicPassagesRecord?>>(Error.Conflict("The public record store is down."));
-
-    public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) =>
-        Task.FromResult<Result>(Error.Conflict("The public record store is down."));
-}
-
 // Runs a hook when the GPS fixes are read, so a test can move the clock or set the requested flag in the middle of a step.
 internal sealed class HookedGpsFixStore(InMemoryGpsFixStore inner, Func<Task> hook) : IGpsFixStore
 {
@@ -70,28 +60,23 @@ internal sealed class ProcessHarness
 {
     public static readonly DateTimeOffset Now = new(2030, 1, 10, 12, 0, 0, TimeSpan.Zero);
 
-    public ProcessHarness(PublicTrackingOptions? publicOptions = null, ProcessOptions? processOptions = null, IAuditLog? audit = null, Func<Task>? readHook = null, IPublicPassagesStore? failingPublicStore = null)
+    public ProcessHarness(ProcessOptions? processOptions = null, IAuditLog? audit = null, Func<Task>? readHook = null)
     {
         Time = new FakeTimeProvider(Now);
         Audit = audit ?? new InMemoryAuditLog();
         ProcessOptions = processOptions ?? new ProcessOptions();
         IGpsFixStore gpsFixes = readHook is null ? (IGpsFixStore)GpsFixes : new HookedGpsFixStore(GpsFixes, readHook);
         SplitRulesSource segmentOptions = TestRules.Source(zone: "UTC");
-        TestOptionsMonitor<PublicTrackingOptions> publicMonitor = new(publicOptions ?? WithZone());
         TestOptionsMonitor<LifetimeStatsOptions> stats = new(new LifetimeStatsOptions());
         SettingsReader settings = new(new InMemorySettingsStore(), Time);
         PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time);
-        PublicPassages = new PublicPassagesProcessor(gpsFixes, Segments, failingPublicStore ?? PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time);
         LifetimeStats = new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, segmentOptions, settings, Time);
         Runner = new ProcessRunner(
             RunStore,
             PassageLog,
-            PublicPassages,
             LifetimeStats,
-            settings,
             Audit,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
-            publicMonitor,
             Time,
             RunnerLog);
         Handler = new ProcessRequestHandler(Runner, Queue, new TestOptionsMonitor<ProcessOptions>(ProcessOptions), HandlerLog);
@@ -102,8 +87,6 @@ internal sealed class ProcessHarness
 
     public PassageLogProcessor PassageLog { get; }
 
-    public PublicPassagesProcessor PublicPassages { get; }
-
     public LifetimeStatsProcessor LifetimeStats { get; }
 
     public IAuditLog Audit { get; }
@@ -113,8 +96,6 @@ internal sealed class ProcessHarness
     public InMemoryGpsFixStore GpsFixes { get; } = new();
 
     public InMemorySegmentStore Segments { get; } = new();
-
-    public InMemoryPublicPassagesStore PublicStore { get; } = new();
 
     public InMemoryLifetimeStatsStore StatsStore { get; } = new();
 
@@ -158,7 +139,7 @@ public sealed class ProcessRunFacts
     private static CancellationToken None => CancellationToken.None;
 
     [Fact]
-    public async Task ARunDoesTheThreeStepsInOrderAndWritesOneAuditEntryOfFieldNames()
+    public async Task ARunDoesTheTwoStepsInOrderAndWritesOneAuditEntryOfFieldNames()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -166,12 +147,11 @@ public sealed class ProcessRunFacts
         ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
         Assert.Equal(ProcessRunStatus.Done, summary.Status);
-        Assert.Equal(["Passage log", "Public passages", "Lifetime stats"], summary.Steps.Select(step => step.Name));
+        Assert.Equal(["Passage log", "Lifetime stats"], summary.Steps.Select(step => step.Name));
         Assert.All(summary.Steps, step => Assert.Equal(ProcessStepStatus.Done, step.Status));
         Assert.Equal(2, summary.Steps[0].Counts["stays"]);
         Assert.Equal(1, summary.Steps[0].Counts["legs"]);
         Assert.NotEmpty((await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
-        Assert.NotNull((await harness.PublicStore.GetAsync(Vessels.Nasha, None)).Value);
         Assert.NotNull((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value);
         List<AuditEntry> audit = ((InMemoryAuditLog)harness.Audit).Entries.Where(entry => entry.Action == AuditActions.TrackingProcessRun).ToList();
         AuditEntry entry = Assert.Single(audit);
@@ -180,54 +160,6 @@ public sealed class ProcessRunFacts
         TrackingRun stored = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
         Assert.Equal(ProcessRunState.Idle, stored.State);
         Assert.Equal(ProcessRunStatus.Done, stored.LastSummary!.Status);
-    }
-
-    [Fact]
-    public async Task ARunWithTheRulesOffNeedsNoPrivacyZoneAndRefreshesThePublicRecord()
-    {
-        ProcessHarness harness = new(publicOptions: new PublicTrackingOptions { DelayMinutes = 0 });
-        await harness.SeedAsync();
-
-        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
-
-        Assert.Equal(ProcessRunStatus.Done, summary.Status);
-        Assert.Equal(ProcessStepStatus.Done, summary.Steps[1].Status);
-        Assert.NotNull((await harness.PublicStore.GetAsync(Vessels.Nasha, None)).Value);
-    }
-
-    [Fact]
-    public async Task ARunWithNoPrivacyZoneSkipsThePublicStepInPlainWordsAndStillDoesTheStats()
-    {
-        ProcessHarness harness = new(publicOptions: new PublicTrackingOptions());
-        await harness.SeedAsync();
-
-        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
-
-        Assert.Equal(ProcessRunStatus.Done, summary.Status);
-        Assert.Equal(ProcessStepStatus.Skipped, summary.Steps[1].Status);
-        Assert.Equal(ProcessRunner.NoZonesMessage, summary.Steps[1].Message);
-        Assert.Equal(ProcessStepStatus.Done, summary.Steps[2].Status);
-        Assert.Null((await harness.PublicStore.GetAsync(Vessels.Nasha, None)).Value);
-        Assert.Contains("no privacy zone", summary.Message, StringComparison.Ordinal);
-
-        // The stats come from the segments alone: the Leg's miles are stored although nothing was published.
-        LifetimeStats stats = (await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value!;
-        Assert.True(stats.MilesSailedNm > 0);
-        Assert.Equal(1, summary.Steps[2].Counts["legsRead"]);
-    }
-
-    [Fact]
-    public async Task AFailedPublicStepIsReportedButTheStatsStepStillRunsOnTheSegments()
-    {
-        ProcessHarness harness = new(failingPublicStore: new FailingPublicPassagesStore());
-        await harness.SeedAsync();
-
-        ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
-
-        Assert.Equal((ProcessRunStatus.Failed, 2), (summary.Status, summary.FailedStep));
-        Assert.StartsWith("Failed at step 2 (Public passages)", summary.Message, StringComparison.Ordinal);
-        Assert.Equal([ProcessStepStatus.Done, ProcessStepStatus.Failed, ProcessStepStatus.Done], summary.Steps.Select(step => step.Status));
-        Assert.True((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value!.MilesSailedNm > 0);
     }
 
     [Fact]
@@ -345,7 +277,7 @@ public sealed class ProcessRunFacts
 
         Assert.Equal(ProcessRunStatus.Stopped, summary.Status);
         Assert.StartsWith("Stopped after step", summary.Message, StringComparison.Ordinal);
-        Assert.Contains("NashaApp tracking process, tracking public and tracking stats", summary.Message, StringComparison.Ordinal);
+        Assert.Contains("NashaApp tracking process and tracking stats", summary.Message, StringComparison.Ordinal);
         Assert.Null((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value);
         Assert.Equal(ProcessRunState.Idle, (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.State);
     }
@@ -359,7 +291,6 @@ public sealed class ProcessRunFacts
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None));
 
         Assert.Empty((await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
-        Assert.Null((await harness.PublicStore.GetAsync(Vessels.Nasha, None)).Value);
         Assert.Null((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value);
         Assert.Equal(ProcessRunState.Idle, (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.State);
     }

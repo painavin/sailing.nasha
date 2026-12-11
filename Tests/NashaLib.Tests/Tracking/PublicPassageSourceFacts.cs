@@ -1,0 +1,667 @@
+/*
+ * Module Name
+ *
+ *      PublicPassageSourceFacts.cs
+ *
+ * Abstract
+ *
+ *      The request-time public source (S3 to S5, S9): the rules apply to the stored Legs on every call, so a hidden Leg, a new
+ *      closed Leg or a changed zone, delay or hold-back shows at once, with no step 2. The newest GPS fix (not the clock) is the
+ *      reference, and anything unreadable or missing fails closed. Made-up open-ocean positions only.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using NashaApi.Apis;
+using NashaLib.Common;
+using NashaLib.Logbook;
+using NashaLib.Settings;
+using NashaLib.Tracking;
+using Xunit;
+
+namespace NashaLib.Tests;
+
+public sealed class PublicPassageSourceFacts
+{
+    private static readonly DateTimeOffset _now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+
+    private static CancellationToken None => CancellationToken.None;
+
+    private static readonly string _version = TestRules.DefaultVersion;
+
+    private readonly InMemoryGpsFixStore _gpsFixes = new();
+
+    private ISegmentStore _segments = new InMemorySegmentStore();
+
+    private readonly FakeTimeProvider _time = new(_now);
+
+    private PublicPassageSource Source(PublicTrackingOptions? options = null, MutableMonitor? monitor = null) => new(
+        _gpsFixes,
+        _segments,
+        (IOptionsMonitor<PublicTrackingOptions>?)monitor ?? new TestOptionsMonitor<PublicTrackingOptions>(options ?? OneZone()),
+        new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+        TestRules.Source(),
+        new SettingsReader(new InMemorySettingsStore(), _time),
+        _time);
+
+    private static GpsFix MakeGpsFix(string id, DateTimeOffset time, double lat, double lon) =>
+        new(Vessels.Nasha, "test", GpsFixSourceKind.Import, id, time, lat, lon, true);
+
+    // Four GPS fixes an hour apart drifting north by 0.05 degrees, and the segment that covers them.
+    private async Task SeedLegAsync(string id, DateTimeOffset start, double lat, double lon, bool open = false, string? version = null, SegmentKind kind = SegmentKind.Leg)
+    {
+        List<GpsFix> gpsFixes = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix($"{id}{stepIdx}", start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
+        Assert.True((await _gpsFixes.WriteAsync(gpsFixes, None)).IsSuccess);
+        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000, kind, open) with { SplitterVersion = version ?? _version };
+        Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
+    }
+
+    // Three legs a few days apart in the open ocean: the latest is the third.
+    private async Task SeedAsync()
+    {
+        for (int legIdx = 0; legIdx < 3; legIdx++)
+        {
+            await SeedLegAsync($"l{legIdx}s", _now.AddDays(-20 + legIdx * 3), 0, -30 + legIdx * 3);
+        }
+    }
+
+    private static string FirstLegId => Segment.IdOf(Vessels.Nasha, SegmentKind.Leg, _now.AddDays(-20));
+
+    [Fact]
+    public async Task TheNewestGpsFixNotTheClockIsTheReferenceForTheHoldBack()
+    {
+        await SeedAsync();
+        // The feed went quiet 17 months ago: the clock is far ahead, the newest GPS fix is still the reference.
+        _time.Advance(TimeSpan.FromDays(500));
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal(2, run.Passages.Count);
+    }
+
+    [Fact]
+    public async Task StaleSegmentsAreSafeBecauseTheNewestGpsFixIsReadSeparatelyAsTheReference()
+    {
+        // The segments end days ago, but the boat has since come back to where the first leg ended: a GPS fix newer than every
+        // segment, near that leg's end. Nothing in the segments says so; the newest GPS fix does.
+        await SeedAsync();
+        await _gpsFixes.WriteAsync([MakeGpsFix("now1", _now.AddHours(-30), 0.16, -30), MakeGpsFix("now2", _now.AddHours(-29), 0.16, -29.99)], None);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Single(run.Passages);
+        Assert.DoesNotContain(run.Passages.SelectMany(passage => passage.Points), point => point.Longitude == -30);
+    }
+
+    [Fact]
+    public async Task AGpsFixNewerThanTheCutoffOnAnEarlierDayThanTheNewestGpsFixStillHoldsALegBack()
+    {
+        // Old leg A, a later leg B far away (the latest). A GPS fix 20 h ago sits next to A's end; the newest GPS fix, an hour ago, is far
+        // from everything. Only the cutoff given to the reads brings the 20 h GPS fix in.
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await SeedLegAsync("b", _now.AddDays(-17), 0, -10);
+        await _gpsFixes.WriteAsync([MakeGpsFix("near", _now.AddHours(-20), 0.16, -30), MakeGpsFix("newest", _now.AddHours(-1), 30, 40)], None);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Passages);
+    }
+
+    [Fact]
+    public async Task AGpsFixDatedAheadOfTheClockCannotHideTheRealNewestGpsFixOfAStaleFeed()
+    {
+        // The feed went quiet 60 days ago next to old leg A; one glitch is dated 20 h ahead, far away. The glitch is the newest
+        // day in the store, but the real newest GPS fix is the reference, so A stays withheld.
+        await SeedLegAsync("a", _now.AddDays(-70), 0, -30);
+        await SeedLegAsync("b", _now.AddDays(-68), 0, -10);
+        await _gpsFixes.WriteAsync([MakeGpsFix("real", _now.AddDays(-60), 0.16, -30), MakeGpsFix("glitch", _now.AddHours(20), 30, 40)], None);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Passages);
+    }
+
+    [Fact]
+    public async Task AGpsFixDatedLaterTheSameUtcDayCannotHideTheRealNewestGpsFixOfAStaleFeed()
+    {
+        // 01:00 UTC; the feed went quiet 60 days ago next to old leg A (0.6 nm from its end); one glitch is dated 10 h ahead, the same
+        // UTC day, far away. The real newest GPS fix must still be a reference, so A stays withheld.
+        DateTimeOffset earlyToday = new(2026, 12, 11, 1, 0, 0, TimeSpan.Zero);
+        _time.SetUtcNow(earlyToday);
+        await SeedLegAsync("a", earlyToday.AddDays(-70), 10, 20);
+        await SeedLegAsync("b", earlyToday.AddDays(-68), 10, 40);
+        await _gpsFixes.WriteAsync([MakeGpsFix("real", earlyToday.AddDays(-60), 10.16, 20), MakeGpsFix("glitch", earlyToday.AddHours(10), 30, 40)], None);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Passages);
+    }
+
+    // Old leg A ends at (10.15, 20); leg B is far away and the latest leg. The raw feed's newest GPS fix is a glitch far from everything,
+    // dated a plausible hour ago. A newest segment of the given kind ends 0.6 nm from A's end, where the boat really is.
+    private async Task SeedGlitchAsync(SegmentKind? newest, bool open = false, double lat = 10.1612345)
+    {
+        await SeedLegAsync("a", _now.AddDays(-20), 10, 20);
+        await SeedLegAsync("b", _now.AddDays(-17), 10, 40);
+        await _gpsFixes.WriteAsync([MakeGpsFix("glitch", _now.AddHours(-1), 30, 60)], None);
+        if (newest is { } kind)
+        {
+            Segment segment = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-10), _now.AddDays(-9), 0, kind, open) with { SplitterVersion = _version, EndPosition = new GeoPoint(lat, 20) };
+            Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public async Task WithNoNewestSegmentReferenceAGlitchAsTheNewestGpsFixLetsTheOldLegThrough()
+    {
+        await SeedGlitchAsync(null);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Single(run.Passages);
+    }
+
+    [Theory]
+    [InlineData(SegmentKind.Stay, false)]
+    [InlineData(SegmentKind.Leg, true)]
+    [InlineData(SegmentKind.Leg, false)]
+    public async Task TheEndOfTheNewestSegmentOfAnyKindOpenOrClosedHoldsAnOldLegBackWhateverTheNewestGpsFixSays(SegmentKind kind, bool open)
+    {
+        await SeedGlitchAsync(kind, open);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Passages);
+    }
+
+    [Fact]
+    public async Task ANewestSegmentEndBeyondTheHoldBackLeavesTheOldLegPublic()
+    {
+        await SeedGlitchAsync(SegmentKind.Stay, lat: 12);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Single(run.Passages);
+    }
+
+    [Fact]
+    public async Task TheNewestSegmentEndNeverAppearsInThePublicOutput()
+    {
+        await SeedGlitchAsync(SegmentKind.Stay);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        string text = JsonSerializer.Serialize(run);
+        Assert.DoesNotContain("10.1612", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("1612345", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(5, true)]
+    [InlineData(55, true)]
+    [InlineData(59, true)]
+    [InlineData(60, true)]
+    [InlineData(1440, true)]
+    [InlineData(0, false)]
+    public async Task OnlyADelayOfZeroSwitchesTheRulesOffAndAnyOtherDelayKeepsThemAll(int delayMinutes, bool rulesOn)
+    {
+        // Three legs, the third the latest; a GPS fix near the end of the first; a zone across the second.
+        await SeedAsync();
+        await _gpsFixes.WriteAsync([MakeGpsFix("near", _now.AddHours(-30), 0.16, -30)], None);
+        PublicTrackingOptions options = new()
+        {
+            DelayMinutes = delayMinutes,
+            PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.075, Lon = -27, RadiusNm = 1 }],
+        };
+
+        PublicPassageSet run = (await Source(options).GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal(rulesOn, !options.RulesOff);
+        Assert.Equal(!rulesOn, run.RulesOff);
+        // Rules on: the latest Leg, the Leg near the newest GPS fix and the zone hold passages back; rules off publishes all three.
+        Assert.Equal(rulesOn, run.Passages.Count < 3);
+    }
+
+    [Fact]
+    public async Task WithTheRulesOffAGpsFixDatedWellAheadOfTheClockIsNotPublishedThroughTheRealInputPath()
+    {
+        // The leg's last GPS fix is an hour ahead of the clock (past the 15 minute tolerance), read from the store like any other.
+        await SeedLegAsync("a", _now.AddHours(-2), 10, 20);
+
+        PublicPassageSet run = (await Source(new PublicTrackingOptions { DelayMinutes = 0 }).GetAsync(Vessels.Nasha, None)).Value;
+
+        PublicPassage piece = Assert.Single(run.Passages);
+        Assert.Equal(_now, piece.EndedAt);
+        Assert.DoesNotContain(piece.Points, point => point.Time > _now);
+        Assert.Contains(piece.Points, point => point.Time == _now);
+    }
+
+    [Fact]
+    public async Task OnlyLegsArePublishedNeverAStayNorTheOpenSegment()
+    {
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await SeedLegAsync("stay", _now.AddDays(-17), 0, -25, kind: SegmentKind.Stay);
+        await SeedLegAsync("b", _now.AddDays(-14), 0, -20);
+        await SeedLegAsync("open", _now.AddDays(-11), 0, -15, open: true);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal(2, run.Passages.Count);
+        List<double> longitudes = run.Passages.SelectMany(passage => passage.Points).Select(point => point.Longitude).Distinct().Order().ToList();
+        Assert.Equal([-30.0, -20.0], longitudes);
+    }
+
+    [Fact]
+    public async Task ALegIsDrawnFromItsOwnGpsFixesOnlyNotFromTheGpsFixesOfAStayBetweenLegs()
+    {
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await _gpsFixes.WriteAsync([MakeGpsFix("stayfix", _now.AddDays(-19), 5, -5)], None);
+        await SeedLegAsync("b", _now.AddDays(-18), 0, -20);
+        await SeedLegAsync("c", _now.AddDays(-5), 0, -10);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.DoesNotContain(run.Passages.SelectMany(passage => passage.Points), point => point.Latitude == 5);
+        Assert.Equal(2, run.Passages.Count);
+    }
+
+    [Fact]
+    public async Task APrivacyZoneFromConfigurationTrimsTheStoredPassages()
+    {
+        await SeedAsync();
+        PublicTrackingOptions zoned = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
+
+        PublicPassageSet run = (await Source(zoned).GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Single(run.Passages);
+    }
+
+    private static PublicTrackingOptions OneZone() =>
+        new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 40, Lon = 40, RadiusNm = 5 }] };
+
+    [Fact]
+    public async Task TheProcessorPassesTheClockSoAFutureDatedGpsFixIsIgnoredAsTimeAndStillHoldsLegsBack()
+    {
+        await SeedAsync();
+        // 20 hours ahead of the clock, at the spot where the first seeded leg ended: a fast tracker clock.
+        await _gpsFixes.WriteAsync([MakeGpsFix("future", _now.AddHours(20), 0.15, -30)], None);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        // Without Now in the request the builder would count it as the newest GPS fix instead.
+        Assert.Single(run.Passages);
+    }
+
+    [Fact]
+    public async Task AHiddenLegIsLeftOutAtOnceAndShownAgainAtOnceWithNoRebuild()
+    {
+        await SeedAsync();
+        PublicPassageSource source = Source();
+
+        PublicPassageSet before = (await source.GetAsync(Vessels.Nasha, None)).Value;
+        await _segments.SetPublicVisibleAsync(Vessels.Nasha, FirstLegId, false, None);
+        PublicPassageSet hidden = (await source.GetAsync(Vessels.Nasha, None)).Value;
+        await _segments.SetPublicVisibleAsync(Vessels.Nasha, FirstLegId, true, None);
+        PublicPassageSet shown = (await source.GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal(2, before.Passages.Count);
+        PublicPassage kept = Assert.Single(hidden.Passages);
+        Assert.True(kept.StartedAt >= _now.AddDays(-17));
+        Assert.Equal(2, shown.Passages.Count);
+    }
+
+    [Fact]
+    public async Task AHiddenLegStaysHiddenWithTheRulesOff()
+    {
+        await SeedAsync();
+        await _segments.SetPublicVisibleAsync(Vessels.Nasha, FirstLegId, false, None);
+
+        PublicPassageSet run = (await Source(new PublicTrackingOptions { DelayMinutes = 0 }).GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal(2, run.Passages.Count);
+        Assert.True(run.RulesOff);
+    }
+
+    [Fact]
+    public async Task ANewClosedLegShowsUpOnTheNextCallWithNoStepTwo()
+    {
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await SeedLegAsync("b", _now.AddDays(-17), 0, -25);
+        PublicPassageSource source = Source();
+        PublicPassageSet before = (await source.GetAsync(Vessels.Nasha, None)).Value;
+
+        await SeedLegAsync("c", _now.AddDays(-14), 0, -20);
+        PublicPassageSet after = (await source.GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Single(before.Passages);
+        Assert.Equal(2, after.Passages.Count);
+    }
+
+    [Fact]
+    public async Task AChangedZoneDelayOrHoldBackTakesEffectOnTheNextCallWithNoRebuild()
+    {
+        await SeedAsync();
+        MutableMonitor monitor = new(OneZone());
+        PublicPassageSource source = Source(monitor: monitor);
+        int plain = (await source.GetAsync(Vessels.Nasha, None)).Value.Passages.Count;
+
+        // A zone across the first Leg's start trims it; a one-month delay holds everything back; a hold-back of 0 frees a near Leg.
+        monitor.Current = new PublicTrackingOptions { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
+        int zoned = (await source.GetAsync(Vessels.Nasha, None)).Value.Passages.Count;
+        monitor.Current = new PublicTrackingOptions { DelayMinutes = 60 * 24 * 30, PrivacyZones = OneZone().PrivacyZones };
+        int delayed = (await source.GetAsync(Vessels.Nasha, None)).Value.Passages.Count;
+        monitor.Current = new PublicTrackingOptions { DelayMinutes = 0 };
+        PublicPassageSet off = (await source.GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal(2, plain);
+        Assert.Equal(1, zoned);
+        Assert.Equal(0, delayed);
+        Assert.Equal(3, off.Passages.Count);
+        Assert.True(off.RulesOff);
+    }
+
+    [Fact]
+    public async Task TheHoldBackFollowsTheNewestGpsFixAtRequestTime()
+    {
+        await SeedAsync();
+        PublicPassageSource source = Source();
+        int before = (await source.GetAsync(Vessels.Nasha, None)).Value.Passages.Count;
+
+        // The boat comes back next to where the first Leg ended: a GPS fix, no new segment.
+        await _gpsFixes.WriteAsync([MakeGpsFix("back", _now.AddHours(-1), 0.16, -30)], None);
+        int after = (await source.GetAsync(Vessels.Nasha, None)).Value.Passages.Count;
+
+        Assert.Equal(2, before);
+        Assert.Equal(1, after);
+    }
+
+    [Fact]
+    public async Task WithNoZoneAndTheRulesOnNothingIsPublished()
+    {
+        await SeedAsync();
+
+        PublicPassageSet run = (await Source(new PublicTrackingOptions()).GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Passages);
+        Assert.False(run.RulesOff);
+    }
+
+    [Fact]
+    public async Task WithNoSegmentsOrSegmentsOfAnotherSplitterVersionTheAnswerIsEmpty()
+    {
+        await _gpsFixes.WriteAsync([MakeGpsFix("a", _now.AddDays(-20), 0, -30), MakeGpsFix("b", _now.AddDays(-20).AddHours(1), 0.05, -30)], None);
+        PublicPassageSet none = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+        await SeedAsync();
+        await SeedLegAsync("old", _now.AddDays(-30), 0, -40, version: "0;old");
+
+        Result<PublicPassageSet> other = await Source().GetAsync(Vessels.Nasha, None);
+
+        Assert.Empty(none.Passages);
+        Assert.Empty(other.Value.Passages);
+    }
+
+    [Fact]
+    public async Task AnUnknownVesselIsNotFound()
+    {
+        Result<PublicPassageSet> run = await Source().GetAsync("nope", None);
+
+        Assert.Equal(ErrorKind.NotFound, run.Error!.Kind);
+    }
+
+    [Fact]
+    public async Task AnUnreadableLegAndANonBooleanFlagFailClosedNeverAnUncheckedAnswer()
+    {
+        FakeLogbookDocuments documents = new();
+        _segments = new CosmosSegmentStore(documents);
+        await SeedAsync();
+        string id = FirstLegId;
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, id, None))!;
+        JsonObject badFlag = (JsonObject)stored.Body.DeepClone();
+        badFlag["publicVisible"] = "false";
+        await documents.ReplaceAsync(Vessels.Nasha, badFlag, stored.ETag, None);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().GetAsync(Vessels.Nasha, None));
+
+        StoredDocument again = (await documents.ReadAsync(Vessels.Nasha, id, None))!;
+        JsonObject broken = (JsonObject)again.Body.DeepClone();
+        broken["publicVisible"] = true;
+        broken.Remove("startPosition");
+        await documents.ReplaceAsync(Vessels.Nasha, broken, again.ETag, None);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().GetAsync(Vessels.Nasha, None));
+    }
+
+    [Fact]
+    public async Task AFailingSegmentStoreIsAnErrorNeverAnAnswer()
+    {
+        await SeedAsync();
+        _segments = new FailingSegments();
+
+        Result<PublicPassageSet> run = await Source().GetAsync(Vessels.Nasha, None);
+
+        Assert.True(run.IsFailure);
+    }
+
+    [Fact]
+    public async Task SettingsThatNeverLoadedStopTheCallInsteadOfPublishingOnDefaults()
+    {
+        await SeedAsync();
+        PublicPassageSource source = new(
+            _gpsFixes, _segments, new TestOptionsMonitor<PublicTrackingOptions>(OneZone()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()),
+            TestRules.Source(), new NeverLoadedSettings(), _time);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetAsync(Vessels.Nasha, None));
+    }
+
+    [Fact]
+    public void TheAnonymousPathCanOnlyReachThePublicOutputTypeNeverASegmentOrAGpsFixStore()
+    {
+        Type[] banned = [typeof(Segment), typeof(GpsFix), typeof(GeoPoint), typeof(ISegmentStore), typeof(IGpsFixStore)];
+        List<Type> reachable = [];
+        foreach (ParameterInfo parameter in typeof(PublicPassagesApi).GetConstructors().Single().GetParameters())
+        {
+            reachable.Add(parameter.ParameterType);
+        }
+
+        foreach (MethodInfo method in typeof(IPublicPassageSource).GetMethods())
+        {
+            reachable.AddRange(Unwrap(method.ReturnType));
+            reachable.AddRange(method.GetParameters().Select(parameter => parameter.ParameterType));
+        }
+
+        // Every type in the answer's object graph: only the allow-listed public records and primitives.
+        List<Type> graph = [];
+        Walk(typeof(PublicPassageSet), graph);
+        Assert.Contains(typeof(IPublicPassageSource), reachable);
+        Assert.DoesNotContain(reachable.Concat(graph), type => banned.Contains(type));
+        Assert.All(graph.Where(type => type.Namespace == "NashaLib.Tracking"), type => Assert.Contains(type, new[] { typeof(PublicPassageSet), typeof(PublicPassage), typeof(PublicPoint) }));
+        Assert.DoesNotContain(typeof(PublicPassagesApi).GetFields(BindingFlags.Instance | BindingFlags.NonPublic), field => banned.Contains(field.FieldType));
+    }
+
+    private static IEnumerable<Type> Unwrap(Type type) =>
+        type.IsGenericType ? type.GetGenericArguments().SelectMany(Unwrap).Append(type.GetGenericTypeDefinition()) : [type];
+
+    private static void Walk(Type type, List<Type> seen)
+    {
+        foreach (Type inner in Unwrap(type))
+        {
+            if (seen.Contains(inner) || inner.IsPrimitive || inner == typeof(string) || inner == typeof(DateTimeOffset) || inner.Namespace?.StartsWith("System", StringComparison.Ordinal) == true)
+            {
+                continue;
+            }
+
+            seen.Add(inner);
+            foreach (PropertyInfo property in inner.GetProperties(BindingFlags.Instance | BindingFlags.Public))
+            {
+                Walk(property.PropertyType, seen);
+            }
+        }
+    }
+
+    private sealed class MutableMonitor(PublicTrackingOptions current) : IOptionsMonitor<PublicTrackingOptions>
+    {
+        public PublicTrackingOptions Current { get; set; } = current;
+
+        public PublicTrackingOptions CurrentValue => Current;
+
+        public PublicTrackingOptions Get(string? name) => Current;
+
+        public IDisposable? OnChange(Action<PublicTrackingOptions, string?> listener) => null;
+    }
+
+    private sealed class FailingSegments : ISegmentStore
+    {
+        public Task<Result<IReadOnlyList<Segment>>> ListAsync(string vesselId, SegmentRange range, CancellationToken cancellationToken) =>
+            Task.FromResult<Result<IReadOnlyList<Segment>>>(Error.NotFound("segments are down"));
+
+        public Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken) => throw new InvalidOperationException();
+
+        public Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException();
+
+        public Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken) => throw new InvalidOperationException();
+
+        public Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken) => throw new InvalidOperationException();
+
+        public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException();
+    }
+
+    private sealed class NeverLoadedSettings : ISettingsReader
+    {
+        public SettingsSnapshot Current => throw new NotSupportedException();
+
+        public Task<SettingsSnapshot> GetAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("never loaded");
+
+        public Task<SettingsSnapshot> RefreshAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("never loaded");
+
+        public Microsoft.Extensions.Primitives.IChangeToken GetChangeToken() => throw new NotSupportedException();
+    }
+}
+
+public sealed class PublicPassagesOptionsFacts
+{
+    private static bool Valid(PublicTrackingOptions options) => new PublicTrackingOptionsValidator().Validate(null, options).Succeeded;
+
+    private static PrivacyZoneOptions Zone(string name = "A", double lat = 1, double lon = 2, double radius = 25) =>
+        new() { Name = name, Lat = lat, Lon = lon, RadiusNm = radius };
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(25, true)]
+    [InlineData(500, true)]
+    [InlineData(-0.1, false)]
+    [InlineData(500.1, false)]
+    [InlineData(double.NaN, false)]
+    public void TheHoldBackIsValidatedAtTheEdges(double nm, bool valid)
+    {
+        Assert.Equal(valid, Valid(new PublicTrackingOptions { HoldBackNm = nm }));
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(1439, true)]
+    [InlineData(1440, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes, true)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes + 1, false)]
+    public void TheDelayIsAnyWholeMinuteFromZeroTo72Hours(int hours, bool valid)
+    {
+        Assert.Equal(valid, Valid(new PublicTrackingOptions { DelayMinutes = hours }));
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(59, false)]
+    [InlineData(60, false)]
+    [InlineData(PublicTrackingOptions.MaxDelayMinutes, false)]
+    public void OnlyAnExactZeroDelayIsRulesOffAndNotEvenAnInvalidNegativeOneIs(int delayMinutes, bool rulesOff)
+    {
+        Assert.Equal(rulesOff, new PublicTrackingOptions { DelayMinutes = delayMinutes }.RulesOff);
+    }
+
+    [Fact]
+    public void TheDefaultsAre25NmAndNoZones()
+    {
+        PublicTrackingOptions options = new();
+
+        Assert.Equal((25, 0), (options.HoldBackNm, options.PrivacyZones.Count));
+        Assert.Equal(25, new PrivacyZoneOptions().RadiusNm);
+        Assert.True(Valid(options));
+    }
+
+    [Theory]
+    [InlineData(-90, 180, 0.1, true)]
+    [InlineData(90, -180, 500, true)]
+    [InlineData(90.1, 0, 25, false)]
+    [InlineData(-90.1, 0, 25, false)]
+    [InlineData(0, 180.1, 25, false)]
+    [InlineData(0, -180.1, 25, false)]
+    [InlineData(0, 0, 0.09, false)]
+    [InlineData(0, 0, 500.1, false)]
+    [InlineData(double.NaN, 0, 25, false)]
+    [InlineData(0, 0, double.NaN, false)]
+    public void AZoneIsValidatedAtTheEdges(double lat, double lon, double radius, bool valid)
+    {
+        Assert.Equal(valid, Valid(new PublicTrackingOptions { PrivacyZones = [Zone(lat: lat, lon: lon, radius: radius)] }));
+    }
+
+    [Fact]
+    public void NamesMustBeNonEmptyAndUniqueAndTheListIsCapped()
+    {
+        Assert.False(Valid(new PublicTrackingOptions { PrivacyZones = [Zone(" ")] }));
+        Assert.False(Valid(new PublicTrackingOptions { PrivacyZones = [Zone("A"), Zone("a ")] }));
+        Assert.True(Valid(new PublicTrackingOptions { PrivacyZones = [Zone("A"), Zone("B")] }));
+        List<PrivacyZoneOptions> many = Enumerable.Range(0, PublicTrackingOptions.MaxPrivacyZones + 1).Select(zoneIdx => Zone($"z{zoneIdx}")).ToList();
+        Assert.False(Valid(new PublicTrackingOptions { PrivacyZones = many }));
+        Assert.True(Valid(new PublicTrackingOptions { PrivacyZones = [.. many.Take(PublicTrackingOptions.MaxPrivacyZones)] }));
+    }
+
+    [Fact]
+    public void ValidationMessagesNameTheIndexNeverTheZoneNameOrPosition()
+    {
+        ValidateOptionsResult result = new PublicTrackingOptionsValidator().Validate(null, new PublicTrackingOptions { PrivacyZones = [Zone("Secret place", lat: 95)] });
+
+        string message = string.Join(' ', result.Failures!);
+        Assert.Contains("PrivacyZones:0:Lat", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Secret", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("95", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ZonesAndTheHoldBackAreBoundFromConfigurationAndABadOneStopsStartup()
+    {
+        IConfigurationRoot good = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Nasha:Public:HoldBackNm"] = "40",
+            ["Nasha:Public:PrivacyZones:0:Name"] = "Sample zone",
+            ["Nasha:Public:PrivacyZones:0:Lat"] = "1.5",
+            ["Nasha:Public:PrivacyZones:0:Lon"] = "-2.5",
+        }).Build();
+        IConfigurationRoot bad = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:HoldBackNm"] = "900" }).Build();
+
+        PublicTrackingOptions options = new ServiceCollection().AddNashaLib(good).BuildServiceProvider().GetRequiredService<IOptions<PublicTrackingOptions>>().Value;
+
+        Assert.Equal(40, options.HoldBackNm);
+        PrivacyZoneOptions zone = Assert.Single(options.PrivacyZones);
+        Assert.Equal((1.5, -2.5, 25), (zone.Lat, zone.Lon, zone.RadiusNm));
+        Assert.Throws<OptionsValidationException>(() => new ServiceCollection().AddNashaLib(bad).BuildServiceProvider().GetRequiredService<IOptions<PublicTrackingOptions>>().Value);
+    }
+}

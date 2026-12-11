@@ -28,6 +28,8 @@ export function noticeOfFailure(outcome: Exclude<ProcessOutcome, { ok: true }>):
       return { tone: 'bad', text: 'Only the owner can do this.' };
     case 'confirm':
       return { tone: 'bad', text: 'A rebuild has to be confirmed first. Nothing was changed.' };
+    case 'confirmHidden':
+      return { tone: 'bad', text: 'A rebuild has to be confirmed first. Nothing was changed.' };
     default:
       return {
         tone: 'bad',

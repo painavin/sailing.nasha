@@ -10,7 +10,7 @@
  *      and no point or straight run of it is within the hold-back distance of the latest leg, of any GPS fix newer than the cutoff
  *      or of the newest GPS fix (the segments may be stale, so the newest GPS fix, not the clock, is the reference). Privacy zones are
  *      trimmed out with real GPS fixes only (ZoneTrimmer) and the simplified line is trimmed again. Each public passage is
- *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other GPS fix leaves this class. Pure: no I/O, no clock. Rules and limits:
+ *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other GPS fix leaves this class. A Leg the Owner hid (S5, PublicLeg.PublicVisible false) is removed last. Pure: no I/O, no clock. Rules and limits:
  *      docs/guides/public-passages.md.
  *
  * Author
@@ -27,8 +27,8 @@ using NashaLib.Settings;
 namespace NashaLib.Tracking;
 
 // A stored Leg segment and its line: the cleaned GPS fixes from Start to End, oldest first. Open means the segment is still
-// growing; it is never public.
-public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<GpsFix> Line);
+// growing; it is never public. PublicVisible is the Owner's S5 flag, with no default so a caller cannot forget it.
+public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<GpsFix> Line, bool PublicVisible);
 
 public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOnlyList<GpsFix> referenceGpsFixes, DateTimeOffset since, DateTimeOffset cutoff)
 {
@@ -83,6 +83,9 @@ public sealed record PublicPassagesResult(
 
     // Legs cut at an impossible speed or at the antimeridian.
     public int ImplausibleSplits { get; init; }
+
+    // Legs that passed every rule and were then removed because the Owner hid them (S5). Never stored or served.
+    public int HiddenByOwner { get; init; }
 }
 
 public static class PublicPassagesBuilder
@@ -99,7 +102,7 @@ public static class PublicPassagesBuilder
     public const double StartToleranceM = 20;
 
     // Part of the stored record's stamp: change it when a rule here changes what is published, so old records are never served.
-    public const string RuleVersion = "public-rules-4";
+    public const string RuleVersion = "public-rules-5";
 
     // A GPS fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
     [FixedLimit(FixedLimitArea.Privacy, "A GPS fix or Leg dated further ahead of the clock than this has an untrusted time")]
@@ -162,12 +165,21 @@ public static class PublicPassagesBuilder
         }
 
         List<List<GpsFix>> candidates = new();
-        int tooRecent = 0, latestLeg = 0, nearLatest = 0;
+        int tooRecent = 0, latestLeg = 0, nearLatest = 0, hiddenByOwner = 0;
         foreach (LegLine item in real)
         {
+            // S5: decided after the rules above, which already used this Leg's line as a reference.
+            bool hidden = !item.Leg.PublicVisible;
             if (request.RulesOff)
             {
-                candidates.Add(item.Line);
+                if (hidden)
+                {
+                    hiddenByOwner++;
+                }
+                else
+                {
+                    candidates.Add(item.Line);
+                }
             }
             else if (ReferenceEquals(item, latest) || item.Leg.Open)
             {
@@ -180,6 +192,10 @@ public static class PublicPassagesBuilder
             else if (NearAny(item.Line, references, holdBackM))
             {
                 nearLatest++;
+            }
+            else if (hidden)
+            {
+                hiddenByOwner++;
             }
             else
             {
@@ -209,6 +225,7 @@ public static class PublicPassagesBuilder
             ZoneSegmentSplits = counts.Splits,
             ImplausibleSplits = jumpSplits,
             IgnoredFutureGpsFixes = ignoredFuture,
+            HiddenByOwner = hiddenByOwner,
         };
     }
 

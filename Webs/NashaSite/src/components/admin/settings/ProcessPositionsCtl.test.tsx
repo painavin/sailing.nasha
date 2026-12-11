@@ -39,6 +39,19 @@ describe('ProcessPositionsView', () => {
     expect(html).toContain('>Cancel</button>');
   });
 
+  it("asks a second time, with the server's count, when a rebuild would make hidden passages visible again", () => {
+    const warning =
+      '2 hidden passages have no matching leg after this rebuild, so they would be visible to the public again and would need hiding again. Confirm to rebuild anyway.';
+    const html = render({ phase: 'confirmHidden', hiddenWarning: warning });
+    expect(html).toContain('2 hidden passages have no matching leg');
+    expect(html).toContain('would need hiding again');
+    expect(html).toContain('>Rebuild anyway</button>');
+    expect(html).toContain('>Cancel</button>');
+    expect(html).not.toContain('Rebuild all stored segments');
+    // The Rebuild… button waits while either question is open.
+    expect(html).toContain('disabled=""');
+  });
+
   it('shows a running state and disables both buttons while it runs', () => {
     const html = render({ phase: 'running' });
     expect(html).toContain('Processing…');

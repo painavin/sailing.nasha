@@ -104,7 +104,9 @@
 | 97 | 2026-12-11 | [The site's own pages may ask the browser for its location; only the new-zone map does.](#decision-97) | Decided |
 | 98 | 2026-12-11 | [The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live: no delay, the open Leg counts; supersedes the published-miles point of #94 and the whole-day cutoff of #89.](#decision-98) | Decided |
 | 99 | 2026-12-11 | [The lifetime Passages counter counts Legs: a passage is one Leg.](#decision-99) | Decided |
+| 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.](#decision-100) | Decided |
 | 101 | 2026-12-11 | [Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.](#decision-101) | Decided |
+| 103 | 2026-12-11 | [Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.](#decision-103) | Decided; supersedes the last line of [#93](#decision-93) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -1940,6 +1942,23 @@ Its `Sources` entry is `stored-legs-2`, the same string as the miles; the other 
 - **Rejected options:** A passage as a whole journey made of several Legs and Stays.
 - **Status:** Decided
 
+<a id="decision-100"></a>
+
+### 100. The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.
+
+*2026-12-11*
+
+Navin decided that the Owner can hide any one passage (a Leg, #99) from the public, and show it again, with one click on an eye in the corner of its card (S5, the hide half; the override text is not built).
+The choice is a field on the stored Leg, `Segment.PublicVisible`, default true. There is no separate store, no time span and no hash of the hidden set: the public builder removes every Leg whose flag is false, last of all, also with the rules off (#98) and without changing what the hold-back and newest-GPS-fix rules use as references.
+The public passages read the flag live (#103), so a hide shows on the next uncached request, within the cache windows, and the list is never blank while it waits.
+A normal run never changes a stored flag (the same Leg id keeps it as the Leg grows). A rebuild reads each stored segment's id and flag tolerantly before it purges, and writes the flag on the new Legs that have the same id. A hidden Leg whose id no longer exists makes its replacement visible by default, so a rebuild warns with that count in the dry run and the apply, and an apply needs `--confirm` (CLI) or a second confirmation (the Process button) when the count is above zero.
+The segments answer tells the Owner, and no one else, which Legs are hidden; it says "not hidden", not "the public can see it", because the delay, hold-back and zones still apply.
+
+- **Why:** The flag is the simplest thing that works and uses the one document that already describes the passage. Because Leg ids come from the start time, a rebuild that keeps a Leg's start keeps its flag, and one that moves it is the case the warning and the confirmation exist for. It removes the overlap rule, the cap, the hash of spans and the unmatched-span leftovers of the first version.
+- **Rejected options:** A separate `passage-visibility` document hidden by time span (the first version: more moving parts, a sibling Leg could be published when one was shown again, an open Leg's span was a snapshot, a malformed entry failed open); a catalog setting holding a list (a setting is for a value); publishing straight after a toggle by running step 2 in the request (the existing queue and lock own processing).
+- **Fail closed:** a stored `publicVisible` that is not a boolean is refused by the segment read, so the public path fails instead of publishing; the tolerant id-and-flag read for a rebuild counts it as hidden.
+- **Known cost:** a rebuild that moves a hidden Leg's start loses the choice (visible again, needs hiding again); this is the warned and confirmed case. A crash between the purge and the write of the new segments loses the flags too (open item #44).
+- **Status:** Decided
 
 <a id="decision-101"></a>
 
@@ -1953,4 +1972,21 @@ The file holds personal data, so the verbs refuse a path that resolves into the 
 
 - **Why:** A new site (or a restore) needs dozens of settings set in one reviewed step, not one `set` at a time. A dry run with a diff lets Navin read what will change, and refusing the whole file on one error means a typo never half-applies. Alarm and privacy settings are never reset as a side effect (CLAUDE.md); the first review found `--replace` removing zones and the delay for a key the file never mentioned.
 - **Rejected options:** A file of defaults kept in the repository (it would drift from the catalog, which is the only source of defaults, and could end up holding personal data); an import with no dry run; skipping bad entries and applying the rest.
+- **Status:** Decided
+
+<a id="decision-103"></a>
+
+### 103. Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.
+
+*2026-12-11*
+
+Navin decided this. It supersedes the last line of [#93](#decision-93) ("The public record stays its own stored document with its own field allow-list and stamp"); the rest of #93 stands.
+The anonymous `GET /api/public/passages` now asks one interface, `IPublicPassageSource`. Its implementation reads the stored Leg segments (with the Owner's public flag, #100), each Leg's cleaned line, the newest GPS fix and the settings, runs the same pure `PublicPassagesBuilder`, and returns only the builder's output type (`PublicPassageSet`: the allow-listed `PublicPassage` records and the rules-off flag).
+The API holds no segment store and no GPS fix store, and no raw segment type can reach it (tests walk the types). The answer is kept in memory for one cache window (`PublicPassagesApi.CacheLifetime`) with the HTTP cache window in front of it; the toggle clears the memory copy on its own host.
+Removed: the stored `public-passages` record and its store, the stamp and `SegmentSetFingerprint`, step 2 of the processing run (the run is now the passage log and the lifetime stats), the "skipped when no zone" rule of that step, the `tracking public` verb and the Process button's wording about the public step.
+
+- **Why:** the record and its stamp existed only because the anonymous API could not recompute the answer. Any new closed Leg or settings change made the stamp differ and blanked the whole public list until the next run (open item #48), and the hold-back was only read at build time. With visibility a field on the Leg (#100), the endpoint can apply the same rules itself on each request.
+- **Fail closed:** with the rules on and no zone saved, the answer is empty; segments of another splitter version give an empty answer and a fixed warning; an unreadable Leg, a flag that is not a boolean, a store failure or settings that never loaded give an error, never an unchecked answer. Logs carry fixed words only.
+- **Cost, accepted:** each uncached request reads the Legs and the GPS fixes they span, bounded by the 60 s memory cache, the 300 s HTTP cache and the rate limit. A hide shows for visitors within the cache windows, not at once, and the docs say so.
+- **Left in place:** a `public-passages` document written earlier may still sit in the container; nothing reads or writes it and `logbook verify` still knows its type.
 - **Status:** Decided

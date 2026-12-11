@@ -92,7 +92,7 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
   - `Current` is the unloaded defaults until then.
   - **`GetAsync` throws if the snapshot never loaded**, and a store failure throws; it never hands back the catalog defaults, which for privacy are the least safe values.
 - **Code that publishes must read through the awaited, fail-on-never-loaded path** (`await reader.GetAsync`, or `RefreshAsync` at the top of a run), never through `Current` or a frozen `IOptions<T>`.
-  - A CLI run (`NashaApp tracking public`, `tracking stats`) has no refresh service, so it calls it itself: **`PublicPassagesProcessor` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.**
+  - A CLI run (`tracking stats`) and the public source have no refresh service, so they call it themselves: **`PublicPassageSource` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.**
   - `PublicPassagesSettingsFacts` runs them in a freshly composed process to prove a stored zone, hold-back, delay and start date change the output.
   - A stored list (zones) replaces an appsettings list rather than adding to it.
 - **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay above its range written by a portal edit or an old build; the retired `Nasha:Public:DelayHours` key from an older build is ignored, so the delay is 24:00 until it is set again) is skipped, so the default applies.
@@ -243,7 +243,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 | Group | Category | Holds |
 |---|---|---|
 | The boat | General | Boat name, hailing port, boat time zone, default units, cruising region and general plans (the season card), and site switches: default theme, visitor analytics, the contact form address, email sign-up and RSS, holding posts until after departure, the recipes section |
-| | Public and privacy | The public delay (S3), keeping clear of the boat's current position, the public location override (S5), privacy zones (S4), the public passages list (per-passage visibility), the AIS reminder (S11), share-link defaults (S10), public camera rules, and the fact that photo locations are always removed |
+| | Public and privacy | The public delay (S3), keeping clear of the boat's current position, the public location override (S5), privacy zones (S4), the public passages list (per-passage visibility: this row stays "Coming soon"; the Owner hides one passage with the eye on its card instead, [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)), the AIS reminder (S11), share-link defaults (S10), public camera rules, and the fact that photo locations are always removed |
 | | Map and tracking | The basemap file in use and its refresh, the default map view, the passage detector (legs, stays, tracks), position processing and its timing, the lifetime stats start, and timelapse overlays |
 | The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |
 | | Media | Upload and read link lifetimes, upload block size, the stale-upload age, the photo and PDF size limits and the photo long edge |

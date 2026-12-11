@@ -12,7 +12,7 @@ import {
 } from './process-model';
 import { button, idOf } from './ui';
 
-export type ProcessPhase = 'idle' | 'running' | 'confirm';
+export type ProcessPhase = 'idle' | 'running' | 'confirm' | 'confirmHidden';
 
 const POLL_MS = 4000;
 
@@ -29,14 +29,17 @@ export interface ProcessViewProps {
   loadFailed: boolean;
   phase: ProcessPhase;
   notice: Notice | null;
+  // The server's warning, with the count, shown in the second confirmation (phase 'confirmHidden').
+  hiddenWarning?: string | null;
   onProcess: () => void;
   onAskRebuild: () => void;
   onRebuild: () => void;
+  onRebuildAnyway?: () => void;
   onCancel: () => void;
 }
 
 export function ProcessPositionsView(props: ProcessViewProps) {
-  const { settingKey, label, last, loadFailed, phase, notice } = props;
+  const { settingKey, label, last, loadFailed, phase, notice, hiddenWarning } = props;
   const busy = phase === 'running' || last?.running === true;
   return (
     <div className="flex w-full flex-col gap-2" aria-busy={busy}>
@@ -53,7 +56,7 @@ export function ProcessPositionsView(props: ProcessViewProps) {
         <button
           type="button"
           className={button}
-          disabled={busy || phase === 'confirm'}
+          disabled={busy || phase === 'confirm' || phase === 'confirmHidden'}
           aria-describedby={idOf(settingKey, 'help')}
           onClick={props.onAskRebuild}
         >
@@ -65,6 +68,14 @@ export function ProcessPositionsView(props: ProcessViewProps) {
           message={REBUILD_QUESTION}
           confirmLabel="Rebuild"
           onConfirm={props.onRebuild}
+          onCancel={props.onCancel}
+        />
+      ) : null}
+      {phase === 'confirmHidden' && hiddenWarning ? (
+        <ConfirmPanel
+          message={hiddenWarning}
+          confirmLabel="Rebuild anyway"
+          onConfirm={props.onRebuildAnyway ?? props.onRebuild}
           onCancel={props.onCancel}
         />
       ) : null}
@@ -97,6 +108,7 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
   const [loadFailed, setLoadFailed] = useState(false);
   const [phase, setPhase] = useState<ProcessPhase>('idle');
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [hiddenWarning, setHiddenWarning] = useState<string | null>(null);
   // Bumped to ask for the last run again: after a run, and while one started elsewhere is going.
   const [reads, setReads] = useState(0);
   const alive = useRef<boolean>(true);
@@ -139,11 +151,17 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
     };
   }, [going, last]);
 
-  const start = useCallback(async (rebuild: boolean) => {
+  const start = useCallback(async (rebuild: boolean, confirmHidden = false) => {
     setPhase('running');
     setNotice(null);
-    const outcome = await runProcessing(rebuild, rebuild);
+    const outcome = await runProcessing(rebuild, rebuild, confirmHidden);
     if (!alive.current) {
+      return;
+    }
+    if (!outcome.ok && outcome.kind === 'confirmHidden') {
+      // Nothing was changed: ask again, saying how many hidden passages would become visible.
+      setHiddenWarning(outcome.message);
+      setPhase('confirmHidden');
       return;
     }
     setPhase('idle');
@@ -159,6 +177,7 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
       loadFailed={loadFailed}
       phase={phase}
       notice={notice}
+      hiddenWarning={hiddenWarning}
       onProcess={() => {
         void start(false);
       }}
@@ -168,6 +187,9 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
       }}
       onRebuild={() => {
         void start(true);
+      }}
+      onRebuildAnyway={() => {
+        void start(true, true);
       }}
       onCancel={() => {
         setPhase('idle');

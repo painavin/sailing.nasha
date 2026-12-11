@@ -103,6 +103,13 @@
       }
     },
     {
+      "route": "/api/tracking/passages/*",
+      "allowedRoles": ["owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/api/tracking/process*",
       "allowedRoles": ["owner"],
       "headers": {
