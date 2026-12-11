@@ -42,7 +42,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
     route.fulfill({
       json: {
         milesSailed: 123.4,
-        passages: 0,
+        passages: 7,
         nightsAtAnchor: 0,
         nightsOnMooring: 0,
         nightsInMarina: 0,
@@ -50,7 +50,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
         since: '2025-01-01T00:00:00Z',
         sources: {
           milesSailed: 'stored-legs-2',
-          passages: 'pending',
+          passages: 'stored-legs-2',
           nightsAtAnchor: 'pending',
           nightsOnMooring: 'pending',
           nightsInMarina: 'pending',
@@ -66,6 +66,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
   await expect(stats.getByRole('term')).toHaveCount(6);
   await expect(stats.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
   await expect(stats.locator('[data-stat-value]').first()).not.toHaveText('—');
+  await expect(stats.locator('[data-stat-value]').nth(1)).toHaveText('7');
   await expect(
     stats.getByRole('link', { name: 'All stats and the season timelapse' }),
   ).toHaveAttribute('href', '/stats/');

@@ -139,7 +139,8 @@ public sealed class LifetimeStatsDocumentFacts
         Assert.Equal(("lifetime-stats", Vessels.Nasha), ((string?)body["type"], (string?)body["vesselId"]));
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long)body["since"]!);
         Assert.IsType<JsonObject>(body["sources"]);
-        Assert.Equal("pending", (string?)body["sources"]!["passages"]);
+        Assert.Equal("stored-legs-2", (string?)body["sources"]!["passages"]);
+        Assert.Equal("pending", (string?)body["sources"]!["nightsAtAnchor"]);
         Assert.Equal(1, documents.Count);
     }
 

@@ -225,7 +225,7 @@ Versions and stamps:
 
 - **Splitter version** on every Segment: `{LegStaySplitter.RulesVersion};stay=...;move=...;gap=...;gate=...;minleg=...;tz=...` (`SplitRules.SplitterVersion`; the zone is `Nasha:Logbook:BoatTimeZone`): the rules number plus every segment threshold, so a changed setting is a different version.
 - **Public stamp** on the public record: [6.5](#65-the-stamp-and-what-empties-the-record).
-- **Stats source** `stored-legs-2` (`LifetimeSources.StoredLegs2`) is the only measured counter's source; the other five are `pending`.
+- **Stats source** `stored-legs-2` (`LifetimeSources.StoredLegs2`) is the source of the two measured counters (miles and passages); the other four are `pending`.
 - Audit actions: `tracking.segments.compute` (actor `segments`), `public.passages.compute` (actor `public-passages`), `stats.lifetime.compute` (actor `owner:<oid>` on prod, `local:<user>` locally, or the run's actor), `tracking.process.run`, `.rebuild`, `.takeover`, `.request.failed`, `telemetry.import`, `telemetry.ingest`. All carry field names or counts only.
 
 ## 5. Step 1, the passage log (private)
@@ -520,8 +520,9 @@ Tests: `PublicPassagesBuilderFacts`, `PublicPassagesApiFacts` and the settings p
 ### 7.1 What is counted
 
 - Six counters: miles sailed, passages, nights at anchor, nights on moorings, nights in marinas, countries visited.
-- **Only miles sailed is measured.** The other five are `0` with `Sources` entry `pending`; **`pending` means no detector exists, so the 0 is "not counted yet", not "none".**
+- **Miles sailed and passages are measured.** The other four are `0` with `Sources` entry `pending`; **`pending` means no detector exists, so the 0 is "not counted yet", not "none".**
 - **The miles come from the stored Segments only** (`stored-legs-2`): the sum of `DistanceM` of **every Leg segment, the open one included, that starts at or after `Since`**, rounded to 0.1 nm. Stays never count. The open Leg's distance runs to the newest processed GPS fix, so the miles tick up while the boat sails.
+- **A passage is one Leg** (decision #99): the count of the same Leg segments, with the same rule and source (`stored-legs-2`). A Stay needs a local midnight (decision #91), so a Leg is a journey with no night in it; the where-we-are page already shows each Leg as a passage.
 - The stats apply no zones and no hold-back: distance sailed inside a privacy zone or on a Leg the public page holds back **counts** (true miles). There is no delay: the miles are live (decision #98).
 - The processor and the calculator take nothing from the public passages record or its stamp (a test fails if a public-record type appears in them).
 - A straight line between GPS fixes cuts corners: expect a few percent low on a winding track, never high.
@@ -740,7 +741,7 @@ Navin decides requirements; this lists where they differ from what is built:
 - **S2** also: with the rules off the newest passage, which ends where the boat is, is public.
 - **S5** (hide or override at any time): not applied to passages.
 - **S6** (Crew and Lookout see exact, live, inside zones): matches; there is no live feed, only the last known GPS fix.
-- **S8** (stays by kind, countries, one map of every track): only miles are measured; nights and countries are pending; stays have no kind.
+- **S8** (stays by kind, countries, one map of every track): miles and passages are measured; nights and countries are pending; stays have no kind.
 - **S11**: nothing in GPS fix processing; the reminder setting is not read here.
 
 ## 15. Simplification candidates

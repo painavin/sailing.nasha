@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The lifetime-stats calculator (L9, S3): the miles are the sum of the stored closed Leg segments that lie wholly between the
- *      start and the cutoff (both ends inclusive), Stays and the open segment count nothing, and the five undetected counters are 0 and pending.
+ *      start and the cutoff (both ends inclusive), Stays and the open segment count nothing, each Leg is one passage, and the four undetected counters are 0 and pending.
  *      Positions are synthetic.
  *
  * Author
@@ -86,14 +86,37 @@ public class LifetimeStatsCalculatorFacts
     }
 
     [Fact]
-    public void TheFiveUndetectedCountersAreZeroAndMarkedPending()
+    public void EachLegIsOnePassageOpenOrClosedAndStaysNeverCount()
+    {
+        Segment open = Leg(_since.AddDays(5), 100, open: true);
+        Segment stay = Seg(_since.AddDays(1), _since.AddDays(2), 1852 * 9, SegmentKind.Stay);
+
+        Assert.Equal(3, Calculate(Leg(_since.AddDays(1), 1852), Leg(_since.AddDays(3), 50), open, stay).Passages);
+    }
+
+    [Fact]
+    public void ALegBeforeSinceIsNotAPassageAndOneExactlyOnSinceIs()
+    {
+        Assert.Equal(1, Calculate(Leg(_since, 1852), Leg(_since.AddMilliseconds(-1), 1852)).Passages);
+    }
+
+    [Fact]
+    public void NoSegmentsOrOnlyStaysGiveZeroPassages()
+    {
+        Assert.Equal(0, Calculate().Passages);
+        Assert.Equal(0, Calculate(Seg(_since.AddDays(1), _since.AddDays(2), 0, SegmentKind.Stay)).Passages);
+    }
+
+    [Fact]
+    public void TheFourUndetectedCountersAreZeroAndPendingAndMilesAndPassagesAreMeasured()
     {
         LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852));
 
-        Assert.Equal([0, 0, 0, 0, 0], [stats.Passages, stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina, stats.CountriesVisited]);
+        Assert.Equal([0, 0, 0, 0], [stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina, stats.CountriesVisited]);
         Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.MilesSailed]);
+        Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.Passages]);
         Assert.All(
-            new[] { LifetimeCounters.Passages, LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina, LifetimeCounters.CountriesVisited },
+            new[] { LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina, LifetimeCounters.CountriesVisited },
             counter => Assert.Equal(LifetimeSources.Pending, stats.Sources[counter]));
         Assert.Equal(LifetimeCounters.All.Count, stats.Sources.Count);
     }
@@ -105,6 +128,7 @@ public class LifetimeStatsCalculatorFacts
 
         Assert.True(stats.SameResultAs(stats with { ComputedAt = _computedAt.AddHours(1) }));
         Assert.False(stats.SameResultAs(stats with { MilesSailedNm = stats.MilesSailedNm + 0.1 }));
+        Assert.False(stats.SameResultAs(stats with { Passages = stats.Passages + 1 }));
         Assert.False(stats.SameResultAs(stats with { Sources = new Dictionary<string, string>(stats.Sources) { [LifetimeCounters.Passages] = "x" } }));
         Assert.False(stats.SameResultAs(null));
     }

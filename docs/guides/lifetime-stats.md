@@ -9,13 +9,13 @@ Six public counters on Home and the Stats page: miles sailed, passages, nights a
 The server computes them from the stored segments alone, **stores the result as one derived record**, and serves it from a public endpoint.
 The browser fetches it; no count is ever built into a static page (`dist-tests/lifetime-stats.test.ts`).
 
-## 2. Definitions (for the detectors still to be built)
+## 2. Definitions
 
 - A **stay** is a stretch where the boat stays in one place (anchored, on a mooring or in a marina).
 - A **night** is a local midnight, in the boat's time zone (Q3), spent in a stay.
   It is counted by kind: at anchor, on a mooring, in a marina.
-- A **passage** is a journey between two places with no night in between.
-  A lunch stop at anchor is a stay, but it does not split a passage.
+- A **passage** is one Leg: a journey with no night in it, because a Stay needs a local midnight ([decision 91](../decisions/README.md#decision-91)), so a lunch stop does not split it (decision 99, [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
+  A whole voyage made of several Legs and Stays is several passages.
 - **Countries visited** is the number of distinct countries (by place) the boat has been in since `Since`.
 
 ## 3. Options
@@ -43,7 +43,7 @@ Interface `ILifetimeStatsStore` (`Tracking/Storage`): `InMemoryLifetimeStatsStor
 **`pending` means no detector exists yet, so its 0 is "not counted yet", not "none".** The site shows the number as served and a quiet note while any counter is pending.
 When a detector lands it only has to fill its number and change its `Sources` entry.
 
-## 5. Miles sailed (the one measured counter)
+## 5. Miles sailed and passages (the two measured counters)
 
 **The miles are the sum of the stored closed Legs in the stats window** (`stored-legs-2`), read from the segments only; the public passages and their stamp play no part ([GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
 Distance sailed inside a privacy zone or on a Leg the hold-back withholds **is** counted: the number is the true total and says nothing about where.
@@ -51,6 +51,8 @@ Distance sailed inside a privacy zone or on a Leg the hold-back withholds **is**
 **Accuracy we accept:** a straight line between GPS fixes cuts corners, so with sparse GPS fixes the miles read low, never high; haversine is within about 0.5% of the ellipsoid.
 Expect a few percent low on a winding coastal track.
 Good enough for a public headline.
+
+**Passages are counted over the same Legs** (`stored-legs-2`): one per Leg segment that starts at or after `Since`, the open one included, Stays never, with no delay, zones or hold-back.
 
 **Order.**
 The processing run builds the segments, then the public passages, then the stats ([GPS fix processing §3.2](../architecture/gps-fix-processing.md#32-the-run-service)). The stats step needs only the segments, so it still runs when the public step is skipped (no privacy zone) or fails.
@@ -85,11 +87,11 @@ A reviewer should check that nothing is added to `LifetimeStatsResponse` that co
 
 Decision #89 corrects #87: the delay cuts GPS fixes by age, which does not hide a stay in progress.
 **Any count that includes a stay in progress must cut at the last point outside the current stay**, not at now minus the delay.
-The stay, night, passage and country detectors must apply this before they replace a `pending` source.
+The stay, night and country detectors must apply this before they replace a `pending` source.
 
 ## 8. Later
 
-- The stay, night, passage and country detectors (gps-tracking D1 and up) fill the pending numbers.
+- The stay, night and country detectors (gps-tracking D1 and up) fill the four pending numbers.
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
 - The queued run after new GPS fixes and the admin page for the delay are built ([passage log §9](passage-log.md#9-processing-new-positions-d8), [admin settings](admin-settings.md)).
 
