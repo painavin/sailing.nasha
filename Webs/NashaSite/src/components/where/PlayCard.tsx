@@ -106,37 +106,35 @@ export function PlayCard({
         </label>
       </div>
       <div className="relative mt-3">
-      <input
-        type="range"
-        min={startMs}
-        max={endMs}
-        step={1000}
-        value={player.timeMs}
-        onChange={(event) => {
-          player.setTimeMs(Number(event.target.value));
-        }}
-        aria-label="Voyage time"
-        aria-valuetext={timeText(player.timeMs)}
-        className="h-2 w-full min-w-0 cursor-pointer accent-[var(--color-accent)]"
-      />
-      {marks.length > 0 && endMs > startMs && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-2">
-          {marks.map((mark) => (
-            <span
-              key={mark}
-              data-mark=""
-              className="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-ink"
-              style={{ left: `${(((mark - startMs) / (endMs - startMs)) * 100).toFixed(3)}%` }}
-            />
-          ))}
-        </div>
-      )}
+        <input
+          type="range"
+          min={startMs}
+          max={endMs}
+          step={1000}
+          value={player.timeMs}
+          onChange={(event) => {
+            player.setTimeMs(Number(event.target.value));
+          }}
+          aria-label="Voyage time"
+          aria-valuetext={timeText(player.timeMs)}
+          className="h-2 w-full min-w-0 cursor-pointer accent-[var(--color-accent)]"
+        />
+        {marks.length > 0 && endMs > startMs && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-2">
+            {marks.map((mark) => (
+              <span
+                key={mark}
+                data-mark=""
+                className="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-ink"
+                style={{ left: `${(((mark - startMs) / (endMs - startMs)) * 100).toFixed(3)}%` }}
+              />
+            ))}
+          </div>
+        )}
       </div>
       <div className="mt-1 flex justify-between gap-2 text-xs text-ink-muted tabular-nums">
         <span>{timeText(startMs)}</span>
-        <span className="font-semibold text-ink">
-          Boat time {timeText(player.timeMs)}
-        </span>
+        <span className="font-semibold text-ink">Boat time {timeText(player.timeMs)}</span>
         <span>{timeText(endMs)}</span>
       </div>
     </section>

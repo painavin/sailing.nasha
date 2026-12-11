@@ -72,15 +72,16 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
   ).toHaveAttribute('href', '/stats/');
 });
 
-test('Stats labels the placeholders as sample data and the lifetime counters as real', async ({
+test('Stats labels the power placeholder as sample data, and the timelapse and lifetime counters as real', async ({
   page,
 }) => {
   await page.goto('/stats/');
 
-  for (const name of ['Season timelapse', 'On board today']) {
-    const region = page.getByRole('region', { name });
-    await expect(region.getByText('Sample data', { exact: true })).toBeVisible();
-  }
+  const power = page.getByRole('region', { name: 'On board today' });
+  await expect(power.getByText('Sample data', { exact: true })).toBeVisible();
+  // The season timelapse loads from the API (stubbed in season-timelapse.spec.ts); it is never labelled as sample data.
+  const timelapse = page.getByRole('region', { name: 'Season timelapse' });
+  await expect(timelapse.getByText('Sample data', { exact: true })).toHaveCount(0);
   const lifetime = page.getByRole('region', { name: 'Lifetime' });
   await expect(lifetime.getByText('Sample data', { exact: true })).toHaveCount(0);
   await expect(lifetime.getByRole('term')).toHaveCount(6);
@@ -103,14 +104,6 @@ test('Home links into each of the other public tabs', async ({ page }) => {
   for (const href of ['/journal/', '/where-we-are/', '/the-boat/', '/our-story/']) {
     await expect(explore.locator(`a[href="${href}"]`)).toBeVisible();
   }
-});
-
-test('the timelapse track is static when motion is reduced', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/stats/');
-
-  const track = page.getByRole('region', { name: 'Season timelapse' }).locator('svg path');
-  await expect(track).toHaveCSS('animation-name', 'none');
 });
 
 test('keyboard Tab reaches the theme switch', async ({ page }) => {

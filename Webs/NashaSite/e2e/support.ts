@@ -11,6 +11,7 @@ const AMBIENT_API = new Set([
   '/api/me',
   '/.auth/me',
   '/api/stats/lifetime', // the Home and Stats figures; tests about them stub it
+  '/api/timelapse/years', // the Stats season timelapse; its 404 is the "could not be loaded" card; season-timelapse.spec.ts stubs it
   '/api/client-log', // fire-and-forget error reports
 ]);
 
