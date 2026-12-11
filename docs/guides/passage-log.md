@@ -98,7 +98,7 @@ Both answers are no-store, and the Static Web Apps route `/api/tracking/process*
 
 The result is composed in `Libs/NashaApi/Tracking/ProcessApi.cs` from counts and fixed phrases only (for example "Done: 13 legs and 13 stays; stats updated.", "Stopped after step 1 of 2 because the time ran out."); the runner's own step messages, positions, times in the log and zone names never reach the page.
 The page is `Webs/NashaSite/src/components/admin/settings/ProcessPositionsCtl.tsx`: a Process button, a Rebuild button that asks "Rebuild all stored segments with the current settings?" first (and, when the rebuild would make hidden passages visible again, asks a second time with the count: "N hidden passages have no matching leg after this rebuild ...", button "Rebuild anyway"), a running state, the result, and a status line (last run, queued or going, the delay).
-It replaces the old "Recalculate stats" placeholder, because the stats are step 3 of the same run.
+It replaces the old "Recalculate stats" placeholder, because the stats are step 2 of the same run.
 Tests: `Tests/NashaLib.Tests/Hosts/ProcessHostFacts.cs`.
 
 **The settings** (the delay, the lease and the budget): what each does is in [GPS fix processing §3.2 and §9](../architecture/gps-fix-processing.md#9-settings); values are in the [settings reference](settings-reference.md).

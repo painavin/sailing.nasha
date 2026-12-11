@@ -5,17 +5,14 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-11. Update this section at the end of each working session.*
 
-**Public passages computed at request time (decision #103, 2026-12-11, built in a worktree on `agent/passage-visibility`, not deployed; needs the privacy review):**
-- `GET /api/public/passages` now applies the rules itself on each uncached request, through one narrow source (`IPublicPassageSource`) that returns only the builder's output. The stored public record, its stamp, step 2 of the processing run and the `tracking public` verb are gone, so a new Leg, a hide or a changed zone, delay or hold-back shows without a run and the list is never blank (open item #48 is replaced). A hide shows for visitors within the cache windows. Details: [GPS fix processing §6](architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time).
+**What is built today (2026-12-11; merged, not all deployed; the Owner still has to review and deploy):**
+- **Processing run:** two steps, the passage log (Legs and Stays) and the lifetime stats, run by the queue or the Process button under one lock ([GPS fix processing §3](architecture/gps-fix-processing.md#3-the-pipeline-end-to-end)). The stats read only the stored Segments ([§7](architecture/gps-fix-processing.md#7-step-2-the-lifetime-stats), [lifetime stats](guides/lifetime-stats.md)). The stored stats keep the old figure until the next stats run after a deploy.
+- **Public passages (decision #103):** `GET /api/public/passages` applies the rules itself on each uncached request, through one narrow source (`IPublicPassageSource`) that returns only the builder's output. There is no stored public record, no stamp, no public processing step and no `tracking public` verb, so a new Leg, a hide or a changed zone, delay or hold-back shows without a run and the list is never blank. A hide shows for visitors within the cache windows ([§6](architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time), [public passages](guides/public-passages.md)).
+- **Hide a passage (S5 hide half, decision #100):** the Owner can hide any single passage with an eye on its card; the choice is a field on the Leg, applied last by the builder (rules off too). A rebuild carries it over by Leg id, warns about hidden passages that no longer match and needs `--confirm` or a second confirmation on the button ([§6.9](architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
+- **Settings export and import (decision #101):** `NashaApp settings export` and `settings import` (dry run unless `--apply`) are built and merged ([admin settings](guides/admin-settings.md)).
+- **Season timelapse (decision #102):** the stats page carries the timelapse card ([timelapse](architecture/timelapse.md)).
+- **Not built:** the override text half of S5 ("Somewhere in the Gulf Islands"), the live position feed, the other four lifetime counters (they read 0 and `pending`), and the full public projection with regions. Open work is on [the open items list](plan/open-items.md).
 
-**Hide a passage from the public (open item #44, S5 hide half; 2026-12-11, built in a worktree, not deployed; needs the privacy review):**
-- The Owner can hide any single passage and show it again with an eye on its card (Owner only). The choice is a field on the Leg (reworked 2026-12-11, decision #100): applied last by the public builder, also with the rules off, and read live by the public source, so a visitor's cache can keep the old answer for a few minutes. A run keeps the flag by Leg id; a rebuild carries it over and warns, and needs `--confirm` (CLI) or a second confirmation (button), when a hidden Leg's id is gone. The override text half of S5 is not built.
-- Details: [GPS fix processing §6.9](architecture/gps-fix-processing.md#69-hiding-a-passage-s5), [public passages](guides/public-passages.md#hiding-one-passage-s5), [where we are](guides/where-we-are.md).
-
-**Lifetime miles from the stored segments (2026-12-11, built in a worktree, not deployed; needs the privacy review):**
-- Step 3 reads only the stored Segments: the miles are the closed Legs from `Since` up to the delay cutoff, with zones and the hold-back not applied (true miles); the stats source is `stored-legs-2`. Nothing in the stats reads the public passages record, its stamp or `DroppedOldestDistanceM` (removed).
-- A skipped or failed public step no longer stops the stats step in the processing run.
-- **Navin:** the stored stats keep the old figure and source until the next stats run after the deploy. Details: [GPS fix processing §7](architecture/gps-fix-processing.md#7-step-3-the-lifetime-stats), [lifetime stats](guides/lifetime-stats.md).
 
 **Settings reference (2026-12-11, built in a worktree, not deployed):**
 - [Settings reference](guides/settings-reference.md) lists every setting and its default, generated from the catalog by `NashaApp settings docs`; a unit test fails when it is stale. Link to its anchors instead of restating a default.
@@ -26,21 +23,12 @@ This is the table of contents for every project document. **Add new documents he
 - The passage log, public passages, lifetime stats, Where we are and map component guides, the settings guide, the GPS plan, the architecture route notes and the processing runbook now link to it instead of restating rules and values; defaults and ranges are in the settings reference.
 - **Navin:** section 15 of the new page lists simplification candidates to discuss; none is decided.
 
-**Public passages simplified, best-effort boundary (2026-12-11, built in a worktree, not deployed; still needs Navin's review before it is):**
-- The privacy boundary is best effort: the boat's AIS is public, so we keep the rules simple and do not defend against someone combining responses over time.
-- Zones are trimmed with real GPS fixes only: GPS fixes inside a zone's radius plus a fixed margin ([constants](architecture/gps-fix-processing.md#10-constants-in-code)) are dropped, a piece ends at the last real GPS fix outside and the next starts at the first one outside, and a straight run through a zone splits the piece; the invented edge vertex and `ZoneClipper` are gone.
-- The lifetime miles are now the miles of the published passages (a passage's distance is the length of the published piece); the stats source was `published-passages-1` (superseded by the segment-based miles above).
-- The newest-GPS-fix read starts at the newest UTC day strictly before today and runs to the newest day in the store, so a GPS fix dated ahead, even later the same day, cannot hide the real newest GPS fix.
-- A stored stamp with a missing or wrong field reads as no stamp (never served, never rules-off). The public pages no longer say "a region, never a point": they say past passages are drawn from real positions after a delay, never the one in progress. The labels of the known limits in section 11 are L1 to L6.
-- The stored record's stamp gains a rule version: the public page is empty and the miles count nothing until the processing run (or `tracking public --apply` then `tracking stats --apply`) runs after the deploy.
-- Known limits are written down in plain words: a published leg can vanish when the boat returns near it, the hold-back compares points of the latest leg, map lines are straight in Mercator, cache and stamp windows, an end shows the anchorage, and the proxy address rule is unverified live.
+**Public passages, best-effort boundary (2026-12-11; the stored-record parts are superseded by decision #103):**
+- The privacy boundary is best effort: the boat's AIS is public, so the rules stay simple and do not defend against someone combining responses over time.
+- Zones are trimmed with real GPS fixes only, and the newest-GPS-fix read starts at the newest UTC day strictly before today, so a GPS fix dated ahead cannot hide the real newest GPS fix.
+- Known limits are written down in plain words in [GPS fix processing §11](architecture/gps-fix-processing.md#11-known-limits-and-what-this-protects).
 - Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
 
-**Public passages and lifetime stats read the stored segments (2026-12-11, built in a worktree, not deployed; needs the separate privacy review before it is):**
-- The public builder and the stats take their legs from the stored Leg segments of the passage log instead of a splitter of their own; `GapLegDetector` and `GET /api/tracking/tracks` are gone.
-- Zones are cut out of a leg's line at the circle's edge by geometry, and the newest GPS fix is read apart as the hold-back reference.
-- The stored record's stamp gains the splitter version and a hash of the segment set, so the public page is empty after the deploy until `tracking public --apply` runs.
-- Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
 
 **Time zone settings are a menu (2026-12-11, built in a worktree, not deployed):**
 - "Boat time zone" (the one zone setting, merged with "Time zone for nights") is now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text.
@@ -50,7 +38,7 @@ This is the table of contents for every project document. **Add new documents he
 
 **Processing after new positions (D8 trigger, 2026-12-10, built in a scratch export, not deployed):**
 - No timer: new GPS fixes set a flag and queue one message (the process delay setting).
-- A queue-triggered function runs the passage log, public passages and lifetime stats in order with a lock, a lease and a time budget.
+- A queue-triggered function runs the passage log and the lifetime stats in order with a lock, a lease and a time budget (a public passages step existed until decision #103).
 - **Navin:** the queue, its poison queue and the poison alert are written in Bicep but not applied: run the what-if from [passage log §9](guides/passage-log.md#9-processing-new-positions-d8) and approve before any deploy.
 - The new queue packages are `Azure.Storage.Queues` and the Functions Storage Queues extension.
 - [Runbook](runbooks/processing-stuck.md).
@@ -359,7 +347,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Basemap](guides/basemap.md) | DRAFT | The map's PMTiles file, glyphs and sprites: where they live, how to extract and refresh them, the `/basemap` URL contract, and production: the private `basemap` container, the read-only token (`GET /api/basemap/token`), upload, cost and what the token protects |
 | [Public passages](guides/public-passages.md) | DRAFT | How to review the public passages (computed at request time, decision #103): the answer's shape of `GET /api/public/passages`, the change runbook and the leak checklist (the rules, settings and limits are in [GPS fix processing](architecture/gps-fix-processing.md)) |
 | [Where we are](guides/where-we-are.md) | DRAFT | The `/where-we-are` page: card names, the one grid both audiences share, which data feeds each card, how the audience is decided before first paint, and what is deferred (public projection, stays, live feed) |
-| [Lifetime stats](guides/lifetime-stats.md) | DRAFT | "Nasha by the numbers" (L9): definitions for the detectors still to be built, the stored record's fields, `NashaApp tracking stats`, the endpoint's shape (the miles rule, cutoff and protections are in [GPS fix processing §7](architecture/gps-fix-processing.md#7-step-3-the-lifetime-stats)) |
+| [Lifetime stats](guides/lifetime-stats.md) | DRAFT | "Nasha by the numbers" (L9): definitions for the detectors still to be built, the stored record's fields, `NashaApp tracking stats`, the endpoint's shape (the miles rule, cutoff and protections are in [GPS fix processing §7](architecture/gps-fix-processing.md#7-step-2-the-lifetime-stats)) |
 | [Passage log](guides/passage-log.md) | DRAFT | Legs and Stays (D0, D1): the `segment` record, `NashaApp tracking process` and `--rebuild`, `GET /api/tracking/segments` shape, the Process button, tests (the splitter rules and thresholds are in [GPS fix processing §5](architecture/gps-fix-processing.md#5-step-1-the-passage-log-private)) |
 | [Map component](guides/map-component.md) | DRAFT | The `TrackMap` interface (GeoJSON in, no library types out), the MapLibre implementation, the basemap URL contract, the track data (the segments API), accessibility and the privacy rules the map relies on |
 | [Developer setup](guides/dev-setup.md) | DRAFT | Setting up a Mac from scratch, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
