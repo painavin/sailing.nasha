@@ -1,0 +1,354 @@
+// Facts for the review fixes (decision #88): audit before write, the "never loaded" and bad-key rules of the reader, the
+// confirmations that guard privacy, recipients that can't be empty, and messages that carry no address or zone name.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
+
+using NashaLib.Common;
+using NashaLib.Settings;
+
+using Xunit;
+
+
+namespace NashaLib.Tests;
+
+public sealed class SettingsHardeningFacts
+{
+    private static readonly IReadOnlySet<Role> _owner = new HashSet<Role> { Role.Owner };
+
+    private readonly InMemorySettingsStore _store = new();
+
+    private readonly InMemoryAuditLog _audit = new();
+
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+
+    private SettingsService Service(IAuditLog? audit = null, ISettingsStore? store = null, ILogger<SettingsReader>? logger = null)
+    {
+        var settings = store ?? _store;
+        return new SettingsService(settings, new SettingsReader(settings, _time, logger), audit ?? _audit, [], [], _time, SettingsServiceFacts.WiredAlarmCatalog);
+    }
+
+    private static SettingsEdit Edit(string key, string? etag, bool confirm = false) => new("actor-1", _owner, key, etag) { Confirm = confirm };
+
+    private static async Task<string> ETagAsync(SettingsService service, string key) =>
+        (await service.GetAsync(_owner, key, CancellationToken.None)).Value.ETag;
+
+    private static async Task<SettingState> SaveAsync(SettingsService service, string key, JsonNode? value, bool confirm = false)
+    {
+        var saved = await service.SaveAsync(Edit(key, await ETagAsync(service, key), confirm), value, CancellationToken.None);
+        Assert.True(saved.IsSuccess, saved.ToString());
+        return saved.Value;
+    }
+
+    private static JsonObject Zone(string name, double lat, double lon, decimal radius = 25m) =>
+        new() { ["name"] = name, ["lat"] = lat, ["lon"] = lon, ["radiusNm"] = radius };
+
+    private async Task<JsonObject?> StoredAsync(string area) => (await _store.ReadAsync(Vessels.Nasha, SettingDocuments.IdOf(area), CancellationToken.None)).Value;
+
+    // ---- Finding 2: audit before the write
+
+    private sealed class ThrowingAudit(int succeedFirst = 0) : IAuditLog
+    {
+        private int _calls;
+
+        public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken) =>
+            ++_calls > succeedFirst ? throw new IOException("the audit store is down") : Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task AnAlarmEditIsNotAppliedWhenItsAuditCannotBeWritten()
+    {
+        var service = Service(new ThrowingAudit());
+        var etag = await ETagAsync(service, SettingKeys.AlertWindKnots);
+
+        await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(Edit(SettingKeys.AlertWindKnots, etag, confirm: true), JsonValue.Create(25), CancellationToken.None));
+
+        Assert.Null(await StoredAsync("alerts"));
+        Assert.Equal(30, (await Service().GetAsync(_owner, SettingKeys.AlertWindKnots, CancellationToken.None)).Value.Value!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public async Task AZoneRemovalIsNotAppliedWhenItsAuditCannotBeWritten()
+    {
+        var working = Service();
+        await SaveAsync(working, SettingKeys.PublicPrivacyZones, new JsonArray(Zone("Test one", 10, 20)));
+        var broken = Service(new ThrowingAudit());
+        var etag = await ETagAsync(broken, SettingKeys.PublicPrivacyZones);
+
+        await Assert.ThrowsAsync<IOException>(() => broken.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag, confirm: true), new JsonArray(), CancellationToken.None));
+
+        var stored = (JsonArray)(await StoredAsync("public"))!["values"]![SettingKeys.PublicPrivacyZones]!;
+        Assert.Single(stored);
+    }
+
+    [Fact]
+    public async Task AFailedCompletionEntryLeavesTheIntentAsTheRecordOfAnEditThatWasApplied()
+    {
+        var audit = new ThrowingAudit(succeedFirst: 1);
+        var service = Service(audit);
+        var etag = await ETagAsync(service, SettingKeys.PublicDelayHours);
+
+        await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(Edit(SettingKeys.PublicDelayHours, etag), JsonValue.Create(36), CancellationToken.None));
+
+        // The request fails loudly, and the intent entry already named the change.
+        Assert.Equal(36, (await Service().GetAsync(_owner, SettingKeys.PublicDelayHours, CancellationToken.None)).Value.Value!.GetValue<int>());
+    }
+
+    private sealed class RacingStore(InMemorySettingsStore inner, string racedDocument, Func<Task> race) : ISettingsStore
+    {
+        private bool _raced;
+
+        public Task<Result<JsonObject?>> ReadAsync(string vesselId, string documentId, CancellationToken cancellationToken) =>
+            inner.ReadAsync(vesselId, documentId, cancellationToken);
+
+        public async Task<Result> UpdateAsync(string vesselId, string documentId, Func<JsonObject, Result> mutate, CancellationToken cancellationToken)
+        {
+            if (!_raced && documentId == racedDocument)
+            {
+                _raced = true;
+                await race();
+            }
+
+            return await inner.UpdateAsync(vesselId, documentId, mutate, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ARacingWriterTurnsTheSaveIntoAConflictAndTheTrailSaysTheIntentWasAborted()
+    {
+        var racing = new RacingStore(_store, SettingDocuments.IdOf("public"), async () =>
+            await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
+            {
+                body["values"] = new JsonObject { [SettingKeys.PublicDelayHours] = 40 };
+                return Result.Success();
+            }, CancellationToken.None));
+        var service = Service(store: racing);
+        var etag = await ETagAsync(service, SettingKeys.PublicDelayHours);
+
+        var result = await service.SaveAsync(Edit(SettingKeys.PublicDelayHours, etag), JsonValue.Create(36), CancellationToken.None);
+
+        Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
+        Assert.Equal([AuditActions.SettingIntent, AuditActions.SettingAborted], _audit.Entries.Select(entry => entry.Action).ToArray());
+        Assert.Equal(40, ((JsonObject)(await StoredAsync("public"))!["values"]!)[SettingKeys.PublicDelayHours]!.GetValue<int>());
+    }
+
+    // ---- Finding 3: alarm rows and recipients
+
+    [Fact]
+    public async Task TheRealCatalogRefusesToSaveAnAlarmRowBecauseNothingReadsItYet()
+    {
+        var real = new SettingsService(_store, new SettingsReader(_store, _time), _audit, [], [], _time);
+
+        var result = await real.SaveAsync(Edit(SettingKeys.AlertWindKnots, SettingsCodec.DefaultETag, confirm: true), JsonValue.Create(25), CancellationToken.None);
+
+        Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
+        Assert.Contains("coming soon", result.Error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task RecipientsNeedAtLeastOneEntryAndAnUnsetListThrowsWhenRead()
+    {
+        var service = Service();
+        var empty = await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, confirm: true), new JsonArray(), CancellationToken.None);
+        Assert.Equal(ErrorKind.Validation, empty.Error!.Kind);
+
+        var snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+        Assert.Throws<InvalidOperationException>(() => snapshot.Get<string[]>(SettingKeys.AlertRecipients));
+
+        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("owner@example.com"), confirm: true);
+        var after = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+        Assert.Equal(["owner@example.com"], after.Get<string[]>(SettingKeys.AlertRecipients)!);
+    }
+
+    [Fact]
+    public async Task TheRecipientAuditEntryHasACountAndAHashButNoAddress()
+    {
+        var service = Service();
+        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("first@example.com", "second@example.com"), confirm: true);
+        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("first@example.com"), confirm: true);
+
+        var fields = _audit.Entries.SelectMany(entry => entry.ChangedFields).ToList();
+        Assert.Contains(fields, field => field.StartsWith("recipients before: 2, hash ", StringComparison.Ordinal));
+        Assert.Contains(fields, field => field.StartsWith("recipients after: 1, hash ", StringComparison.Ordinal));
+        Assert.DoesNotContain(fields, field => field.Contains('@', StringComparison.Ordinal));
+        Assert.DoesNotContain((await service.ChangesAsync(_owner, CancellationToken.None)).Value, change => change.Summary.Contains('@', StringComparison.Ordinal));
+    }
+
+    // ---- Finding 4: the reader
+
+    private sealed class FailingStore : ISettingsStore
+    {
+        public bool Fail { get; set; } = true;
+
+        public InMemorySettingsStore Inner { get; } = new();
+
+        public Task<Result<JsonObject?>> ReadAsync(string vesselId, string documentId, CancellationToken cancellationToken) =>
+            Fail ? throw new IOException("the store is down") : Inner.ReadAsync(vesselId, documentId, cancellationToken);
+
+        public Task<Result> UpdateAsync(string vesselId, string documentId, Func<JsonObject, Result> mutate, CancellationToken cancellationToken) =>
+            Inner.UpdateAsync(vesselId, documentId, mutate, cancellationToken);
+    }
+
+    [Fact]
+    public async Task ASnapshotThatNeverLoadedSaysSoAndGetAsyncThrowsInsteadOfHandingBackDefaults()
+    {
+        var store = new FailingStore();
+        var reader = new SettingsReader(store, _time);
+
+        Assert.False(reader.Current.HasLoaded);
+        Assert.False(SettingsSnapshot.Empty.HasLoaded);
+        await Assert.ThrowsAsync<IOException>(() => reader.GetAsync(CancellationToken.None));
+        Assert.False(reader.Current.HasLoaded);
+
+        store.Fail = false;
+        Assert.True((await reader.GetAsync(CancellationToken.None)).HasLoaded);
+        Assert.True(reader.Current.HasLoaded);
+    }
+
+    private sealed class CapturingLogger : ILogger<SettingsReader>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception));
+    }
+
+    [Fact]
+    public async Task ABadStoredKeyIsSkippedAndNamedInTheLogWhileTheRestStillLoads()
+    {
+        await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("map"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.StatsSince] = "not a number" };
+            return Result.Success();
+        }, CancellationToken.None);
+        await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.PublicDelayHours] = 48, [SettingKeys.PublicHoldBackNm] = "secret-looking text" };
+            return Result.Success();
+        }, CancellationToken.None);
+        var logger = new CapturingLogger();
+
+        var snapshot = await new SettingsReader(_store, _time, logger).GetAsync(CancellationToken.None);
+
+        Assert.Equal(48, snapshot.Get<int>(SettingKeys.PublicDelayHours));
+        Assert.False(snapshot.IsSet(SettingKeys.StatsSince));
+        Assert.False(snapshot.IsSet(SettingKeys.PublicHoldBackNm));
+        Assert.Contains(logger.Lines, line => line.Contains(SettingKeys.StatsSince, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Lines, line => line.Contains("secret-looking", StringComparison.Ordinal) || line.Contains("not a number", StringComparison.Ordinal));
+    }
+
+    // ---- Finding 5: floors on load, confirmations
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(12)]
+    [InlineData(23)]
+    public async Task AStoredDelayUnderTheFloorIsRefusedOnLoadSoTheDefaultApplies(int stored)
+    {
+        await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.PublicDelayHours] = stored };
+            return Result.Success();
+        }, CancellationToken.None);
+
+        var snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+
+        Assert.False(snapshot.IsSet(SettingKeys.PublicDelayHours));
+        Assert.Equal(24, snapshot.Get<int>(SettingKeys.PublicDelayHours));
+    }
+
+    [Fact]
+    public async Task AStoredDelayRightOnTheFloorIsAccepted()
+    {
+        await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.PublicDelayHours] = 24 };
+            return Result.Success();
+        }, CancellationToken.None);
+
+        Assert.True((await new SettingsReader(_store, _time).GetAsync(CancellationToken.None)).IsSet(SettingKeys.PublicDelayHours));
+    }
+
+    [Fact]
+    public async Task LoweringTheDelayNeedsConfirmButRaisingItDoesNot()
+    {
+        var service = Service();
+        await SaveAsync(service, SettingKeys.PublicDelayHours, JsonValue.Create(72));
+
+        var lower = await service.SaveAsync(Edit(SettingKeys.PublicDelayHours, await ETagAsync(service, SettingKeys.PublicDelayHours)), JsonValue.Create(48), CancellationToken.None);
+        Assert.Equal("confirm", lower.Error!.FieldErrors!.Keys.Single());
+
+        await SaveAsync(service, SettingKeys.PublicDelayHours, JsonValue.Create(48), confirm: true);
+        Assert.Contains("confirmed", _audit.Entries.Last().ChangedFields);
+
+        Assert.True((await service.SaveAsync(Edit(SettingKeys.PublicDelayHours, await ETagAsync(service, SettingKeys.PublicDelayHours)), JsonValue.Create(96), CancellationToken.None)).IsSuccess);
+        Assert.True((await service.SaveAsync(Edit(SettingKeys.PublicDelayHours, await ETagAsync(service, SettingKeys.PublicDelayHours)), JsonValue.Create(96), CancellationToken.None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task SettingTheHoldBackToZeroNeedsConfirmAndOtherValuesDoNot()
+    {
+        var service = Service();
+        var zero = await service.SaveAsync(Edit(SettingKeys.PublicHoldBackNm, await ETagAsync(service, SettingKeys.PublicHoldBackNm)), JsonValue.Create(0m), CancellationToken.None);
+        Assert.Equal("confirm", zero.Error!.FieldErrors!.Keys.Single());
+
+        await SaveAsync(service, SettingKeys.PublicHoldBackNm, JsonValue.Create(10m));
+        await SaveAsync(service, SettingKeys.PublicHoldBackNm, JsonValue.Create(0m), confirm: true);
+
+        // Already off: raising it needs nothing.
+        await SaveAsync(service, SettingKeys.PublicHoldBackNm, JsonValue.Create(5m));
+    }
+
+    [Fact]
+    public async Task AStoredZoneListThatCannotBeReadIsReplacedOnlyWithConfirm()
+    {
+        await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("public"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.PublicPrivacyZones] = "garbled" };
+            return Result.Success();
+        }, CancellationToken.None);
+        var service = Service();
+        var etag = SettingsCodec.ETagOf(JsonValue.Create("garbled"));
+
+        var refused = await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag), new JsonArray(), CancellationToken.None);
+        Assert.Equal("confirm", refused.Error!.FieldErrors!.Keys.Single());
+
+        Assert.True((await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag, confirm: true), new JsonArray(), CancellationToken.None)).IsSuccess);
+        Assert.Contains("zone list replaced: the stored list could not be read", _audit.Entries.SelectMany(entry => entry.ChangedFields));
+    }
+
+    // ---- Finding 7: no address or zone name in a validation message (they reach the logs)
+
+    [Fact]
+    public async Task ValidationMessagesForSensitiveSettingsCarryNoAddressAndNoZoneName()
+    {
+        var service = Service();
+        var messages = new List<string>
+        {
+            (await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, true), new JsonArray("not-an-address-secret"), CancellationToken.None)).Error!.Message,
+            (await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, true), new JsonArray("dup@example.com", "DUP@example.com"), CancellationToken.None)).Error!.Message,
+            (await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, SettingsCodec.DefaultETag, true), new JsonArray(Zone("Secret Marina", 95, 20)), CancellationToken.None)).Error!.Message,
+            (await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, SettingsCodec.DefaultETag, true), new JsonArray(Zone("Secret Marina", 10, 20), Zone("secret marina", 11, 21)), CancellationToken.None)).Error!.Message,
+            (await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, SettingsCodec.DefaultETag, true), new JsonArray(Zone("Secret Marina", 10, 20, 900m)), CancellationToken.None)).Error!.Message,
+        };
+
+        Assert.All(messages, message =>
+        {
+            Assert.DoesNotContain("secret", message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("dup@", message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("example.com", message, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+}

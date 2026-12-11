@@ -56,7 +56,7 @@ public static class NashaLibServices
         // Decision #88: owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
         // The store is the host's (Cosmos, SQLite or memory); a host with no storage at all reads defaults from an empty in-memory one.
         services.TryAddSingleton<ISettingsReader>(provider => new SettingsReader(
-            provider.GetService<ISettingsStore>() ?? new InMemorySettingsStore(), provider.GetRequiredService<TimeProvider>()));
+            provider.GetService<ISettingsStore>() ?? new InMemorySettingsStore(), provider.GetRequiredService<TimeProvider>(), provider.GetService<Microsoft.Extensions.Logging.ILogger<SettingsReader>>()));
         services.TryAddSingleton(provider => new SettingsService(
             provider.GetService<ISettingsStore>() ?? new InMemorySettingsStore(),
             provider.GetRequiredService<ISettingsReader>(),

@@ -75,12 +75,15 @@ public enum SettingCategory
     About,
 }
 
-// Always: every edit needs confirm (alarm thresholds and recipients). OnRemoveOrShrink: only a change that can make positions public (privacy zones).
+// Always: every edit needs confirm (alarm thresholds and recipients). OnRemoveOrShrink: only a change that can make positions public
+// (privacy zones). OnDecrease: any lowering of the value (the public delay). OnZero: setting the value to 0 (the hold-back distance).
 public enum SettingConfirmation
 {
     None,
     Always,
     OnRemoveOrShrink,
+    OnDecrease,
+    OnZero,
 }
 
 public sealed record SettingDefinition(string Key, SettingCategory Category, string Section, string Label, string Help, SettingType Type)
@@ -112,6 +115,9 @@ public sealed record SettingDefinition(string Key, SettingCategory Category, str
     public ListShape ListShape { get; init; } = ListShape.Strings;
 
     public int MaxItems { get; init; } = 100;
+
+    // A list that must not be empty once set (alarm recipients): saves are refused below it, and a read of an unset one throws.
+    public int MinItems { get; init; }
 
     // A list of Strings: the pattern each item must match.
     public string? ItemPattern { get; init; }

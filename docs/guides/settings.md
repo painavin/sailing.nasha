@@ -15,7 +15,8 @@ A [`SettingDefinition`](../../Libs/NashaLib/Settings/Domain/SettingDefinition.cs
 | `Wired` | Something reads the stored value today. Unwired settings show "Coming soon" and **refuse a save**; nothing is invented for them. |
 | `Provisional` | The default is the prototype's guess, for the Owner to correct. Values taken from code or docs are not provisional. |
 | `Sensitive` | Never logged. The audit entry and the changes list name the setting, never the value. Alarm settings and privacy zones. |
-| `Confirmation` | `Always` (alarm thresholds and recipients) or `OnRemoveOrShrink` (privacy zones): a save must carry `confirm: true`. |
+| `Confirmation` | A save must carry `confirm: true` when: `Always` (alarm thresholds and recipients), `OnRemoveOrShrink` (privacy zones, and a stored list that can't be read), `OnDecrease` (any lowering of the public delay, a reset to the default included), `OnZero` (the hold-back distance set to 0). |
+| `MinItems` | A list that must not be empty once set (alarm recipients: at least 1). A save below it is refused, and **reading an unset or empty one throws**, never an empty list. |
 | `ReadOnly` | Shown, never saved: roles and sign-up (decision #55, section 8). |
 | `Publishes` | An edit goes public at once (cruising region, general plans). |
 | `Kind` | `Value`, or `Fact`, `Action`, `Link` for rows that show something but hold nothing. |
@@ -35,7 +36,7 @@ Types: `bool`, `int`, `decimal`, `text`, `choice`, `duration` (a whole number of
 | `Nasha:Public:PrivacyZones` | list of zones | empty | the public passages builder (not built yet) |
 | `Nasha:Stats:Since` | instant | 2025-01-01T00:00:00Z | `LifetimeStatsProcessor`, `StatsApi`, through `IOptionsMonitor<LifetimeStatsOptions>` |
 | `Nasha:Basemap:TilesFile` | choice | empty | `BasemapApi` (section 6) |
-| `Nasha:Alerts:Recipients` and the eight thresholds in `SettingKeys` | list, numbers | empty and provisional values | **nothing yet**: the alarm state machines will read them; an unset value keeps today's behaviour |
+| `Nasha:Alerts:Recipients` and the eight thresholds in `SettingKeys` | list, numbers | empty and provisional values | **not wired: Coming soon.** Nothing reads them yet, so a save would look live and change nothing (a silent weakening in perception). The alarm state machines flip `Wired` when they read them; `SettingsCatalogFacts` lists the consumer of every wired key and fails for a wired key with none. Their confirm and audit path is tested with a catalog that marks them wired |
 
 Everything else (boat name, categories, page sizes, media and token limits and the rest) is in the catalog with its `*Options` default but is **Coming soon** until its consumer reads through the store.
 
@@ -51,16 +52,19 @@ One document per area in the `logbook` container, partition `/vesselId`: `type: 
 2. `If-Match`: the setting's own **ETag**, a short hash of its stored value (`"default"` when unset). Saving one setting never stales another's ETag. A stale ETag answers **412** with the current value in the problem body (`current`), so the page can offer "Reload their version" or "Overwrite with mine".
 3. Validation against the catalog (type, range, choices, pattern, list shape), then the existing `IValidateOptions<T>` validators of the options section (`ISettingsOptionsCheck`).
 4. Confirmation (`confirm: true`) where the catalog asks for it.
-5. Write (read, change, write, retried on a racing write), then the **audit entry** (names only), the change list and a reader refresh. An edit that can't be audited fails the request.
+5. **Audit first.** An `setting.intent` entry is written before anything is stored; if it can't be written the request fails and **nothing is stored**. Then the value is written (read, change, write, retried on a racing write; a race that lost is a 412, and a `setting.aborted` entry says the intent did not happen). Then the **applied** entry, the change list and a reader refresh. If the applied entry fails the request fails loudly, and the intent entry already names the change.
 
 `DELETE` is **reset to default**: it removes the stored value and is audited. Setting a value equal to what is stored changes and audits nothing.
 
-Audit actions: `setting.update`, `setting.reset`; for alarms `setting.alarm.update` and `setting.alarm.reset` (with `confirmed` in the fields); for privacy zones `setting.zone.update` with fields such as `zone added: <name>`, `zone removed: <name>`, `zone changed: <name>`. **No coordinate and no recipient address is ever written to the audit log, the changes list or a log line.**
+Audit actions: `setting.intent` and `setting.aborted` (before and instead of the write), then `setting.update`, `setting.reset`; for alarms `setting.alarm.update` and `setting.alarm.reset` (with `confirmed`); for privacy zones `setting.zone.update` with fields such as `zone added: <name>`, `zone removed: <name>`, `zone changed: <name>`. Alarm and delay numbers record `before: 30` and `after: 25` (they are not secret, and the change list shows them); recipients record only a count and a short hash (`recipients after: 2, hash 1a2b3c4d`). **No coordinate and no recipient address is ever written to the audit log, the changes list or a log line**: validation messages for sensitive settings name a position ("Zone 2", "Entry 3"), never the value, because they reach the request log.
 
 ## 6. Reading settings from other code
 
-- `ISettingsReader.GetAsync` returns a snapshot (`Get<T>(key)`: the stored value, else the catalog default). It is **cached for 30 seconds** (`SettingsReader.CacheLifetime`) and refreshed at once after a save in the same process. A clock that jumped back counts as stale.
-- `SettingsRefreshService` (NashaApi) reloads every 30 seconds. A failed load is logged as an error, retried, and the last good values (or the defaults) stay in use.
+- `ISettingsReader.GetAsync` returns a snapshot (`Get<T>(key)`: the stored value, else the catalog default). It is **cached for 30 seconds** (`SettingsReader.CacheLifetime`) and refreshed at once after a save in the same process. A clock that jumped back counts as stale. The settings page, `GET /api/settings` and the CLI reads all use this cache.
+- **`HasLoaded`:** a snapshot says whether the store was ever read. `Current` is the unloaded defaults until then. **`GetAsync` throws if the snapshot never loaded**, and a store failure throws; it never hands back the catalog defaults, which for privacy are the least safe values.
+- **Code that publishes must read through the awaited, fail-on-never-loaded path** (`await reader.GetAsync`, or `RefreshAsync` at the top of a run), never through `Current` or a frozen `IOptions<T>`. A CLI run (`NashaApp tracking public`, `tracking stats`) has no refresh service, so it has to call it itself.
+- **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay under 24 hours written by a portal edit or an old build) is skipped, so the default applies. A key whose value can't be read (wrong shape) is skipped and **its name, never its value,** is logged; the other settings still load.
+- `SettingsRefreshService` (NashaApi) reloads every 30 seconds. A failed load is logged as an error and retried; while the snapshot has never loaded it also logs the fixed critical line "The owner's settings have never loaded..." to alert on, and `HasLoaded` stays false. Last good values stay in use after a later failure.
 - `services.AddSettingsBackedOptions<T>(section)` lays stored values over the bound options and re-creates them when a value changes, so an **`IOptionsMonitor<T>` consumer sees a saved value with no code change**. Consumers that still take `IOptions<T>` keep the value from host start. Done for `PublicTrackingOptions` and `LifetimeStatsOptions`; their consumers now take `IOptionsMonitor<T>`.
 - **Basemap file:** `BasemapApi` uses `Nasha:Basemap:TilesFile` when it is set. When it is empty it reads `current.json` in the basemap container as before. **`current.json` stays as a fallback for one release**, then goes. The choices are the dated `tiles-*.pmtiles` files in the container ([`BasemapTilesChoiceSource`](../../Libs/NashaApi/Basemap/BasemapTilesChoiceSource.cs)); Local lists none.
 
@@ -89,8 +93,10 @@ All under `/api`, `no-store`, with `staticwebapp.config.json` allowing the `owne
 | `DELETE /api/settings/{key}?confirm=` | Reset to default; header `If-Match` |
 | `GET /api/settings/changes` | The last 20 changes (key, label, time, kind, a plain summary) for the Home page |
 
-`NashaApp settings list|get|set|reset` (`--apply` to save, `--confirm` where needed, `--env prod` with the production guard) does the same from a terminal; sensitive lists print as a count.
+`NashaApp settings list|get|set|reset` does the same from a terminal. `set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict), `--confirm` where the setting needs it, `--env prod` with the production guard. A list value (zones) comes from `--file`, so it never lands in shell history; a bad value is described, never echoed; sensitive lists print as a count. The audit actor is the owner's object id (`NASHA_OWNER_OBJECT_ID`) on Prod and `local:<user>` elsewhere.
+
+**Hosts:** NashaWeb and NashaFn both check the role **before** the body is read, refuse a body over `SettingsApi.MaxRequestBytes` (32 KB, enforced whatever Content-Length says) with 413, and answer 400 for a missing or `*` `If-Match`. `SettingsHostFacts` tests this on both.
 
 ## 10. Not done yet
 
-The page ([plan](../plan/admin-settings.md)); wiring the other `*Options` consumers (`IOptionsMonitor`); the alarm state machines reading the alert settings; the public passages builder reading the zones. **Not verified against Azure:** the Cosmos store is tested through the in-memory container fake and SQLite only.
+The page ([plan](../plan/admin-settings.md)); wiring the other `*Options` consumers (`IOptionsMonitor`); the alarm state machines reading the alert settings (and flipping their rows to wired); **the public-passages and lifetime-stats processors still take a frozen `IOptions<T>` for the zones, the hold-back and the delay: they must move to `IOptionsMonitor` and await a reader refresh at the start of each run, which comes after the public-passages review fixes merge (review finding 1). Until then a `NashaApp tracking public` run does not see a stored zone, so do not rely on a stored zone for the CLI path.** **Not verified against Azure:** the Cosmos store is tested through the in-memory container fake and SQLite only.

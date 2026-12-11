@@ -4,7 +4,10 @@
  *      SettingsCommands.cs
  *
  *      The "settings" verbs: list, get, set and reset the owner's settings. Reads are free; set and reset are a dry run
- *      unless --apply, and on Prod they pass the production guard like every writing verb. The audit actor is "nashaapp".
+ *      unless --apply, and on Prod they pass the production guard like every writing verb. A dry run prints the
+ *      setting's ETag; --apply needs it back as --if-match, so the CLI checks it exactly as the API does. The audit actor is
+ *      the owner's object id on Prod and "local:<user>" elsewhere. A list value (a zone) comes from --file, so it never lands
+ *      in shell history, and a bad value is never echoed.
  *
  * Author
  *
@@ -14,10 +17,14 @@
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
 
@@ -28,44 +35,51 @@ internal static class SettingsCommands
 {
     public const string Name = "settings";
 
-    public const string Actor = "nashaapp";
-
     // The CLI acts as the owner: the production guard has already checked the owner's own sign-in on Prod.
     public static readonly IReadOnlySet<Role> OwnerRoles = new HashSet<Role> { Role.Owner };
+
+    // Far above a zone list (50 small objects); a larger file is refused unread.
+    public const int MaxFileBytes = 64 * 1024;
 
     public static Command Build(NashaCli cli)
     {
         ArgumentNullException.ThrowIfNull(cli);
 
         var key = new Argument<string>("key") { Description = "The setting key, such as Nasha:Public:DelayHours." };
-        var value = new Argument<string>("value") { Description = "The new value; JSON for lists and numbers, plain text for text." };
+        var value = new Argument<string?>("value") { Description = "The new value: JSON for numbers, plain text for text. For a list use --file.", Arity = ArgumentArity.ZeroOrOne };
+        var file = new Option<FileInfo?>("--file") { Description = "Read the value (JSON) from this file, for lists such as privacy zones; keeps coordinates out of shell history." };
         var apply = new Option<bool>("--apply") { Description = "Save it. Without it nothing is written." };
-        var confirm = new Option<bool>("--confirm") { Description = "Confirm a change that needs it (alarm settings; removing or shrinking a privacy zone)." };
+        var ifMatch = new Option<string?>("--if-match") { Description = "The etag the dry run printed; --apply needs it, so a change made meanwhile is refused." };
+        var confirm = new Option<bool>("--confirm") { Description = "Confirm a change that needs it (alarm settings, lowering the public delay, removing or shrinking a privacy zone)." };
         var category = new Option<string?>("--category") { Description = "Only this category slug: general, public, map, projects, media, people, alerts, advanced, about." };
 
         var list = new Command("list", "List the settings with their values.") { category };
         cli.SetVerbAction<SettingsCommand>(list, (command, parse, token) => command.ListAsync(parse.GetValue(category), token));
 
-        var get = new Command("get", "Show one setting.") { key };
+        var get = new Command("get", "Show one setting and its etag.") { key };
         cli.SetVerbAction<SettingsCommand>(get, (command, parse, token) => command.GetAsync(parse.GetValue(key)!, token));
 
-        var set = new Command("set", "Change a setting (dry run unless --apply).") { key, value, apply, confirm };
+        var set = new Command("set", "Change a setting (dry run unless --apply).") { key, value, file, apply, ifMatch, confirm };
         cli.SetVerbAction<SettingsCommand>(
             set,
-            (command, parse, token) => command.SetAsync(parse.GetValue(key)!, parse.GetValue(value)!, parse.GetValue(apply), parse.GetValue(confirm), token),
+            (command, parse, token) => command.SetAsync(parse.GetValue(key)!, parse.GetValue(value), parse.GetValue(file), parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
             writes: parse => parse.GetValue(apply));
 
-        var reset = new Command("reset", "Reset a setting to its default (dry run unless --apply).") { key, apply, confirm };
+        var reset = new Command("reset", "Reset a setting to its default (dry run unless --apply).") { key, apply, ifMatch, confirm };
         cli.SetVerbAction<SettingsCommand>(
             reset,
-            (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(confirm), token),
+            (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
             writes: parse => parse.GetValue(apply));
 
         return new Command(Name, "The owner's settings (decision #88).") { list, get, set, reset };
     }
 }
 
-internal sealed class SettingsCommand(SettingsService service, INashaConsole console)
+internal sealed class SettingsCommand(
+    SettingsService service,
+    INashaConsole console,
+    IOptions<NashaOptions> nasha,
+    IOptions<ProductionGuardOptions> guard)
 {
     public async Task<Result> ListAsync(string? category, CancellationToken cancellationToken)
     {
@@ -96,14 +110,14 @@ internal sealed class SettingsCommand(SettingsService service, INashaConsole con
         return Result.Success();
     }
 
-    public async Task<Result> SetAsync(string key, string text, bool apply, bool confirm, CancellationToken cancellationToken)
+    public async Task<Result> SetAsync(string key, string? text, FileInfo? file, bool apply, string? ifMatch, bool confirm, CancellationToken cancellationToken)
     {
         if (!SettingsCatalog.TryGet(key, out var definition))
         {
             return Error.NotFound("There is no such setting.");
         }
 
-        var parsed = Parse(definition, text);
+        var parsed = await ParseAsync(definition, text, file, cancellationToken);
         if (parsed.IsFailure)
         {
             return parsed.Error;
@@ -115,19 +129,19 @@ internal sealed class SettingsCommand(SettingsService service, INashaConsole con
             return checkedValue.Error;
         }
 
-        if (!apply)
-        {
-            await console.Out.WriteLineAsync($"Dry run: {key} would be set. Add --apply to save it.");
-            return Result.Success();
-        }
-
         var current = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
         if (current.IsFailure)
         {
             return current.Error;
         }
 
-        var saved = await service.SaveAsync(Edit(key, current.Value.ETag, confirm), parsed.Value, cancellationToken);
+        if (!apply)
+        {
+            await console.Out.WriteLineAsync($"Dry run: {key} would be set. Add --apply --if-match {current.Value.ETag} to save it.");
+            return Result.Success();
+        }
+
+        var saved = await service.SaveAsync(Edit(key, ifMatch, confirm), parsed.Value, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error;
@@ -137,7 +151,7 @@ internal sealed class SettingsCommand(SettingsService service, INashaConsole con
         return Result.Success();
     }
 
-    public async Task<Result> ResetAsync(string key, bool apply, bool confirm, CancellationToken cancellationToken)
+    public async Task<Result> ResetAsync(string key, bool apply, string? ifMatch, bool confirm, CancellationToken cancellationToken)
     {
         var current = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
         if (current.IsFailure)
@@ -147,11 +161,11 @@ internal sealed class SettingsCommand(SettingsService service, INashaConsole con
 
         if (!apply)
         {
-            await console.Out.WriteLineAsync($"Dry run: {key} would go back to its default. Add --apply to do it.");
+            await console.Out.WriteLineAsync($"Dry run: {key} would go back to its default. Add --apply --if-match {current.Value.ETag} to do it.");
             return Result.Success();
         }
 
-        var reset = await service.ResetAsync(Edit(key, current.Value.ETag, confirm), cancellationToken);
+        var reset = await service.ResetAsync(Edit(key, ifMatch, confirm), cancellationToken);
         if (reset.IsFailure)
         {
             return reset.Error;
@@ -161,8 +175,14 @@ internal sealed class SettingsCommand(SettingsService service, INashaConsole con
         return Result.Success();
     }
 
-    private static SettingsEdit Edit(string key, string etag, bool confirm) =>
-        new(SettingsCommands.Actor, SettingsCommands.OwnerRoles, key, etag) { Confirm = confirm };
+    // Prod: the owner's object id the guard just checked. Elsewhere: the person at the keyboard, marked local.
+    private string Actor() =>
+        nasha.Value.Environment == NashaEnvironment.Prod
+            ? guard.Value.OwnerObjectId?.Trim() is { Length: > 0 } owner ? owner : throw new InvalidOperationException("A production settings change needs the owner's object id.")
+            : $"local:{Environment.UserName}";
+
+    private SettingsEdit Edit(string key, string? ifMatch, bool confirm) =>
+        new(Actor(), SettingsCommands.OwnerRoles, key, ifMatch) { Confirm = confirm };
 
     // Sensitive values (zones, recipients) are shown as a count, so a terminal log never holds a coordinate or an address.
     private static string Line(SettingState state)
@@ -170,13 +190,33 @@ internal sealed class SettingsCommand(SettingsService service, INashaConsole con
         var definition = state.Definition;
         var shown = definition.Sensitive && state.Value is JsonArray array
             ? $"{array.Count} entries (hidden)"
-            : state.Value?.ToJsonString() ?? string.Empty;
+            : definition.Sensitive && state.Value is not null ? "(hidden)" : state.Value?.ToJsonString() ?? string.Empty;
         var flags = string.Join(' ', new[] { state.IsDefault ? "default" : "set", definition.Wired ? null : "coming-soon", definition.Provisional ? "provisional" : null }.Where(flag => flag is not null));
         return $"{definition.Key} = {shown} [{flags}]";
     }
 
-    private static Result<JsonNode?> Parse(SettingDefinition definition, string text)
+    // A bad value is described, never echoed: it may be a coordinate or an address.
+    private static async Task<Result<JsonNode?>> ParseAsync(SettingDefinition definition, string? text, FileInfo? file, CancellationToken cancellationToken)
     {
+        if (file is not null)
+        {
+            if (!file.Exists || file.Length > SettingsCommands.MaxFileBytes)
+            {
+                return Error.Validation($"The --file must exist and be at most {SettingsCommands.MaxFileBytes / 1024} KB.");
+            }
+
+            text = await File.ReadAllTextAsync(file.FullName, cancellationToken);
+        }
+        else if (definition.Type == SettingType.List)
+        {
+            return Error.Validation($"\"{definition.Label}\" is a list: put its JSON in a file and pass --file.");
+        }
+
+        if (text is null)
+        {
+            return Error.Validation("Give a value, or --file.");
+        }
+
         if (definition.Type is SettingType.Text or SettingType.Choice or SettingType.Instant)
         {
             return Result.Success<JsonNode?>(JsonValue.Create(text));
@@ -186,9 +226,9 @@ internal sealed class SettingsCommand(SettingsService service, INashaConsole con
         {
             return Result.Success(JsonNode.Parse(text));
         }
-        catch (System.Text.Json.JsonException)
+        catch (JsonException)
         {
-            return Error.Validation($"\"{text}\" isn't a valid value for \"{definition.Label}\".");
+            return Error.Validation($"That is not valid JSON for \"{definition.Label}\".");
         }
     }
 }

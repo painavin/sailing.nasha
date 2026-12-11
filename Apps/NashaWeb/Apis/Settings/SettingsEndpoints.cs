@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 using NashaApi.Apis;
 using NashaApi.Helpers;
@@ -56,11 +57,29 @@ public static class SettingsEndpoints
             return ToHttp(await settingsApi.GetAsync(principal, key, cancellationToken), principal);
         }).WithName("GetSetting");
 
-        settings.MapPut(SettingsRoutes.One, async (string key, SaveSettingRequest request, [FromHeader(Name = SettingsRoutes.IfMatchHeader)] string? ifMatch, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
+        // The role is checked before the body is read (as in NashaFn), and the read is bounded whatever Content-Length says.
+        settings.MapPut(SettingsRoutes.One, async (string key, [FromHeader(Name = SettingsRoutes.IfMatchHeader)] string? ifMatch, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken cancellationToken) =>
         {
             var principal = reader.Read(http.Request);
-            return ToHttp(await settingsApi.SaveAsync(principal, key, request, ifMatch, cancellationToken), principal);
-        }).WithName("SaveSetting").ProducesProblem(StatusCodes.Status412PreconditionFailed);
+            var access = settingsApi.CheckAccess(principal, edit: true);
+            if (access.IsFailure)
+            {
+                return (Results<Ok<SettingView>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
+            }
+
+            var read = await BoundedJson.ReadAsync<SaveSettingRequest>(http.Request, SettingsApi.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
+            switch (read.Problem)
+            {
+                case BoundedBodyProblem.TooLarge:
+                    return TypedResults.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Payload Too Large", detail: $"The request body can be at most {SettingsApi.MaxRequestBytes} bytes.");
+                case BoundedBodyProblem.NotJson:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request needs a JSON body."), principal.IsAuthenticated));
+                case BoundedBodyProblem.Invalid:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request body isn't valid for this call."), principal.IsAuthenticated));
+                default:
+                    return ToHttp(await settingsApi.SaveAsync(principal, key, read.Body, ifMatch, cancellationToken), principal);
+            }
+        }).WithName("SaveSetting").Accepts<SaveSettingRequest>("application/json").ProducesProblem(StatusCodes.Status412PreconditionFailed).ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         // DELETE is reset to default.
         settings.MapDelete(SettingsRoutes.One, async (string key, [FromQuery] bool? confirm, [FromHeader(Name = SettingsRoutes.IfMatchHeader)] string? ifMatch, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>

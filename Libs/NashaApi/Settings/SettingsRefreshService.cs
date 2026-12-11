@@ -55,6 +55,11 @@ public sealed class SettingsRefreshService(ISettingsReader reader, TimeProvider 
         {
             // Loud, never silent: the error reaches the logs and alerts; the last good values (or the defaults) stay in use.
             logger.LogError(failure, "Loading the owner's settings failed; the last loaded values, or the defaults, stay in use.");
+            if (!reader.Current.HasLoaded)
+            {
+                // A fixed line to alert on: the snapshot is only the catalog defaults, so anything that publishes must refuse (settings guide).
+                logger.LogCritical("The owner's settings have never loaded. The catalog defaults are in use and publishing code refuses to run.");
+            }
         }
     }
 }

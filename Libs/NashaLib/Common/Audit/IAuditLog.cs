@@ -126,6 +126,12 @@ public static class AuditActions
 
     // Privacy zones: the fields name "zone added", "zone removed" or "zone changed" with the zone's name, never a coordinate (S4).
     public const string SettingZoneUpdate = "setting.zone.update";
+
+    // Written BEFORE a settings change is stored: if it can't be written the change isn't made. "setting.aborted" says an intent
+    // was recorded and the write lost a race, so the trail never shows a change that didn't happen.
+    public const string SettingIntent = "setting.intent";
+
+    public const string SettingAborted = "setting.aborted";
 }
 
 public interface IAuditLog

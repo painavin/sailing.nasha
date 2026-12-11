@@ -75,7 +75,7 @@ public static class PrivacyZones
 
             if (!names.Add(parsed.Value.Name))
             {
-                return Error.Validation($"Zone names must be unique; \"{parsed.Value.Name}\" appears twice.");
+                return Error.Validation($"Zone {zoneIdx + 1} repeats the name of an earlier zone; names must be unique.");
             }
 
             zones.Add(parsed.Value);
@@ -133,12 +133,12 @@ public static class PrivacyZones
 
         if (Number(item["lat"]) is not { } lat || lat is < -90 or > 90)
         {
-            return Error.Validation($"Zone \"{name}\": latitude must be a number from -90 to 90.");
+            return Error.Validation($"Zone {position}: latitude must be a number from -90 to 90.");
         }
 
         if (Number(item["lon"]) is not { } lon || lon is < -180 or > 180)
         {
-            return Error.Validation($"Zone \"{name}\": longitude must be a number from -180 to 180.");
+            return Error.Validation($"Zone {position}: longitude must be a number from -180 to 180.");
         }
 
         var radius = DefaultRadiusNm;
@@ -146,14 +146,14 @@ public static class PrivacyZones
         {
             if (Number(radiusNode) is not { } parsed)
             {
-                return Error.Validation($"Zone \"{name}\": the radius must be a number of nautical miles.");
+                return Error.Validation($"Zone {position}: the radius must be a number of nautical miles.");
             }
 
             radius = (decimal)parsed;
         }
 
         return radius is < MinRadiusNm or > MaxRadiusNm
-            ? Error.Validation($"Zone \"{name}\": the radius must be from {MinRadiusNm.ToString(CultureInfo.InvariantCulture)} to {MaxRadiusNm.ToString(CultureInfo.InvariantCulture)} nautical miles.")
+            ? Error.Validation($"Zone {position}: the radius must be from {MinRadiusNm.ToString(CultureInfo.InvariantCulture)} to {MaxRadiusNm.ToString(CultureInfo.InvariantCulture)} nautical miles.")
             : new PrivacyZone(name, lat, lon, radius);
     }
 

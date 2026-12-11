@@ -78,14 +78,14 @@ public static class SettingsCatalog
         Text("Nasha:General:GeneralPlans", General, "Season card", "General plans", "A sentence or two about the season. No dates, no routes. Published the moment you save.", "Sample: heading south as the weather allows.", "content/site.ts generalPlans; S1, S3", provisional: false, publishes: true, maxLength: 280),
         Choice("Nasha:General:DefaultTheme", General, "Site", "Default theme", "Visitors can still switch. Auto follows their device.", ["Auto", "Light", "Dark"], "Auto", "decision #25; Q9"),
         Bool("Nasha:General:Analytics", General, "Site", "Visitor analytics", "Page views and popular posts, with no cookies and no consent banner.", true, "Q16"),
-        Text("Nasha:General:ContactForwardTo", General, "Site", "Contact form goes to", "Messages from the contact form are forwarded here.", "", "LP16", allowEmpty: true, maxLength: 120),
+        Text("Nasha:General:ContactForwardTo", General, "Site", "Contact form goes to", "Messages from the contact form are forwarded here.", "", "LP16", allowEmpty: true, maxLength: 120) with { Sensitive = true },
         Bool("Nasha:General:EmailSignupAndRss", General, "Site", "Email sign-up and RSS", "Let followers subscribe to new posts by email or feed.", true, "B3, B4"),
         Bool("Nasha:General:HoldPostsUntilDeparture", General, "Site", "Hold posts until after departure", "A post about a place waits until we have left it, plus the public delay.", true, "B6"),
         Bool("Nasha:General:Recipes", General, "Site", "Recipes section", "Show galley recipes alongside the journal.", false, "LP13"),
 
         // ---- Public and privacy
-        Duration(SettingKeys.PublicDelayHours, Privacy, "When places become public", "Public delay after departure", "How long after we leave before an exact anchorage and track can show. At least 24 hours: the floor protects location privacy.", PublicTrackingOptions.DefaultDelayHours, "hours", PublicTrackingOptions.DefaultDelayHours, PublicTrackingOptions.MaxDelayHours, "S3; PublicTrackingOptions.DelayHours", provisional: false, wired: true, keywords: ["location", "exact", "anchorage"]),
-        Num(SettingKeys.PublicHoldBackNm, Privacy, "When places become public", "Hold back near a privacy zone", "Positions this close to a zone edge are trimmed from every public track.", 25m, "nm", 0m, 500m, "S4; the public passages builder", provisional: false, wired: true),
+        Duration(SettingKeys.PublicDelayHours, Privacy, "When places become public", "Public delay after departure", "How long after we leave before an exact anchorage and track can show. At least 24 hours: the floor protects location privacy.", PublicTrackingOptions.DefaultDelayHours, "hours", PublicTrackingOptions.DefaultDelayHours, PublicTrackingOptions.MaxDelayHours, "S3; PublicTrackingOptions.DelayHours", provisional: false, wired: true, keywords: ["location", "exact", "anchorage"]) with { Confirmation = SettingConfirmation.OnDecrease },
+        Num(SettingKeys.PublicHoldBackNm, Privacy, "When places become public", "Hold back near a privacy zone", "Positions this close to a zone edge are trimmed from every public track.", 25m, "nm", 0m, 500m, "S4; the public passages builder", provisional: false, wired: true) with { Confirmation = SettingConfirmation.OnZero },
         Zones(),
         Bool("Nasha:Public:OverrideEnabled", Privacy, "When places become public", "Hide the public location", "Show a note instead of any region until you turn this off.", false, "S5"),
         Text("Nasha:Public:OverrideText", Privacy, "When places become public", "Override text", "What the public sees while the override is on.", "Somewhere offshore", "S5", maxLength: 80),
@@ -149,7 +149,7 @@ public static class SettingsCatalog
         Action("Nasha:People:AuditLog", People, "Audit", "Audit log", "Every edit, command, device change and role change.", "Open audit log", "X4"),
 
         // ---- Alerts and devices
-        Alarm(Strings(SettingKeys.AlertRecipients, Alerts, "Who is alerted", "Alarm recipients, in order", "First to last. Every change is confirmed and written to the audit log.", [], "N5; open question 8", provisional: false, itemPattern: Email) with { MaxItems = 5 }),
+        Alarm(Strings(SettingKeys.AlertRecipients, Alerts, "Who is alerted", "Alarm recipients, in order", "First to last. Every change is confirmed and written to the audit log.", [], "N5; open question 8", provisional: false, itemPattern: Email) with { MaxItems = 5, MinItems = 1 }),
         Alarm(Duration(SettingKeys.AlertEscalateMinutes, Alerts, "Who is alerted", "Escalate if not acknowledged within", "Then the next person on the list is alerted.", 10, "minutes", 1, 60, "N5")),
         Fact("Nasha:Alerts:Delivery", Alerts, "Who is alerted", "Delivery", "Alarms go out by Pushover at emergency priority. Browser notifications are never relied on.", "Pushover, emergency", "CLAUDE.md alarms"),
         Bool("Nasha:Alerts:WeeklyTest", Alerts, "Test alarm", "Weekly test alarm", "A test goes to everyone and must be acknowledged. If nobody does, that is its own alert.", true, "N11"),
@@ -201,9 +201,10 @@ public static class SettingsCatalog
         setting with { ReadOnly = true, ReadRole = Role.Editor };
 
     // Alarm thresholds and recipients: editing needs confirm, and the audit entry says so (CLAUDE.md: never weaken an alarm silently).
-    // No code reads them yet; the alarm state machines will, and an unset value keeps today's behaviour.
+    // Not Wired: no code reads them yet, so a save would look live and change nothing. The alarm state machines will read them and flip this
+    // (SettingsCatalogFacts lists the consumer of every wired key). Recipients need at least one entry, and a read of unset recipients throws.
     private static SettingDefinition Alarm(SettingDefinition setting) =>
-        setting with { Confirmation = SettingConfirmation.Always, Sensitive = true, Wired = true };
+        setting with { Confirmation = SettingConfirmation.Always, Sensitive = true };
 
     private static SettingDefinition Make(
         string key, SettingCategory category, string section, string label, string help, SettingType type, JsonNode? defaultValue, string source, bool provisional, bool wired, bool publishes, string[]? keywords) =>
