@@ -77,10 +77,10 @@ public class PublicPassagesReviewFacts
     }
 
     [Fact]
-    public void ASimplifiedChordThatWouldCrossAnEdgeHuggingTrackIsCutAtTheEdge()
+    public void ASimplifiedChordThatWouldCrossAnEdgeHuggingTrackIsSplitAndNoPublishedRunTouchesTheZone()
     {
-        // A 0.1 nm zone, cut at 0.3 nm. Points every 10 degrees on a circle 0.303 nm from the centre: no original run reaches
-        // 0.3 nm, but dropping points within 20 m of a chord draws chords through it, so the simplified line is cut again.
+        // A 0.1 nm zone, trimmed at 0.3 nm. Points every 10 degrees on a circle 0.303 nm from the centre: no original run reaches
+        // 0.3 nm, but dropping points within 20 m of a chord draws chords through it, so the simplified line is split again.
         var zone = new PrivacyZoneArea(0, -30, 0.1);
         const double RadiusDeg = 0.303 / 60;
         var arc = Enumerable.Range(0, 19)
@@ -89,7 +89,6 @@ public class PublicPassagesReviewFacts
 
         var result = Build([.. arc, .. Far(_t0.AddDays(5))], zones: zone);
 
-        Assert.NotEmpty(result.Passages);
         Assert.True(result.ZoneSegmentSplits >= 1);
         AssertNoSegmentTouches(result, zone);
         foreach (var passage in result.Passages)
@@ -98,7 +97,7 @@ public class PublicPassagesReviewFacts
             {
                 var start = passage.Points[pointIdx - 1];
                 var end = passage.Points[pointIdx];
-                Assert.True(ArcDistance.ToPointMetres(start.Latitude, start.Longitude, end.Latitude, end.Longitude, 0, -30) > 0.1 * 1852);
+                Assert.True(ArcDistance.ToPointMetres(start.Latitude, start.Longitude, end.Latitude, end.Longitude, 0, -30) > (0.1 + PublicPassagesBuilder.ZoneSegmentMarginNm) * 1852);
             }
         }
     }
@@ -135,20 +134,19 @@ public class PublicPassagesReviewFacts
     }
 
     [Fact]
-    public void ARunJustOutsideAZoneButInsideTheMarginIsCutAtTheEdgeAndOneBeyondItIsNot()
+    public void ARunJustOutsideAZoneButInsideTheMarginSplitsTheLegAndOneBeyondItDoesNot()
     {
-        // 5 nm zone, cut at 5.2 nm. A run 5.1 nm north of the centre is outside the zone but inside the margin; 6 nm is beyond it.
+        // 5 nm zone, trimmed at 5.2 nm. A run 5.1 nm north of the centre is outside the zone but inside the margin; 6 nm is beyond it.
         var zone = new PrivacyZoneArea(0, -30, 5);
-        var near = Row(_t0, 0.085, -30.1, -29.9);
-        var far = Row(_t0, 0.1, -30.1, -29.9);
+        var near = Row(_t0, 0.085, -30.2, -30.1, -29.9, -29.8);
+        var far = Row(_t0, 0.1, -30.2, -30.1, -29.9, -29.8);
 
         var cut = Build([.. near, .. Far(_t0.AddDays(5))], zones: zone);
         var kept = Build([.. far, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.Equal(2, cut.Passages.Count);
-        Assert.Equal(2, cut.ZoneSegmentSplits);
-        Assert.All(cut.Passages.SelectMany(passage => passage.Points), point =>
-            Assert.True(TrackSimplifier.DistanceMetres(point.Latitude, point.Longitude, 0, -30) >= 5.19 * 1852));
+        Assert.Equal(1, cut.ZoneSegmentSplits);
+        Assert.Equal(0, cut.ZoneFixesRemoved);
         Assert.Single(kept.Passages);
         Assert.Equal(0, kept.ZoneSegmentSplits);
     }
@@ -168,27 +166,37 @@ public class PublicPassagesReviewFacts
     }
 
     [Fact]
-    public void AZoneAtThePoleCutsARunPassingOverItAtTheEdgeOnBothSides()
+    public void AZoneAtThePoleSplitsALegPassingOverItAndKeepsBothSides()
     {
         var zone = new PrivacyZoneArea(90, 0, 10);
-        var legFixes = new List<PositionFix> { Fix(_t0, 89, 0), Fix(_t0.AddHours(5), 89, 180) };
+        var legFixes = new List<PositionFix> { Fix(_t0, 88, 0), Fix(_t0.AddHours(2), 89, 0), Fix(_t0.AddHours(7), 89, 180), Fix(_t0.AddHours(9), 88, 180) };
 
         var result = Build([.. legFixes, .. Far(_t0.AddDays(5))], zones: zone);
 
         Assert.Equal(2, result.Passages.Count);
-        Assert.Equal(2, result.ZoneSegmentSplits);
-        // The cut is 10.2 nm from the pole, so the nearest latitude is 90 - 10.2/60.
-        Assert.All(result.Passages, passage => Assert.Contains(passage.Points, point => Math.Abs(point.Latitude - (90 - 10.2 / 60)) < 0.001));
-        // The run is 120 nm in 5 h; the edge is 49.8 nm along it on the way in and 70.2 nm on the way out: times are linear.
-        Assert.InRange((result.Passages[0].EndedAt - _t0).TotalHours, 5 * 49.8 / 120 - 0.01, 5 * 49.8 / 120 + 0.01);
-        Assert.InRange((result.Passages[1].StartedAt - _t0).TotalHours, 5 * 70.2 / 120 - 0.01, 5 * 70.2 / 120 + 0.01);
+        Assert.Equal(1, result.ZoneSegmentSplits);
+        AssertNoSegmentTouches(result, zone);
+    }
+
+    [Fact]
+    public void AZoneAcrossTheAntimeridianTrimsFixesOnBothSidesOfIt()
+    {
+        // Centre 0.05 degrees west of the antimeridian, 10 nm (trimmed at 10.2 nm): the fix at -179.95 is 6 nm away, -179.8 is 15 nm.
+        var zone = new PrivacyZoneArea(0, 179.95, 10);
+        var line = Row(_t0, 0, -179.4, -179.6, -179.8, -179.95, -179.8, -179.6, -179.4);
+
+        var result = Build([.. line, .. Far(_t0.AddDays(5))], zones: zone);
+
+        Assert.Equal(2, result.Passages.Count);
+        Assert.Equal(1, result.ZoneFixesRemoved);
+        AssertNoSegmentTouches(result, zone);
     }
 
     [Fact]
     public void TheSmallestAndLargestZonesWork()
     {
         var tiny = new PrivacyZoneArea(0, -30, 0.1);
-        var onTheCentre = Row(_t0, 0, -30.1, -30.0, -29.9);
+        var onTheCentre = Row(_t0, 0, -30.2, -30.1, -30.0, -29.9, -29.8);
         var small = Build([.. onTheCentre, .. Far(_t0.AddDays(5))], zones: tiny);
         var huge = new PrivacyZoneArea(0, -30, 500);
         // Five hours apart: -36 to -24 are inside 500.2 nm of the centre, -39.5 and -20.5 are not.
@@ -197,7 +205,7 @@ public class PublicPassagesReviewFacts
 
         var big = Build([.. wide, .. Far(_t0.AddDays(5))], zones: huge);
 
-        // The fix on the centre goes; the run either side is cut at 0.3 nm, so two stubs of two points remain.
+        // The fix on the centre goes; the two fixes either side stay as two pieces of two real points.
         Assert.Equal(1, small.ZoneFixesRemoved);
         Assert.Equal(2, small.Passages.Count);
         Assert.All(small.Passages, passage => Assert.Equal(2, passage.Points.Count));

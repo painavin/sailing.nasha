@@ -22,7 +22,7 @@ namespace NashaLib.Tracking;
 
 public sealed record PublicPoint(DateTimeOffset Time, double Latitude, double Longitude);
 
-// DistanceM is the leg's length before it was simplified. Points are oldest first, at least two.
+// DistanceM is the length of this published piece. Points are oldest first, at least two.
 public sealed record PublicPassage(DateTimeOffset StartedAt, DateTimeOffset EndedAt, double DistanceM, IReadOnlyList<PublicPoint> Points);
 
 // ComputedThrough is the cutoff the passages end by (now minus the delay when computed); ComputedAt is when we ran.
@@ -35,6 +35,9 @@ public sealed record PublicPassagesRecord(
     // The settings it was built with; null on a record from before the stamp existed, which is never served.
     public PublicPassagesStamp? Stamp { get; init; }
 
+    // The length of the oldest passages the cap left out of the list (all older than every passage in it). Never served.
+    public double DroppedOldestDistanceM { get; init; }
+
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "public-passages";
 
@@ -43,6 +46,7 @@ public sealed record PublicPassagesRecord(
         other is not null
         && Since == other.Since
         && Stamp == other.Stamp
+        && DroppedOldestDistanceM == other.DroppedOldestDistanceM
         && Passages.Count == other.Passages.Count
         && Passages.Zip(other.Passages).All(pair =>
             pair.First.StartedAt == pair.Second.StartedAt

@@ -49,10 +49,10 @@ internal static class FixReads
         return all;
     }
 
-    // The fixes of the newest UTC day the store holds, and everything from notBefore if that is earlier: the newest fix is
-    // always among them, however stale the feed, and so is every fix dated ahead of the clock.
+    // The fixes from the newest UTC day at or before now up to the newest day the store holds, and everything from notBefore if
+    // that is earlier: the real newest fix is always among them, even when a glitch dated ahead is the newest day.
     public static async Task<Result<List<PositionFix>>> ReadNewestAsync(
-        IFixStore store, string vesselId, DateTimeOffset notBefore, CancellationToken cancellationToken)
+        IFixStore store, string vesselId, DateTimeOffset notBefore, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var counts = await store.CountAsync(vesselId, null, cancellationToken);
         if (counts.IsFailure)
@@ -65,10 +65,14 @@ internal static class FixReads
             return new List<PositionFix>();
         }
 
-        var newestDay = DateTimeOffset.Parse(
-            counts.Value.Select(count => count.Day).Max(StringComparer.Ordinal)!,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
-        return await ReadRangeAsync(store, vesselId, notBefore < newestDay ? notBefore : newestDay, newestDay.AddDays(1), cancellationToken);
+        var days = counts.Value.Select(count => ParseDay(count.Day)).ToList();
+        var newestDay = days.Max();
+        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        var realDay = days.Where(day => day <= today).DefaultIfEmpty(newestDay).Max();
+        var from = new[] { notBefore, realDay }.Min();
+        return await ReadRangeAsync(store, vesselId, from, newestDay.AddDays(1), cancellationToken);
     }
+
+    private static DateTimeOffset ParseDay(string day) =>
+        DateTimeOffset.Parse(day, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 }

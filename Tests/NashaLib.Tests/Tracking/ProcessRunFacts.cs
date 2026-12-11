@@ -73,7 +73,7 @@ internal sealed class ProcessHarness
             RunStore,
             new PassageLogProcessor(fixes, Segments, new LegStaySplitter(), Audit, segmentOptions, Time),
             new PublicPassagesProcessor(fixes, Segments, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
-            new LifetimeStatsProcessor(fixes, Segments, StatsStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
+            new LifetimeStatsProcessor(fixes, Segments, StatsStore, PublicStore, Audit, publicMonitor, stats, segmentOptions, settings, Time),
             settings,
             Audit,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),

@@ -43,7 +43,7 @@ public static class LifetimeSources
 {
     public const string Pending = "pending";
 
-    public const string StoredLegs1 = "stored-legs-1";
+    public const string PublishedPassages1 = "published-passages-1";
 }
 
 // ComputedThrough is the cutoff the numbers cover (now minus the public delay when computed); ComputedAt is when we ran.

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The processor and the "tracking stats" verb (L9, S3): the miles come from the stored Leg segments, the delay cutoff, dry
+ *      The processor and the "tracking stats" verb (L9, S3): the miles are those of the stored public passages (only while their stamp matches), the delay cutoff, dry
  *      run versus apply, running twice, the audit entry, the options and the freshness lines. Positions are synthetic.
  *
  * Author
@@ -43,6 +43,10 @@ public sealed class LifetimeStatsProcessorFacts
 
     private readonly InMemoryLifetimeStatsStore _stats = new();
 
+    private readonly InMemoryPublicPassagesStore _published = new();
+
+    private readonly List<PublicPassage> _passages = [];
+
     private readonly InMemoryAuditLog _audit = new();
 
     private readonly FakeTimeProvider _time = new(_now);
@@ -53,6 +57,7 @@ public sealed class LifetimeStatsProcessorFacts
         _fixes,
         _segments,
         _stats,
+        _published,
         _audit,
         new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions { DelayHours = delayHours }),
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
@@ -69,12 +74,26 @@ public sealed class LifetimeStatsProcessorFacts
     private static PositionFix Fix(string id, DateTimeOffset time, double metresNorth) =>
         new(Vessels.Nasha, "test", FixSourceKind.Import, id, time, metresNorth / MetresPerDegree, 0, true);
 
-    // One stored Leg of 1 km (0.5 nm) ten minutes long, starting at start.
-    private async Task SeedPairAsync(string id, DateTimeOffset start, double distanceM = 1000, SegmentKind kind = SegmentKind.Leg, string? version = null)
+    // One stored Leg of 1 km (0.5 nm) ten minutes long, starting at start, and (for a Leg) a published passage of the same length.
+    private async Task SeedPairAsync(string id, DateTimeOffset start, double distanceM = 1000, SegmentKind kind = SegmentKind.Leg, string? version = null, double? publishedM = null)
     {
         var segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddMinutes(10), distanceM, kind) with { SplitterVersion = version ?? new SegmentOptions().SplitterVersion };
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
         Assert.NotEmpty(id);
+        if (kind == SegmentKind.Leg)
+        {
+            _passages.Add(LifetimeStatsCalculatorFacts.Pass(start, start.AddMinutes(10), publishedM ?? distanceM));
+            await StoreRecordAsync();
+        }
+    }
+
+    // The record the public step would have stored for the legs seeded so far, stamped with the given delay.
+    private async Task StoreRecordAsync(int delayHours = 24, double droppedOldestM = 0)
+    {
+        var legs = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
+        var stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayHours = delayHours }, new SegmentOptions().SplitterVersion, SegmentSetFingerprint.Of(legs));
+        var record = new PublicPassagesRecord([.. _passages], LifetimeStatsOptions.DefaultSince, _now, _now) { Stamp = stamp, DroppedOldestDistanceM = droppedOldestM };
+        Assert.True((await _published.UpsertAsync(Vessels.Nasha, record, None)).IsSuccess);
     }
 
     [Fact]
@@ -147,6 +166,62 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
+    public async Task OnlyThePublishedMilesCountNotTheWholeStoredLeg()
+    {
+        // A stored leg of 10 km of which the public sees 1 km (the rest is inside a zone or cut): the stats follow the public.
+        await SeedPairAsync("x", _now.AddDays(-10), distanceM: 10_000, publishedM: 1000);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+
+        Assert.Equal(0.5, run.Stats.MilesSailedNm);
+    }
+
+    [Fact]
+    public async Task AWithheldLegCountsNothingBecauseThePublicStepNeverPublishedIt()
+    {
+        await SeedPairAsync("shown", _now.AddDays(-10));
+        await SeedPairAsync("withheld", _now.AddDays(-9), distanceM: 5000);
+        _passages.RemoveAt(1);
+        await StoreRecordAsync();
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+
+        Assert.Equal(0.5, run.Stats.MilesSailedNm);
+    }
+
+    [Fact]
+    public async Task ARecordTheSettingsOrSegmentsHaveMovedOnFromCountsNothingJustLikeThePublicPage()
+    {
+        await SeedPairAsync("x", _now.AddDays(-10));
+        await StoreRecordAsync(delayHours: 48);
+
+        var run = (await Processor(delayHours: 24).RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+
+        Assert.Equal(0, run.Stats.MilesSailedNm);
+    }
+
+    [Fact]
+    public async Task NoPublicRecordCountsNothing()
+    {
+        await _segments.UpsertAsync(Vessels.Nasha, [LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-10), _now.AddDays(-10).AddMinutes(10), 1000) with { SplitterVersion = new SegmentOptions().SplitterVersion }], None);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+
+        Assert.Equal(0, run.Stats.MilesSailedNm);
+    }
+
+    [Fact]
+    public async Task TheMilesOfPassagesTheRecordCapDroppedStillCount()
+    {
+        await SeedPairAsync("x", _now.AddDays(-10));
+        await StoreRecordAsync(droppedOldestM: 1852 * 3);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
+
+        Assert.Equal(3.5, run.Stats.MilesSailedNm);
+    }
+
+    [Fact]
     public async Task SegmentsOfAnotherSplitterVersionAreRefusedAndNothingIsWritten()
     {
         await SeedPairAsync("old", _now.AddDays(-10), version: "0;old");
@@ -190,7 +265,9 @@ public sealed class LifetimeStatsProcessorFacts
         // 20:00 the evening before now: past the 24 h day cutoff, inside the 0 h one.
         await SeedPairAsync("x", _now.AddHours(-16));
 
+        await StoreRecordAsync(delayHours: 24);
         Assert.Equal(0, (await Processor(delayHours: 24).RunAsync(Vessels.Nasha, false, "tester", None)).Value.Stats.MilesSailedNm);
+        await StoreRecordAsync(delayHours: 0);
         Assert.Equal(0.5, (await Processor(delayHours: 0).RunAsync(Vessels.Nasha, false, "tester", None)).Value.Stats.MilesSailedNm);
     }
 
@@ -256,6 +333,8 @@ public sealed class LifetimeStatsProcessorFacts
         var since = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
         await SeedPairAsync("old", since.AddMinutes(-20));
         await SeedPairAsync("new", since.AddDays(5));
+        _passages.RemoveAt(0);
+        await StoreRecordAsync();
 
         var run = (await Processor(since: since).RunAsync(Vessels.Nasha, false, "tester", None)).Value;
 
@@ -288,7 +367,7 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         var processor = new LifetimeStatsProcessor(
-            _fixes, _segments, _stats, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _fixes, _segments, _stats, _published, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, "tester", None));
     }
@@ -303,7 +382,7 @@ public sealed class LifetimeStatsProcessorFacts
 
         var output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
-        Assert.Contains("Miles sailed: 0.5 nm (stored-legs-1)", output, StringComparison.Ordinal);
+        Assert.Contains("Miles sailed: 0.5 nm (published-passages-1)", output, StringComparison.Ordinal);
         Assert.Contains("Passages: 0 (pending)", output, StringComparison.Ordinal);
         Assert.Contains("Countries visited: 0 (pending)", output, StringComparison.Ordinal);
         Assert.Contains("through the cutoff 2026-12-09T00:00:00Z; 1 stored leg(s) read.", output, StringComparison.Ordinal);

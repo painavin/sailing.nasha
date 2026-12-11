@@ -121,7 +121,7 @@ public sealed class PublicPassagesProcessor(
         List<PositionFix> reference = [];
         if (legs.Count > 0)
         {
-            var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, cutoff, cancellationToken);
+            var newest = await FixReads.ReadNewestAsync(fixStore, vesselId, cutoff, now, cancellationToken);
             if (newest.IsFailure)
             {
                 return newest.Error;
@@ -137,7 +137,7 @@ public sealed class PublicPassagesProcessor(
             Zones = options.ZoneAreas(),
         });
         var stamp = PublicPassagesStamp.Of(options, splitterVersion, SegmentSetFingerprint.Of(legs));
-        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = stamp };
+        var record = new PublicPassagesRecord(built.Passages, since, cutoff, now) { Stamp = stamp, DroppedOldestDistanceM = built.DroppedOldestDistanceM };
         var previous = await store.GetAsync(vesselId, cancellationToken);
         if (previous.IsFailure)
         {

@@ -216,6 +216,7 @@ public sealed class PublicPassagesSettingsFacts
     {
         await SeedAsync();
         using var baseline = Process();
+        await PublishAsync(baseline, apply: true);
         var plain = (await baseline.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
         Assert.True(plain.Stats.MilesSailedNm > 0);
 

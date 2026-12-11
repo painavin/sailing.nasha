@@ -5,7 +5,7 @@
 ## 1. What it is
 
 Six public counters on Home and the Stats page: miles sailed, passages, nights at anchor, nights on moorings, nights in marinas and countries visited.
-The server computes them from the stored fixes, **stores the result as one derived record**, and serves it from a public endpoint.
+The server computes them from the stored segments and the published passages, **stores the result as one derived record**, and serves it from a public endpoint.
 The browser fetches it; no count is ever built into a static page (`dist-tests/lifetime-stats.test.ts`).
 
 ## 2. Definitions (for the detectors still to be built)
@@ -40,7 +40,7 @@ Interface `ILifetimeStatsStore` (`Tracking/Storage`): `InMemoryLifetimeStatsStor
 | `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `CountriesVisited` | The counters |
 | `Since`, `ComputedThrough` | The start and the cutoff the numbers cover: **whole UTC days only** (F1, decision #89) |
 | `ComputedAt` | When the processor ran |
-| `DetectorVersion` | The miles detector, now `gap-legs-0` |
+| `DetectorVersion` | The miles source, now `published-passages-1` |
 | `Sources` | Per counter: the detector version that produced it, or `pending` |
 
 **`pending` means no detector exists yet, so its 0 is "not counted yet", not "none".** The site shows the number as served and a quiet note while any counter is pending.
@@ -48,33 +48,38 @@ When a detector lands it only has to fill its number and change its `Sources` en
 
 ## 5. Miles sailed (the one measured counter)
 
-The sum of `DistanceM` of the stored **Leg** segments of the [passage log](passage-log.md) that start at or after `Since` and end at or before the cutoff, rounded to 0.1 nm (`LifetimeStatsCalculator.Calculate`).
-Stays count nothing, and so does a Leg that straddles `Since` or the cutoff (counted whole or not at all).
-The splitter has already decided what a Leg is, dropped glitches and wander, and **never counts the straight line across a silent gap** as distance, so a track with long gaps reads low.
-There is no second splitter and no noise rule here: the number is the segments' own.
-An open Leg counts only once it has ended by the cutoff.
+**The miles are the miles of the published passages**: the sum of `DistanceM` of the stored [public passages](public-passages.md) record that started at or after `Since` and ended at or before the cutoff, plus the length of the oldest passages the record's cap left out (`DroppedOldestDistanceM`), rounded to 0.1 nm (`LifetimeStatsCalculator.Calculate`).
+So the stats follow what the public can see: distance sailed inside a privacy zone, on the latest leg or on a leg the hold-back withheld is **not** counted, and the miles never reveal how long a hidden stretch was.
+A passage's distance is the length of the piece as published, so a leg cut by a zone counts only its published pieces.
+
+- The stats read the stored record only if its stamp matches the current delay, hold-back, zones, splitter version, segment set and rule version, exactly as the public endpoint does; a stale record counts as nothing published.
+- The delay cutoff rules are unchanged: the cutoff is whole UTC days at or before now minus the delay, and a passage counts only if it ended by it.
+- The splitter has already decided what a Leg is and never counts a straight line across a silent gap as distance.
+- There is no second splitter and no noise rule here.
 
 **Accuracy we accept:** a straight line between fixes cuts corners, so with sparse fixes the miles read low, never high; haversine is within about 0.5% of the ellipsoid.
+Simplifying a passage to at most 100 points shortens its length slightly again.
 Expect a few percent low on a winding coastal track.
 Good enough for a public headline.
 
-**Stale segments.**
-The stats read what the passage log last stored; they never rebuild it.
-`tracking stats` prints `Segments last built through <time>` (the end of the newest stored segment) and a warning when the newest fix is later than that, so a run on old segments is visible.
-The processing run builds the segments first, then the public passages, then the stats ([passage log §9](passage-log.md#9-processing-new-positions-d8)).
+**Order.**
+The processing run builds the segments, then the public passages, then the stats ([passage log §9](passage-log.md#9-processing-new-positions-d8)), so the stats always see the record just stored.
+Run alone, `tracking stats` reads whatever record is stored; when the public step has not run since a setting or the segments changed, the miles read as nothing published until it does.
+It also prints `Segments last built through <time>` and a warning when the newest fix is later, so a run on old segments is visible.
 Segments of another splitter version stored beside the current ones are refused with a message to rebuild.
+**After the deploy that introduced this rule the old stored stats still hold the old (larger) miles until the next stats step runs**; the processing run does it right after the public step.
 
 ## 6. Running it
 
 `NashaApp tracking stats [--vessel nasha] [--apply] --env local|prod`.
 
 - A dry run unless `--apply`; prod needs the usual typed confirmation and owner sign-in.
-- It reads the stored Leg segments (and one day of fixes, for the freshness line), prints the aggregates, the cutoff, the number of legs read, the segments' freshness and the record id, and ends with `Took ...`.
+- It reads the stored Leg segments (for the stamp), the stored public passages record and the newest fixes (for the freshness line), prints the aggregates, the cutoff, the number of legs read, the segments' freshness and the record id, and ends with `Took ...`.
 - `--apply` upserts the record and writes one audit entry (`stats.lifetime.compute`, counter names only).
 - The cutoff is `now - delay` rounded **down to the UTC day** (`LifetimeStatsCalculator.PublicCutoff`), so the stored record never holds a finer time and the numbers lag by up to a day more than the delay.
 - Running it twice with the same fixes changes only `ComputedAt` (and `ComputedThrough` once a day).
 - `--apply` records the real actor in the audit entry: `owner:<Entra object id>` on prod (the id the owner sign-in check verified; no verified sign-in, nothing is written) and `local:<user name>` locally.
-- **No timer yet:** timers live only in NashaFn, and a timer after ingest comes later; until then run the verb by hand.
+- The processing run (queued after new positions, or the Process button) runs it as step 3, so it normally needs no hand run; timers live only in NashaFn ([passage log §9](passage-log.md#9-processing-new-positions-d8)).
 
 ## 7. The endpoint
 
@@ -105,7 +110,7 @@ The stay, night, passage and country detectors must apply this before they repla
 
 - The stay, night, passage and country detectors (gps-tracking D1 and up) fill the pending numbers.
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
-- Running it after ingest is built (a queued run after new fixes, [passage log §9](passage-log.md#9-processing-new-positions-d8)); the admin page for the delay is the settings page.
+- The queued run after new fixes and the admin page for the delay are built ([passage log §9](passage-log.md#9-processing-new-positions-d8), [settings guide](settings.md)).
 
 ## 9. Open items
 

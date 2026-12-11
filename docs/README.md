@@ -5,6 +5,15 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-11. Update this section at the end of each working session.*
 
+**Public passages simplified, best-effort boundary (2026-12-11, built in a worktree, not deployed; still needs Navin's review before it is):**
+- The privacy boundary is best effort: the boat's AIS is public, so we keep the rules simple and do not defend against someone combining responses over time.
+- Zones are trimmed with real fixes only: fixes inside a zone's radius plus 0.2 nm are dropped, a piece ends at the last real fix outside and the next starts at the first one outside, and a straight run through a zone splits the piece; the invented edge vertex and `ZoneClipper` are gone.
+- The lifetime miles are now the miles of the published passages (a passage's distance is the length of the published piece); the stats source is `published-passages-1`.
+- The newest-fix read also takes the newest day at or before now, so a fix dated ahead cannot hide the real newest fix.
+- The stored record's stamp gains a rule version: the public page is empty and the miles count nothing until the processing run (or `tracking public --apply` then `tracking stats --apply`) runs after the deploy.
+- Known limits are written down in plain words: a published leg can vanish when the boat returns near it, the hold-back compares points of the latest leg, map lines are straight in Mercator, cache and stamp windows, an end shows the anchorage, and the proxy address rule is unverified live.
+- Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
+
 **Public passages and lifetime stats read the stored segments (2026-12-11, built in a worktree, not deployed; needs the separate privacy review before it is):**
 - The public builder and the stats take their legs from the stored Leg segments of the passage log instead of a splitter of their own; `GapLegDetector` and `GET /api/tracking/tracks` are gone.
 - Zones are cut out of a leg's line at the circle's edge by geometry, and the newest fix is read apart as the hold-back reference.
@@ -33,7 +42,7 @@ This is the table of contents for every project document. **Add new documents he
 
 **Lifetime stats (L9, 2026-12-10, built in a worktree, not deployed):**
 - "Nasha by the numbers" on Home and Stats now loads from `GET /api/stats/lifetime`, a stored derived record written by `NashaApp tracking stats --apply`.
-- Only miles sailed is measured (the stored Leg segments); the other five counters are 0 and marked `pending` until their detectors exist.
+- Only miles sailed is measured (the published passages); the other five counters are 0 and marked `pending` until their detectors exist.
 - **Navin:** run `tracking stats --env prod` (dry run) and then `--apply` after deploy; no timer yet.
 - [Lifetime stats](guides/lifetime-stats.md).
 

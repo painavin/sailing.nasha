@@ -6,7 +6,7 @@
  * Abstract
  *
  *      What a stored public-passages record was built with: the delay, the hold-back, a hash of the privacy zones (never the
- *      zones), the leg splitter's version and a hash of the stored segment set. The API serves a record only while the
+ *      zones), the leg splitter's version, a hash of the stored segment set and the builder's rule version. The API serves a record only while the
  *      current settings and segments give the same stamp, so changing a setting or rebuilding the log retracts what was
  *      published until the record is rebuilt. Never part of any API response.
  *
@@ -23,7 +23,7 @@ using System.Text;
 
 namespace NashaLib.Tracking;
 
-public sealed record PublicPassagesStamp(int DelayHours, double HoldBackNm, string ZonesHash, string SplitterVersion, string SegmentsHash)
+public sealed record PublicPassagesStamp(int DelayHours, double HoldBackNm, string ZonesHash, string SplitterVersion, string SegmentsHash, string RuleVersion)
 {
     public static PublicPassagesStamp Of(PublicTrackingOptions options, string splitterVersion, string segmentsHash)
     {
@@ -36,6 +36,6 @@ public sealed record PublicPassagesStamp(int DelayHours, double HoldBackNm, stri
             .Select(zone => string.Create(CultureInfo.InvariantCulture, $"{zone.Lat:R}|{zone.Lon:R}|{zone.RadiusNm:R}"))
             .Order(StringComparer.Ordinal);
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', zones)));
-        return new PublicPassagesStamp(options.DelayHours, options.HoldBackNm, Convert.ToHexString(hash), splitterVersion, segmentsHash);
+        return new PublicPassagesStamp(options.DelayHours, options.HoldBackNm, Convert.ToHexString(hash), splitterVersion, segmentsHash, PublicPassagesBuilder.RuleVersion);
     }
 }
