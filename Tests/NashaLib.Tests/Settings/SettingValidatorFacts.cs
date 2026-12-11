@@ -81,20 +81,18 @@ public sealed class SettingValidatorFacts
     }
 
     [Theory]
-    [InlineData("Segments", "America/New_York", true)]
-    [InlineData("Segments", "Asia/Kolkata", true)]
-    [InlineData("Segments", "UTC", true)]
-    [InlineData("Segments", "america/new_york", false)]
-    [InlineData("Segments", "Eastern Standard Time", false)]
-    [InlineData("Segments", "Mars/Olympus_Mons", false)]
-    [InlineData("Segments", "", false)]
-    [InlineData("Segments", " America/New_York", false)]
-    [InlineData("Logbook", "Europe/London", true)]
-    [InlineData("Logbook", "europe/london", false)]
-    [InlineData("Logbook", "", false)]
-    public void ATimeZoneMustBeInTheFixedList(string which, string zone, bool accepted)
+    [InlineData("Asia/Kolkata", true)]
+    [InlineData("UTC", true)]
+    [InlineData("america/new_york", false)]
+    [InlineData("Eastern Standard Time", false)]
+    [InlineData("Mars/Olympus_Mons", false)]
+    [InlineData("", false)]
+    [InlineData(" America/New_York", false)]
+    [InlineData("Europe/London", true)]
+    [InlineData("europe/london", false)]
+    public void ATimeZoneMustBeInTheFixedList(string zone, bool accepted)
     {
-        string key = (which == "Segments" ? NashaLib.Tracking.SegmentOptions.SectionName : NashaLib.Logbook.LogbookOptions.SectionName) + ":BoatTimeZone";
+        string key = NashaLib.Logbook.LogbookOptions.SectionName + ":BoatTimeZone";
         Result<JsonNode?> result = SettingValidator.Validate(Of(key), JsonValue.Create(zone));
 
         Assert.Equal(accepted, result.IsSuccess);
@@ -108,7 +106,7 @@ public sealed class SettingValidatorFacts
 
     [Fact]
     public void ATimeZoneThatIsNotTextIsRefused() =>
-        Assert.True(SettingValidator.Validate(Of(NashaLib.Tracking.SegmentOptions.SectionName + ":BoatTimeZone"), JsonValue.Create(5)).IsFailure);
+        Assert.True(SettingValidator.Validate(Of(NashaLib.Logbook.LogbookOptions.SectionName + ":BoatTimeZone"), JsonValue.Create(5)).IsFailure);
 
     [Fact]
     public void AnInstantIsUtcFromNineteenSeventy()

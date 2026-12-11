@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**119 settings:** 36 wired, 64 coming soon, 19 shown only (facts and links).
+**118 settings:** 35 wired, 64 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
@@ -15,13 +15,15 @@ An anchor is the key in lower case with every character that is not a letter or 
 |---|---|---|
 | [General](#area-general) | 12 | 1 |
 | [Public and privacy](#area-public) | 21 | 3 |
-| [Map and tracking](#area-map) | 23 | 17 |
+| [Map and tracking](#area-map) | 22 | 16 |
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 8 | 4 |
 | [People and access](#area-people) | 6 | 0 |
 | [Alerts and devices](#area-alerts) | 21 | 0 |
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
+
+Fixed constants that are not settings: [47 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -44,7 +46,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-general-boatname"></a>Boat name | `Nasha:General:BoatName` | Value | SV Nasha | 1 to 60 characters | - | Coming soon | Owner | Shown in the header, the page titles and link previews. | none yet | - | content/site.ts |
 | <a id="nasha-general-hailingport"></a>Hailing port | `Nasha:General:HailingPort` | Value | Seattle, WA | 1 to 60 characters | - | Coming soon | Owner | Where she is registered. Not where she is now. | none yet | - | requirements §1 |
-| <a id="nasha-logbook-boattimezone"></a>Boat time zone | `Nasha:Logbook:BoatTimeZone` | Value | America/New_York | a time zone from the shared list "time-zones" | - | Wired | Owner | Times on the site are shown in this zone. Stored times stay in UTC. | LogbookApi | - | LogbookOptions.BoatTimeZone; Q3 |
+| <a id="nasha-logbook-boattimezone"></a>Boat time zone | `Nasha:Logbook:BoatTimeZone` | Value | America/New_York | a time zone from the shared list "time-zones" | - | Wired | Owner | Times on the site are shown in this zone, and a stay needs a midnight in it. Stored times stay in UTC. One zone for the whole log. | LogbookApi | - | LogbookOptions.BoatTimeZone; D1; Q3 |
 | <a id="nasha-general-defaultunits"></a>Default units | `Nasha:General:DefaultUnits` | Value | Nautical | Nautical, Metric, Imperial | - | Coming soon | Owner | What new visitors see until they choose their own. | none yet | provisional default | Q4 |
 
 ### Season card
@@ -142,7 +144,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-tracking-segments-movingspeedkn"></a>Moving speed | `Nasha:Tracking:Segments:MovingSpeedKn` | Value | 0.5 knots | 0.1 to 5 | knots | Wired | Owner | Faster than this over ground counts as underway. | PassageLogProcessor | - | D1; SegmentOptions.MovingSpeedKn |
 | <a id="nasha-tracking-segments-movingminutes"></a>Time to change state | `Nasha:Tracking:Segments:MovingMinutes` | Value | 10 minutes | 1 to 60 | minutes | Wired | Owner | Moving or stopping must last this long before a leg starts or ends, so a brief dip or spike splits nothing. | PassageLogProcessor | - | D1; SegmentOptions.MovingMinutes |
 | <a id="nasha-tracking-segments-maxplausiblespeedkn"></a>Speed gate | `Nasha:Tracking:Segments:MaxPlausibleSpeedKn` | Value | 20 knots | 5 to 100 | knots | Wired | Owner | A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. | PassageLogProcessor | - | D1; SegmentOptions.MaxPlausibleSpeedKn |
-| <a id="nasha-tracking-segments-boattimezone"></a>Time zone for nights | `Nasha:Tracking:Segments:BoatTimeZone` | Value | America/New_York | a time zone from the shared list "time-zones" | - | Wired | Owner | A stay needs a midnight in this zone. One zone for the whole log; pick the zone where the boat is until she reports her own. | PassageLogProcessor | - | D1; SegmentOptions.BoatTimeZone; Q3 |
 | <a id="nasha-tracking-segments-minleggpsfixes"></a>Fewest GPS fixes in a leg | `Nasha:Tracking:Segments:MinLegGpsFixes` | Value | 2 GPS fixes | 2 to 20 | GPS fixes | Wired | Owner | A leg with fewer GPS fixes is dropped and counted, not stored. | PassageLogProcessor | - | D1; SegmentOptions.MinLegGpsFixes |
 | <a id="nasha-tracking-segments-apirangedays"></a>Segments shown by default | `Nasha:Tracking:Segments:ApiRangeDays` | Value | 30 days | 1 to 3660 | days | Wired | Owner | How far back the segments list goes when no range is asked for. | SegmentsApi | - | D0; SegmentOptions.ApiRangeDays |
 | <a id="nasha-tracking-segments-apimaxrangedays"></a>Widest segments range | `Nasha:Tracking:Segments:ApiMaxRangeDays` | Value | 366 days | 1 to 3660 | days | Wired | Owner | The longest range one request for segments may ask for. | SegmentsApi | - | D0; SegmentOptions.ApiMaxRangeDays |
@@ -345,8 +346,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-site-apicallsinflight"></a>API calls in flight per page | `Nasha:Site:ApiCallsInFlight` | Value | 3 calls | 1 to 10 | calls | Coming soon | Owner | Keeps a page load within the Functions app's memory. | none yet | - | site-design §8; decision #78 |
 | <a id="nasha-logbook-hardmaxpagesize"></a>Hard page size limit | `Nasha:Logbook:HardMaxPageSize` | Fact | 1000 | 1 to 500 characters | - | Shown only | nobody here | No setting can raise a page above this. | none yet | - | LogbookOptions.HardMaxPageSize |
-| <a id="nasha-logbook-latestnotes"></a>Newest notes on a project | `Nasha:Logbook:LatestNotes` | Value | 5 notes | 5 to 100 | notes | Wired | Owner | Notes shown before "Show older notes". | LogbookApi | provisional default | architecture §8 latestNotes |
-| <a id="nasha-site-publicratelimitperminute"></a>Rate limit on public pages | `Nasha:Site:PublicRateLimitPerMinute` | Value | 60 per minute per IP | 10 to 1000 | per minute per IP | Wired | Owner | Protects the site from floods of requests. | StatsApi | provisional default | Q6 |
+| <a id="nasha-logbook-latestnotes"></a>Newest notes on a project | `Nasha:Logbook:LatestNotes` | Value | 5 notes | 5 to 100 | notes | Wired | Owner | Notes shown before "Show older notes". | LogbookApi | - | architecture §8 latestNotes |
+| <a id="nasha-site-publicratelimitperminute"></a>Rate limit on public pages | `Nasha:Site:PublicRateLimitPerMinute` | Value | 60 per minute per IP | 10 to 1000 | per minute per IP | Wired | Owner | Protects the site from floods of requests. | StatsApi | - | Q6 |
 
 ### Testing
 
@@ -379,7 +380,82 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-about-functionsmemory"></a>Functions memory | `Nasha:About:FunctionsMemory` | Fact | 2048 MB | 1 to 500 characters | - | Shown only | nobody here | One instance on Flex Consumption. | none yet | - | Infra/modules/functionApp.bicep instanceMemoryMB |
 | <a id="nasha-about-functionsconcurrency"></a>Functions concurrency | `Nasha:About:FunctionsConcurrency` | Fact | 16 | 1 to 500 characters | - | Shown only | nobody here | Requests one instance handles at once. | none yet | - | site-design §8 |
-| <a id="nasha-about-cosmosthroughput"></a>Cosmos throughput | `Nasha:About:CosmosThroughput` | Fact | 1000 RU/s | 1 to 500 characters | - | Shown only | nobody here | Shared by the logbook and telemetry containers. | none yet | - | position-data.md |
+| <a id="nasha-about-cosmosthroughput"></a>Cosmos throughput | `Nasha:About:CosmosThroughput` | Fact | 1000 RU/s | 1 to 500 characters | - | Shown only | nobody here | Shared by the logbook and telemetry containers. | none yet | - | Infra/modules/cosmos.bicep freeTierThroughput |
 | <a id="nasha-about-monthlybudget"></a>Monthly budget | `Nasha:About:MonthlyBudget` | Fact | $150 | 1 to 500 characters | - | Shown only | nobody here | The Visual Studio credit. Changed in Bicep, not here. | none yet | - | Infra/main.bicep budgetAmount |
 | <a id="nasha-about-egressalert"></a>Egress alert | `Nasha:About:EgressAlert` | Fact | 20 GB a day | 1 to 500 characters | - | Shown only | nobody here | Blob egress a day that raises an alert. | none yet | - | Infra/main.bicep egressAlertGb |
 | <a id="nasha-about-azureregion"></a>Azure region | `Nasha:About:AzureRegion` | Fact | East US 2 | 1 to 500 characters | - | Shown only | nobody here | Everything runs in one resource group. | none yet | - | tech-stack §6 |
+
+<a id="constants-not-settings"></a>
+
+## Constants (not settings)
+
+These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
+
+**47 constants.**
+
+### Privacy and public output
+
+| Constant | Value | What it does |
+|---|---|---|
+| `PublicPassagesApi.CoordinateDecimals` | 4 decimals | Decimal places in the public passages answer |
+| `PublicPassagesBuilder.FutureTolerance` | 15 minutes | A GPS fix or Leg dated further ahead of the clock than this has an untrusted time |
+| `PublicPassagesBuilder.MaxPassages` | 100 passages | Most passages in the public record; the newest are kept |
+| `PublicPassagesBuilder.MaxPlausibleSpeedKnots` | 40 kn | A step between two GPS fixes faster than this is a jump: no line is drawn through it |
+| `PublicPassagesBuilder.MaxPointsPerPassage` | 100 points | Most points in one public passage; the line is simplified until it fits |
+| `PublicPassagesBuilder.MinStepMetres` | 25 m | GPS fixes with no time between them are a jump only if further apart than this |
+| `PublicPassagesBuilder.OutputDecimals` | 4 decimals | Decimal places kept in a published coordinate (about 11 m) |
+| `PublicPassagesBuilder.StartToleranceM` | 20 m | First simplification tolerance of a public passage; it doubles until the passage fits |
+| `PublicPassagesBuilder.ZoneSegmentMarginNm` | 0.2 nm | Extra distance beyond a privacy zone's radius inside which GPS fixes are dropped from a public passage |
+| `PublicTrackingOptions.MaxPrivacyZones` | 50 zones | Most privacy zones the setting accepts |
+
+### Position data and processing
+
+| Constant | Value | What it does |
+|---|---|---|
+| `GpsFix.MaxFutureSkew` | 1 day | A GPS fix dated further ahead of the clock than this is rejected at ingest |
+| `GpsFixIngest.ChunkSize` | 2000 GPS fixes | GPS fixes written to the store in one call |
+| `GpsFixIngest.MaxRawPayloadBytes` | 67108864 bytes | Largest raw import file accepted; a larger one is refused (64 MiB) |
+| `GpsFixReads.Window` | 31 days | The span of GPS fixes read in one store query for the public passages and lifetime stats |
+| `PassageLogProcessor.ReadWindow` | 31 days | The span of GPS fixes read in one query when the segments are built |
+| `ProcessRequestHandler.MaxAttempts` | 3 attempts | Tries for one queued processing request (matches maxDequeueCount in host.json) |
+| `ProcessRunner.LockAttempts` | 3 attempts | Tries to take the run lock when the record keeps changing |
+| `SettingsService.MaxChanges` | 20 changes | Recent settings changes kept in the change history |
+| `TrackingApi.LatestDaysToTry` | 7 days | How many of the newest days with GPS fixes are tried for the latest GPS fix |
+| `TrackingApi.MaxGpsFixes` | 100000 GPS fixes | Most GPS fixes the tracks answer reads; over this the caller must narrow the range |
+| `TrackingApi.MaxPoints` | 5000 points | Most points returned across all legs; the tolerance grows until the answer fits |
+| `TrackingApi.StartToleranceM` | 20 m | First simplification tolerance of the tracks answer; it doubles until the answer fits |
+
+### Requests, caches and page sizes
+
+| Constant | Value | What it does |
+|---|---|---|
+| `ApiTiming.SlowThreshold` | 3 seconds | An API call slower than this is logged as slow |
+| `BasemapApi.TilesFileCacheLifetime` | 5 minutes | How long the map tiles file answer is cached |
+| `BoatTokenValidator.MaxHeaderLength` | 16384 characters | Longest authorization header a boat request may send |
+| `ClientLogApi.MaxRequestBytes` | 2048 bytes | Largest body the client log call accepts |
+| `ClientLogApi.PerCallerLimit` | 30 entries | Client log entries accepted from one caller per minute, per server instance |
+| `ClientLogApi.TotalLimit` | 120 entries | Client log entries accepted from all callers together per minute, per server instance |
+| `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
+| `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
+| `LogbookLimits.MaxAttachmentsPerNote` | 1000 attachments | Most files and links one note can hold |
+| `LogbookLimits.MaxNotesPerProject` | 500 notes | Most notes one project can hold |
+| `LogbookLimits.MaxTasksPerProject` | 100 tasks | Most tasks one project can hold |
+| `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |
+| `ProcessRoutes.MaxRequestBytes` | 1024 bytes | Largest body the Process positions call accepts |
+| `PublicPassagesApi.CacheControl` | public, max-age=300 | How long browsers and the edge may keep the public passages answer |
+| `PublicPassagesApi.CacheLifetime` | 1 minute | How long the public passages answer is kept in memory per instance |
+| `PublicPassagesApi.FailureCacheLifetime` | 5 seconds | How long a failed or corrupt public record read is remembered |
+| `RolesApi.MaxRequestBytes` | 65536 bytes | Largest body the sign-in roles call accepts |
+| `SettingsApi.MaxRequestBytes` | 32768 bytes | Largest body the settings calls accept |
+| `SettingsReader.CacheLifetime` | 30 seconds | How long stored settings are cached before they are read again |
+| `StatsApi.CacheControl` | public, max-age=3600 | How long browsers and the edge may keep the lifetime stats answer |
+
+### Clocks and lifetimes
+
+| Constant | Value | What it does |
+|---|---|---|
+| `BasemapApi.ClockSkew` | 5 minutes | How far before now a map tile signature starts, so a slow client clock still works |
+| `BlobMediaStore.ClockSkew` | 5 minutes | How far before now a media link starts, so a slow client clock still works |
+| `BlobMediaStore.KeyLifetime` | 4 hours | How long a media access key lasts |
+| `BoatTokenValidator.ClockSkew` | 1 minute | Clock difference allowed when checking a boat token |
+| `PersonRecord.RefreshAfter` | 1 day | A person record is rewritten when the new sign-in is more than this later than the stored one |

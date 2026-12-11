@@ -55,7 +55,7 @@ public sealed class PublicPassagesProcessor(
     IAuditLog auditLog,
     IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
-    IOptionsMonitor<SegmentOptions> segmentOptions,
+    SplitRulesSource rulesSource,
     ISettingsReader settings,
     TimeProvider timeProvider)
 {
@@ -88,8 +88,9 @@ public sealed class PublicPassagesProcessor(
         DateTimeOffset now = Trim(timeProvider.GetUtcNow());
         DateTimeOffset since = statsOptions.CurrentValue.Since;
         PublicTrackingOptions options = publicOptions.CurrentValue;
-        SegmentOptions segmentSettings = segmentOptions.CurrentValue;
-        string splitterVersion = segmentSettings.SplitterVersion;
+        SplitRules rules = rulesSource.Current;
+        SegmentOptions segmentSettings = rules.Segments;
+        string splitterVersion = rules.SplitterVersion;
         DateTimeOffset cutoff = now - options.Delay;
 
         // F1: an apply with no zone publishes the home berth, so it needs an explicit yes. A dry run only reports it.

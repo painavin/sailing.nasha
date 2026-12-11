@@ -74,7 +74,7 @@ public class PublicPassagesApiFacts
         public IDisposable? OnChange(Action<PublicTrackingOptions, string?> listener) => null;
     }
 
-    private static readonly string _version = new SegmentOptions().SplitterVersion;
+    private static readonly string _version = TestRules.DefaultVersion;
 
     // The stamp of a record built from no segments, with the default splitter version.
     private static PublicPassagesStamp Stamp(PublicTrackingOptions options) => PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of([]));
@@ -84,7 +84,7 @@ public class PublicPassagesApiFacts
         new(
             store,
             settings,
-            new TestOptionsMonitor<SegmentOptions>(version is null ? new SegmentOptions() : new SegmentOptions { GapHours = 2 }),
+            TestRules.Source(version is null ? new SegmentOptions() : new SegmentOptions { GapHours = 2 }),
             new SegmentSetFingerprint(segments ?? new InMemorySegmentStore()),
             new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
             clock ?? new FakeTimeProvider(_clock.GetUtcNow()),
@@ -466,7 +466,7 @@ public class PublicPassagesApiFacts
         PublicPassagesProcessor processor = new(
             gpsFixStore, segmentStore, store, new InMemoryAuditLog(), new TestOptionsMonitor<PublicTrackingOptions>(options),
             new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
-            new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
+            TestRules.Source(),
             new SettingsReader(new InMemorySettingsStore(), new FakeTimeProvider(now)),
             new FakeTimeProvider(now));
         Result<PublicPassagesRun> run = await processor.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);

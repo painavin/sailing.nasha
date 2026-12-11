@@ -21,11 +21,49 @@
 - After the next deploy, check that the rate limiter's client address is right: it takes the last `X-Forwarded-For` entry and assumes one proxy entry. See decision #95. **Waits on:** Claude.
 - Confirm CI is green and look at the live site for the commits that are already on `origin/main`. **Waits on:** Claude.
 
-### 3. Follow-up code and docs
+### 38. Requirements S2 to S6 and S8 disagree with the code (from #3)
 
-- Hardcoded privacy limits (the zone margin, the jump cut, the caps): decide whether they become settings at all. **Waits on:** Navin.
-- Wording in `.claude/CLAUDE.md` lines 48 and 49 ("exact places become public only after departure, with the agreed delay"; "privacy zones are always trimmed out") is false at delay 0. Proposed: add "A delay of 00:00 switches the public privacy rules off, a deliberate choice by the owner" and "while the rules are on". **Waits on:** Navin's approval.
-- Requirements S2 to S6 and S8 disagree with the code (listed in the fix-processing doc, section 14). **Waits on:** Navin.
+Navin decides requirements; the differences (also in [GPS fix processing, section 14](../architecture/gps-fix-processing.md#requirements-that-disagree-with-the-code)). Proposed edits to `docs/product/requirements.md`:
+
+| ID | The requirement says | The code does | Proposed change |
+|---|---|---|---|
+| S2 | regions only, never a point, hysteresis | real GPS fixes of past passages, after the delay | match decision #94: past passages as lines, after a delay, never the current position |
+| S3 | exact track public only after departure, default 24 h | delay in minutes, 0 switches the rules off, by Leg age and distance from the boat | state the minutes setting and the rules-off switch (decision #98) |
+| S4 | tracks trimmed before a zone, never public | built, with a margin; ignored at delay 0 | add "unless the rules are off" |
+| S5 | hide or release a passage at any time | not built | mark as planned |
+| S6 | Crew and Lookout see exact positions | matches | none |
+| S8 | stays by kind, countries, one map of every track | only miles are measured | mark nights and countries as pending |
+
+**Waits on:** Navin's go to draft the edit.
+
+### 39. Fixed constants not yet listed (from #3)
+
+The settings reference now lists 47 constants. A scan found these borderline ones, not added. Say which to add (each is one attribute on the constant); the rest stay out.
+
+- **Visitor or security facing:** `TilesCacheControl` and `AssetCacheControl` (NashaWeb basemap, 1 day; the scan would need widening to NashaWeb), `NashaPrincipal.MaxEncodedLength` (8 KiB) and `MaxRoles` (16).
+- **Logbook text and size caps:** title 200, description 4000, task notes 4000, note text 4000, blocked reason 500, task name 200, caption 300, file name 255, link URL 2048, link title 120, `MaxAttachmentsDocumentBytes` 1,800,000, `AttachmentOverheadBytes` 512 (`Projects.cs`).
+- **Timeouts and retries:** `AuditAppendTimeout` 30 s, `MutationAttempts` 8, Cosmos `RequestTimeout` 10 s and its retry limits, `MaxThrottleRetries` 6, `MaxParallelPartitions` 8, `MaxWriteAttempts` 3 (5 for settings), `FinishTimeout` 60 s, `SignInTimeout` 30 s, Graph retries.
+- **Audit caps:** `MaxPartsPerDay` 100, `MaxTargetIdLength` 200, `MaxChangedFields` 50, `MaxFieldNameLength` 100; settings regex timeout 200 ms.
+- **CLI only:** `MaxDeletionsPerRun` 500, purge and clean retries, `MaxFileBytes` 64 KiB.
+- **Odd:** `MaxPrivacyZones` (`PublicTrackingOptions`) and `PrivacyZones.MaxZones` are both 50 and could drift; `ProcessRequestHandler.MaxAttempts` 3 must equal `maxDequeueCount` in `Webs/NashaFn/host.json` and nothing enforces it.
+- **Waits on:** Navin.
+
+### 40. Alarm recipients: the sender does not exist yet (from #14)
+
+- `Nasha:Alerts:Recipients` is read by no production code yet; only tests read it. Reading it unset throws `InvalidOperationException` with a fixed message (default empty, `MinItems` 1), which is loud and by design; tests now cover unset, empty, one, several in order, an invalid item and a store failure. **Rule for the sender when it is built:** read through `GetAsync`, let that exception fail loudly, and raise its own alarm if nothing can be delivered. Two small leftovers: the message says "at least 1 entries" (grammar), and the store-failure message carries the store's own text, which has not been audited. **Waits on:** the alerts work; the two leftovers wait on Navin's go.
+
+### 41. Hand runs: leftovers from the run lock (from #14)
+
+- A hand step has no time budget: one that outlives the lease (5 minutes by default), most likely a `--rebuild` on a large log, can be taken over by a queued run. Documented as a known limit. Decide: leave it, or give the hand step a longer lease or a lease renewal.
+- An applied hand `process` or `public` writes two audit entries: the processor's own (actor `segments` or `public-passages`) and the new one naming the person and `source:cli`. Decide: accept, or drop the new one.
+- `Conflict` to `Busy` is mapped in two places (`ProcessApi` and `ProcessRunner.RunHandStepAsync`). Small cleanup.
+- **Waits on:** Navin.
+
+### 42. Small leftovers from the time zone merge and the Bicep test (from #14)
+
+- The reference's "Used by" column names one consumer per key, so the merged boat time zone says only `LogbookApi`, not the splitter (`_consumers` holds one per key). Decide: allow a list, or leave.
+- `AboutFactsMatchBicepFacts` compares only the first number in the shown text, so a changed unit ("20 GB" to "20 MB") is not caught. Accepted unless Navin wants it stricter.
+- **Waits on:** Navin.
 
 ### 4. Azure (each step needs Navin's approval)
 
@@ -54,14 +92,6 @@
 
 - From the fix-processing doc, section 15: public builder re-slices raw fixes per Leg; the six-field stamp and the segment-set hash; three caches in a row; 14 builder rules and two zone trims; steps 2 and 3 separate with no stamp on the stats; duplicated helpers. Go through them once the doc is merged. **Waits on:** Navin.
 
-### 14. Catalog and code oddities found while writing the reference
-
-- Two settings for one idea: `Nasha:Tracking:Segments:BoatTimeZone` ("Time zone for nights") and `Nasha:Logbook:BoatTimeZone` ("Boat time zone").
-- Two wired settings still have guessed defaults: `Nasha:Logbook:LatestNotes` and `Nasha:Site:PublicRateLimitPerMinute`.
-- `Nasha:Alerts:Recipients` needs at least one item but defaults to none, so reading it unset throws.
-- Four facts hold fixed text that could drift from the code.
-- `ProcessRunSource.Cli` is never used: the CLI verbs bypass `ProcessRunner`, so a hand run takes no lock.
-
 ### 15. Decision log
 
 - Decisions #42, #44 and #56 come closest to full supersession. Archive them, or leave them. **Waits on:** Navin.
@@ -86,7 +116,7 @@ The owner's settings page lists every setting; those below still show "Coming so
   6. Delete the local `.local/nasha.db` and reimport it too.
 - **Azure so far (2026-12-11):** `telemetry` deleted and recreated from Bicep; 6,120 GPS fixes imported. The process step failed because production still holds segment documents in the old shape, which cannot be read. Fixed in code (an applied rebuild removes every stored segment unread); it needs a push and deploy, then the script again with `-SkipDelete` (the import repeats safely: already-stored GPS fixes are left as they are).
 - **Local lesson:** the Local environment defaults to the in-memory store, so a separate import and process lose the data; the script sets `Nasha__Storage__Provider=Sqlite` for Local and fails if the process step reads 0 GPS fixes. The first local run wrote 6,120 GPS fixes into memory.
-- **Waits on:** the push (Navin's go), then Claude runs steps 2 and 3 with the what-if shown first, and Navin runs steps 4 and 5 himself.
+- **Azure run, 2026-12-11 (done by Navin):** `telemetry` deleted and recreated from Bicep (what-if showed only the create); 6,120 GPS fixes imported; the rebuild wrote 13 Legs and 13 Stays (39 gaps), the same as the local reimport. **Left:** press Process positions on the settings page (public passages and stats), then check the live site; then delete the local reimport log files you do not need. **Waits on:** Navin.
 
 ### 33. Pre-push rule in CLAUDE.md
 
@@ -108,3 +138,6 @@ The owner's settings page lists every setting; those below still show "Coming so
 | | Delay change built and committed locally (`0cf58d6`) | 2026-12-11 |
 |  | Lifetime stats read the stored segments only and are live (decision #98); hold-back reference from the newest segment (#29); own log line for an unreadable stamp (#30); CI format fix `7c8837c` pushed (#32); `scripts/check.sh` already runs `dotnet test` with `-m:1` (#35 needed nothing)                                                                                                                                                                                                                                                                                              |  2026-12-11        |
 | Explicit types instead of `var` in all C# (about 7,000 uses in 351 files, three agents); rule in `.claude/CLAUDE.md`; `.editorconfig` makes a new `var` a build error | 2026-12-11 |
+| #3 follow-up code and docs: privacy limits listed as fixed constants in the settings reference (47 listed, rest in #39); `CLAUDE.md` privacy lines say the rules can be off; requirements differences are #38 | 2026-12-11 |
+
+| #14 catalog and code oddities: boat time zone settings merged into one; real defaults confirmed (5 notes, 60 requests a minute); recipients read tested (sender is #40); applied hand runs take the run lock (leftovers #41); About facts checked against Bicep by a test; gap label and `latest` route rule done earlier | 2026-12-11 |\n

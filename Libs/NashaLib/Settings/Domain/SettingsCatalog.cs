@@ -94,7 +94,6 @@ public static class SettingsCatalog
         [ProcessOptions.SectionName + ":RunLeaseMinutes"] = "ProcessRunner",
         [ProcessOptions.SectionName + ":RunBudgetSeconds"] = "ProcessRunner",
         [SegmentOptions.SectionName + ":MinLegGpsFixes"] = "PassageLogProcessor",
-        [SegmentOptions.SectionName + ":BoatTimeZone"] = "PassageLogProcessor",
         [SegmentOptions.SectionName + ":ApiRangeDays"] = "SegmentsApi",
         [SegmentOptions.SectionName + ":ApiMaxRangeDays"] = "SegmentsApi",
         [SegmentOptions.SectionName + ":ApiMaxSegments"] = "SegmentsApi",
@@ -135,7 +134,7 @@ public static class SettingsCatalog
         // ---- General
         Text("Nasha:General:BoatName", General, "The boat", "Boat name", "Shown in the header, the page titles and link previews.", "SV Nasha", "content/site.ts", provisional: false, maxLength: 60),
         Text("Nasha:General:HailingPort", General, "The boat", "Hailing port", "Where she is registered. Not where she is now.", "Seattle, WA", "requirements §1", provisional: false, maxLength: 60),
-        TimeZone(LogbookOptions.SectionName + ":BoatTimeZone", General, "The boat", "Boat time zone", "Times on the site are shown in this zone. Stored times stay in UTC.", LogbookOptions.DefaultBoatTimeZone, "LogbookOptions.BoatTimeZone; Q3", keywords: ["clock", "timezone", "utc"]),
+        TimeZone(LogbookOptions.SectionName + ":BoatTimeZone", General, "The boat", "Boat time zone", "Times on the site are shown in this zone, and a stay needs a midnight in it. Stored times stay in UTC. One zone for the whole log.", LogbookOptions.DefaultBoatTimeZone, "LogbookOptions.BoatTimeZone; D1; Q3", keywords: ["clock", "timezone", "utc"]),
         Choice("Nasha:General:DefaultUnits", General, "The boat", "Default units", "What new visitors see until they choose their own.", ["Nautical", "Metric", "Imperial"], "Nautical", "Q4"),
         Text("Nasha:General:CruisingRegion", General, "Season card", "Cruising region", "One region name, never a place. Published the moment you save.", "Florida", "S1, S2", provisional: false, publishes: true, maxLength: 40, pattern: "^[^0-9]+$", patternMessage: "A region name has no numbers in it, so it can never be a position.", keywords: ["where", "public", "season"]),
         Text("Nasha:General:GeneralPlans", General, "Season card", "General plans", "A sentence or two about the season. No dates, no routes. Published the moment you save.", "Sample: heading south as the weather allows.", "content/site.ts generalPlans; S1, S3", provisional: false, publishes: true, maxLength: 280),
@@ -179,7 +178,6 @@ public static class SettingsCatalog
         Num(SegmentOptions.SectionName + ":MovingSpeedKn", Map, "Legs and stays", "Moving speed", "Faster than this over ground counts as underway.", (decimal)SegmentOptions.DefaultMovingSpeedKn, "knots", (decimal)SegmentOptions.MinMovingSpeedKn, (decimal)SegmentOptions.MaxMovingSpeedKn, "D1; SegmentOptions.MovingSpeedKn", provisional: false, wired: true),
         Duration(SegmentOptions.SectionName + ":MovingMinutes", Map, "Legs and stays", "Time to change state", "Moving or stopping must last this long before a leg starts or ends, so a brief dip or spike splits nothing.", SegmentOptions.DefaultMovingMinutes, "minutes", SegmentOptions.MinMovingMinutes, SegmentOptions.MaxMovingMinutes, "D1; SegmentOptions.MovingMinutes", provisional: false, wired: true),
         Num(SegmentOptions.SectionName + ":MaxPlausibleSpeedKn", Map, "Legs and stays", "Speed gate", "A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump.", (decimal)SegmentOptions.DefaultMaxPlausibleSpeedKn, "knots", (decimal)SegmentOptions.MinPlausibleSpeedKn, (decimal)SegmentOptions.MaxPlausibleSpeedKnLimit, "D1; SegmentOptions.MaxPlausibleSpeedKn", provisional: false, wired: true),        Choice("Nasha:Tracking:Simplification", Map, "Tracks", "Track simplification", "How much detail to drop from drawn tracks. Stored GPS fixes are never changed.", ["Fine", "Balanced", "Light"], "Balanced", "plan/gps-tracking.md"),
-        TimeZone(SegmentOptions.SectionName + ":BoatTimeZone", Map, "Legs and stays", "Time zone for nights", "A stay needs a midnight in this zone. One zone for the whole log; pick the zone where the boat is until she reports her own.", SegmentOptions.DefaultBoatTimeZone, "D1; SegmentOptions.BoatTimeZone; Q3", keywords: ["clock", "timezone", "midnight"]) with { Wired = true },
         Int(SegmentOptions.SectionName + ":MinLegGpsFixes", Map, "Legs and stays", "Fewest GPS fixes in a leg", "A leg with fewer GPS fixes is dropped and counted, not stored.", SegmentOptions.DefaultMinLegGpsFixes, "GPS fixes", SegmentOptions.MinMinLegGpsFixes, SegmentOptions.MaxMinLegGpsFixes, "D1; SegmentOptions.MinLegGpsFixes", provisional: false) with { Wired = true },
         Duration(SegmentOptions.SectionName + ":ApiRangeDays", Map, "Legs and stays", "Segments shown by default", "How far back the segments list goes when no range is asked for.", SegmentOptions.DefaultApiRangeDays, "days", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "D0; SegmentOptions.ApiRangeDays", provisional: false, wired: true),
         Duration(SegmentOptions.SectionName + ":ApiMaxRangeDays", Map, "Legs and stays", "Widest segments range", "The longest range one request for segments may ask for.", SegmentOptions.DefaultApiMaxRangeDays, "days", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "D0; SegmentOptions.ApiMaxRangeDays", provisional: false, wired: true),
@@ -252,8 +250,8 @@ public static class SettingsCatalog
         Fact("Nasha:Basemap:ContainerName", Advanced, "Basemap tokens", "Basemap container", "The blob container the tiles live in.", "basemap", "BasemapTokenOptions.ContainerName"),
         Int("Nasha:Site:ApiCallsInFlight", Advanced, "Site limits", "API calls in flight per page", "Keeps a page load within the Functions app's memory.", 3, "calls", 1, 10, "site-design §8; decision #78", provisional: false),
         Fact("Nasha:Logbook:HardMaxPageSize", Advanced, "Site limits", "Hard page size limit", "No setting can raise a page above this.", LogbookOptions.HardMaxPageSize.ToString(CultureInfo.InvariantCulture), "LogbookOptions.HardMaxPageSize"),
-        Int("Nasha:Logbook:LatestNotes", Advanced, "Site limits", "Newest notes on a project", "Notes shown before \"Show older notes\".", LogbookOptions.DefaultLatestNotes, "notes", LogbookOptions.MinLatestNotes, LogbookOptions.MaxLatestNotes, "architecture §8 latestNotes"),
-        Int("Nasha:Site:PublicRateLimitPerMinute", Advanced, "Site limits", "Rate limit on public pages", "Protects the site from floods of requests.", SiteOptions.DefaultPublicRateLimitPerMinute, "per minute per IP", SiteOptions.MinPublicRateLimitPerMinute, SiteOptions.MaxPublicRateLimitPerMinute, "Q6"),
+        Int("Nasha:Logbook:LatestNotes", Advanced, "Site limits", "Newest notes on a project", "Notes shown before \"Show older notes\".", LogbookOptions.DefaultLatestNotes, "notes", LogbookOptions.MinLatestNotes, LogbookOptions.MaxLatestNotes, "architecture §8 latestNotes", provisional: false),
+        Int("Nasha:Site:PublicRateLimitPerMinute", Advanced, "Site limits", "Rate limit on public pages", "Protects the site from floods of requests.", SiteOptions.DefaultPublicRateLimitPerMinute, "per minute per IP", SiteOptions.MinPublicRateLimitPerMinute, SiteOptions.MaxPublicRateLimitPerMinute, "Q6", provisional: false),
         Bool("Nasha:Testing:ShowSimulatedVessel", Advanced, "Testing", "Show simulated vessel", "Adds the simulator's boat and marks its alarms [SIM].", false, "Q12; decision #26"),
         Action("Nasha:Data:Export", Advanced, "Data", "Export everything", "A download of all logbook data you can read.", "Export", "Q17"),
         Action("Nasha:Data:Reset", Advanced, "Data", "Reset settings to defaults", "Puts every value on this page back. Asks to confirm first.", "Reset…", "new"),
@@ -264,7 +262,7 @@ public static class SettingsCatalog
         Fact("Nasha:About:Environment", About, "This build", "Environment", "Where this is running.", "unknown", "NashaOptions.Environment"),
         Fact("Nasha:About:FunctionsMemory", About, "How it is set up", "Functions memory", "One instance on Flex Consumption.", "2048 MB", "Infra/modules/functionApp.bicep instanceMemoryMB"),
         Fact("Nasha:About:FunctionsConcurrency", About, "How it is set up", "Functions concurrency", "Requests one instance handles at once.", "16", "site-design §8"),
-        Fact("Nasha:About:CosmosThroughput", About, "How it is set up", "Cosmos throughput", "Shared by the logbook and telemetry containers.", "1000 RU/s", "position-data.md"),
+        Fact("Nasha:About:CosmosThroughput", About, "How it is set up", "Cosmos throughput", "Shared by the logbook and telemetry containers.", "1000 RU/s", "Infra/modules/cosmos.bicep freeTierThroughput"),
         Fact("Nasha:About:MonthlyBudget", About, "How it is set up", "Monthly budget", "The Visual Studio credit. Changed in Bicep, not here.", "$150", "Infra/main.bicep budgetAmount"),
         Fact("Nasha:About:EgressAlert", About, "How it is set up", "Egress alert", "Blob egress a day that raises an alert.", "20 GB a day", "Infra/main.bicep egressAlertGb"),
         Fact("Nasha:About:AzureRegion", About, "How it is set up", "Azure region", "Everything runs in one resource group.", "East US 2", "tech-stack §6"),
@@ -276,7 +274,7 @@ public static class SettingsCatalog
 
     // Alarm thresholds and recipients: editing needs confirm, and the audit entry says so (CLAUDE.md: never weaken an alarm silently).
     // Not Wired: no code reads them yet, so a save would look live and change nothing. The alarm state machines will read them and flip this
-    // (SettingsCatalogFacts lists the consumer of every wired key). Recipients need at least one entry, and a read of unset recipients throws.
+    // (SettingsCatalogFacts lists the consumer of every wired key). Recipients need at least one entry: reading them unset or invalid throws SettingsSnapshot.Effective's InvalidOperationException (key name only).
     private static SettingDefinition Alarm(SettingDefinition setting) =>
         setting with { Confirmation = SettingConfirmation.Always, Sensitive = true };
 

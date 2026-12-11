@@ -20,12 +20,10 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Options;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 
@@ -38,6 +36,7 @@ public static class ProcessRoutes
     public const string Last = "tracking/process/last";
 
     // Two booleans: a request body above this is refused unread.
+    [FixedLimit(FixedLimitArea.Requests, "Largest body the Process positions call accepts", "bytes")]
     public const int MaxRequestBytes = 1024;
 }
 

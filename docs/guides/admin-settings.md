@@ -41,6 +41,8 @@ The alarm rows stay "Coming soon" until the alarm state machines read them: a sa
 
 ## 3. Adding a setting
 
+A limit that is **not** a setting (a constant fixed in the code) gets `[FixedLimit(area, meaning, unit)]` on the constant instead, so the settings reference lists it under "Constants (not settings)" with its value read from the code; then run `NashaApp settings docs`.
+
 1. Add the entry to `SettingsCatalog.cs` with the helper for its type. Take the default from the `*Options` constant (never retype it) and put the requirement id or the options class in `Source`.
 2. A setting with an `*Options` class: its validator and the catalog range must agree (the two facts above).
 3. To wire it: read it through `IOptionsMonitor<T>` (`AddSettingsBackedOptions<T>`, section 6) or `ISettingsReader`; add the key to `_wiredKeys` and `_consumers` in the catalog, and to the consumer table in `SettingsCatalogFacts`; add a case to `SettingsWiringFacts`.
@@ -179,11 +181,11 @@ Tests use made-up coordinates; the real zone is entered through the page.
 
 ### Time zone settings (a menu, not typing)
 
-`Nasha:Tracking:Segments:BoatTimeZone` ("Time zone for nights", the zone the [passage log](passage-log.md) uses to find local midnights) and `Nasha:Logbook:BoatTimeZone` ("Boat time zone", the zone the site shows times in) are **Choice** settings, built by `SettingsCatalog.TimeZone(...)`.
+`Nasha:Logbook:BoatTimeZone` ("Boat time zone": the zone the site shows times in, and the zone the [passage log](passage-log.md) uses to find local midnights) is a **Choice** setting, built by `SettingsCatalog.TimeZone(...)`.
 Nobody types an id.
 
 - **The list** is [`TimeZones`](../../Libs/NashaLib/Settings/Domain/TimeZones.cs): the IANA tz database's `zone.tab` (release 2026f, public domain; one canonical id per country region, so Europe/Amsterdam is there) plus `UTC`, 419 ids, committed.
-  - It is fixed so the page and the server agree on every machine; `TimeZonesFacts` checks each id resolves with `TimeZoneInfo.FindSystemTimeZoneById` on the machine running the tests (CI on Linux, macOS here), that none repeats, and that both defaults are in it.
+  - It is fixed so the page and the server agree on every machine; `TimeZonesFacts` checks each id resolves with `TimeZoneInfo.FindSystemTimeZoneById` on the machine running the tests (CI on Linux, macOS here), that none repeats, and that the default is in it.
   - To refresh it, regenerate from a newer `zone.tab` and run those tests.
 - **Validation:** a save is accepted only if the id is in the list, compared exactly (the platform's own lookup is case-sensitive on Linux and not on macOS, so the list is the one rule).
   - The refusal says "must be picked from the list of time zones".

@@ -19,7 +19,6 @@ using System.Globalization;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
-using NashaLib.Logbook;
 
 
 namespace NashaLib.Tracking;
@@ -65,9 +64,6 @@ public sealed class SegmentOptions
 
     public const double MaxPlausibleSpeedKnLimit = 100;
 
-    public const string DefaultBoatTimeZone = LogbookOptions.DefaultBoatTimeZone;
-
-    public const int MaxBoatTimeZoneLength = 64;
 
     public const int DefaultMinLegGpsFixes = 2;
 
@@ -106,9 +102,6 @@ public sealed class SegmentOptions
     // A leg of fewer GPS fixes is dropped and counted (2 is the least that makes a line).
     public int MinLegGpsFixes { get; set; } = DefaultMinLegGpsFixes;
 
-    // An IANA id. A Stay must span a local midnight in this zone; one zone for the whole log (no per-position lookup yet).
-    public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
-
     // The segments API: the range when none is given, the widest range allowed, and the most segments in one answer.
     public int ApiRangeDays { get; set; } = DefaultApiRangeDays;
 
@@ -122,10 +115,10 @@ public sealed class SegmentOptions
 
     public TimeSpan Gap => TimeSpan.FromHours(GapHours);
 
-    // The rules' number plus every value that changes results, so a changed threshold is a different version and replaces cleanly.
-    public string SplitterVersion => string.Create(
+    // Every threshold that changes results; SplitRules adds the zone and the rules' number.
+    public string ThresholdVersion => string.Create(
         CultureInfo.InvariantCulture,
-        $"{LegStaySplitter.RulesVersion};stay={StayDiameterM:G}m/{StayMinMinutes}min;move={MovingSpeedKn:G}kn/{MovingMinutes}min;gap={GapHours:G}h;gate={MaxPlausibleSpeedKn:G}kn;minleg={MinLegGpsFixes};tz={BoatTimeZone}");
+        $"stay={StayDiameterM:G}m/{StayMinMinutes}min;move={MovingSpeedKn:G}kn/{MovingMinutes}min;gap={GapHours:G}h;gate={MaxPlausibleSpeedKn:G}kn;minleg={MinLegGpsFixes}");
 }
 
 public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
@@ -147,29 +140,9 @@ public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
             Check(options.ApiRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays, "ApiRangeDays", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "days"),
             Check(options.ApiMaxRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays && options.ApiMaxRangeDays >= options.ApiRangeDays, "ApiMaxRangeDays", Math.Max(SegmentOptions.MinApiRangeDays, options.ApiRangeDays), SegmentOptions.MaxApiRangeDays, "days (at least ApiRangeDays)"),
             Check(options.ApiMaxSegments is >= SegmentOptions.MinApiMaxSegments and <= SegmentOptions.MaxApiMaxSegments, "ApiMaxSegments", SegmentOptions.MinApiMaxSegments, SegmentOptions.MaxApiMaxSegments, "segments"),
-            ZoneFailure(options.BoatTimeZone),
         };
         string? failed = Array.Find(failures, failure => failure is not null);
         return failed is null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failed);
-    }
-
-    private static string? ZoneFailure(string? zone)
-    {
-        string message = $"{SegmentOptions.SectionName}:BoatTimeZone must be a time zone id such as America/New_York.";
-        if (string.IsNullOrWhiteSpace(zone) || zone.Length > SegmentOptions.MaxBoatTimeZoneLength)
-        {
-            return message;
-        }
-
-        try
-        {
-            TimeZoneInfo.FindSystemTimeZoneById(zone);
-            return null;
-        }
-        catch (Exception unknown) when (unknown is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return message;
-        }
     }
 
     private static string? Check(bool ok, string field, double min, double max, string unit) =>

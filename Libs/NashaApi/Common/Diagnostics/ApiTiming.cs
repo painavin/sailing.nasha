@@ -18,11 +18,14 @@ using System;
 using Microsoft.Extensions.Logging;
 
 
+using NashaLib.Settings;
+
 namespace NashaApi.Helpers;
 
 public sealed class ApiTiming(TimeProvider clock, ProcessInfo process, ILogger<ApiTiming> logger)
 {
     // The one place the slow-call threshold is set; the runbook names it and never repeats the number.
+    [FixedLimit(FixedLimitArea.Requests, "An API call slower than this is logged as slow")]
     public static readonly TimeSpan SlowThreshold = TimeSpan.FromSeconds(3);
 
     public RequestTimer Begin(string functionName)

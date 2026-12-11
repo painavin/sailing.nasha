@@ -23,6 +23,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -31,9 +32,11 @@ public sealed partial class GpsFixIngest(
     IGpsFixStore store, IRawPayloadStore rawStore, IAuditLog auditLog, TimeProvider timeProvider, IProcessRequests? processRequests = null) : IGpsFixIngest
 {
     // GPS fixes per store call; the Cosmos store groups them by partition and batches itself. Documented in position-data.md.
+    [FixedLimit(FixedLimitArea.Processing, "GPS fixes written to the store in one call", "GPS fixes")]
     public const int ChunkSize = 2000;
 
     // A raw payload larger than this is refused rather than held in memory and compressed.
+    [FixedLimit(FixedLimitArea.Processing, "Largest raw import file accepted; a larger one is refused (64 MiB)", "bytes")]
     public const int MaxRawPayloadBytes = 64 * 1024 * 1024;
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9:_.-]{0,99}$", RegexOptions.CultureInvariant)]

@@ -53,7 +53,7 @@ public sealed class PublicPassagesSettingsFacts
         for (int legIdx = 0; legIdx < 3; legIdx++)
         {
             DateTimeOffset start = _now.AddDays(-20 + legIdx * 3);
-            legs.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000) with { SplitterVersion = new SegmentOptions().SplitterVersion });
+            legs.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000) with { SplitterVersion = TestRules.DefaultVersion });
             for (int stepIdx = 0; stepIdx < 4; stepIdx++)
             {
                 gpsFixes.Add(MakeGpsFix($"l{legIdx}s{stepIdx}", _now.AddDays(-20 + legIdx * 3).AddHours(stepIdx), stepIdx * 0.05, -30 + legIdx * 3));

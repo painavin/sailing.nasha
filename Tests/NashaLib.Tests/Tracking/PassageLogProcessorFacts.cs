@@ -34,7 +34,7 @@ public sealed class PassageLogProcessorFacts
         _segments,
         new LegStaySplitter(),
         audit ?? _audit,
-        new TestOptionsMonitor<SegmentOptions>(options ?? new SegmentOptions { BoatTimeZone = "UTC" }),
+        TestRules.Source(options, "UTC"),
         TimeProvider.System);
 
     private async Task SeedAsync()
@@ -106,7 +106,7 @@ public sealed class PassageLogProcessorFacts
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-        SegmentOptions changed = new() { BoatTimeZone = "UTC", MinLegGpsFixes = 30 };
+        SegmentOptions changed = new() { MinLegGpsFixes = 30 };
 
         SegmentsRun dry = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha), None)).Value;
         Result<SegmentsRun> refused = await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
@@ -119,7 +119,7 @@ public sealed class PassageLogProcessorFacts
         IReadOnlyList<Segment> stored = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
 
         Assert.Equal(rebuilt.Split.Segments.Count, stored.Count);
-        Assert.All(stored, segment => Assert.Equal(changed.SplitterVersion, segment.SplitterVersion));
+        Assert.All(stored, segment => Assert.Equal(new SplitRules(changed, "UTC").SplitterVersion, segment.SplitterVersion));
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class PassageLogProcessorFacts
     public async Task TheVerbPrintsCountsDurationsAndTookButNeverAPosition()
     {
         await SeedAsync();
-        ProcessCommand command = new(Processor(), _console);
+        ProcessCommand command = new(Processor(), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local);
 
         Result result = await command.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
 
@@ -248,14 +248,6 @@ public sealed class SegmentOptionsFacts
 
         Assert.Equal(valid, new SegmentOptionsValidator().Validate(null, options).Succeeded);
     }
-
-    [Theory]
-    [InlineData("America/New_York", true)]
-    [InlineData("UTC", true)]
-    [InlineData("Mars/Olympus", false)]
-    [InlineData("", false)]
-    public void TheBoatTimeZoneMustBeARealZone(string zone, bool valid) =>
-        Assert.Equal(valid, new SegmentOptionsValidator().Validate(null, new SegmentOptions { BoatTimeZone = zone }).Succeeded);
 
     [Fact]
     public void ConfigurationBindsAndABadValueStopsStartup()

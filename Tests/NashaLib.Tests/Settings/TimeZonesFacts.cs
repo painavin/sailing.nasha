@@ -49,11 +49,10 @@ public sealed class TimeZonesFacts
     }
 
     [Fact]
-    public void BothDefaultsAndTheOddOffsetZonesAreInTheList()
+    public void TheDefaultAndTheOddOffsetZonesAreInTheList()
     {
         Assert.Contains(LogbookOptions.DefaultBoatTimeZone, TimeZones.Ids);
-        Assert.Contains(SegmentOptions.DefaultBoatTimeZone, TimeZones.Ids);
-        Assert.Equal("America/New_York", SegmentOptions.DefaultBoatTimeZone);
+        Assert.Equal("America/New_York", LogbookOptions.DefaultBoatTimeZone);
         Assert.All(new[] { "Asia/Kolkata", "Asia/Kathmandu", "UTC", "Europe/Amsterdam", "Pacific/Chatham" }, id => Assert.Contains(id, TimeZones.Ids));
     }
 
@@ -67,18 +66,15 @@ public sealed class TimeZonesFacts
         Assert.Equal(expected, TimeZones.Contains(id));
 
     [Fact]
-    public void EveryTimeZoneSettingIsAChoiceWhoseDefaultIsListed()
+    public void ThereIsOneTimeZoneSettingAndItIsAChoiceWhoseDefaultIsListed()
     {
         List<SettingDefinition> zoneSettings = SettingsCatalog.All.Where(setting => setting.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal)).ToList();
 
-        Assert.Equal(2, zoneSettings.Count);
-        Assert.All(zoneSettings, setting =>
-        {
-            Assert.Equal(SettingType.Choice, setting.Type);
-            Assert.Equal(TimeZones.ListName, setting.ChoiceList);
-            Assert.Contains(setting.Default!.GetValue<string>(), setting.Choices!);
-        });
-        Assert.Equal("Time zone for nights", zoneSettings.Single(setting => setting.Key == SegmentOptions.SectionName + ":BoatTimeZone").Label);
-        Assert.Equal("Boat time zone", zoneSettings.Single(setting => setting.Key == LogbookOptions.SectionName + ":BoatTimeZone").Label);
+        SettingDefinition zone = Assert.Single(zoneSettings);
+        Assert.Equal(LogbookOptions.SectionName + ":BoatTimeZone", zone.Key);
+        Assert.Equal(SettingType.Choice, zone.Type);
+        Assert.Equal(TimeZones.ListName, zone.ChoiceList);
+        Assert.Contains(zone.Default!.GetValue<string>(), zone.Choices!);
+        Assert.Equal("Boat time zone", zone.Label);
     }
 }

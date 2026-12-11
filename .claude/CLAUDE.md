@@ -46,8 +46,8 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Location privacy (S2–S6, S11):**
   - The public sees only regions, never a point.
   - Never add random jitter to positions.
-  - Exact places become public only after departure, with the agreed delay.
-  - Privacy zones are always trimmed out.
+  - Exact places become public only after departure, with the agreed delay. A delay of 00:00 switches the public privacy rules off: a deliberate choice by the owner, never a default and never changed as a side effect.
+  - While the rules are on, privacy zones are always trimmed out.
   - Public camera, journal and photo features must not get around these rules.
 - Strip GPS and EXIF data from every photo that is Public or Crew (S7).
 - **Never commit secrets** (keys, tokens, connection strings, certificates or private keys) or **people's personal data** (crew passports, medical details, emails). Use Key Vault and `local.settings.json` (gitignored), and use managed identity rather than keys.

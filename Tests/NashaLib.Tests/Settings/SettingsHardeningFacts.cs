@@ -249,6 +249,90 @@ public sealed class SettingsHardeningFacts
         Assert.DoesNotContain(logger.Lines, line => line.Contains("secret-looking", StringComparison.Ordinal) || line.Contains("not a number", StringComparison.Ordinal));
     }
 
+    // ---- Reading the alarm recipients: unset or unusable fails loudly, with a fixed message that names the key and no address
+
+    private async Task StoreRecipientsAsync(JsonNode? recipients)
+    {
+        await _store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("alerts"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.AlertRecipients] = recipients };
+            return Result.Success();
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task UnsetRecipientsThrowAFixedMessageThatNamesTheKeyOnly()
+    {
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+
+        InvalidOperationException problem = Assert.Throws<InvalidOperationException>(() => snapshot.Effective(SettingKeys.AlertRecipients));
+        Assert.Equal($"Setting '{SettingKeys.AlertRecipients}' needs at least 1 entries and has fewer.", problem.Message);
+    }
+
+    [Fact]
+    public async Task AnEmptyStoredRecipientListIsSkippedAndLoggedWithoutItsValueAndReadingStillThrows()
+    {
+        await StoreRecipientsAsync(new JsonArray());
+        CapturingLogger logger = new();
+
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time, logger).GetAsync(CancellationToken.None);
+
+        Assert.False(snapshot.IsSet(SettingKeys.AlertRecipients));
+        Assert.Contains(logger.Lines, line => line.Contains(SettingKeys.AlertRecipients, StringComparison.Ordinal));
+        Assert.Throws<InvalidOperationException>(() => snapshot.Get<string[]>(SettingKeys.AlertRecipients));
+    }
+
+    [Fact]
+    public async Task OneStoredRecipientIsReturned()
+    {
+        await StoreRecipientsAsync(new JsonArray("only@example.com"));
+
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+
+        Assert.Equal(["only@example.com"], snapshot.Get<string[]>(SettingKeys.AlertRecipients)!);
+    }
+
+    [Fact]
+    public async Task SeveralStoredRecipientsKeepTheirOrder()
+    {
+        await StoreRecipientsAsync(new JsonArray("third@example.com", "first@example.com", "second@example.com"));
+
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
+
+        Assert.Equal(["third@example.com", "first@example.com", "second@example.com"], snapshot.Get<string[]>(SettingKeys.AlertRecipients)!);
+    }
+
+    [Fact]
+    public async Task AListWithAnInvalidItemIsSkippedAndLoggedWithoutAnyAddressAndReadingStillThrows()
+    {
+        await StoreRecipientsAsync(new JsonArray("good@example.com", "not-an-address-secret"));
+        CapturingLogger logger = new();
+
+        SettingsSnapshot snapshot = await new SettingsReader(_store, _time, logger).GetAsync(CancellationToken.None);
+
+        Assert.Throws<InvalidOperationException>(() => snapshot.Get<string[]>(SettingKeys.AlertRecipients));
+        Assert.Contains(logger.Lines, line => line.Contains(SettingKeys.AlertRecipients, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Lines, line => line.Contains("not-an-address-secret", StringComparison.Ordinal) || line.Contains("good@example.com", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AfterAStoreFailureTheRecipientsAreNeverHandedBackFromDefaults()
+    {
+        FailingStore store = new();
+        SettingsReader reader = new(store, _time);
+
+        await Assert.ThrowsAsync<IOException>(() => reader.GetAsync(CancellationToken.None));
+        Assert.Throws<InvalidOperationException>(() => reader.Current.Get<string[]>(SettingKeys.AlertRecipients));
+
+        store.Fail = false;
+        await store.Inner.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("alerts"), body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.AlertRecipients] = new JsonArray("back@example.com") };
+            return Result.Success();
+        }, CancellationToken.None);
+        Assert.Equal(["back@example.com"], (await reader.GetAsync(CancellationToken.None)).Get<string[]>(SettingKeys.AlertRecipients)!);
+    }
+
     // ---- Finding 5: floors on load, confirmations
 
     [Theory]

@@ -41,7 +41,7 @@ public sealed class PublicPassagesProcessorFacts
 
     private static readonly PublicPassagesRunOptions _apply = new() { Apply = true, AllowNoZones = true };
 
-    private static readonly string _version = new SegmentOptions().SplitterVersion;
+    private static readonly string _version = TestRules.DefaultVersion;
 
     private readonly InMemoryGpsFixStore _gpsFixes = new();
 
@@ -62,7 +62,7 @@ public sealed class PublicPassagesProcessorFacts
         _audit,
         new TestOptionsMonitor<PublicTrackingOptions>(options ?? new PublicTrackingOptions()),
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
-        new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
+        TestRules.Source(),
         new SettingsReader(new InMemorySettingsStore(), _time),
         _time);
 
@@ -411,7 +411,7 @@ public sealed class PublicPassagesProcessorFacts
     public async Task ADryRunWorksWithNoZonesAndTheVerbWarnsInCountsOnly()
     {
         await SeedAsync();
-        PublicCommand command = new(Processor(), _console);
+        PublicCommand command = new(Processor(), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local);
 
         Result result = await command.RunAsync(Vessels.Nasha, _dry, None);
 
@@ -426,9 +426,9 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
 
-        Result refused = await new PublicCommand(Processor(), _console).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+        Result refused = await new PublicCommand(Processor(), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local).RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
         FakeConsole quiet = new(isInputInteractive: false);
-        await new PublicCommand(Processor(OneZone()), quiet).RunAsync(Vessels.Nasha, _dry, None);
+        await new PublicCommand(Processor(OneZone()), new ProcessHarness().Runner, quiet, HandRun.Guard(quiet), HandRun.Local).RunAsync(Vessels.Nasha, _dry, None);
 
         Assert.True(refused.IsFailure);
         Assert.DoesNotContain("Warning: no privacy", quiet.OutWriter.ToString(), StringComparison.Ordinal);
@@ -500,7 +500,7 @@ public sealed class PublicPassagesProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         PublicPassagesProcessor processor = new(
-            _gpsFixes, _segments, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _gpsFixes, _segments, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), TestRules.Source(), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, _apply, None));
     }
@@ -510,7 +510,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
         PublicTrackingOptions zoned = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Secret place", Lat = 0.0, Lon = -30, RadiusNm = 100 }] };
-        PublicCommand command = new(Processor(zoned), _console);
+        PublicCommand command = new(Processor(zoned), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local);
 
         Result result = await command.RunAsync(Vessels.Nasha, _apply, None);
 
@@ -529,7 +529,7 @@ public sealed class PublicPassagesProcessorFacts
     {
         await SeedAsync();
         await _gpsFixes.WriteAsync([MakeGpsFix("late", _now.AddDays(-1), 9, 9)], None);
-        PublicCommand command = new(Processor(), _console);
+        PublicCommand command = new(Processor(), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local);
 
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
@@ -542,7 +542,7 @@ public sealed class PublicPassagesProcessorFacts
     public async Task TheVerbDoesNotWarnWhenTheSegmentsReachTheNewestGpsFix()
     {
         await SeedAsync();
-        PublicCommand command = new(Processor(), _console);
+        PublicCommand command = new(Processor(), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local);
 
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
@@ -553,7 +553,7 @@ public sealed class PublicPassagesProcessorFacts
     [Fact]
     public async Task TheVerbDryRunSaysNothingWasWritten()
     {
-        PublicCommand command = new(Processor(), _console);
+        PublicCommand command = new(Processor(), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local);
 
         await command.RunAsync(Vessels.Nasha, _dry, None);
 
@@ -614,9 +614,9 @@ public sealed class PublicPassagesOptionsFacts
     [Fact]
     public void TheStampDiffersWhenTheDelayGoesToOrFromZeroSoTheRecordIsEmptiedUntilRebuilt()
     {
-        PublicPassagesStamp on = PublicPassagesStamp.Of(new PublicTrackingOptions(), new SegmentOptions().SplitterVersion, "hash");
-        PublicPassagesStamp off = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 0 }, new SegmentOptions().SplitterVersion, "hash");
-        PublicPassagesStamp oneMinute = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 1 }, new SegmentOptions().SplitterVersion, "hash");
+        PublicPassagesStamp on = PublicPassagesStamp.Of(new PublicTrackingOptions(), TestRules.DefaultVersion, "hash");
+        PublicPassagesStamp off = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 0 }, TestRules.DefaultVersion, "hash");
+        PublicPassagesStamp oneMinute = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 1 }, TestRules.DefaultVersion, "hash");
 
         Assert.NotEqual(on, off);
         Assert.NotEqual(off, oneMinute);

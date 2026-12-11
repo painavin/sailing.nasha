@@ -21,6 +21,7 @@ using System.Linq;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Logbook;
@@ -77,7 +78,6 @@ public sealed class LogbookOptions
     public const int MaxLatestNotes = 100;
 
     public const int DefaultPageSize = 10;
-
     public const int HardMaxPageSize = 1000;
 
     public const int MaxSectionPageSize = 100;

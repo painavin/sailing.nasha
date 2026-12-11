@@ -25,6 +25,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -60,12 +61,13 @@ public sealed class PassageLogProcessor(
     ISegmentStore segmentStore,
     ILegStaySplitter splitter,
     IAuditLog auditLog,
-    IOptionsMonitor<SegmentOptions> options,
+    SplitRulesSource rulesSource,
     TimeProvider timeProvider)
 {
     public const string Actor = "segments";
 
     // Reads go in windows so one query never has to hold years of GPS fixes.
+    [FixedLimit(FixedLimitArea.Processing, "The span of GPS fixes read in one query when the segments are built")]
     public static readonly TimeSpan ReadWindow = TimeSpan.FromDays(31);
 
     public async Task<Result<SegmentsRun>> RunAsync(SegmentRunRequest request, CancellationToken cancellationToken)
@@ -84,9 +86,9 @@ public sealed class PassageLogProcessor(
             return gpsFixes.Error;
         }
 
-        SegmentOptions settings = options.CurrentValue;
-        string version = settings.SplitterVersion;
-        LegStaySplit split = splitter.Split(vesselId, gpsFixes.Value, settings);
+        SplitRules rules = rulesSource.Current;
+        string version = rules.SplitterVersion;
+        LegStaySplit split = splitter.Split(vesselId, gpsFixes.Value, rules);
         // A rebuild replaces every segment, so the old ones go first without being read: one in an old stored shape could not be read.
         int purgedCount = 0;
         if (request.Rebuild && request.Apply)

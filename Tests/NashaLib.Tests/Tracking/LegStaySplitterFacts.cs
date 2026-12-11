@@ -14,14 +14,14 @@ namespace NashaLib.Tests;
 public sealed class LegStaySplitterFacts
 {
     // Midnight is 00:00 UTC here; tracks start at 12:00, so a stop of 14 hours or more spans one.
-    private static readonly SegmentOptions _defaults = new() { BoatTimeZone = "UTC" };
+    private static readonly SplitRules _defaults = new(new SegmentOptions(), "UTC");
 
     private static readonly TimeSpan _night = TimeSpan.FromMinutes(840);
 
-    private static LegStaySplit Split(IEnumerable<GpsFix> gpsFixes, SegmentOptions? options = null) =>
+    private static LegStaySplit Split(IEnumerable<GpsFix> gpsFixes, SplitRules? options = null) =>
         new LegStaySplitter().Split(Vessels.Nasha, [.. gpsFixes], options ?? _defaults);
 
-    private static LegStaySplit Split(SyntheticTrack track, SegmentOptions? options = null) => Split(track.GpsFixes, options);
+    private static LegStaySplit Split(SyntheticTrack track, SplitRules? options = null) => Split(track.GpsFixes, options);
 
     private static IEnumerable<SegmentKind> Kinds(LegStaySplit split) => split.Segments.Select(segment => segment.Kind);
 
@@ -168,8 +168,8 @@ public sealed class LegStaySplitterFacts
         // 12:00 UTC to 02:00 UTC next day is a night in UTC; in a zone nine hours ahead local midnight is 15:00 UTC, also inside, but 18 hours ahead it is 06:00 UTC, outside.
         SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(60);
 
-        Assert.Equal(1, Split(track, new SegmentOptions { BoatTimeZone = "UTC" }).Stays);
-        Assert.Equal(0, Split(track, new SegmentOptions { BoatTimeZone = "Pacific/Kiritimati" }).Stays);
+        Assert.Equal(1, Split(track, new SplitRules(new SegmentOptions(), "UTC")).Stays);
+        Assert.Equal(0, Split(track, new SplitRules(new SegmentOptions(), "Pacific/Kiritimati")).Stays);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class LegStaySplitterFacts
     [Fact]
     public void ASpeedJustUnderTheGateIsKeptAndJustOverIsDropped()
     {
-        SegmentOptions gate = new() { MaxPlausibleSpeedKn = 20, BoatTimeZone = "UTC" };
+        SplitRules gate = new(new SegmentOptions { MaxPlausibleSpeedKn = 20 }, "UTC");
         SyntheticTrack under = new SyntheticTrack().Start().Sail(10, knots: 19.5, stepMinutes: 5);
         SyntheticTrack over = new SyntheticTrack().Start().Sail(10, knots: 20.5, stepMinutes: 5);
 
@@ -322,9 +322,9 @@ public sealed class LegStaySplitterFacts
     [Fact]
     public void GapHoursTakesFractions()
     {
-        SegmentOptions options = new() { GapHours = 0.5, BoatTimeZone = "UTC" };
+        SplitRules options = new(new SegmentOptions { GapHours = 0.5 }, "UTC");
 
-        Assert.Equal(TimeSpan.FromMinutes(30), options.Gap);
+        Assert.Equal(TimeSpan.FromMinutes(30), options.Segments.Gap);
         Assert.True(Split(new SyntheticTrack().Start().Stay(120, stepMinutes: 31), options).Gaps > 0);
         Assert.Equal(0, Split(new SyntheticTrack().Start().Stay(120, stepMinutes: 30), options).Gaps);
     }
@@ -375,8 +375,8 @@ public sealed class LegStaySplitterFacts
     {
         SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(25).Stay(1320);
 
-        LegStaySplit kept = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegGpsFixes = 3 });
-        LegStaySplit dropped = Split(track, new SegmentOptions { BoatTimeZone = "UTC", MinLegGpsFixes = 8 });
+        LegStaySplit kept = Split(track, new SplitRules(new SegmentOptions { MinLegGpsFixes = 3 }, "UTC"));
+        LegStaySplit dropped = Split(track, new SplitRules(new SegmentOptions { MinLegGpsFixes = 8 }, "UTC"));
 
         Assert.Equal(1, kept.Legs);
         Assert.Equal(0, dropped.Legs);
@@ -402,11 +402,12 @@ public sealed class LegStaySplitterFacts
 
         Assert.Equal(first.Segments, second.Segments);
         Assert.Equal(first.Segments.Select(segment => segment.Id), second.Segments.Select(segment => segment.Id));
-        SegmentOptions changed = new() { StayMinMinutes = 45, BoatTimeZone = "UTC" };
+        SplitRules changed = new(new SegmentOptions { StayMinMinutes = 45 }, "UTC");
+        SplitRules otherZone = new(new SegmentOptions(), "Pacific/Auckland");
         Assert.NotEqual(_defaults.SplitterVersion, changed.SplitterVersion);
         Assert.All(first.Segments, segment => Assert.Equal(_defaults.SplitterVersion, segment.SplitterVersion));
         Assert.StartsWith(LegStaySplitter.RulesVersion + ";", _defaults.SplitterVersion, StringComparison.Ordinal);
-        Assert.NotEqual(_defaults.SplitterVersion, new SegmentOptions().SplitterVersion);
+        Assert.NotEqual(_defaults.SplitterVersion, otherZone.SplitterVersion);
     }
 
     [Fact]

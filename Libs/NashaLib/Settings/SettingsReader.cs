@@ -91,6 +91,7 @@ public interface ISettingsReader
 
 public sealed class SettingsReader(ISettingsStore store, TimeProvider timeProvider, ILogger<SettingsReader>? logger = null) : ISettingsReader
 {
+    [FixedLimit(FixedLimitArea.Requests, "How long stored settings are cached before they are read again")]
     public static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(30);
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;

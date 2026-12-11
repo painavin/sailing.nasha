@@ -22,6 +22,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using NashaLib.Settings;
+
 namespace NashaLib.Tracking;
 
 // A stored Leg segment and its line: the cleaned GPS fixes from Start to End, oldest first. Open means the segment is still
@@ -86,30 +88,38 @@ public sealed record PublicPassagesResult(
 public static class PublicPassagesBuilder
 {
     // Per passage; the simplify tolerance doubles from 20 m until a leg fits.
+    [FixedLimit(FixedLimitArea.Privacy, "Most points in one public passage; the line is simplified until it fits", "points")]
     public const int MaxPointsPerPassage = 100;
 
     // The newest passages are kept; with 100 points each the stored document stays well under 1 MB.
+    [FixedLimit(FixedLimitArea.Privacy, "Most passages in the public record; the newest are kept", "passages")]
     public const int MaxPassages = 100;
 
+    [FixedLimit(FixedLimitArea.Privacy, "First simplification tolerance of a public passage; it doubles until the passage fits", "m")]
     public const double StartToleranceM = 20;
 
     // Part of the stored record's stamp: change it when a rule here changes what is published, so old records are never served.
     public const string RuleVersion = "public-rules-4";
 
     // A GPS fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
+    [FixedLimit(FixedLimitArea.Privacy, "A GPS fix or Leg dated further ahead of the clock than this has an untrusted time")]
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
 
     // A zone is trimmed at its radius plus this. It also covers the rounding of published positions (under 11 m) and the gap
     // between a great-circle run and the line the map draws over short runs.
+    [FixedLimit(FixedLimitArea.Privacy, "Extra distance beyond a privacy zone's radius inside which GPS fixes are dropped from a public passage", "nm")]
     public const double ZoneSegmentMarginNm = 0.2;
 
     // Faster between two GPS fixes than any boat goes: a glitch. Only guards the geometry (no line is drawn through a jump);
     // it is not a speed filter on the data and is not used for anything else.
+    [FixedLimit(FixedLimitArea.Privacy, "A step between two GPS fixes faster than this is a jump: no line is drawn through it", "kn")]
     public const double MaxPlausibleSpeedKnots = 40;
 
     // GPS fixes this close at the same time are not an impossible speed.
+    [FixedLimit(FixedLimitArea.Privacy, "GPS fixes with no time between them are a jump only if further apart than this", "m")]
     private const double MinStepMetres = 25;
 
+    [FixedLimit(FixedLimitArea.Privacy, "Decimal places kept in a published coordinate (about 11 m)", "decimals")]
     private const int OutputDecimals = 4;
 
     public static PublicPassagesResult Build(PublicPassagesRequest request)

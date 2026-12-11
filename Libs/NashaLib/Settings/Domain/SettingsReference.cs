@@ -41,7 +41,7 @@ public static partial class SettingsReference
         return NonAlphanumeric().Replace(key.ToLowerInvariant(), "-");
     }
 
-    public static string Render(IReadOnlyList<SettingDefinition> catalog)
+    public static string Render(IReadOnlyList<SettingDefinition> catalog, IReadOnlyList<FixedLimitRow>? fixedLimits = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
 
@@ -71,6 +71,11 @@ public static partial class SettingsReference
             text.Append($"| [{area.Key.Label()}](#area-{area.Key.ToSlug()}) | {area.Count()} | {area.Count(setting => setting.Wired)} |\n");
         }
 
+        if (fixedLimits is { Count: > 0 })
+        {
+            text.Append($"\nFixed constants that are not settings: [{fixedLimits.Count} listed below](#constants-not-settings).\n");
+        }
+
         text.Append("\n## Kinds\n\n");
         text.Append("| Kind | Meaning |\n|---|---|\n");
         text.Append("| Value | Stored and editable on the settings page once wired. A stored value replaces the default. |\n");
@@ -94,7 +99,27 @@ public static partial class SettingsReference
             }
         }
 
+        if (fixedLimits is { Count: > 0 })
+        {
+            AppendFixedLimits(text, fixedLimits);
+        }
+
         return text.ToString().ReplaceLineEndings("\n");
+    }
+
+    private static void AppendFixedLimits(StringBuilder text, IReadOnlyList<FixedLimitRow> limits)
+    {
+        text.Append("\n<a id=\"constants-not-settings\"></a>\n\n## Constants (not settings)\n\n");
+        text.Append("These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.\n\n");
+        text.Append($"**{limits.Count} constants.**\n");
+        foreach (IGrouping<FixedLimitArea, FixedLimitRow> area in limits.GroupBy(limit => limit.Area))
+        {
+            text.Append($"\n### {area.Key.Label()}\n\n| Constant | Value | What it does |\n|---|---|---|\n");
+            foreach (FixedLimitRow limit in area)
+            {
+                text.Append($"| `{limit.Name}` | {Cell(limit.Value)} | {Cell(limit.Meaning)} |\n");
+            }
+        }
     }
 
     private static string Row(SettingDefinition setting) =>

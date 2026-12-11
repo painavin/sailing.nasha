@@ -20,6 +20,7 @@ using System.Linq;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
@@ -39,6 +40,7 @@ public sealed class PublicTrackingOptions
 
     public const double MaxHoldBackNm = 500;
 
+    [FixedLimit(FixedLimitArea.Privacy, "Most privacy zones the setting accepts", "zones")]
     public const int MaxPrivacyZones = 50;
 
     public int DelayMinutes { get; set; } = DefaultDelayMinutes;

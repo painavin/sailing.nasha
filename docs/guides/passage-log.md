@@ -33,7 +33,7 @@ GPS fixes 180 m east and 180 m west of the anchor are 360 m apart and one Stay; 
 
 Tests: `LegStaySplitterFacts` covers a daylight saving change both ways (`ALocalMidnightIsFoundAcrossDaylightSavingChanges`).
 A changed zone is a different splitter version and needs `--rebuild`.
-Pick the new zone from the "Time zone for nights" menu on the settings page ([admin settings, time zone menu](admin-settings.md#time-zone-settings-a-menu-not-typing)).
+Pick the new zone from the "Boat time zone" menu on the settings page (General, "The boat"); it is the one zone setting, so the site shows times in it too. A value saved earlier under `Nasha:Tracking:Segments:BoatTimeZone` is no longer read ([admin settings, time zone menu](admin-settings.md#time-zone-settings-a-menu-not-typing)).
 
 ## 4. The record (`Segment`)
 
@@ -88,6 +88,8 @@ Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
 
 The mechanism is described in [GPS fix processing §3](../architecture/gps-fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new GPS fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the three steps in order.
 This section keeps what is specific to using it.
+
+**By hand:** `NashaApp tracking process --apply` runs step 1 only, under the same run lock and lease as the button (source Cli); a live run gives a Busy refusal and nothing is written. A dry run takes no lock ([GPS fix processing](../architecture/gps-fix-processing.md#32-the-run-service)).
 
 **The Process positions button** (Settings, Map and tracking, Processing; Owner only): `POST /api/tracking/process` with `{ rebuild, confirm }` calls `ProcessRunner.RunAsync` with source Button and the signed-in owner's object id as the actor, so the audit entries `tracking.process.run` (and `tracking.process.rebuild`) carry the owner.
 The role is checked first on both hosts and before the body is read; `rebuild` without `confirm` is a 400 on the `confirm` field and nothing runs; a live run is a 409 (`ErrorKind.Busy`); the queue can never rebuild.

@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.People;
@@ -27,6 +28,7 @@ namespace NashaLib.People;
 public sealed record PersonRecord(string Id, string DisplayName, string? Email, IReadOnlyList<string> Roles, DateTimeOffset LastSeen, DateTimeOffset? LeftAt = null)
 {
     // Records only the last sign-in's day, so an unchanged person costs one write a day.
+    [FixedLimit(FixedLimitArea.Time, "A person record is rewritten when the new sign-in is more than this later than the stored one")]
     public static readonly TimeSpan RefreshAfter = TimeSpan.FromDays(1);
 
     public static PersonRecord From(PersonSignIn signIn, DateTimeOffset now)

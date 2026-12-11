@@ -19,15 +19,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Settings;
 
 
 namespace NashaApi.Apis;
@@ -45,6 +43,7 @@ public sealed partial class LogbookApi(
     ILogger<LogbookApi> logger)
 {
     // Hosts refuse a larger body unread; the value and its reasoning are in architecture §8.
+    [FixedLimit(FixedLimitArea.Requests, "Largest body the logbook calls accept", "bytes")]
     public const int MaxRequestBytes = 32 * 1024;
 
     // X4: the append outlives a caller who disconnects after the write, but never hangs a request.

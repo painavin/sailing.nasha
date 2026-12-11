@@ -7,9 +7,9 @@ import { buildZoneGroups } from './time-zones';
 const winter = new Date('2026-01-15T12:00:00Z');
 
 const row = sampleSetting({
-  key: 'Nasha:Tracking:Segments:BoatTimeZone',
-  category: 'map',
-  label: 'Time zone for nights',
+  key: 'Nasha:Logbook:BoatTimeZone',
+  category: 'general',
+  label: 'Boat time zone',
   type: 'choice',
   value: 'America/New_York',
   choiceList: 'time-zones',
@@ -29,7 +29,7 @@ function render(value: string, groups = buildZoneGroups(sampleTimeZones, winter)
 describe('TimeZoneSelect', () => {
   it('is one labelled menu whose option values are the ids and whose text is the readable label', () => {
     const html = render('America/New_York');
-    expect(html).toContain('aria-labelledby="Nasha-Tracking-Segments-BoatTimeZone-label"');
+    expect(html).toContain('aria-labelledby="Nasha-Logbook-BoatTimeZone-label"');
     expect(html).toContain('<optgroup label="America">');
     expect(html).toContain('<optgroup label="Asia">');
     expect(html).toContain(
