@@ -320,7 +320,7 @@ To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `
   - It needs `pnpm build` first, so it isn't part of `pnpm test`, which CI runs before the build.
   - A new whole-page rule (something every page must have) goes here.
 - **End-to-end** (`pnpm test:e2e`, `e2e/`, config `playwright.config.ts`): Playwright and axe-core in a real browser.
-  - `home.spec.ts` checks that Home loads with a title and exactly one `h1`, shows "Sample data" by every boat figure on Home and Stats ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), keeps the timelapse still under reduced motion, and lets Tab reach the theme switch.
+  - `home.spec.ts` checks that Home loads with a title and exactly one `h1`, shows "Sample data" by the boat figures that are still placeholders (power today) ([boat-data §2](../architecture/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), and lets Tab reach the theme switch. `season-timelapse.spec.ts` covers the Stats season timelapse card with both calls stubbed (public, crew, no years, a failed call, keyboard, axe in both themes).
   - `navigation.spec.ts` covers the tabs (each opens its page and is marked current, Back, the keyboard, the phone tab bar's sideways scroll and edge fades, no sideways page scroll), the regions-only Where we are page, and axe in light and dark on every page (Q13, decision #25).
   - `header.spec.ts` covers:
     - The header signed out, as a guest (no Logbook or Admin tab; the account page thanks them, in both themes), as crew and as owner.

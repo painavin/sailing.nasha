@@ -1938,3 +1938,20 @@ Its `Sources` entry is `stored-legs-2`, the same string as the miles; the other 
 - **Why:** With the midnight rule (#91) a Stay needs a local midnight, so a Leg is a journey with no night in between, and the where-we-are page already shows each Leg as a passage.
 - **Rejected options:** A passage as a whole journey made of several Legs and Stays.
 - **Status:** Decided
+
+<a id="decision-102"></a>
+
+### 102. The season timelapse is a card on the stats page: one calendar year, played from two role-picked endpoints.
+
+*2026-12-11*
+
+Navin decided the season timelapse (S9) lives on the **stats page**, not the landing page (L8 is amended), and how it works.
+A **season is a calendar year in the boat's time zone** (`Nasha:Logbook:BoatTimeZone`, grouped on the server); a Leg belongs to the year it started in.
+Two endpoints serve it: `GET /api/timelapse/years` (the years, newest first, that hold a passage the caller may see) and `GET /api/timelapse/years/{year}` (the year's Legs in time order as one `MultiLineString` with each GPS fix's real time and each Leg's id, span and distance, plus the year's total sailing time and distance).
+The **server picks the source from the caller's role and the client never chooses it**: Crew, Lookout, Editor and Owner read the stored Legs the way `GET /api/tracking/segments` does, everyone else (anonymous and Guest) reads the public passages through one seam, `ITimelapsePublicLegs`, today the same call as `GET /api/public/passages`.
+Stays are never in the answer for any role. No privacy rule is new and none is weakened: the public answer is exactly the public passages, so every point an anonymous caller gets is one `GET /api/public/passages` returns.
+The answer is never HTTP-cached, because one URL answers differently by role. The card plays the Legs back to back with every Stay cut out, so the scrubber covers sailing time only.
+
+- **Why:** A year is what a visitor means by "a season", and a role-picked source gives one card for every audience with no second privacy path to review. Playing only Legs makes a year of mostly anchoring watchable.
+- **Rejected options:** Choosing the source in the URL or the query (the client could ask for the wrong one); a season as a date range or a sailing season (needs a rule that can disagree with the boat's calendar); a stored precomputed track per year (not needed until the measured payload says so); the landing page (the stats page already holds the voyage's numbers).
+- **Status:** Decided

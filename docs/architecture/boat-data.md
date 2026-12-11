@@ -10,24 +10,22 @@ No component builds its own source or hard-codes numbers.
 
 ```ts
 interface BoatDataSource {
-  readonly sample: Record<'seasonTrack' | 'powerToday' | 'regionMap', boolean>; // true → that feature shows "Sample data"
-  getSeasonTrack(signal?: AbortSignal): Promise<SeasonTrack>; // L8, S9
+  readonly sample: Record<'powerToday' | 'regionMap', boolean>; // true → that feature shows "Sample data"
   getPowerToday(signal?: AbortSignal): Promise<PowerToday>; // S1
 }
 ```
 
 | Type | Fields | Requirement |
 |---|---|---|
-| `SeasonTrack` | `season`, `points: GeoPoint[]` (`lat`, `lon` in WGS 84 degrees) | L8, S9: the public track, already simplified, delayed and privacy-trimmed by the server (S3–S5) |
 | `PowerToday` | `solarKwh`, `usedKwh` (since local midnight), `batteryPercent` (house bank) | S1: power use and solar output on the public stats page |
 
 **Lifetime stats are not part of `BoatDataSource`.**
 They are real: `StatsBar.astro` is built with dashes and fills the six counters in the browser from `GET /api/stats/lifetime` (`lib/lifetime-stats.ts`, `lib/lifetime-stats-view.ts`), so no built page holds a count and the bar carries no "Sample data" label.
 Definitions, the record and the endpoint: [lifetime stats](../guides/lifetime-stats.md).
-The label is per feature (`sampleDataLabel(boatData, 'seasonTrack')`); the season track, power and the region map stay sample.
+The label is per feature (`sampleDataLabel(boatData, 'powerToday')`); power and the region map stay sample. The season track is gone from `boatData` (decision #102).
 
 Today `boatData` is `PlaceholderBoatData`.
-In **Phase 4a** it becomes a source that reads the public stats and season track from NashaApi; the components (`TimelapseTeaser.astro`, `PowerToday.astro`) don't change.
+In **Phase 4a** it becomes a source that reads the public stats from NashaApi; the component (`PowerToday.astro`) doesn't change.
 The back end gets its own `PlaceholderBoatData` in `NashaLib/Boat/` behind the same contract when it needs one (plan §1 point 5); the front-end class names it in a comment so the two stay paired.
 
 ## 2. Placeholder rules, and how the code meets them
@@ -42,7 +40,7 @@ The back end gets its own `PlaceholderBoatData` in `NashaLib/Boat/` behind the s
 Detail for the first two rows, in the same order:
 
 - **The label.**
-  - `TimelapseTeaser` and `PowerToday` render it as a visible badge next to their heading.
+  - `PowerToday` renders it as a visible badge next to its heading.
   - The Where we are map no longer does: it shows the real public passages, [public passages](../guides/public-passages.md).
   - `StatsBar` does not (real data).
   - Tested in `boat-data.test.ts`, `components.test.ts`, `dist-tests/lifetime-stats.test.ts` and `e2e/home.spec.ts`.
@@ -65,18 +63,15 @@ The loop's shape comes from fixed values, not random ones, so every build draws 
 |---|---|---|
 | [`StatsBar.astro`](../../Webs/NashaSite/src/components/StatsBar.astro) | The six L9/S8 counters from `statItems()` ([`stat-items.ts`](../../Webs/NashaSite/src/lib/stat-items.ts)), with units (nm, nights) | A `<section>` named by its `<h2>`, and a `<dl>` with one `<dt>`/`<dd>` per counter. "nm" is read aloud as "nautical miles". The sample label describes the list (`aria-describedby`). |
 | [`PowerToday.astro`](../../Webs/NashaSite/src/components/PowerToday.astro) | Stats page, "On board today": solar today, power used today, batteries, from `powerItems()` | A `<section>` named by its `<h2>`, and a `<dl>`. "kWh" is read aloud as "kilowatt hours". The sample label describes the list. |
-| [`TimelapseTeaser.astro`](../../Webs/NashaSite/src/components/TimelapseTeaser.astro) | The season track as an inline SVG path, drawn once with CSS, and the caption "Season timelapse — coming when the boat's tracker is connected" | `role="img"` with a title and description. **Static when the visitor reduces motion**; otherwise the draw plays once, in 4 s, under WCAG 2.2.2's 5-second limit, so no pause control is needed. |
+| The season timelapse | **No longer a placeholder**: the card is an island that loads from the API, see [timelapse](timelapse.md). It replaced `TimelapseTeaser.astro` and its sample season track. | (see that page) |
 
-They build at build time (`StatsBar` takes an optional `heading`, "Lifetime" on the Stats page; it is on Home and Stats, the other two on Stats only), and work in light and dark (decision #25).
-The teaser has **no map tiles, scripts or network requests** (Q14); the real timelapse (S9, Phase 4b) replaces it.
-`trackToSvgPath()` ([`track-svg.ts`](../../Webs/NashaSite/src/lib/track-svg.ts)) projects points equirectangularly with a cos(latitude) correction, which is fine for one season's extent but not a map projection.
+They build at build time (`StatsBar` takes an optional `heading`, "Lifetime" on the Stats page; it is on Home and Stats, `PowerToday` on Stats only), and work in light and dark (decision #25).
 
 ## 5. Tests
 
 | File | Covers |
 |---|---|
-| `src/lib/boat-data.test.ts` | Sample flag, label rule, the closed and deterministic track, distance from Florida and Seattle, the haversine helper ([`geo.ts`](../../Webs/NashaSite/src/lib/geo.ts)) |
+| `src/lib/boat-data.test.ts` | Sample flag, label rule, the haversine helper ([`geo.ts`](../../Webs/NashaSite/src/lib/geo.ts)) |
 | `src/lib/stat-items.test.ts` | Counter order, number formatting, units, and the power figures |
-| `src/lib/track-svg.test.ts` | Path shape, points inside the view box, north at the top |
-| `src/components/components.test.ts` | Both components render through Astro's container API with the label, list, SVG and caption, and no external URLs |
+| `src/components/components.test.ts` | Both components render through Astro's container API with the label and list, and no external URLs |
 | `e2e/home.spec.ts` | Playwright: see [dev-setup §4](../guides/dev-setup.md#4-tests-and-checks) |
