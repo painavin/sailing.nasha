@@ -158,6 +158,11 @@ public static class SettingValidator
             return Error.Validation($"\"{definition.Label}\" can have at most {definition.MaxItems} entries.");
         }
 
+        if (array.Count < definition.MinItems)
+        {
+            return Error.Validation($"\"{definition.Label}\" needs at least {definition.MinItems} {(definition.MinItems == 1 ? "entry" : "entries")}.");
+        }
+
         switch (definition.ListShape)
         {
             case ListShape.Zones:
@@ -174,21 +179,23 @@ public static class SettingValidator
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var items = new List<JsonNode?>(array.Count);
-        foreach (var item in array)
+        for (var entryIdx = 0; entryIdx < array.Count; entryIdx++)
         {
+            // Messages name the position, never the text: a recipient address must not reach a log (Sensitive, decision #88).
+            var item = array[entryIdx];
             if (item is null || Element(item) is not { ValueKind: JsonValueKind.String } element || element.GetString()!.Trim() is not { Length: > 0 and <= 100 } text || HasControlCharacters(text))
             {
-                return Error.Validation($"Each entry in \"{definition.Label}\" must be text of 1 to 100 characters.");
+                return Error.Validation($"Entry {entryIdx + 1} in \"{definition.Label}\" must be text of 1 to 100 characters.");
             }
 
             if (definition.ItemPattern is { } pattern && !Regex.IsMatch(text, pattern, RegexOptions.CultureInvariant, _patternTimeout))
             {
-                return Error.Validation($"\"{text}\" isn't in the expected form for \"{definition.Label}\".");
+                return Error.Validation($"Entry {entryIdx + 1} in \"{definition.Label}\" isn't in the expected form.");
             }
 
             if (!seen.Add(text))
             {
-                return Error.Validation($"\"{text}\" appears twice in \"{definition.Label}\".");
+                return Error.Validation($"Entry {entryIdx + 1} in \"{definition.Label}\" repeats an earlier one.");
             }
 
             items.Add(JsonValue.Create(text));
@@ -201,19 +208,20 @@ public static class SettingValidator
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var items = new List<JsonNode?>(array.Count);
-        foreach (var item in array)
+        for (var entryIdx = 0; entryIdx < array.Count; entryIdx++)
         {
+            var item = array[entryIdx];
             var nameNode = (item as JsonObject)?["name"];
             var onNode = (item as JsonObject)?["on"];
             if (nameNode is null || Element(nameNode) is not { ValueKind: JsonValueKind.String } name || name.GetString()!.Trim() is not { Length: > 0 and <= 100 } text
                 || onNode is null || Element(onNode) is not { ValueKind: JsonValueKind.True or JsonValueKind.False } on)
             {
-                return Error.Validation($"Each entry in \"{definition.Label}\" needs a name and an on or off value.");
+                return Error.Validation($"Entry {entryIdx + 1} in \"{definition.Label}\" needs a name and an on or off value.");
             }
 
             if (!seen.Add(text))
             {
-                return Error.Validation($"\"{text}\" appears twice in \"{definition.Label}\".");
+                return Error.Validation($"Entry {entryIdx + 1} in \"{definition.Label}\" repeats an earlier one.");
             }
 
             items.Add(new JsonObject { ["name"] = text, ["on"] = on.GetBoolean() });

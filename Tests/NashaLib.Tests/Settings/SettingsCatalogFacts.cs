@@ -31,7 +31,7 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void EveryValueDefaultPassesItsOwnValidation()
     {
-        foreach (var setting in SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Value))
+        foreach (var setting in SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Value && setting.MinItems == 0))
         {
             var choices = setting.ChoiceSource is null ? null : Array.Empty<string>();
             var result = SettingValidator.Validate(setting, setting.Default, choices);
@@ -39,18 +39,44 @@ public sealed class SettingsCatalogFacts
         }
     }
 
+    // A wired setting is one something reads. Add a key here, with its consumer, in the same change that wires it: a new wired
+    // key with no entry fails, so a row can never look live while nothing reads it (review of decision #88, finding 3).
+    private static readonly Dictionary<string, Type> _consumers = new(StringComparer.Ordinal)
+    {
+        [SettingKeys.PublicDelayHours] = typeof(PublicPassagesProcessor),
+        [SettingKeys.PublicHoldBackNm] = typeof(PublicPassagesProcessor),
+        [SettingKeys.PublicPrivacyZones] = typeof(PublicPassagesProcessor),
+        [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
+        [SettingKeys.BasemapTilesFile] = typeof(BasemapApi),
+    };
+
     [Fact]
-    public void OnlyTheSettingsSomethingReadsAreWiredAndEverythingElseIsComingSoon()
+    public void EveryWiredSettingHasAConsumerAndNothingElseIsWired()
     {
         var wired = SettingsCatalog.All.Where(setting => setting.Wired).Select(setting => setting.Key).Order().ToArray();
-        string[] expected =
-        [
-            SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertClearGapMinutes, SettingKeys.AlertEscalateMinutes,
-            SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertHeelDegrees, SettingKeys.AlertRecipients, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots,
-            SettingKeys.BasemapTilesFile, SettingKeys.PublicDelayHours, SettingKeys.PublicHoldBackNm, SettingKeys.PublicPrivacyZones, SettingKeys.StatsSince,
-        ];
-        Assert.Equal(expected.Order().ToArray(), wired);
+        Assert.Equal(_consumers.Keys.Order().ToArray(), wired);
         Assert.All(SettingsCatalog.All.Where(setting => setting.Kind != SettingKind.Value), setting => Assert.False(setting.Wired));
+    }
+
+    [Fact]
+    public void TheAlarmRowsAreComingSoonUntilAnAlarmReadsThem()
+    {
+        string[] alarms = [SettingKeys.AlertRecipients, SettingKeys.AlertEscalateMinutes, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
+        Assert.All(alarms, key =>
+        {
+            Assert.True(SettingsCatalog.TryGet(key, out var setting));
+            Assert.False(setting.Wired, $"{key} must stay Coming soon until a consumer reads it");
+        });
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.AlertRecipients, out var recipients));
+        Assert.Equal(1, recipients.MinItems);
+    }
+
+    [Fact]
+    public void ThePrivacyWeakeningSettingsAskForConfirmation()
+    {
+        Assert.Equal(SettingConfirmation.OnDecrease, SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicDelayHours).Confirmation);
+        Assert.Equal(SettingConfirmation.OnZero, SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PublicHoldBackNm).Confirmation);
+        Assert.True(SettingsCatalog.All.Single(setting => setting.Key == "Nasha:General:ContactForwardTo").Sensitive);
     }
 
     [Fact]

@@ -4,7 +4,10 @@
  *      SettingsService.cs
  *
  *      Reads, saves and resets owner settings (decision #88): catalog validation, then the options validators, a
- *      per-setting ETag check, an audit entry, and the recent-changes list. One setting at a time.
+ *      per-setting ETag check, confirmation where the catalog asks for it, and the audit trail. One setting at a time.
+ *
+ *      A save is: check everything, write an "intent" audit entry (if that fails nothing is written), write the value,
+ *      write the "applied" entry and the change list. The intent entry makes the edit audited before it can take effect.
  *
  * Author
  *
@@ -15,6 +18,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,19 +47,23 @@ public sealed class SettingsService(
     IAuditLog auditLog,
     IEnumerable<ISettingsOptionsCheck> optionsChecks,
     IEnumerable<ISettingChoiceSource> choiceSources,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IReadOnlyList<SettingDefinition>? catalog = null)
 {
     public const int MaxChanges = 20;
 
     private const string ValuesProperty = "values";
 
+    private readonly IReadOnlyList<SettingDefinition> _catalog = catalog ?? SettingsCatalog.All;
+
+    // Reads go through the reader's 30 second cache (a save in this process refreshes it); a stale ETag only means a 412 on save.
     public async Task<Result<IReadOnlyList<SettingState>>> ListAsync(IReadOnlySet<Role> roles, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        var snapshot = await reader.RefreshAsync(cancellationToken);
+        var snapshot = await reader.GetAsync(cancellationToken);
         return Result.Success<IReadOnlyList<SettingState>>(
-            SettingsCatalog.All.Where(definition => RoleRules.Satisfies(roles, definition.ReadRole)).Select(definition => StateOf(definition, snapshot)).ToList());
+            _catalog.Where(definition => RoleRules.Satisfies(roles, definition.ReadRole)).Select(definition => StateOf(definition, snapshot)).ToList());
     }
 
     public async Task<Result<SettingState>> GetAsync(IReadOnlySet<Role> roles, string key, CancellationToken cancellationToken)
@@ -62,7 +71,7 @@ public sealed class SettingsService(
         ArgumentNullException.ThrowIfNull(roles);
 
         var found = Find(key, roles, edit: false);
-        return found.IsFailure ? found.Error : StateOf(found.Value, await reader.RefreshAsync(cancellationToken));
+        return found.IsFailure ? found.Error : StateOf(found.Value, await reader.GetAsync(cancellationToken));
     }
 
     // The choices a Choice setting allows right now, including the run-time ones.
@@ -88,6 +97,21 @@ public sealed class SettingsService(
     public Task<Result<SettingState>> ResetAsync(SettingsEdit edit, CancellationToken cancellationToken) =>
         ChangeAsync(edit, null, reset: true, cancellationToken);
 
+    // Everything a save checks except the ETag and the confirmation, so a CLI dry run can say what would happen.
+    public async Task<Result<JsonNode?>> ValidateAsync(IReadOnlySet<Role> roles, string key, JsonNode? proposed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+
+        var found = Find(key, roles, edit: true);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        var editable = CheckEditable(found.Value);
+        return editable is not null ? editable : await ValidateValueAsync(found.Value, proposed, cancellationToken);
+    }
+
     public async Task<Result<IReadOnlyList<SettingChange>>> ChangesAsync(IReadOnlySet<Role> roles, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(roles);
@@ -106,7 +130,8 @@ public sealed class SettingsService(
                 var key = entry["key"]?.GetValue<string>() ?? string.Empty;
 
                 // Only what the caller could read; a key this build doesn't know is skipped.
-                if (SettingsCatalog.TryGet(key, out var definition) && RoleRules.Satisfies(roles, definition.ReadRole))
+                var definition = _catalog.FirstOrDefault(candidate => candidate.Key == key);
+                if (definition is not null && RoleRules.Satisfies(roles, definition.ReadRole))
                 {
                     changes.Add(new SettingChange(
                         key,
@@ -129,15 +154,61 @@ public sealed class SettingsService(
                 : new SettingState(definition, definition.Default?.DeepClone(), true, SettingsCodec.DefaultETag);
 
     // 404 when it isn't a setting; 403 when the role is too low. The catalog is public knowledge to the owner only.
-    private static Result<SettingDefinition> Find(string key, IReadOnlySet<Role> roles, bool edit)
+    private Result<SettingDefinition> Find(string key, IReadOnlySet<Role> roles, bool edit)
     {
-        if (!SettingsCatalog.TryGet(key, out var definition))
+        var definition = _catalog.FirstOrDefault(candidate => candidate.Key == key);
+        if (definition is null)
         {
             return Error.NotFound("There is no such setting.");
         }
 
         var required = edit ? definition.EditRole : definition.ReadRole;
         return RoleRules.Satisfies(roles, required) ? definition : Error.Forbidden($"This needs the {required} role.");
+    }
+
+    private static Error? CheckEditable(SettingDefinition definition)
+    {
+        if (definition.ReadOnly)
+        {
+            return Error.Validation($"\"{definition.Label}\" is read-only here. {definition.Help}");
+        }
+
+        if (definition.Kind != SettingKind.Value)
+        {
+            return Error.Validation($"\"{definition.Label}\" is shown for information and can't be changed.");
+        }
+
+        return definition.Wired ? null : Error.Validation($"\"{definition.Label}\" is coming soon; nothing reads it yet.");
+    }
+
+    private async Task<Result<JsonNode?>> ValidateValueAsync(SettingDefinition definition, JsonNode? proposed, CancellationToken cancellationToken)
+    {
+        if (definition.ChoiceSource is { } name && !choiceSources.Any(candidate => candidate.Name == name))
+        {
+            return Error.Validation($"The choices for \"{definition.Label}\" can only be listed by the site; use the settings page.");
+        }
+
+        var validated = SettingValidator.Validate(definition, proposed, definition.ChoiceSource is null ? null : await ChoicesAsync(definition, cancellationToken));
+        if (validated.IsFailure)
+        {
+            return validated;
+        }
+
+        var optionsFailure = CheckOptions(definition, validated.Value, await reader.GetAsync(cancellationToken));
+        return optionsFailure is not null ? optionsFailure : validated;
+    }
+
+    private Error? CheckOptions(SettingDefinition definition, JsonNode? normalised, SettingsSnapshot snapshot)
+    {
+        var check = optionsChecks.FirstOrDefault(candidate => definition.Key.StartsWith(candidate.SectionName + ":", StringComparison.Ordinal));
+        if (check is null)
+        {
+            return null;
+        }
+
+        var candidateValues = new Dictionary<string, JsonNode?>(snapshot.Stored, StringComparer.Ordinal) { [definition.Key] = normalised };
+        var checkedValues = check.Check(candidateValues);
+        return checkedValues.IsFailure ? Error.Validation("value", checkedValues.Error.Message) : null;
     }
 
     private async Task<Result<SettingState>> ChangeAsync(SettingsEdit edit, JsonNode? proposed, bool reset, CancellationToken cancellationToken)
@@ -174,46 +245,53 @@ public sealed class SettingsService(
             normalised = validated.Value;
         }
 
-        var now = timeProvider.GetUtcNow();
-        var noChange = false;
-        JsonNode? before = null;
-        JsonNode? after = null;
+        // Check against what is stored right now, and decide the audit detail from it, before anything is written.
         var area = SettingDocuments.IdOf(definition.Area);
+        var read = await store.ReadAsync(Vessels.Nasha, area, cancellationToken);
+        if (read.IsFailure)
+        {
+            return read.Error;
+        }
+
+        var before = StoredValue(definition, read.Value);
+        var verdict = Judge(edit, definition, before, reset ? definition.Default : normalised, reset);
+        if (verdict.Failure is not null)
+        {
+            return verdict.Failure;
+        }
+
+        var after = reset ? null : normalised;
+        var now = timeProvider.GetUtcNow();
+        if (verdict.NoChange)
+        {
+            return StateOfValue(definition, before);
+        }
+
+        // 1. Intent: audited before it can take effect. If this throws, nothing has been written and the request fails (X4).
+        var effectiveBefore = before ?? definition.Default;
+        var effectiveAfter = reset ? definition.Default : normalised;
+        var detail = AuditDetail(definition, effectiveBefore, effectiveAfter);
+        await auditLog.AppendAsync(Entry(edit, now, AuditActions.SettingIntent, definition, [$"intent: {ActionName(definition, reset)}", .. detail]), cancellationToken);
+
+        // 2. The write re-checks the ETag against the fresh document, so a racing save is a conflict, never a lost update.
+        Error? raced = null;
         var written = await store.UpdateAsync(Vessels.Nasha, area, body =>
         {
-            noChange = false;
             var values = body[ValuesProperty] as JsonObject ?? new JsonObject();
-            before = values.TryGetPropertyValue(definition.Key, out var current) && current is not null ? SettingsCodec.Decode(definition, current) : null;
-            var currentETag = SettingsCodec.ETagOf(before);
-            if (!SettingsCodec.SameETag(edit.IfMatch, currentETag))
+            var current = values.TryGetPropertyValue(definition.Key, out var node) && node is not null ? SettingsCodec.Decode(definition, node) : null;
+            if (!SettingsCodec.SameETag(edit.IfMatch, SettingsCodec.ETagOf(current)) || !SettingsCodec.SameValue(current, before))
             {
-                return Error.Conflict("Someone else changed this since you read it.") with { Details = new SettingState(definition, before?.DeepClone() ?? definition.Default?.DeepClone(), before is null, currentETag) };
-            }
-
-            var effectiveBefore = before ?? definition.Default;
-            var effectiveAfter = reset ? definition.Default : normalised;
-            var confirmation = RequiredConfirmation(definition, effectiveBefore, effectiveAfter);
-            if (confirmation is not null && !edit.Confirm)
-            {
-                return Error.Validation("confirm", confirmation);
-            }
-
-            if (SettingsCodec.SameValue(effectiveBefore, effectiveAfter) && (reset ? before is null : before is not null))
-            {
-                noChange = true;
-                after = before;
-                return Result.Success();
+                raced = Error.Conflict("Someone else changed this since you read it.") with { Details = StateOfValue(definition, current) };
+                return raced;
             }
 
             if (reset)
             {
                 values.Remove(definition.Key);
-                after = null;
             }
             else
             {
-                values[definition.Key] = SettingsCodec.Encode(definition, normalised);
-                after = normalised;
+                values[definition.Key] = SettingsCodec.Encode(definition, after);
             }
 
             body[ValuesProperty] = values;
@@ -223,85 +301,50 @@ public sealed class SettingsService(
 
         if (written.IsFailure)
         {
+            // The intent was recorded and the edit did not happen: say so, so the trail never shows a change that didn't occur.
+            await auditLog.AppendAsync(Entry(edit, now, AuditActions.SettingAborted, definition, [$"aborted: {ActionName(definition, reset)}", written.Error.Kind.ToString()]), cancellationToken);
             return written.Error;
         }
 
-        var state = after is null
-            ? new SettingState(definition, definition.Default?.DeepClone(), true, SettingsCodec.DefaultETag)
-            : new SettingState(definition, after.DeepClone(), false, SettingsCodec.ETagOf(after));
-        if (noChange)
-        {
-            return state;
-        }
-
-        // Audit before the change list and the cache: an edit that can't be audited must not look successful (X4).
-        await auditLog.AppendAsync(AuditFor(edit, definition, reset, before ?? definition.Default, after ?? definition.Default, now), cancellationToken);
-        await AddChangeAsync(definition, reset, before, after, now, cancellationToken);
+        // 3. Applied: the completion entry, the change list and a reader refresh.
+        await auditLog.AppendAsync(Entry(edit, now, CompletionAction(definition, reset), definition, ["applied", .. detail]), cancellationToken);
+        await AddChangeAsync(definition, reset, effectiveBefore, effectiveAfter, now, cancellationToken);
         await reader.RefreshAsync(cancellationToken);
-        return state;
+        return StateOfValue(definition, after);
     }
 
-    // Everything a save checks except the ETag and the confirmation, so a CLI dry run can say what would happen.
-    public async Task<Result<JsonNode?>> ValidateAsync(IReadOnlySet<Role> roles, string key, JsonNode? proposed, CancellationToken cancellationToken)
+    private static SettingState StateOfValue(SettingDefinition definition, JsonNode? stored) =>
+        stored is null
+            ? new SettingState(definition, definition.Default?.DeepClone(), true, SettingsCodec.DefaultETag)
+            : new SettingState(definition, stored.DeepClone(), false, SettingsCodec.ETagOf(stored));
+
+    private static JsonNode? StoredValue(SettingDefinition definition, JsonObject? body) =>
+        body?[ValuesProperty] is JsonObject values && values.TryGetPropertyValue(definition.Key, out var node) && node is not null
+            ? SettingsCodec.Decode(definition, node)
+            : null;
+
+    private readonly record struct Verdict(Error? Failure, bool NoChange);
+
+    private static Verdict Judge(SettingsEdit edit, SettingDefinition definition, JsonNode? before, JsonNode? effectiveAfter, bool reset)
     {
-        ArgumentNullException.ThrowIfNull(roles);
-
-        var found = Find(key, roles, edit: true);
-        if (found.IsFailure)
+        if (!SettingsCodec.SameETag(edit.IfMatch, SettingsCodec.ETagOf(before)))
         {
-            return found.Error;
+            return new Verdict(Error.Conflict("Someone else changed this since you read it.") with { Details = StateOfValue(definition, before) }, false);
         }
 
-        var editable = CheckEditable(found.Value);
-        return editable is not null ? editable : await ValidateValueAsync(found.Value, proposed, cancellationToken);
+        var effectiveBefore = before ?? definition.Default;
+        var confirmation = RequiredConfirmation(definition, effectiveBefore, effectiveAfter);
+        if (confirmation is not null && !edit.Confirm)
+        {
+            return new Verdict(Error.Validation("confirm", confirmation), false);
+        }
+
+        var same = SettingsCodec.SameValue(effectiveBefore, effectiveAfter) && (reset ? before is null : before is not null);
+        return new Verdict(null, same);
     }
 
-    private static Error? CheckEditable(SettingDefinition definition)
-    {
-        if (definition.ReadOnly)
-        {
-            return Error.Validation($"\"{definition.Label}\" is read-only here. {definition.Help}");
-        }
-
-        if (definition.Kind != SettingKind.Value)
-        {
-            return Error.Validation($"\"{definition.Label}\" is shown for information and can't be changed.");
-        }
-
-        return definition.Wired ? null : Error.Validation($"\"{definition.Label}\" is coming soon; nothing reads it yet.");
-    }
-
-    private async Task<Result<JsonNode?>> ValidateValueAsync(SettingDefinition definition, JsonNode? proposed, CancellationToken cancellationToken)
-    {
-        if (definition.ChoiceSource is { } name && !choiceSources.Any(candidate => candidate.Name == name))
-        {
-            return Error.Validation($"The choices for \"{definition.Label}\" can only be listed by the site; use the settings page.");
-        }
-
-        var validated = SettingValidator.Validate(definition, proposed, definition.ChoiceSource is null ? null : await ChoicesAsync(definition, cancellationToken));
-        if (validated.IsFailure)
-        {
-            return validated;
-        }
-
-        var optionsFailure = CheckOptions(definition, validated.Value, await reader.RefreshAsync(cancellationToken));
-        return optionsFailure is not null ? optionsFailure : validated;
-    }
-
-    private Error? CheckOptions(SettingDefinition definition, JsonNode? normalised, SettingsSnapshot snapshot)
-    {
-        var check = optionsChecks.FirstOrDefault(candidate => definition.Key.StartsWith(candidate.SectionName + ":", StringComparison.Ordinal));
-        if (check is null)
-        {
-            return null;
-        }
-
-        var candidateValues = new Dictionary<string, JsonNode?>(snapshot.Stored, StringComparer.Ordinal) { [definition.Key] = normalised };
-        var checked_ = check.Check(candidateValues);
-        return checked_.IsFailure ? Error.Validation("value", checked_.Error.Message) : null;
-    }
-
-    // Alarms need confirm on every edit; zones only when a change can make positions public (S4).
+    // Alarms need confirm on every edit; zones when a change can make positions public (S4); the public delay when lowered and the
+    // hold-back distance when set to 0, because both let more positions out.
     private static string? RequiredConfirmation(SettingDefinition definition, JsonNode? before, JsonNode? after)
     {
         switch (definition.Confirmation)
@@ -311,48 +354,116 @@ public sealed class SettingsService(
             case SettingConfirmation.OnRemoveOrShrink:
                 var oldZones = PrivacyZones.Parse(before);
                 var newZones = PrivacyZones.Parse(after);
-                if (oldZones.IsFailure || newZones.IsFailure)
+
+                // A stored list that doesn't parse is replaced only knowingly: it may hide zones nobody can read any more.
+                if (oldZones.IsFailure || newZones.IsFailure || PrivacyZones.Diff(oldZones.Value, newZones.Value).NeedsConfirmation)
                 {
-                    return null;
+                    return "Removing a zone, moving it or making its radius smaller can make positions public. Send confirm to go ahead.";
                 }
 
-                return PrivacyZones.Diff(oldZones.Value, newZones.Value).NeedsConfirmation
-                    ? "Removing a zone, moving it or making its radius smaller can make positions public. Send confirm to go ahead."
+                return null;
+            case SettingConfirmation.OnDecrease:
+                return Number(after) < Number(before)
+                    ? $"Lowering \"{definition.Label}\" can make more positions public. Send confirm to go ahead."
+                    : null;
+            case SettingConfirmation.OnZero:
+                return Number(after) == 0 && Number(before) != 0
+                    ? $"Setting \"{definition.Label}\" to 0 turns the protection off. Send confirm to go ahead."
                     : null;
             default:
                 return null;
         }
     }
 
-    private static AuditEntry AuditFor(SettingsEdit edit, SettingDefinition definition, bool reset, JsonNode? before, JsonNode? after, DateTimeOffset now)
+    private static decimal Number(JsonNode? node)
     {
-        var fields = new List<string> { definition.Key };
-        var action = reset ? AuditActions.SettingReset : AuditActions.SettingUpdate;
+        if (node is not JsonValue)
+        {
+            return 0m;
+        }
+
+        var element = System.Text.Json.JsonSerializer.SerializeToElement(node);
+        return element.ValueKind == System.Text.Json.JsonValueKind.Number && element.TryGetDecimal(out var number) ? number : 0m;
+    }
+
+    private static string ActionName(SettingDefinition definition, bool reset) =>
+        CompletionAction(definition, reset);
+
+    private static string CompletionAction(SettingDefinition definition, bool reset)
+    {
         if (definition.Confirmation == SettingConfirmation.Always)
         {
-            // The stronger entry: it says the edit was confirmed (CLAUDE.md, alarm settings).
-            action = reset ? AuditActions.SettingAlarmReset : AuditActions.SettingAlarmUpdate;
+            // The stronger entry (CLAUDE.md, alarm settings).
+            return reset ? AuditActions.SettingAlarmReset : AuditActions.SettingAlarmUpdate;
+        }
+
+        return definition.ListShape == ListShape.Zones && definition.Type == SettingType.List
+            ? AuditActions.SettingZoneUpdate
+            : reset ? AuditActions.SettingReset : AuditActions.SettingUpdate;
+    }
+
+    private static AuditEntry Entry(SettingsEdit edit, DateTimeOffset now, string action, SettingDefinition definition, IEnumerable<string> fields) =>
+        new(now, edit.Actor, Vessels.Nasha, action, SettingDocuments.DocumentType, definition.Key, [definition.Key, .. fields.Select(Clip).Take(AuditLimits.MaxChangedFields - 1)]);
+
+    // Names and plain numbers only. A zone is named, never located; recipients are counted and hashed, never listed.
+    private static List<string> AuditDetail(SettingDefinition definition, JsonNode? before, JsonNode? after)
+    {
+        var fields = new List<string>();
+        if (definition.Confirmation == SettingConfirmation.Always)
+        {
             fields.Add("confirmed");
+            if (definition.Type is SettingType.Int or SettingType.Duration or SettingType.Decimal)
+            {
+                fields.Add(string.Create(CultureInfo.InvariantCulture, $"before: {Number(before)}"));
+                fields.Add(string.Create(CultureInfo.InvariantCulture, $"after: {Number(after)}"));
+            }
+            else if (definition.Type == SettingType.List)
+            {
+                fields.Add($"recipients before: {Count(before)}, hash {Hash(before)}");
+                fields.Add($"recipients after: {Count(after)}, hash {Hash(after)}");
+            }
         }
         else if (definition.ListShape == ListShape.Zones && definition.Type == SettingType.List)
         {
-            action = AuditActions.SettingZoneUpdate;
             var oldZones = PrivacyZones.Parse(before);
             var newZones = PrivacyZones.Parse(after);
             if (oldZones.IsSuccess && newZones.IsSuccess)
             {
                 var diff = PrivacyZones.Diff(oldZones.Value, newZones.Value);
-                fields.AddRange(diff.Added.Select(name => Clip("zone added: " + name)));
-                fields.AddRange(diff.Removed.Select(name => Clip("zone removed: " + name)));
-                fields.AddRange(diff.Changed.Select(name => Clip("zone changed: " + name)));
+                fields.AddRange(diff.Added.Select(name => "zone added: " + name));
+                fields.AddRange(diff.Removed.Select(name => "zone removed: " + name));
+                fields.AddRange(diff.Changed.Select(name => "zone changed: " + name));
                 if (diff.NeedsConfirmation)
                 {
                     fields.Add("confirmed");
                 }
             }
+            else
+            {
+                fields.Add("zone list replaced: the stored list could not be read");
+                fields.Add("confirmed");
+            }
+        }
+        else if (definition.Confirmation is SettingConfirmation.OnDecrease or SettingConfirmation.OnZero)
+        {
+            fields.Add(string.Create(CultureInfo.InvariantCulture, $"before: {Number(before)}"));
+            fields.Add(string.Create(CultureInfo.InvariantCulture, $"after: {Number(after)}"));
+            if (RequiredConfirmation(definition, before, after) is not null)
+            {
+                fields.Add("confirmed");
+            }
         }
 
-        return new AuditEntry(now, edit.Actor, Vessels.Nasha, action, SettingDocuments.DocumentType, definition.Key, [.. fields.Take(AuditLimits.MaxChangedFields)]);
+        return fields;
+    }
+
+    private static int Count(JsonNode? list) => list is JsonArray array ? array.Count : 0;
+
+    // A short fingerprint of the list, enough to tell that a recipient changed without writing an address down.
+    private static string Hash(JsonNode? list)
+    {
+        IEnumerable<string> items = list is JsonArray array ? array.Select(item => item?.GetValue<string>().Trim().ToLowerInvariant() ?? string.Empty).Order(StringComparer.Ordinal) : [];
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', items))), 0, 4).ToLowerInvariant();
     }
 
     private static string Clip(string text) => text.Length <= AuditLimits.MaxFieldNameLength ? text : text[..AuditLimits.MaxFieldNameLength];
@@ -383,7 +494,8 @@ public sealed class SettingsService(
         }
     }
 
-    // Plain values only; a list or anything sensitive says "Updated", so no coordinate or recipient is copied.
+    // Plain numbers and choices are shown; lists and anything else sensitive say "Updated", so no coordinate, address or
+    // contact is copied into the list. An alarm threshold is not a secret: before and after are what an owner needs to see.
     private static string Summary(SettingDefinition definition, bool reset, JsonNode? before, JsonNode? after)
     {
         if (reset)
@@ -391,7 +503,8 @@ public sealed class SettingsService(
             return "Reset to default";
         }
 
-        if (definition.Sensitive || definition.Type == SettingType.List)
+        var isNumber = definition.Type is SettingType.Int or SettingType.Duration or SettingType.Decimal;
+        if ((definition.Sensitive && !isNumber) || definition.Type == SettingType.List)
         {
             return "Updated";
         }
