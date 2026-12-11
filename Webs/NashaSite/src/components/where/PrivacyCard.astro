@@ -8,12 +8,15 @@
   </h2>
   <ul class="rules md:grid md:grid-cols-2 md:gap-x-10">
     <li>
-      The public map only ever shows a <strong>region</strong>: a named cruising area, or a large
-      fixed grid square offshore. Never a point.
+      Past passages are drawn as lines on the map using <strong>real positions</strong>, shown only
+      after a delay and never the passage we’re on now.
     </li>
-    <li>We don’t blur a position with random offsets; we show the whole region instead.</li>
-    <li>An anchorage appears on the map only after we’ve left it, and after a delay.</li>
-    <li>Some places, like a home marina, never appear at all.</li>
+    <li>We don’t blur a position with random offsets; the lines follow where we really sailed.</li>
+    <li>
+      Anywhere close to where we are now is left out, so an anchorage appears only after we’ve left
+      it and moved on.
+    </li>
+    <li>Some places, like our home marina, are left out altogether.</li>
   </ul>
   <p class="mt-4 text-sm text-ink-muted">
     We can switch the delay and the hidden places off. When we have, the map says so.

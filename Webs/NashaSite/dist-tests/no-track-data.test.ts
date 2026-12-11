@@ -33,6 +33,14 @@ describe('no track or position data in built pages', () => {
       }
     });
 
+    // The public map draws real GPS fixes of past passages, so no page may say it shows a region only, or never a point.
+    it('does not claim the public sees a region only or never a point', () => {
+      const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      expect(text).not.toMatch(
+        /never an? (?:exact |precise )?(?:point|spot)|general region|shows a region|only ever sees/i,
+      );
+    });
+
     it('carries no latitude and longitude pair', () => {
       expect(COORDINATE_PAIR.exec(html)?.[0] ?? null).toBeNull();
     });

@@ -536,6 +536,53 @@ public class PublicPassagesApiFacts
         Assert.False(back.PrivacyRulesOff);
     }
 
+    // Zero delay and hold-back, so a stored field that is missing and read as its default would match the current stamp.
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("delayMinutes", false)]
+    [InlineData("holdBackNm", false)]
+    [InlineData("zonesHash", false)]
+    [InlineData("splitterVersion", false)]
+    [InlineData("segmentsHash", false)]
+    [InlineData("ruleVersion", false)]
+    public async Task AStoredStampThatLacksAFieldIsNeverServedAndNeverReadsAsRulesOff(string? missingField, bool served)
+    {
+        var options = new PublicTrackingOptions { DelayMinutes = 0, HoldBackNm = 0 };
+        var documents = new FakeLogbookDocuments();
+        var passages = new CosmosPublicPassagesStore(documents);
+        var source = (await (await StoreWithAsync()).GetAsync(Vessels.Nasha, None)).Value! with { Stamp = Stamp(options) };
+        await passages.UpsertAsync(Vessels.Nasha, source, None);
+        var stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
+        var edited = (JsonObject)stored.Body.DeepClone();
+        if (missingField is not null)
+        {
+            Assert.True(edited["stamp"]!.AsObject().Remove(missingField));
+            await documents.ReplaceAsync(Vessels.Nasha, edited, stored.ETag, None);
+        }
+
+        var response = (await ApiOver(passages, new Monitor(options)).GetAsync("203.0.113.9", None)).Value;
+
+        Assert.Equal((served ? 1 : 0, served), (response.Features.Count, response.PrivacyRulesOff));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(55)]
+    [InlineData(59)]
+    [InlineData(60)]
+    [InlineData(1440)]
+    public async Task ThePrivacyRulesOffFlagIsFalseOnEveryDelayAboveZero(int delayMinutes)
+    {
+        var options = new PublicTrackingOptions { DelayMinutes = delayMinutes };
+        var (store, settings) = await StampedAsync(options);
+
+        var response = (await ApiOver(store, settings).GetAsync("203.0.113.9", None)).Value;
+
+        Assert.Single(response.Features);
+        Assert.False(response.PrivacyRulesOff);
+    }
+
     [Fact]
     public async Task ThePrivacyRulesOffFlagIsFalseOnTheDefaultDelay()
     {

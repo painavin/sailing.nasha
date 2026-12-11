@@ -72,8 +72,9 @@ test.describe('tab navigation', () => {
     await page.goto('/where-we-are/');
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Somewhere in Florida');
-    await expect(page.getByText('Never a point.')).toBeVisible();
-    await expect(page.getByText('after we’ve left it, and after a delay')).toBeVisible();
+    await expect(page.getByText('Past passages are drawn as lines on the map')).toBeVisible();
+    await expect(page.getByText('only after we’ve left it and moved on')).toBeVisible();
+    await expect(page.getByText('never a point', { exact: false })).toHaveCount(0);
     await expect(page.getByText('Crew: exact positions')).toBeHidden();
     await expect(page.getByText('Public: past passages, delayed')).toBeVisible();
     await expect(page.getByText('No public passages yet.').first()).toBeVisible();

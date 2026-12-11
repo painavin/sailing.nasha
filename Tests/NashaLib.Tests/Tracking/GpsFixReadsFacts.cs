@@ -65,6 +65,17 @@ public class GpsFixReadsFacts
     }
 
     [Fact]
+    public async Task AGpsFixDatedLaterTheSameDayDoesNotHideTheRealNewestGpsFixOfAStaleFeed()
+    {
+        var earlyToday = new DateTimeOffset(2026, 12, 10, 1, 0, 0, TimeSpan.Zero);
+        await _gpsFixes.WriteAsync([MakeGpsFix("real", earlyToday.AddDays(-60), 10.01), MakeGpsFix("glitch", earlyToday.AddHours(10), 30)], None);
+
+        var read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, earlyToday.AddDays(-1), earlyToday, None);
+
+        Assert.Equal(["real", "glitch"], read.Value.Select(gpsFix => gpsFix.SourceGpsFixId));
+    }
+
+    [Fact]
     public async Task AnEmptyStoreReadsNothing()
     {
         var read = await GpsFixReads.ReadNewestAsync(_gpsFixes, Vessels.Nasha, _now, _now, None);

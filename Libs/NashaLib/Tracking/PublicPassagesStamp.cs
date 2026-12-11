@@ -20,10 +20,18 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace NashaLib.Tracking;
 
-public sealed record PublicPassagesStamp(int DelayMinutes, double HoldBackNm, string ZonesHash, string SplitterVersion, string SegmentsHash, string RuleVersion)
+// Every field is required when read: a stored stamp that lacks one must never default (a missing delay would read as 0, rules off).
+public sealed record PublicPassagesStamp(
+    [property: JsonRequired] int DelayMinutes,
+    [property: JsonRequired] double HoldBackNm,
+    [property: JsonRequired] string ZonesHash,
+    [property: JsonRequired] string SplitterVersion,
+    [property: JsonRequired] string SegmentsHash,
+    [property: JsonRequired] string RuleVersion)
 {
     public static PublicPassagesStamp Of(PublicTrackingOptions options, string splitterVersion, string segmentsHash)
     {

@@ -49,8 +49,8 @@ internal static class GpsFixReads
         return all;
     }
 
-    // The GPS fixes from the newest UTC day at or before now up to the newest day the store holds, and everything from notBefore if
-    // that is earlier: the real newest GPS fix is always among them, even when a glitch dated ahead is the newest day.
+    // The GPS fixes from the newest UTC day strictly before today up to the newest day the store holds, and everything from notBefore
+    // if that is earlier. A glitch dated ahead on today's own date can't hide the real newest GPS fix; a stale feed's newest is read.
     public static async Task<Result<List<GpsFix>>> ReadNewestAsync(
         IGpsFixStore store, string vesselId, DateTimeOffset notBefore, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -68,8 +68,8 @@ internal static class GpsFixReads
         var days = counts.Value.Select(count => ParseDay(count.Day)).ToList();
         var newestDay = days.Max();
         var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
-        var realDay = days.Where(day => day <= today).DefaultIfEmpty(newestDay).Max();
-        var from = new[] { notBefore, realDay }.Min();
+        var earlierDay = days.Where(day => day < today).DefaultIfEmpty(newestDay).Max();
+        var from = new[] { notBefore, earlierDay }.Min();
         return await ReadRangeAsync(store, vesselId, from, newestDay.AddDays(1), cancellationToken);
     }
 

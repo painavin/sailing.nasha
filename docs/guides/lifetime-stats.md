@@ -96,7 +96,7 @@ The stay, night, passage and country detectors must apply this before they repla
 
 ## 9. Open items
 
-- **F3, received-at stamp:** GPS fixes carry the boat's own clock, so a boat with a wrong clock can bypass the delay.
+- **L1, the boat's clock (no received-at stamp):** GPS fixes carry the boat's own clock, so a boat with a wrong clock can bypass the delay.
   A server received-at stamp on each GPS fix, and a delay measured from it, is still to be built ([GPS fix processing §11](../architecture/gps-fix-processing.md#11-known-limits-and-what-this-protects)).
 
 The hold-back distance and the privacy zones live beside the delay in `Nasha:Public`, owned by [GPS fix processing §9](../architecture/gps-fix-processing.md#9-settings).

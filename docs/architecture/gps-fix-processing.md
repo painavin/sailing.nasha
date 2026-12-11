@@ -200,7 +200,7 @@ In words:
 | The run service fails or is stuck | The public page and the stats keep serving the last stored records, which only get older (older Legs, never newer). Runbook: [processing stuck](../runbooks/processing-stuck.md). |
 | Step 2 fails or is skipped after the segments changed | A new closed Leg changes the segment hash, so the stored public record no longer matches its stamp and the **anonymous endpoint serves an empty list** until step 2 succeeds ([6.5](#65-the-stamp-and-what-empties-the-record)). The lifetime miles are not retracted until step 3 runs again ([7.3](#73-the-record-and-the-endpoint)). |
 | The owner's settings never loaded | Steps 2 and 3 throw (`InvalidOperationException`) instead of computing on catalog defaults, which would drop every zone. The run fails loudly and is retried. |
-| The settings store cannot be read for the stamp | The anonymous endpoint fails the request (5 s failure cache); it never serves the old record unchecked. |
+| The settings store cannot be read | The anonymous endpoint never reads it: it compares the stored stamp with the last loaded settings (the catalog defaults if none ever loaded). A record that does not match is not served and the answer is an empty list; a record built with real zones never matches the defaults. |
 | A stored document is corrupt | The reader throws `InvalidDataException` naming the document and field; nothing is skipped. The public endpoint answers its fixed 500 with a trace id. |
 | Segments of another splitter version are stored | Steps 2 and 3 and an apply of step 1 refuse with a Conflict that says to rebuild. |
 | The audit entry cannot be written | The step fails; there is no quiet success (X4). |
@@ -336,7 +336,7 @@ It never rebuilds the segments; it prints `Segments last built through <time>` (
 3. **An apply with no privacy zone is refused** (the home berth would be published) unless `--allow-no-zones` (or the rules are off, which publishes everything on purpose); a dry run prints a warning. The queued run never passes it: it skips the step ([3.2](#32-the-run-service)).
 4. List the stored **Leg** segments (never a Stay). Legs of another splitter version: Conflict "run tracking process with --rebuild".
 5. For each Leg that ends at or after `since`, read **the cleaned GPS fixes from its start to its end** (one range read across all Legs, cleaned like the splitter, then sliced per Leg).
-6. If there are any Legs, one more read of the GPS fixes: from the newest UTC day at or before now (or the cutoff, if earlier) up to the newest day the store holds (`GpsFixReads.ReadNewestAsync`). These are the **reference GPS fixes**: the newest GPS fix, every GPS fix newer than the cutoff, and any GPS fix dated ahead of the clock.
+6. If there are any Legs, one more read of the GPS fixes: from the newest UTC day strictly before today (or the cutoff, if earlier) up to the newest day the store holds (`GpsFixReads.ReadNewestAsync`). These are the **reference GPS fixes**: the newest GPS fix, every GPS fix newer than the cutoff, and any GPS fix dated ahead of the clock.
 
 ### 6.2 The rules, in the order the builder applies them
 
@@ -390,7 +390,7 @@ Notes:
 
 - Hold-back, rule 7, uses the stored GPS fixes, **not the clock and not the segments**: the feed or the segments may be stale. The newest GPS fix is read apart so a Leg that ended near where the boat is now is withheld even when no segment says the boat came back.
 - A lone glitch as the newest GPS fix cannot move the reference away from the real latest Leg, because the newest **trusted** GPS fix is also a reference.
-- A GPS fix dated ahead of the clock can be the newest day in the store, so the read also takes the newest day at or before now (`GpsFixReadsFacts`).
+- A GPS fix dated ahead of the clock can be the newest day in the store, so the read starts at the newest day strictly before today: a glitch dated later the same UTC day cannot hide the real newest GPS fix either (`GpsFixReadsFacts`, `PublicPassagesProcessorFacts`). The reference reads are not cleaned, so a glitch with a plausible present time can still become the newest trusted GPS fix; using the newest segment's last GPS fix (a Stay included) as one more reference is not built.
 - The speed cut (rule 8) filters nothing else; the antimeridian cut means a real date-line crossing is two passages.
 
 ### 6.3 Zone trimming (`ZoneTrimmer`)
@@ -441,7 +441,7 @@ What empties the public record, in one list:
 - a changed segment threshold, boat time zone or splitter rules version (new splitter version);
 - a new, removed or changed closed Leg segment;
 - a new builder rule version (after a deploy that changed a rule);
-- a record with no stamp, or with an older stamp shape;
+- a record with no stamp, or with an older stamp shape, or a stamp with a missing or wrong field (every field is required when read: the store reads such a stamp as no stamp, so a missing delay can never read as 0, rules off; the record is served only after step 2 rewrites it);
 - no record at all (an empty list and a different warning);
 - segments that cannot be read (the request fails; it is never served unchecked).
 
@@ -642,14 +642,14 @@ The boat's AIS transmits her position publicly all the time, so this pipeline do
 What it does: the public sees only past passages, at least the delay old, never the newest Leg, never the places inside a privacy zone, and never a position that is not a real recorded GPS fix.
 The rules stay simple so they are easy to read, test and keep correct.
 
-Limits, in plain words:
+Limits, in plain words (L1 to L6 are named so other docs can point at them; they are not the labels of any earlier review):
 
-- **F3, received-at stamp:** GPS fixes carry the boat's own clock, so a boat with a wrong clock can bypass the delay. A server received-at stamp on each GPS fix, and a delay measured from it, is not built.
-- **F5, the home berth and other places:** **no real privacy zones are configured yet.** The mechanism is built and tested, and an apply is refused until a zone is set (or `--allow-no-zones` is given). S4 places are not hidden until a zone is set.
-- **F6, a published Leg can vanish when the boat comes back near it.** The hold-back is re-checked on every run, so a Leg that was shown can disappear from the next answer once the boat is within the hold-back distance again. Someone who compares answers over time could learn the boat is back in that area. Accepted: making a published Leg permanent would break the rule that a Leg near the boat is withheld.
-- **F7, the hold-back compares points, not straight lines, of the latest Leg.** A Leg whose end is near a long straight run of the latest Leg (a silent gap) is not held back unless a point of the latest Leg is also near. (The reverse is covered: a Leg's own runs are tested against every reference point.)
-- **F8, map lines are straight in the map's projection** (Mercator), not great-circle arcs. Over a very long straight run (hundreds of miles with no GPS fix) the drawn line can pass inside a zone's radius even though the great-circle test passed. No position inside the zone is published, but the line is drawn across it.
-- **F9, cache and stamp windows.** The stamp does not hold the stats start date or the newest GPS fixes, so returning near a published Leg is not retracted until step 2 runs again. After a change the old answer can still be served for up to the three windows ([6.6](#66-the-anonymous-endpoint)). A new closed Leg empties the answer from the moment step 1 writes it until step 2 has run; if step 2 fails the page stays empty.
+- **L1, the boat's clock (no received-at stamp):** GPS fixes carry the boat's own clock, so a boat with a wrong clock can bypass the delay. A server received-at stamp on each GPS fix, and a delay measured from it, is not built.
+- **L2, no real privacy zones yet (the home berth and other places):** **no real privacy zones are configured yet.** The mechanism is built and tested, and an apply is refused until a zone is set (or `--allow-no-zones` is given). S4 places are not hidden until a zone is set.
+- **L3, a published Leg can vanish when the boat comes back near it.** The hold-back is re-checked on every run, so a Leg that was shown can disappear from the next answer once the boat is within the hold-back distance again. Someone who compares answers over time could learn the boat is back in that area. Accepted: making a published Leg permanent would break the rule that a Leg near the boat is withheld.
+- **L4, the hold-back compares points, not straight lines, of the latest Leg.** A Leg whose end is near a long straight run of the latest Leg (a silent gap) is not held back unless a point of the latest Leg is also near. (The reverse is covered: a Leg's own runs are tested against every reference point.)
+- **L5, map lines are straight in the map's projection** (Mercator), not great-circle arcs. Over a very long straight run (hundreds of miles with no GPS fix) the drawn line can pass inside a zone's radius even though the great-circle test passed. No position inside the zone is published, but the line is drawn across it.
+- **L6, cache and stamp windows.** The stamp does not hold the stats start date or the newest GPS fixes, so returning near a published Leg is not retracted until step 2 runs again. After a change the old answer can still be served for up to the three windows ([6.6](#66-the-anonymous-endpoint)). A new closed Leg empties the answer from the moment step 1 writes it until step 2 has run; if step 2 fails the page stays empty.
 - **An end shows the anchorage.** Consecutive passages show where the boat stopped (the end of one) and for how long (the gap to the next start). Inherent in publishing passages with times; the Stays themselves are never published.
 - A Leg is public up to its true start and end, so its start can be a place the boat left days ago and has not returned to. The hold-back protects only against the boat's present place.
 - The hold-back does not stop inference from timing and speed; the delay does.

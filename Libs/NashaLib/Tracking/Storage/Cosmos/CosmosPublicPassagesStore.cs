@@ -111,6 +111,12 @@ internal static class PublicPassagesDocument
             body[name] = value?.DeepClone();
         }
 
+        // A stamp with a missing or wrong field reads as no stamp: the record is never served, and the next run rewrites it.
+        if (body["stamp"] is { } stampNode && !TryReadStamp(stampNode))
+        {
+            body.Remove("stamp");
+        }
+
         try
         {
             return body.Deserialize<PublicPassagesRecord>(StorageJson.Options)
@@ -120,6 +126,18 @@ internal static class PublicPassagesDocument
         {
             // A date written as text is refused, never converted (decision #83).
             throw new InvalidDataException($"In document {document[CosmosDocumentMapping.IdProperty]} at {refused.Path}: {refused.Message}", refused);
+        }
+    }
+
+    private static bool TryReadStamp(JsonNode stampNode)
+    {
+        try
+        {
+            return stampNode.Deserialize<PublicPassagesStamp>(StorageJson.Options) is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 }
