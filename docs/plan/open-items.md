@@ -16,9 +16,9 @@
 
 ## Open
 
-### 44. S5: hide or override the public location (from #38)
+### 44. S5: hide a single passage from the public (from #38)
 
-- The owner can hide or override the public location at any time, for example "Somewhere in the Gulf Islands" (requirement S5). Not built: nothing applies a per-passage hide or an override text, and the settings `Nasha:Public:OverrideEnabled` and `OverrideText` are shown as coming soon. **Waits on:** Navin (scope, then an agent).
+- First version built by an agent on the branch `agent/passage-visibility` (commit `8849db4`, worktree `.claude/worktrees/agent-passage-visibility`): an eye on every Leg card, Owner only; a separate hidden-passage document hidden by time span; decision #100. The independent privacy review (`/tmp/privacy-review-3.md`) said **safe after fixes** (#51). Navin decided (2026-12-11) to rework it: visibility becomes a field on the Leg (no separate store, no span overlap, no hash in the stamp); a rebuild carries the field over by Leg id and warns, with `--confirm` or the Process button's confirmation, about hidden passages whose id no longer exists. A new agent does the rework on the same branch. **Waits on:** the rework agent, an independent re-review, then Navin's go to merge into `main`. The override text half of S5 is not built.
 
 ### 40. Alarm recipients: the sender does not exist yet (from #14)
 
@@ -46,11 +46,40 @@
 
 ### 46. Settings export and import with the CLI (from #40)
 
-- Navin approved (2026-12-11): `NashaApp settings export` and `settings import --file`. The JSON is formatted (indented, stable order) with sections that mirror the settings reference (area, then section, then key). Import prints a diff and writes nothing without `--apply`; `--replace` (reset every setting not in the file) is wanted; the deploy runbook gets a step to set up the site for first use from a file in `~/.nasha-data/`. An agent is building it. Safety rules given to it: the file holds personal data (zones, alarm recipients), so it is never written inside the repo; every key passes the same validation, confirmation and audit as `set`; `--replace` never resets the alarm settings. **Waits on:** an agent, then Claude (merge, checks), then Navin's go to commit.
+- Built by an agent on the branch `agent/settings-export-import` (commit `a711ace`, worktree `.claude/worktrees/agent-settings-export-import`): `NashaApp settings export [--template]` and `settings import --file [--apply] [--confirm] [--replace]`, decision #101, deploy runbook step 5.6; 4422 .NET tests pass on the branch. Format: indented JSON, areas then sections then keys as in the settings reference. **Waits on:** an independent review (alarm and privacy settings are involved), then Navin's go to merge into `main`. Leftovers are #50.
 
 ### 47. Season timelapse on the landing page (S9, L8)
 
 - Requirement S9 (headline feature): replay a season as an animated track on the map, shown on the landing page; also a single passage and every track ever sailed, with speed controls and a draggable timeline, journal entries and photos where they were taken, optional speed and wind overlays, a share link and a later MP4 export. The public and shared versions follow the privacy rules (delayed, zones trimmed, never the current anchorage, hidden passages left out). Built today: only the crew page's Play card, which replays the one picked passage (`PlayCard.tsx`, `playback.ts`, `use-player.ts`). Not built: the season replay, the landing-page one, the public timelapse, the server-simplified tracks per passage and season, sharing and export. Needs a design first (what the landing page shows, how a season is chosen, what the server precomputes). **Waits on:** Navin (scope and design), then an agent.
+
+### 48. Hiding a passage blanks the whole public list for about five minutes (from #44)
+
+- After a toggle the stored public record no longer matches its stamp, so `GET /api/public/passages` is empty until the queued run rebuilds it (about `Nasha:Tracking:Process:DelayMinutes`, 5 minutes by default). It hides everything for a while, not only the toggled passage. Options: accept; or filter the hidden spans at read time in `PublicPassagesApi` (immediate, and the record stays served); or run step 2 inside the toggle call. A passage hidden a moment ago can also stay visible for up to about 6 minutes in a visitor's cache (the 300 s HTTP cache plus the 60 s memory cache): documented. **Waits on:** Navin.
+
+### 49. Leftovers from the passage visibility work (from #44)
+
+- `publicVisible` means "not hidden by the Owner", not "published": the newest Leg or one inside the delay shows "Visible to the public. Hide it." although the public cannot see it yet. Decide the wording.
+- A hidden span that matches no Leg (after a re-split) cannot be shown again from the UI and counts against the cap of 500.
+- The Editor role has no e2e case (`SignInState` has no editor); it is covered in .NET only.
+- The site has no DOM test library, so the click, stop-propagation and focus ring are covered by e2e only.
+- **Waits on:** Navin.
+
+### 50. Settings import leftovers (from #46)
+
+- No alarm setting can be exported or imported yet: every `Nasha:Alerts:*` row is not wired, so the alarm rules of import (confirm needed, recipients never emptied, `--replace` keeps them) are tested only on a catalog where those rows are wired.
+- The dry run and the apply are separate runs; the ETags protect only the window inside the apply. A true "dry run now, apply later" guarantee needs a plan token passed back like `--if-match`.
+- The Sensitive flag hides numeric alarm thresholds in the diff (as `settings list` does) although the audit shows them; a zone's name appears in the audit (existing behaviour).
+- A dry run exits 0 even when `--apply` would be refused for lack of `--confirm` (as `set` does); an unexpected apply failure is reported as `Busy` (no infrastructure kind).
+- **Waits on:** Navin.
+
+### 51. Fixes the privacy review asked for on passage hiding (from #44)
+
+1. **Medium:** showing a Leg removes every hidden span that overlaps it (`HiddenPassages.cs:77`), so a Leg that was re-split can make a sibling Leg public at the next run while its card still says hidden (the page updates only the clicked card, `passage-visibility.ts:64`, `PassageCard.tsx:110`). Fix: on show keep the other overlapping Legs hidden by re-adding their spans, and reload the flags after every toggle.
+2. **Medium-low:** hiding the open Leg saves only the span so far (`PassageVisibilityApi.cs:104`); if a later run moves that Leg's start past the saved end, it publishes after the delay. The docs' "never" (`gps-fix-processing.md` section 6.9, `public-passages.md:60`) is too strong. Options: refuse to hide an open Leg, or let the hidden span grow with its Leg. **Waits on:** Navin.
+3. **Low-medium:** a malformed hidden entry fails open (`CosmosPassageVisibilityStore.cs:112`): an entry without `end` reads as year 1 and hides nothing, and start after end is accepted. Fix: required fields on `HiddenPassage` and a start-not-after-end check; an unreadable entry must fail closed.
+4. Two mutations survived: dropping hidden Legs from the hold-back references (`PublicPassagesBuilder.cs:165`) and moving the Owner check after the body read in `SetPassageVisibility.cs:40` fail no test. Add tests; F1 to F3 need tests too.
+5. The eye's wording "Visible to the public" is shown on Legs the rules still withhold; change the text (the review rates this slightly higher than I did). Also #49.
+- **Waits on:** an agent for 1, 3, 4 and 5; Navin for 2.
 
 ### 4. Azure (each step needs Navin's approval)
 
