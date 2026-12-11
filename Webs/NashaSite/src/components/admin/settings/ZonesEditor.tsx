@@ -1,46 +1,26 @@
-// The privacy-zone list editor (S4): add, change or remove a zone. The server asks for confirmation when a change can make
-// positions public; its answer shows under the row, with the zones concerned named here (names only, never coordinates in a log).
+// The privacy-zone list editor (S4): add, change or remove a zone. Add and Edit open a dialog with a map (ZoneDialog). The
+// server asks for confirmation when a change can make positions public; its answer shows under the row, with the zones
+// concerned named here (names only, never coordinates in a log).
 import { useState } from 'react';
 import type { CtlProps } from './controls';
 import { Icon } from './icons';
-import { asZones, isEditable, zoneProblem, zoneRisk, type Json, type Zone } from './model';
-import { button, field, idOf } from './ui';
-
-interface Draft {
-  name: string;
-  lat: string;
-  lon: string;
-  radius: string;
-}
-
-const EMPTY: Draft = { name: '', lat: '', lon: '', radius: '25' };
-
-function draftOf(zone: Zone): Draft {
-  return {
-    name: zone.name,
-    lat: String(zone.lat),
-    lon: String(zone.lon),
-    radius: String(zone.radiusNm),
-  };
-}
-
-function zoneOf(draft: Draft): Zone {
-  const number = (text: string) => (text.trim() === '' ? Number.NaN : Number(text));
-  return {
-    name: draft.name.trim(),
-    lat: number(draft.lat),
-    lon: number(draft.lon),
-    radiusNm: number(draft.radius),
-  };
-}
+import {
+  asZones,
+  isEditable,
+  ZONE_DEFAULT_RADIUS_NM,
+  zoneRisk,
+  type Json,
+  type Zone,
+} from './model';
+import { button, idOf } from './ui';
+import { draftOf, EMPTY_DRAFT } from './zone-draft';
+import { ZoneDialog } from './ZoneDialog';
 
 export function ZonesEditor({ setting, model }: CtlProps) {
   const zones = asZones(setting.value);
   const editable = isEditable(setting);
   // null: closed; -1: adding; otherwise the index being changed.
   const [editing, setEditing] = useState<number | null>(null);
-  const [draft, setDraft] = useState<Draft>(EMPTY);
-  const [problem, setProblem] = useState<string | null>(null);
   const status = model.status[setting.key];
   const pending =
     status?.state === 'confirm' && status.pending && 'value' in status.pending
@@ -50,20 +30,9 @@ export function ZonesEditor({ setting, model }: CtlProps) {
 
   const open = (index: number) => {
     setEditing(index);
-    setDraft(
-      index === -1 ? EMPTY : draftOf(zones[index] ?? { name: '', lat: 0, lon: 0, radiusNm: 25 }),
-    );
-    setProblem(null);
   };
 
-  const submit = () => {
-    const zone = zoneOf(draft);
-    const others = zones.filter((_, index) => index !== editing);
-    const found = zoneProblem(zone, others);
-    if (found !== null) {
-      setProblem(found);
-      return;
-    }
+  const save = (zone: Zone) => {
     const next =
       editing === -1
         ? [...zones, zone]
@@ -71,11 +40,6 @@ export function ZonesEditor({ setting, model }: CtlProps) {
     setEditing(null);
     model.save(setting, next as unknown as Json);
   };
-
-  const set = (part: keyof Draft) => (event: { target: { value: string } }) => {
-    setDraft({ ...draft, [part]: event.target.value });
-  };
-  const inputId = (part: string) => idOf(setting.key, `zone-${part}`);
 
   return (
     <div className="w-full">
@@ -131,100 +95,32 @@ export function ZonesEditor({ setting, model }: CtlProps) {
           {risk.shrunk.length > 0 ? `Moved or smaller: ${risk.shrunk.join(', ')}.` : ''}
         </p>
       ) : null}
-      {editing === null ? (
-        <button
-          type="button"
-          className={`${button} mt-3`}
-          disabled={!editable || zones.length >= Number(setting.maxItems)}
-          onClick={() => {
-            open(-1);
+      <button
+        type="button"
+        className={`${button} mt-3`}
+        disabled={!editable || zones.length >= Number(setting.maxItems)}
+        onClick={() => {
+          open(-1);
+        }}
+      >
+        <Icon name="plus" size={16} /> Add zone
+      </button>
+      {editing === null ? null : (
+        <ZoneDialog
+          title={editing === -1 ? 'Add privacy zone' : 'Edit privacy zone'}
+          initial={
+            editing === -1
+              ? EMPTY_DRAFT
+              : draftOf(
+                  zones[editing] ?? { name: '', lat: 0, lon: 0, radiusNm: ZONE_DEFAULT_RADIUS_NM },
+                )
+          }
+          others={zones.filter((_, index) => index !== editing)}
+          onSave={save}
+          onCancel={() => {
+            setEditing(null);
           }}
-        >
-          <Icon name="plus" size={16} /> Add zone
-        </button>
-      ) : (
-        <form
-          className="mt-3 grid gap-3 rounded-md border border-line p-3 sm:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <div className="flex flex-col gap-1">
-            <label htmlFor={inputId('name')} className="text-sm font-semibold">
-              Name
-            </label>
-            <input
-              id={inputId('name')}
-              type="text"
-              value={draft.name}
-              onChange={set('name')}
-              maxLength={60}
-              className={field}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={inputId('radius')} className="text-sm font-semibold">
-              Radius (nautical miles)
-            </label>
-            <input
-              id={inputId('radius')}
-              type="text"
-              inputMode="decimal"
-              value={draft.radius}
-              onChange={set('radius')}
-              className={field}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={inputId('lat')} className="text-sm font-semibold">
-              Latitude (-90 to 90)
-            </label>
-            <input
-              id={inputId('lat')}
-              type="text"
-              inputMode="decimal"
-              value={draft.lat}
-              onChange={set('lat')}
-              className={field}
-              autoComplete="off"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={inputId('lon')} className="text-sm font-semibold">
-              Longitude (-180 to 180)
-            </label>
-            <input
-              id={inputId('lon')}
-              type="text"
-              inputMode="decimal"
-              value={draft.lon}
-              onChange={set('lon')}
-              className={field}
-              autoComplete="off"
-            />
-          </div>
-          {problem ? (
-            <p role="alert" className="font-semibold text-red-800 sm:col-span-2 dark:text-red-300">
-              {problem}
-            </p>
-          ) : null}
-          <div className="flex gap-2 sm:col-span-2">
-            <button type="submit" className={button}>
-              Save zone
-            </button>
-            <button
-              type="button"
-              className={button}
-              onClick={() => {
-                setEditing(null);
-                setProblem(null);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        />
       )}
     </div>
   );

@@ -108,3 +108,21 @@ export interface TrackMapProps {
   // Draw only the map: the caller supplies the leg list and the keyboard hint (TrackMap only).
   bare?: boolean;
 }
+
+// The map that places a privacy zone's centre (Owner only, on the settings page). The caller owns the position: a click
+// is reported through onPick and the caller sends the new centre back. Nothing here leaves the browser except tile requests.
+export interface ZonePickerProps {
+  theme: MapTheme;
+  basemapUrl: string;
+  basemapToken?: string;
+  basemapTilesFile?: string;
+  // The marker; null draws none.
+  centre: { lon: number; lat: number } | null;
+  // The circle's radius in nautical miles; null draws the marker alone.
+  radiusNm: number | null;
+  // A click on the map, in degrees; the longitude may lie beyond -180 to 180 on a repeated copy of the world.
+  onPick: (lon: number, lat: number) => void;
+  // The map is not fully working: fatal when it could not start (no WebGL), else a tile or style piece failed.
+  onProblem: (fatal: boolean) => void;
+  label: string;
+}

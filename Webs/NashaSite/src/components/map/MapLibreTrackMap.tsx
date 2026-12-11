@@ -4,16 +4,12 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './map.css';
 import {
   AttributionControl,
-  addProtocol,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
   Popup,
   ScaleControl,
-  setWorkerUrl,
 } from 'maplibre-gl';
-// MapLibre 6 looks for its worker beside the bundle, where Vite doesn't put it, so the URL is given explicitly.
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useRef, useState } from 'react';
 import { withBasemapToken } from './basemap-access';
 import { fitFeature, styleHasLayer } from './fit';
@@ -42,13 +38,8 @@ import {
   type StyleOptions,
   type TrackGeoJson,
 } from './style';
-import {
-  basemapTokenFor,
-  DEFAULT_TILES_FILE,
-  protocol,
-  registerArchive,
-  setBasemapToken,
-} from './pmtiles-registry';
+import { basemapTokenFor, DEFAULT_TILES_FILE, setBasemapToken } from './pmtiles-registry';
+import { registerPmtiles } from './register-pmtiles';
 import type {
   Bounds,
   MapMarker,
@@ -67,19 +58,6 @@ const FOLLOW_MS = 800;
 const MAX_ZOOM = 16;
 // Fat-finger room around a tap, in pixels.
 const CLICK_SLOP = 8;
-
-let protocolRegistered = false;
-
-// MapLibre's protocol table is global, so this runs once per page however many maps there are. The archive itself
-// may already exist: the early warm-up (basemap-warm.ts) registers it and reads its header first.
-function registerPmtiles(base: string, tilesFile: string, token: string): void {
-  if (!protocolRegistered) {
-    setWorkerUrl(workerUrl);
-    addProtocol('pmtiles', protocol.tile);
-    protocolRegistered = true;
-  }
-  registerArchive(base, tilesFile, token);
-}
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;

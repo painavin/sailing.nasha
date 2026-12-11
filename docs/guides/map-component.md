@@ -1,6 +1,6 @@
 # Map component
 
-> Status: **DRAFT** (2026-12-11). Crew-only; markers, speed colouring, follow and an overlay-aware fit added for the [Where we are page](where-we-are.md). Decision #86 (map library and basemap) is being added by the main session.
+> Status: **DRAFT** (2026-12-11). Crew-only (the zone picker is Owner-only); markers, speed colouring, follow and an overlay-aware fit added for the [Where we are page](where-we-are.md). Decision #86 (map library and basemap) is being added by the main session.
 
 The site draws tracks through one narrow interface, `TrackMap`.
 GeoJSON and our own types go in; nothing from any map library comes out.
@@ -16,6 +16,7 @@ MapLibre GL JS is the only implementation today.
 | `style.ts` | Pure: builds the MapLibre style (Protomaps layers for light or dark, glyphs, sprites, track layers). Tested without a browser. |
 | `TrackLegList.tsx` | The text alternative: one button per leg with start, end and distance; it also drives selection. |
 | `tracks-api.ts`, `use-renewed-basemap.ts` | The tracks call, the `?from=&until=` pass-through, failure messages; the hook that renews the basemap token. The page that uses them is [Where we are](where-we-are.md). |
+| `ZonePickerMap.tsx`, `MapLibreZonePicker.tsx`, `zone-geo.ts`, `zone-style.ts`, `register-pmtiles.ts` | The privacy-zone picker (see below): the lazy island, the MapLibre map, the pure circle geometry and style, and the one-time pmtiles setup both maps share. |
 | `geo.ts`, `theme-watch.ts`, `map.css` | Extents, distance, bearing and per-step speed, time formatting, the API-to-map mapping; the theme observer; focus rings and contrast. |
 
 ## The interface
@@ -105,6 +106,16 @@ Same role checks as the tracks, `no-store`, nothing logged but the fact.
 The page uses it for the Live card and to choose its default window.
 Hosts: `TrackingEndpoints.cs`, `GetLatestFix.cs`.
 
+## Zone picker (Owner, settings page)
+
+A second, smaller map for placing a privacy zone's centre ([settings](settings.md) section 7).
+It reuses the same basemap, token (`GET /api/basemap/token`, renewed by `use-renewed-basemap.ts`) and theme swap; no new library or tile source.
+
+- Props are `ZonePickerProps` in `types.ts`: `centre`, `radiusNm`, `onPick(lon, lat)`, `onProblem(fatal)`, plus the basemap and theme props. The caller owns the position; a click is only reported.
+- `zone-geo.ts` builds the circle as a great-circle ring (96 steps) with unwrapped longitudes, so a circle over the antimeridian is one piece, and latitudes clamped to the Web Mercator limit (a circle over a pole is drawn clamped). `zone-style.ts` adds the fill, outline and centre layers to the Protomaps style, using the track colours that already clear 3:1.
+- With no centre the map shows the whole world; with one it fits the circle. It refits only when the circle leaves the view, and respects reduced motion.
+- `onProblem(true)` means the map could not start (no WebGL); `false` means a tile or style piece failed. The dialog turns either into plain words and keeps the number fields.
+
 ## Accessibility (WCAG 2.2 AA)
 
 The leg list is the text alternative and drives selection, so a keyboard or screen-reader user can do everything a pointer user can.
@@ -133,4 +144,4 @@ Contrast of the track against the real basemap was **not measured in a browser**
 
 ## Checks
 
-`pnpm test` (`map.test.tsx`), `pnpm test:dist` (`no-track-data.test.ts`), `dotnet test` (`SegmentsApiFacts`, `TrackingApiFacts`, `TrackingHostFacts`, the OpenAPI snapshot).
+`pnpm test` (`map.test.tsx`, `zone-geo.test.ts`, `zone-style.test.ts`), `pnpm test:dist` (`no-track-data.test.ts`), `dotnet test` (`SegmentsApiFacts`, `TrackingApiFacts`, `TrackingHostFacts`, the OpenAPI snapshot).

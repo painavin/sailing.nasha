@@ -112,3 +112,11 @@
   outline-offset: 2px;
   border-radius: 9999px;
 }
+
+/* The zone picker sits in the dialog's own framed box: fill it. */
+.nasha-map--zone,
+.nasha-map--zone .nasha-map__canvas {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}

@@ -18,6 +18,11 @@ export interface ListItem {
   on?: boolean;
 }
 
+// The zone radius limits and the default; the server checks the same range (docs/guides/settings.md section 7).
+export const ZONE_MIN_RADIUS_NM = 0.1;
+export const ZONE_MAX_RADIUS_NM = 500;
+export const ZONE_DEFAULT_RADIUS_NM = 25;
+
 export interface Zone {
   name: string;
   lat: number;
@@ -206,8 +211,12 @@ export function zoneProblem(zone: Zone, others: readonly Zone[]): string | null 
   if (!Number.isFinite(zone.lon) || zone.lon < -180 || zone.lon > 180) {
     return 'Longitude must be a number from -180 to 180.';
   }
-  if (!Number.isFinite(zone.radiusNm) || zone.radiusNm < 0.1 || zone.radiusNm > 500) {
-    return 'The radius must be from 0.1 to 500 nautical miles.';
+  if (
+    !Number.isFinite(zone.radiusNm) ||
+    zone.radiusNm < ZONE_MIN_RADIUS_NM ||
+    zone.radiusNm > ZONE_MAX_RADIUS_NM
+  ) {
+    return `The radius must be from ${String(ZONE_MIN_RADIUS_NM)} to ${String(ZONE_MAX_RADIUS_NM)} nautical miles.`;
   }
   return null;
 }
