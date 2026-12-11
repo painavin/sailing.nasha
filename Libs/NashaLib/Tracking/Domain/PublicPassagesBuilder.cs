@@ -36,6 +36,10 @@ public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOn
     // the clock included: their position still holds legs back). Older GPS fixes in it are ignored.
     public IReadOnlyList<GpsFix> ReferenceGpsFixes { get; } = referenceGpsFixes ?? throw new ArgumentNullException(nameof(referenceGpsFixes));
 
+    // Where the newest stored segment (any kind, open or closed) ends: it was built from cleaned GPS fixes, so a glitch in the raw
+    // reference read cannot fake it. Null when no segment is stored.
+    public GeoPoint? NewestSegmentEnd { get; init; }
+
     public DateTimeOffset Since { get; } = since;
 
     // Now minus the public delay. A leg is public only if it ended at or before this.
@@ -75,9 +79,6 @@ public sealed record PublicPassagesResult(
 
     public int IgnoredFutureGpsFixes { get; init; }
 
-    // The length of the oldest passages the cap left out, so the lifetime miles still add up to everything published.
-    public double DroppedOldestDistanceM { get; init; }
-
     // Legs cut at an impossible speed or at the antimeridian.
     public int ImplausibleSplits { get; init; }
 }
@@ -93,7 +94,7 @@ public static class PublicPassagesBuilder
     public const double StartToleranceM = 20;
 
     // Part of the stored record's stamp: change it when a rule here changes what is published, so old records are never served.
-    public const string RuleVersion = "public-rules-3";
+    public const string RuleVersion = "public-rules-4";
 
     // A GPS fix dated further ahead of the clock than this has no trusted time: a real device clock is a little off, a glitch is not.
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
@@ -125,6 +126,11 @@ public static class PublicPassagesBuilder
         if (recent.LastOrDefault(gpsFix => gpsFix.Time <= trusted) is { } newest)
         {
             references.Add(newest);
+        }
+
+        if (request.NewestSegmentEnd is { } segmentEnd)
+        {
+            references.Add(new GpsFix(string.Empty, "segment", GpsFixSourceKind.Import, string.Empty, request.Cutoff, segmentEnd.Latitude, segmentEnd.Longitude, true));
         }
 
         // Rules off: a GPS fix dated ahead of the clock has an untrusted time, so it is not drawn either.
@@ -193,7 +199,6 @@ public static class PublicPassagesBuilder
             ZoneSegmentSplits = counts.Splits,
             ImplausibleSplits = jumpSplits,
             IgnoredFutureGpsFixes = ignoredFuture,
-            DroppedOldestDistanceM = passages.Take(droppedOldest).Sum(passage => passage.DistanceM),
         };
     }
 

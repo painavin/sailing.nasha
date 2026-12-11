@@ -252,12 +252,12 @@ public sealed class ProcessRunner(
                 return new ProcessStepSummary(PublicPassagesStep, ProcessStepStatus.Done, "Public passages are up to date.", counts);
             });
         steps.Add(second.Step);
-        if (second.Stopped || second.Step.Status == ProcessStepStatus.Failed)
+        if (second.Stopped)
         {
-            return Finish(startedAt, steps, second.Stopped);
+            return Finish(startedAt, steps, stopped: true);
         }
 
-        // Step 3
+        // Step 3 reads only the stored segments, so a skipped or failed public step does not stop it; Finish still reports the failure.
         var third = await StepAsync(
             LifetimeStatsStep,
             deadline,

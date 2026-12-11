@@ -43,10 +43,10 @@ public static class LifetimeSources
 {
     public const string Pending = "pending";
 
-    public const string PublishedPassages1 = "published-passages-1";
+    public const string StoredLegs2 = "stored-legs-2";
 }
 
-// ComputedThrough is the cutoff the numbers cover (now minus the public delay when computed); ComputedAt is when we ran.
+// The numbers are live: ComputedAt is when we ran. Old stored records may still carry a ComputedThrough, which is ignored.
 public sealed record LifetimeStats(
     double MilesSailedNm,
     int Passages,
@@ -55,7 +55,6 @@ public sealed record LifetimeStats(
     int NightsInMarina,
     int CountriesVisited,
     DateTimeOffset Since,
-    DateTimeOffset ComputedThrough,
     DateTimeOffset ComputedAt,
     string DetectorVersion,
     IReadOnlyDictionary<string, string> Sources)
@@ -63,7 +62,7 @@ public sealed record LifetimeStats(
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "lifetime-stats";
 
-    // Same numbers and sources, whatever the times: ComputedThrough moves with the clock, so it is not a change in the result.
+    // Same numbers and sources, whatever the times: ComputedAt moves with the clock, so it is not a change in the result.
     public bool SameResultAs(LifetimeStats? other) =>
         other is not null
         && MilesSailedNm == other.MilesSailedNm

@@ -5,6 +5,11 @@ This is the table of contents for every project document. **Add new documents he
 ## Current status and next steps
 *Last updated 2026-12-11. Update this section at the end of each working session.*
 
+**Lifetime miles from the stored segments (2026-12-11, built in a worktree, not deployed; needs the privacy review):**
+- Step 3 reads only the stored Segments: the miles are the closed Legs from `Since` up to the delay cutoff, with zones and the hold-back not applied (true miles); the stats source is `stored-legs-2`. Nothing in the stats reads the public passages record, its stamp or `DroppedOldestDistanceM` (removed).
+- A skipped or failed public step no longer stops the stats step in the processing run.
+- **Navin:** the stored stats keep the old figure and source until the next stats run after the deploy. Details: [GPS fix processing §7](architecture/gps-fix-processing.md#7-step-3-the-lifetime-stats), [lifetime stats](guides/lifetime-stats.md).
+
 **Settings reference (2026-12-11, built in a worktree, not deployed):**
 - [Settings reference](guides/settings-reference.md) lists every setting and its default, generated from the catalog by `NashaApp settings docs`; a unit test fails when it is stale. Link to its anchors instead of restating a default.
 - `guides/settings.md` is now [admin-settings.md](guides/admin-settings.md), trimmed to how the system works (with an "Adding a setting" checklist); all links updated.
@@ -17,7 +22,7 @@ This is the table of contents for every project document. **Add new documents he
 **Public passages simplified, best-effort boundary (2026-12-11, built in a worktree, not deployed; still needs Navin's review before it is):**
 - The privacy boundary is best effort: the boat's AIS is public, so we keep the rules simple and do not defend against someone combining responses over time.
 - Zones are trimmed with real GPS fixes only: GPS fixes inside a zone's radius plus a fixed margin ([constants](architecture/gps-fix-processing.md#10-constants-in-code)) are dropped, a piece ends at the last real GPS fix outside and the next starts at the first one outside, and a straight run through a zone splits the piece; the invented edge vertex and `ZoneClipper` are gone.
-- The lifetime miles are now the miles of the published passages (a passage's distance is the length of the published piece); the stats source is `published-passages-1`.
+- The lifetime miles are now the miles of the published passages (a passage's distance is the length of the published piece); the stats source was `published-passages-1` (superseded by the segment-based miles above).
 - The newest-GPS-fix read starts at the newest UTC day strictly before today and runs to the newest day in the store, so a GPS fix dated ahead, even later the same day, cannot hide the real newest GPS fix.
 - A stored stamp with a missing or wrong field reads as no stamp (never served, never rules-off). The public pages no longer say "a region, never a point": they say past passages are drawn from real positions after a delay, never the one in progress. The labels of the known limits in section 11 are L1 to L6.
 - The stored record's stamp gains a rule version: the public page is empty and the miles count nothing until the processing run (or `tracking public --apply` then `tracking stats --apply`) runs after the deploy.

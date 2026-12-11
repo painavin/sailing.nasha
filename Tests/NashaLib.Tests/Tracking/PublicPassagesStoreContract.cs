@@ -179,6 +179,24 @@ public sealed class PublicPassagesDocumentFacts
     }
 
     [Fact]
+    public async Task ARecordStoredWithTheRetiredDroppedOldestPropertyStillReadsBack()
+    {
+        var documents = new FakeLogbookDocuments();
+        var store = new CosmosPublicPassagesStore(documents);
+        await store.UpsertAsync(Vessels.Nasha, PublicPassagesStoreContract.Record(), None);
+        var stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
+        var oldShape = (JsonObject)stored.Body.DeepClone();
+        oldShape["droppedOldestDistanceM"] = 12345.6;
+        await documents.ReplaceAsync(Vessels.Nasha, oldShape, stored.ETag, None);
+
+        var read = await store.GetAsync(Vessels.Nasha, None);
+
+        Assert.True(read.IsSuccess);
+        Assert.NotNull(read.Value);
+        Assert.Equal(PublicPassagesStoreContract.Record().Passages.Count, read.Value.Passages.Count);
+    }
+
+    [Fact]
     public async Task ADateStoredAsIsoTextIsRefusedNamingTheDocument()
     {
         var documents = new FakeLogbookDocuments();

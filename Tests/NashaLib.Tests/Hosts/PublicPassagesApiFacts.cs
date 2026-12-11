@@ -698,6 +698,43 @@ public class PublicPassagesApiFacts
         Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
     }
 
+    // The three reasons for an empty answer each log their own fixed line and no other (no stamp content, no value).
+    [Theory]
+    [InlineData("absent", "No public passages record is stored")]
+    [InlineData("unreadable", "has an unreadable stamp")]
+    [InlineData("different", "different settings or segments")]
+    public async Task EachReasonForAnEmptyAnswerLogsItsOwnFixedLineAndNoOther(string reason, string expected)
+    {
+        var options = new PublicTrackingOptions();
+        var documents = new FakeLogbookDocuments();
+        var cosmos = new CosmosPublicPassagesStore(documents);
+        var source = (await (await StoreWithAsync()).GetAsync(Vessels.Nasha, None)).Value! with { Stamp = Stamp(options) };
+        if (reason != "absent")
+        {
+            await cosmos.UpsertAsync(Vessels.Nasha, source, None);
+        }
+
+        if (reason == "unreadable")
+        {
+            var stored = (await documents.ReadAsync(Vessels.Nasha, "public-passages:nasha", None))!;
+            var edited = (JsonObject)stored.Body.DeepClone();
+            Assert.True(edited["stamp"]!.AsObject().Remove("delayMinutes"));
+            await documents.ReplaceAsync(Vessels.Nasha, edited, stored.ETag, None);
+        }
+
+        var logger = new FakeLogger<PublicPassagesApi>();
+        var live = reason == "different" ? new PublicTrackingOptions { DelayMinutes = 90 } : options;
+
+        var result = await ApiOver(cosmos, new Monitor(live), logger: logger).GetAsync("203.0.113.9", None);
+
+        Assert.Empty(result.Value.Features);
+        var warning = Assert.Single(logger.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Warning);
+        Assert.Contains(expected, warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(warning.Message, char.IsDigit);
+        Assert.DoesNotContain(source.Stamp!.SegmentsHash, warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
+    }
+
     [Fact]
     public async Task TheStampIsNeverInTheResponseAndHashesNoZoneValue()
     {

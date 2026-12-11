@@ -38,7 +38,7 @@ public static class StatsRoutes
 }
 
 // Miles are nautical miles. Sources says what produced each counter ("pending" means no detector yet, so 0 is not a measurement).
-// No computed-at or cutoff time on purpose: the site never reads one, and a precise cutoff narrows the delay (S3).
+// No computed-at time on purpose: the site never reads one. The miles are live (decision #98).
 public sealed record LifetimeStatsResponse(
     double MilesSailed,
     int Passages,
@@ -52,11 +52,9 @@ public sealed record LifetimeStatsResponse(
 public sealed class StatsApi(
     ILifetimeStatsStore store,
     IOptionsMonitor<LifetimeStatsOptions> options,
-    IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<SiteOptions> site,
     TimeProvider timeProvider,
-    IRateLimiter limiter,
-    ILogger<StatsApi> logger)
+    IRateLimiter limiter)
 {
     // An hour: the figures change only when the processor runs, and the delay already blurs them.
     public const string CacheControl = "public, max-age=3600";
@@ -81,13 +79,6 @@ public sealed class StatsApi(
 
         if (stored.Value is not { } stats)
         {
-            return Pending();
-        }
-
-        // S3: a record newer than now minus the current delay (the delay was raised since) is never served.
-        if (stats.ComputedThrough.ToUniversalTime() > now - publicOptions.CurrentValue.Delay)
-        {
-            logger.LogWarning("The stored lifetime stats are newer than the public delay allows; serving the pending form until they are recomputed.");
             return Pending();
         }
 

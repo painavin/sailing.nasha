@@ -13,7 +13,7 @@ const body = {
   countriesVisited: 0,
   since: '2025-01-01T00:00:00Z',
   sources: {
-    milesSailed: 'published-passages-1',
+    milesSailed: 'stored-legs-2',
     passages: 'pending',
     nightsAtAnchor: 'pending',
     nightsOnMooring: 'pending',

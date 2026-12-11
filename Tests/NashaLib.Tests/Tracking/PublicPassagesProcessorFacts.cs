@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
@@ -200,6 +201,70 @@ public sealed class PublicPassagesProcessorFacts
 
         Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
         Assert.Empty(run.Record.Passages);
+    }
+
+    // Old leg A ends at (10.15, 20); leg B is far away and the latest leg. The raw feed's newest GPS fix is a glitch far from everything,
+    // dated a plausible hour ago. A newest segment of the given kind ends 0.6 nm from A's end, where the boat really is.
+    private async Task SeedGlitchAsync(SegmentKind? newest, bool open = false, double lat = 10.1612345)
+    {
+        await SeedLegAsync("a", _now.AddDays(-20), 10, 20);
+        await SeedLegAsync("b", _now.AddDays(-17), 10, 40);
+        await _gpsFixes.WriteAsync([MakeGpsFix("glitch", _now.AddHours(-1), 30, 60)], None);
+        if (newest is { } kind)
+        {
+            var segment = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-10), _now.AddDays(-9), 0, kind, open) with { SplitterVersion = _version, EndPosition = new GeoPoint(lat, 20) };
+            Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public async Task WithNoNewestSegmentReferenceAGlitchAsTheNewestGpsFixLetsTheOldLegThrough()
+    {
+        await SeedGlitchAsync(null);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(0, run.Counts.WithheldNearLatestGpsFix);
+        Assert.Single(run.Record.Passages);
+    }
+
+    [Theory]
+    [InlineData(SegmentKind.Stay, false)]
+    [InlineData(SegmentKind.Leg, true)]
+    [InlineData(SegmentKind.Leg, false)]
+    public async Task TheEndOfTheNewestSegmentOfAnyKindOpenOrClosedHoldsAnOldLegBackWhateverTheNewestGpsFixSays(SegmentKind kind, bool open)
+    {
+        await SeedGlitchAsync(kind, open);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(1, run.Counts.WithheldNearLatestGpsFix);
+        Assert.Empty(run.Record.Passages);
+    }
+
+    [Fact]
+    public async Task ANewestSegmentEndBeyondTheHoldBackLeavesTheOldLegPublic()
+    {
+        await SeedGlitchAsync(SegmentKind.Stay, lat: 12);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _dry, None)).Value;
+
+        Assert.Equal(0, run.Counts.WithheldNearLatestGpsFix);
+        Assert.Single(run.Record.Passages);
+    }
+
+    [Fact]
+    public async Task TheNewestSegmentEndNeverAppearsInThePublicRecordTheCountsOrTheRunText()
+    {
+        await SeedGlitchAsync(SegmentKind.Stay);
+
+        var run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+
+        var text = JsonSerializer.Serialize(new object[] { run.Record, run.Counts })
+            + string.Join('\n', run.Freshness.Lines())
+            + JsonSerializer.Serialize(_audit.Entries);
+        Assert.DoesNotContain("10.1612", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("1612345", text, StringComparison.Ordinal);
     }
 
     // The slider's first steps (00:05 to 00:55) and every delay up to 24:00 keep every rule on; only 0 switches them off.

@@ -315,11 +315,9 @@ public sealed class SettingsWiringFacts
         var api = new StatsApi(
             new InMemoryLifetimeStatsStore(),
             new TestOptionsMonitor<NashaLib.Tracking.LifetimeStatsOptions>(new NashaLib.Tracking.LifetimeStatsOptions()),
-            new TestOptionsMonitor<NashaLib.Tracking.PublicTrackingOptions>(new NashaLib.Tracking.PublicTrackingOptions()),
             process.Monitor<SiteOptions>(),
             time,
-            TestRateLimiter.New(),
-            new Microsoft.Extensions.Logging.Testing.FakeLogger<StatsApi>());
+            TestRateLimiter.New());
         await process.SaveAsync("Nasha:Site:PublicRateLimitPerMinute", JsonValue.Create(10)!);
 
         for (var callIdx = 0; callIdx < 10; callIdx++)

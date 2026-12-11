@@ -5,10 +5,9 @@
  *
  * Abstract
  *
- *      Reads the stored public passages record (only while it matches the current settings and segments, else nothing is
- *      published), counts the passages that ended by the UTC day cutoff at or before now minus the public delay, works out the
- *      lifetime stats and stores them (L9, S3). A dry run unless asked to apply; an apply writes one audit
- *      entry (X4). It never rebuilds the segments. The CLI verb and the processing run call this.
+ *      Reads only the stored segments: counts every Leg from the start date, the open one included, with no delay, works
+ *      out the lifetime stats and stores them (L9, S3). It does not read the public passages or apply zones. A dry run unless asked to apply; an apply writes one audit entry (X4). It never rebuilds the segments.
+ *      The CLI verb and the processing run call this.
  *
  * Author
  *
@@ -43,9 +42,7 @@ public sealed class LifetimeStatsProcessor(
     IGpsFixStore gpsFixStore,
     ISegmentStore segmentStore,
     ILifetimeStatsStore statsStore,
-    IPublicPassagesStore passagesStore,
     IAuditLog auditLog,
-    IOptionsMonitor<PublicTrackingOptions> publicOptions,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
     IOptionsMonitor<SegmentOptions> segmentOptions,
     ISettingsReader settings,
@@ -73,7 +70,6 @@ public sealed class LifetimeStatsProcessor(
 
         var now = Trim(timeProvider.GetUtcNow());
         var since = statsOptions.CurrentValue.Since;
-        var cutoff = LifetimeStatsCalculator.PublicCutoff(now, publicOptions.CurrentValue.Delay);
 
         var listed = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
         if (listed.IsFailure)
@@ -81,27 +77,14 @@ public sealed class LifetimeStatsProcessor(
             return listed.Error;
         }
 
-        // S3: only whole Legs that ended by the cutoff count. Legs of another splitter version would overlap the current ones.
+        // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Legs of another splitter version would overlap the current ones.
         var legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
         if (legs.Any(leg => leg.SplitterVersion != segmentOptions.CurrentValue.SplitterVersion))
         {
             return Error.Conflict(PublicPassagesProcessor.OtherVersionMessage);
         }
 
-        // S3: miles are the published passages' miles. A record the public no longer sees (stamp mismatch) counts as nothing.
-        var published = await passagesStore.GetAsync(vesselId, cancellationToken);
-        if (published.IsFailure)
-        {
-            return published.Error;
-        }
-
-        var record = published.Value;
-        if (record is not null && record.Stamp != PublicPassagesStamp.Of(publicOptions.CurrentValue, segmentOptions.CurrentValue.SplitterVersion, SegmentSetFingerprint.Of(legs)))
-        {
-            record = null;
-        }
-
-        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(record?.Passages ?? [], record?.DroppedOldestDistanceM ?? 0, since, cutoff, now));
+        var stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now));
         var newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
         if (newest.IsFailure)
         {

@@ -232,6 +232,8 @@ public sealed class PublicPassagesSettingsFacts
         await SaveAsync(delayOwner, SettingKeys.PublicDelayMinutes, JsonValue.Create(4320), confirm: true);
         using var delayed = Process();
         var withDelay = (await delayed.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
-        Assert.Equal(0, withDelay.Stats.MilesSailedNm);
+
+        // The stats do not read the delay (decision #98): the same miles at any delay.
+        Assert.Equal(plain.Stats.MilesSailedNm, withDelay.Stats.MilesSailedNm);
     }
 }
