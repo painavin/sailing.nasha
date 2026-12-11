@@ -78,6 +78,8 @@ public static class NashaStorageServices
         services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<CosmosPeopleStore>());
         // L9: the derived lifetime stats are one document in the same container, in the vessel's partition.
         services.TryAddSingleton<ILifetimeStatsStore>(provider => new CosmosLifetimeStatsStore(provider.GetRequiredService<ILogbookDocuments>()));
+        // S3, S9: the derived public passages, the same way.
+        services.TryAddSingleton<IPublicPassagesStore>(provider => new CosmosPublicPassagesStore(provider.GetRequiredService<ILogbookDocuments>()));
         // Decision #82: position fixes in their own container, which this never creates.
         services.TryAddSingleton<IFixStore>(provider => new CosmosFixStore(
             new CosmosFixContainer(provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.TelemetryContainer)),
@@ -146,6 +148,9 @@ public static class NashaStorageServices
         services.TryAddSingleton<ILifetimeStatsStore>(provider => IsSqlite(provider)
             ? new CosmosLifetimeStatsStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryLifetimeStatsStore());
+        services.TryAddSingleton<IPublicPassagesStore>(provider => IsSqlite(provider)
+            ? new CosmosPublicPassagesStore(provider.GetRequiredService<SqliteLogbookDocuments>())
+            : new InMemoryPublicPassagesStore());
         services.TryAddSingleton<IAuditLog>(provider => IsSqlite(provider)
             ? new SqliteAuditLog(provider.GetRequiredService<SqliteDatabase>())
             : new InMemoryAuditLog());

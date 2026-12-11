@@ -55,6 +55,7 @@ public static class NashaApiServices
         services.AddSingleton<LogbookApi>();
         services.AddSingleton<TrackingApi>();
         services.AddSingleton<StatsApi>();
+        services.AddSingleton<PublicPassagesApi>();
 
         services.AddOptions<BasemapTokenOptions>()
             .Bind(configuration.GetSection(BasemapTokenOptions.SectionName))

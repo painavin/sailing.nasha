@@ -97,11 +97,11 @@ test.describe('signed in as crew', () => {
     await waitForAccount(page, 'crew');
 
     await expect(page.getByText('Crew: exact positions')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Passages' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Play the voyage' })).toBeVisible();
-    await expect(
-      page.getByText('Past passages appear here once they are public').first(),
-    ).toBeHidden();
+    // The public cards are hidden for crew: only one Play card and no "Past passages" card.
+    await expect(page.getByRole('region', { name: 'Past passages', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Play the voyage' })).toHaveCount(1);
   });
 
   test('the menu names the role and links Account and Sign out', async ({ page }) => {

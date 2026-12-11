@@ -1,5 +1,6 @@
 // The Play card: play and pause, speed, colour by speed, and a scrubber over the picked passage in the boat's local
 // time. The map's playhead marker is driven from the same time by the page.
+import { useId } from 'react';
 import { FRAME } from './layout';
 import { boatTime, formatDegrees, formatKnots, PLAY_SPEEDS, type Motion } from './playback';
 import type { Player } from './use-player';
@@ -13,6 +14,8 @@ interface Props {
   colourBySpeed: boolean;
   onColourBySpeed: (on: boolean) => void;
   timeZone: string;
+  // When there is no passage to play: said plainly in the same card, with no controls.
+  message?: string | null;
 }
 
 export function PlayCard({
@@ -24,11 +27,23 @@ export function PlayCard({
   colourBySpeed,
   onColourBySpeed,
   timeZone,
+  message = null,
 }: Props) {
+  const headingId = useId();
+  if (message !== null) {
+    return (
+      <section aria-labelledby={headingId} data-card="play" className={FRAME.play}>
+        <h2 id={headingId} className="eyebrow text-ink-muted">
+          Play the voyage
+        </h2>
+        <p className="mt-3 text-sm text-ink-muted">{message}</p>
+      </section>
+    );
+  }
   return (
-    <section aria-labelledby="play-heading" className={FRAME.play}>
+    <section aria-labelledby={headingId} data-card="play" className={FRAME.play}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="play-heading" className="eyebrow text-ink-muted">
+        <h2 id={headingId} className="eyebrow text-ink-muted">
           Play the voyage
         </h2>
         <p className="text-sm text-ink-muted tabular-nums">

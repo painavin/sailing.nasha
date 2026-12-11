@@ -60,17 +60,19 @@ test.describe('tab navigation', () => {
     await expect(page).toHaveURL('/journal/');
   });
 
-  test('Where we are names a region and shows no point (S2–S4)', async ({ page }) => {
+  test('Where we are names a region and shows no exact position (S2–S4)', async ({ page }) => {
+    // CI has no API behind the site: the public passages are answered here, empty.
+    await page.route('**/api/public/passages', (route) =>
+      route.fulfill({ json: { type: 'FeatureCollection', features: [] } }),
+    );
     await page.goto('/where-we-are/');
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Somewhere in Florida');
-    const map = page.getByRole('img', { name: 'Sample regions map' });
-    await expect(map).toBeVisible();
-    await expect(map.locator('circle, marker, use, image')).toHaveCount(0);
     await expect(page.getByText('Never a point.')).toBeVisible();
     await expect(page.getByText('after we’ve left it, and after a delay')).toBeVisible();
     await expect(page.getByText('Crew: exact positions')).toBeHidden();
-    await expect(page.getByText('Past passages appear here once they are public')).toHaveCount(2);
+    await expect(page.getByText('Public: past passages, delayed')).toBeVisible();
+    await expect(page.getByText('No public passages yet.').first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Last known fix' })).toHaveCount(0);
   });
 });

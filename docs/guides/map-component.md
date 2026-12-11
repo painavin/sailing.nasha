@@ -67,8 +67,7 @@ The leg list is the text alternative and drives selection, so a keyboard or scre
 
 - Everything here is exact position data (S6): Crew and up only, fetched from the API after sign-in, never built into a static page. `Webs/NashaSite/dist-tests/no-track-data.test.ts` fails the build if a built page holds GeoJSON, leg fields or a coordinate pair.
 - The island sits in the signed-in box on `/where-we-are`, which carries the roles attribute, and uses `client:visible` so it does nothing for people who are not shown the box.
-- The public `RegionMap.astro` is unchanged: a region only, no point or track (S2 to S5).
-- Public use needs a separate, delayed, region-only projection (gps-tracking §3.7); this component must not be pointed at it by filtering the private data.
+- The public Where we are page uses this same component, fed by `GET /api/public/passages` ([public passages](public-passages.md)): a separate, stored, delayed projection that is never made by filtering the crew data, and it passes no marker for the boat's position. The old made-up `RegionMap.astro` is gone.
 - Tests, fixtures and docs use made-up coordinates in open ocean only.
 
 ## Adding a provider

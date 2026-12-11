@@ -56,6 +56,8 @@ public static class NashaCommandServices
         services.AddTransient<ImportGarminCommand>();
         services.AddTransient<LifetimeStatsProcessor>();
         services.AddTransient<StatsCommand>();
+        services.AddTransient<PublicPassagesProcessor>();
+        services.AddTransient<PublicCommand>();
 
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();

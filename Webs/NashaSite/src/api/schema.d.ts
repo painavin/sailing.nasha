@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/passages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublicPassages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/basemap/token": {
         parameters: {
             query?: never;
@@ -654,6 +670,29 @@ export interface components {
         };
         /** @enum {unknown} */
         ProjectView: "Open" | "All" | "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "Overdue" | "Cancelled";
+        PublicPassageFeatureResponse: {
+            type: string;
+            id: string;
+            geometry: components["schemas"]["PublicPassageGeometryResponse"];
+            properties: components["schemas"]["PublicPassagePropertiesResponse"];
+        };
+        PublicPassageGeometryResponse: {
+            type: string;
+            coordinates: (number | string)[][];
+        };
+        PublicPassagePropertiesResponse: {
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string;
+            times: string[];
+            /** Format: double */
+            distanceNm: number | string;
+        };
+        PublicPassagesResponse: {
+            type: string;
+            features: components["schemas"]["PublicPassageFeatureResponse"][];
+        };
         TrackCollectionResponse: {
             type: string;
             features: components["schemas"]["TrackFeatureResponse"][];
@@ -830,6 +869,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LifetimeStatsResponse"];
+                };
+            };
+        };
+    };
+    GetPublicPassages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPassagesResponse"];
                 };
             };
         };

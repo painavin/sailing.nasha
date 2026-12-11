@@ -31,6 +31,7 @@ internal static class TrackingCommands
         {
             ImportGarminCommand.BuildVerb(cli),
             StatsCommand.BuildVerb(cli),
+            PublicCommand.BuildVerb(cli),
         };
     }
 }

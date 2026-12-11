@@ -29,7 +29,7 @@ Today `boatData` is `PlaceholderBoatData`. In **Phase 4a** it becomes a source t
 | Rule (plan §1 point 5) | Where it's met |
 |---|---|
 | One source, behind the real interface | `boatData` export; `PlaceholderBoatData implements BoatDataSource` |
-| Every screen carries a visible **"Sample data"** label | `sampleDataLabel(boatData, feature)` returns `SAMPLE_DATA_LABEL` while `boatData.sample[feature]` is true. `TimelapseTeaser`, `PowerToday` and the Where we are map (`where/RegionMap.astro`) render it as a visible badge next to their heading; `StatsBar` does not (real data). Tested in `boat-data.test.ts`, `components.test.ts`, `dist-tests/lifetime-stats.test.ts` and `e2e/home.spec.ts`. |
+| Every screen carries a visible **"Sample data"** label | `sampleDataLabel(boatData, feature)` returns `SAMPLE_DATA_LABEL` while `boatData.sample[feature]` is true. `TimelapseTeaser` and `PowerToday` render it (the Where we are map no longer does: it shows the real public passages, [public passages](../guides/public-passages.md)) as a visible badge next to their heading; `StatsBar` does not (real data). Tested in `boat-data.test.ts`, `components.test.ts`, `dist-tests/lifetime-stats.test.ts` and `e2e/home.spec.ts`. |
 | The position is never the boat's real position, nor near it | The sample track is a **made-up loop in the open South Indian Ocean**, centred on `SAMPLE_TRACK_CENTRE` in `boat-data.ts` (§3). `boat-data.test.ts` asserts every point and the track's bounding-box corners are more than 1,000 km from Seattle and from four points spanning Florida. |
 | Never feeds alarms, maintenance due dates or exports | The front end has none of these. It reads `boatData` only for display. |
 

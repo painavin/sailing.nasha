@@ -15,11 +15,13 @@ import type { Bounds, MapMarker, MapPadding, MapTheme, TrackCollection } from '.
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
 import { fetchLatest, windowFor, type LatestFix } from './latest-api';
 import { CREW_CARDS_ATTRIBUTE, FRAME, SLOT } from './layout';
+import { MapErrorBoundary } from './MapErrorBoundary';
 import { LiveCard } from './LiveCard';
 import { PassageCard } from './PassageCard';
 import { PlayCard } from './PlayCard';
 import { lastStep, motionAt, pointsOf, type Motion } from './playback';
 import { usePlayer } from './use-player';
+import { useWrapperShown } from './use-shown';
 
 interface Loaded {
   tracks: TrackCollection;
@@ -81,28 +83,6 @@ function useTheme(): MapTheme {
         window.matchMedia('(prefers-color-scheme: dark)').matches,
       ),
     () => 'light',
-  );
-}
-
-// The page marks the wrapper of these cards and hides it from anyone who is not crew (roles attribute); nothing is
-// fetched until it is shown, so a signed-out visitor never makes a position request.
-function subscribeShown(onChange: () => void): () => void {
-  const wrapper = document.querySelector(`[${CREW_CARDS_ATTRIBUTE}]`);
-  if (wrapper === null) {
-    return () => undefined;
-  }
-  const observer = new MutationObserver(onChange);
-  observer.observe(wrapper, { attributes: true, attributeFilter: ['hidden'] });
-  return () => {
-    observer.disconnect();
-  };
-}
-
-function useShown(): boolean {
-  return useSyncExternalStore(
-    subscribeShown,
-    () => document.querySelector<HTMLElement>(`[${CREW_CARDS_ATTRIBUTE}]`)?.hidden === false,
-    () => false,
   );
 }
 
@@ -170,7 +150,7 @@ function liveMotion(tracks: TrackCollection, latest: LatestFix | null): Motion |
 }
 
 export default function WhereCrew() {
-  const state = useWhereData(useShown());
+  const state = useWhereData(useWrapperShown(CREW_CARDS_ATTRIBUTE));
   const theme = useTheme();
   const narrow = useNarrow();
   const nowMs = useNow();
@@ -248,25 +228,27 @@ export default function WhereCrew() {
       <div className={SLOT.map}>
         <div className={FRAME.map}>
           {ready !== null && basemap !== null && (
-            <TrackMap
-              bare
-              fill
-              popups={false}
-              tracks={tracks}
-              {...(boundsAroundFix === undefined ? {} : { bounds: boundsAroundFix })}
-              selectedId={selected?.id ?? null}
-              onSelect={setPickedId}
-              theme={theme}
-              basemapUrl={basemap.baseUrl}
-              basemapToken={basemap.token}
-              basemapTilesFile={basemap.tilesFile}
-              timeZone={timeZone}
-              markers={markers}
-              colorBy={colourBySpeed ? 'speed' : 'none'}
-              follow={{ markerId: 'last-fix', requestId: followRequest }}
-              padding={padding}
-              label="Map of the boat's passages, for crew. The Passages list has the same legs."
-            />
+            <MapErrorBoundary>
+              <TrackMap
+                bare
+                fill
+                popups={false}
+                tracks={tracks}
+                {...(boundsAroundFix === undefined ? {} : { bounds: boundsAroundFix })}
+                selectedId={selected?.id ?? null}
+                onSelect={setPickedId}
+                theme={theme}
+                basemapUrl={basemap.baseUrl}
+                basemapToken={basemap.token}
+                basemapTilesFile={basemap.tilesFile}
+                timeZone={timeZone}
+                markers={markers}
+                colorBy={colourBySpeed ? 'speed' : 'none'}
+                follow={{ markerId: 'last-fix', requestId: followRequest }}
+                padding={padding}
+                label="Map of the boat's passages, for crew. The Passages list has the same legs."
+              />
+            </MapErrorBoundary>
           )}
           <LiveCard
             fix={ready?.latest ?? null}
@@ -316,6 +298,7 @@ export default function WhereCrew() {
           colourBySpeed={colourBySpeed}
           onColourBySpeed={setColourBySpeed}
           timeZone={timeZone}
+          message={selected === null ? 'There is no passage to play yet.' : null}
         />
       </div>
     </>

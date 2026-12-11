@@ -70,17 +70,24 @@ describe('no track or position data in built pages', () => {
     expect(island).not.toMatch(/latitude|longitude|lat&quot;|lon&quot;|latest/i);
   });
 
-  it('gives the public the same cards in the same slots, with an empty state and no position', () => {
+  it('gives the public the same cards in the same slots, empty at build time and with no position', () => {
     const html =
       pages.find((candidate) => candidate.name === 'where-we-are/index.html')?.html ?? '';
 
-    expect(html).toMatch(/<div[^>]*data-hide-for="crew editor owner"/);
-    expect(html).toContain(
-      'Past passages appear here once they are public, after a 24-hour delay.',
-    );
+    const wrapper = /<div[^>]*data-public-cards[^>]*>/.exec(html)?.[0] ?? '';
+    expect(wrapper, 'the public wrapper').toContain('data-hide-for="crew editor owner"');
+    expect(wrapper).not.toMatch(/\bhidden\b/);
     expect(html).toContain('How we share our position');
-    // The crew cards' text, never the public ones, says exact positions.
-    const publicBlock = html.slice(html.indexOf('data-hide-for'), html.indexOf('data-crew-cards'));
-    expect(publicBlock).not.toMatch(/exact position|Last known fix|Follow/i);
+    // Built before any data: the public island's own markup says it is loading and holds no passage.
+    const publicBlock = html.slice(
+      html.indexOf('data-public-cards'),
+      html.indexOf('data-crew-cards'),
+    );
+    expect(publicBlock).toContain('Loading the passages');
+    expect(publicBlock).not.toMatch(
+      /exact position|Last known fix|Follow|Sample data|Sample regions map/i,
+    );
+    // The old made-up coastline is gone from every page.
+    expect(html).not.toMatch(/region-map|SAMPLE REGION/);
   });
 });

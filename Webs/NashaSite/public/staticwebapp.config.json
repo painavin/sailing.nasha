@@ -74,6 +74,12 @@
       }
     },
     {
+      "route": "/api/public/passages",
+      "headers": {
+        "Cache-Control": "public, max-age=300"
+      }
+    },
+    {
       "route": "/api/*",
       "headers": {
         "Cache-Control": "no-store"
