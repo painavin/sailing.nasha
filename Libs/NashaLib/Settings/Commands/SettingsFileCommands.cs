@@ -3,10 +3,10 @@
  *
  *      SettingsFileCommands.cs
  *
- *      "settings export" and "settings import" (decision #101). Import is a dry run unless --apply: it prints a diff, never a
- *      sensitive value, and refuses the whole file if any entry is invalid. The file holds personal data, so it is never read
- *      or written inside the repository, and an export is created owner-only. Prod needs the typed confirmation, and --apply
- *      also the owner check, like "set".
+ * Abstract
+ *
+ *      "settings export" and "settings import" (decision #101): a dry run unless --apply, no sensitive value printed, and no file
+ *      read or written inside the repository. Prod needs the typed word and the owner sign-in, for reads too.
  *
  * Author
  *
@@ -44,7 +44,9 @@ internal static class SettingsFileCommands
         Option<bool> template = new("--template") { Description = "Write the catalog defaults instead of the current values." };
 
         Command export = new(ExportName, "Write every setting that can be changed to one JSON file (it holds personal data).") { file, template };
-        cli.SetVerbAction<SettingsExportCommand>(export, (command, parse, token) => command.RunAsync(parse.GetValue(file), parse.GetValue(template), token));
+
+        // writes: true makes the production guard run the owner sign-in check; an export of real values is a sensitive read (decision #101).
+        cli.SetVerbAction<SettingsExportCommand>(export, (command, parse, token) => command.RunAsync(parse.GetValue(file), parse.GetValue(template), token), writes: _ => true);
         return export;
     }
 
@@ -54,14 +56,14 @@ internal static class SettingsFileCommands
 
         Option<string> file = new("--file") { Description = "The file to read, as written by settings export. Never inside the repository.", Required = true };
         Option<bool> apply = new("--apply") { Description = "Save the changes. Without it nothing is written: it prints the diff." };
-        Option<bool> confirm = new("--confirm") { Description = "Confirm the changes that need it (alarm settings, lowering the public delay, removing or shrinking a privacy zone, --replace)." };
-        Option<bool> replace = new("--replace") { Description = "Reset every setting that is not in the file to its default (needs --confirm). Alarm settings are never reset." };
+        Option<bool> confirm = new("--confirm") { Description = "Confirm the changes that need it (alarm settings, lowering the public delay, removing or shrinking a privacy zone, --replace, a file exported from another environment)." };
+        Option<bool> replace = new("--replace") { Description = "Reset every setting that is not in the file to its default (needs --confirm). Alarm and privacy settings are never reset by being left out." };
 
         Command import = new(ImportName, "Read a settings file and apply it (dry run unless --apply).") { file, apply, confirm, replace };
         cli.SetVerbAction<SettingsImportCommand>(
             import,
             (command, parse, token) => command.RunAsync(new SettingsImportRequest(parse.GetValue(file)!) { Apply = parse.GetValue(apply), Confirm = parse.GetValue(confirm), Replace = parse.GetValue(replace) }, token),
-            writes: parse => parse.GetValue(apply));
+            writes: _ => true);
         return import;
     }
 }
@@ -83,12 +85,56 @@ internal static class SettingsFilePaths
     public static string DefaultExportPath(NashaEnvironment environment) =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nasha-data", $"settings-{environment.ToString().ToLowerInvariant()}.json");
 
-    // True when the path (or the file a link points to) lies under a folder that holds global.json and .git.
+    // True when the path, after following every link in it (a linked folder, a linked or dangling file), lies under the repository;
+    // a path that cannot be resolved counts as inside, so it fails closed.
     public static bool IsInRepository(string path)
     {
         string full = Path.GetFullPath(path);
-        string? target = File.Exists(full) ? new FileInfo(full).ResolveLinkTarget(true)?.FullName : null;
-        return InsideRepository(full) || (target is not null && InsideRepository(target));
+        try
+        {
+            // The unnormalised path goes to RealPath: a ".." after a link means the link target's parent, not the link's.
+            string absolute = Path.IsPathRooted(path) ? path : Path.Combine(Directory.GetCurrentDirectory(), path);
+            return InsideRepository(full) || InsideRepository(RealPath(absolute, 0));
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private const int MaxLinkDepth = 40;
+
+    private static string RealPath(string full, int depth)
+    {
+        if (depth > MaxLinkDepth)
+        {
+            throw new IOException("Too many links.");
+        }
+
+        string root = Path.GetPathRoot(full)!;
+        string current = root;
+        foreach (string part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                current = Path.GetDirectoryName(current) ?? root;
+                continue;
+            }
+
+            current = Path.Combine(current, part);
+            FileInfo info = new(current);
+            if (info.LinkTarget is not null)
+            {
+                current = RealPath(info.ResolveLinkTarget(true)?.FullName ?? throw new IOException("A link could not be followed."), depth + 1);
+            }
+        }
+
+        return current;
     }
 
     public const string InRepositoryMessage = "That path is inside the repository. A settings file holds personal data: keep it in ~/.nasha-data/.";
@@ -207,12 +253,29 @@ internal sealed class SettingsImportCommand(
         }
 
         await WriteTotalsAsync(plan);
+        if (plan.Replace && plan.Kept > 0)
+        {
+            await console.Out.WriteLineAsync($"--replace keeps the {plan.Kept} alarm and privacy settings listed as \"kept\": leaving one out never resets it; only naming it in the file changes it.");
+        }
+
+        string? mismatch = EnvironmentMismatch(parsed.ExportedFrom, nasha.Value.Environment);
+        if (mismatch is not null)
+        {
+            await console.Out.WriteLineAsync($"warning  {mismatch}");
+        }
+
         if (!request.Apply)
         {
             await console.Out.WriteLineAsync("Dry run: nothing was written. Add --apply to save these changes."
                 + (plan.Replace ? " --replace also needs --confirm." : string.Empty)
-                + (plan.NeedingConfirmation > 0 ? " Changes marked \"confirmation needed\" also need --confirm." : string.Empty));
+                + (plan.NeedingConfirmation > 0 ? " Changes marked \"confirmation needed\" also need --confirm." : string.Empty)
+                + (mismatch is not null ? " This file needs --confirm because of the environment warning." : string.Empty));
             return Result.Success();
+        }
+
+        if (mismatch is not null && !request.Confirm)
+        {
+            return Error.Validation("confirm", $"{mismatch} --apply is refused unless --confirm is given; nothing was written.");
         }
 
         Result<SettingsApplyOutcome> applied = await transfer.ApplyAsync(plan, new SettingsApplyOptions(SettingsCommands.ActorFor(nasha.Value, guard.Value)) { Confirm = request.Confirm }, cancellationToken);
@@ -234,6 +297,15 @@ internal sealed class SettingsImportCommand(
         return outcome.Failure;
     }
 
+    // Null when the file is for this environment or does not say (the short form); otherwise the warning that --apply needs --confirm.
+    internal static string? EnvironmentMismatch(string? exportedFrom, NashaEnvironment environment)
+    {
+        string current = environment.ToString().ToLowerInvariant();
+        return exportedFrom is null || string.Equals(exportedFrom.Trim(), current, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"The file was exported from \"{SettingsFile.Clip(exportedFrom)}\" but this run is --env {current}.";
+    }
+
     // Sensitive settings (recipients, zones, anything marked sensitive) show the kind of change and counts, never a value.
     internal static string Describe(PlannedEntry entry)
     {
@@ -241,7 +313,7 @@ internal sealed class SettingsImportCommand(
         string flag = entry.NeedsConfirmation ? ", confirmation needed" : string.Empty;
         return entry.Action switch
         {
-            ImportAction.Kept => $"  kept     {definition.Key}: alarm setting, --replace never resets it",
+            ImportAction.Kept => $"  kept     {definition.Key}: alarm or privacy setting, --replace never resets it",
             ImportAction.Reset => $"  reset    {definition.Key}: {Show(definition, entry.Before)} -> default{flag}",
             _ => $"  change   {definition.Key}: {Show(definition, entry.Before)} -> {Show(definition, entry.After)}{flag}",
         };
