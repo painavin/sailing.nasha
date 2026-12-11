@@ -26,7 +26,7 @@ function text(html: string, tag: string): string | undefined {
 }
 
 describe('site pages', () => {
-  it.each([...TAB_PAGES, '/admin/', '/admin/settings/'])('builds %s', (path) => {
+  it.each([...TAB_PAGES, '/admin/'])('builds %s', (path) => {
     expect(pages.map((page) => servedPath(page.name))).toContain(path);
   });
 

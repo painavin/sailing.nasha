@@ -1,7 +1,7 @@
 // The Owner's settings page (decision #88, built to Prototype C): A's sidebar and search, a Home entry, independent pane
 // scrolling on desktop and an iOS-style drill-in list with a sticky Back on a phone. Docs: docs/guides/settings.md.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Control, ComingSoon, EntraLink, Switch, StatusLine, idOf } from './controls';
+import { Control, ComingSoon, Switch, StatusLine, idOf } from './controls';
 import { Icon } from './icons';
 import {
   GROUPS,
@@ -141,19 +141,6 @@ function Sections({
   );
 }
 
-function PaneFooter() {
-  return (
-    <footer className="mt-10 border-t border-line pt-4 text-sm text-ink-muted">
-      <p>
-        SV Nasha admin. Changes save as you make them and are written to the audit log.{' '}
-        <a href="/" className="font-semibold text-accent underline underline-offset-2">
-          Back to the site
-        </a>
-      </p>
-    </footer>
-  );
-}
-
 function Display({ prefs, onChange }: { prefs: AdminPrefs; onChange: (next: AdminPrefs) => void }) {
   return (
     <section aria-labelledby="settings-display" className="mt-8">
@@ -207,25 +194,6 @@ export default function SettingsApp() {
   const results = searchSettings(model.settings, query, model.categories);
   const order = navOrder(model.categories);
   const category = model.categories.find((candidate) => candidate.id === page);
-
-  // App-style desktop page: no site footer, so the document never scrolls; the compact footer ends the pane instead.
-  useEffect(() => {
-    const footer = document.querySelector<HTMLElement>('body > footer');
-    const media = window.matchMedia('(min-width: 768px)');
-    const apply = () => {
-      if (footer) {
-        footer.style.display = media.matches ? 'none' : '';
-      }
-    };
-    apply();
-    media.addEventListener('change', apply);
-    return () => {
-      media.removeEventListener('change', apply);
-      if (footer) {
-        footer.style.display = '';
-      }
-    };
-  }, []);
 
   // Switching pages: back to the top, or to the remembered place when the browser preference says so.
   useEffect(() => {
@@ -594,9 +562,6 @@ export default function SettingsApp() {
                 </ul>
               )}
               <Display prefs={prefs} onChange={changePrefs} />
-              <p className="mt-6">
-                <EntraLink text="Open the Entra admin center" />
-              </p>
             </>
           ) : (
             <>
@@ -615,7 +580,6 @@ export default function SettingsApp() {
               />
             </>
           )}
-          <PaneFooter />
         </section>
       </div>
     </div>

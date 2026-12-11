@@ -54,7 +54,6 @@ export function sampleSetting(overrides: Overrides): SettingView {
     provisional: false,
     publishes: false,
     confirmation: 'none',
-    source: 'test',
     keywords: [],
     ...overrides,
   };

@@ -4557,7 +4557,6 @@
           "provisional",
           "publishes",
           "confirmation",
-          "source",
           "keywords"
         ],
         "type": "object",
@@ -4677,9 +4676,6 @@
             "type": "boolean"
           },
           "confirmation": {
-            "type": "string"
-          },
-          "source": {
             "type": "string"
           },
           "keywords": {
