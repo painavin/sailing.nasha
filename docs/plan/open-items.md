@@ -97,21 +97,25 @@ The owner's settings page lists every setting; those below still show "Coming so
   4. `NashaApp tracking import-garmin --apply --env prod` (Navin's own sign-in and typed `prod` confirmation).
   5. `tracking process --rebuild --env prod`, then the public passages and stats steps (the Process positions button).
   6. Delete the local `.local/nasha.db` and reimport it too.
+- **Local lesson:** the Local environment defaults to the in-memory store, so a separate import and process lose the data; the script sets `Nasha__Storage__Provider=Sqlite` for Local and fails if the process step reads 0 GPS fixes. The first local run wrote 6,120 GPS fixes into memory.
 - **Waits on:** the push (Navin's go), then Claude runs steps 2 and 3 with the what-if shown first, and Navin runs steps 4 and 5 himself.
-
-### 27. Mermaid diagrams in all docs, merged
-
-- `docs/architecture/gps-fix-processing.md` has five Mermaid diagrams (parsed with the Mermaid parser, not rendered on GitHub: look at the page after the push). Navin asked (2026-12-11) to convert every other ASCII diagram in all docs to Mermaid; done: three more diagrams (the architecture components, and two in the GPS tracking plan) are merged and staged; two corrections were made (no TTL for now; the daily archive is not built). Decision bodies are never edited, so any ASCII diagram inside one is only listed. **Waits on:** an agent, then Claude, then Navin (look at the GitHub rendering).
 
 ### 21. Fixes from the independent re-look (report: /tmp/privacy-review-2.md)
 
-- **Newest fix not always a reference (medium):** `FixReads.cs` lines 70 to 73. A glitch dated ahead that falls on today's UTC date makes the read start at today and miss the real newest fix of a stale feed; the comment says the opposite. Fix: read from the newest day strictly before today, add a same-day test. **Waits on:** an agent, after the rename (#20) is merged, since it renames this file (now `GpsFixReads.cs`).
-- **Public texts false (medium):** `PrivacyCard.astro` and `privacy.astro` say a region, never a point. The map shows real GPS fixes to 4 decimals, and with the rules off the newest passage ends where the boat is. Reword to what is served. **Waits on:** an agent, and Navin's approval of the wording.
-- **Old `DelayHours` silently lowered (low to medium):** a stored `DelayHours` above 24 falls back to 24:00 with no confirmation or audit entry. Ask Navin whether a custom delay was ever saved; if so, migrate hours times 60. **Waits on:** Navin.
-- **A stamp with no `delayMinutes` reads as delay 0 (low):** make the stamp's parameters required. **Waits on:** an agent.
-- **Doc row wrong (low):** `gps-fix-processing.md` (now `fix-processing.md`) says the public endpoint fails when the settings store cannot be read; it uses the last loaded settings. Also the F3 to F9 labels in section 11 reuse the old review's labels with different meanings. **Waits on:** an agent.
-- **Test gaps (low to medium):** a delay of 1 to 59 minutes must keep the rules on (the mutation `DelayMinutes < 60` survives); the hold-back `<=` test is padded by `1e-12`; the rules-off filter for fixes dated ahead is never exercised. **Waits on:** an agent.
-- **Decision #98** is the review's third finding and is already item 3.
+- The fixes for the newest-GPS-fix read, the false public texts, the stamp with a missing field, the doc corrections and the test gaps are built: `/tmp/relook-fixes.patch` (17 files; agent reports 4349 .NET tests, 937 site tests, 270 dist-tests and 253 e2e passed). Merged and staged (Navin approved the wording and the merge, 2026-12-11); checks running. **Waits on:** Claude (checks), then Navin's go to commit and push.
+- **Decision #98** is already item 3.
+
+### 29. The hold-back reference read is never cleaned
+
+- A position glitch with a plausible present time can still become the newest trusted GPS fix and push the real newest one out of the reference set (the read checks only `Valid`). Idea: also use the newest segment's last GPS fix, Stay included, as a reference. Best effort under decision #94; decide whether to build it. **Waits on:** Navin.
+
+### 30. Unreadable stamp logs the generic warning
+
+- A stamp that fails to parse now logs the same "different settings or segments" warning as a mismatch, so the two can't be told apart in the logs. Small: add a separate fixed line (no values). **Waits on:** Navin's go.
+
+### 31. gitleaks on the built site output
+
+- `gitleaks dir` flags the public Azurite dev-storage key in the gitignored `Webs/NashaSite/dist/_astro/browser.*.js`. Build noise, not a secret, and the history scan is clean; consider an allow-list entry in `.gitleaks.toml` so a working-tree scan is quiet. **Waits on:** Navin's go.
 
 ## Closed
 
