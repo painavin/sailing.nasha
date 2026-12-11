@@ -17,7 +17,7 @@ Six public counters on Home and the Stats page: miles sailed, passages, nights a
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Nasha:Public:DelayHours` | 24 | The public delay (S3): only fixes at least this old are counted. Whole hours, 0 to 720, validated at startup. The admin page will set it later. |
+| `Nasha:Public:DelayHours` | 24 | The public delay (S3): only fixes at least this old are counted. Whole hours, **24 to 720** (the floor is 24, see [public passages](public-passages.md#settings-validated-at-startup)), validated at startup. The admin page will set it later. |
 | `Nasha:Stats:Since` | 2025-01-01T00:00:00Z | Where "lifetime" starts: the first real Nasha data. UTC only (validated). No backfill before it. |
 
 Code: `Libs/NashaLib/Tracking/PublicTrackingOptions.cs`, `LifetimeStatsOptions.cs`. Other docs link here and do not repeat the values. A fix counts when `Since <= time <= now - delay`, both ends inclusive.

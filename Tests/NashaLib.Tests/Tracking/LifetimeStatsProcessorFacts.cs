@@ -208,7 +208,8 @@ public sealed class LifetimeStatsProcessorFacts
 public sealed class PublicOptionsFacts
 {
     [Theory]
-    [InlineData(0, true)]
+    [InlineData(0, false)]
+    [InlineData(23, false)]
     [InlineData(24, true)]
     [InlineData(PublicTrackingOptions.MaxDelayHours, true)]
     [InlineData(-1, false)]
@@ -226,11 +227,11 @@ public sealed class PublicOptionsFacts
         Assert.Equal(24, new PublicTrackingOptions().DelayHours);
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), new LifetimeStatsOptions().Since);
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayHours"] = "6", ["Nasha:Stats:Since"] = "2025-03-01T00:00:00Z" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Nasha:Public:DelayHours"] = "48", ["Nasha:Stats:Since"] = "2025-03-01T00:00:00Z" })
             .Build();
         var provider = new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
 
-        Assert.Equal(6, provider.GetRequiredService<IOptions<PublicTrackingOptions>>().Value.DelayHours);
+        Assert.Equal(48, provider.GetRequiredService<IOptions<PublicTrackingOptions>>().Value.DelayHours);
         Assert.Equal(new DateTimeOffset(2025, 3, 1, 0, 0, 0, TimeSpan.Zero), provider.GetRequiredService<IOptions<LifetimeStatsOptions>>().Value.Since);
     }
 

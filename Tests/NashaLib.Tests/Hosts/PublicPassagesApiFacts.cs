@@ -15,6 +15,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -32,7 +33,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Tracking;
 using NashaWeb.Helpers;
@@ -50,6 +57,11 @@ public class PublicPassagesApiFacts
 
     private static readonly DateTimeOffset _t = new(2026, 1, 1, 6, 30, 15, TimeSpan.Zero);
 
+    private static readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+
+    private static PublicPassagesApi Api(IPublicPassagesStore store, TimeProvider? clock = null, FakeLogger<PublicPassagesApi>? logger = null) =>
+        new(store, clock ?? new FakeTimeProvider(_clock.GetUtcNow()), logger ?? new FakeLogger<PublicPassagesApi>());
+
     private static async Task<InMemoryPublicPassagesStore> StoreWithAsync()
     {
         var store = new InMemoryPublicPassagesStore();
@@ -65,7 +77,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task TheStoredPassagesComeBackAsLinesWithRoundedPositionsAndWholeSecondTimes()
     {
-        var response = (await new PublicPassagesApi(await StoreWithAsync()).GetAsync(None)).Value;
+        var response = (await Api(await StoreWithAsync()).GetAsync("203.0.113.9", None)).Value;
 
         var feature = Assert.Single(response.Features);
         Assert.Equal("FeatureCollection", response.Type);
@@ -80,7 +92,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task WithNoRecordItIsAnEmptyListNeverAnError()
     {
-        var result = await new PublicPassagesApi(new InMemoryPublicPassagesStore()).GetAsync(None);
+        var result = await Api(new InMemoryPublicPassagesStore()).GetAsync("203.0.113.9", None);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Value.Features);
@@ -90,7 +102,7 @@ public class PublicPassagesApiFacts
     [Fact]
     public async Task TheJsonHasExactlyThePublicFieldsAtEveryLevel()
     {
-        var response = (await new PublicPassagesApi(await StoreWithAsync()).GetAsync(None)).Value;
+        var response = (await Api(await StoreWithAsync()).GetAsync("203.0.113.9", None)).Value;
 
         var json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
 
@@ -111,7 +123,7 @@ public class PublicPassagesApiFacts
     {
         var parameters = typeof(PublicPassagesApi).GetConstructors().Single().GetParameters();
 
-        Assert.Equal([typeof(IPublicPassagesStore)], parameters.Select(parameter => parameter.ParameterType));
+        Assert.Contains(typeof(IPublicPassagesStore), parameters.Select(parameter => parameter.ParameterType));
         Assert.DoesNotContain(parameters, parameter => parameter.ParameterType.IsAssignableTo(typeof(IFixStore)));
     }
 
@@ -143,7 +155,7 @@ public class PublicPassagesApiFacts
         var trigger = run.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
         var context = new DefaultHttpContext();
 
-        var result = await new NashaFn.Apis.Http.GetPublicPassages(new PublicPassagesApi(await StoreWithAsync())).Run(context.Request, None);
+        var result = await new NashaFn.Apis.Http.GetPublicPassages(Api(await StoreWithAsync())).Run(context.Request, None);
 
         Assert.Equal(PublicPassagesRoutes.Passages, trigger.Route);
         Assert.Equal(AuthorizationLevel.Anonymous, trigger.AuthLevel);
@@ -158,7 +170,7 @@ public class PublicPassagesApiFacts
     {
         var context = new DefaultHttpContext();
 
-        var result = await new NashaFn.Apis.Http.GetPublicPassages(new PublicPassagesApi(new FailingStore())).Run(context.Request, None);
+        var result = await new NashaFn.Apis.Http.GetPublicPassages(Api(new FailingStore())).Run(context.Request, None);
 
         Assert.NotEqual(200, Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode);
         Assert.DoesNotContain("public", context.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
@@ -185,5 +197,254 @@ public class PublicPassagesApiFacts
         Assert.True(publicIdx >= 0 && publicIdx < apiIdx, "the specific route must come before /api/*");
         Assert.Equal(PublicPassagesApi.CacheControl, routes[publicIdx].Cache);
         Assert.Equal("no-store", routes[apiIdx].Cache);
+    }
+
+    private sealed class SettableTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class CountingStore(IPublicPassagesStore inner) : IPublicPassagesStore
+    {
+        public int Reads { get; private set; }
+
+        public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return inner.GetAsync(vesselId, cancellationToken);
+        }
+
+        public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) =>
+            inner.UpsertAsync(vesselId, record, cancellationToken);
+    }
+
+    [Fact]
+    public async Task OneReadServesEveryoneForSixtySecondsAndANewOneFollows()
+    {
+        var store = new CountingStore(await StoreWithAsync());
+        var clock = new FakeTimeProvider(_clock.GetUtcNow());
+        var api = Api(store, clock);
+
+        for (var callIdx = 0; callIdx < 5; callIdx++)
+        {
+            await api.GetAsync($"203.0.113.{callIdx}", None);
+        }
+
+        Assert.Equal(1, store.Reads);
+        clock.Advance(TimeSpan.FromSeconds(59));
+        await api.GetAsync("203.0.113.9", None);
+        Assert.Equal(1, store.Reads);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await api.GetAsync("203.0.113.9", None);
+        Assert.Equal(2, store.Reads);
+    }
+
+    [Fact]
+    public async Task AClockThatMovedBackReadsAgainRatherThanPinningAnOldAnswer()
+    {
+        var store = new CountingStore(await StoreWithAsync());
+        var clock = new SettableTime { Now = _clock.GetUtcNow() };
+        var api = Api(store, clock);
+        await api.GetAsync("203.0.113.9", None);
+
+        clock.Now = clock.Now.AddHours(-1);
+        await api.GetAsync("203.0.113.9", None);
+
+        Assert.Equal(2, store.Reads);
+    }
+
+    [Fact]
+    public async Task ACallerOverTheLimitIsRefusedForTheMinuteAndOthersAreNot()
+    {
+        var clock = new FakeTimeProvider(_clock.GetUtcNow());
+        var api = Api(await StoreWithAsync(), clock);
+
+        for (var callIdx = 0; callIdx < PublicPassagesApi.RateLimitPerMinute; callIdx++)
+        {
+            Assert.True((await api.GetAsync("198.51.100.1", None)).IsSuccess);
+        }
+
+        var refused = await api.GetAsync("198.51.100.1", None);
+        var other = await api.GetAsync("198.51.100.2", None);
+
+        Assert.Equal(ErrorKind.RateLimited, refused.Error!.Kind);
+        Assert.True(other.IsSuccess);
+        clock.Advance(PublicPassagesApi.RateWindow);
+        Assert.True((await api.GetAsync("198.51.100.1", None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task ARefusedCallerNeverCostsAStoreRead()
+    {
+        var store = new CountingStore(await StoreWithAsync());
+        var clock = new FakeTimeProvider(_clock.GetUtcNow());
+        var api = Api(store, clock);
+        for (var callIdx = 0; callIdx <= PublicPassagesApi.RateLimitPerMinute + 5; callIdx++)
+        {
+            await api.GetAsync("198.51.100.1", None);
+        }
+
+        Assert.Equal(1, store.Reads);
+    }
+
+    [Fact]
+    public async Task AMissingRecordWarnsWithAFixedMessageAndNoData()
+    {
+        var logger = new FakeLogger<PublicPassagesApi>();
+
+        var result = await Api(new InMemoryPublicPassagesStore(), logger: logger).GetAsync("203.0.113.9", None);
+
+        Assert.True(result.IsSuccess);
+        var warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == LogLevel.Warning);
+        Assert.Contains("No public passages record is stored", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(warning.StructuredState!, pair => pair.Key != "{OriginalFormat}");
+    }
+
+    private sealed class CorruptStore : IPublicPassagesStore
+    {
+        public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken) =>
+            throw new InvalidDataException("In document public-passages:nasha at $.computedAt: secret internals");
+
+        public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success());
+    }
+
+    private static async Task<WebApplication> StartWithStoreAsync(IPublicPassagesStore? store)
+    {
+        var built = NashaWeb.Program.TryBuild(
+            ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
+            builder =>
+            {
+                builder.WebHost.UseTestServer();
+                if (store is not null)
+                {
+                    builder.Services.Replace(ServiceDescriptor.Singleton(store));
+                }
+            });
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        await built.Value.StartAsync();
+        return built.Value;
+    }
+
+    [Fact]
+    public async Task ACorruptRecordIsAFixed500WithATraceIdAndNoInternals()
+    {
+        // The Functions host wraps every function in UnhandledFailureMiddleware, which calls UnhandledFailure.WriteAsync.
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        Exception? thrown = null;
+        try
+        {
+            await Api(new CorruptStore()).GetAsync("203.0.113.9", None);
+        }
+        catch (InvalidDataException failure)
+        {
+            thrown = failure;
+        }
+
+        Assert.NotNull(thrown);
+        await UnhandledFailure.WriteAsync(context, thrown, new FakeLogger<PublicPassagesApi>());
+
+        context.Response.Body.Position = 0;
+        var body = await new StreamReader(context.Response.Body).ReadToEndAsync();
+        Assert.Equal(500, context.Response.StatusCode);
+        Assert.Contains("traceId", body, StringComparison.Ordinal);
+        Assert.Contains(UnhandledFailure.Detail, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("public-passages", body, StringComparison.Ordinal);
+        Assert.Contains("no-store", context.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARateLimitedHostAnswers429WithNoStoreAndASuccessIsPublic()
+    {
+        await using var app = await StartWithStoreAsync(null);
+        using var client = new HttpClient(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        HttpResponseMessage? last = null;
+
+        for (var callIdx = 0; callIdx <= PublicPassagesApi.RateLimitPerMinute; callIdx++)
+        {
+            last?.Dispose();
+            last = await client.GetAsync($"{Route}?x={callIdx}");
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+        Assert.True(last.Headers.CacheControl?.NoStore, "a refusal is never cached");
+        last.Dispose();
+    }
+
+    [Fact]
+    public async Task TheFunctionsHostMarksARefusalNoStoreToo()
+    {
+        var api = Api(await StoreWithAsync());
+        var function = new NashaFn.Apis.Http.GetPublicPassages(api);
+        IActionResult? result = null;
+        DefaultHttpContext? context = null;
+
+        for (var callIdx = 0; callIdx <= PublicPassagesApi.RateLimitPerMinute; callIdx++)
+        {
+            context = new DefaultHttpContext();
+            context.Request.Headers["X-Forwarded-For"] = "198.51.100.77";
+            result = await function.Run(context.Request, None);
+        }
+
+        Assert.Equal(429, Assert.IsAssignableFrom<IStatusCodeActionResult>(result).StatusCode);
+        Assert.True(context!.Response.Headers.CacheControl.ToString().Contains("no-store", StringComparison.Ordinal));
+    }
+
+    // The reviewer's end-to-end test: fixes with a zone, a withheld leg and a latest leg go through the processor, the store
+    // and the API to JSON text, and no withheld or in-zone coordinate appears anywhere in it.
+    [Fact]
+    public async Task NoWithheldOrInZoneCoordinateReachesTheResponseText()
+    {
+        var now = new DateTimeOffset(2026, 6, 10, 0, 0, 0, TimeSpan.Zero);
+        var fixStore = new InMemoryFixStore();
+        var store = new InMemoryPublicPassagesStore();
+        var fixes = new List<PositionFix>();
+        int idx = 0;
+        void Leg(DateTimeOffset start, double lat, double lon, int count, double lonStep)
+        {
+            for (var stepIdx = 0; stepIdx < count; stepIdx++)
+            {
+                fixes.Add(new PositionFix(Vessels.Nasha, "sample", FixSourceKind.Import, $"e{++idx}", start.AddHours(stepIdx), lat, lon + stepIdx * lonStep, true));
+            }
+        }
+
+        // Public: a leg that crosses the zone (its in-zone fixes are 12.3456 north, around lon -40.1111).
+        Leg(now.AddDays(-9), 12.3456, -40.30, 21, 0.02);
+        // Held back by the hold-back (lat 5.5555 near the latest leg) and the latest leg itself (lat 5.5600).
+        Leg(now.AddDays(-5), 5.5555, -20.0, 4, 0.01);
+        // Newer than the cutoff, far away (lat -7.7777), and the latest leg (lat 5.56, near the one above).
+        Leg(now.AddHours(-20), -7.7777, 60.0, 4, 0.01);
+        Leg(now.AddHours(-10), 5.5600, -20.0, 4, 0.01);
+        await fixStore.WriteAsync(fixes, None);
+        var options = new PublicTrackingOptions
+        {
+            PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 12.3456, Lon = -40.1111, RadiusNm = 3 }],
+        };
+        var processor = new PublicPassagesProcessor(
+            fixStore, store, new InMemoryAuditLog(), Microsoft.Extensions.Options.Options.Create(options),
+            Microsoft.Extensions.Options.Options.Create(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
+            new FakeTimeProvider(now));
+        var run = await processor.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
+        Assert.True(run.IsSuccess, run.Error?.Message);
+
+        var response = (await Api(store).GetAsync("203.0.113.9", None)).Value;
+        var text = JsonSerializer.Serialize(response, _web);
+
+        Assert.NotEmpty(response.Features);
+        // The in-zone fixes (within 3 nm of 12.3456, -40.1111) and the withheld legs never appear, at any precision shown.
+        foreach (var forbidden in new[] { "5.55", "-7.77", "\"60", "-20.0", "12.3456,-40.1111", "-40.1111" })
+        {
+            Assert.DoesNotContain(forbidden, text, StringComparison.Ordinal);
+        }
+
+        foreach (var coordinate in response.Features.SelectMany(feature => feature.Geometry.Coordinates))
+        {
+            Assert.True(TrackSimplifier.DistanceMetres(coordinate[1], coordinate[0], 12.3456, -40.1111) > 3 * 1852 - 20);
+            Assert.InRange(coordinate[1], 12, 13);
+        }
     }
 }

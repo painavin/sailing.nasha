@@ -6,8 +6,10 @@ What the public sees on [Where we are](where-we-are.md): past passages, from the
 
 ## Flow
 
-1. `NashaApp tracking public [--vessel nasha] [--apply] [--env ...]` runs [`PublicPassagesProcessor`](../../Libs/NashaLib/Tracking/Stats/PublicPassagesProcessor.cs): it reads every fix from `Nasha:Stats:Since` to the newest the store holds (a device clock may be a day ahead), builds the passages with the pure [`PublicPassagesBuilder`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs), and with `--apply` stores one `public-passages:<vessel>` document in the `logbook` container (the vessel partition; in-memory and Sqlite locally, Cosmos in Azure, through `IPublicPassagesStore`). A dry run writes nothing. An apply writes one audit entry (X4) of field names only. There is no timer yet.
+1. `NashaApp tracking public [--vessel nasha] [--apply] [--allow-no-zones] [--env ...]` runs [`PublicPassagesProcessor`](../../Libs/NashaLib/Tracking/Stats/PublicPassagesProcessor.cs): it reads every fix from `Nasha:Stats:Since` to the newest the store holds (a device clock may be a day ahead), builds the passages with the pure [`PublicPassagesBuilder`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs), and with `--apply` stores one `public-passages:<vessel>` document in the `logbook` container (the vessel partition; in-memory and Sqlite locally, Cosmos in Azure, through `IPublicPassagesStore`). A dry run writes nothing. An apply writes one audit entry (X4) of field names only. There is no timer yet.
 2. `GET /api/public/passages` ([`PublicPassagesApi`](../../Libs/NashaApi/Tracking/PublicPassagesApi.cs)) reads only that stored document. It is given `IPublicPassagesStore` and never `IFixStore` (a test asserts the constructor), so it cannot reach a fix that was held back.
+
+**An apply is refused when `Nasha:Public:PrivacyZones` is empty**, with an error saying why (the home berth would be published), unless `--allow-no-zones` is passed; a future timer calls the same processor and is refused the same way. A dry run still works and prints a count-only warning that no zones are configured.
 
 The command prints counts only: fixes read, legs found, public passages, how many legs were withheld and why, how many legs were dropped, and how many fixes and pieces the privacy zones removed. It prints no position, no fix time and no zone name.
 
@@ -19,8 +21,8 @@ All are in the builder, pure and tested ([`PublicPassagesBuilderFacts`](../../Te
 | --- | --- |
 | a | A leg is public only if its end time is at or before the cutoff: now minus `Nasha:Public:DelayHours` (S3). A leg ending exactly on the cutoff is public. |
 | b | **The latest leg (the real leg that ends last) is never public.** It is the one the boat is on, or has just finished. |
-| c | A leg whose end point is within `Nasha:Public:HoldBackNm` of the newest fix (inclusive) is withheld: a hop that ends where the boat is now would give the position away. |
-| d | The reference for (b) and (c) is **the newest fix in the store, not the clock**: the feed may be stale (it is about 17 months old as this is written). Legs are split on all the fixes including those after the cutoff, so a leg still going on is seen whole and withheld, never cut at the cutoff. |
+| c | A leg is withheld if **any point of it** (its start, its whole path, its end) is within `Nasha:Public:HoldBackNm` of (inclusive) the latest leg, **any fix newer than the cutoff**, or the newest fix, whichever leg that is in. A hop that starts or ends where the boat is now would give the position away. |
+| d | The references are the stored fixes, **not the clock**: the feed may be stale (it is about 17 months old as this is written). Legs are split on all the fixes including those after the cutoff, so a leg still going on is seen whole and withheld, never cut at the cutoff. A fix dated more than `PublicPassagesBuilder.FutureTolerance` (15 minutes) ahead of the clock is a device glitch and is **ignored** (and counted); a lone glitch as the newest fix cannot move the reference away from the real latest leg. |
 | e | Legs of fewer than two points are dropped. A leg is a run of valid fixes with no gap over 6 hours (`LifetimeStatsCalculator.PlaceholderSplit`, the same as the miles and the map). |
 | f | Each public leg is simplified with `TrackSimplifier` (tolerance from 20 m, doubled until it fits) to at most `MaxPointsPerPassage` = 100 points, keeping each point's time. At most `MaxPassages` = 100 are kept, the newest. The stored document is then under 1 MB (tested; Cosmos allows 2 MB). |
 | g | Nothing about any other fix is in the output: a public passage holds a start, an end, a length and its own points (time, latitude, longitude). No fix id, source, altitude, count of withheld legs or reason. Tests assert the exact fields and that withheld values never appear. |
@@ -34,8 +36,17 @@ All are in the builder, pure and tested ([`PublicPassagesBuilderFacts`](../../Te
 - A leg is split into separate pieces wherever fixes were dropped. Pieces are never joined, because a straight line would draw the boat through the zone. A piece of fewer than two points is dropped.
 - A leg that starts or ends in a zone is shown only from where it leaves it, or up to where it enters it. A leg wholly inside a zone vanishes.
 - The hold-back (c) is applied again to each piece, because a piece can now end near the newest fix.
-- The output has no field that reveals a zone: no flag, name or gap marker. Pieces simply start or end.
+- Every **segment** between two consecutive fixes is tested too (closest distance from the zone centre to the great-circle arc, so it holds across the antimeridian and over a pole): a piece is cut wherever a line would pass through a zone with no fix inside it (a 1 nm zone with fixes 4 nm either side and a 5 h gap). After simplification the **chords** are tested the same way and cut where Douglas-Peucker would have drawn one across an edge-hugging track.
+- The output has no field that reveals a zone: no flag, name or gap marker. Pieces simply start or end. **The geometry still can**: see "What the pieces reveal" below.
 - The distance is measured by haversine on a sphere, within about 0.5% of the ellipsoid. Choose a radius with that slack.
+
+### What the pieces reveal, and how to place a zone
+
+Trimmed pieces end (or start) within one fix interval of the zone's edge. Several of them lie on a circle, and a circle fit on three or more endpoints gives the **centre**, and the radius adds no uncertainty. So "no field reveals a zone" is true of the fields, not of the geometry.
+
+- **The zone's centre does not have to be the real place.** Put the centre somewhere offset from the real place, so the circle merely contains it, and use a larger radius than the place needs. An offset centre with a larger radius hides the place equally well and does not point at it.
+- Offsetting a zone's centre is the owner's configuration choice. It is not noise on fixes: **positions are never jittered** (S2), and no random offset is ever added to any fix.
+- Keep the radius well above the distance the boat moves between fixes, so the cut is not close to the circle.
 
 **Zones come from configuration (or the future admin setting), never from a file in the repository.** The committed default is an empty list. Set them with `Nasha__Public__PrivacyZones__0__Name`, `__Lat`, `__Lon`, `__RadiusNm` in the environment, in `local.settings.json` (gitignored) or in the Functions app settings. No real coordinate belongs in the repo, a test, a doc or `appsettings`.
 
@@ -45,22 +56,29 @@ These are listed once, here. Each is **to be listed in the admin settings catalo
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| `Nasha:Public:DelayHours` | 24 | 0 to 720 | Rule (a). Also used by the lifetime stats. |
-| `Nasha:Public:HoldBackNm` | 25 | 0 to 500 | Rule (c). |
+| `Nasha:Public:DelayHours` | 24 | **24** to 720 | Rule (a). The floor is 24 hours; a mistaken 0 would publish every leg but the latest. Also used by the lifetime stats. |
+| `Nasha:Public:HoldBackNm` | 25 | 0 to 500 | Rule (c). **Not an anti-inference control**: a leg's end time and a cruising speed (about 145 nm in 24 h) bound where the boat can be, so 25 nm adds little against that. The delay is the real protection; the hold-back only stops a hop that ends where the boat is now. |
 | `Nasha:Public:PrivacyZones` | empty | up to 50 zones | S4. Names unique and not empty; `Lat` -90 to 90; `Lon` -180 to 180; `RadiusNm` 0.1 to 500, default 25. A bad value stops startup, and the message names the zone's index, never its name or position. |
 
 ## The endpoint
 
-`GET /api/public/passages`, anonymous, no parameters (a query string is ignored), vessel fixed to `nasha`. The answer is a GeoJSON-like `FeatureCollection` of `LineString`s, oldest first. Each feature has exactly: `type`, `id` (`passage-<n>`), `geometry` (`type`, `coordinates` as `[lon, lat]` to 4 decimals, about 11 m) and `properties` (`startedAt`, `endedAt`, `times` (one per coordinate), `distanceNm` to 0.1). Times are UTC to the whole second. Nothing says where the boat is now, how many legs were held back or why. No record yet is an empty list, never an error.
+`GET /api/public/passages`, anonymous, no parameters (a query string is ignored), vessel fixed to `nasha`. The answer is a GeoJSON-like `FeatureCollection` of `LineString`s, oldest first. Each feature has exactly: `type`, `id` (`passage-<n>`), `geometry` (`type`, `coordinates` as `[lon, lat]` to 4 decimals, about 11 m) and `properties` (`startedAt`, `endedAt`, `times` (one per coordinate), `distanceNm` to 0.1). Times are UTC to the whole second. Nothing says where the boat is now, how many legs were held back or why. No record yet is an empty list, never an error, but it logs a fixed warning (no data) so a missing run or a wrong store is visible. A **corrupt** record throws; the host answers its fixed 500 with a trace id and no detail (Functions: `UnhandledFailureMiddleware`; tested through `UnhandledFailure`).
+
+Cost protection (the endpoint is anonymous and the subscription has a spending limit): the query string is ignored entirely and is never part of any key, so a random one cannot cause another read; the stored record is cached in the API for **60 seconds** (`PublicPassagesApi.CacheLifetime`), so at most one Cosmos read a minute per host instance; each caller address (`ClientAddress`) is limited to 60 requests a minute (`RateLimitPerMinute`, the basemap token's pattern), over which it gets a 429 that costs no read. Response compression is not added in code: Functions has none to switch on without extra code, and whether Static Web Apps compresses `/api` answers is **not verified**.
 
 Cache: `public, max-age=300` on success only, set by the hosts and by the `/api/public/passages` rule in `staticwebapp.config.json`, which comes before the `/api/*` no-store rule (`PublicPassagesApiFacts` checks the order, the exact fields, both hosts and that a failure is not cached). Code: `PublicPassagesEndpoints.cs` (NashaWeb), `GetPublicPassages.cs` (NashaFn).
 
+## Errors are never cached
+
+Static Web Apps route headers may be applied to any response on the route, including an error, so a 500 or 429 could be cached for 5 minutes at the browser. **Whether they are is unverified.** To be safe both hosts set `Cache-Control: no-store` on every failure response from this endpoint (tests: a 429 on both hosts, the 500 writer). Check the live behaviour after the first deploy: request the route while the record is corrupt or rate limited and look at the headers the browser receives.
+
 ## Known limits
 
-- **No real privacy zones exist yet.** The mechanism is built and tested; until the real zone is configured the only privacy controls are the delay, the hold-back and withholding the latest leg. Home marina and other places in S4 are not hidden until a zone is set.
+- **No real privacy zones are configured yet.** The mechanism is built and tested, and an apply is refused until a zone is set (or `--allow-no-zones` is given). Home marina and other places in S4 are not hidden until a zone is set.
 - **S5 (a per-passage override to hide or release a passage) is not applied.**
-- A leg is public up to its true start and end. A passage that starts where the boat now is, more than the hold-back from the newest fix at its end, still shows its start. The hold-back looks only at a leg's end.
-- Only the leg's end is checked against the hold-back; a long leg that passes near the newest fix mid-way is shown.
+- A leg is public up to its true start and end, so its start can be a place the boat left days ago and has not returned to. The hold-back protects only against the boat's present place (rule c).
+- The hold-back does not stop inference from timing and speed; the delay does.
+- Segments are tested on great-circle arcs; the map draws straight lines in its projection. Over the short segments a track has, the difference is a few metres; choose a radius with slack.
 - The leak review of the stats endpoint (findings F1 to F8) applies here too: no per-fix data in the answer, exact field list asserted, no timestamp finer than needed, short success-only cache, query ignored, the store given to the API cannot reach the fixes, and a failed audit append fails the run. Check each against this patch.
 - A passage is a gap-split leg (D0 detector). When the real detector and stored passages arrive they replace the legs behind the same record.
 - Cosmos and the processor are tested over fakes and Sqlite; the live Cosmos container was not exercised.

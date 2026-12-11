@@ -34,22 +34,28 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
 
         var vessel = new Option<string>("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         var apply = new Option<bool>("--apply") { Description = "Store the result. Without it nothing is written." };
+        var allowNoZones = new Option<bool>("--allow-no-zones") { Description = "Apply even though no privacy zone is configured (the home berth then shows)." };
         var verb = new Command(VerbName, "Recompute the public passages from the stored fixes (dry run unless --apply).")
         {
             vessel,
             apply,
+            allowNoZones,
         };
         cli.SetVerbAction<PublicCommand>(
             verb,
             (command, parseResult, cancellationToken) => command.RunAsync(
-                parseResult.GetValue(vessel) ?? Vessels.Nasha, parseResult.GetValue(apply), cancellationToken),
+                parseResult.GetValue(vessel) ?? Vessels.Nasha,
+                new PublicPassagesRunOptions { Apply = parseResult.GetValue(apply), AllowNoZones = parseResult.GetValue(allowNoZones) },
+                cancellationToken),
             writes: parseResult => parseResult.GetValue(apply));
         return verb;
     }
 
-    public async Task<Result> RunAsync(string vesselId, bool apply, CancellationToken cancellationToken)
+    public async Task<Result> RunAsync(string vesselId, PublicPassagesRunOptions options, CancellationToken cancellationToken)
     {
-        var ran = await processor.RunAsync(vesselId, apply, cancellationToken);
+        ArgumentNullException.ThrowIfNull(options);
+        var apply = options.Apply;
+        var ran = await processor.RunAsync(vesselId, options, cancellationToken);
         if (ran.IsFailure)
         {
             return ran.Error;
@@ -64,7 +70,12 @@ internal sealed class PublicCommand(PublicPassagesProcessor processor, INashaCon
         await output.WriteLineAsync(string.Create(number, $"  Public passages: {counts.Passages.Count}"));
         await output.WriteLineAsync(string.Create(number, $"  Withheld: {counts.WithheldLatest} latest leg, {counts.WithheldTooRecent} newer than the delay, {counts.WithheldNearLatestFix} too near the newest fix."));
         await output.WriteLineAsync(string.Create(number, $"  Dropped: {counts.DroppedTooShort} leg(s) of under two points, {counts.DroppedOldest} oldest passage(s) over the cap."));
-        await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneFixesRemoved} fix(es) removed, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
+        await output.WriteLineAsync(string.Create(number, $"  Privacy zones: {counts.ZoneFixesRemoved} fix(es) removed, {counts.ZoneSegmentSplits} piece(s) cut where a line crossed one, {counts.ZonePiecesDropped} piece(s) under two points dropped."));
+        await output.WriteLineAsync(string.Create(number, $"  Ignored: {counts.IgnoredFutureFixes} fix(es) dated in the future."));
+        if (run.ZonesConfigured == 0)
+        {
+            await output.WriteLineAsync("  Warning: no privacy zones are configured (Nasha:Public:PrivacyZones is empty).");
+        }
         await output.WriteLineAsync($"  Record: {run.RecordId}");
         if (!apply)
         {

@@ -998,6 +998,15 @@ export interface operations {
                     "application/json": components["schemas"]["PublicPassagesResponse"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     GetBasemapToken: {
