@@ -56,7 +56,9 @@ export function LiveCard({
         onOpenChange(!open);
       }}
       aria-expanded={open}
-      aria-label={open ? 'Collapse the last known GPS fix panel' : 'Expand the last known GPS fix panel'}
+      aria-label={
+        open ? 'Collapse the last known GPS fix panel' : 'Expand the last known GPS fix panel'
+      }
       className="grid size-8 shrink-0 place-items-center rounded-full border border-nasha-fog text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
       <svg
