@@ -525,5 +525,6 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `CleanOrphansCommand.MaxDeletionsPerRun` | 500 files | Most files one clean-orphans run deletes |
 | `CleanPendingCommand.Attempts` | 3 attempts | Tries to remove a stale pending attachment from a busy note |
 | `SettingsCommands.MaxFileBytes` | 65536 bytes | Largest zones file the settings command reads; a larger one is refused unread |
+| `SettingsFile.MaxImportBytes` | 262144 bytes | Largest settings file import reads; a larger one is refused unread |
 | `UsersRemoveCommand.PurgeTries` | 4 attempts | Tries to purge a removed person while the directory still answers not found |
 | `UsersRemoveCommand.PurgeWait` | 5 seconds | Wait between purge tries |
