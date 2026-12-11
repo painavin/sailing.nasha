@@ -68,7 +68,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                 {
                     created++;
                 }
-                else if (stored == segment)
+                else if (stored == segment with { PublicVisible = stored.PublicVisible })
                 {
                     unchanged++;
                     continue;
@@ -78,11 +78,55 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                     updated++;
                 }
 
-                _segments[key] = segment;
+                // S5: the splitter does not own the public flag; a stored segment keeps its own.
+                _segments[key] = stored is null ? segment : segment with { PublicVisible = stored.PublicVisible };
             }
         }
 
         return Task.FromResult(Result.Success(new SegmentWriteCounts(created, updated, unchanged)));
+    }
+
+    public Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return Task.FromResult<Result<IReadOnlyList<StoredLegVisibility>>>(error);
+        }
+
+        lock (_gate)
+        {
+            IReadOnlyList<StoredLegVisibility> found = [.. _segments
+                .Where(entry => entry.Key.VesselId == vesselId)
+                .Select(entry => new StoredLegVisibility(entry.Key.Id, entry.Value.PublicVisible))
+                .OrderBy(item => item.Id, StringComparer.Ordinal)];
+            return Task.FromResult(Result.Success(found));
+        }
+    }
+
+    public Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return Task.FromResult<Result<bool>>(error);
+        }
+
+        lock (_gate)
+        {
+            if (!_segments.TryGetValue((vesselId, segmentId), out Segment? stored) || stored.Kind != SegmentKind.Leg)
+            {
+                return Task.FromResult<Result<bool>>(SegmentChecks.NoSuchPassage);
+            }
+
+            if (stored.PublicVisible == visible)
+            {
+                return Task.FromResult(Result.Success(false));
+            }
+
+            _segments[(vesselId, segmentId)] = stored with { PublicVisible = visible };
+            return Task.FromResult(Result.Success(true));
+        }
     }
 
     public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken)

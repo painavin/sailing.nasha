@@ -10,7 +10,7 @@
  *      and no point or straight run of it is within the hold-back distance of the latest leg, of any GPS fix newer than the cutoff
  *      or of the newest GPS fix (the segments may be stale, so the newest GPS fix, not the clock, is the reference). Privacy zones are
  *      trimmed out with real GPS fixes only (ZoneTrimmer) and the simplified line is trimmed again. Each public passage is
- *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other GPS fix leaves this class. A Leg the Owner hid (S5) is removed last. Pure: no I/O, no clock. Rules and limits:
+ *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other GPS fix leaves this class. A Leg the Owner hid (S5, PublicLeg.PublicVisible false) is removed last. Pure: no I/O, no clock. Rules and limits:
  *      docs/guides/public-passages.md.
  *
  * Author
@@ -27,8 +27,8 @@ using NashaLib.Settings;
 namespace NashaLib.Tracking;
 
 // A stored Leg segment and its line: the cleaned GPS fixes from Start to End, oldest first. Open means the segment is still
-// growing; it is never public.
-public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<GpsFix> Line);
+// growing; it is never public. PublicVisible is the Owner's S5 flag, with no default so a caller cannot forget it.
+public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<GpsFix> Line, bool PublicVisible);
 
 public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOnlyList<GpsFix> referenceGpsFixes, DateTimeOffset since, DateTimeOffset cutoff)
 {
@@ -56,10 +56,6 @@ public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOn
     // Delay 0: the public privacy rules are off. Every leg is published, the open one included, with no cutoff, hold-back or
     // zones; only GPS fixes dated ahead of the clock are left out. docs/guides/public-passages.md, "Switching the rules off".
     public bool RulesOff { get; init; }
-
-    // S5: Legs whose span overlaps any of these are never public, whatever the other rules say, rules off included. They are
-    // removed after the rules decide, so they still count as references (hold-back, newest GPS fix).
-    public IReadOnlyList<HiddenPassage> Hidden { get; init; } = [];
 
     // S4: everything inside any of these (plus the safety margin) is cut out. Empty means no zones.
     public IReadOnlyList<PrivacyZoneArea> Zones { get; init; } = [];
@@ -173,7 +169,7 @@ public static class PublicPassagesBuilder
         foreach (LegLine item in real)
         {
             // S5: decided after the rules above, which already used this Leg's line as a reference.
-            bool hidden = HiddenPassages.IsHidden(item.Leg.Start, item.End, request.Hidden);
+            bool hidden = !item.Leg.PublicVisible;
             if (request.RulesOff)
             {
                 if (hidden)

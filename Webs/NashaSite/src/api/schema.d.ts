@@ -669,6 +669,8 @@ export interface components {
             rebuild: boolean;
             /** @default false */
             confirm: boolean;
+            /** @default false */
+            confirmHidden: boolean;
         };
         ProcessRunResponse: {
             status: string;

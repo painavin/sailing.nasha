@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      A hash of the stored Leg segments a public record is built from: ids and end times only, never a position. The open
+ *      A hash of the stored Leg segments a public record is built from: ids, end times and the Owner's public flag (S5) only, never a position. The open
  *      segment is left out because its end moves with every GPS fix and the public record never uses it. The public passages
  *      API holds this and nothing else of the segment store.
  *
@@ -42,7 +42,7 @@ public sealed class SegmentSetFingerprint(ISegmentStore segments)
 
         IOrderedEnumerable<string> lines = segments
             .Where(segment => segment.Kind == SegmentKind.Leg && !segment.Open)
-            .Select(segment => string.Create(CultureInfo.InvariantCulture, $"{segment.Id}|{segment.End.ToUnixTimeMilliseconds()}"))
+            .Select(segment => string.Create(CultureInfo.InvariantCulture, $"{segment.Id}|{segment.End.ToUnixTimeMilliseconds()}|{(segment.PublicVisible ? 1 : 0)}"))
             .Order(StringComparer.Ordinal);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
     }

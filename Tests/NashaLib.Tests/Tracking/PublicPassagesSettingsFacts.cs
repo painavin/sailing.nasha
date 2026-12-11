@@ -80,7 +80,6 @@ public sealed class PublicPassagesSettingsFacts
         services.AddSingleton<IGpsFixStore>(_gpsFixes);
         services.AddSingleton<ISegmentStore>(_segments);
         services.AddSingleton<IPublicPassagesStore>(_passages);
-        services.AddSingleton<IPassageVisibilityStore>(new InMemoryPassageVisibilityStore());
         services.AddSingleton<ILifetimeStatsStore>(_stats);
         services.AddSingleton<IAuditLog>(_audit);
         services.AddSingleton(settings ?? _settings);

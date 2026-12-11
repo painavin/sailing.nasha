@@ -7,7 +7,9 @@
  *
  *      Reads every stored GPS fix of a vessel, runs the leg and stay splitter and stores the Legs and Stays (D0, D1). A dry run
  *      unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes and
- *      the same splitter version change nothing. Segments of another splitter version are removed only with Rebuild.
+ *      the same splitter version change nothing. Segments of another splitter version are removed only with Rebuild. The Owner's
+ *      public flag of a Leg (S5) survives a run and a rebuild by Leg id; a hidden Leg whose id is gone becomes visible by default,
+ *      so an apply that would do that needs ConfirmHiddenLoss.
  *      Output and audit carry counts, never a position. The CLI verb and, later, a timer call this.
  *
  * Author
@@ -38,6 +40,9 @@ public sealed class SegmentRunRequest(string vesselId)
 
     // Remove segments of other splitter versions first.
     public bool Rebuild { get; init; }
+
+    // S5: a rebuild that leaves hidden passages without a matching Leg makes them visible again; it is refused unless this is set.
+    public bool ConfirmHiddenLoss { get; init; }
 }
 
 // Created, Updated and Unchanged are what the store did (apply) or would do (dry run); Removed is stale segments deleted or to delete.
@@ -54,6 +59,11 @@ public sealed record SegmentsRun(
     public TimeSpan Longest { get; init; }
 
     public TimeSpan Shortest { get; init; }
+
+    // S5: hidden Legs the run keeps hidden (same id after it), and hidden Legs whose id is gone, which are visible by default again.
+    public int HiddenKept { get; init; }
+
+    public int HiddenLost { get; init; }
 }
 
 public sealed class PassageLogProcessor(
@@ -89,6 +99,61 @@ public sealed class PassageLogProcessor(
         SplitRules rules = rulesSource.Current;
         string version = rules.SplitterVersion;
         LegStaySplit split = splitter.Split(vesselId, gpsFixes.Value, rules);
+        HashSet<string> newIds = split.Segments.Select(segment => segment.Id).ToHashSet(StringComparer.Ordinal);
+        DateTimeOffset now = Trim(timeProvider.GetUtcNow());
+        string recordId = $"{Segment.DocumentType}s:{vesselId}";
+
+        IReadOnlyList<Segment> toWrite = split.Segments;
+        List<string> removeIds = [];
+        int storedCount;
+        int kept = 0;
+        int hiddenKept;
+        int hiddenLost;
+        Dictionary<string, Segment> existingById = [];
+        if (request.Rebuild)
+        {
+            // S5: the ids and flags are read first and tolerantly (an old-shape document still lists), because the purge below removes every segment.
+            Result<IReadOnlyList<StoredLegVisibility>> flags = await segmentStore.ListVisibilityAsync(vesselId, cancellationToken);
+            if (flags.IsFailure)
+            {
+                return flags.Error;
+            }
+
+            HashSet<string> hiddenIds = flags.Value.Where(item => !item.PublicVisible).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            hiddenKept = hiddenIds.Count(newIds.Contains);
+            hiddenLost = hiddenIds.Count - hiddenKept;
+            if (request.Apply && hiddenLost > 0 && !request.ConfirmHiddenLoss)
+            {
+                return Error.Validation("confirm", HiddenLossMessage(hiddenLost));
+            }
+
+            toWrite = [.. split.Segments.Select(segment => hiddenIds.Contains(segment.Id) ? segment with { PublicVisible = false } : segment)];
+            storedCount = flags.Value.Count;
+        }
+        else
+        {
+            Result<IReadOnlyList<Segment>> stored = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
+            if (stored.IsFailure)
+            {
+                return stored.Error;
+            }
+
+            existingById = stored.Value.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
+            List<Segment> stale = stored.Value.Where(segment => !newIds.Contains(segment.Id)).ToList();
+
+            // Same version but not produced now: the GPS fixes changed, so the derived segment goes. Another version goes only on a rebuild.
+            kept = stale.Count(segment => segment.SplitterVersion != version);
+            List<Segment> toRemove = stale.Where(segment => segment.SplitterVersion == version).ToList();
+            removeIds = [.. toRemove.Select(segment => segment.Id)];
+            storedCount = toRemove.Count;
+            hiddenKept = stored.Value.Count(segment => !segment.PublicVisible && newIds.Contains(segment.Id));
+            hiddenLost = toRemove.Count(segment => !segment.PublicVisible);
+            if (kept > 0 && request.Apply)
+            {
+                return Error.Conflict($"{kept} segment(s) of another splitter version are stored; run again with --rebuild to replace them.");
+            }
+        }
+
         // A rebuild replaces every segment, so the old ones go first without being read: one in an old stored shape could not be read.
         int purgedCount = 0;
         if (request.Rebuild && request.Apply)
@@ -100,35 +165,17 @@ public sealed class PassageLogProcessor(
             }
 
             purgedCount = purged.Value;
+            storedCount = purgedCount;
         }
 
-        Result<IReadOnlyList<Segment>> stored = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
-        if (stored.IsFailure)
-        {
-            return stored.Error;
-        }
-
-        HashSet<string> newIds = split.Segments.Select(segment => segment.Id).ToHashSet(StringComparer.Ordinal);
-        Dictionary<string, Segment> existingById = stored.Value.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
-        List<Segment> stale = stored.Value.Where(segment => !newIds.Contains(segment.Id)).ToList();
-
-        // Same version but not produced now: the GPS fixes changed, so the derived segment goes. Another version goes only on a rebuild.
-        List<Segment> otherVersionStale = stale.Where(segment => segment.SplitterVersion != version).ToList();
-        List<Segment> toRemove = request.Rebuild ? stale : stale.Where(segment => segment.SplitterVersion == version).ToList();
-        int kept = request.Rebuild ? 0 : otherVersionStale.Count;
-        DateTimeOffset now = Trim(timeProvider.GetUtcNow());
-        string recordId = $"{Segment.DocumentType}s:{vesselId}";
-        if (kept > 0 && request.Apply)
-        {
-            return Error.Conflict($"{kept} segment(s) of another splitter version are stored; run again with --rebuild to replace them.");
-        }
-
-        SegmentWriteCounts plan = Plan(split.Segments, existingById);
-        SegmentsRun run = new(split, version, plan, toRemove.Count + purgedCount, kept, request.Apply)
+        SegmentWriteCounts plan = Plan(toWrite, existingById);
+        SegmentsRun run = new(split, version, plan, storedCount, kept, request.Apply)
         {
             RecordId = recordId,
             Longest = split.Segments.Count == 0 ? TimeSpan.Zero : split.Segments.Max(segment => segment.End - segment.Start),
             Shortest = split.Segments.Count == 0 ? TimeSpan.Zero : split.Segments.Min(segment => segment.End - segment.Start),
+            HiddenKept = hiddenKept,
+            HiddenLost = hiddenLost,
         };
         if (!request.Apply)
         {
@@ -136,13 +183,13 @@ public sealed class PassageLogProcessor(
         }
 
         // Write first, then remove: a crash between leaves extra segments for the next run to clear, never a hole.
-        Result<SegmentWriteCounts> written = await segmentStore.UpsertAsync(vesselId, split.Segments, cancellationToken);
+        Result<SegmentWriteCounts> written = await segmentStore.UpsertAsync(vesselId, toWrite, cancellationToken);
         if (written.IsFailure)
         {
             return written.Error;
         }
 
-        Result<int> removed = await segmentStore.DeleteAsync(vesselId, [.. toRemove.Select(segment => segment.Id)], cancellationToken);
+        Result<int> removed = await segmentStore.DeleteAsync(vesselId, removeIds, cancellationToken);
         if (removed.IsFailure)
         {
             return removed.Error;
@@ -160,7 +207,7 @@ public sealed class PassageLogProcessor(
             changed.Add("updated");
         }
 
-        if (removed.Value > 0)
+        if (removed.Value + purgedCount > 0)
         {
             changed.Add("removed");
         }
@@ -168,8 +215,12 @@ public sealed class PassageLogProcessor(
         await auditLog.AppendAsync(
             new AuditEntry(now, Actor, vesselId, AuditActions.TrackingSegmentsCompute, Segment.DocumentType, recordId, changed),
             cancellationToken);
-        return run with { Written = written.Value, Removed = removed.Value };
+        return run with { Written = written.Value, Removed = removed.Value + purgedCount };
     }
+
+    public static string HiddenLossMessage(int lost) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{lost} hidden {(lost == 1 ? "passage has" : "passages have")} no matching leg after this rebuild, so {(lost == 1 ? "it" : "they")} would be visible to the public again and would need hiding again. Confirm to rebuild anyway.");
 
     // The day counts say where the GPS fixes are, so no start date has to be guessed.
     private async Task<Result<IReadOnlyList<GpsFix>>> ReadAllGpsFixesAsync(string vesselId, CancellationToken cancellationToken)
@@ -213,7 +264,7 @@ public sealed class PassageLogProcessor(
             {
                 created++;
             }
-            else if (stored == segment)
+            else if (stored == segment with { PublicVisible = stored.PublicVisible })
             {
                 unchanged++;
             }

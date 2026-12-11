@@ -49,8 +49,6 @@ public sealed class PublicPassagesProcessorFacts
 
     private readonly InMemoryPublicPassagesStore _store = new();
 
-    private readonly InMemoryPassageVisibilityStore _visibility = new();
-
     private readonly InMemoryAuditLog _audit = new();
 
     private readonly FakeTimeProvider _time = new(_now);
@@ -61,7 +59,6 @@ public sealed class PublicPassagesProcessorFacts
         _gpsFixes,
         _segments,
         _store,
-        _visibility,
         _audit,
         new TestOptionsMonitor<PublicTrackingOptions>(options ?? new PublicTrackingOptions()),
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) }),
@@ -127,6 +124,39 @@ public sealed class PublicPassagesProcessorFacts
 
         Assert.False(second.Changed);
         Assert.Empty(_audit.Entries.Last().ChangedFields);
+    }
+
+    private static string FirstLegId => Segment.IdOf(Vessels.Nasha, SegmentKind.Leg, _now.AddDays(-20));
+
+    [Fact]
+    public async Task AHiddenLegIsLeftOutOfTheStoredRecordAndTheStampFollowsTheFlag()
+    {
+        await SeedAsync();
+        PublicPassagesRun before = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+        await _segments.SetPublicVisibleAsync(Vessels.Nasha, FirstLegId, false, None);
+
+        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
+
+        PublicPassage kept = Assert.Single((await _store.GetAsync(Vessels.Nasha, None)).Value!.Passages);
+        Assert.True(kept.StartedAt >= _now.AddDays(-17));
+        Assert.Equal(1, run.Counts.HiddenByOwner);
+        Assert.NotEqual(before.Record.Stamp, run.Record.Stamp);
+        Assert.Equal(PublicPassagesStamp.Of(new PublicTrackingOptions(), _version, SegmentSetFingerprint.Of((await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value)), run.Record.Stamp);
+        Assert.True(run.Changed);
+    }
+
+    [Fact]
+    public async Task AHiddenLegStaysHiddenWithTheRulesOffAndTheCommandPrintsCountsOnly()
+    {
+        await SeedAsync();
+        await _segments.SetPublicVisibleAsync(Vessels.Nasha, FirstLegId, false, None);
+        PublicTrackingOptions off = new() { DelayMinutes = 0 };
+
+        PublicPassagesRun run = (await Processor(off).RunAsync(Vessels.Nasha, _dry, None)).Value;
+        await new PublicCommand(Processor(off), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local).RunAsync(Vessels.Nasha, _dry, None);
+
+        Assert.Equal(2, run.Record.Passages.Count);
+        Assert.Contains("Hidden by the Owner: 1 leg(s) removed.", _console.OutWriter.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -463,7 +493,7 @@ public sealed class PublicPassagesProcessorFacts
 
         PublicPassagesRecord stored = (await _store.GetAsync(Vessels.Nasha, None)).Value!;
         IReadOnlyList<Segment> legs = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
-        Assert.Equal(PublicPassagesStamp.Of(options, new PublicPassagesStampInputs(_version, SegmentSetFingerprint.Of(legs), HiddenPassages.Fingerprint([]))), stored.Stamp);
+        Assert.Equal(PublicPassagesStamp.Of(options, _version, SegmentSetFingerprint.Of(legs)), stored.Stamp);
         Assert.Equal((1440, 40, _version), (stored.Stamp!.DelayMinutes, stored.Stamp.HoldBackNm, stored.Stamp.SplitterVersion));
     }
 
@@ -499,88 +529,11 @@ public sealed class PublicPassagesProcessorFacts
         Assert.Empty(_audit.Entries);
     }
 
-    private static string FirstLegId => Segment.IdOf(Vessels.Nasha, SegmentKind.Leg, _now.AddDays(-20));
-
-    private Task HideAsync(string id, DateTimeOffset start, DateTimeOffset end) =>
-        _visibility.ApplyAsync(Vessels.Nasha, new PassageVisibilityChange(new HiddenPassage(id, start, end), false), None);
-
-    [Fact]
-    public async Task AHiddenLegIsLeftOutOfTheStoredRecordAndTheStampCarriesTheHiddenSet()
-    {
-        await SeedAsync();
-        HiddenPassage hidden = new(FirstLegId, _now.AddDays(-20), _now.AddDays(-20).AddHours(3));
-        await HideAsync(hidden.SegmentId, hidden.Start, hidden.End);
-
-        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
-
-        PublicPassage kept = Assert.Single((await _store.GetAsync(Vessels.Nasha, None)).Value!.Passages);
-        Assert.True(kept.StartedAt >= _now.AddDays(-17));
-        Assert.Equal((1, 1, 0), (run.Counts.HiddenByOwner, run.HiddenTotal, run.HiddenUnmatched));
-        Assert.Equal(HiddenPassages.Fingerprint([hidden]), run.Record.Stamp!.HiddenHash);
-    }
-
-    [Fact]
-    public async Task AnAppliedRebuildOfTheSegmentsKeepsTheLegHiddenEvenWhenItIsSplitDifferently()
-    {
-        await SeedAsync();
-        await HideAsync(FirstLegId, _now.AddDays(-20), _now.AddDays(-20).AddHours(3));
-        // The rebuild deleted every segment; a changed setting now makes the same stretch two legs with new ids.
-        await _segments.DeleteAllAsync(Vessels.Nasha, None);
-        await SeedLegAsync("r0", _now.AddDays(-20).AddHours(-1), 0, -30);
-        await SeedLegAsync("r1", _now.AddDays(-17), 0, -27);
-        await SeedLegAsync("r2", _now.AddDays(-14), 0, -24);
-
-        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
-
-        Assert.Single(run.Record.Passages);
-        Assert.Equal((1, 0), (run.Counts.HiddenByOwner, run.HiddenUnmatched));
-    }
-
-    [Fact]
-    public async Task AHiddenSpanThatOverlapsNoLegIsKeptAndCountedAndHidesNothingElse()
-    {
-        await SeedAsync();
-        await HideAsync("segment:nasha:leg:1", _now.AddDays(-200), _now.AddDays(-199));
-
-        PublicPassagesRun run = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
-
-        Assert.Equal(2, run.Record.Passages.Count);
-        Assert.Equal((0, 1, 1), (run.Counts.HiddenByOwner, run.HiddenTotal, run.HiddenUnmatched));
-        Assert.Single((await _visibility.ListAsync(Vessels.Nasha, None)).Value);
-    }
-
-    [Fact]
-    public async Task AHiddenLegStaysHiddenWithTheRulesOffAndTheCommandPrintsCountsOnly()
-    {
-        await SeedAsync();
-        await HideAsync(FirstLegId, _now.AddDays(-20), _now.AddDays(-20).AddHours(3));
-        PublicTrackingOptions off = new() { DelayMinutes = 0 };
-
-        PublicPassagesRun run = (await Processor(off).RunAsync(Vessels.Nasha, _dry, None)).Value;
-        await new PublicCommand(Processor(off), new ProcessHarness().Runner, _console, HandRun.Guard(_console), HandRun.Local).RunAsync(Vessels.Nasha, _dry, None);
-
-        Assert.Equal(2, run.Record.Passages.Count);
-        Assert.Contains("Hidden by the Owner: 1 leg(s) removed; 1 hidden in all, 0 matching no stored leg.", _console.OutWriter.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ChangingTheHiddenSetChangesTheStoredStampSoAnOlderRecordIsNoLongerTheCurrentOne()
-    {
-        await SeedAsync();
-        PublicPassagesRun before = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
-        await HideAsync(FirstLegId, _now.AddDays(-20), _now.AddDays(-20).AddHours(3));
-
-        PublicPassagesRun after = (await Processor().RunAsync(Vessels.Nasha, _apply, None)).Value;
-
-        Assert.NotEqual(before.Record.Stamp, after.Record.Stamp);
-        Assert.True(after.Changed);
-    }
-
     [Fact]
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         PublicPassagesProcessor processor = new(
-            _gpsFixes, _segments, _store, _visibility, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), TestRules.Source(), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _gpsFixes, _segments, _store, new ThrowingAudit(), new TestOptionsMonitor<PublicTrackingOptions>(new PublicTrackingOptions()), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), TestRules.Source(), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, _apply, None));
     }
@@ -694,9 +647,9 @@ public sealed class PublicPassagesOptionsFacts
     [Fact]
     public void TheStampDiffersWhenTheDelayGoesToOrFromZeroSoTheRecordIsEmptiedUntilRebuilt()
     {
-        PublicPassagesStamp on = PublicPassagesStamp.Of(new PublicTrackingOptions(), new PublicPassagesStampInputs(TestRules.DefaultVersion, "hash", "hidden"));
-        PublicPassagesStamp off = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 0 }, new PublicPassagesStampInputs(TestRules.DefaultVersion, "hash", "hidden"));
-        PublicPassagesStamp oneMinute = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 1 }, new PublicPassagesStampInputs(TestRules.DefaultVersion, "hash", "hidden"));
+        PublicPassagesStamp on = PublicPassagesStamp.Of(new PublicTrackingOptions(), TestRules.DefaultVersion, "hash");
+        PublicPassagesStamp off = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 0 }, TestRules.DefaultVersion, "hash");
+        PublicPassagesStamp oneMinute = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 1 }, TestRules.DefaultVersion, "hash");
 
         Assert.NotEqual(on, off);
         Assert.NotEqual(off, oneMinute);

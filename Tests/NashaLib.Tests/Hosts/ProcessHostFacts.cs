@@ -374,6 +374,24 @@ public sealed class ProcessHostFacts
         Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
     }
 
+    [Fact]
+    public async Task NashaFnTheVisibilityRoleIsCheckedBeforeTheBodyAndABadBodyIs400Or413()
+    {
+        using ApiHarness harness = new();
+        SetPassageVisibility trigger = new(harness.Get<PrincipalReader>(), harness.Get<PassageVisibilityApi>());
+        string big = $"{{\"visible\":false,\"padding\":\"{new string('x', PassageVisibilityRoutes.MaxRequestBytes + 10)}\"}}";
+
+        IActionResult crewBig = await trigger.Run(Context("PUT", Role.Crew, big).Request, "segment:nasha:leg:1", CancellationToken.None);
+        IActionResult editorBig = await trigger.Run(Context("PUT", Role.Editor, big).Request, "segment:nasha:leg:1", CancellationToken.None);
+        IActionResult ownerBig = await trigger.Run(Context("PUT", Role.Owner, big).Request, "segment:nasha:leg:1", CancellationToken.None);
+        IActionResult ownerEmpty = await trigger.Run(Context("PUT", Role.Owner, "{}").Request, "segment:nasha:leg:1", CancellationToken.None);
+
+        Assert.Equal(403, StatusOf(crewBig));
+        Assert.Equal(403, StatusOf(editorBig));
+        Assert.Equal(413, StatusOf(ownerBig));
+        Assert.Equal(400, StatusOf(ownerEmpty));
+    }
+
     public static TheoryData<Role?, int> FnVisibilityCallers() => new()
     {
         { null, 401 },

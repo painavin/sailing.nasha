@@ -6,7 +6,8 @@
  * Abstract
  *
  *      The derived Legs and Stays of a vessel (D0), one document each. Upsert writes by deterministic id and leaves an
- *      identical document alone, so a rerun with the same splitter version changes nothing. Segments are private data.
+ *      identical document alone, so a rerun with the same splitter version changes nothing. Upsert never changes the Owner's
+ *      public flag (S5) of a stored segment; only SetPublicVisibleAsync does. Segments are private data.
  *
  * Author
  *
@@ -28,12 +29,21 @@ public sealed record SegmentRange(DateTimeOffset? From = null, DateTimeOffset? U
 
 public sealed record SegmentWriteCounts(int Created, int Updated, int Unchanged);
 
+// What a rebuild keeps of a stored segment: its id and the Owner's public flag (S5). A flag that cannot be read as a boolean reads as false.
+public sealed record StoredLegVisibility(string Id, bool PublicVisible);
+
 public interface ISegmentStore
 {
     // Oldest start first.
     Task<Result<IReadOnlyList<Segment>>> ListAsync(string vesselId, SegmentRange range, CancellationToken cancellationToken);
 
     Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken);
+
+    // Id and flag of every stored segment, read without the rest of the document, so one in an old shape is still listed. Never throws for a malformed field: a flag that is not a boolean reads as hidden (fail closed).
+    Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken);
+
+    // Sets the flag of one stored Leg; true when it changed, false when it already had that value. NotFound for an unknown id or a Stay.
+    Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken);
 
     // Ids already gone are skipped; returns how many were removed.
     Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken);
@@ -67,6 +77,8 @@ internal static class SegmentChecks
 
         return null;
     }
+
+    public static Error NoSuchPassage => Error.NotFound("There is no such passage.");
 
     public static bool Overlaps(Segment segment, SegmentRange range) =>
         (range.From is not { } from || segment.End >= from) && (range.Until is not { } until || segment.Start < until);

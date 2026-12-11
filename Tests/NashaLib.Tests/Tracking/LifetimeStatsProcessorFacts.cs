@@ -166,7 +166,7 @@ public sealed class LifetimeStatsProcessorFacts
         double without = await MilesAsync();
         InMemoryPublicPassagesStore published = new();
         PublicPassage passage = new(_now.AddDays(-10), _now.AddDays(-10).AddMinutes(10), 99_999, [new PublicPoint(_now.AddDays(-10), 10, 20), new PublicPoint(_now.AddDays(-10).AddMinutes(10), 10.1, 20)]);
-        PublicPassagesRecord stale = new([passage], LifetimeStatsOptions.DefaultSince, _now, _now) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 7 }, new PublicPassagesStampInputs("other", "other", "other")) };
+        PublicPassagesRecord stale = new([passage], LifetimeStatsOptions.DefaultSince, _now, _now) { Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = 7 }, "other", "other") };
         Assert.True((await published.UpsertAsync(Vessels.Nasha, stale, None)).IsSuccess);
 
         Assert.Equal((0.5, 0.5), (without, await MilesAsync()));
