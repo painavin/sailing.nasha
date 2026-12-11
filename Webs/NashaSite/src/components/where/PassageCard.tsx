@@ -1,5 +1,5 @@
 // The Passage card: one tall card, one scrolling list of passages (a passage is a leg until stored passages exist).
-// Each row is a button; the picked one carries aria-current and shows its stats. Nights at anchor and stays are not
+// Each row is a button; the picked one carries aria-current and shows its stats; clicking it again puts it away. Nights at anchor and stays are not
 // shown: that data does not exist yet.
 import { useId, useReducer, type ReactNode } from 'react';
 import { formatLegTime, legTitle } from '../map/geo';
@@ -28,7 +28,16 @@ interface Props {
   onSetVisible?: (id: string, visible: boolean) => Promise<VisibilityOutcome>;
 }
 
-function StatGrid({ feature, timeZone }: { feature: TrackFeature; timeZone: string }) {
+// The eye sits at the right end of the From and To lines, so they keep clear of it.
+function StatGrid({
+  feature,
+  timeZone,
+  eye,
+}: {
+  feature: TrackFeature;
+  timeZone: string;
+  eye: boolean;
+}) {
   const stats = legStats(feature);
   const items: [string, string][] = [
     ['Distance', formatNm(stats.distanceNm)],
@@ -47,7 +56,7 @@ function StatGrid({ feature, timeZone }: { feature: TrackFeature; timeZone: stri
           </div>
         ))}
       </dl>
-      <p className="mt-3 border-t border-line pt-2 text-sm text-ink-muted">
+      <p className={`mt-3 border-t border-line pt-2 text-sm text-ink-muted ${eye ? 'pr-12' : ''}`}>
         From {formatLegTime(feature.properties.startedAt, timeZone)}
         <br />
         To {formatLegTime(feature.properties.endedAt, timeZone)}
@@ -119,7 +128,7 @@ export function PassageCard({
                     onClick={() => {
                       onSelect(feature.id);
                     }}
-                    className={`w-full rounded-2xl border p-3 text-left ${showEye ? 'pb-14' : ''} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? 'border-ink bg-page' : 'border-line hover:border-ink-muted'}`}
+                    className={`w-full rounded-2xl border p-3 text-left ${showEye && !selected ? 'pb-14' : ''} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? 'border-ink bg-page' : 'border-line hover:border-ink-muted'}`}
                   >
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="font-semibold">{legTitle(feature)}</span>
@@ -132,7 +141,7 @@ export function PassageCard({
                       {boatDay(feature.properties.endedAt, timeZone)} · {formatNm(stats.distanceNm)}{' '}
                       · {formatDuration(stats.hours)}
                     </span>
-                    {selected && <StatGrid feature={feature} timeZone={timeZone} />}
+                    {selected && <StatGrid feature={feature} timeZone={timeZone} eye={showEye} />}
                   </button>
                   {showEye && (
                     <VisibilityButton
