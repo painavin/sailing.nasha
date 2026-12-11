@@ -6,7 +6,7 @@ import { showFailure, showStats, type StatsRoot, type TextTarget } from './lifet
 
 const body = {
   milesSailed: 321.5,
-  passages: 0,
+  passages: 7,
   nightsAtAnchor: 0,
   nightsOnMooring: 0,
   nightsInMarina: 0,
@@ -14,7 +14,7 @@ const body = {
   since: '2025-01-01T00:00:00Z',
   sources: {
     milesSailed: 'stored-legs-2',
-    passages: 'pending',
+    passages: 'stored-legs-2',
     nightsAtAnchor: 'pending',
     nightsOnMooring: 'pending',
     nightsInMarina: 'pending',
@@ -42,18 +42,12 @@ describe('fetchLifetimeStats', () => {
       ok: true,
       data: {
         milesSailedNm: 321.5,
-        passages: 0,
+        passages: 7,
         nightsAtAnchor: 0,
         nightsOnMooring: 0,
         nightsInMarina: 0,
         countriesVisited: 0,
-        pending: [
-          'countriesVisited',
-          'nightsAtAnchor',
-          'nightsInMarina',
-          'nightsOnMooring',
-          'passages',
-        ],
+        pending: ['countriesVisited', 'nightsAtAnchor', 'nightsInMarina', 'nightsOnMooring'],
       },
     });
   });
@@ -105,7 +99,7 @@ describe('the stats bar', () => {
 
     expect(counters.map((counter) => counter.value.textContent)).toEqual([
       '322',
-      '0',
+      '7',
       '0',
       '0',
       '0',

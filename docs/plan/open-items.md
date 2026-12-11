@@ -27,7 +27,7 @@ Navin decides requirements; the differences (also in [GPS fix processing, sectio
 | S4 | tracks trimmed before a zone, never public | built, with a margin; ignored at delay 0 | add "unless the rules are off" |
 | S5 | hide or release a passage at any time | not built | mark as planned |
 | S6 | Crew and Lookout see exact positions | matches | none |
-| S8 | stays by kind, countries, one map of every track | only miles are measured | mark nights and countries as pending |
+| S8 | stays by kind, countries, one map of every track | miles and passages (one Leg each) are measured; nights and countries are pending | mark nights and countries as pending |
 
 **Waits on:** Navin's go to draft the edit.
 
@@ -59,10 +59,6 @@ The settings reference now lists 47 constants. A scan found these borderline one
 - The reference's "Used by" column names one consumer per key, so the merged boat time zone says only `LogbookApi`, not the splitter (`_consumers` holds one per key). Decide: allow a list, or leave.
 - `AboutFactsMatchBicepFacts` compares only the first number in the shown text, so a changed unit ("20 GB" to "20 MB") is not caught. Accepted unless Navin wants it stricter.
 - **Waits on:** Navin.
-
-### 43. Lifetime "Passages" counter reads 0 (tangent from #26)
-
-- The counter is `pending`: it was left unbuilt when its definition ("a journey between two places with no night in between") was written, before Legs and Stays existed. With decision #91 a Stay needs a midnight, so each Leg is such a journey, and the where-we-are page already shows each Leg as a passage (13). The plan's vocabulary defines a Passage as a whole journey made of Segments, which would be coarser. Proposed: count the Legs (open one included, from `Nasha:Stats:Since`), the same as where-we-are, with source `stored-legs-2`. About ten lines plus tests and docs. **Waits on:** Navin (which definition, then go).
 
 ### 4. Azure (each step needs Navin's approval)
 
@@ -152,3 +148,4 @@ The owner's settings page lists every setting; those below still show "Coming so
 | 3 | Privacy limits listed as fixed constants in the settings reference (47 listed, the rest are #39); `CLAUDE.md` privacy lines say the rules can be off; the requirements differences are #38 | 2026-12-11 |
 | 14 | Boat time zone settings merged into one; the two guessed defaults confirmed (5 notes, 60 requests a minute); alarm recipients read tested (the sender is #40); applied hand runs take the run lock (leftovers #41); About facts checked against Bicep by a test; gap label and `latest` route rule done earlier | 2026-12-11 |
 | 2 | Before anything deploys: Process positions pressed on production; the live stats show 1,134.9 nm from `stored-legs-2` and the public passages answer has 11 passages (the newest and withheld ones left out); CI green on `6c54262`; the rate limiter keys on the real client address (75 calls with forged `X-Forwarded-For` values drew a 429, so the forged first entries did not give separate limits) | 2026-12-11 |
+| 43 | Lifetime Passages counter counts Legs (decision #99); `docs/plan/gps-tracking.md` row 88 still words a passage as a journey between two places, which decision #99 supersedes | 2026-12-11 |

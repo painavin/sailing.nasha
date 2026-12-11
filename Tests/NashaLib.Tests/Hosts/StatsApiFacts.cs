@@ -86,7 +86,10 @@ public class StatsApiFacts
         Assert.Equal((321.5, 4, 5, 6, 7, 3), (response.MilesSailed, response.Passages, response.NightsAtAnchor, response.NightsOnMooring, response.NightsInMarina, response.CountriesVisited));
         Assert.Equal(_since, response.Since);
         Assert.Equal("stored-legs-2", response.Sources["milesSailed"]);
-        Assert.Equal("pending", response.Sources["countriesVisited"]);
+        Assert.Equal("stored-legs-2", response.Sources["passages"]);
+        Assert.All(
+            new[] { "nightsAtAnchor", "nightsOnMooring", "nightsInMarina", "countriesVisited" },
+            counter => Assert.Equal("pending", response.Sources[counter]));
     }
 
     [Fact]

@@ -103,6 +103,7 @@
 | 96 | 2026-12-11 | [Only the Owner can press Process positions or ask for a rebuild.](#decision-96) | Decided |
 | 97 | 2026-12-11 | [The site's own pages may ask the browser for its location; only the new-zone map does.](#decision-97) | Decided |
 | 98 | 2026-12-11 | [The public delay is in minutes and 0 switches the public privacy rules off; the lifetime stats are live: no delay, the open Leg counts; supersedes the published-miles point of #94 and the whole-day cutoff of #89.](#decision-98) | Decided |
+| 99 | 2026-12-11 | [The lifetime Passages counter counts Legs: a passage is one Leg.](#decision-99) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -1922,4 +1923,18 @@ This supersedes the "lifetime miles are the published miles" point of #94 and th
 
 - **Why:** The boat's AIS is public anyway (#94), so hiding the total adds nothing, and the home page should tick up while the boat sails. A delay of 0 is the owner's choice to show everything.
 - **Rejected options:** Keeping a delay cutoff on the stats; a separate setting for the stats delay; keeping the 24-hour floor.
+- **Status:** Decided
+
+<a id="decision-99"></a>
+
+### 99. The lifetime Passages counter counts Legs: a passage is one Leg.
+
+*2026-12-11*
+
+Navin decided that each Leg is a passage.
+The public `Passages` counter is the number of Leg segments that start at or after `Nasha:Stats:Since`, the open one included, counted exactly like the miles: Stays never count, and there is no delay, zone or hold-back (#98).
+Its `Sources` entry is `stored-legs-2`, the same string as the miles; the other four counters stay `0` and `pending`.
+
+- **Why:** With the midnight rule (#91) a Stay needs a local midnight, so a Leg is a journey with no night in between, and the where-we-are page already shows each Leg as a passage.
+- **Rejected options:** A passage as a whole journey made of several Legs and Stays.
 - **Status:** Decided

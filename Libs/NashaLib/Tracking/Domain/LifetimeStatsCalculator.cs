@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      Works out the lifetime counters (L9, S3). Only miles sailed is measured today: the sum of the distance of the stored
- *      Leg segments, the open one included, that start at or after the owner's start date. No delay, zones or hold-back: the
- *      miles are the true live miles. The other five are 0 and marked pending until their detectors exist. Pure.
+ *      Works out the lifetime counters (L9, S3). Miles sailed and passages are measured today, both from the stored Leg segments,
+ *      the open one included, that start at or after the owner's start date: the miles are their summed distance and a passage is
+ *      one Leg (decision 99). No delay, zones or hold-back. The other four are 0 and marked pending until their detectors exist. Pure.
  *
  * Author
  *
@@ -40,23 +40,25 @@ public static class LifetimeStatsCalculator
         ArgumentNullException.ThrowIfNull(request);
 
         double metres = 0.0;
+        int passages = 0;
         foreach (Segment segment in request.Segments)
         {
             if (segment.Kind == SegmentKind.Leg && segment.Start >= request.Since)
             {
                 metres += segment.DistanceM;
+                passages++;
             }
         }
 
         Dictionary<string, string> sources = new(StringComparer.Ordinal);
         foreach (string counter in LifetimeCounters.All)
         {
-            sources[counter] = counter == LifetimeCounters.MilesSailed ? LifetimeSources.StoredLegs2 : LifetimeSources.Pending;
+            sources[counter] = counter is LifetimeCounters.MilesSailed or LifetimeCounters.Passages ? LifetimeSources.StoredLegs2 : LifetimeSources.Pending;
         }
 
         return new LifetimeStats(
             Math.Round(metres / MetresPerNauticalMile, 1),
-            Passages: 0,
+            passages,
             NightsAtAnchor: 0,
             NightsOnMooring: 0,
             NightsInMarina: 0,

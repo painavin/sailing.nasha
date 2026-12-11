@@ -57,7 +57,7 @@ This is the table of contents for every project document. **Add new documents he
 
 **Lifetime stats (L9, 2026-12-10, built in a worktree, not deployed):**
 - "Nasha by the numbers" on Home and Stats now loads from `GET /api/stats/lifetime`, a stored derived record written by `NashaApp tracking stats --apply`.
-- Only miles sailed is measured (the published passages); the other five counters are 0 and marked `pending` until their detectors exist.
+- Miles sailed and passages (one per Leg) are measured, live from the stored Leg segments; the other four counters are 0 and marked `pending` until their detectors exist.
 - **Navin:** run `tracking stats --env prod` (dry run) and then `--apply` after deploy; no timer yet.
 - [Lifetime stats](guides/lifetime-stats.md).
 
