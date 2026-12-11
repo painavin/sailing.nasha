@@ -1,5 +1,6 @@
 // Sample API answers for the settings page, shared by the unit tests and the e2e stubs (CI has no API). Made-up values only.
 import type { SettingsResponse } from './settings-api';
+import type { PeopleList } from './people-list';
 import type { CategoryView, ChangeView, SettingView } from './model';
 import type { ProcessLast } from './process-api';
 
@@ -212,3 +213,61 @@ export const sampleLastRun: ProcessLast = {
   requested: false,
   nextRun: 'The next run starts about 5 minutes after new positions arrive.',
 };
+
+// A made-up crowd for the people list: the same answers the server gives (counts for every role, a page of names), kept as plain data.
+export const samplePeopleByRole: Record<string, string[]> = {
+  owner: ['Owen Owner'],
+  editor: [],
+  crew: ['Cass Crew', 'Cleo Crew', 'Cody Crew'],
+  lookout: ['Lou Lookout'],
+  guest: [
+    'José García',
+    ...Array.from(
+      { length: 24 },
+      (_, guestIdx) => `Guest Visitor ${String(guestIdx + 1).padStart(2, '0')}`,
+    ),
+  ],
+};
+
+const foldName = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+// What GET /api/settings/people answers for these query parameters (the cursor here is just a row number).
+export function samplePeopleAnswer(
+  params: URLSearchParams,
+  byRole: Record<string, string[]> = samplePeopleByRole,
+): PeopleList {
+  const roles = ['owner', 'editor', 'crew', 'lookout', 'guest'];
+  const only = params.get('role');
+  const search = foldName((params.get('q') ?? '').trim());
+  const take = Number(params.get('take') ?? '10');
+  const after = Number(params.get('after') ?? '0');
+  const sorted = (role: string) =>
+    [...(byRole[role] ?? [])].sort((a, b) => foldName(a).localeCompare(foldName(b)));
+  const all = roles.reduce((sum, role) => sum + (byRole[role]?.length ?? 0), 0);
+  const groups = roles
+    .filter((role) => only === null || only === role)
+    .map((role) => {
+      const names = sorted(role);
+      const matches = names.filter((name) => foldName(name).includes(search));
+      const included = only !== null || role !== 'guest' || search !== '';
+      const rows = included ? matches.slice(after, after + take) : [];
+      const more = included && after + take < matches.length;
+      return {
+        role,
+        total: names.length,
+        matching: matches.length,
+        included,
+        people: rows.map((name) => ({ name, roles: role === 'guest' ? [] : [role] })),
+        next: more ? String(after + take) : null,
+      };
+    });
+  return {
+    total: all,
+    matching: roles.reduce(
+      (sum, role) =>
+        sum + (byRole[role] ?? []).filter((name) => foldName(name).includes(search)).length,
+      0,
+    ),
+    groups,
+  };
+}

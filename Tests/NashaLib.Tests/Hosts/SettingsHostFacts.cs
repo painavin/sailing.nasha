@@ -44,14 +44,19 @@ public sealed class SettingsHostFacts
         new("00000000-0000-4000-8000-00000000d003", "Dev Crew", ["crew"]),
     ];
 
-    private static async Task<WebApplication> StartAsync()
+    // A made-up crowd: one owner and the rest guests, each with an email that must never come back.
+    private static PortalPerson[] Crowd(int count) =>
+        [.. Enumerable.Range(0, count).Select(number => new PortalPerson(
+            $"00000000-0000-4000-8000-{number + 100:D12}", $"Guest Visitor {number:D3}", number == 0 ? ["owner"] : [], $"visitor{number}@example.com"))];
+
+    private static async Task<WebApplication> StartAsync(PortalPerson[]? people = null)
     {
         var built = NashaWeb.Program.TryBuild(
             ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
             builder =>
             {
                 builder.WebHost.UseTestServer();
-                builder.Services.AddSingleton<IPeopleDirectory>(new FakePeopleDirectory(_people));
+                builder.Services.AddSingleton<IPeopleDirectory>(new FakePeopleDirectory(people ?? _people));
             });
         Assert.True(built.IsSuccess, built.Error?.Message);
         await built.Value.StartAsync();
@@ -105,6 +110,49 @@ public sealed class SettingsHostFacts
             Assert.Equal(devUser == "owner", body.Contains("Nasha:Public:DelayHours", StringComparison.Ordinal));
             Assert.Contains("Nasha:People:RoleList", body, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("crew", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("public", HttpStatusCode.Forbidden)]
+    [InlineData("editor", HttpStatusCode.OK)]
+    [InlineData("owner", HttpStatusCode.OK)]
+    public async Task NashaWebThePeopleListIsForOwnersAndEditorsOnlyAndIsNeverCached(string? devUser, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+        using var client = ClientFor(app, devUser);
+
+        // Garbage in the query must not change which refusal a stranger gets.
+        using var response = await client.GetAsync("/api/settings/people?role=nonsense&take=abc&after=%21");
+
+        Assert.Equal(devUser is "owner" or "editor" ? HttpStatusCode.BadRequest : expected, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        using var good = await ClientFor(app, devUser).GetAsync("/api/settings/people");
+        Assert.Equal(expected, good.StatusCode);
+    }
+
+    [Fact]
+    public async Task NashaWebTheQueryReturnsAPageOfNamesOnlyFrom150People()
+    {
+        await using var app = await StartAsync(Crowd(150));
+        using var client = ClientFor(app, "owner");
+
+        var first = await client.GetFromJsonAsync<JsonObject>("/api/settings/people");
+        Assert.Equal(150, first!["total"]!.GetValue<int>());
+        Assert.Equal(1, ((JsonArray)first["groups"]!).Sum(group => ((JsonArray)group!["people"]!).Count));
+
+        using var page = await client.GetAsync("/api/settings/people?role=guest&take=50&q=VISITOR");
+        var body = await page.Content.ReadAsStringAsync();
+        var guests = Assert.Single((JsonArray)JsonNode.Parse(body)!["groups"]!);
+        Assert.Equal(50, ((JsonArray)guests!["people"]!).Count);
+        Assert.Equal(149, guests["matching"]!.GetValue<int>());
+        Assert.DoesNotContain("example.com", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("00000000-0000", body, StringComparison.Ordinal);
+
+        using var tooMany = await client.GetAsync("/api/settings/people?take=51");
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
     }
 
     [Theory]
@@ -195,7 +243,14 @@ public sealed class SettingsHostFacts
         var context = new DefaultHttpContext();
         if (user is not null)
         {
-            var roles = new[] { user == "owner" ? Role.Owner : user == "editor" ? Role.Editor : Role.Crew };
+            var roles = user switch
+            {
+                "owner" => new[] { Role.Owner },
+                "editor" => [Role.Editor],
+                "lookout" => [Role.Lookout],
+                "guest" => [Role.Guest],
+                _ => new[] { Role.Crew },
+            };
             var id = ApiHarness.Key(ApiHarness.OwnerId).Value;
             context.Request.Headers[ClientPrincipalHeader.Name] = ClientPrincipalHeader.Encode(SignInProviders.Entra, id, id, roles);
         }
@@ -236,6 +291,41 @@ public sealed class SettingsHostFacts
             var keys = ((SettingsResponse)ok.Value!).Settings.Select(view => view.Key).ToList();
             Assert.Equal(user == "owner", keys.Contains(SettingKeys.PublicPrivacyZones));
         }
+    }
+
+    [Theory]
+    [InlineData(null, 401)]
+    [InlineData("crew", 403)]
+    [InlineData("lookout", 403)]
+    [InlineData("guest", 403)]
+    [InlineData("editor", 200)]
+    [InlineData("owner", 200)]
+    public async Task NashaFnThePeopleListIsForOwnersAndEditorsOnlyAndIsNeverCached(string? user, int expected)
+    {
+        using var harness = new ApiHarness();
+        var store = (InMemoryPeopleStore)harness.Get<IPeopleDirectory>();
+        foreach (var person in Crowd(150))
+        {
+            store.Put(new PersonRecord(person.ObjectId, person.DisplayName, person.Email, person.Roles, DateTimeOffset.UnixEpoch));
+        }
+
+        var context = Context(user, "GET");
+        context.Request.QueryString = new QueryString("?role=guest&take=50");
+        var result = await new NashaFn.Apis.Http.ListSettingPeople(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, CancellationToken.None);
+
+        Assert.Equal(expected, StatusOf(result));
+        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+        if (expected == 200)
+        {
+            var guests = Assert.Single(((PeopleList)((OkObjectResult)result).Value!).Groups);
+            Assert.Equal(50, guests.People.Count);
+            Assert.Equal(149, guests.Total);
+        }
+
+        var garbage = Context(user, "GET");
+        garbage.Request.QueryString = new QueryString("?role=nonsense&take=abc");
+        var refused = await new NashaFn.Apis.Http.ListSettingPeople(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(garbage.Request, CancellationToken.None);
+        Assert.Equal(user is "owner" or "editor" ? 400 : expected, StatusOf(refused));
     }
 
     [Theory]

@@ -429,6 +429,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | DELETE | `settings/{key}?confirm=` | Owner | Reset to default (`If-Match`) |
 | GET | `settings/changes` | Editor, Owner | The last 20 changes, for the settings Home |
 | GET | `settings/choices/time-zones` | Editor, Owner | The fixed list of time zone ids behind the two boat time zone settings (about 8 KB); `no-store`. [Settings guide §8a](../guides/settings.md#8a-time-zone-settings-a-menu-not-typing) |
+| POST | `tracking/process` | Owner | Body `{rebuild, confirm}`: runs the passage log, public passages and stats now; a rebuild needs `confirm` (else 400); a live run answers 409; the answer is counts and fixed phrases only; `no-store`. [Passage log](../guides/passage-log.md) |
+| GET | `tracking/process/last` | Owner | The last run's summary, whether a run is going or queued, and the delay in words; `no-store` |
+| GET | `settings/people` | Editor, Owner | Query `role`, `q`, `take` (1 to 50), `after`: the counts for every role and a page of names (no email, id or time) for the settings page's people list; `no-store`. [Settings guide §8b](../guides/settings.md#8b-the-people-list-summary-groups-search-paging) |
 | GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor` (decision #46); `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below, decision #44), or one with `?section=` |
 | POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
 | GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project, its tasks, its newest notes (`latestNotes`) and `notesTotal` |

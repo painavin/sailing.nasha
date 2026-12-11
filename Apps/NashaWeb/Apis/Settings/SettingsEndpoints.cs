@@ -57,6 +57,13 @@ public static class SettingsEndpoints
             return ToHttp(settingsApi.TimeZoneChoices(principal), principal);
         }).WithName("ListTimeZoneChoices");
 
+        // Every parameter is text so a bad number can't be refused before the role check (SettingsApi.PeopleAsync).
+        settings.MapGet(SettingsRoutes.People, async ([FromQuery] string? role, [FromQuery(Name = "q")] string? search, [FromQuery] string? take, [FromQuery] string? after, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
+        {
+            var principal = reader.Read(http.Request);
+            return ToHttp(await settingsApi.PeopleAsync(principal, role, search, take, after, cancellationToken), principal);
+        }).WithName("ListSettingPeople");
+
         settings.MapGet(SettingsRoutes.One, async (string key, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {
             var principal = reader.Read(http.Request);

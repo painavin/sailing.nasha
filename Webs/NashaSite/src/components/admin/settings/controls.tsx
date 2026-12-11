@@ -18,6 +18,7 @@ import type { RowStatus, SettingsModel } from './use-settings';
 import { button, field, idOf } from './ui';
 import { ConfirmPanel } from './ConfirmPanel';
 import { ProcessPositionsCtl } from './ProcessPositionsCtl';
+import { PeopleListCtl } from './PeopleList';
 import { TimeZoneCtl } from './TimeZoneCtl';
 import { ZonesEditor } from './ZonesEditor';
 
@@ -434,31 +435,9 @@ function ToggleListCtl({ setting, model }: CtlProps) {
   );
 }
 
-// Who has which role, from the sign-in records: read-only, no emails (settings guide §8).
+// Who has which role, from the sign-in records: read-only, names only (settings guide §8). The first answer rides on the settings call.
 function RoleListCtl({ setting }: CtlProps) {
-  const people = Array.isArray(setting.value) ? (setting.value as unknown[]) : [];
-  if (people.length === 0) {
-    return <p className="text-sm text-ink-muted">Nobody has signed in yet.</p>;
-  }
-  return (
-    <ul
-      aria-labelledby={idOf(setting.key, 'label')}
-      className="w-full divide-y divide-line rounded-md border border-line"
-    >
-      {people.map((person, index) => {
-        const record = person as { name?: string; roles?: string[] };
-        return (
-          <li
-            key={`${record.name ?? ''}-${String(index)}`}
-            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
-          >
-            <span className="font-semibold">{record.name}</span>
-            <span className="text-ink-muted">{(record.roles ?? []).join(', ') || 'no role'}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  return <PeopleListCtl value={setting.value} />;
 }
 
 export function EntraLink({ text }: { text: string }) {

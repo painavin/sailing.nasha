@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListSettingPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/{key}": {
         parameters: {
             query?: never;
@@ -606,6 +622,27 @@ export interface components {
         NoteLinkRequest: {
             url: string;
             title: null | string;
+        };
+        PeopleGroupPage: {
+            role: string;
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            matching: number | string;
+            included: boolean;
+            people: components["schemas"]["PersonRow"][];
+            next: null | string;
+        };
+        PeopleList: {
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            matching: number | string;
+            groups: components["schemas"]["PeopleGroupPage"][];
+        };
+        PersonRow: {
+            name: string;
+            roles: string[];
         };
         ProblemDetails: {
             type?: null | string;
@@ -2854,6 +2891,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimeZoneChoicesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListSettingPeople: {
+        parameters: {
+            query?: {
+                role?: string;
+                q?: string;
+                take?: string;
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleList"];
                 };
             };
             /** @description Bad Request */
