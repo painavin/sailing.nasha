@@ -16,3 +16,9 @@ regexes = ['''4633458b-17de-408a-b874-0445c86b69e6''']
 [[allowlists]]
 description = "sailingnasha.com apex validation token (public DNS TXT value)"
 regexes = ['''_3n4ikq9972kn976vf49a58gbdtjjtk9''']
+
+# The Azurite storage emulator's well-known development account key, published in Microsoft's docs. It is
+# bundled into the built site output (the Azure SDK's local default) and only trips a `gitleaks dir` scan of dist.
+[[allowlists]]
+description = "Azurite development storage account key (public, documented)"
+regexes = ['''Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==''']
