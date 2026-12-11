@@ -64,7 +64,7 @@ public sealed class TimelapseApiFacts
 
     private readonly InMemorySegmentStore _segments = new();
 
-    private readonly InMemoryPublicPassagesStore _public = new();
+    private readonly MutableSource _public = new();
 
     private sealed class ThrowingSegmentStore : ISegmentStore
     {
@@ -73,6 +73,10 @@ public sealed class TimelapseApiFacts
         public Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were written.");
 
         public Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were deleted.");
+
+        public Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were read.");
+
+        public Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were written.");
 
         public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were deleted.");
     }
@@ -90,25 +94,21 @@ public sealed class TimelapseApiFacts
         public Task<Result<int>> DeleteVesselAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException("The GPS fixes were touched.");
     }
 
-    private sealed class PublicMonitor(PublicTrackingOptions value) : Microsoft.Extensions.Options.IOptionsMonitor<PublicTrackingOptions>
+    // Stands in for the live public source: whatever set a test puts here is what the public passages call serves.
+    private sealed class MutableSource : IPublicPassageSource
     {
-        public PublicTrackingOptions CurrentValue => value;
+        public PublicPassageSet Set { get; set; } = PublicPassageSet.Empty(false);
 
-        public PublicTrackingOptions Get(string? name) => value;
-
-        public IDisposable? OnChange(Action<PublicTrackingOptions, string?> listener) => null;
+        public Task<Result<PublicPassageSet>> GetAsync(string vesselId, CancellationToken cancellationToken) => Task.FromResult(Result.Success(Set));
     }
 
-    private static PublicPassagesApi PublicApi(IPublicPassagesStore store, PublicTrackingOptions? options = null) =>
-        new(
-            store,
-            new PublicMonitor(options ?? new PublicTrackingOptions()),
-            TestRules.Source(new SegmentOptions()),
-            new SegmentSetFingerprint(new InMemorySegmentStore()),
-            new TestOptionsMonitor<SiteOptions>(new SiteOptions()),
-            new FakeTimeProvider(_now),
-            TestRateLimiter.New(),
-            new FakeLogger<PublicPassagesApi>());
+    private sealed class ThrowingSource : IPublicPassageSource
+    {
+        public Task<Result<PublicPassageSet>> GetAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException("The public source was read.");
+    }
+
+    private static PublicPassagesApi PublicApi(IPublicPassageSource source) =>
+        new(source, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), new FakeTimeProvider(_now), TestRateLimiter.New());
 
     private static SegmentsApi SegmentsOver(ISegmentStore segments, IGpsFixStore gpsFixes) =>
         new(segments, gpsFixes, new TestOptionsMonitor<SegmentOptions>(_rules.Segments), new RoleGuard(), new FixedTimeProvider(_now), new FakeLogger<SegmentsApi>());
@@ -137,22 +137,17 @@ public sealed class TimelapseApiFacts
 
     private static PublicPoint Point(DateTimeOffset time, double longitude, double latitude) => new(time, longitude, latitude);
 
-    private async Task SeedPublicAsync(bool rulesOff = false)
+    private Task SeedPublicAsync(bool rulesOff = false)
     {
         DateTimeOffset t2026 = new(2026, 3, 1, 10, 0, 0, TimeSpan.Zero);
         DateTimeOffset t2027 = new(2027, 2, 1, 10, 0, 0, TimeSpan.Zero);
-        PublicPassagesRecord record = new(
+        _public.Set = new PublicPassageSet(
             [
                 new PublicPassage(t2026, t2026.AddHours(2), 18_520, [Point(t2026, 10.123456, 20.987654), Point(t2026.AddHours(1), 10.2, 21.0), Point(t2026.AddHours(2), 10.3, 21.1)]),
                 new PublicPassage(t2027, t2027.AddHours(1), 9_260, [Point(t2027, 11.0, 22.0), Point(t2027.AddHours(1), 11.1, 22.1)]),
             ],
-            t2026.AddDays(-30),
-            t2027.AddDays(1),
-            t2027.AddDays(1))
-        {
-            Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions { DelayMinutes = rulesOff ? 0 : new PublicTrackingOptions().DelayMinutes }, TestRules.DefaultVersion, SegmentSetFingerprint.Of([])),
-        };
-        await _public.UpsertAsync(Vessels.Nasha, record, None);
+            rulesOff);
+        return Task.CompletedTask;
     }
 
     public static TheoryData<LogbookCaller, string> Sources() => new()
@@ -202,19 +197,13 @@ public sealed class TimelapseApiFacts
     [InlineData(int.MaxValue)]
     public async Task AnImpossibleYearIsNotFoundWithoutReadingAnything(int year)
     {
-        TimelapseApi api = Over(SegmentsOver(new ThrowingSegmentStore(), new ThrowingGpsFixStore()), PublicApi(new ThrowingPublicStore()));
+        TimelapseApi api = Over(SegmentsOver(new ThrowingSegmentStore(), new ThrowingGpsFixStore()), PublicApi(new ThrowingSource()));
 
         Result<TimelapseYearResponse> result = await api.GetYearAsync(LogbookApiFixture.Owner, year, PublicAddress, None);
 
         Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
     }
 
-    private sealed class ThrowingPublicStore : IPublicPassagesStore
-    {
-        public Task<Result<PublicPassagesRecord?>> GetAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException("The public record was read.");
-
-        public Task<Result> UpsertAsync(string vesselId, PublicPassagesRecord record, CancellationToken cancellationToken) => throw new InvalidOperationException("The public record was written.");
-    }
 
     [Theory]
     [InlineData(LogbookCaller.Anonymous)]
@@ -317,13 +306,7 @@ public sealed class TimelapseApiFacts
     public async Task APublicLegBelongsToTheYearItStartedInForTheBoatsZone()
     {
         DateTimeOffset start = new(2027, 1, 1, 3, 0, 0, TimeSpan.Zero);
-        await _public.UpsertAsync(
-            Vessels.Nasha,
-            new PublicPassagesRecord([new PublicPassage(start, start.AddHours(2), 1852, [Point(start, 10.0, 20.0), Point(start.AddHours(2), 10.1, 20.1)])], start.AddDays(-30), start.AddDays(1), start.AddDays(1))
-            {
-                Stamp = PublicPassagesStamp.Of(new PublicTrackingOptions(), TestRules.DefaultVersion, SegmentSetFingerprint.Of([])),
-            },
-            None);
+        _public.Set = new PublicPassageSet([new PublicPassage(start, start.AddHours(2), 1852, [Point(start, 10.0, 20.0), Point(start.AddHours(2), 10.1, 20.1)])], false);
 
         Result<TimelapseYearsResponse> years = await Api.GetYearsAsync(NashaPrincipal.Anonymous, PublicAddress, None);
 
@@ -331,15 +314,13 @@ public sealed class TimelapseApiFacts
     }
 
     [Fact]
-    public async Task TheRulesOffFlagComesFromThePublicRecordOnly()
+    public async Task TheRulesOffFlagComesFromThePublicSourceOnly()
     {
         await SeedPublicAsync(rulesOff: true);
         await SeedCrewAsync();
-        TimelapseApi off = Over(SegmentsOver(_segments, _gpsFixes), PublicApi(_public, new PublicTrackingOptions { DelayMinutes = 0 }));
 
-        Assert.True((await off.GetYearAsync(NashaPrincipal.Anonymous, 2026, PublicAddress, None)).Value.PrivacyRulesOff);
-        Assert.False((await off.GetYearAsync(LogbookApiFixture.Crew, 2030, PublicAddress, None)).Value.PrivacyRulesOff);
-        Assert.False((await Api.GetYearAsync(NashaPrincipal.Anonymous, 2026, PublicAddress, None)).IsSuccess);
+        Assert.True((await Api.GetYearAsync(NashaPrincipal.Anonymous, 2026, PublicAddress, None)).Value.PrivacyRulesOff);
+        Assert.False((await Api.GetYearAsync(LogbookApiFixture.Crew, 2030, PublicAddress, None)).Value.PrivacyRulesOff);
     }
 
     [Fact]
@@ -371,7 +352,7 @@ public sealed class TimelapseApiFacts
     {
         Type[] parameters = [.. typeof(TimelapseApi).GetConstructors().Single().GetParameters().Select(parameter => parameter.ParameterType)];
 
-        Assert.DoesNotContain(parameters, type => type.IsAssignableTo(typeof(IGpsFixStore)) || type.IsAssignableTo(typeof(ISegmentStore)) || type.IsAssignableTo(typeof(IPublicPassagesStore)));
+        Assert.DoesNotContain(parameters, type => type.IsAssignableTo(typeof(IGpsFixStore)) || type.IsAssignableTo(typeof(ISegmentStore)) || type.IsAssignableTo(typeof(IPublicPassageSource)));
         Assert.Contains(typeof(ITimelapsePublicLegs), parameters);
         Assert.DoesNotContain(typeof(PublicPassagesApi), parameters);
     }

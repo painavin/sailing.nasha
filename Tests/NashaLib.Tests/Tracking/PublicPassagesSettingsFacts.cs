@@ -34,8 +34,6 @@ public sealed class PublicPassagesSettingsFacts
 
     private readonly InMemorySegmentStore _segments = new();
 
-    private readonly InMemoryPublicPassagesStore _passages = new();
-
     private readonly InMemoryLifetimeStatsStore _stats = new();
 
     private readonly InMemoryAuditLog _audit = new();
@@ -79,7 +77,6 @@ public sealed class PublicPassagesSettingsFacts
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
         services.AddSingleton<IGpsFixStore>(_gpsFixes);
         services.AddSingleton<ISegmentStore>(_segments);
-        services.AddSingleton<IPublicPassagesStore>(_passages);
         services.AddSingleton<ILifetimeStatsStore>(_stats);
         services.AddSingleton<IAuditLog>(_audit);
         services.AddSingleton(settings ?? _settings);
@@ -96,21 +93,30 @@ public sealed class PublicPassagesSettingsFacts
         Assert.True(saved.IsSuccess, saved.ToString());
     }
 
-    private static readonly PublicPassagesRunOptions _dry = new() { AllowNoZones = true };
+    // A zone far from the seeded legs: the rules stay on and nothing is trimmed.
+    private static readonly Dictionary<string, string?> _farZone = new()
+    {
+        ["Nasha:Public:PrivacyZones:0:Name"] = "Far zone",
+        ["Nasha:Public:PrivacyZones:0:Lat"] = "40",
+        ["Nasha:Public:PrivacyZones:0:Lon"] = "40",
+        ["Nasha:Public:PrivacyZones:0:RadiusNm"] = "10",
+    };
 
-    private static async Task<PublicPassagesRun> PublishAsync(ServiceProvider process, bool apply = false) =>
-        (await process.GetRequiredService<PublicPassagesProcessor>().RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = apply, AllowNoZones = true }, None)).Value;
+    private static async Task<PublicPassageSet> PublishAsync(ServiceProvider process) =>
+        (await process.GetRequiredService<IPublicPassageSource>().GetAsync(Vessels.Nasha, None)).Value;
 
     [Fact]
-    public async Task WithNothingStoredTheDefaultsApplyAndTwoPassagesArePublic()
+    public async Task WithNoZoneAnywhereNothingIsPublishedAndWithAFarZoneTwoPassagesAre()
     {
         await SeedAsync();
         using ServiceProvider process = Process();
+        using ServiceProvider zoned = Process(appsettings: _farZone);
 
-        PublicPassagesRun run = await PublishAsync(process);
+        PublicPassageSet none = await PublishAsync(process);
+        PublicPassageSet two = await PublishAsync(zoned);
 
-        Assert.Equal(2, run.Record.Passages.Count);
-        Assert.Equal(0, run.ZonesConfigured);
+        Assert.Empty(none.Passages);
+        Assert.Equal(2, two.Passages.Count);
     }
 
     [Fact]
@@ -121,26 +127,22 @@ public sealed class PublicPassagesSettingsFacts
         await SaveAsync(owner, SettingKeys.PublicPrivacyZones, new JsonArray(new JsonObject { ["name"] = "Test zone", ["lat"] = 0.07, ["lon"] = -30.0, ["radiusNm"] = 50m }));
 
         using ServiceProvider cli = Process();
-        PublicPassagesRun run = await PublishAsync(cli);
+        PublicPassageSet run = await PublishAsync(cli);
 
-        Assert.Equal(1, run.ZonesConfigured);
-        Assert.True(run.Counts.ZoneGpsFixesRemoved > 0);
-        Assert.True(run.Record.Passages.Count < 2);
+        Assert.True(run.Passages.Count < 2);
     }
 
     [Fact]
     public async Task AStoredHoldBackChangesTheOutputOfAFreshProcess()
     {
         await SeedAsync();
-        using ServiceProvider owner = Process();
+        using ServiceProvider owner = Process(appsettings: _farZone);
         await SaveAsync(owner, SettingKeys.PublicHoldBackNm, JsonValue.Create(500m));
 
-        using ServiceProvider cli = Process();
-        PublicPassagesRun run = await PublishAsync(cli);
+        using ServiceProvider cli = Process(appsettings: _farZone);
+        PublicPassageSet run = await PublishAsync(cli);
 
-        Assert.Empty(run.Record.Passages);
-        Assert.True(run.Counts.WithheldNearLatestGpsFix > 0);
-        Assert.Equal(500d, run.Record.Stamp!.HoldBackNm);
+        Assert.Empty(run.Passages);
     }
 
     [Fact]
@@ -151,31 +153,32 @@ public sealed class PublicPassagesSettingsFacts
         await SaveAsync(owner, SettingKeys.PublicDelayMinutes, JsonValue.Create(0), confirm: true);
 
         using ServiceProvider cli = Process();
-        PublicPassagesRun run = await PublishAsync(cli);
+        PublicPassageSet run = await PublishAsync(cli);
 
         // Rules off: all three legs are public, the newest too, and no zone is needed to publish.
-        Assert.Equal(3, run.Record.Passages.Count);
-        Assert.Equal(0, run.Record.Stamp!.DelayMinutes);
+        Assert.Equal(3, run.Passages.Count);
+        Assert.True(run.RulesOff);
     }
 
     [Fact]
     public async Task AStoredZoneReplacesAnAppsettingsZoneInsteadOfJoiningIt()
     {
         await SeedAsync();
+        // The configured zone covers the first Leg; the stored one is far away. If the stored zone replaces it, nothing is trimmed.
         Dictionary<string, string?> configured = new()
         {
             ["Nasha:Public:PrivacyZones:0:Name"] = "Configured zone",
-            ["Nasha:Public:PrivacyZones:0:Lat"] = "40",
-            ["Nasha:Public:PrivacyZones:0:Lon"] = "40",
-            ["Nasha:Public:PrivacyZones:0:RadiusNm"] = "10",
+            ["Nasha:Public:PrivacyZones:0:Lat"] = "0.07",
+            ["Nasha:Public:PrivacyZones:0:Lon"] = "-30",
+            ["Nasha:Public:PrivacyZones:0:RadiusNm"] = "50",
         };
         using ServiceProvider owner = Process(appsettings: configured);
-        await SaveAsync(owner, SettingKeys.PublicPrivacyZones, new JsonArray(new JsonObject { ["name"] = "Stored zone", ["lat"] = 0.07, ["lon"] = -30.0, ["radiusNm"] = 50m }));
+        await SaveAsync(owner, SettingKeys.PublicPrivacyZones, new JsonArray(new JsonObject { ["name"] = "Stored zone", ["lat"] = 40.0, ["lon"] = 40.0, ["radiusNm"] = 10m }));
 
         using ServiceProvider cli = Process(appsettings: configured);
-        PublicPassagesRun run = await PublishAsync(cli);
+        PublicPassageSet run = await PublishAsync(cli);
 
-        Assert.Equal(1, run.ZonesConfigured);
+        Assert.Equal(2, run.Passages.Count);
     }
 
     private sealed class UnreadableStore : ISettingsStore
@@ -188,14 +191,13 @@ public sealed class PublicPassagesSettingsFacts
     }
 
     [Fact]
-    public async Task AnUnreadableSettingsStoreMeansNothingIsPublishedOrStored()
+    public async Task AnUnreadableSettingsStoreMeansNothingIsPublished()
     {
         await SeedAsync();
         using ServiceProvider cli = Process(new UnreadableStore());
 
-        await Assert.ThrowsAsync<IOException>(() => PublishAsync(cli, apply: true));
+        await Assert.ThrowsAsync<IOException>(() => PublishAsync(cli));
 
-        Assert.Null((await _passages.GetAsync(Vessels.Nasha, None)).Value);
         Assert.Empty(_audit.Entries);
     }
 
@@ -216,7 +218,6 @@ public sealed class PublicPassagesSettingsFacts
     {
         await SeedAsync();
         using ServiceProvider baseline = Process();
-        await PublishAsync(baseline, apply: true);
         LifetimeStatsRun plain = (await baseline.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
         Assert.True(plain.Stats.MilesSailedNm > 0);
 

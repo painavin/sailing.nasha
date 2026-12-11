@@ -83,14 +83,12 @@ public sealed class HandRunLockFacts
         await HoldLockAsync(harness);
         FakeConsole console = new(isInputInteractive: false);
         ProcessCommand process = new(harness.PassageLog, harness.Runner, console, HandRun.Guard(console), HandRun.Local);
-        PublicCommand publicCommand = new(harness.PublicPassages, harness.Runner, console, HandRun.Guard(console), HandRun.Local);
         StatsCommand stats = new(harness.LifetimeStats, harness.Runner, console, HandRun.Guard(console), HandRun.Local);
 
         Result first = await process.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-        Result second = await publicCommand.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions { Apply = true }, None);
         Result third = await stats.RunAsync(Vessels.Nasha, true, None);
 
-        Assert.All([first, second, third], result => Assert.Equal(ErrorKind.Busy, result.Error!.Kind));
+        Assert.All([first, third], result => Assert.Equal(ErrorKind.Busy, result.Error!.Kind));
         Assert.Equal("Processing is already running for this vessel. Try again in a few minutes.", first.Error!.Message);
         Assert.Empty((await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
         Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
@@ -162,17 +160,15 @@ public sealed class HandRunLockFacts
         await harness.SeedAsync();
         FakeConsole console = new(isInputInteractive: false);
         ProcessCommand process = new(harness.PassageLog, harness.Runner, console, HandRun.Guard(console), HandRun.Local);
-        PublicCommand publicCommand = new(harness.PublicPassages, harness.Runner, console, HandRun.Guard(console), HandRun.Local);
         StatsCommand stats = new(harness.LifetimeStats, harness.Runner, console, HandRun.Guard(console), HandRun.Local);
 
         Result first = await process.RunAsync(new SegmentRunRequest(Vessels.Nasha), None);
-        Result second = await publicCommand.RunAsync(Vessels.Nasha, new PublicPassagesRunOptions(), None);
         Result third = await stats.RunAsync(Vessels.Nasha, false, None);
         Assert.Null(await RunRecordAsync(harness));
         await HoldLockAsync(harness);
         Result held = await process.RunAsync(new SegmentRunRequest(Vessels.Nasha), None);
 
-        Assert.All([first, second, third, held], result => Assert.True(result.IsSuccess));
+        Assert.All([first, third, held], result => Assert.True(result.IsSuccess));
         Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
     }
 

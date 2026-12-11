@@ -28,14 +28,14 @@ The card "Season timelapse" on `/stats/` ([`SeasonTimelapse.tsx`](../../Webs/Nas
 
 | Caller | Source | Where it is decided |
 |---|---|---|
-| Anonymous, Guest | The public passages, through the one seam `ITimelapsePublicLegs` ([`PublicPassagesTimelapseLegs`](../../Libs/NashaApi/Tracking/TimelapseApi.cs) today, which calls `PublicPassagesApi.GetAsync`: the stamp check, the 60 s memory cache and the rate limit all apply). It never reads the segment store or a GPS fix; `TimelapseApi` holds none of those stores. | `TimelapseApi.ReadsExactLegs` is `RoleGuard.RequireLocationAccess(principal).IsSuccess`, checked once before anything is read. |
+| Anonymous, Guest | The public passages, through the one seam `ITimelapsePublicLegs` ([`PublicPassagesTimelapseLegs`](../../Libs/NashaApi/Tracking/TimelapseApi.cs) today, which calls `PublicPassagesApi.GetAsync`: the live source computes the Legs at request time, and its rate limit and memory cache apply). It never reads the segment store or a GPS fix; `TimelapseApi` holds none of those stores. | `TimelapseApi.ReadsExactLegs` is `RoleGuard.RequireLocationAccess(principal).IsSuccess`, checked once before anything is read. |
 | Lookout, Crew, Editor, Owner | The stored Legs: `SegmentsApi.GetSegmentsAsync` for a year's range and `SegmentsApi.ListLegsAsync` for the years, both under the segments call's own guards (the vessel role, then `RequireLocationAccess`). Stays are dropped. | `SegmentsApi.Authorise`. |
 
 - **No new privacy rule and no filtering of our own.** What the public gets is what `GET /api/public/passages` returns (4-decimal positions, whole-second times, delayed, zones trimmed, hidden passages left out); a test proves every point an anonymous caller gets is in that answer. If the Owner has switched the rules off the public answer says so (`privacyRulesOff`) and nothing else changes. No jitter.
-- **Seam for the public source:** when the public passages stop being a stored record, only `PublicPassagesTimelapseLegs` changes: it must return the same delayed, trimmed Legs. A test pins that `TimelapseApi` takes the seam and neither a store nor `PublicPassagesApi`.
+- **Seam for the public source:** `PublicPassagesTimelapseLegs` is the only place the timelapse reaches the public passages; it calls `PublicPassagesApi.GetAsync`, which goes through the live source ([decision #103](../decisions/README.md#decision-103)). A test pins that `TimelapseApi` takes the seam and neither a store, the live source nor `PublicPassagesApi`.
 - **Year grouping** is the Leg's `Start` in the boat's zone. The crew year asks the segments call for January 1st 00:00 to the next January 1st 00:00 in that zone, which must stay inside `Nasha:Segments:ApiMaxRangeDays` (the segments reference owns it: 366 by default, a year fits). A Leg the splitter gave fewer than two track points is left out of the year.
 - **Caching:** none over HTTP. One URL answers differently by role, and a Static Web Apps route rule cannot vary by role, so the host's `no-store` stands (the `/api/*` rule in `staticwebapp.config.json`). The public source still gets the 60 s memory cache of the public passages answer.
-- **After a hide toggle** (open item #48) the public source is empty until the public record is rebuilt, so an anonymous visitor sees "No passages to replay yet." for those minutes, as the public cards do.
+- **After a hide toggle** the public source follows the live source, so the change shows within its cache windows (about six minutes at most); there is no blank list.
 
 ## 3. Size
 

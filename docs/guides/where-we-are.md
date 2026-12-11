@@ -14,7 +14,7 @@ Both fill **the same boxes** at every width; only the contents differ, so nothin
 | Season (`SeasonCard.astro`) | Region name and general plans from `src/content/site` | Same, built |
 | Map (`WhereCrew.tsx` / `WherePublic.tsx`, `TrackMap`) | Real map: tracks, last-known-GPS-fix arrow, playhead, speed colouring; the Live card sits in its top-left corner | The same real map showing the public passages only (no marker for where the boat is, no Live card); the pill says "Public: past passages, delayed", or "Public: every passage, including the current one" (and the Passage card is titled "Passages") when the answer has `privacyRulesOff` ([public passages](public-passages.md#switching-the-rules-off)) |
 | Live (`LiveCard.tsx`) | "Last known GPS fix": time, age, position, and speed, course, heading from the last two points (see the notes below the table) | Not present |
-| Passage (`PassageCard.tsx`) | One row per Leg from `GET /api/tracking/segments` (Stays are not rows; they are markers on the map); the picked row has `aria-current` and shows distance, duration, average, from and to | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
+| Passage (`PassageCard.tsx`) | One row per Leg from `GET /api/tracking/segments` (Stays are not rows; they are markers on the map); the picked row has `aria-current` and shows distance, duration, average, from and to. **The Owner alone** also gets an eye button in the bottom right corner of every Leg card, open or closed (`VisibilityButton.tsx`, `passage-visibility.ts`): an eye when the Owner has not hidden it (label "Not hidden. The public sees it only when the privacy rules allow. Hide it.": the delay, the distance rule and the privacy zones may still keep it from the public), a slashed eye when hidden ("Hidden from the public. Show it."). It is a real button outside the row button, so a click neither picks nor opens the card; it is disabled while the `PUT` is in flight, a failure keeps the old state and says "The change was not confirmed. Reload the page to check, then try again." (the flag may have been saved and the run request lost); the picture follows the server's answer, never a guess ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)). Crew, Lookout and Editor see no eye, and the server sends them no flag | Titled "Past passages": the same rows from `GET /api/public/passages`, in UTC; "No public passages yet." when there are none |
 | Play (`PlayCard.tsx`, `use-player.ts`) | Play and pause, speeds 1x, 10x, 100x, 1000x, "Colour by speed", a 1-second-step scrubber in the boat's local time | The same controls over the picked public passage, in UTC; the same plain message when there is none |
 | Privacy (`PrivacyCard.astro`) | "How we share our position", four rules in two columns (past passages are real positions after a delay, never the one in progress; places near us now and our home marina are left out) | Same, built |
 
@@ -53,7 +53,7 @@ Hiding is cosmetic; the API checks the role on every call (A5).
 
 **Public** ([`public-api.ts`](../../Webs/NashaSite/src/components/where/public-api.ts), `WherePublic.tsx`):
 
-- `GET /api/public/passages` (delayed, withheld and trimmed as in [GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages); the answer's shape is in [public passages](public-passages.md)), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
+- `GET /api/public/passages` (delayed, withheld and trimmed as in [GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time); the answer's shape is in [public passages](public-passages.md)), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
 - **A signed-out visitor now makes a basemap request and connects to Azure Storage for the tiles**; the early preconnect and PMTiles header read in `basemap-warm.ts` stay crew only, so a public visit pays the connection when the map starts.
 - Nothing else is fetched: no tracks, no latest GPS fix, no settings, no crew route (`e2e/where-we-are.spec.ts` asserts it).
 - If the token fails the list and the Play card still work and the map frame says so; if the map cannot start (no WebGL) `MapErrorBoundary` says so and the rest stays up.
@@ -83,7 +83,7 @@ Crew times use the boat's zone (Q3).
 
 ## Deferred, and why
 
-- **The full public projection** (named regions, real privacy zones, S5 per-passage visibility, the stored-passages model): the public view uses the minimal projection of [GPS fix processing §6](../architecture/gps-fix-processing.md#6-step-2-the-public-passages) until then.
+- **The full public projection** (named regions, real privacy zones, the S5 override text, the stored-passages model): the public view uses the minimal projection of [GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time) until then.
   No region is shaded.
   No track or point is built into a page (`dist-tests/no-track-data.test.ts`).
 - **Nights at anchor and anchorage lists**: the data does not exist (detectors D2 and D3); left out, not faked.

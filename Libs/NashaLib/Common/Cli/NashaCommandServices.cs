@@ -57,14 +57,14 @@ public static class NashaCommandServices
         services.AddTransient<ImportGarminCommand>();
         services.AddTransient<LifetimeStatsProcessor>();
         services.AddTransient<StatsCommand>();
-        services.AddSingleton<SegmentSetFingerprint>();
-        services.AddTransient<PublicPassagesProcessor>();
-        services.AddTransient<PublicCommand>();
         services.AddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.AddTransient<PassageLogProcessor>();
         services.AddTransient<ProcessCommand>();
         services.AddTransient<SettingsCommand>();
         services.AddTransient<SettingsDocsCommand>();
+        services.AddTransient<SettingsTransfer>();
+        services.AddTransient<SettingsExportCommand>();
+        services.AddTransient<SettingsImportCommand>();
 
         // The users verbs (decision #55): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();

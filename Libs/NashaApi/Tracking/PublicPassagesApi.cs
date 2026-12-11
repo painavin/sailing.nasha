@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      GET /api/public/passages (S3, S9): the stored public passages as GeoJSON-like data, for anyone. It only reads the
- *      derived record the processor wrote, and is never given the GPS fix store, so it cannot reach a GPS fix that was held back.
+ *      GET /api/public/passages (S3, S9): the public passages as GeoJSON-like data, for anyone, computed at request time by
+ *      IPublicPassageSource. It is given that one source and no segment or GPS fix store, so it cannot reach a Leg or a GPS fix.
  *      Positions go out to four decimals and times to whole seconds. No parameter is read. Rules: docs/guides/public-passages.md.
  *
  * Author
@@ -21,7 +21,6 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NashaApi.Helpers;
 using NashaLib.Common;
@@ -37,7 +36,7 @@ public static class PublicPassagesRoutes
 }
 
 // Type is "FeatureCollection". Nothing here says where the boat is now, how many legs were held back or why.
-// PrivacyRulesOff is true only while the stored record was built with the delay at 0 (the Owner switched the rules off).
+// PrivacyRulesOff is true only while the delay is 0 (the Owner switched the rules off).
 public sealed record PublicPassagesResponse(string Type, IReadOnlyList<PublicPassageFeatureResponse> Features, bool PrivacyRulesOff);
 
 public sealed record PublicPassageFeatureResponse(string Type, string Id, PublicPassageGeometryResponse Geometry, PublicPassagePropertiesResponse Properties);
@@ -52,17 +51,20 @@ public sealed record PublicPassagePropertiesResponse(
     IReadOnlyList<DateTimeOffset> Times,
     double DistanceNm);
 
-public sealed partial class PublicPassagesApi(
-    IPublicPassagesStore store,
-    IOptionsMonitor<PublicTrackingOptions> options,
-    SplitRulesSource rulesSource,
-    SegmentSetFingerprint fingerprint,
+// The toggle clears the answer kept in memory on its own host, so a hide shows up there at once; other hosts catch up within the cache windows.
+public interface IPublicAnswerCache
+{
+    void Clear();
+}
+
+// S3 to S5, S9: computed at request time by IPublicPassageSource, the only way in. This class holds no segment or GPS fix store.
+public sealed class PublicPassagesApi(
+    IPublicPassageSource source,
     IOptionsMonitor<SiteOptions> site,
     TimeProvider timeProvider,
-    IRateLimiter limiter,
-    ILogger<PublicPassagesApi> logger)
+    IRateLimiter limiter) : IPublicAnswerCache
 {
-    // Five minutes: the record changes only when the processor runs, and the delay already blurs it.
+    // Five minutes: the delay already blurs the answer.
     [FixedLimit(FixedLimitArea.Requests, "How long browsers and the edge may keep the public passages answer")]
     public const string CacheControl = "public, max-age=300";
 
@@ -71,8 +73,7 @@ public sealed partial class PublicPassagesApi(
     [FixedLimit(FixedLimitArea.Privacy, "Decimal places in the public passages answer", "decimals")]
     public const int CoordinateDecimals = 4;
 
-    // The stored record changes only when the processor runs, so one read serves everyone for this long. The query string
-    // is never part of the key: a random one cannot cause another read.
+    // One computation serves everyone for this long. The query string is never part of the key: a random one cannot cause another.
     [FixedLimit(FixedLimitArea.Requests, "How long the public passages answer is kept in memory per instance")]
     public static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(60);
 
@@ -86,7 +87,7 @@ public sealed partial class PublicPassagesApi(
     private volatile CacheEntry? _cached;
 
     // A failed or corrupt read is remembered this long, so a failing store is not read once per request.
-    [FixedLimit(FixedLimitArea.Requests, "How long a failed or corrupt public record read is remembered")]
+    [FixedLimit(FixedLimitArea.Requests, "How long a failed or corrupt public passages computation is remembered")]
     public static readonly TimeSpan FailureCacheLifetime = TimeSpan.FromSeconds(5);
 
     private sealed record CacheEntry(PublicPassagesResponse? Response, Error? Failure, ExceptionDispatchInfo? Thrown, DateTimeOffset At)
@@ -130,53 +131,20 @@ public sealed partial class PublicPassagesApi(
         }
     }
 
+    public void Clear() => _cached = null;
+
     private async Task<CacheEntry> ReadAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         try
         {
-            Result<PublicPassagesRecord?> stored = await store.GetAsync(Vessels.Nasha, cancellationToken);
-            if (stored.IsFailure)
-            {
-                return new CacheEntry(null, stored.Error, null, now);
-            }
-
-            // No record is an empty list, never an error, but a warning so a missing run or a wrong store is visible.
-            if (stored.Value is null)
-            {
-                LogNoRecord(logger);
-            }
-
-            // Any difference between what the record was built with and what is stored now (the settings, the splitter version
-            // or the segment set) empties the answer until tracking public is run again: a bigger zone or delay, or a rebuilt
-            // log, must retract what was published, and a smaller one must not be trusted. An old record with no stamp is treated
-            // the same. Only the hash of the segments is read here, never a position.
-            PublicPassagesRecord? record = stored.Value;
-            if (record is { StampUnreadable: true })
-            {
-                LogUnreadableStamp(logger);
-                record = null;
-            }
-
-            if (record is not null)
-            {
-                Result<string> segmentsHash = await fingerprint.ComputeAsync(Vessels.Nasha, cancellationToken);
-                if (segmentsHash.IsFailure)
-                {
-                    return new CacheEntry(null, segmentsHash.Error, null, now);
-                }
-
-                if (record.Stamp != PublicPassagesStamp.Of(options.CurrentValue, rulesSource.Current.SplitterVersion, segmentsHash.Value))
-                {
-                    LogStaleSettings(logger);
-                    record = null;
-                }
-            }
-
-            return new CacheEntry(ToResponse(record?.Passages ?? [], record?.Stamp is { DelayMinutes: 0 }), null, null, now);
+            Result<PublicPassageSet> set = await source.GetAsync(Vessels.Nasha, cancellationToken);
+            return set.IsFailure
+                ? new CacheEntry(null, set.Error, null, now)
+                : new CacheEntry(ToResponse(set.Value.Passages, set.Value.RulesOff), null, null, now);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            // A corrupt record throws: it is infrastructure, so the host answers its fixed 500 (trace id, no detail).
+            // A corrupt segment throws: it is infrastructure, so the host answers its fixed 500 (trace id, no detail).
             return new CacheEntry(null, null, ExceptionDispatchInfo.Capture(failure), now);
         }
     }
@@ -192,15 +160,6 @@ public sealed partial class PublicPassagesApi(
 
         return now - cached.At < (cached.Response is null ? FailureCacheLifetime : CacheLifetime) ? cached : null;
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages were built with different settings or segments (delay, hold-back, privacy zones, splitter version or segment set); serving an empty list until tracking public is run again.")]
-    private static partial void LogStaleSettings(ILogger logger);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The stored public passages record has an unreadable stamp; serving an empty list until tracking public is run again.")]
-    private static partial void LogUnreadableStamp(ILogger logger);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "No public passages record is stored; serving an empty list. Has tracking public been run?")]
-    private static partial void LogNoRecord(ILogger logger);
 
     private static PublicPassagesResponse ToResponse(IReadOnlyList<PublicPassage> passages, bool rulesOff) =>
         new(

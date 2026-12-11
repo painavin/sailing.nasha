@@ -59,12 +59,13 @@ export const PUBLIC_PAGES = [
   { path: '/our-story/', tab: 'Our story', title: /^Our story · SV Nasha$/ },
 ] as const;
 
-export type SignInState = 'signedOut' | 'guest' | 'crew' | 'lookout' | 'owner';
+export type SignInState = 'signedOut' | 'guest' | 'crew' | 'lookout' | 'editor' | 'owner';
 
 const PEOPLE = {
   guest: { name: 'Sam Guest', roles: ['guest'], id: '00000000-0000-4000-8000-00000000d005' },
   crew: { name: 'Alex Sample', roles: ['crew'], id: '00000000-0000-4000-8000-00000000c001' },
   lookout: { name: 'Sam Lookout', roles: ['lookout'], id: '00000000-0000-4000-8000-00000000d004' },
+  editor: { name: 'Sam Editor', roles: ['editor'], id: '00000000-0000-4000-8000-00000000d003' },
   owner: { name: 'Dev Owner', roles: ['owner'], id: '00000000-0000-4000-8000-00000000d001' },
 } as const;
 

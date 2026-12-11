@@ -7,7 +7,7 @@
  *
  *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and Stays (D0, D1). A dry run unless --apply; prints
  *      counts and durations only, never a position, a place or a GPS fix time. --rebuild first removes segments of other
- *      splitter versions.
+ *      splitter versions and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot, and --confirm accepts that (S5).
  *
  * Author
  *
@@ -40,16 +40,18 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
         Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         Option<bool> apply = new("--apply") { Description = "Store the segments. Without it nothing is written." };
         Option<bool> rebuild = new("--rebuild") { Description = "Remove segments of other splitter versions first (needed after a threshold change)." };
+        Option<bool> confirm = new("--confirm") { Description = "With --rebuild --apply: accept that hidden passages with no matching leg become visible again." };
         Command verb = new(VerbName, "Cut the stored GPS fixes into legs and stays (dry run unless --apply).")
         {
             vessel,
             apply,
             rebuild,
+            confirm,
         };
         cli.SetVerbAction<ProcessCommand>(
             verb,
             (command, parseResult, cancellationToken) => command.RunAsync(
-                new SegmentRunRequest(parseResult.GetValue(vessel) ?? Vessels.Nasha) { Apply = parseResult.GetValue(apply), Rebuild = parseResult.GetValue(rebuild) },
+                new SegmentRunRequest(parseResult.GetValue(vessel) ?? Vessels.Nasha) { Apply = parseResult.GetValue(apply), Rebuild = parseResult.GetValue(rebuild), ConfirmHiddenLoss = parseResult.GetValue(confirm) },
                 cancellationToken),
             writes: parseResult => parseResult.GetValue(apply));
         return verb;
@@ -71,7 +73,7 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
             ran = await runner.RunHandStepAsync(
                 new HandStep<SegmentsRun>(
                     request.VesselId,
-                    new ProcessRunRequest(actor.Value, ProcessRunSource.Cli) { Rebuild = request.Rebuild },
+                    new ProcessRunRequest(actor.Value, ProcessRunSource.Cli) { Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHiddenLoss },
                     "passageLog",
                     stepToken => processor.RunAsync(request, stepToken)),
                 cancellationToken);
@@ -102,8 +104,18 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
             await output.WriteLineAsync(string.Create(number, $"  {run.OtherVersionKept} segment(s) of another splitter version are stored: add --rebuild to replace them."));
         }
 
+        if (run.HiddenKept > 0 || run.HiddenLost > 0)
+        {
+            await output.WriteLineAsync(string.Create(number, $"  Hidden passages: {run.HiddenKept} keep their setting, {run.HiddenLost} have no matching leg after the run."));
+        }
+
+        if (run.HiddenLost > 0)
+        {
+            await output.WriteLineAsync(string.Create(number, $"  WARNING: {PassageLogProcessor.HiddenLossMessage(run.HiddenLost)}"));
+        }
+
         await output.WriteLineAsync($"  Record: {run.RecordId}");
-        await output.WriteLineAsync(request.Apply ? "Applied." : "Dry run: nothing was written. Add --apply to store the segments.");
+        await output.WriteLineAsync(request.Apply ? "Applied." : run.HiddenLost > 0 && request.Rebuild ? "Dry run: nothing was written. Add --apply --confirm to store the segments." : "Dry run: nothing was written. Add --apply to store the segments.");
         await output.WriteLineAsync(string.Create(number, $"Took {watch.Elapsed.TotalSeconds:0.0} s"));
         return Result.Success();
     }

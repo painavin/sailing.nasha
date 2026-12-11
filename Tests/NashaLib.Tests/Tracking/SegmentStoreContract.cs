@@ -163,6 +163,81 @@ public abstract class SegmentStoreContract
 
         Assert.Equal(["v2", "v1"], listed.Select(segment => segment.SplitterVersion));
     }
+
+    [Fact]
+    public async Task ALegIsVisibleByDefaultAndSettingTheFlagChangesOnlyThatLeg()
+    {
+        Segment hiddenOne = Make(0);
+        Segment other = Make(5);
+        await Store.UpsertAsync(Vessels.Nasha, [hiddenOne, other], None);
+
+        Result<bool> hidden = await Store.SetPublicVisibleAsync(Vessels.Nasha, hiddenOne.Id, false, None);
+        Result<bool> again = await Store.SetPublicVisibleAsync(Vessels.Nasha, hiddenOne.Id, false, None);
+
+        Assert.True(other.PublicVisible);
+        Assert.True(hidden.Value);
+        Assert.False(again.Value);
+        IReadOnlyList<Segment> listed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        Assert.Equal([false, true], listed.Select(segment => segment.PublicVisible));
+        Assert.Equal(hiddenOne with { PublicVisible = false }, listed[0]);
+    }
+
+    [Fact]
+    public async Task AnUpsertNeverChangesTheStoredFlagWhetherTheSegmentGrowsOrIsRewritten()
+    {
+        Segment leg = Make(0);
+        await Store.UpsertAsync(Vessels.Nasha, [leg], None);
+        await Store.SetPublicVisibleAsync(Vessels.Nasha, leg.Id, false, None);
+
+        Result<SegmentWriteCounts> same = await Store.UpsertAsync(Vessels.Nasha, [leg], None);
+        Result<SegmentWriteCounts> grown = await Store.UpsertAsync(Vessels.Nasha, [leg with { End = leg.End.AddHours(1), GpsFixes = 20 }], None);
+
+        Assert.Equal(new SegmentWriteCounts(0, 0, 1), same.Value);
+        Assert.Equal(new SegmentWriteCounts(0, 1, 0), grown.Value);
+        Segment stored = Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Assert.False(stored.PublicVisible);
+        Assert.Equal(20, stored.GpsFixes);
+    }
+
+    [Fact]
+    public async Task ANewLegTakesTheFlagItIsWrittenWith()
+    {
+        Segment leg = Make(0) with { PublicVisible = false };
+
+        await Store.UpsertAsync(Vessels.Nasha, [leg], None);
+
+        Assert.False(Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value).PublicVisible);
+    }
+
+    [Fact]
+    public async Task AnUnknownIdOrAStayCannotBeHiddenAndTheAnswerIsNotFound()
+    {
+        Segment stay = Make(0, SegmentKind.Stay);
+        await Store.UpsertAsync(Vessels.Nasha, [stay], None);
+
+        Result<bool> unknown = await Store.SetPublicVisibleAsync(Vessels.Nasha, "segment:nasha:leg:1", false, None);
+        Result<bool> forStay = await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
+        Result<bool> otherVessel = await Store.SetPublicVisibleAsync("nope", stay.Id, false, None);
+
+        Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);
+        Assert.Equal(ErrorKind.NotFound, forStay.Error!.Kind);
+        Assert.Equal(ErrorKind.NotFound, otherVessel.Error!.Kind);
+        Assert.True(Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value).PublicVisible);
+    }
+
+    [Fact]
+    public async Task TheVisibilityListHasEverySegmentIdWithItsFlagAndAVesselNeverSeesAnothers()
+    {
+        Segment first = Make(0);
+        Segment second = Make(5);
+        await Store.UpsertAsync(Vessels.Nasha, [first, second], None);
+        await Store.SetPublicVisibleAsync(Vessels.Nasha, second.Id, false, None);
+
+        IReadOnlyList<StoredLegVisibility> listed = (await Store.ListVisibilityAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal([new StoredLegVisibility(first.Id, true), new StoredLegVisibility(second.Id, false)], listed.OrderBy(item => item.Id, StringComparer.Ordinal));
+        Assert.Equal(ErrorKind.NotFound, (await Store.ListVisibilityAsync("nope", None)).Error!.Kind);
+    }
 }
 
 public sealed class InMemorySegmentStoreContractFacts : SegmentStoreContract
@@ -253,6 +328,56 @@ public sealed class SegmentDocumentFacts
 
         Assert.Contains("startPosition", refused.Message, StringComparison.Ordinal);
         Assert.Contains(segment.Id, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADocumentWithoutTheFlagReadsAsVisibleAndASegmentWritesTheFlagAsABoolean()
+    {
+        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        JsonObject old = (JsonObject)stored.Body.DeepClone();
+        Assert.True((bool)old["publicVisible"]!);
+        old.Remove("publicVisible");
+        await documents.ReplaceAsync(Vessels.Nasha, old, stored.ETag, None);
+
+        Segment read = Assert.Single((await new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+
+        Assert.True(read.PublicVisible);
+    }
+
+    [Theory]
+    [InlineData("\"false\"")]
+    [InlineData("null")]
+    [InlineData("0")]
+    public async Task AFlagThatIsNotABooleanFailsClosedItIsListedAsHiddenAndTheSegmentReadRefusesIt(string raw)
+    {
+        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        JsonObject bad = (JsonObject)stored.Body.DeepClone();
+        bad["publicVisible"] = JsonNode.Parse(raw);
+        await documents.ReplaceAsync(Vessels.Nasha, bad, stored.ETag, None);
+        CosmosSegmentStore store = new(documents);
+
+        StoredLegVisibility listed = Assert.Single((await store.ListVisibilityAsync(Vessels.Nasha, None)).Value);
+        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => store.ListAsync(Vessels.Nasha, new SegmentRange(), None));
+
+        Assert.False(listed.PublicVisible);
+        Assert.Contains("publicVisible", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheVisibilityListStillReadsADocumentInAnOldShapeThatTheSegmentReadRefuses()
+    {
+        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        JsonObject old = (JsonObject)stored.Body.DeepClone();
+        old.Remove("gpsFixes");
+        old["publicVisible"] = false;
+        await documents.ReplaceAsync(Vessels.Nasha, old, stored.ETag, None);
+
+        Result<IReadOnlyList<StoredLegVisibility>> listed = await new CosmosSegmentStore(documents).ListVisibilityAsync(Vessels.Nasha, None);
+
+        Assert.Equal([new StoredLegVisibility(segment.Id, false)], listed.Value);
     }
 
     [Fact]

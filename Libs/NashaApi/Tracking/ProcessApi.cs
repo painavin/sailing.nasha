@@ -7,7 +7,7 @@
  *
  *      The Process positions button (D8): Owner only, checked first on every call. Runs the same ProcessRunner the queue
  *      uses, as the signed-in owner, and answers in plain words with counts only: never a position, a zone or a time inside
- *      the log. A rebuild needs an explicit confirm; a live run answers 409.
+ *      the log. A rebuild needs an explicit confirm, and a second one when it would make hidden passages visible again (S5); a live run answers 409.
  *
  * Author
  *
@@ -40,7 +40,8 @@ public static class ProcessRoutes
     public const int MaxRequestBytes = 1024;
 }
 
-public sealed record ProcessPositionsRequest(bool Rebuild = false, bool Confirm = false);
+// ConfirmHidden (S5) accepts that hidden passages with no matching leg after a rebuild become visible again.
+public sealed record ProcessPositionsRequest(bool Rebuild = false, bool Confirm = false, bool ConfirmHidden = false);
 
 public sealed record ProcessStepResponse(string Name, string Status, IReadOnlyDictionary<string, int> Counts);
 
@@ -89,9 +90,24 @@ public sealed class ProcessApi(
             return Error.Validation("confirm", ConfirmMessage);
         }
 
+        // S5: say how many hidden passages the rebuild would make visible again before anything is changed.
+        if (request.Rebuild && !request.ConfirmHidden)
+        {
+            Result<int> lost = await runner.PreviewHiddenLossAsync(Vessels.Nasha, cancellationToken);
+            if (lost.IsFailure)
+            {
+                return lost.Error;
+            }
+
+            if (lost.Value > 0)
+            {
+                return Error.Validation("confirmHidden", PassageLogProcessor.HiddenLossMessage(lost.Value));
+            }
+        }
+
         string actor = principal.User?.Value ?? throw new InvalidOperationException("A processing run reached the service without a signed-in actor.");
         Result<ProcessRunSummary> ran = await runner.RunAsync(
-            Vessels.Nasha, new ProcessRunRequest(actor, ProcessRunSource.Button) { Rebuild = request.Rebuild }, cancellationToken);
+            Vessels.Nasha, new ProcessRunRequest(actor, ProcessRunSource.Button) { Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHidden }, cancellationToken);
         if (ran.IsFailure)
         {
             // The runner says Conflict for a held lock; on the wire that is 409, not the ETag mismatch's 412.
@@ -148,7 +164,7 @@ public sealed class ProcessApi(
                 return ProcessRunner.NoPositionsMessage;
             case ProcessRunStatus.Stopped:
                 int finished = steps.Count(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped);
-                string where = finished == 0 ? "before the first step finished" : string.Create(CultureInfo.InvariantCulture, $"after step {finished} of 3");
+                string where = finished == 0 ? "before the first step finished" : string.Create(CultureInfo.InvariantCulture, $"after step {finished} of 2");
                 return $"Stopped {where} because the time ran out. Press Process positions again to do the rest.";
             default:
                 return summary.FailedStep is { } failed
@@ -162,18 +178,17 @@ public sealed class ProcessApi(
     private static string DoneWords(IReadOnlyList<ProcessStepSummary> steps)
     {
         ProcessStepSummary? log = steps.FirstOrDefault(step => step.Name == ProcessRunner.PassageLogStep);
-        ProcessStepSummary? published = steps.FirstOrDefault(step => step.Name == ProcessRunner.PublicPassagesStep);
         int legs = log?.Counts.GetValueOrDefault("legs") ?? 0;
         int stays = log?.Counts.GetValueOrDefault("stays") ?? 0;
         string text = string.Create(CultureInfo.InvariantCulture, $"Done: {legs} {Plural(legs, "leg")} and {stays} {Plural(stays, "stay")}");
-        if (published is { Status: ProcessStepStatus.Done })
+        int lost = log?.Counts.GetValueOrDefault("hiddenLost") ?? 0;
+        if (lost > 0)
         {
-            int count = published.Counts.GetValueOrDefault("published");
-            text += string.Create(CultureInfo.InvariantCulture, $"; {count} public {Plural(count, "passage")}");
+            text += string.Create(CultureInfo.InvariantCulture, $"; {lost} hidden {Plural(lost, "passage")} had no matching leg and {(lost == 1 ? "is" : "are")} visible again: hide {(lost == 1 ? "it" : "them")} again");
         }
 
         text += "; stats updated.";
-        return published is { Status: ProcessStepStatus.Skipped } ? text + " Skipped the public step: no privacy zone is saved." : text;
+        return text;
     }
 
     private static string Plural(int count, string noun) => count == 1 ? noun : noun + "s";

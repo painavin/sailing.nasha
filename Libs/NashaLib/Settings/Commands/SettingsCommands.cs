@@ -3,7 +3,7 @@
  *
  *      SettingsCommands.cs
  *
- *      The "settings" verbs: list, get, set and reset the owner's settings. Reads are free; set and reset are a dry run
+ *      The "settings" verbs: list, get, set and reset the owner's settings, and export or import them as a file (SettingsFileCommands). Reads are free; set and reset are a dry run
  *      unless --apply, and on Prod they pass the production guard like every writing verb. A dry run prints the
  *      setting's ETag; --apply needs it back as --if-match, so the CLI checks it exactly as the API does. The audit actor is
  *      the owner's object id on Prod and "local:<user>" elsewhere. A list value (a zone) comes from --file, so it never lands
@@ -42,6 +42,12 @@ internal static class SettingsCommands
     [FixedLimit(FixedLimitArea.CommandLine, "Largest zones file the settings command reads; a larger one is refused unread", "bytes")]
     public const int MaxFileBytes = 64 * 1024;
 
+    // Prod: the owner's object id the guard just checked. Elsewhere: the person at the keyboard, marked local.
+    public static string ActorFor(NashaOptions nasha, ProductionGuardOptions guard) =>
+        nasha.Environment == NashaEnvironment.Prod
+            ? guard.OwnerObjectId?.Trim() is { Length: > 0 } owner ? owner : throw new InvalidOperationException("A production settings change needs the owner's object id.")
+            : $"local:{Environment.UserName}";
+
     public static Command Build(NashaCli cli)
     {
         ArgumentNullException.ThrowIfNull(cli);
@@ -72,7 +78,7 @@ internal static class SettingsCommands
             (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
             writes: parse => parse.GetValue(apply));
 
-        return new Command(Name, "The owner's settings (decision #88).") { list, get, set, reset, SettingsDocsCommands.Build(cli) };
+        return new Command(Name, "The owner's settings (decision #88).") { list, get, set, reset, SettingsFileCommands.BuildExport(cli), SettingsFileCommands.BuildImport(cli), SettingsDocsCommands.Build(cli) };
     }
 }
 
@@ -176,11 +182,7 @@ internal sealed class SettingsCommand(
         return Result.Success();
     }
 
-    // Prod: the owner's object id the guard just checked. Elsewhere: the person at the keyboard, marked local.
-    private string Actor() =>
-        nasha.Value.Environment == NashaEnvironment.Prod
-            ? guard.Value.OwnerObjectId?.Trim() is { Length: > 0 } owner ? owner : throw new InvalidOperationException("A production settings change needs the owner's object id.")
-            : $"local:{Environment.UserName}";
+    private string Actor() => SettingsCommands.ActorFor(nasha.Value, guard.Value);
 
     private SettingsEdit Edit(string key, string? ifMatch, bool confirm) =>
         new(Actor(), SettingsCommands.OwnerRoles, key, ifMatch) { Confirm = confirm };

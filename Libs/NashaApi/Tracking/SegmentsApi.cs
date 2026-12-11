@@ -79,8 +79,11 @@ public sealed class SegmentsApi(
             return tracks.Error;
         }
 
+        // S5: only the Owner, who can change it, is told which Legs are hidden from the public; nobody else gets the flag.
+        bool owner = roleGuard.RequireRole(principal, Role.Owner).IsSuccess;
+
         logger.LogInformation("Segments read: {Segments} segments, {Tracks} tracks", segments.Count, tracks.Value.Count);
-        return new SegmentListResponse([.. segments.Select(segment => ToResponse(segment, tracks.Value.GetValueOrDefault(segment.Id)))]);
+        return new SegmentListResponse([.. segments.Select(segment => ToResponse(segment, tracks.Value.GetValueOrDefault(segment.Id), owner))]);
     }
 
     // The Legs only (no tracks) of the whole log, under the same guards; the timelapse reads its years from them (S9).
@@ -154,7 +157,7 @@ public sealed class SegmentsApi(
         return tracks;
     }
 
-    private static SegmentResponse ToResponse(Segment segment, SegmentTrackResponse? track) => new(
+    private static SegmentResponse ToResponse(Segment segment, SegmentTrackResponse? track, bool owner) => new(
         segment.Id,
         segment.Kind.ToString(),
         segment.Start.ToUniversalTime(),
@@ -175,7 +178,8 @@ public sealed class SegmentsApi(
         segment.SplitterVersion,
         segment.Centre is null ? null : new SegmentPointResponse(segment.Centre.Latitude, segment.Centre.Longitude),
         segment.RadiusM,
-        track);
+        track,
+        owner && segment.Kind == SegmentKind.Leg ? segment.PublicVisible : null);
 
     private static Result<(DateTimeOffset From, DateTimeOffset Until)> ParseQuery(SegmentsQuery query, DateTimeOffset now, SegmentOptions settings)
     {

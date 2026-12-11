@@ -35,10 +35,10 @@ public class PublicPassagesSegmentFacts
     private static GpsFix MakeGpsFix(DateTimeOffset time, double lat, double lon) =>
         new(Vessels.Nasha, "sample", GpsFixSourceKind.Import, $"s{++_id}", time, lat, lon, true);
 
-    private static PublicLeg Leg(DateTimeOffset start, double lat, double lon, bool open = false, DateTimeOffset? end = null)
+    private static PublicLeg Leg(DateTimeOffset start, double lat, double lon, bool open = false, DateTimeOffset? end = null, bool visible = true)
     {
         List<GpsFix> line = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix(start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
-        return new PublicLeg(start, end ?? line[^1].Time, open, line);
+        return new PublicLeg(start, end ?? line[^1].Time, open, line, visible);
     }
 
     private static PublicPassagesResult Build(IReadOnlyList<PublicLeg> legs, IReadOnlyList<GpsFix>? references = null, DateTimeOffset? now = null, DateTimeOffset? cutoff = null) =>
@@ -120,7 +120,7 @@ public class PublicPassagesSegmentFacts
     {
         DateTimeOffset start = _t0.AddMilliseconds(789);
         GpsFix[] line = new[] { MakeGpsFix(start, 1.234567, -30.987654), MakeGpsFix(start.AddHours(1).AddMilliseconds(999), 1.334567, -30.987654) };
-        PublicLeg leg = new(start, line[^1].Time, false, line);
+        PublicLeg leg = new(start, line[^1].Time, false, line, true);
 
         PublicPassagesResult result = Build([leg, Leg(_t0.AddDays(5), 40, 100)]);
 
@@ -138,7 +138,7 @@ public class PublicPassagesSegmentFacts
         PrivacyZoneArea zone = new(10, 20, 5);
         double edgeLat = 10 + (5 + PublicPassagesBuilder.ZoneSegmentMarginNm) / 60 + 0.00005;
         GpsFix[] line = new[] { MakeGpsFix(_t0, edgeLat, 20.000049), MakeGpsFix(_t0.AddHours(1), edgeLat + 0.1, 20.000049) };
-        PublicLeg leg = new(_t0, line[^1].Time, false, line);
+        PublicLeg leg = new(_t0, line[^1].Time, false, line, true);
 
         PublicPassagesResult result = PublicPassagesBuilder.Build(new PublicPassagesRequest([leg, Leg(_t0.AddDays(5), 40, 100)], [], _since, _t0.AddDays(60)) { Zones = [zone] });
 
@@ -154,7 +154,7 @@ public class PublicPassagesSegmentFacts
     {
         // The limit is the leg's own distance from the newest GPS fix as the builder measures it (the smaller of the point and the run
         // measure), so a `<` instead of `<=` would let the leg through.
-        PublicLeg leg = new(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)]);
+        PublicLeg leg = new(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)], true);
         GpsFix newest = MakeGpsFix(_t0.AddDays(5), 0.0, -30);
         double exactM = Math.Min(
             TrackSimplifier.DistanceMetres(leg.Line[0], newest),
@@ -186,7 +186,7 @@ public class PublicPassagesSegmentFacts
     [Fact]
     public void TheHoldBackLimitIsInclusiveForTheNearestPointAndForTheNearestRunBitForBit()
     {
-        PublicLeg leg = new(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)]);
+        PublicLeg leg = new(_t0, _t0.AddHours(1), false, [MakeGpsFix(_t0, 0.2, -30), MakeGpsFix(_t0.AddHours(1), 0.6, -30)], true);
         PublicLeg later = Leg(_t0.AddDays(3), 40, 100);
         int pointOwned = 0, runOwned = 0;
         for (int stepIdx = 0; stepIdx < 80; stepIdx++)
@@ -230,7 +230,7 @@ public class PublicPassagesSegmentFacts
     {
         // The segment says it ended an hour in, but its line runs three hours: with the cutoff at two hours it is too recent.
         List<GpsFix> line = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix(_t0.AddHours(stepIdx), stepIdx * 0.05, -30)).ToList();
-        PublicLeg leg = new(_t0, _t0.AddHours(1), false, line);
+        PublicLeg leg = new(_t0, _t0.AddHours(1), false, line, true);
 
         PublicPassagesResult result = Build([leg, Leg(_t0.AddDays(5), 40, 100)], cutoff: _t0.AddHours(2));
 

@@ -42,7 +42,7 @@ public static class VerifyRules
         CosmosDocumentMapping.NoteType,
         CosmosDocumentMapping.PersonType,
         NashaLib.Tracking.LifetimeStats.DocumentType,
-        NashaLib.Tracking.PublicPassagesRecord.DocumentType,
+        "public-passages", // no longer written (computed at request time); an old stored one is still a known type
         NashaLib.Tracking.Segment.DocumentType,
         NashaLib.Tracking.TrackingRun.DocumentType,
     ];

@@ -84,12 +84,11 @@ public static class NashaLibServices
         services.AddSettingsBackedOptions<SegmentOptions>(SegmentOptions.SectionName);
         services.AddSettingsBackedOptions<ProcessOptions>(ProcessOptions.SectionName);
 
-        // The three steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
+        // The two steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
         services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.TryAddSingleton<SplitRulesSource>();
         services.TryAddTransient<PassageLogProcessor>();
-        services.TryAddSingleton<SegmentSetFingerprint>();
-        services.TryAddTransient<PublicPassagesProcessor>();
+        services.TryAddSingleton<IPublicPassageSource, PublicPassageSource>();
         services.TryAddTransient<LifetimeStatsProcessor>();
         services.TryAddSingleton<ProcessRunner>();
         services.TryAddSingleton<ProcessRequestHandler>();

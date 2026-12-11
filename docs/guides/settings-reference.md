@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [94 listed below](#constants-not-settings).
+Fixed constants that are not settings: [96 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -75,8 +75,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-public-delayminutes"></a>Public delay after departure | `Nasha:Public:DelayMinutes` | Value | 24:00 (1440 minutes) | 00:00 to 72:00 | minutes | Wired | Owner | How long after we leave before an exact anchorage and track can show. 00:00 switches the public privacy rules off: everyone sees every passage, including the one in progress, and privacy zones and the hold-back are ignored. | PublicPassagesProcessor | confirm lowering | S3; PublicTrackingOptions.DelayMinutes |
-| <a id="nasha-public-holdbacknm"></a>Keep clear of the boat's current position | `Nasha:Public:HoldBackNm` | Value | 25 nm | 0 to 500 | nm | Wired | Owner | A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public. | PublicPassagesProcessor | confirm setting to 0 | S4; the public passages builder |
+| <a id="nasha-public-delayminutes"></a>Public delay after departure | `Nasha:Public:DelayMinutes` | Value | 24:00 (1440 minutes) | 00:00 to 72:00 | minutes | Wired | Owner | How long after we leave before an exact anchorage and track can show. 00:00 switches the public privacy rules off: everyone sees every passage, including the one in progress, and privacy zones and the hold-back are ignored. | PublicPassageSource | confirm lowering | S3; PublicTrackingOptions.DelayMinutes |
+| <a id="nasha-public-holdbacknm"></a>Keep clear of the boat's current position | `Nasha:Public:HoldBackNm` | Value | 25 nm | 0 to 500 | nm | Wired | Owner | A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public. | PublicPassageSource | confirm setting to 0 | S4; the public passages builder |
 | <a id="nasha-public-overrideenabled"></a>Hide the public location | `Nasha:Public:OverrideEnabled` | Value | off | on or off | - | Coming soon | Owner | Show a note instead of any region until you turn this off. | none yet | provisional default | S5 |
 | <a id="nasha-public-overridetext"></a>Override text | `Nasha:Public:OverrideText` | Value | Somewhere offshore | 1 to 80 characters | - | Coming soon | Owner | What the public sees while the override is on. | none yet | provisional default | S5 |
 | <a id="nasha-public-regionsize"></a>Region size | `Nasha:Public:RegionSize` | Value | Medium | Coarse, Medium, Fine | - | Coming soon | Owner | How large the public regions are. Positions never get random jitter. | none yet | provisional default | S2; open question 2 |
@@ -85,7 +85,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-public-privacyzones"></a>Privacy zones | `Nasha:Public:PrivacyZones` | Value | none (set on the settings page) | up to 50 items | - | Wired | Owner | Places trimmed out of every public track, such as a home marina. Owner only. Removing one or shrinking its radius needs a confirmation. | PublicPassagesProcessor | sensitive: never logged; confirm removing or shrinking | S4; decision #88 |
+| <a id="nasha-public-privacyzones"></a>Privacy zones | `Nasha:Public:PrivacyZones` | Value | none (set on the settings page) | up to 50 items | - | Wired | Owner | Places trimmed out of every public track, such as a home marina. Owner only. Removing one or shrinking its radius needs a confirmation. | PublicPassageSource | sensitive: never logged; confirm removing or shrinking | S4; decision #88 |
 
 ### Passages
 
@@ -391,7 +391,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**94 constants.**
+**96 constants.**
 
 ### Privacy and public output
 
@@ -440,11 +440,13 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ClientPrincipalHeader.MaxRoles` | 16 roles | Most roles a sign-in principal may carry |
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
 | `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
+| `PassageVisibilityRoutes.MaxRequestBytes` | 256 bytes | Largest body the passage visibility call accepts |
+| `PassageVisibilityRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the passage visibility call accepts |
 | `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |
 | `ProcessRoutes.MaxRequestBytes` | 1024 bytes | Largest body the Process positions call accepts |
 | `PublicPassagesApi.CacheControl` | public, max-age=300 | How long browsers and the edge may keep the public passages answer |
 | `PublicPassagesApi.CacheLifetime` | 1 minute | How long the public passages answer is kept in memory per instance |
-| `PublicPassagesApi.FailureCacheLifetime` | 5 seconds | How long a failed or corrupt public record read is remembered |
+| `PublicPassagesApi.FailureCacheLifetime` | 5 seconds | How long a failed or corrupt public passages computation is remembered |
 | `RequestTimer.MaxPhases` | 8 phases | Most timing phases one API call records |
 | `RolesApi.MaxRequestBytes` | 65536 bytes | Largest body the sign-in roles call accepts |
 | `SettingsApi.MaxRequestBytes` | 32768 bytes | Largest body the settings calls accept |
@@ -496,7 +498,6 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `CosmosLogbookStore.FinishTimeout` | 1 minute | How long finishing a project delete may run after the caller gives up |
 | `CosmosLogbookStore.MaxSweepRounds` | 10 rounds | Rounds of deleting the children of a deleted project until none are left |
 | `CosmosPeopleStore.MaxWriteAttempts` | 3 attempts | Tries to save a person record when two writers collide |
-| `CosmosPublicPassagesStore.MaxWriteAttempts` | 3 attempts | Tries to save the public passages record when two writers collide |
 | `CosmosSegmentStore.MaxWriteAttempts` | 3 attempts | Tries to save the segments when two writers collide |
 | `CosmosSettingsStore.MaxWriteAttempts` | 5 attempts | Tries to save a setting when two writers collide |
 | `EntraConnector.SignInTimeout` | 30 seconds | Longest wait for an Azure sign-in token or a directory call |
@@ -524,5 +525,6 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `CleanOrphansCommand.MaxDeletionsPerRun` | 500 files | Most files one clean-orphans run deletes |
 | `CleanPendingCommand.Attempts` | 3 attempts | Tries to remove a stale pending attachment from a busy note |
 | `SettingsCommands.MaxFileBytes` | 65536 bytes | Largest zones file the settings command reads; a larger one is refused unread |
+| `SettingsFile.MaxImportBytes` | 262144 bytes | Largest settings file import reads; a larger one is refused unread |
 | `UsersRemoveCommand.PurgeTries` | 4 attempts | Tries to purge a removed person while the directory still answers not found |
 | `UsersRemoveCommand.PurgeWait` | 5 seconds | Wait between purge tries |

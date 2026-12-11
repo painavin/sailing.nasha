@@ -147,22 +147,11 @@ public sealed class ProcessApiFacts
         Result<ProcessLastResponse> last = await ApiFor(harness).LastAsync(LogbookApiFixture.Owner, None);
 
         string text = JsonSerializer.Serialize(ran.Value) + JsonSerializer.Serialize(last.Value);
-        Assert.Equal("Done: 1 leg and 2 stays; 0 public passages; stats updated.", ran.Value.Message);
+        Assert.Equal("Done: 1 leg and 2 stays; stats updated.", ran.Value.Message);
         foreach (string forbidden in new[] { "Hidden Berth Alpha", "40.123456", "70.654321", "latitude", "longitude", "NashaApp", "--rebuild" })
         {
             Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
         }
-    }
-
-    [Fact]
-    public async Task WithNoZoneTheAnswerSaysTheSkippedPublicStepInPlainWords()
-    {
-        ProcessHarness harness = new(publicOptions: new PublicTrackingOptions());
-        await harness.SeedAsync();
-
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
-
-        Assert.Equal("Done: 1 leg and 2 stays; stats updated. Skipped the public step: no privacy zone is saved.", ran.Value.Message);
     }
 
     [Fact]
@@ -186,16 +175,15 @@ public sealed class ProcessApiFacts
             ProcessRunStatus.Stopped,
             started,
             started,
-            "Stopped after step 1; run the rest with NashaApp tracking process, tracking public and tracking stats.",
+            "Stopped after step 1; run the rest with NashaApp tracking process and tracking stats.",
             [
                 new ProcessStepSummary(ProcessRunner.PassageLogStep, ProcessStepStatus.Done, "x", new Dictionary<string, int> { ["legs"] = 1 }),
-                new ProcessStepSummary(ProcessRunner.PublicPassagesStep, ProcessStepStatus.NotRun, "Not started.", new Dictionary<string, int>()),
                 new ProcessStepSummary(ProcessRunner.LifetimeStatsStep, ProcessStepStatus.NotRun, "Not started.", new Dictionary<string, int>()),
             ]);
 
         string words = ProcessApi.Words(stopped);
 
-        Assert.StartsWith("Stopped after step 1 of 3 because the time ran out.", words, StringComparison.Ordinal);
+        Assert.StartsWith("Stopped after step 1 of 2 because the time ran out.", words, StringComparison.Ordinal);
         Assert.DoesNotContain("NashaApp", words, StringComparison.Ordinal);
     }
 
@@ -319,6 +307,88 @@ public sealed class ProcessHostFacts
         Assert.Contains("already running", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Contains("\"running\":true", await last.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
+
+    // ---- Passage visibility (S5), both hosts
+
+    private const string Visibility = "/api/tracking/passages/segment:nasha:leg:1/visibility";
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("crew", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("editor", HttpStatusCode.Forbidden)]
+    [InlineData("owner", HttpStatusCode.NotFound)]
+    public async Task NashaWebOnlyTheOwnerReachesThePassageVisibilityCallAndAnUnknownPassageIs404(string? devUser, HttpStatusCode expected)
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
+
+        using HttpResponseMessage put = await client.PutAsync(Visibility, Json("{\"visible\":false}"));
+
+        Assert.Equal(expected, put.StatusCode);
+        Assert.True(put.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
+    public async Task NashaWebTheVisibilityRoleIsCheckedBeforeTheBodyAndABadBodyIs400413Or415()
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient owner = ClientFor(app, "owner");
+        using HttpClient crew = ClientFor(app, "crew");
+        string big = $"{{\"visible\":false,\"padding\":\"{new string('x', PassageVisibilityRoutes.MaxRequestBytes + 10)}\"}}";
+
+        using HttpResponseMessage crewBig = await crew.PutAsync(Visibility, Json(big));
+        using HttpResponseMessage ownerBig = await owner.PutAsync(Visibility, Json(big));
+        using HttpResponseMessage empty = await owner.PutAsync(Visibility, Json("{}"));
+        using HttpResponseMessage notJson = await owner.PutAsync(Visibility, new StringContent("hide", Encoding.UTF8, "text/plain"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, crewBig.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, ownerBig.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, notJson.StatusCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(FnVisibilityCallers))]
+    public async Task NashaFnOnlyTheOwnerReachesThePassageVisibilityCall(Role? role, int expected)
+    {
+        using ApiHarness harness = new();
+        SetPassageVisibility trigger = new(harness.Get<PrincipalReader>(), harness.Get<PassageVisibilityApi>());
+        DefaultHttpContext context = Context("PUT", role, "{\"visible\":false}");
+
+        IActionResult result = await trigger.Run(context.Request, "segment:nasha:leg:1", CancellationToken.None);
+
+        Assert.Equal(expected, StatusOf(result));
+        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
+    public async Task NashaFnTheVisibilityRoleIsCheckedBeforeTheBodyAndABadBodyIs400Or413()
+    {
+        using ApiHarness harness = new();
+        SetPassageVisibility trigger = new(harness.Get<PrincipalReader>(), harness.Get<PassageVisibilityApi>());
+        string big = $"{{\"visible\":false,\"padding\":\"{new string('x', PassageVisibilityRoutes.MaxRequestBytes + 10)}\"}}";
+
+        IActionResult crewBig = await trigger.Run(Context("PUT", Role.Crew, big).Request, "segment:nasha:leg:1", CancellationToken.None);
+        IActionResult editorBig = await trigger.Run(Context("PUT", Role.Editor, big).Request, "segment:nasha:leg:1", CancellationToken.None);
+        IActionResult ownerBig = await trigger.Run(Context("PUT", Role.Owner, big).Request, "segment:nasha:leg:1", CancellationToken.None);
+        IActionResult ownerEmpty = await trigger.Run(Context("PUT", Role.Owner, "{}").Request, "segment:nasha:leg:1", CancellationToken.None);
+
+        Assert.Equal(403, StatusOf(crewBig));
+        Assert.Equal(403, StatusOf(editorBig));
+        Assert.Equal(413, StatusOf(ownerBig));
+        Assert.Equal(400, StatusOf(ownerEmpty));
+    }
+
+    public static TheoryData<Role?, int> FnVisibilityCallers() => new()
+    {
+        { null, 401 },
+        { Role.Guest, 403 },
+        { Role.Lookout, 403 },
+        { Role.Crew, 403 },
+        { Role.Editor, 403 },
+        { Role.Owner, 404 },
+    };
 
     // ---- NashaFn triggers
 

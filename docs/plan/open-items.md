@@ -18,7 +18,10 @@
 
 ### 44. S5: hide a single passage from the public (from #38)
 
-- First version built by an agent on the branch `agent/passage-visibility` (commit `8849db4`, worktree `.claude/worktrees/agent-passage-visibility`): an eye on every Leg card, Owner only; a separate hidden-passage document hidden by time span; decision #100. The independent privacy review (`/tmp/privacy-review-3.md`) said **safe after fixes** (#51). Navin decided (2026-12-11) to rework it: visibility becomes a field on the Leg (no separate store, no span overlap, no hash in the stamp); a rebuild carries the field over by Leg id and warns, with `--confirm` or the Process button's confirmation, about hidden passages whose id no longer exists. A new agent does the rework on the same branch. **Waits on:** the rework agent, an independent re-review, then Navin's go to merge into `main`. The override text half of S5 is not built.
+- Reworked 2026-12-11 on the branch `agent/passage-visibility` (first version `8849db4`; decision #100 rewritten): the choice is a field on the Leg (`Segment.PublicVisible`, default true), with no separate store, span overlap or hash. The builder drops a hidden Leg last (rules off too) and still holds nearby Legs back from it. A normal run keeps the flag by Leg id; a rebuild reads id and flag tolerantly before the purge and carries the flag to new Legs with the same id. The dry run and the apply warn with the count of hidden passages whose id is gone (they become visible again and need hiding again); an apply with a count above zero needs `--confirm`, and the Process button asks a second time with the count.
+- Follow-up the same day (decision #103): the public passages are computed at request time from the stored Legs through one narrow source, so a hide is read live (within the cache windows) and there is no stored public record, stamp or step 2.
+- **Accepted by Navin (#54 and #55 on his list), no guard to build:** (1) a crash between the rebuild's purge and the write of the new segments loses the flags of that rebuild; (2) a normal run whose changed GPS fixes remove a hidden Leg only reports `hiddenLost` in the Process answer, and its replacement is visible by default.
+- Merged into `main` (not pushed yet). **Waits on:** the independent privacy re-review of the rework and the live source (with the timelapse seam), then the push. The override text half of S5 is not built.
 
 ### 40. Alarm recipients: the sender does not exist yet (from #14)
 
@@ -44,26 +47,18 @@
 - Literals inside methods that matter and are not named constants: the 2 s delay in `AcsInviteMailer.cs:71`, `Take(24)` in `RequestTimer.cs:157`, the 90 s termination timeout in `Apps/NashaApp/Program.cs:35`, and the `toleranceM > 1_000_000` stop in `PublicPassagesBuilder.cs:301`. Naming them would make them listable.
 - **Waits on:** Navin.
 
-### 46. Settings export and import with the CLI (from #40)
-
-- Built by an agent on the branch `agent/settings-export-import` (commit `a711ace`, worktree `.claude/worktrees/agent-settings-export-import`): `NashaApp settings export [--template]` and `settings import --file [--apply] [--confirm] [--replace]`, decision #101, deploy runbook step 5.6; 4422 .NET tests pass on the branch. Format: indented JSON, areas then sections then keys as in the settings reference. **Waits on:** an independent review (alarm and privacy settings are involved), then Navin's go to merge into `main`. Leftovers are #50.
-
 ### 47. Season timelapse card on the stats page (S9, L8)
 
-- **Built** on the branch `agent/season-timelapse` (not merged; Navin's go and an independent privacy review first): the Season timelapse card on `/stats/` (decision #102, [timelapse](../architecture/timelapse.md)). A year dropdown (calendar years in the boat's zone, only years with passages), the shared map with the Live panel over its corner, and the Play bar below; Legs play back to back with Stays cut out. `GET /api/timelapse/years` and `/years/{year}`: the role picks the source (crew: stored Legs; everyone else: the public passages through the seam `ITimelapsePublicLegs`). L8 is amended: the stats page, not the landing page.
-- **Not built:** a single-passage replay, every track ever sailed, journal entries and photos on the map, speed and wind overlays, a share link, an MP4 export, stored per-year tracks, and the landing-page version. **Waits on:** Navin (which of these next), and the review and merge of the branch.
-
-### 48. Hiding a passage blanks the whole public list for about five minutes (from #44)
-
-- After a toggle the stored public record no longer matches its stamp, so `GET /api/public/passages` is empty until the queued run rebuilds it (about `Nasha:Tracking:Process:DelayMinutes`, 5 minutes by default). It hides everything for a while, not only the toggled passage. Options: accept; or filter the hidden spans at read time in `PublicPassagesApi` (immediate, and the record stays served); or run step 2 inside the toggle call. A passage hidden a moment ago can also stay visible for up to about 6 minutes in a visitor's cache (the 300 s HTTP cache plus the 60 s memory cache): documented. **Waits on:** Navin.
+- Built by an agent on `agent/season-timelapse` (last commit `8547c58`, worktree `.claude/worktrees/agent-a0f77990d6f71606f`, decision #102): the card replaces the teaser on the stats page with a year dropdown, the map, the Live panel and the Play bar; `GET /api/timelapse/years` and `GET /api/timelapse/years/{year}` (one consolidated track per year, a break between Legs, no stays); Anonymous and Guest read only the public source through one seam (`ITimelapsePublicLegs`), Lookout and above read stored Legs; no new privacy rules; a year of sample data is about 250 to 280 KB uncompressed (nothing thinned). The agent ran the full e2e suite (260 passed, 8 skipped); I still run it myself. L8 now says the stats page. Not built: single-passage replay, every track ever sailed, journal and photo markers, speed and wind overlays, share link, MP4 export.
+- **Waits on:** the independent privacy review (it holds the role split and the seam), the seam swap to the live public source when `agent/passage-visibility` merges, my own e2e run and a look at the map through NashaWeb (the map itself was never rendered in the agent's tests), Navin's answers in #58, then Navin's go to merge.
 
 ### 49. Leftovers from the passage visibility work (from #44)
 
-- `publicVisible` means "not hidden by the Owner", not "published": the newest Leg or one inside the delay shows "Visible to the public. Hide it." although the public cannot see it yet. Decide the wording.
-- A hidden span that matches no Leg (after a re-split) cannot be shown again from the UI and counts against the cap of 500.
-- The Editor role has no e2e case (`SignInState` has no editor); it is covered in .NET only.
+- Wording: done in the rework. The eye now says "Not hidden. The public sees it only when the privacy rules allow. Hide it." and "Hidden from the public. Show it.", because the flag only means "not hidden by the Owner" (the delay, hold-back and zones may still withhold the Leg).
+- The span leftover (a hidden span that matches no Leg) is gone with the spans.
+- The Editor role now has an e2e case (`SignInState` has `editor`); the specs were written but not run in the agent's sandbox.
 - The site has no DOM test library, so the click, stop-propagation and focus ring are covered by e2e only.
-- **Waits on:** Navin.
+- The eye uses `disabled` while a request is in flight, so a keyboard user can lose focus in some browsers (privacy review F9); `aria-disabled` plus the existing guard would keep it. **Waits on:** Navin.
 
 ### 50. Settings import leftovers (from #46)
 
@@ -75,12 +70,51 @@
 
 ### 51. Fixes the privacy review asked for on passage hiding (from #44)
 
-1. **Medium:** showing a Leg removes every hidden span that overlaps it (`HiddenPassages.cs:77`), so a Leg that was re-split can make a sibling Leg public at the next run while its card still says hidden (the page updates only the clicked card, `passage-visibility.ts:64`, `PassageCard.tsx:110`). Fix: on show keep the other overlapping Legs hidden by re-adding their spans, and reload the flags after every toggle.
-2. **Medium-low:** hiding the open Leg saves only the span so far (`PassageVisibilityApi.cs:104`); if a later run moves that Leg's start past the saved end, it publishes after the delay. The docs' "never" (`gps-fix-processing.md` section 6.9, `public-passages.md:60`) is too strong. Options: refuse to hide an open Leg, or let the hidden span grow with its Leg. **Waits on:** Navin.
-3. **Low-medium:** a malformed hidden entry fails open (`CosmosPassageVisibilityStore.cs:112`): an entry without `end` reads as year 1 and hides nothing, and start after end is accepted. Fix: required fields on `HiddenPassage` and a start-not-after-end check; an unreadable entry must fail closed.
-4. Two mutations survived: dropping hidden Legs from the hold-back references (`PublicPassagesBuilder.cs:165`) and moving the Owner check after the body read in `SetPassageVisibility.cs:40` fail no test. Add tests; F1 to F3 need tests too.
-5. The eye's wording "Visible to the public" is shown on Legs the rules still withhold; change the text (the review rates this slightly higher than I did). Also #49.
-- **Waits on:** an agent for 1, 3, 4 and 5; Navin for 2.
+Status after the rework (2026-12-11):
+
+1. Showing a Leg removed overlapping spans, so a sibling could go public: **moot**, no spans or overlaps exist; a toggle changes one Leg's own field.
+2. Hiding the open Leg saved a snapshot span: **moot**, the flag is on the Leg and survives growth under the same id. What remains is the same-id rule: if a later change moves the Leg's start, its id changes and the flag is lost; a rebuild warns and needs a confirm, a normal run only reports `hiddenLost` (see #44).
+3. A malformed entry failed open: **handled differently**, a `publicVisible` that is not a boolean makes the segment read throw (the public path fails), and the id-and-flag read for a rebuild counts it as hidden; tests in `SegmentDocumentFacts` and `PublicPassagesApiFacts`.
+4. Two surviving mutations: **fixed with tests**: the hold-back reference of a hidden latest and a hidden open Leg (`PassageVisibilityBuilderFacts`) and the NashaFn role-before-body check (`ProcessHostFacts.NashaFnTheVisibilityRoleIsCheckedBeforeTheBodyAndABadBodyIs400Or413`).
+5. The eye's wording: **done** (see #49).
+- Still open from the review: F4 (the cache windows, documented) and the missing test of a toggle racing a computation (the parts are tested apart). F5 (the empty list after a toggle) is gone with decision #103. **Waits on:** the re-review.
+
+### 53. Settings import: smaller findings still open (from #46)
+
+- Fixed and merged: a symlinked folder or dangling link into the repo, the `exportedFrom` mismatch, write order (tightening first, numbers compared), the Owner sign-in on prod export and the import dry run, an audit error after the store write.
+- Still open (Navin: later): a short 0644 window on an existing export file, an unbounded read of special files such as `/dev/zero`, invitation emails not marked `Sensitive` (latent), no audit marker tying the keys to one import. Test gaps: a world-readable file, a huge or exponent number, an alarm key against the real catalog. **Waits on:** Navin (when to do these).
+
+### 56. Passage hiding: smaller leftovers (from #44)
+
+- No test for a toggle racing a step 2 run (the parts are tested separately); a repeat toggle is audited again (the audit goes first, and carries no id); focus on the disabled eye while a toggle is pending (F9, also #49); the rebuild dry run reads old-shape documents tolerantly while the non-rebuild path still throws on them (as before). **Waits on:** Navin.
+
+### 57. Settings import: leftovers of the fixes (from #53)
+
+- The production guard tests run `ProductionGuard` with `action.WritesFor(parsed)`, not the whole verb pipeline, so "export on prod needs the Owner check" is not tested end to end. A long-form entry with no `value` now refuses the file in every mode (before, a plain import skipped it): a small behaviour change, recorded in decision #101. - Second review (`/tmp/settings-export-import-review-2.md`): verdict MERGE AFTER FIXES. One blocker, N1 (a lowered hold-back counted as tightening, so it could be written before an added zone): sent to the fix agent. Not blocking, for Navin: N3 an exception during the audit step after the store write is reported as "not written" (asked of the agent if cheap); N4 (`--confirm` is one flag, so confirming the environment warning also confirms every other pending loosening) and N5 (`--replace` still resets the settings that only indirectly shape the public side: `StatsSince`, `BoatTimeZone`, the leg and stay tuning, `PublicRateLimitPerMinute`) are ACCEPTED by Navin (2026-12-11); N2 untested symlink cases (link chains, a link target with `..` through another link), plausible only with a deliberate attack by the Owner; the checks before the guard in `BuildServices` and the startup validator were not examined (they are the same for every verb).
+- N1 and N3 were fixed before the merge (commit `ee1bc98`, merged into `main` by fast-forward). **Waits on:** Navin (N2 and the guard test gap are low priority).
+
+### 58. Season timelapse: choices for Navin (from #47)
+
+1. The public sees times in UTC, the boat's zone is shown to Crew and above only (the agent's call, because the boat's zone hints at where she is). Confirm or change.
+2. A Leg belongs to the year it started in, so one crossing New Year plays in the earlier year in full. Confirm.
+3. The Live panel is reused for the replay with new text ("GPS fix at the played point", "Voyage replay"); the collapsed strip shows the time. Confirm the wording.
+4. Switching year unmounts the voyage while the next year loads (a brief flash). Accept, or keep the old year until the new one arrives?
+5. The default speed is the shared 100x; a year may want a faster default.
+6. Until the live public source lands, a hide shows the public timelapse "No passages to replay yet." for a few minutes (same as #48; ends with it).
+- **Waits on:** Navin.
+
+### 59. Season timelapse: cleanups (from #47)
+
+- Now unused: `src/lib/geo.ts` (`haversineKm`, `boundsOf`, `GeoBounds`), the `GeoPoint` type in `boat-data.ts`, the `regionMap` sample flag. `useTheme` and `useNarrow` exist three times (`WherePublic`, `WhereCrew`, `timelapse/use-environment.ts`). `tech-stack.md` still proposes deck.gl `TripsLayer`, the build uses MapLibre lines and a playhead. `docs/plan/plan.md`, `parallel-work.md` and `gps-tracking.md` still describe the timelapse on the landing page. `docs/guides/e2e-specs.md` should say that a stale preview server on port 4400 from another checkout can fool the e2e run (run it with `NASHA_E2E_SERVERLESS=1`). `pnpm lint` shows 8 errors in the agent's worktree on files it did not touch (`import.meta.env` types): check on `main`.
+- **Waits on:** Navin (when to clean up).
+
+### 60. Live public passages: cost of each uncached request (from #44)
+
+- Each uncached request reads the Legs and the GPS fixes they span, then builds the answer. It is bounded by the 60 s memory cache per host instance, the rate limit and one read at a time, but a long history makes each computation heavier. A stored cleaned line per Leg would avoid it (gps-fix-processing section 15). A computation already running when a toggle clears the cache may store an older answer for up to one cache window (accepted, not tested). **Waits on:** Navin (only if a slow answer shows up).
+
+### 61. Old `public-passages` document in production Cosmos (from #44)
+
+- Nothing reads or writes it after decision #103. `logbook verify` still lists `public-passages` as a known type so an old document does not look unknown. Deleting it from Cosmos is an Azure data change: needs Navin's approval, with a look first. **Waits on:** Navin.
 
 ### 4. Azure (each step needs Navin's approval)
 
@@ -160,3 +194,8 @@ The owner's settings page lists every setting; those below still show "Coming so
 | | DNS apex: what-if showed no real change (both hostnames Ready, apex A record present, token committed); no deploy and no redirect needed | 2026-12-11 |
 | | `raw` container exists (storage list, and the import kept its raw file there) | 2026-12-11 |
 | | Production stats (live and correct) and the basemap upload: the basemap is live from the portal world-copy runbook, so the local `basemap-upload.ps1` extract was not needed and the script is removed | 2026-12-11 |
+| 54 | Passage hiding: a crash during a rebuild loses the flags; Navin accepts the risk | 2026-12-11 |
+| 55 | Passage hiding: a normal run that drops a hidden Leg only reports it; Navin accepts | 2026-12-11 |
+| 46 | Settings export and import with the CLI, merged into `main` (decision #101); the blocker `--replace` resetting privacy settings (#52) and the review findings 1 to 4 and the Owner sign-in were fixed first | 2026-12-11 |
+| 52 | Import `--replace` resets privacy settings the file never mentioned: fixed before the merge | 2026-12-11 |
+| 48 | Hiding a passage blanked the whole public list for about five minutes: gone, the public passages are computed at request time (decision #103) | 2026-12-11 |
