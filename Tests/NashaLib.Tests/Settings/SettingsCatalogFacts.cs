@@ -8,6 +8,7 @@ using NashaApi.Apis;
 
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Notify;
 using NashaLib.Settings;
 using NashaLib.Tracking;
 
@@ -84,6 +85,10 @@ public sealed class SettingsCatalogFacts
         [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = typeof(StatsApi),
         ["Nasha:Tracking:ProcessNow"] = typeof(ProcessApi),
         ["Nasha:General:GeneralPlans"] = typeof(PublicSiteApi),
+        [SettingKeys.AlertRecipients] = typeof(AlertRecipients),
+        [SettingKeys.AlertEscalateMinutes] = typeof(TestAlarmService),
+        ["Nasha:Alerts:SendTest"] = typeof(TestAlarmApi),
+        [SettingKeys.AlertPushoverSubscriptionUrl] = typeof(PushoverSubscriptions),
     };
 
     [Fact]
@@ -95,20 +100,35 @@ public sealed class SettingsCatalogFacts
         Assert.All(SettingsCatalog.All.Where(setting => !setting.Wired), setting => Assert.Null(setting.Consumer));
         // A fact or a link holds nothing to read; an action is wired only when an endpoint behind it works (the Process button).
         Assert.All(SettingsCatalog.All.Where(setting => setting.Kind is SettingKind.Fact or SettingKind.Link), setting => Assert.False(setting.Wired));
-        Assert.Equal(["Nasha:Tracking:ProcessNow"], SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Action && setting.Wired).Select(setting => setting.Key));
+        Assert.Equal(["Nasha:Alerts:SendTest", "Nasha:Tracking:ProcessNow"], SettingsCatalog.All.Where(setting => setting.Kind == SettingKind.Action && setting.Wired).Select(setting => setting.Key).Order().ToArray());
     }
 
     [Fact]
-    public void TheAlarmRowsAreComingSoonUntilAnAlarmReadsThem()
+    public void RecipientsAndTheEscalationTimeAreWiredToTheTestAlarmAndTheOtherAlarmRowsAreComingSoon()
     {
-        string[] alarms = [SettingKeys.AlertRecipients, SettingKeys.AlertEscalateMinutes, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
-        Assert.All(alarms, key =>
+        string[] stillComingSoon = [SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
+        Assert.All(stillComingSoon, key =>
         {
             Assert.True(SettingsCatalog.TryGet(key, out SettingDefinition? setting));
             Assert.False(setting.Wired, $"{key} must stay Coming soon until a consumer reads it");
         });
+        Assert.All(new[] { (SettingKeys.AlertRecipients, nameof(AlertRecipients)), (SettingKeys.AlertEscalateMinutes, nameof(TestAlarmService)) }, wired =>
+        {
+            Assert.True(SettingsCatalog.TryGet(wired.Item1, out SettingDefinition? setting));
+            Assert.True(setting.Wired);
+            Assert.Equal(wired.Item2, setting.Consumer);
+        });
         Assert.True(SettingsCatalog.TryGet(SettingKeys.AlertRecipients, out SettingDefinition? recipients));
         Assert.Equal(1, recipients.MinItems);
+        // The weekly test needs a configurable timer, which comes later.
+        Assert.True(SettingsCatalog.TryGet("Nasha:Alerts:WeeklyTest", out SettingDefinition? weekly));
+        Assert.False(weekly.Wired);
+        Assert.Equal(SettingConfirmation.Always, recipients.Confirmation);
+        Assert.True(SettingsCatalog.TryGet(SettingKeys.AlertPushoverSubscriptionUrl, out SettingDefinition? address));
+        Assert.Equal(SettingConfirmation.Always, address.Confirmation);
+        Assert.Equal(NashaLib.Common.Role.Owner, address.EditRole);
+        Assert.True(address.AllowEmpty);
+        Assert.Equal(120, address.MaxLength);
     }
 
     [Fact]
@@ -122,7 +142,7 @@ public sealed class SettingsCatalogFacts
     [Fact]
     public void AlarmAndZoneSettingsAreSensitiveAndNeedConfirmation()
     {
-        string[] alarms = [SettingKeys.AlertRecipients, SettingKeys.AlertEscalateMinutes, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
+        string[] alarms = [SettingKeys.AlertRecipients, SettingKeys.AlertPushoverSubscriptionUrl, SettingKeys.AlertEscalateMinutes, SettingKeys.AlertSilentMinutes, SettingKeys.AlertWindKnots, SettingKeys.AlertHeelDegrees, SettingKeys.AlertBilgeRunsPerHour, SettingKeys.AlertBatteryLowPercent, SettingKeys.AlertFridgeMaxCelsius, SettingKeys.AlertClearGapMinutes];
         Assert.All(alarms, key =>
         {
             Assert.True(SettingsCatalog.TryGet(key, out SettingDefinition? setting));

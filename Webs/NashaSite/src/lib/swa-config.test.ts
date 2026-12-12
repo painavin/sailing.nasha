@@ -96,6 +96,9 @@ describe('staticwebapp.config.json', () => {
     ['/documents*', ['editor', 'owner']],
     ['/admin*', ['owner']],
     ['/account*', ['authenticated']],
+    ['/alerts/*', ['crew', 'lookout', 'editor', 'owner']],
+    ['/api/alerts/pushover/*', ['crew', 'lookout', 'editor', 'owner']],
+    ['/api/alerts*', ['owner']],
   ])('gates %s to %j', (route, roles) => {
     expect(config.routes.find((rule) => rule.route === route)?.allowedRoles).toEqual(roles);
   });
@@ -124,7 +127,12 @@ describe('staticwebapp.config.json', () => {
       config.routes
         .filter((rule) => rule.allowedRoles?.includes('lookout'))
         .map((rule) => rule.route),
-    ).toEqual(['/api/tracking/segments', '/api/tracking/latest']);
+    ).toEqual([
+      '/alerts/*',
+      '/api/tracking/segments',
+      '/api/tracking/latest',
+      '/api/alerts/pushover/*',
+    ]);
     const open = config.routes.filter((rule) => rule.allowedRoles?.includes('authenticated'));
     expect(open.map((rule) => rule.route)).toEqual(['/account*']);
   });

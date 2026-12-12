@@ -180,7 +180,7 @@ public sealed partial class SettingsReferenceFacts
             foreach (Match link in ReferenceLink().Matches(File.ReadAllText(file)).Cast<Match>())
             {
                 string anchor = link.Groups[1].Value;
-                Assert.True(anchor.StartsWith("area-", StringComparison.Ordinal) || anchors.Contains(anchor), $"{file} links to settings-reference.md#{anchor}, which does not exist.");
+                Assert.True(anchor.StartsWith("area-", StringComparison.Ordinal) || anchor == "constants-not-settings" || anchors.Contains(anchor), $"{file} links to settings-reference.md#{anchor}, which does not exist.");
             }
         }
     }

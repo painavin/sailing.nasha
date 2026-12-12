@@ -49,6 +49,7 @@ public class DevSignInFacts
                 // Test starts only with its storage endpoints (StorageOptions); these facts never reach them.
                 "--Nasha:Storage:CosmosEndpoint=https://svnasha-cosmos-test.documents.azure.com/",
                 "--Nasha:Storage:BlobEndpoint=https://svnashastoragetest.blob.core.windows.net/",
+                "--Nasha:SecretStore:VaultName=svnasha-kv",
             ],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);

@@ -163,17 +163,17 @@ public sealed class SettingsHardeningFacts
         SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
         Assert.Throws<InvalidOperationException>(() => snapshot.Get<string[]>(SettingKeys.AlertRecipients));
 
-        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("owner@example.com"), confirm: true);
+        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("00000000-0000-4000-8000-000000000001"), confirm: true);
         SettingsSnapshot after = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
-        Assert.Equal(["owner@example.com"], after.Get<string[]>(SettingKeys.AlertRecipients)!);
+        Assert.Equal(["00000000-0000-4000-8000-000000000001"], after.Get<string[]>(SettingKeys.AlertRecipients)!);
     }
 
     [Fact]
     public async Task TheRecipientAuditEntryHasACountAndAHashButNoAddress()
     {
         SettingsService service = Service();
-        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("first@example.com", "second@example.com"), confirm: true);
-        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("first@example.com"), confirm: true);
+        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"), confirm: true);
+        await SaveAsync(service, SettingKeys.AlertRecipients, new JsonArray("00000000-0000-4000-8000-000000000002"), confirm: true);
 
         List<string> fields = _audit.Entries.SelectMany(entry => entry.ChangedFields).ToList();
         Assert.Contains(fields, field => field.StartsWith("recipients before: 2, hash ", StringComparison.Ordinal));
@@ -285,34 +285,34 @@ public sealed class SettingsHardeningFacts
     [Fact]
     public async Task OneStoredRecipientIsReturned()
     {
-        await StoreRecipientsAsync(new JsonArray("only@example.com"));
+        await StoreRecipientsAsync(new JsonArray("00000000-0000-4000-8000-000000000004"));
 
         SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
 
-        Assert.Equal(["only@example.com"], snapshot.Get<string[]>(SettingKeys.AlertRecipients)!);
+        Assert.Equal(["00000000-0000-4000-8000-000000000004"], snapshot.Get<string[]>(SettingKeys.AlertRecipients)!);
     }
 
     [Fact]
     public async Task SeveralStoredRecipientsKeepTheirOrder()
     {
-        await StoreRecipientsAsync(new JsonArray("third@example.com", "first@example.com", "second@example.com"));
+        await StoreRecipientsAsync(new JsonArray("00000000-0000-4000-8000-000000000005", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"));
 
         SettingsSnapshot snapshot = await new SettingsReader(_store, _time).GetAsync(CancellationToken.None);
 
-        Assert.Equal(["third@example.com", "first@example.com", "second@example.com"], snapshot.Get<string[]>(SettingKeys.AlertRecipients)!);
+        Assert.Equal(["00000000-0000-4000-8000-000000000005", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"], snapshot.Get<string[]>(SettingKeys.AlertRecipients)!);
     }
 
     [Fact]
     public async Task AListWithAnInvalidItemIsSkippedAndLoggedWithoutAnyAddressAndReadingStillThrows()
     {
-        await StoreRecipientsAsync(new JsonArray("good@example.com", "not-an-address-secret"));
+        await StoreRecipientsAsync(new JsonArray("00000000-0000-4000-8000-000000000006", "not-an-address-secret"));
         CapturingLogger logger = new();
 
         SettingsSnapshot snapshot = await new SettingsReader(_store, _time, logger).GetAsync(CancellationToken.None);
 
         Assert.Throws<InvalidOperationException>(() => snapshot.Get<string[]>(SettingKeys.AlertRecipients));
         Assert.Contains(logger.Lines, line => line.Contains(SettingKeys.AlertRecipients, StringComparison.Ordinal));
-        Assert.DoesNotContain(logger.Lines, line => line.Contains("not-an-address-secret", StringComparison.Ordinal) || line.Contains("good@example.com", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Lines, line => line.Contains("not-an-address-secret", StringComparison.Ordinal) || line.Contains("00000000-0000-4000-8000-000000000006", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -327,10 +327,10 @@ public sealed class SettingsHardeningFacts
         store.Fail = false;
         await store.Inner.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("alerts"), body =>
         {
-            body["values"] = new JsonObject { [SettingKeys.AlertRecipients] = new JsonArray("back@example.com") };
+            body["values"] = new JsonObject { [SettingKeys.AlertRecipients] = new JsonArray("00000000-0000-4000-8000-000000000007") };
             return Result.Success();
         }, CancellationToken.None);
-        Assert.Equal(["back@example.com"], (await reader.GetAsync(CancellationToken.None)).Get<string[]>(SettingKeys.AlertRecipients)!);
+        Assert.Equal(["00000000-0000-4000-8000-000000000007"], (await reader.GetAsync(CancellationToken.None)).Get<string[]>(SettingKeys.AlertRecipients)!);
     }
 
     // ---- Finding 5: floors on load, confirmations
@@ -452,7 +452,7 @@ public sealed class SettingsHardeningFacts
         List<string> messages = new()
         {
             (await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, true), new JsonArray("not-an-address-secret"), CancellationToken.None)).Error!.Message,
-            (await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, true), new JsonArray("dup@example.com", "DUP@example.com"), CancellationToken.None)).Error!.Message,
+            (await service.SaveAsync(Edit(SettingKeys.AlertRecipients, SettingsCodec.DefaultETag, true), new JsonArray("00000000-0000-4000-8000-000000000008", "00000000-0000-4000-8000-000000000008"), CancellationToken.None)).Error!.Message,
             (await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, SettingsCodec.DefaultETag, true), new JsonArray(Zone("Secret Marina", 95, 20)), CancellationToken.None)).Error!.Message,
             (await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, SettingsCodec.DefaultETag, true), new JsonArray(Zone("Secret Marina", 10, 20), Zone("secret marina", 11, 21)), CancellationToken.None)).Error!.Message,
             (await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, SettingsCodec.DefaultETag, true), new JsonArray(Zone("Secret Marina", 10, 20, 900m)), CancellationToken.None)).Error!.Message,

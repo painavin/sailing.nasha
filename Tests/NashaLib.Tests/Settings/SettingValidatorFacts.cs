@@ -122,11 +122,11 @@ public sealed class SettingValidatorFacts
     public void AStringListRefusesDuplicatesBadEntriesAndTooMany()
     {
         SettingDefinition recipients = Of(SettingKeys.AlertRecipients);
-        Assert.True(SettingValidator.Validate(recipients, new JsonArray("a@example.com", "b@example.com")).IsSuccess);
-        Assert.True(SettingValidator.Validate(recipients, new JsonArray("a@example.com", "A@example.com")).IsFailure);
-        Assert.True(SettingValidator.Validate(recipients, new JsonArray("not an address")).IsFailure);
-        Assert.True(SettingValidator.Validate(recipients, new JsonArray("1@e.com", "2@e.com", "3@e.com", "4@e.com", "5@e.com")).IsSuccess);
-        Assert.True(SettingValidator.Validate(recipients, new JsonArray("1@e.com", "2@e.com", "3@e.com", "4@e.com", "5@e.com", "6@e.com")).IsFailure);
+        Assert.True(SettingValidator.Validate(recipients, new JsonArray("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002")).IsSuccess);
+        Assert.True(SettingValidator.Validate(recipients, new JsonArray("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000001")).IsFailure);
+        Assert.True(SettingValidator.Validate(recipients, new JsonArray("person@example.com")).IsFailure);
+        Assert.True(SettingValidator.Validate(recipients, new JsonArray("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004", "00000000-0000-4000-8000-000000000005")).IsSuccess);
+        Assert.True(SettingValidator.Validate(recipients, new JsonArray("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004", "00000000-0000-4000-8000-000000000005", "00000000-0000-4000-8000-000000000006")).IsFailure);
     }
 
     [Fact]

@@ -316,6 +316,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   - `svnasha-fn`'s identity has:
     - Storage Blob/Queue/Table roles
     - Key Vault Secrets User
+    - the custom "SV Nasha Key Vault Secret Setter" role at the vault (only `Microsoft.KeyVault/vaults/secrets/setSecret/action`, for saving the Pushover token; [alarm delivery §9](alarm-delivery.md#9-secret-stores-and-the-token))
     - Monitoring Metrics Publisher
     - Cosmos DB Built-in Data Contributor (database `nasha`)
     - the custom "SV Nasha email sender" role
@@ -454,6 +455,8 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | GET | `settings/choices/time-zones` | Editor, Owner | The fixed list of time zone ids behind the two boat time zone settings (about 8 KB); `no-store`. [Admin settings guide, time zone menu](../guides/admin-settings.md#time-zone-settings-a-menu-not-typing) |
 | POST | `tracking/process` | Owner | Body `{rebuild, confirm}`: runs the passage log, public passages and stats now; a rebuild needs `confirm` (else 400); a live run answers 409; the answer is counts and fixed phrases only; `no-store`. [Passage log](../guides/passage-log.md) |
 | GET | `tracking/process/last` | Owner | The last run's summary, whether a run is going or queued, and the delay in words; `no-store` |
+| POST | `alerts/test` | Owner | Body `{confirm: true}` (the role is checked before the body is read; the body is capped): sends the test alarm to everyone on the alert list and answers the running test; no confirm 400; one already running 409; inside the cool-down 429; nobody with a working Pushover subscription 400. [Alarm delivery](alarm-delivery.md) |
+| GET | `alerts/test` | Owner | The running test (advanced first, reading Pushover's receipts) or the last one, and older results: names, states, times and words only, never a key, an email or a receipt; `no-store` |
 | GET | `settings/people` | Editor, Owner | Query `role`, `q`, `take` (1 to 50), `after`: the counts for every role and a page of names (no email, id or time) for the settings page's people list; `no-store`. [Admin settings guide, people list](../guides/admin-settings.md#the-people-list-summary-groups-search-paging) |
 | GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor` (decision #46); `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below, decision #44), or one with `?section=` |
 | POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
@@ -564,6 +567,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
     - `roles` (app role values, sorted)
     - `email` (lower case, trimmed, or null)
     - `lastSeen` (UTC)
+    - the alarm channels, which a sign-in never changes: `pushoverKey`, `pushoverSubscribedAt`, `alertEmail` and the open `pendingPushover` attempt (personal data, never in a response; [alarm delivery](alarm-delivery.md))
   - A sign-in **writes only if** the name, email or roles changed or `lastSeen` is more than `PersonRecord.RefreshAfter` (1 day) old, to save RUs.
   - The display name is the name claim, else the part of the email before the `@`, else the highest role's name (`PersonNames.Derive`); a claim of "unknown" or an address counts as no name.
   - Anyone holding one of `Nasha:Logbook:AssignableRoles` (default `owner`, `editor`, `crew`; validated at startup) is assignable, and the settings response lists them as `{ key, name }`, sorted by name.
@@ -574,6 +578,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
     - The email is stored so the Owner can see who has signed in, but **no API response, audit entry or public page carries it** (`StoredEmailStaysPrivateFacts` sweeps the responses).
     - Logs may name the person (decision #47; values go through `UntrustedText.ForLog`), but never tokens, secrets, the raw body or the full claim set (`RecordingInRolesApiFacts`).
   - `GetRoles` is reachable only by Static Web Apps (trials §2), which is what stops someone posting made-up sign-ins.
+  - A sign-in **carries the stored alarm channels over** into what it writes, and a change to them alone never makes a sign-in rewrite the record; the alert routes (`/api/alerts/*`, who may call them, the Pushover subscribe flow and the Owner's alert list) are in [alarm delivery](alarm-delivery.md).
   - A person editing their own display name is a later feature, as is a view of who has signed in.
   - **Former people (decision #63):**
     - `PersonRecord.LeftAt` (optional UTC; absent in older documents) marks someone who has left, set only by `NashaApp logbook retire-person` ([import guide](../guides/import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people)).

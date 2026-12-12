@@ -1,5 +1,6 @@
 // What svnasha-fn's system identity may do: run the Functions host and Durable on storage,
-// read Key Vault secrets, and publish telemetry to Application Insights (whose local auth is off).
+// read Key Vault secrets, write one (a custom role that holds only the set-secret action, for the Pushover token), and publish
+// telemetry to Application Insights (whose local auth is off).
 param principalId string
 param storageAccountName string
 param keyVaultName string
@@ -47,6 +48,39 @@ resource vaultAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
     principalId: principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser)
+  }
+}
+
+// Open item 40: the admin page saves the Pushover application token. Data actions only the set-secret action: no read, list, delete,
+// purge or recover is added by this role (Key Vault Secrets User above is what lets the app read it).
+resource secretSetterRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(resourceGroup().id, 'svnasha-key-vault-secret-setter')
+  properties: {
+    roleName: 'SV Nasha Key Vault Secret Setter (${resourceGroup().name})'
+    description: 'Set a secret in Key Vault and nothing else.'
+    type: 'CustomRole'
+    permissions: [
+      {
+        actions: []
+        notActions: []
+        dataActions: ['Microsoft.KeyVault/vaults/secrets/setSecret/action']
+        notDataActions: []
+      }
+    ]
+    assignableScopes: [resourceGroup().id]
+  }
+}
+
+// Role assignments need the subscription-level form of a custom role's ID (as in email.bicep).
+var secretSetterRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', secretSetterRole.name)
+
+resource vaultSetterAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(vault.id, principalId, secretSetterRole.name)
+  scope: vault
+  properties: {
+    principalId: principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: secretSetterRoleId
   }
 }
 

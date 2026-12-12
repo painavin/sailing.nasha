@@ -57,8 +57,14 @@ public sealed record PushoverReceipt(bool Acknowledged, DateTimeOffset? Acknowle
 
 public sealed record PushoverUserCheck(bool Valid, IReadOnlyList<string> Devices);
 
+// What Pushover says about an application's monthly messages; only its being answered at all is used to check a token.
+public sealed record PushoverAppLimits(int Limit, int Remaining);
+
 public interface IPushoverClient
 {
+    // Asks Pushover whether this application token is real, with the application-limits call, which needs no user key and sends nothing.
+    Task<Result<PushoverAppLimits>> CheckTokenAsync(string token, CancellationToken cancellationToken);
+
     Task<Result<PushoverSent>> SendAsync(PushoverMessage message, CancellationToken cancellationToken);
 
     // Pushover allows a poll no faster than every 5 seconds.

@@ -104,6 +104,7 @@ public static class ApiEndpoints
         api.MapPublicSiteApis();
         api.MapTimelapseApis();
         api.MapSettingsApis();
+        api.MapAlertsApis();
         api.MapBasemapTokenApi();
 
         if (isLocal)

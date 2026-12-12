@@ -23,6 +23,7 @@ using System.Threading.Tasks;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Notify;
 using NashaLib.People;
 using NashaLib.Settings;
 
@@ -88,7 +89,7 @@ public sealed record SettingChangesResponse(IReadOnlyList<SettingChangeView> Cha
 // Confirm: sent as true by the page after it asked, for the settings that need it (alarms; removing or shrinking a zone).
 public sealed record SaveSettingRequest(JsonNode? Value, bool Confirm = false);
 
-public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IPeopleDirectory people, ServiceIdentity identity, Microsoft.Extensions.Options.IOptions<NashaOptions> nasha)
+public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IPeopleDirectory people, ServiceIdentity identity, Microsoft.Extensions.Options.IOptions<NashaOptions> nasha, AlertRecipientsCheck? recipientsCheck = null)
 {
     // Hosts refuse a larger body unread: a zone list is at most 50 small objects.
     [FixedLimit(FixedLimitArea.Requests, "Largest body the settings calls accept", "bytes")]
@@ -166,6 +167,17 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
         if (request is null)
         {
             return Error.Validation("The request needs a JSON body.");
+        }
+
+        // N1: only people who may be alerted and have subscribed can be added to the alert list.
+        if (key == SettingKeys.AlertRecipients && recipientsCheck is not null)
+        {
+            List<string> proposed = request.Value is JsonArray ids ? [.. ids.OfType<JsonValue>().Select(id => id.TryGetValue(out string? text) ? text : string.Empty)] : [];
+            Error? refused = await recipientsCheck.CheckAsync(proposed, cancellationToken);
+            if (refused is not null)
+            {
+                return refused;
+            }
         }
 
         SettingsEdit edit = new(Actor(principal), access.Value, key, ifMatch) { Confirm = request.Confirm };

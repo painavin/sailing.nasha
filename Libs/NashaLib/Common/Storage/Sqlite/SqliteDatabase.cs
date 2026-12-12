@@ -67,6 +67,11 @@ internal sealed class SqliteDatabase
             PRIMARY KEY (vessel_id, day, id)
         ) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS gps_fixes_by_time ON gps_fixes (vessel_id, time_ms);
+        CREATE TABLE IF NOT EXISTS secrets (
+            name       TEXT NOT NULL PRIMARY KEY,
+            value      TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        ) WITHOUT ROWID;
         """;
 
     private readonly string _connectionString;

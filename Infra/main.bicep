@@ -166,6 +166,7 @@ module functionApp 'modules/functionApp.bicep' = {
     cosmosEndpoint: cosmos.?outputs.endpoint ?? ''
     blobEndpoint: storage.outputs.blobEndpoint
     queueEndpoint: storage.outputs.queueEndpoint
+    keyVaultName: keyVault.outputs.name
     boatTenantId: boatTenantId
     boatApiClientId: boatApiClientId
     boatDeviceClientIds: boatDeviceClientIds

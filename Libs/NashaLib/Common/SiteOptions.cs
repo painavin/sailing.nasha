@@ -32,6 +32,11 @@ public sealed class SiteOptions
     public const int MaxPublicRateLimitPerMinute = 1000;
 
     public int PublicRateLimitPerMinute { get; set; } = DefaultPublicRateLimitPerMinute;
+
+    // The site's public address: the Pushover return links are built from it, and Pushover needs them to start with the subscription's own base address.
+    public const string DefaultPublicUrl = "https://www.sailingnasha.com/";
+
+    public Uri PublicUrl { get; set; } = new(DefaultPublicUrl);
 }
 
 public sealed class SiteOptionsValidator : IValidateOptions<SiteOptions>
@@ -39,6 +44,15 @@ public sealed class SiteOptionsValidator : IValidateOptions<SiteOptions>
     public ValidateOptionsResult Validate(string? name, SiteOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+
+        if (options.PublicUrl is not { IsAbsoluteUri: true } publicUrl
+            || publicUrl.Scheme != Uri.UriSchemeHttps
+            || publicUrl.AbsolutePath != "/"
+            || publicUrl.Query.Length > 0
+            || publicUrl.Fragment.Length > 0)
+        {
+            return ValidateOptionsResult.Fail($"{SiteOptions.SectionName}:PublicUrl must be an https address with no path, like {SiteOptions.DefaultPublicUrl}");
+        }
 
         return options.PublicRateLimitPerMinute is < SiteOptions.MinPublicRateLimitPerMinute or > SiteOptions.MaxPublicRateLimitPerMinute
             ? ValidateOptionsResult.Fail($"{SiteOptions.SectionName}:PublicRateLimitPerMinute must be from {SiteOptions.MinPublicRateLimitPerMinute} to {SiteOptions.MaxPublicRateLimitPerMinute}.")

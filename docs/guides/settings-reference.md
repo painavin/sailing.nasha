@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**117 settings:** 38 wired, 60 coming soon, 19 shown only (facts and links).
+**118 settings:** 42 wired, 57 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
@@ -19,11 +19,11 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 8 | 6 |
 | [People and access](#area-people) | 6 | 0 |
-| [Alerts and devices](#area-alerts) | 21 | 0 |
+| [Alerts and devices](#area-alerts) | 22 | 4 |
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [100 listed below](#constants-not-settings).
+Fixed constants that are not settings: [121 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -279,16 +279,17 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-alerts-recipients"></a>Alarm recipients, in order | `Nasha:Alerts:Recipients` | Value | none | 1 to 5 items; each item matches `^[^@\s]+@[^@\s]+\.[^@\s]+$` | - | Coming soon | Owner | First to last. Every change is confirmed and written to the audit log. | none yet | sensitive: never logged; confirm every edit | N5; open question 8 |
-| <a id="nasha-alerts-escalateminutes"></a>Escalate if not acknowledged within | `Nasha:Alerts:EscalateMinutes` | Value | 10 minutes | 1 to 60 | minutes | Coming soon | Owner | Then the next person on the list is alerted. | none yet | provisional default; sensitive: never logged; confirm every edit | N5 |
-| <a id="nasha-alerts-delivery"></a>Delivery | `Nasha:Alerts:Delivery` | Fact | Pushover, emergency | 1 to 500 characters | - | Shown only | nobody here | Alarms go out by Pushover at emergency priority. Browser notifications are never relied on. | none yet | - | CLAUDE.md alarms |
+| <a id="nasha-alerts-recipients"></a>Alarm recipients, in order | `Nasha:Alerts:Recipients` | Value | none | 1 to 5 items; each item matches `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$` | - | Wired | Owner | People who have subscribed to Pushover alarms, first to last. Change the list on the Who is alerted card. Every change is confirmed and written to the audit log. | AlertRecipients | sensitive: never logged; confirm every edit | N5; open question 8 |
+| <a id="nasha-alerts-pushoversubscriptionurl"></a>Pushover subscription address | `Nasha:Alerts:PushoverSubscriptionUrl` | Value | (empty) | up to 120 characters; pattern `^https://pushover\.net/subscribe/[A-Za-z0-9-]{8,80}$` | - | Wired | Owner | The address Pushover gave this site's alarm app, which people use to subscribe. Without it nobody can subscribe. Every change is confirmed and written to the audit log. | PushoverSubscriptions | sensitive: never logged; confirm every edit | N1; open item 40 |
+| <a id="nasha-alerts-escalateminutes"></a>Escalate if not acknowledged within | `Nasha:Alerts:EscalateMinutes` | Value | 10 minutes | 1 to 60 | minutes | Wired | Owner | Then the next person on the list is alerted. | TestAlarmService | provisional default; sensitive: never logged; confirm every edit | N5 |
+| <a id="nasha-alerts-delivery"></a>Delivery | `Nasha:Alerts:Delivery` | Fact | Pushover, emergency | 1 to 500 characters | - | Shown only | nobody here | Alarms go out by Pushover at emergency priority, to the phones of the people on the list. An informational email also goes to anyone with an alert email. Browser notifications are never relied on. | none yet | - | CLAUDE.md alarms |
 
 ### Test alarm
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-alerts-weeklytest"></a>Weekly test alarm | `Nasha:Alerts:WeeklyTest` | Value | on | on or off | - | Coming soon | Owner | A test goes to everyone and must be acknowledged. If nobody does, that is its own alert. | none yet | provisional default | N11 |
-| <a id="nasha-alerts-sendtest"></a>Send a test alarm now | `Nasha:Alerts:SendTest` | Action | Send test | 1 to 500 characters | - | Coming soon | Owner | Goes to every recipient. | none yet | - | N11 |
+| <a id="nasha-alerts-sendtest"></a>Send a test alarm now | `Nasha:Alerts:SendTest` | Action | Send test | 1 to 500 characters | - | Wired | Owner | Goes to every recipient. | TestAlarmApi | - | N11 |
 
 ### Quiet hours
 
@@ -390,7 +391,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**100 constants.**
+**121 constants.**
 
 ### Privacy and public output
 
@@ -430,6 +431,10 @@ These limits are **fixed in the code and are not settings**: the settings page d
 
 | Constant | Value | What it does |
 |---|---|---|
+| `AlertsRoutes.MaxEmailBytes` | 512 bytes | Largest body the alert email call accepts |
+| `AlertsRoutes.MaxEmptyBodyBytes` | 256 bytes | Largest body the alarm routes that need none accept |
+| `AlertsRoutes.MaxReturnBytes` | 1024 bytes | Largest body the Pushover return call accepts |
+| `AlertsRoutes.MaxTokenBytes` | 256 bytes | Largest body the Pushover token call accepts |
 | `ApiTiming.SlowThreshold` | 3 seconds | An API call slower than this is logged as slow |
 | `BasemapApi.TilesFileCacheLifetime` | 5 minutes | How long the map tiles file answer is cached |
 | `BoatTokenValidator.MaxHeaderLength` | 16384 characters | Longest authorization header a boat request may send |
@@ -438,6 +443,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ClientLogApi.TotalLimit` | 120 entries | Client log entries accepted from all callers together per minute, per server instance |
 | `ClientPrincipalHeader.MaxEncodedLength` | 8192 characters | Longest sign-in principal header accepted; a longer one is refused unread |
 | `ClientPrincipalHeader.MaxRoles` | 16 roles | Most roles a sign-in principal may carry |
+| `KeyVaultSecretStore.CacheSeconds` | 60 seconds | How long a secret read from Key Vault is kept in memory before it is read again |
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
 | `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
 | `LogbookLimits.MaxAttachmentBytes` | 209715200 bytes | Largest PDF the local development upload endpoint accepts, whatever the Largest PDF setting says |
@@ -450,11 +456,20 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PublicPassagesApi.FailureCacheLifetime` | 5 seconds | How long a failed or corrupt public passages computation is remembered |
 | `PublicSiteApi.CacheControl` | public, max-age=60 | How long browsers and the edge may keep the public site values answer |
 | `PublicSiteApi.CacheLifetime` | 1 minute | How long the public site values answer is kept in memory per instance |
+| `PushoverLimits.MaxBodyLength` | 1024 characters | Longest message body Pushover accepts |
+| `PushoverLimits.MaxExpireSeconds` | 10800 seconds | Longest time Pushover keeps repeating an emergency message |
+| `PushoverLimits.MaxRepeats` | 50 repeats | Most times Pushover repeats one emergency message |
+| `PushoverLimits.MaxTitleLength` | 250 characters | Longest message title Pushover accepts |
+| `PushoverLimits.MinPollSeconds` | 5 seconds | Fastest the site reads a Pushover receipt |
+| `PushoverLimits.MinRetrySeconds` | 30 seconds | Shortest repeat interval Pushover accepts for an emergency message |
 | `RequestTimer.MaxPhases` | 8 phases | Most timing phases one API call records |
 | `RolesApi.MaxRequestBytes` | 65536 bytes | Largest body the sign-in roles call accepts |
 | `SettingsApi.MaxRequestBytes` | 32768 bytes | Largest body the settings calls accept |
 | `SettingsReader.CacheLifetime` | 30 seconds | How long stored settings are cached before they are read again |
 | `StatsApi.CacheControl` | public, max-age=3600 | How long browsers and the edge may keep the lifetime stats answer |
+| `TestAlarmLimits.CooldownSeconds` | 120 seconds | How long after one test alarm finishes the next one may be sent |
+| `TestAlarmLimits.HistoryKept` | 5 tests | How many finished test alarms are kept to show |
+| `TestAlarmRoutes.MaxRequestBytes` | 256 bytes | Largest body the Send test alarm call accepts |
 | `UntrustedText.MaxLogLength` | 128 characters | Longest untrusted text written to a log line; longer text is cut |
 
 ### Clocks and lifetimes
@@ -466,6 +481,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `BlobMediaStore.KeyLifetime` | 4 hours | How long a media access key lasts |
 | `BoatTokenValidator.ClockSkew` | 1 minute | Clock difference allowed when checking a boat token |
 | `PersonRecord.RefreshAfter` | 1 day | A person record is rewritten when the new sign-in is more than this later than the stored one |
+| `PushoverAttempts.Lifetime` | 15 minutes | How long a Pushover subscribe or unsubscribe link stays valid after the person pressed the button |
 
 ### Logbook text and size limits
 
@@ -491,6 +507,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 
 | Constant | Value | What it does |
 |---|---|---|
+| `AcsAlertMailer.RetryDelaySeconds` | 2 seconds | How long to wait before sending an alarm email again after a server error |
 | `CosmosClientSettings.MaxRetryAttemptsOnRateLimitedRequests` | 3 retries | Retries of a database request the service throttled |
 | `CosmosClientSettings.MaxRetryWaitTimeOnRateLimitedRequests` | 10 seconds | Longest total wait while retrying throttled database requests |
 | `CosmosClientSettings.RequestTimeout` | 10 seconds | Longest wait for one database request |
@@ -509,6 +526,10 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `GraphEntraDirectory._longestRetryWait` | 1 minute | Longest wait between tries of a directory call |
 | `LogbookApi.AuditAppendTimeout` | 30 seconds | How long an audit log write may run after the caller disconnects |
 | `LogbookApi.MutationAttempts` | 8 attempts | Tries to save a note when several photos upload at once and race |
+| `PushoverLimits.AttemptTimeoutSeconds` | 15 seconds | How long one try of a Pushover call may take |
+| `PushoverLimits.RetryAttempts` | 2 retries | How many times a Pushover call is tried again after a server error or a timeout |
+| `PushoverLimits.RetryDelaySeconds` | 5 seconds | How long to wait before trying a Pushover call again after a server error |
+| `PushoverLimits.TotalTimeoutSeconds` | 50 seconds | How long a Pushover call may take in all, with its retries |
 | `SettingValidator._patternTimeout` | 0.2 seconds | Longest time one setting text pattern may take to match |
 | `SqliteDatabase.BusyTimeout` | 30 seconds | How long a writer waits for another process's write in the local database |
 
@@ -520,6 +541,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `AuditLimits.MaxFieldNameLength` | 100 characters | Longest changed field name in an audit entry |
 | `AuditLimits.MaxTargetIdLength` | 200 characters | Longest target id in an audit entry |
 | `BlobAuditLog.MaxPartsPerDay` | 100 files | Most files one day of the audit log may spill into |
+| `TestAlarmLimits.MaxAuditName` | 40 characters | Longest person name written to the audit log for a test alarm |
 
 ### Command line only
 

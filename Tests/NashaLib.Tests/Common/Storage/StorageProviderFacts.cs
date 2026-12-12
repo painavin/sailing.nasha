@@ -53,6 +53,7 @@ public sealed class StorageProviderFacts : IDisposable
         {
             settings[$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = CosmosEndpoint;
             settings[$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = BlobEndpoint;
+            settings[$"{SecretStoreOptions.SectionName}:{nameof(SecretStoreOptions.VaultName)}"] = "svnasha-kv";
         }
 
         IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();

@@ -306,13 +306,14 @@ NashaApp logbook reassign-person --from <email|object id> --to <email|object id>
   An email that matches no one or several people is an error (use the object id then); `--from` equal to `--to` is refused.
   The report shows the display name, the full email (your own terminal, [decision #64](../decisions/README.md)) and the first 8 characters of the id, e.g. `Navin, navin.code@example.invalid, id 1a2b3c4d...`.
   A `--from` object id with no person document is accepted (a rerun after `--retire-from`).
+- **`--merge`, `--retire-from` and the alarms (N1):** both delete the old person, so both are **refused**, in the dry run and with `--apply` and before anything is scanned or written, while the old person is on the `Nasha:Alerts:Recipients` list or holds a Pushover key or an alert email; the message names which (never a key or an email). Nothing is moved automatically: change the list or their alert fields yourself (the Who is alerted card), then run it again. The check is repeated right before the delete; a person added to the list in between is kept and the run says so. The list lives in a different document from the person, so that last gap cannot be closed with an ETag: a change in the milliseconds between the re-check and the delete is not caught (a key or email change is, because it changes the person document the delete is conditional on).
 - **Always moved:** `assignedTo` on every project and task of the vessel from the old id to the new.
   A different assignee is never touched, and neither are updated times.
   One audit entry per changed document (actor `import`, the field names only).
 - **`--include-authors`:** also moves `stamp.createdBy` and `stamp.updatedBy` on projects, tasks and notes, so notes read as one author.
   `authorRole` stays as stored.
   Without it the dry run says how many stamps it left alone.
-- **`--retire-from`:** after the reassign, deletes the old `person:{oid}` document (audit action `person.retire`).
+- **`--retire-from`:** after the reassign, deletes the old `person:{oid}` document (audit action `person.retire`), one vessel moved. Unlike `--merge` it does not move authorship on every vessel.
   It looks at every vessel first and refuses, before writing anything, if any `assignedTo` or stamp still names the old id (so use `--include-authors`, and rerun with `--vessel sim` if the simulator holds some).
 - **Dry run by default; safe to run twice.** A rerun finds nothing to change.
   `--apply` is the only write and counts as writing for the production guard: `--env prod` asks you to type `prod` and checks your Azure sign-in against `NASHA_OWNER_OBJECT_ID`.

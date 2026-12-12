@@ -109,6 +109,7 @@
 | 102 | 2026-12-11 | [The season timelapse is a card on the stats page: one calendar year, played from two role-picked endpoints.](#decision-102) | Decided |
 | 103 | 2026-12-11 | [Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.](#decision-103) | Decided; supersedes the last line of [#93](#decision-93) |
 | 104 | 2026-12-11 | [Public site values are served by one allow-listed anonymous read and cached on the client (stale-while-revalidate).](#decision-104) | Decided |
+| 105 | 2026-12-11 | [Alarms go out by Pushover with a key per person from the URL-based subscription; the application token is a secret in Key Vault (a local table in development), written through a custom set-secret-only role; the Owner can send a test alarm.](#decision-105) | Decided |
 | 106 | 2026-12-11 | [Public location privacy as built: the delay has no 24-hour floor, the rules are listed once, and delay 0 still honours a hidden passage; documents were brought into line with the code.](#decision-106) | Decided; supersedes the delay floor and rule list of [#94](#decision-94) and the "everything is public" wording of [#98](#decision-98) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
@@ -2023,6 +2024,20 @@ The browser keeps the last server answer in localStorage, shows it at once, and 
 - **Fail closed:** if the settings never loaded or cannot be read the read is an error, never the catalog default (a sample sentence). A text never saved is empty; an empty saved text is a valid answer.
 - **Rejected options:** building the text into the page (needs a deploy per edit and puts it in crawlers and previews); exposing `GET /api/settings` or a key list parameter (a caller could ask for any key); ETag or 304 for change detection (the static web app may not pass conditional headers); a `version` the client must trust over the text (it is only a change signal).
 - **Left for later:** the cruising region (item #70) and the other published rows stay unwired until each is added through the steps in the doc.
+- **Status:** Decided
+
+<a id="decision-105"></a>
+
+### 105. Alarms go out by Pushover with a key per person from the URL-based subscription; the application token is a secret in Key Vault (a local table in development), written through a custom set-secret-only role; the Owner can send a test alarm.
+
+*2026-12-11*
+
+Navin decided this (open item #40). Each person subscribes from their own Account page through Pushover's URL-based subscription, which returns a key specific to our application; the key is stored on the person's record and never leaves the server. The group-based subscription was dropped: matching a key to a person would depend on what the person typed. The Pushover application token is a secret in an `ISecretStore`: Key Vault `svnasha-kv` in Test and Prod, a `secrets` table in the local SQLite database in development, memory in tests. The function app reads it with `Key Vault Secrets User` and writes it (the admin page saves it) with a **custom role that holds only the set-secret data action**. The Owner can send a **test alarm** to everyone on the list: every key is checked first (nothing is sent), a dead key is cleared and named, everyone is rung at emergency priority at once, and the receipts are followed until all are acknowledged or the time runs out. Details: [alarm delivery](../architecture/alarm-delivery.md).
+
+- **Why:** a person's key is theirs to give and to take back; a shared group would make the server guess who is who. A secret belongs in the secret store the platform already provides, and a role that can only set a secret cannot be used to read or delete one.
+- **Fail loudly:** an unset or unreadable token, a dead key, a bad token, an outage, a 429 and a failed email are each a visible failure with Pushover's own text and the key and token removed; a test with nobody to ring is a failure, never "all acknowledged"; a test whose audit entry cannot be written is not sent.
+- **Not built:** real alarm sources, the escalation's wiring (the state machine and its tests exist), the delivery-failed email fallback, and the configurable weekly test timer.
+- **Rejected options:** a Pushover group (see above); the token in an app setting or in the database (a secret stored in Cosmos or in settings would be readable by anything that reads them); the built-in `Key Vault Secrets Officer` role (it can also delete and purge); reading receipts only from a timer (the page's own asks keep the status current).
 - **Status:** Decided
 
 <a id="decision-106"></a>

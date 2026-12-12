@@ -16,6 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 using NashaLib.Common;
 using NashaLib.Settings;
@@ -68,8 +69,28 @@ public sealed record PersonRecord(string Id, string DisplayName, string? Email, 
         || signedIn.LastSeen - LastSeen > RefreshAfter;
 
     public PortalPerson ToPerson() => new(Id, DisplayName, Roles, Email, LeftAt);
+
+    // A sign-in builds a fresh record from claims; the alarm channels are not in a sign-in, so the stored ones are carried over (N1).
+    public PersonRecord WithAlertFieldsOf(PersonRecord? stored) =>
+        stored is null
+            ? this
+            : this with
+            {
+                PushoverKey = stored.PushoverKey,
+                PushoverSubscribedAt = stored.PushoverSubscribedAt,
+                AlertEmail = stored.AlertEmail,
+                PendingPushover = stored.PendingPushover,
+            };
+
+    // A former person is never alerted, whatever they still hold; only the four app roles can be.
+    [JsonIgnore]
+    public bool CanBeAlerted => LeftAt is null && Roles.Any(role => RoleRules.TryParseSiteRoleName(role, out _));
+
+    [JsonIgnore]
+    public bool HasPushover => !string.IsNullOrEmpty(PushoverKey);
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum PendingPushoverKind
 {
     Subscribe,

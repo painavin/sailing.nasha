@@ -16,6 +16,9 @@ param cosmosEndpoint string
 param blobEndpoint string
 param queueEndpoint string
 
+// The Key Vault that holds the Pushover token (SecretStoreOptions, Nasha__SecretStore__VaultName). A name, not a secret.
+param keyVaultName string
+
 // Boat sign-in (decision #32): IDs, not secrets. An empty tenant adds no settings, so every boat is refused.
 param boatTenantId string = ''
 param boatApiClientId string = ''
@@ -75,6 +78,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
           { name: 'Nasha__Storage__CosmosEndpoint', value: cosmosEndpoint }
           { name: 'Nasha__Storage__BlobEndpoint', value: blobEndpoint }
           { name: 'Nasha__Storage__QueueEndpoint', value: queueEndpoint }
+          { name: 'Nasha__SecretStore__VaultName', value: keyVaultName }
           // The queue trigger's identity-based connection (shared-key access is off); the Flex app uses its own identity.
           { name: 'NashaQueue__queueServiceUri', value: queueEndpoint }
           // DefaultAzureCredential uses only the managed identity here, with its production retries (Azure.Identity 1.16+).

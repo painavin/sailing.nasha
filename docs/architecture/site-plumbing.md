@@ -76,6 +76,7 @@ It sets:
   - `/admin/settings*` (owner; a 301 to `/admin/`, the old address of the settings page, listed before `/admin*`).
   - `/admin*` (owner).
   - `/account*` (authenticated).
+  - `/alerts/*` (crew, lookout, editor, owner): the page Pushover sends a person back to ([alarm delivery](alarm-delivery.md)); in no tab, not in the sitemap.
   - `/logbook*` (crew, editor, owner; **`private, no-cache`**, decision #51).
     - Its pages are a static shell with no private data, so they are revalidated on every visit but may be restored from the back/forward cache, and no shared cache keeps them.
     - NashaWeb sends the same for `/logbook`, `SiteFiles.LogbookCacheControl`.
