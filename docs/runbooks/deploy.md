@@ -221,6 +221,7 @@ The Stay work raises the splitter rules to version 3 and adds `stay-kind=1` to t
 Nothing else is lost: GPS fixes are untouched, and the rebuild carries over every hidden passage and every Owner-set kind.
 
 1. **Publish** by pushing to `main` (CI's `publish-fn` and `publish-site`).
+   **Setup for any production run of `NashaApp`:** the CLI reads three public production values and your Entra object id from the environment: `Nasha__Storage__CosmosEndpoint` (`https://svnasha-cosmos.documents.azure.com:443/`), `Nasha__Storage__BlobEndpoint` (`https://svnashastorage.blob.core.windows.net/`), `Nasha__SecretStore__VaultName` (`svnasha-kv`) and `NASHA_OWNER_OBJECT_ID` (`az ad signed-in-user show --query id -o tsv`, needed to write). `~/.nasha-data/rebuild-prod-stays.ps1` sets them for one run and removes them afterwards.
 2. **Dry run** with your own sign-in: `NashaApp tracking process --rebuild --env prod`. Read its "Hidden passages" and "Stays" lines; if some have no matching segment after the run, the apply needs `--confirm` and those become visible again.
 3. **Apply:** `NashaApp tracking process --apply --rebuild --env prod` (add `--confirm` only if step 2 said so), then `NashaApp tracking stats --apply --env prod`.
 4. **Check:** the public Where we are page shows the passages and Stays again, and the stats page shows the night counters.
