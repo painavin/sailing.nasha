@@ -262,6 +262,11 @@ Under "Signed in as" the page shows the person's own **Email**, for every role.
 - With no address, the row stays hidden.
 - It is plain text (not a mailto link) and wraps at 375 px.
 
+#### 7.3b The Pushover alarms section
+
+For Crew, Lookout, Editor and Owner only, `/account/` shows a "Pushover alarms" section (`src/components/alerts/PushoverSection.tsx`): the state ("Not subscribed" or "Subscribed since <date>"), a Subscribe or Unsubscribe button and plain wording about signing in at Pushover, every phone on their account and leaving any time. A Guest or a signed-out visitor sees nothing of it. The page Pushover sends people back to is `/alerts/subscribed/` (no tab, signed-in only). The flow is in [alarm delivery](alarm-delivery.md).
+
+
 ### 7.4 The pages
 
 Each tab page has one `<h1>`, its own title and description, and a canonical URL (checked by `dist-tests/`).

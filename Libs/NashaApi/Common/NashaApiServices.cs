@@ -31,6 +31,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Notify;
 using NashaLib.Settings;
 using NashaLib.Tracking;
 
@@ -46,6 +47,8 @@ public static class NashaApiServices
         services.AddNashaLib(configuration);
         // The API hosts only: the CLI has no stores yet, so it needs no storage endpoints to start.
         services.AddNashaStorage(configuration);
+        // Open item 40: Pushover, the alarm email and the test alarm.
+        services.AddNashaNotify(configuration);
         services.AddSingleton(identity);
         services.AddHostedService<StorageWarmUpService>();
         services.AddLogging();
@@ -72,6 +75,15 @@ public static class NashaApiServices
         services.AddSingleton<ITimelapsePublicLegs, PublicPassagesTimelapseLegs>();
         services.AddSingleton<TimelapseApi>();
         services.AddSingleton<SettingsApi>();
+        services.AddSingleton<TestAlarmApi>();
+
+        // N1: who can be alerted and how a person subscribes. The people store is storage's; the Pushover client and the secret store come with the alarm
+        // delivery. Built on first use, so a host without them still starts and only these routes fail.
+        services.TryAddSingleton<IAlertRecipients>(provider => ActivatorUtilities.CreateInstance<AlertRecipients>(provider));
+        services.TryAddSingleton(provider => ActivatorUtilities.CreateInstance<PushoverSubscriptions>(provider));
+        services.TryAddSingleton(provider => ActivatorUtilities.CreateInstance<AlertPeopleAdmin>(provider));
+        services.TryAddSingleton<AlertRecipientsCheck>();
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<AlertsApi>(provider));
 
         // D8: the API hosts ask for processing after new GPS fixes; the command line keeps the manual default.
         services.Replace(ServiceDescriptor.Singleton<IProcessRequests>(provider => new ProcessRequests(

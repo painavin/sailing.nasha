@@ -19,10 +19,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using NashaLib.Common;
+
 
 namespace NashaLib.People;
 
-public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, IPeopleRecorder
+public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, IPeopleRecorder, IPeopleAlertStore
 {
     private readonly Lock _gate = new();
 
@@ -62,9 +64,49 @@ public sealed class InMemoryPeopleStore(TimeProvider time) : IPeopleDirectory, I
                 return Task.FromResult(SignInRecording.Unchanged);
             }
 
-            _people[signedIn.Id] = signedIn;
+            _people[signedIn.Id] = signedIn.WithAlertFieldsOf(stored);
             Writes++;
             return Task.FromResult(found ? SignInRecording.Updated : SignInRecording.Created);
+        }
+    }
+
+    public Task<IReadOnlyList<PersonRecord>> ListRecordsAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<PersonRecord>>([.. _people.Values.OrderBy(person => person.Id, StringComparer.Ordinal)]);
+        }
+    }
+
+    public Task<PersonRecord?> GetAsync(string personId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            return Task.FromResult(_people.GetValueOrDefault(personId));
+        }
+    }
+
+    public Task<Result<PersonRecord>> UpdateAsync(string personId, Func<PersonRecord, Result<PersonRecord>> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (!_people.TryGetValue(personId, out PersonRecord? stored))
+            {
+                return Task.FromResult<Result<PersonRecord>>(Error.NotFound("There is no such person."));
+            }
+
+            Result<PersonRecord> changed = change(stored);
+            if (changed.IsSuccess)
+            {
+                _people[personId] = changed.Value;
+                Writes++;
+            }
+
+            return Task.FromResult(changed);
         }
     }
 }

@@ -26,6 +26,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Logbook;
+using NashaLib.Notify;
 using NashaLib.People;
 using NashaLib.Settings;
 using NashaLib.Tracking;
@@ -84,6 +85,7 @@ public static class NashaStorageServices
             provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IPeopleDirectory>(provider => provider.GetRequiredService<CosmosPeopleStore>());
         services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<CosmosPeopleStore>());
+        services.TryAddSingleton<IPeopleAlertStore>(provider => provider.GetRequiredService<CosmosPeopleStore>());
         // L9: the derived lifetime stats are one document in the same container, in the vessel's partition.
         services.TryAddSingleton<ILifetimeStatsStore>(provider => new CosmosLifetimeStatsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D0: track segments (legs and stays), private, the same way.
@@ -99,7 +101,17 @@ public static class NashaStorageServices
         services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.AuditContainer)));
 
-        // Decision #58: photos and PDFs in the private `media` container; there is no local-media route outside Local.
+        // Open item 40: the Pushover token lives in Key Vault (read with Secrets User, written with a set-secret-only role);
+        // the vault name is required, so a missing one stops startup. The last test alarm is one document in the logbook container.
+        services.AddOptions<SecretStoreOptions>()
+            .Bind(configuration.GetSection(SecretStoreOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SecretStoreOptions>, SecretStoreOptionsValidator>());
+        services.TryAddSingleton<ISecretStore>(provider => new KeyVaultSecretStore(
+            provider.GetRequiredService<IOptions<SecretStoreOptions>>(),
+            provider.GetRequiredService<TokenCredential>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<ITestAlarmStore>(provider => new CosmosTestAlarmStore(provider.GetRequiredService<ILogbookDocuments>()));
         services.TryAddSingleton<IMediaStore>(provider => new BlobMediaStore(
             provider.GetRequiredService<BlobServiceClient>(),
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.MediaContainer),
@@ -155,6 +167,7 @@ public static class NashaStorageServices
             : new LocalPeople(new InMemoryPeopleStore(provider.GetRequiredService<TimeProvider>())));
         services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Directory);
         services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().Recorder);
+        services.TryAddSingleton(provider => provider.GetRequiredService<LocalPeople>().AlertStore);
         services.TryAddSingleton<IGpsFixStore>(provider => IsSqlite(provider)
             ? new SqliteGpsFixStore(provider.GetRequiredService<SqliteDatabase>())
             : new InMemoryGpsFixStore());
@@ -176,6 +189,13 @@ public static class NashaStorageServices
         services.TryAddSingleton<IAuditLog>(provider => IsSqlite(provider)
             ? new SqliteAuditLog(provider.GetRequiredService<SqliteDatabase>())
             : new InMemoryAuditLog());
+        // Open item 40: a `secrets` table in the local database (development only), else memory; and the last test alarm.
+        services.TryAddSingleton<ISecretStore>(provider => IsSqlite(provider)
+            ? new SqliteSecretStore(provider.GetRequiredService<SqliteDatabase>(), provider.GetRequiredService<TimeProvider>())
+            : new InMemorySecretStore());
+        services.TryAddSingleton<ITestAlarmStore>(provider => IsSqlite(provider)
+            ? new CosmosTestAlarmStore(provider.GetRequiredService<SqliteLogbookDocuments>())
+            : new InMemoryTestAlarmStore());
 
         // Decision #58: files under `.local/media` with Sqlite, else in memory; NashaWeb's Local-only route is the other half.
         services.TryAddSingleton<LocalMediaStoreBase>(provider => IsSqlite(provider)
@@ -200,13 +220,13 @@ public static class NashaStorageServices
         return services;
     }
 
-    private sealed record LocalPeople(IPeopleDirectory Directory, IPeopleRecorder Recorder)
+    private sealed record LocalPeople(IPeopleDirectory Directory, IPeopleRecorder Recorder, IPeopleAlertStore AlertStore)
     {
-        public LocalPeople(InMemoryPeopleStore store) : this(store, store)
+        public LocalPeople(InMemoryPeopleStore store) : this(store, store, store)
         {
         }
 
-        public LocalPeople(CosmosPeopleStore store) : this(store, store)
+        public LocalPeople(CosmosPeopleStore store) : this(store, store, store)
         {
         }
     }

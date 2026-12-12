@@ -28,7 +28,7 @@ What `Common/` holds:
 - The CLI plumbing (`Common/Cli/`: `NashaCli`, `GuardedVerbAction`, `ProductionGuard`, the `version` verb).
 - Pure shared rules (`Common/Domain/`: roles, areas, visibility).
 
-`Boat/` (device identity) and `Notify/` (a README for the future notification code) stay as they are.
+`Boat/` (device identity) stays as it is. `Notify/` holds the alarm channels: `Notify/Alerts/` has who can be alerted and how a person subscribes ([alarm delivery](../architecture/alarm-delivery.md)), and the Pushover client and the sender sit beside it.
 
 ## Where does this go?
 
@@ -46,7 +46,7 @@ What `Common/` holds:
 
 ## Other projects use the same feature names
 
-- `Libs/NashaApi`: `Logbook/`, `People/`, `Boat/`, `Diagnostics/` for the API operations, and `Common/` (`Auth/`, `Diagnostics/`, `Http/`) for what they share.
+- `Libs/NashaApi`: `Logbook/`, `People/`, `Alerts/`, `Boat/`, `Diagnostics/` for the API operations, and `Common/` (`Auth/`, `Diagnostics/`, `Http/`) for what they share.
 - `Webs/NashaFn/Apis/Http`: `Logbook/` (with `Projects/`, `Tasks/`, `Notes/`, `Attachments/`), `People/`, `Boat/`, `Diagnostics/`.
   A function's name and route come from its `[Function]` and `HttpTrigger` attributes, never from its folder.
 - `Apps/NashaWeb/Apis`: `Logbook/` for the logbook and local-media routes.

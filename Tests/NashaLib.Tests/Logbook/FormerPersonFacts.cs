@@ -373,6 +373,36 @@ public abstract class FormerPersonCommandContract
     }
 
     [Fact]
+    public async Task ErasingAlsoClearsThePushoverKeyTheAlertEmailAndAPendingSubscribeButARetireAloneKeepsThem()
+    {
+        await SeedAsync();
+        StoredDocument stored = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(AlexId), _none))!;
+        PersonRecord withChannels = CosmosDocumentMapping.ToPerson(stored.Body) with
+        {
+            PushoverKey = "uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            PushoverSubscribedAt = _joined,
+            AlertEmail = "alex.alerts@example.invalid",
+            PendingPushover = new PendingPushoverAttempt("hashvalue", _run.AddMinutes(10), PendingPushoverKind.Subscribe),
+        };
+        DocumentWrite put = await Documents.ReplaceAsync(Vessels.Nasha, CosmosDocumentMapping.ToDocument(withChannels), stored.ETag, _none);
+        Assert.Equal(DocumentStatus.Ok, put.Status);
+
+        await Retire(Quiet()).RunAsync(new RetirePersonOptions(AlexEmail) { Apply = true }, _none);
+        PersonRecord retired = await AlexAsync();
+        Assert.Equal(("uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "alex.alerts@example.invalid"), (retired.PushoverKey, retired.AlertEmail));
+
+        Result erased = await Retire(new FakeConsole(true, $"erase {Short(AlexId)}")).RunAsync(new RetirePersonOptions(AlexEmail) { Erase = true, Apply = true }, _none);
+
+        Assert.True(erased.IsSuccess, erased.Error?.Message);
+        PersonRecord alex = await AlexAsync();
+        Assert.Equal((null, null, null, null), (alex.PushoverKey, alex.PushoverSubscribedAt, alex.AlertEmail, alex.PendingPushover));
+        string raw = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(AlexId), _none))!.Body.ToJsonString();
+        Assert.DoesNotContain("uAAAA", raw, StringComparison.Ordinal);
+        Assert.DoesNotContain("alex.alerts", raw, StringComparison.Ordinal);
+        Assert.DoesNotContain("hashvalue", raw, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ErasingAnAlreadyRetiredPersonOnlyErases()
     {
         await SeedAsync();

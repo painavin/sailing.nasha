@@ -150,6 +150,22 @@ public static class AuditActions
     public const string SettingIntent = "setting.intent";
 
     public const string SettingAborted = "setting.aborted";
+
+    // Alarm channels (N1): who subscribed to or left Pushover alarms, whose stored key was cleared, an alert email set or cleared, and the
+    // application token replaced. The entry carries the person's name only, never a key, a token or an email.
+    public const string AlertPushoverSubscribed = "alerts.pushover.subscribed";
+
+    public const string AlertPushoverUnsubscribed = "alerts.pushover.unsubscribed";
+
+    public const string AlertPushoverKeyCleared = "alerts.pushover.key.cleared";
+
+    public const string AlertEmailSet = "alerts.email.set";
+
+    public const string AlertEmailCleared = "alerts.email.cleared";
+
+    public const string AlertPushoverTokenChanged = "alerts.pushover.token.changed";
+
+    public const string AlertPushoverTokenChangeFailed = "alerts.pushover.token.change-failed";
 }
 
 public interface IAuditLog

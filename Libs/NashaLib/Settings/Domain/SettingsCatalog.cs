@@ -22,6 +22,7 @@ using System.Text.Json.Nodes;
 
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Notify;
 using NashaLib.Tracking;
 
 
@@ -53,6 +54,8 @@ public static class SettingsCatalog
 
     private const string Email = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
 
+    private const string PersonId = @"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
     private const string HoursMinutes = @"^([01]\d|2[0-3]):[0-5]\d$";
 
     // Keys whose stored value a consumer reads (SettingsCatalogFacts lists each consumer). Set here so an entry's own line is untouched.
@@ -77,6 +80,10 @@ public static class SettingsCatalog
         LogbookOptions.SectionName + ":LatestNotes",
         SiteOptions.SectionName + ":PublicRateLimitPerMinute",
         "Nasha:General:GeneralPlans",
+        SettingKeys.AlertRecipients,
+        SettingKeys.AlertEscalateMinutes,
+        "Nasha:Alerts:SendTest",
+        SettingKeys.AlertPushoverSubscriptionUrl,
     };
 
     // The class that reads each wired key, shown in docs/guides/settings-reference.md; SettingsCatalogFacts checks it against the real types.
@@ -120,6 +127,10 @@ public static class SettingsCatalog
         [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = "StatsApi",
         ["Nasha:Tracking:ProcessNow"] = "ProcessApi",
         ["Nasha:General:GeneralPlans"] = "PublicSiteApi",
+        [SettingKeys.AlertRecipients] = "AlertRecipients",
+        [SettingKeys.AlertEscalateMinutes] = "TestAlarmService",
+        ["Nasha:Alerts:SendTest"] = "TestAlarmApi",
+        [SettingKeys.AlertPushoverSubscriptionUrl] = "PushoverSubscriptions",
     };
 
     private static readonly IReadOnlyList<SettingDefinition> _all =
@@ -226,9 +237,10 @@ public static class SettingsCatalog
         Action("Nasha:People:AuditLog", People, "Audit", "Audit log", "Every edit, command, device change and role change.", "Open audit log", "X4"),
 
         // ---- Alerts and devices
-        Alarm(Strings(SettingKeys.AlertRecipients, Alerts, "Who is alerted", "Alarm recipients, in order", "First to last. Every change is confirmed and written to the audit log.", [], "N5; open question 8", provisional: false, itemPattern: Email) with { MaxItems = 5, MinItems = 1 }),
+        Alarm(Strings(SettingKeys.AlertRecipients, Alerts, "Who is alerted", "Alarm recipients, in order", "People who have subscribed to Pushover alarms, first to last. Change the list on the Who is alerted card. Every change is confirmed and written to the audit log.", [], "N5; open question 8", provisional: false, itemPattern: PersonId) with { MaxItems = 5, MinItems = 1 }),
+        Alarm(Text(SettingKeys.AlertPushoverSubscriptionUrl, Alerts, "Who is alerted", "Pushover subscription address", "The address Pushover gave this site's alarm app, which people use to subscribe. Without it nobody can subscribe. Every change is confirmed and written to the audit log.", string.Empty, "N1; open item 40", provisional: false, maxLength: 120, allowEmpty: true, pattern: PushoverSubscriptions.UrlPattern, patternMessage: "Use the address Pushover gave you, like https://pushover.net/subscribe/NameAbc-123xyz.", keywords: ["pushover", "subscribe", "subscription"])),
         Alarm(Duration(SettingKeys.AlertEscalateMinutes, Alerts, "Who is alerted", "Escalate if not acknowledged within", "Then the next person on the list is alerted.", 10, "minutes", 1, 60, "N5")),
-        Fact("Nasha:Alerts:Delivery", Alerts, "Who is alerted", "Delivery", "Alarms go out by Pushover at emergency priority. Browser notifications are never relied on.", "Pushover, emergency", "CLAUDE.md alarms"),
+        Fact("Nasha:Alerts:Delivery", Alerts, "Who is alerted", "Delivery", "Alarms go out by Pushover at emergency priority, to the phones of the people on the list. An informational email also goes to anyone with an alert email. Browser notifications are never relied on.", "Pushover, emergency", "CLAUDE.md alarms"),
         Bool("Nasha:Alerts:WeeklyTest", Alerts, "Test alarm", "Weekly test alarm", "A test goes to everyone and must be acknowledged. If nobody does, that is its own alert.", true, "N11"),
         Action("Nasha:Alerts:SendTest", Alerts, "Test alarm", "Send a test alarm now", "Goes to every recipient.", "Send test", "N11"),
         Bool("Nasha:Alerts:QuietHours", Alerts, "Quiet hours", "Quiet hours for low-priority alarms", "Never applies to safety alarms.", true, "N5"),
@@ -278,7 +290,7 @@ public static class SettingsCatalog
         setting with { ReadOnly = true, ReadRole = Role.Editor };
 
     // Alarm thresholds and recipients: editing needs confirm, and the audit entry says so (CLAUDE.md: never weaken an alarm silently).
-    // Not Wired: no code reads them yet, so a save would look live and change nothing. The alarm state machines will read them and flip this
+    // Recipients and the escalation time are Wired (the test alarm reads them); the other thresholds are not until the alarm sources read them
     // (SettingsCatalogFacts lists the consumer of every wired key). Recipients need at least one entry: reading them unset or invalid throws SettingsSnapshot.Effective's InvalidOperationException (key name only).
     private static SettingDefinition Alarm(SettingDefinition setting) =>
         setting with { Confirmation = SettingConfirmation.Always, Sensitive = true };

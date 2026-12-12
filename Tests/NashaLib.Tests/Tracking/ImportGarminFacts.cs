@@ -308,6 +308,7 @@ public sealed class ImportGarminFacts : IDisposable
                 {
                     [NashaOptions.EnvironmentKey] = environment.ToString(),
                     [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = "https://nashatest-cosmos.documents.azure.com/",
+                    [$"{SecretStoreOptions.SectionName}:{nameof(SecretStoreOptions.VaultName)}"] = "svnasha-kv",
                     [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://nashateststorage.blob.core.windows.net/",
                     [ProductionGuardOptions.OwnerObjectIdKey] = "11111111-1111-1111-1111-111111111111",
                 })

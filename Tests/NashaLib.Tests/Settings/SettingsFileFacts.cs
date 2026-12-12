@@ -248,7 +248,8 @@ public sealed class SettingsFileFacts
 
         Assert.Equal(SettingsCatalog.All.Count, exported.Value.Exported + exported.Value.Skipped);
         Assert.True(exported.Value.Skipped > 0);
-        Assert.DoesNotContain(Recipients, exported.Value.Text, StringComparison.Ordinal);
+        // The wind threshold is still Coming soon; recipients and the escalation time are wired now (open item 40).
+        Assert.DoesNotContain(SettingKeys.AlertWindKnots, exported.Value.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -275,7 +276,7 @@ public sealed class SettingsFileFacts
 
         await rig.SaveAsync(SettingKeys.PublicDelayMinutes, JsonValue.Create(2160)!);
         await rig.SaveAsync(SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":5}]"));
-        await rig.SaveAsync(Recipients, Json("[\"owner@example.org\",\"crew@example.org\"]"));
+        await rig.SaveAsync(Recipients, Json("[\"00000000-0000-4000-8000-000000000001\",\"00000000-0000-4000-8000-000000000002\"]"));
         SettingsImportPlan filled = await rig.PlanAsync(await rig.ExportTextAsync());
         Assert.Empty(filled.Problems);
         Assert.Equal(0, filled.Changed);
@@ -449,14 +450,14 @@ public sealed class SettingsFileFacts
         string unset = await rig.ExportTextAsync();
         Assert.Equal(0, (await rig.PlanAsync(unset)).Changed);
 
-        SettingsImportPlan set = await rig.PlanAsync(With(unset, Recipients, Json("[\"owner@example.org\"]")));
+        SettingsImportPlan set = await rig.PlanAsync(With(unset, Recipients, Json("[\"00000000-0000-4000-8000-000000000001\"]")));
         Assert.Equal(1, set.NeedingConfirmation);
         Assert.True((await rig.ApplyAsync(set, confirm: false)).IsFailure);
         Assert.True((await rig.ApplyAsync(set, confirm: true)).IsSuccess);
 
         SettingsImportPlan empty = await rig.PlanAsync(With(await rig.ExportTextAsync(), Recipients, Json("[]")));
         Assert.Contains(empty.Problems, problem => problem.Key == Recipients);
-        Assert.Equal("owner@example.org", (await rig.ValueAsync(Recipients))![0]!.GetValue<string>());
+        Assert.Equal("00000000-0000-4000-8000-000000000001", (await rig.ValueAsync(Recipients))![0]!.GetValue<string>());
 
         SettingsImportPlan invalid = await rig.PlanAsync(With(await rig.ExportTextAsync(), Recipients, Json("[\"not an address\"]")));
         Assert.Contains(invalid.Problems, problem => problem.Key == Recipients);
@@ -466,7 +467,7 @@ public sealed class SettingsFileFacts
     public async Task ReplaceNeverResetsAnAlarmOrAlertSettingAndListsItAsKept()
     {
         Rig rig = new();
-        await rig.SaveAsync(Recipients, Json("[\"owner@example.org\"]"));
+        await rig.SaveAsync(Recipients, Json("[\"00000000-0000-4000-8000-000000000001\"]"));
         await rig.SaveAsync(SettingKeys.AlertWindKnots, JsonValue.Create(35)!);
         await rig.SaveAsync("Nasha:Alerts:QuietHours", JsonValue.Create(false)!);
         string text = Without(Without(Without(await rig.ExportTextAsync(), Recipients), SettingKeys.AlertWindKnots), "Nasha:Alerts:QuietHours");
@@ -477,7 +478,7 @@ public sealed class SettingsFileFacts
         Assert.DoesNotContain(plan.Entries, entry => entry.Action == ImportAction.Reset && entry.Definition.Category == SettingCategory.AlertsAndDevices);
         Assert.True((await rig.ApplyAsync(plan, confirm: true)).IsSuccess);
         Assert.Equal(35, (await rig.ValueAsync(SettingKeys.AlertWindKnots))!.GetValue<decimal>());
-        Assert.Equal("owner@example.org", (await rig.ValueAsync(Recipients))![0]!.GetValue<string>());
+        Assert.Equal("00000000-0000-4000-8000-000000000001", (await rig.ValueAsync(Recipients))![0]!.GetValue<string>());
         Assert.False((await rig.ValueAsync("Nasha:Alerts:QuietHours"))!.GetValue<bool>());
     }
 
@@ -657,7 +658,7 @@ public sealed class SettingsFileFacts
         string shorter = With(Skeleton, SettingKeys.PublicDelayMinutes, JsonValue.Create(1500));
         string shrunk = With(Skeleton, SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":5}]"));
         string grown = With(Skeleton, SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":30}]"));
-        string alarm = With(Skeleton, Recipients, Json("[\"owner@example.org\"]"));
+        string alarm = With(Skeleton, Recipients, Json("[\"00000000-0000-4000-8000-000000000001\"]"));
 
         Assert.True(SettingsTransfer.IsTightening((await rig.PlanAsync(longer)).Entries.Single(entry => entry.Action == ImportAction.Change)));
         Assert.False(SettingsTransfer.IsTightening((await rig.PlanAsync(shorter)).Entries.Single(entry => entry.Action == ImportAction.Change)));
@@ -886,7 +887,7 @@ public sealed class SettingsFileFacts
     public async Task SensitiveValuesAreCountedNeverShownInTheDiffTheAuditOrTheFile()
     {
         Rig rig = new();
-        string text = With(await rig.ExportTextAsync(), Recipients, Json("[\"owner@example.org\",\"secret-person@example.org\"]"));
+        string text = With(await rig.ExportTextAsync(), Recipients, Json("[\"00000000-0000-4000-8000-000000000001\",\"00000000-0000-4000-8000-000000000003\"]"));
         text = With(text, SettingKeys.PublicPrivacyZones, Json("[{\"name\":\"Test Cove\",\"lat\":10.123456,\"lon\":20.654321,\"radiusNm\":5}]"));
         string path = Path.Combine(Path.GetTempPath(), $"nasha-{Guid.NewGuid():N}.json");
         try
@@ -901,7 +902,7 @@ public sealed class SettingsFileFacts
             Assert.Contains("0 entries -> 2 entries, confirmation needed", Output(rig), StringComparison.Ordinal);
             Assert.Contains("0 entries -> 1 entries", Output(rig), StringComparison.Ordinal);
             string everything = Output(rig) + string.Join('\n', rig.NewEntries.SelectMany(entry => entry.ChangedFields.Append(entry.TargetId)));
-            foreach (string secret in new[] { "secret-person", "owner@example", "10.123456", "20.654321" })
+            foreach (string secret in new[] { "00000000-0000-4000-8000-00000000000", "00000000-0000-4000-8000-00000000000", "10.123456", "20.654321" })
             {
                 Assert.DoesNotContain(secret, everything, StringComparison.Ordinal);
             }

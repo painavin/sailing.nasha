@@ -31,6 +31,9 @@ public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     public DateTimeOffset Now { get; set; } = now;
 
     public override DateTimeOffset GetUtcNow() => Now;
+
+    // Unlike FakeTimeProvider, a negative step is allowed, so a test can jump the clock back.
+    public void Advance(TimeSpan step) => Now += step;
 }
 
 internal sealed record BoatTokenRequest

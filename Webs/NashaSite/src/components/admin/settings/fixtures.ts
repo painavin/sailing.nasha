@@ -3,6 +3,7 @@ import type { SettingsResponse } from './settings-api';
 import type { PeopleList } from './people-list';
 import type { CategoryView, ChangeView, SettingView } from './model';
 import type { ProcessLast } from './process-api';
+import type { TestAlarmPersonView, TestAlarmResponse, TestAlarmView } from './test-alarm-api';
 
 export const sampleCategories: CategoryView[] = [
   {
@@ -180,6 +181,25 @@ export const sampleSettingList: SettingView[] = [
     confirmation: 'always',
   }),
   sampleSetting({
+    key: 'Nasha:Alerts:SendTest',
+    category: 'alerts',
+    label: 'Send a test alarm now',
+    section: 'Test alarm',
+    help: 'Goes to every recipient.',
+    kind: 'action',
+    value: 'Send test alarm now',
+  }),
+  sampleSetting({
+    key: 'Nasha:Alerts:WeeklyTest',
+    category: 'alerts',
+    label: 'Weekly test alarm',
+    section: 'Test alarm',
+    type: 'bool',
+    value: true,
+    default: true,
+    wired: false,
+  }),
+  sampleSetting({
     key: 'Nasha:About:Version',
     category: 'about',
     label: 'Version',
@@ -286,3 +306,103 @@ export function samplePeopleAnswer(
     groups,
   };
 }
+
+export const sampleAdaAcknowledged: TestAlarmPersonView = {
+  label: 'Ada',
+  state: 'acknowledged',
+  sentAt: '2026-12-11T17:00:01+00:00',
+  acknowledgedAt: '2026-12-11T17:00:20+00:00',
+  failure: null,
+};
+
+export const sampleBenRung: TestAlarmPersonView = {
+  label: 'Ben',
+  state: 'sent',
+  sentAt: '2026-12-11T17:00:01+00:00',
+  acknowledgedAt: null,
+  failure: null,
+};
+
+export const sampleBenExpired: TestAlarmPersonView = {
+  label: 'Ben',
+  state: 'expired',
+  sentAt: '2026-12-10T17:00:01+00:00',
+  acknowledgedAt: null,
+  failure: null,
+};
+
+// A test alarm in each state, made up: names only, as the server sends them (never a key, an email or a receipt).
+export const sampleRunningTestAlarm: TestAlarmView = {
+  id: 'testalarm1',
+  status: 'running',
+  outcome: null,
+  message: 'Waiting for acknowledgements: 1 of 2 so far.',
+  startedAt: '2026-12-11T17:00:00+00:00',
+  expiresAt: '2026-12-11T17:10:00+00:00',
+  finishedAt: null,
+  cancelled: false,
+  people: [sampleAdaAcknowledged, sampleBenRung],
+  emails: [{ label: 'Ada', sent: true, failure: null }],
+  clearedKeys: [],
+  problems: [],
+  emailOnly: [],
+};
+
+export const sampleFinishedTestAlarm: TestAlarmView = {
+  ...sampleRunningTestAlarm,
+  id: 'testalarm0',
+  status: 'finished',
+  outcome: 'someAcknowledged',
+  message: '1 of 2 acknowledged. No acknowledgement from Ben.',
+  startedAt: '2026-12-10T17:00:00+00:00',
+  expiresAt: '2026-12-10T17:10:00+00:00',
+  finishedAt: '2026-12-10T17:10:00+00:00',
+  people: [sampleAdaAcknowledged, sampleBenExpired],
+};
+
+// Two listed people were rung and acknowledged; a third is listed but was never rung (the server's words, names only).
+export const sampleFinishedWithNotRung: TestAlarmView = {
+  ...sampleFinishedTestAlarm,
+  id: 'testalarm2',
+  outcome: 'someAcknowledged',
+  message: '1 of 3 acknowledged. No acknowledgement from Ben. Not rung: Lars.',
+  people: [
+    sampleAdaAcknowledged,
+    sampleBenExpired,
+    {
+      label: 'Lars',
+      state: 'failed',
+      sentAt: null,
+      acknowledgedAt: null,
+      failure: 'No longer on the team.',
+    },
+  ],
+};
+
+// Rung people all acknowledged; Lars is listed with an alert email and no Pushover key, so he is named and never counted.
+export const sampleFinishedWithEmailOnly: TestAlarmView = {
+  ...sampleFinishedTestAlarm,
+  id: 'testalarm3',
+  outcome: 'allAcknowledged',
+  message: 'Everyone acknowledged the test alarm. Email only, not rung: Lars.',
+  people: [sampleAdaAcknowledged],
+  emailOnly: ['Lars'],
+};
+
+export const sampleTestAlarmIdle: TestAlarmResponse = {
+  current: null,
+  previous: [],
+  cooldownSeconds: 120,
+};
+
+export const sampleTestAlarmWithHistory: TestAlarmResponse = {
+  current: null,
+  previous: [sampleFinishedTestAlarm],
+  cooldownSeconds: 120,
+};
+
+export const sampleTestAlarmRunning: TestAlarmResponse = {
+  current: sampleRunningTestAlarm,
+  previous: [sampleFinishedTestAlarm],
+  cooldownSeconds: 120,
+};

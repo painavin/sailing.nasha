@@ -164,6 +164,12 @@ internal sealed class RetirePersonCommand(
             LeftAt = retire ? leftAt : record.LeftAt,
             DisplayName = erase ? PersonNames.ErasedName : record.DisplayName,
             Email = erase ? null : record.Email,
+
+            // An erased person keeps no alarm channel either (N1).
+            PushoverKey = erase ? null : record.PushoverKey,
+            PushoverSubscribedAt = erase ? null : record.PushoverSubscribedAt,
+            AlertEmail = erase ? null : record.AlertEmail,
+            PendingPushover = erase ? null : record.PendingPushover,
         };
         DocumentWrite replaced = await documents.ReplaceAsync(Vessels.Nasha, CosmosDocumentMapping.ToDocument(updated), stored.ETag, cancellationToken);
         if (replaced.Status != DocumentStatus.Ok)

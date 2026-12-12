@@ -1,5 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoBlockingAxeViolations, personName, stubSignIn, test } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  ignoreApi,
+  personName,
+  stubSignIn,
+  test,
+} from './support';
 
 // The account page's email line comes from /.auth/me only (the person's own address, never the API).
 const GUID_NAME = '00000000-0000-4000-8000-00000000d001';
@@ -13,6 +20,8 @@ async function withClaims(
   claims: { typ: string; val: string }[],
 ): Promise<void> {
   await stubSignIn(page, state);
+  // The Pushover section asks for the person's status; these specs are not about it (account-pushover.spec.ts is).
+  await ignoreApi(page, '**/api/alerts/**');
   // Registered after the stub, so it answers first.
   await page.route('**/.auth/me', async (route) => {
     await route.fulfill({
@@ -65,6 +74,7 @@ test('shows no line when only a tenant GUID sign-in name exists', async ({ page 
 
 test('shows no line when no address exists', async ({ page }) => {
   await stubSignIn(page, 'owner');
+  await ignoreApi(page, '**/api/alerts/**');
   await page.goto('/account/');
 
   await expect(page.locator('#account-name')).toHaveText(personName('owner'));

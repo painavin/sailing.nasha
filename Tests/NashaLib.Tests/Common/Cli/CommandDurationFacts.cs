@@ -114,6 +114,7 @@ public class CommandDurationFacts
                 {
                     [NashaOptions.EnvironmentKey] = environment.ToString(),
                     [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = "https://nashatest-cosmos.documents.azure.com/",
+                    [$"{SecretStoreOptions.SectionName}:{nameof(SecretStoreOptions.VaultName)}"] = "svnasha-kv",
                     [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://nashateststorage.blob.core.windows.net/",
                 })
                 .Build();

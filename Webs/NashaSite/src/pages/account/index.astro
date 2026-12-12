@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { SIGN_IN_PATH } from './_account';
+import PushoverSection from '../../components/alerts/PushoverSection';
 
 // Static and public: it holds no account data. The script asks /.auth/me and /api/me after the page loads.
 // BaseLayout supplies <main>; the colour tokens (surface, ink, line) are the site's light and dark theme.
@@ -31,6 +32,9 @@ import { SIGN_IN_PATH } from './_account';
         <dt class="font-semibold">Roles the server sees</dt>
         <dd id="account-api-roles"></dd>
       </dl>
+
+      {/* Crew, Lookout, Editor and Owner only: the island asks /api/me and draws nothing for anyone else. */}
+      <PushoverSection client:load />
 
       <p class="mt-6 text-sm text-ink-muted">
         The Owner gives roles in Microsoft Entra; a change shows here after you next sign in. Both

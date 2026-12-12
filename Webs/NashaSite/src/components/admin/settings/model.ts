@@ -8,8 +8,12 @@ export type ChangeView = Schemas['SettingChangeView'];
 
 export const GROUPS = ['The boat', 'The logbook', 'People and alerts', 'System'] as const;
 
-// The one action row that does something today.
+// The action rows that do something today.
 export const PROCESS_KEY = 'Nasha:Tracking:ProcessNow';
+
+// The Send a test alarm row, and the setting that holds the time zone its times are shown in.
+export const TEST_ALARM_KEY = 'Nasha:Alerts:SendTest';
+export const BOAT_TIME_ZONE_KEY = 'Nasha:Logbook:BoatTimeZone';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -39,12 +43,13 @@ export function isEditable(setting: SettingView): boolean {
   return setting.kind === 'value' && setting.wired;
 }
 
-// Lists, long text, the public delay slider and the Process positions row (buttons, a result and a status line) sit under their label instead of beside it.
+// Lists, long text, the public delay slider, the Process positions row and the Test alarm row (buttons, a result and a status line) sit under their label instead of beside it.
 export function isStacked(setting: SettingView): boolean {
   return (
     setting.type === 'list' ||
     setting.type === 'clockduration' ||
     (setting.kind === 'action' && setting.key === PROCESS_KEY && setting.wired) ||
+    (setting.kind === 'action' && setting.key === TEST_ALARM_KEY && setting.wired) ||
     (setting.type === 'text' && toNumber(setting.maxLength) > 120)
   );
 }

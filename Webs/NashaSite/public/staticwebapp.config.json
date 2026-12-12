@@ -49,6 +49,13 @@
       }
     },
     {
+      "route": "/alerts/*",
+      "allowedRoles": ["crew", "lookout", "editor", "owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/logbook*",
       "allowedRoles": ["crew", "editor", "owner"],
       "headers": {
@@ -121,6 +128,20 @@
     {
       "route": "/api/settings*",
       "allowedRoles": ["owner", "editor"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
+      "route": "/api/alerts/pushover/*",
+      "allowedRoles": ["crew", "lookout", "editor", "owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
+      "route": "/api/alerts*",
+      "allowedRoles": ["owner"],
       "headers": {
         "Cache-Control": "no-store"
       }

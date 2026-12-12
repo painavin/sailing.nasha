@@ -26,7 +26,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.People;
 
-internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvider time) : IPeopleDirectory, IPeopleRecorder
+internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvider time) : IPeopleDirectory, IPeopleRecorder, IPeopleAlertStore
 {
     // A second writer for the same person is rare (two tabs signing in together); a few tries cover it.
     [FixedLimit(FixedLimitArea.Retries, "Tries to save a person record when two writers collide", "attempts")]
@@ -45,8 +45,11 @@ internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvide
         for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
             StoredDocument? stored = await documents.ReadAsync(Vessels.Nasha, id, cancellationToken);
-            JsonObject document = CosmosDocumentMapping.ToDocument(signedIn);
-            bool wrote = stored is null || CosmosDocumentMapping.ToPerson(stored.Body).NeedsWrite(signedIn);
+            PersonRecord? storedRecord = stored is null ? null : CosmosDocumentMapping.ToPerson(stored.Body);
+
+            // N1: the sign-in's record has no alarm fields, so the stored ones go into what is written.
+            JsonObject document = CosmosDocumentMapping.ToDocument(signedIn.WithAlertFieldsOf(storedRecord));
+            bool wrote = storedRecord is null || storedRecord.NeedsWrite(signedIn);
             DocumentWrite written = stored is null
                 ? await documents.CreateAsync(Vessels.Nasha, document, cancellationToken)
                 : wrote
@@ -61,5 +64,46 @@ internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvide
         }
 
         throw new InvalidOperationException($"Recording a sign-in didn't settle after {MaxWriteAttempts} attempts.");
+    }
+
+    public async Task<IReadOnlyList<PersonRecord>> ListRecordsAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken);
+        return [.. stored.Select(document => CosmosDocumentMapping.ToPerson(document.Body))];
+    }
+
+    public async Task<PersonRecord?> GetAsync(string personId, CancellationToken cancellationToken)
+    {
+        StoredDocument? stored = await documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(personId), cancellationToken);
+        return stored is null ? null : CosmosDocumentMapping.ToPerson(stored.Body);
+    }
+
+    public async Task<Result<PersonRecord>> UpdateAsync(string personId, Func<PersonRecord, Result<PersonRecord>> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        string id = CosmosDocumentMapping.PersonDocumentId(personId);
+        for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
+        {
+            StoredDocument? stored = await documents.ReadAsync(Vessels.Nasha, id, cancellationToken);
+            if (stored is null)
+            {
+                return Error.NotFound("There is no such person.");
+            }
+
+            Result<PersonRecord> changed = change(CosmosDocumentMapping.ToPerson(stored.Body));
+            if (changed.IsFailure)
+            {
+                return changed;
+            }
+
+            DocumentWrite written = await documents.ReplaceAsync(Vessels.Nasha, CosmosDocumentMapping.ToDocument(changed.Value), stored.ETag, cancellationToken);
+            if (written.Status is not (DocumentStatus.PreconditionFailed or DocumentStatus.NotFound))
+            {
+                return changed;
+            }
+        }
+
+        throw new InvalidOperationException($"Saving a person's alarm fields didn't settle after {MaxWriteAttempts} attempts.");
     }
 }

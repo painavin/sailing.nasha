@@ -43,6 +43,7 @@ public class NashaStorageServicesFacts
             {
                 [NashaOptions.EnvironmentKey] = environment.ToString(),
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = cosmosEndpoint,
+                [$"{SecretStoreOptions.SectionName}:{nameof(SecretStoreOptions.VaultName)}"] = "svnasha-kv",
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = blobEndpoint,
             })
             .Build();
@@ -65,6 +66,7 @@ public class NashaStorageServicesFacts
                 [NashaOptions.EnvironmentKey] = local,
                 // Even with endpoints configured, Local must not reach them.
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = CosmosEndpoint,
+                [$"{SecretStoreOptions.SectionName}:{nameof(SecretStoreOptions.VaultName)}"] = "svnasha-kv",
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = BlobEndpoint,
             })
             .Build();
@@ -155,6 +157,7 @@ public class NashaStorageServicesFacts
             {
                 [NashaOptions.EnvironmentKey] = "Production",
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = "https://svnasha-cosmos.documents.azure.com/",
+                [$"{SecretStoreOptions.SectionName}:{nameof(SecretStoreOptions.VaultName)}"] = "svnasha-kv",
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://svnashastorage.blob.core.windows.net/",
             })
             .Build();

@@ -22,6 +22,7 @@ using System.Threading.Tasks;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Settings;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -381,6 +382,139 @@ public abstract class ReassignPersonContract
 
     private static ReassignPersonOptions MergeOptions(bool apply = false, bool retire = false, string from = OldEmail, string to = NewEmail) =>
         new(from, to) { Apply = apply, Merge = true, RetireFrom = retire };
+
+    private async Task GiveOldPersonAsync(string? key = null, string? alertEmail = null, bool listed = false)
+    {
+        StoredDocument stored = (await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none))!;
+        PersonRecord person = CosmosDocumentMapping.ToPerson(stored.Body) with { PushoverKey = key, AlertEmail = alertEmail };
+        Assert.Equal(DocumentStatus.Ok, (await Documents.ReplaceAsync(Vessels.Nasha, CosmosDocumentMapping.ToDocument(person), stored.ETag, _none)).Status);
+        if (listed)
+        {
+            string area = SettingDocuments.IdOf(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.AlertRecipients).Area);
+            Result saved = await new CosmosSettingsStore(Documents).UpdateAsync(Vessels.Nasha, area, body =>
+            {
+                body["values"] = new JsonObject { [SettingKeys.AlertRecipients] = new JsonArray(OtherId, OldId) };
+                return Result.Success();
+            }, _none);
+            Assert.True(saved.IsSuccess);
+        }
+    }
+
+    private async Task SetListAsync(params string[] ids)
+    {
+        string area = SettingDocuments.IdOf(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.AlertRecipients).Area);
+        Result saved = await new CosmosSettingsStore(Documents).UpdateAsync(Vessels.Nasha, area, body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.AlertRecipients] = new JsonArray([.. ids.Select(id => (JsonNode?)JsonValue.Create(id))]) };
+            return Result.Success();
+        }, _none);
+        Assert.True(saved.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, "alarm recipients list")]
+    [InlineData(false, true, false, "Pushover key")]
+    [InlineData(false, false, true, "alert email")]
+    public async Task AMergeIsRefusedNamingWhatWouldBeLostAndChangesNothingDryRunOrApply(bool listed, bool key, bool email, string named)
+    {
+        await SeedAsync();
+        await GiveOldPersonAsync(key ? "uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" : null, email ? "old.alerts@example.invalid" : null, listed);
+        string before = await SnapshotAsync();
+
+        Result dry = await Command().RunAsync(MergeOptions(), _none);
+        Result applied = await Command().RunAsync(MergeOptions(apply: true), _none);
+
+        Assert.Equal(ErrorKind.Validation, dry.Error?.Kind);
+        Assert.Contains(named, dry.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(dry.Error.Message, applied.Error?.Message);
+        Assert.DoesNotContain("uAAAA", dry.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("old.alerts", dry.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await SnapshotAsync());
+        Assert.NotNull(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, "alarm recipients list")]
+    [InlineData(false, true, false, "Pushover key")]
+    [InlineData(false, false, true, "alert email")]
+    public async Task RetireFromIsRefusedNamingWhatWouldBeLostAndChangesNothingDryRunOrApply(bool listed, bool key, bool email, string named)
+    {
+        await SeedAsync();
+        await GiveOldPersonAsync(key ? "uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" : null, email ? "old.alerts@example.invalid" : null, listed);
+        string before = await SnapshotAsync();
+
+        Result dry = await Command().RunAsync(Options(authors: true, retire: true), _none);
+        Result applied = await Command().RunAsync(Options(apply: true, authors: true, retire: true), _none);
+
+        Assert.Equal(ErrorKind.Validation, dry.Error?.Kind);
+        Assert.Contains(named, dry.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("retire", dry.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(dry.Error.Message, applied.Error?.Message);
+        Assert.DoesNotContain("uAAAA", dry.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("old.alerts", dry.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await SnapshotAsync());
+        Assert.NotNull(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task RetireFromStillDeletesAPersonWithNoAlarmListEntryKeyOrEmailEvenWhenOthersAreListed()
+    {
+        await SeedAsync();
+        await SetListAsync(OtherId);
+
+        Result applied = await Command().RunAsync(Options(apply: true, authors: true, retire: true), _none);
+
+        Assert.True(applied.IsSuccess, applied.Error?.Message);
+        Assert.Null(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+    }
+
+    [Fact]
+    public async Task RetireFromRechecksTheAlarmListAfterTheWritesAndBeforeTheDeleteAndKeepsThePerson()
+    {
+        await SeedAsync();
+        HookDocuments late = new(Documents);
+        late.AfterFirstReplace = () => SetListAsync(OtherId, OldId);
+
+        Result result = await MergeCommand(late).RunAsync(Options(apply: true, authors: true, retire: true), _none);
+
+        Assert.Equal(ErrorKind.Conflict, result.Error?.Kind);
+        Assert.Contains("alarm recipients list", result.Error?.Message, StringComparison.Ordinal);
+        Assert.NotNull(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+        Assert.DoesNotContain(_audit.Entries, entry => entry.Action == AuditActions.PersonRetire);
+    }
+
+    [Fact]
+    public async Task AMergeRechecksTheAlarmListAfterTheWritesAndBeforeTheDeleteAndKeepsThePerson()
+    {
+        await SeedAsync();
+        HookDocuments late = new(Documents);
+        late.AfterFirstReplace = () => SetListAsync(OldId);
+
+        Result result = await MergeCommand(late).RunAsync(MergeOptions(apply: true), _none);
+
+        Assert.Equal(ErrorKind.Conflict, result.Error?.Kind);
+        Assert.NotNull(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+        Assert.DoesNotContain(_audit.Entries, entry => entry.Action == AuditActions.PersonMerge);
+    }
+
+    [Fact]
+    public async Task AMergeStillGoesAheadForAPersonWithNoAlarmListEntryKeyOrEmailEvenWhenOthersAreListed()
+    {
+        await SeedAsync();
+        string area = SettingDocuments.IdOf(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.AlertRecipients).Area);
+        await new CosmosSettingsStore(Documents).UpdateAsync(Vessels.Nasha, area, body =>
+        {
+            body["values"] = new JsonObject { [SettingKeys.AlertRecipients] = new JsonArray(OtherId) };
+            return Result.Success();
+        }, _none);
+
+        Result applied = await Command().RunAsync(MergeOptions(apply: true), _none);
+
+        Assert.True(applied.IsSuccess, applied.Error?.Message);
+        Assert.Null(await Documents.ReadAsync(Vessels.Nasha, CosmosDocumentMapping.PersonDocumentId(OldId), _none));
+    }
 
     [Fact]
     public async Task MergeMovesAssignmentsAndAuthorsOnEveryVesselThenRemovesTheOldPerson()

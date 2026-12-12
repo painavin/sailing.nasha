@@ -9,16 +9,21 @@ import {
   isComingSoon,
   isEditable,
   numberOf,
+  BOAT_TIME_ZONE_KEY,
   PROCESS_KEY,
+  TEST_ALARM_KEY,
   sizeOf,
   type Json,
   type SettingView,
 } from './model';
 import type { RowStatus, SettingsModel } from './use-settings';
 import { button, field, idOf } from './ui';
+import { AlertPeopleCard } from './AlertPeopleCard';
+import { RECIPIENTS_KEY } from './alert-people';
 import { ConfirmPanel } from './ConfirmPanel';
 import { DelayCtl } from './DelayCtl';
 import { ProcessPositionsCtl } from './ProcessPositionsCtl';
+import { TestAlarmCtl } from './TestAlarmCtl';
 import { PeopleListCtl } from './PeopleList';
 import { TimeZoneCtl } from './TimeZoneCtl';
 import { ZonesEditor } from './ZonesEditor';
@@ -464,6 +469,16 @@ export function Control({ setting, model }: CtlProps): ReactNode {
       />
     );
   }
+  if (setting.kind === 'action' && setting.key === TEST_ALARM_KEY && setting.wired) {
+    const zone = model.settings.find((candidate) => candidate.key === BOAT_TIME_ZONE_KEY)?.value;
+    return (
+      <TestAlarmCtl
+        settingKey={setting.key}
+        label={typeof setting.value === 'string' ? setting.value : 'Send test alarm now'}
+        timeZone={typeof zone === 'string' && zone !== '' ? zone : 'UTC'}
+      />
+    );
+  }
   if (setting.kind === 'action') {
     return (
       <button
@@ -490,6 +505,10 @@ export function Control({ setting, model }: CtlProps): ReactNode {
         ) : null}
       </span>
     );
+  }
+  // The alert list is the "Who is alerted" card, not a list of words (docs/guides/admin-settings.md).
+  if (setting.key === RECIPIENTS_KEY) {
+    return <AlertPeopleCard {...props} />;
   }
   switch (setting.type) {
     case 'bool':

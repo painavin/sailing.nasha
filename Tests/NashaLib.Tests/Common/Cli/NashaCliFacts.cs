@@ -77,6 +77,7 @@ public class NashaCliFacts
 
                 // Storage is validated at startup for every environment but Local (the import verb needs it).
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)}"] = "https://nashatest-cosmos.documents.azure.com/",
+                [$"{SecretStoreOptions.SectionName}:{nameof(SecretStoreOptions.VaultName)}"] = "svnasha-kv",
                 [$"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)}"] = "https://nashateststorage.blob.core.windows.net/",
             })
             .Build();

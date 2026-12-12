@@ -221,6 +221,8 @@ public static class SettingKeys
 
     public const string AlertRecipients = "Nasha:Alerts:Recipients";
 
+    public const string AlertPushoverSubscriptionUrl = "Nasha:Alerts:PushoverSubscriptionUrl";
+
     public const string AlertEscalateMinutes = "Nasha:Alerts:EscalateMinutes";
 
     public const string AlertSilentMinutes = "Nasha:Alerts:SilentMinutes";

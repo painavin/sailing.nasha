@@ -1,6 +1,6 @@
 # Admin settings: how the settings system works
 
-> Status: **DRAFT** (2026-12-11; section 11 export and import). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
+> Status: **DRAFT** (2026-12-11; section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
 
 ## 1. What it is
 
@@ -213,6 +213,19 @@ Read-only, as in section 8; roles are changed in Entra and there is no write pat
 - **Cost:** the server reads the sign-in records and filters in memory (the store has no name index), so one call costs one read of the list; only the page is sent. With 150 people the first load sends 18 rows (`PeopleListingsFacts`, `SettingsHostFacts`).
 - **The page** (`PeopleList.tsx`, `people-list.ts`): a summary line ("17 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests", Guests left out when there are none), a labelled search that waits 300 ms after typing, a heading per group ("Nobody yet" when empty), Guests folded behind a button with `aria-expanded` ("12 Guests, show them"), "Show 10 more" with "Showing 20 of 130 Guests", and "3 of 40 match" while searching, when every group with a match is open. The groups sit in a focusable, height-limited region. After "Show 10 more" focus moves to the first new row and a polite live region announces the count. Tests: `people-list.test.ts`, `PeopleList.test.tsx`, `e2e/people-list.spec.ts`.
 
+### The "Who is alerted" card (alarm recipients and the Pushover token)
+
+The **Alarm recipients, in order** row (`Nasha:Alerts:Recipients`) is not a list of words: it holds **person ids** in escalation order and is drawn as a card (`AlertPeopleCard.tsx`). The people, their channels and the masked email come from `GET /api/alerts/people`; the key and an unmasked email are never sent. The full flow, routes and rules are in [alarm delivery](../architecture/alarm-delivery.md); in short:
+
+- **The list:** Move up, Move down and Remove from list save the setting, so they ask for the alarm confirmation and are audited like every alarm setting. **Add to the alert list** offers anyone who has subscribed and is not yet on it; the server refuses anyone else. Removing someone from the list does not unsubscribe them.
+- **Per person:** the Pushover state and since when, the masked alert email (add, replace, remove), and **Remove subscriber**, which clears their stored key and says plainly that it does not unsubscribe them at Pushover.
+- **Your own Pushover alarms:** the same Subscribe or Unsubscribe as the Account page.
+- **Check subscribers:** asks Pushover about every stored key (nothing is sent), removes the ones it no longer accepts and says so per person.
+- **Pushover application token:** a password field that is never prefilled and is cleared after saving; it shows only "Set on <date>" or "Not set". It is a secret, so it is not a catalog setting: it goes through `ISecretStore` and is never returned, logged or audited.
+- **Pushover subscription address** (`Nasha:Alerts:PushoverSubscriptionUrl`) is the ordinary text row below the card, with the alarm confirmation. Without it nobody can subscribe.
+
+Tests: `alert-people.test.ts`, `e2e/alert-people.spec.ts`, and the facts listed in [alarm delivery §17](../architecture/alarm-delivery.md#17-tests).
+
 ## 10. The page (`/admin/`)
 
 Owner only (the `/admin*` route rule, then the API again).
@@ -248,7 +261,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 | The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |
 | | Media | Upload and read link lifetimes, upload block size, the stale-upload age, the photo and PDF size limits and the photo long edge |
 | People and alerts | People and access | Read-only: roles and the sign-up window (links to Entra) and who has which role. Coming soon: invitations, crew access by dates aboard, and the audit log link |
-| | Alerts and devices | Alarm recipients and escalation, the weekly test alarm, quiet hours, alarm thresholds, float-plan and offline rules, and the boat devices allowed to check in |
+| | Alerts and devices | Alarm recipients and escalation (wired), the **Test alarm** row (a button that rings everyone on the list, with live status and the last results; the weekly test stays "Coming soon"), quiet hours, alarm thresholds, float-plan and offline rules, and the boat devices allowed to check in |
 | System | Advanced | Tunable limits (basemap token lifetime and rate limit, the public rate limit, page maxima, newest notes), the simulated-vessel switch, export and reset |
 | | About | Version, build, environment and read-only facts about the Azure setup |
 
@@ -277,7 +290,7 @@ Settings the site holds its own copy of (the boat name, hailing port, cruising r
 - **Words on the page.** Nothing the page can show carries a decision number, a requirement id or a "see the guide" pointer: the API response has no source field (the catalog keeps a developer-only `Source` per entry, dropped by the mapping), and `SettingsTextFacts` and `no-references.test.ts` fail if a reference reaches a label, help text, choice, fact, message or fixture.
   - **This guide keeps its decision references: docs are for developers.** The generated reference lists `Source` for the same reason.
 - **Tests.** `model.test.ts` and `prefs.test.ts` (unit), `zone-draft.test.ts`, `ZoneDialog.test.tsx`, `map/zone-geo.test.ts`, `map/zone-style.test.ts`, `no-references.test.ts`, `e2e/admin-settings.spec.ts` (stubs `/api/settings`, axe in light and dark, desktop and phone), `map/browser-position.test.ts`, `e2e/zone-dialog.spec.ts` (the zone dialog, including the browser-position start view: granted (needs a secure context, so it skips on the serverless host and runs against a localhost server), refused, and Edit never asking: opening from Add and Edit, Escape and focus, slider and field in sync, validation, save and cancel, a real click on the map, the map-failure fallback, axe in both themes at three widths; the basemap files answer 404, so it proves the dialog and the click, not the tiles), the built-page rules in `dist-tests`, and `SettingsReferenceFacts` (the generated reference).
-  - The e2e specs were written but **not run** in the agent sandbox; the page was exercised in a browser against stubbed responses.
+  - The e2e specs run in the agent sandbox with `NASHA_E2E_SERVERLESS=1` (see [e2e specs](e2e-specs.md)); the page was exercised in a browser against stubbed responses.
 
 ## 11. Export and import (decision [#101](../decisions/README.md#decision-101))
 
@@ -344,4 +357,4 @@ An export holds real locations (privacy zones) and email addresses. The verbs **
 
 Writes are not locked against the process runner; the order above is the mitigation. Not done yet (open item 53): the short 0644 window on an existing export, a bounded read of special files, marking invitation emails sensitive, and one audit marker per import.
 
-Today the alarm settings (`Nasha:Alerts:*`) are not wired, so they are not in the file; the rules above are already in force for when they are.
+Today only two alarm settings are wired, the recipients and the escalation time (`Nasha:Alerts:Recipients`, `Nasha:Alerts:EscalateMinutes`; read by the test alarm, [alarm delivery](../architecture/alarm-delivery.md)), so only those two can be in the file; the other `Nasha:Alerts:*` rows are not wired and the rules above are already in force for when they are.

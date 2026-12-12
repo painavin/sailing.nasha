@@ -8,6 +8,7 @@
  *      "NashaApp logbook reassign-person" (decision #62): moves one sign-in identity's work to another (same human, two accounts).
  *      assignedTo always moves; authorship stamps only with --include-authors; --retire-from then deletes the old person document.
  *      --merge (decision #76) does it on every vessel and removes the old person only if nothing references them.
+ *      Both removals refuse while the old person is on the alarm recipients list or holds a Pushover key or alert email (N1).
  *      A dry run unless --apply; safe to run twice. Output is counts, emails and short id prefixes only.
  *
  * Author
@@ -26,6 +27,7 @@ using System.Threading.Tasks;
 
 using NashaLib.Common;
 using NashaLib.People;
+using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
 
@@ -71,8 +73,8 @@ internal sealed class ReassignPersonCommand(
         Option<string> from = new("--from") { Description = "The old identity: email or object id.", Required = true };
         Option<string> to = new("--to") { Description = "The identity that takes over: email or object id.", Required = true };
         Option<bool> includeAuthors = new("--include-authors") { Description = "Also move who wrote notes and who created or edited records." };
-        Option<bool> merge = new("--merge") { Description = "Same person, two sign-ins: move all work and authorship on every vessel, then remove the old person record (not with --retire-from)." };
-        Option<bool> retire = new("--retire-from") { Description = "Then delete the old person from the people list (refused while anything still points at them)." };
+        Option<bool> merge = new("--merge") { Description = "Same person, two sign-ins: move all work and authorship on every vessel, then delete the old person record (not with --retire-from, which deletes it too but moves one vessel)." };
+        Option<bool> retire = new("--retire-from") { Description = "Then delete the old person from the people list (refused while anything still points at them, or while they are on the alarm recipients list or hold a Pushover key or alert email)." };
         Option<bool> apply = new("--apply") { Description = "Write to the logbook. Without it nothing is written." };
         Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         Command verb = new(VerbName, "Move one person's projects and tasks to another sign-in (dry run unless --apply).")
@@ -107,7 +109,7 @@ internal sealed class ReassignPersonCommand(
 
         if (options.Merge && options.RetireFrom)
         {
-            return Error.Validation("--merge and --retire-from can't be combined: --merge removes the old person record, --retire-from keeps it as former.");
+            return Error.Validation("--merge and --retire-from can't be combined: both delete the old person record, and --merge also moves authorship on every vessel.");
         }
 
         if (!Vessels.IsKnown(options.VesselId))
@@ -137,6 +139,21 @@ internal sealed class ReassignPersonCommand(
         if (string.Equals(from.Value.Id, to.Value.Id, StringComparison.OrdinalIgnoreCase))
         {
             return Error.Validation("--from and --to are the same person; there is nothing to move.");
+        }
+
+        // N1: a merge or retire deletes the old person, so it must not drop an alarm channel or a list entry without Navin deciding.
+        if ((options.Merge || options.RetireFrom) && from.Value.Document is not null)
+        {
+            Result<IReadOnlyList<string>> blockers = await AlertBlockersAsync(from.Value, cancellationToken);
+            if (blockers.IsFailure)
+            {
+                return blockers.Error;
+            }
+
+            if (blockers.Value.Count > 0)
+            {
+                return Error.Validation($"Nothing was changed: the {(options.Merge ? "merge" : "retire")} is refused because the old person {string.Join(" and ", blockers.Value)}. Change the alert list or their alert fields yourself first (the Who is alerted card), then run it again.");
+            }
         }
 
         bool includeAuthors = options.IncludeAuthors || options.Merge;
@@ -187,6 +204,37 @@ internal sealed class ReassignPersonCommand(
 
         await console.Out.WriteLineAsync($"Applied: {processed.Sum(item => item.Plan.Changes.Count)} document(s) changed.");
         return removes ? await RetireAsync(from.Value, options.Merge, now, cancellationToken) : Result.Success();
+    }
+
+    // What would be lost by deleting this person: a place on the alarm recipients list, a Pushover key or an alert email.
+    private async Task<Result<IReadOnlyList<string>>> AlertBlockersAsync(Side from, CancellationToken cancellationToken)
+    {
+        PersonRecord record = CosmosDocumentMapping.ToPerson(from.Document!.Body);
+        List<string> blockers = [];
+        if (record.HasPushover)
+        {
+            blockers.Add("holds a Pushover key");
+        }
+
+        if (!string.IsNullOrEmpty(record.AlertEmail))
+        {
+            blockers.Add("holds an alert email");
+        }
+
+        SettingDefinition recipients = SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.AlertRecipients);
+        Result<JsonObject?> read = await new CosmosSettingsStore(documents!).ReadAsync(Vessels.Nasha, SettingDocuments.IdOf(recipients.Area), cancellationToken);
+        if (read.IsFailure)
+        {
+            return read.Error;
+        }
+
+        JsonNode? stored = (read.Value?["values"] as JsonObject)?[SettingKeys.AlertRecipients];
+        if (stored is JsonArray list && list.Any(item => item is JsonValue value && value.TryGetValue(out string? id) && string.Equals(id, from.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            blockers.Insert(0, "is on the alarm recipients list");
+        }
+
+        return Result.Success<IReadOnlyList<string>>(blockers);
     }
 
     private sealed record Processed(string VesselId, IReadOnlyList<StoredDocument> Stored, ReassignPlan Plan);
@@ -365,6 +413,18 @@ internal sealed class ReassignPersonCommand(
         if (left > 0)
         {
             return Error.Conflict($"The old person was not {(merge ? "merged" : "retired")}: {left} reference(s) to them remain, so the record was left in place.");
+        }
+
+        // N1: re-check right before the delete; a person or list change since the first check must still refuse.
+        Result<IReadOnlyList<string>> blockers = await AlertBlockersAsync(from, cancellationToken);
+        if (blockers.IsFailure)
+        {
+            return blockers.Error;
+        }
+
+        if (blockers.Value.Count > 0)
+        {
+            return Error.Conflict($"The old person was not {(merge ? "merged" : "retired")}: the old person {string.Join(" and ", blockers.Value)} now, so the record was left in place.");
         }
 
         DocumentWrite deleted = await documents!.DeleteAsync(
