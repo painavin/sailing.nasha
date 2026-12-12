@@ -1,6 +1,6 @@
 # Runbook: refreshing the basemap from the Azure portal
 
-> Status: **DRAFT** (2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting and the `current.json` fallback are not). How to put a new Protomaps basemap into the private `basemap` container without downloading it to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
+> Status: **DRAFT** (2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap into the private `basemap` container without downloading it to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
 
 ## 1. What this does and why
 
