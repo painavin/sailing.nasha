@@ -13,6 +13,7 @@ const AMBIENT_API = new Set([
   '/api/stats/lifetime', // the Home and Stats figures; tests about them stub it
   '/api/timelapse/years', // the Stats season timelapse; its 404 is the "could not be loaded" card; season-timelapse.spec.ts stubs it
   '/api/client-log', // fire-and-forget error reports
+  '/api/public/site', // the public site values every page warms; its 404 shows nothing; season-card.spec.ts stubs it
 ]);
 
 // The `test` every spec imports. In the serverless harness it serves dist/. Any /api or /.auth call that

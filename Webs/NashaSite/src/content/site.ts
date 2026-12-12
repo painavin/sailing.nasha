@@ -141,6 +141,3 @@ export const equipment: Spec[] = [
   { name: 'Navigation', value: 'Sample make and model' },
   { name: 'Watermaker', value: 'Sample make and model' },
 ];
-
-// S1 general plans, shown with "Sample data". PLACEHOLDER: never a place, a date or a route (S2, S3).
-export const generalPlans = 'Sample: heading south as the weather allows.';
