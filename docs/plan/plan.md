@@ -37,7 +37,7 @@
 |---|---|---|---|
 | **0** | Foundations | Q8, Q11 | **M0: The skeleton runs locally and in production** (on its default Azure address). Trials answered. |
 | **1** | Public face | D1–D4, L1–L7, L10–L12, Q7, Q9 (themes), Q10 (domain, HTTPS), Q13–Q17 | **M1: The landing page is live at sailingnasha.com.** |
-| **2** | Accounts and publishing | A1–A7, A9, A10, B1–B7, F2, F3, F7, S7, X4, Q3, Q4, Q5 (users and roles), Q10 (email), LP16 (no-reply address and contact form only) | **M2: Public launch.** Editors publish posts and journal entries, and readers can subscribe. |
+| **2** | Accounts and publishing | A1–A7, A9, A10, B1–B7, F2, F3, F7, S7, X4, Q3, Q5 (users and roles), Q10 (email), LP16 (no-reply address and contact form only) | **M2: Public launch.** Editors publish posts and journal entries, and readers can subscribe. |
 | **3** | Logbook | P1–P4, P6, P7, F1, F4–F6, M1, M3–M6, X1–X3, X5 | **M3: Projects, maintenance, equipment and documents are tracked,** exportable, and backed up outside Azure. |
 | **4a** | Boat link and location | T1–T5, T8–T11, M2, Q5 (devices, privacy zones), Q12 (simulator), S1–S6, S10, S11, P5 | **M4a: The simulated boat checks in with its Entra token (decision #32).** Passages are built, engine hours arrive automatically, and the public location shows regions only. |
 | **4b** | Stats and timelapse | S8, S9, L8, L9, Q9 (the five boat sections) | **M4b: The season timelapse is on the landing page.** |
@@ -145,7 +145,7 @@ Trials 1 and 2 shape the architecture, so they run first. The others can run lat
   - The browser shrinks and re-encodes.
   - The API issues SAS links and checks the upload (no blob trigger).
   - The backend is built, the upload page is not.
-- Admin screens for users and roles (Q5). Time zones (Q3) and units (Q4) per user.
+- Admin screens for users and roles (Q5). Time zones (Q3) per user.
 
 **Done when (M2):**
 - An editor signs in, publishes a post with iPhone photos, and it appears publicly within a few minutes with no location data in the photos.
