@@ -106,8 +106,10 @@
 | 99 | 2026-12-11 | [The lifetime Passages counter counts Legs: a passage is one Leg.](#decision-99) | Decided |
 | 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.](#decision-100) | Decided |
 | 101 | 2026-12-11 | [Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.](#decision-101) | Decided |
+| 102 | 2026-12-11 | [The season timelapse is a card on the stats page: one calendar year, played from two role-picked endpoints.](#decision-102) | Decided |
 | 103 | 2026-12-11 | [Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.](#decision-103) | Decided; supersedes the last line of [#93](#decision-93) |
 | 104 | 2026-12-11 | [Public site values are served by one allow-listed anonymous read and cached on the client (stale-while-revalidate).](#decision-104) | Decided |
+| 106 | 2026-12-11 | [Public location privacy as built: the delay has no 24-hour floor, the rules are listed once, and delay 0 still honours a hidden passage; documents were brought into line with the code.](#decision-106) | Decided; supersedes the delay floor and rule list of [#94](#decision-94) and the "everything is public" wording of [#98](#decision-98) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2021,4 +2023,22 @@ The browser keeps the last server answer in localStorage, shows it at once, and 
 - **Fail closed:** if the settings never loaded or cannot be read the read is an error, never the catalog default (a sample sentence). A text never saved is empty; an empty saved text is a valid answer.
 - **Rejected options:** building the text into the page (needs a deploy per edit and puts it in crawlers and previews); exposing `GET /api/settings` or a key list parameter (a caller could ask for any key); ETag or 304 for change detection (the static web app may not pass conditional headers); a `version` the client must trust over the text (it is only a change signal).
 - **Left for later:** the cruising region (item #70) and the other published rows stay unwired until each is added through the steps in the doc.
+- **Status:** Decided
+
+<a id="decision-106"></a>
+
+### 106. Public location privacy as built: the delay has no 24-hour floor, the rules are listed once, and delay 0 still honours a hidden passage; documents were brought into line with the code.
+
+*2026-12-11*
+
+Navin's instruction: the code is right, so the documents change. This entry states what is true now and replaces the following text of earlier entries; it changes no code.
+It supersedes the rule list of [#94](#decision-94) where it says "a delay of at least 24 hours" and "the open segment never published", and the sentence of [#98](#decision-98) that says "everything the owner records is public" when the delay is 0.
+
+- **The delay** is any whole number of minutes from 0 to 72 hours (`Nasha:Public:DelayMinutes`); the default and range live in the settings reference, not here. There is no 24-hour floor (#98 already removed it; #94 still lists it).
+- **With the delay above 0** every rule applies: the newest Leg and any open Leg are never public, a Leg ends at or before now minus the delay, a Leg within the hold-back distance of the boat's position is held back, zones are trimmed out with real GPS fixes, and with no zone saved the answer is empty. The one list of rules is [GPS fix processing §6.2](../architecture/gps-fix-processing.md#62-the-rules-in-the-order-the-builder-applies-them).
+- **With the delay at 0** (`PublicTrackingOptions.RulesOff`) there is no delay cutoff, hold-back or zone, and the newest and open Leg are public. Still in force: a passage the Owner hid (#100) stays hidden, a GPS fix dated more than `PublicPassagesBuilder.FutureTolerance` ahead of the clock is left out, the jump cuts, the point caps and the rounding apply, and the answer is served `no-store`.
+- **The public answer's cache** is a memory window per host plus a browser and edge window; their values are in [GPS fix processing §10](../architecture/gps-fix-processing.md#10-constants-in-code). The known limits that #94 points to in `public-passages.md` are now in [§11](../architecture/gps-fix-processing.md#11-known-limits-and-what-this-protects).
+- **Requirements** S3, S4 and S9 were reworded to match (the newest and open Leg rule, no zone means nothing is published, the public season is grouped in UTC).
+
+- **Why:** a reader of #94 or #98 alone would believe the delay cannot go below 24 hours and that delay 0 publishes literally everything.
 - **Status:** Decided

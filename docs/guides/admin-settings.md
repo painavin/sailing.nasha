@@ -85,7 +85,7 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
 ## 6. Reading settings from other code
 
 - `ISettingsReader.GetAsync` returns a snapshot (`Get<T>(key)`: the stored value, else the catalog default).
-  - It is **cached for 30 seconds** (`SettingsReader.CacheLifetime`) and refreshed at once after a save in the same process.
+  - It is **cached for `SettingsReader.CacheLifetime`** and refreshed at once after a save in the same process.
   - A clock that jumped back counts as stale.
   - The settings page, `GET /api/settings` and the CLI reads all use this cache.
 - **`HasLoaded`:** a snapshot says whether the store was ever read.
@@ -95,9 +95,9 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
   - A CLI run (`tracking stats`) and the public source have no refresh service, so they call it themselves: **`PublicPassageSource` and `LifetimeStatsProcessor` take `IOptionsMonitor<T>` and `await settings.RefreshAsync` at the start of every run; if the store can't be read (or never loaded) the run throws, and nothing is published, stored or audited.**
   - `PublicPassagesSettingsFacts` runs them in a freshly composed process to prove a stored zone, hold-back, delay and start date change the output.
   - A stored list (zones) replaces an appsettings list rather than adding to it.
-- **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay above its range written by a portal edit or an old build; the retired `Nasha:Public:DelayHours` key from an older build is ignored, so the delay is 24:00 until it is set again) is skipped, so the default applies.
+- **A stored value is checked as it loads**, not only when saved: a value out of range (a public delay above its range written by a portal edit or an old build; the retired `Nasha:Public:DelayHours` key from an older build is ignored, so the default delay applies until it is set again) is skipped, so the default applies.
   - A key whose value can't be read (wrong shape) is skipped and **its name, never its value,** is logged; the other settings still load.
-- `SettingsRefreshService` (NashaApi) reloads every 30 seconds.
+- `SettingsRefreshService` (NashaApi) reloads every `SettingsReader.CacheLifetime`.
   - A failed load is logged as an error and retried; while the snapshot has never loaded it also logs the fixed critical line "The owner's settings have never loaded..." to alert on, and `HasLoaded` stays false.
   - Last good values stay in use after a later failure.
 - `services.AddSettingsBackedOptions<T>(section)` lays stored values over the bound options and re-creates them when a value changes, so an **`IOptionsMonitor<T>` consumer sees a saved value with no code change**.
