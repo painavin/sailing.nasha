@@ -26,6 +26,24 @@
 
 - **Alarm work plan, 2026-12-11 (Navin):** build the "Who is alerted" and "Test alarm" cards, a Pushover module in `NashaLib/Notify/Pushover/`, the Pushover application token stored as a secret (Key Vault in production, a table in the local SQLite database), and per-person subscription fields. Navin dropped the group-based subscription (matching a key to a person would depend on what the person typed) and is testing the URL-based subscription, where Pushover redirects the subscriber to our page with their own key. The weekly test timer stays "Coming soon" (a configurable one later), the delivery-failed email fallback is a TODO, and two agents will split the work after the contract. Measured with Navin's application (2026-12-11): the URL-based redirect returns our `rand` and a key specific to our application (valid for both of his phones); a blank key with `pushover_unsubscribed=1` means the person left (no key is returned for it) and the old key is then invalid; an emergency send was acknowledged and its receipt read back, and `acknowledged_by` is the account key, not the subscription key (do not store it). Design: each person subscribes from a "Pushover alarms" section on the Account page while signed in (Owner, Crew, Lookout, Editor); the return page `/alerts/subscribed/` is gated by role and the API checks the principal; a one-time `rand` (15 minutes, bound to that person, burned on use) stays because a forged return link would otherwise send a person's alarms to an attacker's phone; no shareable link. The Pushover subscription base URL must be changed from `https://www.sailingnasha.com/test/` to `https://www.sailingnasha.com/`. Navin's go 2026-12-11: the contract (`ISecretStore` in `Common/SecretStore/` (never name a folder `Secrets`: `.gitignore` ignores `secrets/`), `IPushoverClient`, `IAlertRecipients`, `IAlertMailer`, the new `PersonRecord` fields) is committed; agent A `agent/pushover-alarms` (module, secret stores, mailer, test alarm, Test alarm card, Key Vault role) and agent B `agent/alert-people` (people stores, subscribe flow, Account page, return page, routes, subscription URL and token settings, Who is alerted card) write code that compiles and do NO testing; agent C `agent/alerts-integration` then merges both and does all the testing, then the independent safety and privacy reviews, then Navin's look. Anyone who has subscribed can be added to the alert list. Settings Navin asked for: the Pushover subscription URL (`Nasha:Alerts:PushoverSubscriptionUrl`) and the API token (write-only, secret store). TODO: the delivery-failed email fallback; the configurable test timer stays "Coming soon". **Waits on:** agents A and B.
 
+- **Agent A finished (2026-12-11), branch `agent/pushover-alarms`, last commit `3f5ff86`; nothing run but the compile checks.** Leftovers it reported, each to settle before the first real alarm:
+  - Application Insights dependency telemetry may record the Pushover receipt call's address, which carries the application token in its query string. Check and redact it. **Waits on:** agent C, then a look at the telemetry.
+  - The informational ACS email needs the app settings `Nasha__AlertMail__AcsEndpoint` and `Nasha__AlertMail__Sender`; they are not in Bicep, so in Azure the email reports "not set up". **Waits on:** Navin (a Bicep change, what-if first).
+  - `Nasha:Alerts:Recipients` is a list of emails and `IAlertRecipients` maps people; confirm agent B's mapping keeps the setting's order. **Waits on:** agent C.
+  - In Test and Prod a missing `Nasha__SecretStore__VaultName` stops startup, so the infra (vault name setting and the set-secret-only Key Vault role, which has had no what-if) must deploy before the code. **Waits on:** Navin (what-if and approval).
+  - Not built: the delivery-failed email fallback (TODO), the configurable weekly test timer and its "nobody acknowledged" alert, quiet hours, and wiring `EscalationMachine` to real alarms.
+  - The stored test alarm record holds Pushover receipts (usable only with the application token); no answer, log or audit carries them. Decide whether to drop them once a test finishes. **Waits on:** Navin.
+  - If Pushover is down while a test runs, the result can end as "none acknowledged" with a "receipt could not be read" line; there is no separate outcome. **Waits on:** Navin.
+  - Locally there is no timer, so a local test advances only while the page is open.
+- **Agent B finished (2026-12-11), branch `agent/alert-people`, last commit `a0acbb5`, 62 files; nothing run but the compile checks.** Leftovers it reported:
+  - `Nasha:Site:PublicUrl` (default `https://www.sailingnasha.com/`, which Pushover needs) is new: who sets it for Local and staging? **Waits on:** Navin.
+  - `ReassignPerson --merge` does not carry a merged-away person's Pushover key or alert email. Decide whether it should. **Waits on:** Navin.
+  - When an Owner "check subscribers" or a remove clears someone's key, the person is not told (it only audits). Decide whether to notify them. **Waits on:** Navin.
+  - If Pushover's referrer is not our site, a signed-out person who returns lands on the account page, not the return page; the page says to press Subscribe again either way. Accepted unless Navin wants more.
+  - The self-service subscribe routes have no rate limit of their own (they are signed in and role-gated).
+  - An imported settings file can set `Recipients` ids without the "has subscribed" check (the card's save has it); the shape check and the minimum of one still apply.
+  - No test for `RetirePersonCommand --erase` clearing the alert fields, and no unit test renders `AlertPeopleCard` (the e2e spec covers it). Agent C.
+
 ### 41. Hand runs: leftovers from the run lock (from #14)
 
 - A hand step has no time budget: one that outlives the lease (5 minutes by default), most likely a `--rebuild` on a large log, can be taken over by a queued run. Documented as a known limit. Decide: leave it, or give the hand step a longer lease or a lease renewal.
@@ -87,6 +105,14 @@
 - Leftovers from `agent/media-limits`: the comments at `attach/photo.ts:23` (names `LogbookLimits.MaxPhotoBytes`, which no longer exists) and `attach/attach.ts:14`, and the "50 MiB PDF" prose at `architecture.md:205` and `:207` and `site-design.md:556`, change with this item.
 - Until this is done a saved photo or PDF limit changes only what the server accepts, not what the browser shrinks to, so keep `Nasha:Media:PhotoLongEdgePx` "Coming soon". **Waits on:** `agent/media-limits` being merged.
 
+### 74. Public privacy docs match the code: leftovers (from `agent/docs-privacy-sync`)
+
+- The catalog and the generated settings reference still list `Nasha:Public:RegionSize`, `OverrideEnabled` and `OverrideText` as "Coming soon"; S2 says there are no regions, so `RegionSize` contradicts it (#70 already drops the two override rows when it is built). **Waits on:** Navin (drop `RegionSize` now?).
+- Stale comments in code: `PublicTrackingOptions.cs` header points at `docs/guides/lifetime-stats.md` (the owner is `public-passages.md` and GPS fix processing section 6); the `MaxPassages` comment in `PublicPassagesBuilder.cs` says "the stored document" though nothing is stored any more.
+- `privacy.astro` line 30, "never the passage we're on now", does not mention the switch that turns the rules off; the page text is public wording, so it is Navin's to change. **Waits on:** Navin.
+- GPS fix processing section 14 ("Requirements that disagree with the code") now mostly says they were updated; it can be shortened later.
+- Decision #94's body still says the known limits are in `public-passages.md` (left as written; #106 points at the right place).
+
 ### 66. Privacy review 5: low findings (from #44)
 
 - N1 (low, plausible, needs hand-edited data): a Leg with a bad point in its line is dropped from the working list in `PublicPassagesBuilder.cs`; if it was the latest or open Leg its line no longer serves as a hold-back reference (the newest GPS fixes and the newest segment end still cover the boat). Fix: fail the whole answer, as for the references; no test yet.
@@ -118,10 +144,6 @@
 - D2 stay classification (nights at anchor, on moorings, in marinas).
 - S6 live feed: Crew and the Lookout see the exact, live position, including inside a privacy zone. Built as the last known GPS fix only; there is no live feed. Decide when the boat side can send live data.
 - The GeoTimeZone package: not added. The boat time zone setting covers it for now.
-
-### 13. Simplification candidates
-
-- From the fix-processing doc, section 15 (re-slicing the GPS fixes per Leg is ruled out by Navin, decision #103; four other candidates are done or need nothing): three caches in a row; 14 builder rules and two zone trims; duplicated helpers (the stamp, the segment-set hash and the separate public step are gone with decision #103). Go through them once the doc is merged. **Waits on:** Navin.
 
 ### 15. Decision log
 
@@ -196,4 +218,5 @@ The owner's settings page lists every setting; those below still show "Coming so
 | 67 | Where we are: the eye on the From/To row (smaller, rounded rectangle), a second click deselects a Leg and the map shows all passages; merged, Navin's look pending; deselecting on the public page has no e2e of its own, and a click on empty map still goes back to the newest passage | 2026-12-11 |
 | 44 | S5 hide a single passage from the public: built (decision #100, a field on the Leg), the public passages computed at request time (decision #103), two independent privacy reviews (SAFE TO DEPLOY), merged, deployed by CI, checked live, and Navin's live hide-and-show test done (the Leg next to a hidden newest Leg stays withheld by the hold-back rule, by design); the rules-off `no-store` header is covered by tests only and was not tried on production; the override text half of S5 is #70 | 2026-12-11 |
 | 69 | Season timelapse: Play follows the boat and zooms in, Pause zooms out, Follow is a toggle (`FOLLOW_ZOOM`); merged, Navin's look pending; the actual zoom level and centring have no test assertion | 2026-12-11 |
+| 13 | Simplification candidates (gps-fix-processing section 15): Navin closed it with no code change; the branch with the helper refactor and the cache drop was discarded unmerged | 2026-12-11 |
 | 72 | General plans editable in admin and read from the settings (decision #104): `GET /api/public/site`, the client cache, an empty save and default, independent review SAFE TO DEPLOY; merged; Navin's look at the card on a running NashaWeb pending; NashaWeb has no exception handler (only the local host, left as it is unless Navin asks) | 2026-12-11 |
