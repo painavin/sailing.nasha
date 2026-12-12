@@ -66,7 +66,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
             return refused;
         }
 
-        // One byte over the biggest file is enough to know it is too large.
+        // One byte over the biggest file any setting allows; the per-upload limit is checked when the slot is requested.
         using MemoryStream buffer = new();
         byte[] chunk = new byte[64 * 1024];
         int read;

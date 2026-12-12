@@ -70,7 +70,7 @@ public sealed partial class LogbookApi
         {
             Caption = caption,
             Capture = capture,
-        });
+        }, mediaOptions.CurrentValue.Limits);
         if (valid.IsFailure)
         {
             return valid.Error;

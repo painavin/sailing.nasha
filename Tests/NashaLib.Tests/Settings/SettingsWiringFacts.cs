@@ -61,6 +61,7 @@ public sealed class SettingsWiringFacts
         Assert.Equal(("America/New_York", 10, 10, 200, 100, 5), (logbook.BoatTimeZone, logbook.PlannedPageSize, logbook.CompletedPageSize, logbook.OpenSectionLimit, logbook.MaxPageSize, logbook.LatestNotes));
         MediaOptions media = new();
         Assert.Equal((30, 3, 4 * 1024 * 1024, 24), (media.UploadUrlMinutes, media.ReadUrlMinutes, media.BlockSizeBytes, media.StalePendingHours));
+        Assert.Equal((1_000_000L, 50L * 1024 * 1024), (media.Limits.MaxPhotoBytes, media.Limits.MaxDocumentBytes));
         BasemapTokenOptions token = new();
         Assert.Equal((60, 15, 60), (token.TokenLifetimeMinutes, token.RenewalMarginMinutes, token.RateLimitPerMinute));
         Assert.Equal(60, new SiteOptions().PublicRateLimitPerMinute);
@@ -270,6 +271,25 @@ public sealed class SettingsWiringFacts
         await process.SaveAsync(Key(MediaOptions.SectionName, "BlockSizeBytes"), JsonValue.Create(1024 * 1024)!);
 
         Assert.Equal(1024 * 1024, (await api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest(900)), None)).Value.Upload.BlockSizeBytes);
+    }
+
+    [Fact]
+    public async Task StoredUploadLimitsChangeWhichNewFilesGetASlot()
+    {
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        using SettingsProcess process = new();
+        LogbookApi api = ApiOver(fixture, process);
+        UploadAttachmentRequest photo = F.UploadRequest(1_500_000);
+        UploadAttachmentRequest pdf = new(NoteAttachmentKind.Document, "manual.pdf", NoteMedia.PdfType, 60L * 1024 * 1024, false);
+        Assert.Equal(ErrorKind.Validation, (await api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, photo), None)).Error?.Kind);
+        Assert.Equal(ErrorKind.Validation, (await api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, pdf), None)).Error?.Kind);
+
+        await process.SaveAsync(Key(MediaOptions.SectionName, "MaxPhotoBytes"), JsonValue.Create(2_000_000)!);
+        await process.SaveAsync(Key(MediaOptions.SectionName, "MaxPdfMiB"), JsonValue.Create(100)!);
+
+        Assert.True((await api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, photo), None)).IsSuccess);
+        Assert.True((await api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, pdf), None)).IsSuccess);
     }
 
     [Fact]
