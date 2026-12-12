@@ -25,6 +25,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 using Xunit;
 
@@ -149,7 +150,7 @@ public sealed class StayKindStoredFacts
         await WriteAsync(stay, body, etag);
         InMemoryGpsFixStore gpsFixes = new();
         await gpsFixes.WriteAsync(new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).GpsFixes, None);
-        PassageLogProcessor processor = new(gpsFixes, Store, new LegStaySplitter(), new InMemoryAuditLog(), TestRules.Source(null, "UTC"), TimeProvider.System);
+        PassageLogProcessor processor = new(gpsFixes, Store, new LegStaySplitter(), new InMemoryAuditLog(), TestRules.Source(null, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
 
         SegmentsRun dry = (await processor.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Rebuild = true }, None)).Value;
         Result<SegmentsRun> refused = await processor.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Rebuild = true, Apply = true }, None);
@@ -218,7 +219,7 @@ public sealed class StayKindRebuildFacts
     {
         ISegmentStore store = cosmos ? new CosmosSegmentStore(new FakeLogbookDocuments()) : new InMemorySegmentStore();
         await _gpsFixes.WriteAsync([new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, "g1", SyntheticTrack.Origin, 10, 20, true)], None);
-        return (store, new PassageLogProcessor(_gpsFixes, store, _splitter, new InMemoryAuditLog(), TestRules.Source(null, "UTC"), TimeProvider.System));
+        return (store, new PassageLogProcessor(_gpsFixes, store, _splitter, new InMemoryAuditLog(), TestRules.Source(null, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System));
     }
 
     private static SegmentRunRequest Run(bool rebuild, bool confirm = true) => new(Vessels.Nasha) { Apply = true, Rebuild = rebuild, ConfirmHiddenLoss = confirm };

@@ -96,6 +96,7 @@ public sealed class PassageLogProcessor(
     ILegStaySplitter splitter,
     IAuditLog auditLog,
     SplitRulesSource rulesSource,
+    ISettingsReader settings,
     TimeProvider timeProvider)
 {
     public const string Actor = "segments";
@@ -120,6 +121,8 @@ public sealed class PassageLogProcessor(
             return gpsFixes.Error;
         }
 
+        // The rules come from the stored settings: load them first, or a host or CLI run that has not read them splits on defaults.
+        await settings.GetAsync(cancellationToken);
         SplitRules rules = rulesSource.Current;
         string version = rules.SplitterVersion;
         LegStaySplit split = splitter.Split(vesselId, gpsFixes.Value, rules);
