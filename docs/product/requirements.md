@@ -210,7 +210,7 @@ This website is:
 | Q1 | Hosted entirely on **Microsoft Azure**. The target is **about $10–35 a month**. |
 | Q2 | **Decided stack:** see the table after this section. |
 | Q3 | **All times are stored in UTC** and shown in the boat's local time zone, which changes as the boat cruises. Stored dates are epoch milliseconds (decision #81); the API sends ISO. |
-| Q4 | **Units** are each user's choice, for example knots, nautical miles, feet or metres, °F or °C, gallons or litres. |
+| Q4 | **Dropped** (Navin, 2026-12-11): units are no longer each user's choice. The site shows one fixed set. The ID stays so it is not reused. |
 | Q5 | **Admin screens:** invite users, change roles, register and revoke boat devices, manage privacy zones. |
 | Q6 | **Monitoring of the site itself:** a status page, alerts on server errors, rate limits on public pages. |
 | Q7 | Pages work well on phones. |

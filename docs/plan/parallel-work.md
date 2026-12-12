@@ -129,7 +129,7 @@ Trials 1 and 2 shape the architecture, so they go in the first wave. The rest ca
 | **Stream B: blog and journal** | API and screens, TipTap editor, drafts, scheduling, autosave, hold until departure, RSS, rebuild on publish (B1–B3, B5–B7) |
 | **Stream C: email** | Azure Communication Services, SPF, DKIM and DMARC, sign-up and unsubscribe, the contact form, consent records (B4, Q10, Q17, LP16) |
 | **Stream D: photos** | Direct uploads that resume, HEIC conversion, thumbnails, stripping photo location, the Event Grid blob trigger (F2, F3, F7, S7) |
-| **Main session** | Small items: consent per person (A10), time zones and units per user (Q3, Q4) |
+| **Main session** | Small items: consent per person (A10), time zones per user (Q3) |
 | **Review** | Security review of sign-in, and a visibility check that no Private content can be read without permission |
 
 ### Phase 3: logbook

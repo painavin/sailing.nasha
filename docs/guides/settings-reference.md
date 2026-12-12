@@ -7,13 +7,13 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**118 settings:** 36 wired, 63 coming soon, 19 shown only (facts and links).
+**117 settings:** 36 wired, 62 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
 | Area | Settings | Wired |
 |---|---|---|
-| [General](#area-general) | 12 | 2 |
+| [General](#area-general) | 11 | 2 |
 | [Public and privacy](#area-public) | 21 | 3 |
 | [Map and tracking](#area-map) | 22 | 16 |
 | [Projects](#area-projects) | 8 | 6 |
@@ -47,7 +47,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-general-boatname"></a>Boat name | `Nasha:General:BoatName` | Value | SV Nasha | 1 to 60 characters | - | Coming soon | Owner | Shown in the header, the page titles and link previews. | none yet | - | content/site.ts |
 | <a id="nasha-general-hailingport"></a>Hailing port | `Nasha:General:HailingPort` | Value | Seattle, WA | 1 to 60 characters | - | Coming soon | Owner | Where she is registered. Not where she is now. | none yet | - | requirements §1 |
 | <a id="nasha-logbook-boattimezone"></a>Boat time zone | `Nasha:Logbook:BoatTimeZone` | Value | America/New_York | a time zone from the shared list "time-zones" | - | Wired | Owner | Times on the site are shown in this zone, and a stay needs a midnight in it. Stored times stay in UTC. One zone for the whole log. | LogbookApi | - | LogbookOptions.BoatTimeZone; D1; Q3 |
-| <a id="nasha-general-defaultunits"></a>Default units | `Nasha:General:DefaultUnits` | Value | Nautical | Nautical, Metric, Imperial | - | Coming soon | Owner | What new visitors see until they choose their own. | none yet | provisional default | Q4 |
 
 ### Season card
 
