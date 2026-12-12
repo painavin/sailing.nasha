@@ -27,6 +27,16 @@ namespace NashaLib.People;
 // LeftAt is set by `logbook retire-person`; documents written before it read as not left.
 public sealed record PersonRecord(string Id, string DisplayName, string? Email, IReadOnlyList<string> Roles, DateTimeOffset LastSeen, DateTimeOffset? LeftAt = null)
 {
+    // The alarm channels (N1, open item 40). Personal data, never in a response. A sign-in write must keep them (they are not part of the sign-in).
+    public string? PushoverKey { get; init; }
+
+    public DateTimeOffset? PushoverSubscribedAt { get; init; }
+
+    public string? AlertEmail { get; init; }
+
+    // One subscribe or unsubscribe attempt at a time: only a hash of the random value is stored.
+    public PendingPushoverAttempt? PendingPushover { get; init; }
+
     // Records only the last sign-in's day, so an unchanged person costs one write a day.
     [FixedLimit(FixedLimitArea.Time, "A person record is rewritten when the new sign-in is more than this later than the stored one")]
     public static readonly TimeSpan RefreshAfter = TimeSpan.FromDays(1);
@@ -59,3 +69,11 @@ public sealed record PersonRecord(string Id, string DisplayName, string? Email, 
 
     public PortalPerson ToPerson() => new(Id, DisplayName, Roles, Email, LeftAt);
 }
+
+public enum PendingPushoverKind
+{
+    Subscribe,
+    Unsubscribe,
+}
+
+public sealed record PendingPushoverAttempt(string RandHash, DateTimeOffset ExpiresAt, PendingPushoverKind Kind);
