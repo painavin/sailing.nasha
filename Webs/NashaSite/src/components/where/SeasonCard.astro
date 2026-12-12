@@ -1,6 +1,7 @@
 ---
-// S1: the region name and the general plans, the same for every audience.
-import { generalPlans, site } from '../../content/site';
+// S1: the region name, the same for every audience. The general plans text comes from the public site values in the browser.
+import { site } from '../../content/site';
+import GeneralPlans from './GeneralPlans';
 ---
 
 <section aria-labelledby="season-heading" class="rounded-[20px] border border-line bg-surface p-6">
@@ -11,8 +12,5 @@ import { generalPlans, site } from '../../content/site';
   <p class="mt-2 text-ink-muted">
     Our cruising region. We share the area we’re in, never the spot.
   </p>
-  <div class="mt-5 border-t border-line pt-4">
-    <p class="eyebrow text-ink-muted">General plans</p>
-    <p class="mt-1.5">{generalPlans}</p>
-  </div>
+  <GeneralPlans client:load />
 </section>

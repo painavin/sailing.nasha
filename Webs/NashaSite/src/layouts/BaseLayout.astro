@@ -81,6 +81,13 @@ const activeTab = tab ?? activeTabFor(pagePath);
 </html>
 
 <script>
+  // Warms the public site values for the next page, whether or not this one shows them (throttled in the store).
+  import { startPublicSiteRefresh } from '../lib/public-site/start-refresh';
+
+  startPublicSiteRefresh();
+</script>
+
+<script>
   // Keeps anchors and focused content clear of the sticky header (WCAG 2.4.11).
   const header = document.getElementById('site-header');
   if (header !== null) {

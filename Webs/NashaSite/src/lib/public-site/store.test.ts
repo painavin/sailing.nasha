@@ -1,0 +1,236 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  FALLBACK,
+  GENERAL_PLANS_MAX,
+  PUBLIC_SITE_KEY,
+  PUBLIC_SITE_MIN_REFRESH_MS,
+  PUBLIC_SITE_SCHEMA,
+  createPublicSiteStore,
+  parseAnswer,
+  parseStored,
+  type PublicSiteAnswer,
+  type PublicSiteStoreOptions,
+} from './store';
+
+const NOW = 1_800_000_000_000;
+
+function answer(text: string, version = 'aaaa1111'): PublicSiteAnswer {
+  return { version, values: { generalPlans: text } };
+}
+
+function stored(text: string, fetchedAt = NOW, version = 'aaaa1111'): string {
+  return JSON.stringify({
+    schema: PUBLIC_SITE_SCHEMA,
+    version,
+    fetchedAt,
+    values: { generalPlans: text },
+  });
+}
+
+class FakeEvents {
+  private handler: ((event: Event) => void) | null = null;
+  addEventListener = vi.fn((_type: string, handler: unknown) => {
+    this.handler = handler as (event: Event) => void;
+  });
+  removeEventListener = vi.fn(() => {
+    this.handler = null;
+  });
+  fire(key: string | null): void {
+    this.handler?.({ key } as unknown as Event);
+  }
+}
+
+function setup(initial?: string, fetchAnswer?: PublicSiteStoreOptions['fetchAnswer']) {
+  const data = new Map<string, string>();
+  if (initial !== undefined) data.set(PUBLIC_SITE_KEY, initial);
+  const clock = { now: NOW };
+  const events = new FakeEvents();
+  const fetcher = vi.fn(fetchAnswer ?? (() => Promise.resolve(answer('from server'))));
+  const store = createPublicSiteStore({
+    storage: () => ({
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, value) => void data.set(key, value),
+    }),
+    fetchAnswer: fetcher,
+    now: () => clock.now,
+    events,
+  });
+  return { store, data, clock, events, fetcher };
+}
+
+describe('parseStored', () => {
+  it.each([
+    ['not json', '{nope'],
+    ['an array', '[]'],
+    [
+      'another schema',
+      JSON.stringify({ schema: 99, version: 'v', fetchedAt: 1, values: { generalPlans: '' } }),
+    ],
+    ['no values', JSON.stringify({ schema: PUBLIC_SITE_SCHEMA, version: 'v', fetchedAt: 1 })],
+    [
+      'a number for the text',
+      JSON.stringify({
+        schema: PUBLIC_SITE_SCHEMA,
+        version: 'v',
+        fetchedAt: 1,
+        values: { generalPlans: 5 },
+      }),
+    ],
+    [
+      'no version',
+      JSON.stringify({ schema: PUBLIC_SITE_SCHEMA, fetchedAt: 1, values: { generalPlans: 'x' } }),
+    ],
+    [
+      'no time',
+      JSON.stringify({ schema: PUBLIC_SITE_SCHEMA, version: 'v', values: { generalPlans: 'x' } }),
+    ],
+    ['an oversized text', stored('x'.repeat(GENERAL_PLANS_MAX + 1))],
+    ['an oversized entry', `${stored('x')}${' '.repeat(5000)}`],
+  ])('treats %s as empty', (_name, raw) => {
+    expect(parseStored(raw)).toBeNull();
+  });
+
+  it('keeps a good entry, an empty text included', () => {
+    expect(parseStored(stored(''))?.values.generalPlans).toBe('');
+    expect(parseStored(stored('x'.repeat(GENERAL_PLANS_MAX)))?.values.generalPlans).toHaveLength(
+      GENERAL_PLANS_MAX,
+    );
+  });
+});
+
+describe('parseAnswer', () => {
+  it('rejects anything that is not the expected shape', () => {
+    expect(parseAnswer(undefined)).toBeNull();
+    expect(parseAnswer({ generalPlans: 1, version: 'v' })).toBeNull();
+    expect(parseAnswer({ generalPlans: '', version: '' })).toBeNull();
+    expect(parseAnswer({ generalPlans: '', version: 'v' })).toEqual({
+      version: 'v',
+      values: { generalPlans: '' },
+    });
+  });
+});
+
+describe('the public site store', () => {
+  it('has the neutral fallback: no plans text', () => {
+    expect(FALLBACK.generalPlans).toBe('');
+    expect(setup().store.getSnapshot()).toEqual({ known: false, values: FALLBACK });
+  });
+
+  it('shows the cached text at once', () => {
+    expect(setup(stored('cached text')).store.getSnapshot()).toEqual({
+      known: true,
+      values: { generalPlans: 'cached text' },
+    });
+  });
+
+  it('ignores a malformed cache and never writes the fallback', async () => {
+    const { store, data } = setup('{broken', () => Promise.resolve(null));
+    expect(store.getSnapshot().known).toBe(false);
+    await store.refresh();
+    expect(store.getSnapshot().known).toBe(false);
+    expect(data.get(PUBLIC_SITE_KEY)).toBe('{broken');
+  });
+
+  it('caches an empty server text as empty and shows nothing', async () => {
+    const { store, data } = setup(undefined, () => Promise.resolve(answer('')));
+    await store.refresh();
+    expect(store.getSnapshot()).toEqual({ known: true, values: { generalPlans: '' } });
+    expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.values.generalPlans).toBe('');
+  });
+
+  it('skips the call when the cached answer is under a minute old, and asks again after', async () => {
+    const { store, clock, fetcher } = setup(stored('old', NOW - PUBLIC_SITE_MIN_REFRESH_MS + 1));
+    await store.refresh();
+    expect(fetcher).not.toHaveBeenCalled();
+    clock.now += 2;
+    await store.refresh();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let a saved time in the future hold a refresh off', async () => {
+    const { store, fetcher } = setup(stored('old', NOW + 10 * PUBLIC_SITE_MIN_REFRESH_MS));
+    await store.refresh();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one call while one is in flight', async () => {
+    let release: (value: PublicSiteAnswer) => void = () => undefined;
+    const { store, fetcher } = setup(
+      undefined,
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    const first = store.refresh();
+    const second = store.refresh();
+    release(answer('once'));
+    await Promise.all([first, second]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().values.generalPlans).toBe('once');
+  });
+
+  it('updates the cache and notifies on a changed version', async () => {
+    const { store, data, clock } = setup(stored('old', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS), () =>
+      Promise.resolve(answer('new', 'bbbb2222')),
+    );
+    const listener = vi.fn();
+    store.subscribe(listener);
+    await store.refresh();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().values.generalPlans).toBe('new');
+    expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)).toMatchObject({
+      version: 'bbbb2222',
+      fetchedAt: clock.now,
+    });
+  });
+
+  it('stores the new time but stays quiet when the version is the same', async () => {
+    const { store, data, clock } = setup(stored('same', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS), () =>
+      Promise.resolve(answer('same')),
+    );
+    const listener = vi.fn();
+    const before = store.getSnapshot();
+    store.subscribe(listener);
+    await store.refresh();
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toBe(before);
+    expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.fetchedAt).toBe(clock.now);
+  });
+
+  it('keeps the cache and says nothing when the call fails or throws', async () => {
+    for (const failure of [
+      () => Promise.resolve(null),
+      () => Promise.reject(new Error('offline')),
+    ]) {
+      const { store, data } = setup(stored('kept', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS), failure);
+      const listener = vi.fn();
+      store.subscribe(listener);
+      await expect(store.refresh()).resolves.toBeUndefined();
+      expect(listener).not.toHaveBeenCalled();
+      expect(store.getSnapshot().values.generalPlans).toBe('kept');
+      expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.values.generalPlans).toBe('kept');
+    }
+  });
+
+  it('follows another tab through the storage event, and ignores other keys', () => {
+    const { store, data, events } = setup(stored('first'));
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
+    data.set(PUBLIC_SITE_KEY, stored('second', NOW, 'cccc3333'));
+    events.fire('something-else');
+    expect(listener).not.toHaveBeenCalled();
+    events.fire(PUBLIC_SITE_KEY);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().values.generalPlans).toBe('second');
+    unsubscribe();
+    expect(events.removeEventListener).toHaveBeenCalled();
+  });
+
+  it('works from memory when storage is denied', async () => {
+    const store = createPublicSiteStore({
+      storage: () => null,
+      fetchAnswer: () => Promise.resolve(answer('memory only')),
+      now: () => NOW,
+    });
+    await store.refresh();
+    expect(store.getSnapshot().values.generalPlans).toBe('memory only');
+  });
+});

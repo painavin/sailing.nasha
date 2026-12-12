@@ -66,6 +66,10 @@ async function mockLogbook(
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
+    // Every page warms the public site values; that call is not what these specs count.
+    if (path === '/api/public/site') {
+      return json(route, 404, { status: 404, title: 'Ignored by this test' });
+    }
     calls.push({ method, path, body: request.postDataJSON() as unknown });
     if (override !== undefined && (await override(route, method, path))) {
       return;
