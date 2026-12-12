@@ -37,6 +37,16 @@ Card names for conversation: Season, Privacy, Live, Passage, Map, Play.
 
 Checked at 1360, 1024, 820 and 390 px: every card's box is identical in the two views (`e2e/where-we-are.spec.ts` repeats the check).
 
+### On a phone (below lg, 1023 px and under)
+
+The same breakpoint as `useNarrow` (the Live card's strip). Desktop is not touched: every phone rule is `max-lg:` or `lg:hidden`, or rendered only when `useNarrow()` is true.
+
+- **Play ribbon** (`PlayRibbon.tsx`, region "Voyage controls"): lies over the bottom of the map frame, above the scale bar and attribution. Play and Pause, the Voyage time slider, one speed button that steps through the speeds and the boat time. It drives the same `usePlayer` as the Play card. It shows only while a Leg is picked. Colour by speed is a desktop control only.
+- **Play card and Passages list** are hidden below lg (`max-lg:hidden` in `SLOT.passage` and `SLOT.play`).
+- **Passage picker** (`PassagePicker.tsx`, built on `components/ui/SelectField.tsx`, the Stats page's Year look): a drop-down at the top right above the map, in the same list order as the list (newest first), labelled "Passages" or "Past passages". Choosing one opens it as a click on its row does. It carries only what the rows already say (Leg number or Stay kind, and the date). The row keeps its height while loading so the map does not move.
+- The Owner's eye and Stay kind button live on the list rows, so on a phone they are not available; the Owner uses a wider screen.
+- The map's fit keeps `RIBBON_BOTTOM` clear along the bottom while the ribbon shows.
+
 ## Which audience, before first paint
 
 The page builds both blocks.
@@ -93,4 +103,4 @@ Crew times use the boat's zone (Q3).
 
 ## Tests
 
-`src/components/where/where.test.tsx` (fake coordinates only), `src/components/map/map.test.tsx`, `src/lib/site-tabs.test.ts` and `roles-cache.test.ts` (the hide-for attribute), `public.test.tsx`, `dist-tests/`, `e2e/where-we-are.spec.ts`, API tests in `Tests/NashaLib.Tests/Tracking/TrackingApiFacts.cs` and `Hosts/TrackingHostFacts.cs`.
+`src/components/where/where.test.tsx` (fake coordinates only), `src/components/map/map.test.tsx`, `src/lib/site-tabs.test.ts` and `roles-cache.test.ts` (the hide-for attribute), `public.test.tsx`, `mobile.test.tsx` (ribbon and picker), `dist-tests/`, `e2e/where-we-are.spec.ts` (phone and desktop), API tests in `Tests/NashaLib.Tests/Tracking/TrackingApiFacts.cs` and `Hosts/TrackingHostFacts.cs`.

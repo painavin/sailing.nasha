@@ -7,8 +7,10 @@ export const SLOT = {
   season: 'min-w-0 lg:col-span-4 lg:col-start-1 lg:row-start-1',
   map: 'min-w-0 lg:col-span-8 lg:col-start-5 lg:row-span-2 lg:row-start-1',
   // Relative, so the card inside can fill the two rows it spans without adding to the row heights.
-  passage: 'relative min-w-0 lg:col-span-4 lg:col-start-1 lg:row-span-2 lg:row-start-2',
-  play: 'min-w-0 lg:col-span-8 lg:col-start-5 lg:row-start-3',
+  // Below lg the Passages list and the Play card are replaced by the map's Passage picker and Play ribbon.
+  passage:
+    'relative min-w-0 max-lg:hidden lg:col-span-4 lg:col-start-1 lg:row-span-2 lg:row-start-2',
+  play: 'min-w-0 max-lg:hidden lg:col-span-8 lg:col-start-5 lg:row-start-3',
   privacy: 'min-w-0 lg:col-span-12 lg:row-start-4',
 } as const;
 

@@ -256,9 +256,93 @@ test.describe('Where we are: crew and public share one layout', () => {
       const crewBoxes = await boxes(page);
 
       expect(crewBoxes).toEqual(publicBoxes);
-      expect(Object.values(crewBoxes)).not.toContain('missing');
+      // Below lg the Passages list and the Play card are not there (the map's picker and ribbon take over).
+      const phoneOnly = width < 1024 ? ['passage', 'play'] : [];
+      expect(
+        Object.entries(crewBoxes)
+          .filter(([, box]) => box === 'missing')
+          .map(([name]) => name),
+      ).toEqual(phoneOnly);
     });
   }
+
+  // The phone layout (below lg): a Play ribbon over the map and a Passage drop-down above it; no Play card, no list.
+  test.describe('on a phone', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+    });
+
+    test('the public picks a passage from the drop-down and plays it from the ribbon', async ({
+      page,
+    }) => {
+      await stubPublicPassages(page, [passage(0), passage(1), passage(2)]);
+      await stubBasemapToken(page);
+      await stubSignIn(page, 'signedOut');
+      await page.goto('/where-we-are/');
+      await waitForAccount(page, 'signedOut');
+
+      const picker = page.getByRole('combobox', { name: 'Past passages' });
+      await expect(picker).toBeVisible();
+      await expect(picker.locator('option')).toHaveCount(3);
+      await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(0);
+      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
+
+      const ribbon = page.getByRole('region', { name: 'Voyage controls' });
+      await expect(ribbon).toBeVisible();
+      const slider = ribbon.getByRole('slider', { name: 'Voyage time' });
+      const firstStart = await slider.getAttribute('min');
+      await picker.selectOption({ index: 2 });
+      await expect(slider).not.toHaveAttribute('min', firstStart ?? '');
+
+      await ribbon.getByRole('button', { name: 'Play', exact: true }).click();
+      await expect(ribbon.getByRole('button', { name: 'Pause playback' })).toBeVisible();
+      await ribbon.getByRole('button', { name: 'Pause playback' }).click();
+      await ribbon.getByRole('button', { name: /^Playback speed 100×/ }).click();
+      await expect(ribbon.getByRole('button', { name: /^Playback speed 1000×/ })).toBeVisible();
+    });
+
+    test('crew gets the same drop-down and ribbon', async ({ page }) => {
+      await stubSignIn(page, 'crew');
+      await stubCrewBackend(page, [passage(0), passage(1)], [staySegment(0, 0)]);
+      await page.goto('/where-we-are/');
+      await waitForAccount(page, 'crew');
+
+      await expect(page.getByRole('combobox', { name: 'Passages' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Passages' }).locator('option')).toHaveCount(
+        3,
+      );
+      await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
+      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
+    });
+
+    test('with no passages it says so and shows no drop-down or ribbon', async ({ page }) => {
+      await stubPublicPassages(page, []);
+      await stubBasemapToken(page);
+      await stubSignIn(page, 'signedOut');
+      await page.goto('/where-we-are/');
+      await waitForAccount(page, 'signedOut');
+
+      await expect(page.getByText('No public passages yet.').first()).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Past passages' })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+    });
+  });
+
+  test('on a desktop the Passages list and the Play card stay, with no drop-down or ribbon', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubPublicPassages(page, [passage(0), passage(1)]);
+    await stubBasemapToken(page);
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+
+    await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(1);
+    await expect(page.locator('section[data-card=play]:visible')).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: 'Past passages' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+  });
 
   test('the public view lists the public passages, plays one, and asks for nothing of crew', async ({
     page,
@@ -659,7 +743,8 @@ test.describe('Where we are: crew and public share one layout', () => {
   }) => {
     for (const size of [
       { width: 1360, height: 900 },
-      { width: 375, height: 800 },
+      // The narrowest desktop width: below it the list is replaced by the drop-down, which has no eye.
+      { width: 1024, height: 800 },
     ]) {
       await page.setViewportSize(size);
       await stubSignIn(page, 'owner');
@@ -837,10 +922,10 @@ test.describe('Where we are: the Owner and a Stay', () => {
     expect(Math.abs((kindBox?.y ?? 0) - (eyeBox?.y ?? 99999))).toBeLessThan(2);
   });
 
-  test('the two buttons sit side by side inside the card on a 390 px phone, with a long card in the list', async ({
+  test('the two buttons sit side by side inside the card at the narrowest desktop width, 1024 px, with a long card in the list', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 800 });
+    await page.setViewportSize({ width: 1024, height: 800 });
     await stubSignIn(page, 'owner');
     await stubCrewBackend(
       page,
@@ -1065,7 +1150,7 @@ test.describe('Where we are: the Owner and a Stay', () => {
   for (const colorScheme of ['light', 'dark'] as const) {
     for (const size of [
       { name: 'desktop', width: 1360, height: 900 },
-      { name: 'phone', width: 375, height: 800 },
+      { name: 'small desktop', width: 1024, height: 800 },
     ]) {
       test(`the Stay rows have no blocking accessibility violations for the Owner in the ${colorScheme} theme on a ${size.name}`, async ({
         page,
@@ -1097,24 +1182,26 @@ test.describe('Where we are: the Owner and a Stay', () => {
     }
   }
 
-  test('the public page with Stays has no blocking accessibility violations in the dark theme on a phone', async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    await page.setViewportSize({ width: 375, height: 800 });
-    await stubPublicPassages(page, [passage(0)], false, [
-      publicStay('stay-a', '2026-01-02T12:00:00Z'),
-    ]);
-    await stubBasemapToken(page);
-    await stubSignIn(page, 'signedOut');
-    await page.goto('/where-we-are/');
-    await waitForAccount(page, 'signedOut');
-    await page
-      .getByRole('region', { name: 'Past passages', exact: true })
-      .locator('li[data-passage=stay]')
-      .getByRole('button')
-      .click();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the phone page with Stays, its drop-down and its ribbon, has no blocking accessibility violations in the ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.setViewportSize({ width: 375, height: 800 });
+      await stubPublicPassages(page, [passage(0)], false, [
+        publicStay('stay-a', '2026-01-02T12:00:00Z'),
+      ]);
+      await stubBasemapToken(page);
+      await stubSignIn(page, 'signedOut');
+      await page.goto('/where-we-are/');
+      await waitForAccount(page, 'signedOut');
+      await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
 
-    await expectNoBlockingAxeViolations(page);
-  });
+      // A Stay has nothing to play, so the ribbon goes and the drop-down stays.
+      await page.getByRole('combobox', { name: 'Past passages' }).selectOption({ index: 0 });
+      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
 });

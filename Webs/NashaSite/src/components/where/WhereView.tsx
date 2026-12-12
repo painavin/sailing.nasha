@@ -17,9 +17,11 @@ import { LiveCard } from './LiveCard';
 import { MapErrorBoundary } from './MapErrorBoundary';
 import { PassageCard, type StayKindControl } from './PassageCard';
 import { passageItems } from './passage-items';
+import { PassagePicker } from './PassagePicker';
 import { requestVisibility } from './passage-visibility';
 import { PlayCard } from './PlayCard';
-import { lastStep, motionAt, pointsOf, type Motion } from './playback';
+import { PlayRibbon } from './PlayRibbon';
+import { boatTime, lastStep, motionAt, pointsOf, type Motion } from './playback';
 import {
   pickFromMap,
   pickFromRow,
@@ -44,6 +46,9 @@ const LOADING = 'Loading the passages…';
 // Pixels the fit keeps clear above the track for the Live card: open, or the one-line strip.
 const OVERLAY_TOP_OPEN = 190;
 const OVERLAY_TOP_STRIP = 70;
+// Pixels the fit keeps clear along the bottom for the Play ribbon (phones only), and the map's default padding.
+const RIBBON_BOTTOM = 120;
+const DEFAULT_PAD = 48;
 
 // The few words that differ by audience: which wrapper wakes the island, and what the page says about itself.
 const AUDIENCES = {
@@ -146,6 +151,8 @@ export default function WhereView({ audience }: { audience: Audience }) {
   const selectedLeg = legs.find((leg) => leg.id === selectedId) ?? null;
   const selectedStay = stays.find((stay) => stay.id === selectedId) ?? null;
   const [colourBySpeed, setColourBySpeed] = useState(false);
+  // Phones: the Play ribbon lies over the bottom of the map whenever a Leg is picked.
+  const ribbon = narrow && selectedLeg !== null;
   const [followRequest, setFollowRequest] = useState(0);
   // Phones and tablets start with the one-line strip; a wide screen starts open.
   // Whoever toggles it decides until the screen size class changes.
@@ -181,9 +188,14 @@ export default function WhereView({ audience }: { audience: Audience }) {
   }
   // Keep the fitted track clear of the Live card so it can never sit on the boat.
   const padding: MapPadding | undefined =
-    live === undefined
+    live === undefined && !ribbon
       ? undefined
-      : { top: liveOpen ? OVERLAY_TOP_OPEN : OVERLAY_TOP_STRIP, right: 50, bottom: 50, left: 50 };
+      : {
+          top: live === undefined ? DEFAULT_PAD : liveOpen ? OVERLAY_TOP_OPEN : OVERLAY_TOP_STRIP,
+          right: live === undefined ? DEFAULT_PAD : 50,
+          bottom: ribbon ? RIBBON_BOTTOM : live === undefined ? DEFAULT_PAD : 50,
+          left: live === undefined ? DEFAULT_PAD : 50,
+        };
   const bounds = boundsWithNoLegs(ready, stays);
 
   // S5: the calls are offered to every card; a card shows its eye and its kind choice only if the server sent it the
@@ -231,6 +243,26 @@ export default function WhereView({ audience }: { audience: Audience }) {
   return (
     <>
       <div className={SLOT.map}>
+        {/* Always there below lg, so the map does not move when the passages arrive; gone on desktop. */}
+        <div className="mb-3 flex min-h-11 justify-end lg:hidden">
+          {narrow &&
+            ready !== null &&
+            (items.length > 0 ? (
+              <PassagePicker
+                label={audience === 'public' && !rulesOff ? 'Past passages' : 'Passages'}
+                items={items}
+                selectedId={selectedId}
+                onSelect={(id) => {
+                  setPick(id);
+                }}
+                timeZone={timeZone}
+              />
+            ) : (
+              <p role="status" className="text-sm text-ink-muted">
+                {message}
+              </p>
+            ))}
+        </div>
         <div className={FRAME.map}>
           {ready !== null && basemap !== null && (
             <MapErrorBoundary>
@@ -275,13 +307,21 @@ export default function WhereView({ audience }: { audience: Audience }) {
               emptyText={state.phase === 'loading' ? LOADING_GPS_FIX_TEXT : NO_GPS_FIX_TEXT}
             />
           )}
-          <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase">
+          <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase max-lg:bottom-32">
             {badgeText(audience, rulesOff)}
           </p>
+          {ribbon && (
+            <PlayRibbon
+              startMs={startMs}
+              endMs={endMs}
+              player={player}
+              formatTime={(ms) => boatTime(ms, timeZone)}
+            />
+          )}
           {mapSetupFailed && (
             <p
               role="alert"
-              className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm"
+              className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm max-lg:bottom-32"
             >
               {MAP_SETUP_FAILED} The list of passages still works.
             </p>

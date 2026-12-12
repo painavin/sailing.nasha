@@ -106,6 +106,38 @@ test.describe('Stats: the season timelapse', () => {
     expect(asked).toEqual(['2026', '2025']);
   });
 
+  test('on a phone a Play ribbon lies over the map and replaces the Play card', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubTimelapse(page, [2026], 'public', 'UTC');
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/stats/');
+    await waitForAccount(page, 'signedOut');
+
+    const ribbon = card(page).getByRole('region', { name: 'Voyage controls' });
+    await expect(ribbon).toBeVisible();
+    await expect(card(page).getByRole('region', { name: 'Play the voyage' })).toBeHidden();
+    // The Year drop-down is as it was.
+    await expect(card(page).getByLabel('Year')).toHaveValue('2026');
+    const slider = ribbon.getByRole('slider', { name: 'Voyage time' });
+    await expect(slider).toHaveAttribute('max', String(2 * LEG_HOURS * HOUR_MS));
+    await slider.fill(String(LEG_HOURS * HOUR_MS));
+    await expect(slider).toHaveValue(String(LEG_HOURS * HOUR_MS));
+    await ribbon.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(ribbon.getByRole('button', { name: 'Pause playback' })).toBeVisible();
+  });
+
+  test('on a desktop the Play card stays and there is no ribbon', async ({ page }) => {
+    await stubTimelapse(page, [2026], 'public', 'UTC');
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/stats/');
+    await waitForAccount(page, 'signedOut');
+
+    await expect(card(page).getByRole('region', { name: 'Play the voyage' })).toBeVisible();
+    await expect(card(page).getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+  });
+
   test('the scrubber covers the sailing only, and the join jumps to the next leg', async ({
     page,
   }) => {
