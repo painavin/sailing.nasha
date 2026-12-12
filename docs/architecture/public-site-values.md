@@ -27,7 +27,10 @@ Phase 1 has one value: the general plans text on the Where we are season card (`
 | Rate limit | `PublicSiteApi.RateLimitPerMinute`, per caller address | The shared limiter with its own policy name (`RateLimitPolicies.PublicSite`); the limit is `SiteOptions.PublicRateLimitPerMinute`. A refusal is 429 with no-store. |
 | Settings reader | `SettingsReader.CacheLifetime` | The store under it; see [admin settings](../guides/admin-settings.md). |
 
-A saved text therefore reaches a visitor within about a minute on the same host, and within the windows above elsewhere.
+**When a saved text reaches a visitor (worst cases, this is the one place they are stated).** The windows stack: the settings reader (30 s), the server memory (60 s), `max-age` (60 s) and the client throttle (60 s).
+- On the host that saved it: about 2 minutes (the save refreshes the reader and clears that host's memory, then `max-age` and the client throttle remain).
+- On another host: 3.5 to 4 minutes.
+Docs and the catalog therefore say "within a few minutes".
 
 ## 3. The browser store
 
@@ -35,10 +38,15 @@ A saved text therefore reaches a visitor within about a minute on the same host,
 
 - `store.ts`: `createPublicSiteStore` (tested with fakes) and the shared `publicSiteStore()`. localStorage key `nasha.publicSite`, schema version `PUBLIC_SITE_SCHEMA`. The stored entry is `{ schema, version, fetchedAt, values }` and is **validated on every read**: malformed, oversized or another schema counts as empty. The cache holds **only server answers**, never the fallback.
 - **Throttle: `PUBLIC_SITE_MIN_REFRESH_MS` (60 s, in `store.ts`).** A refresh is skipped when the cached answer was fetched less than that long ago, and calls in flight are shared. A saved time in the future never throttles.
+- **Cached entries expire: `PUBLIC_SITE_MAX_AGE_MS` (24 hours, in `store.ts`).** Older than that, by `fetchedAt`, the entry is dropped when read: the neutral fallback shows and a refresh starts at once (an empty cache is never throttled). A `fetchedAt` in the future counts as now.
 - On a changed `version` it updates the cache and notifies subscribers; on any failure it keeps the cache and says nothing to the visitor. A `storage` event keeps other tabs in step.
-- `FALLBACK` is neutral: no plans text at all. Until a server answer has been seen the card holds its space and shows nothing; an empty answer shows nothing and the space closes.
+- `FALLBACK` is neutral: no plans text at all. The card always shows its heading; until a server answer has been seen the text holds its space, and an empty answer closes the space.
 - `use-public-site.ts`: `usePublicSite()` (`useSyncExternalStore`) for islands. `GeneralPlans.tsx` is the island inside `SeasonCard.astro`; the built pages carry no plans text (`dist-tests/no-general-plans.test.ts`), so crawlers and link previews see none.
 - `start-refresh.ts`: `BaseLayout.astro` starts the refresh on every page, used or not, so the cache is warm for the next page. It waits for the page's own calls to settle first (at most 3 `/api` calls in flight, [site design](site-design.md)).
+
+## Known limits
+
+- The text is shown as plain text, but the server does not strip bidirectional or zero-width characters from it. Accepted: the Owner is the only editor.
 
 ## 4. Adding a value
 

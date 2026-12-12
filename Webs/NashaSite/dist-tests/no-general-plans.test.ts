@@ -5,6 +5,8 @@ import { builtPages } from './dist-pages';
 
 const pages = builtPages();
 
+// Catches the old sample sentence and a text node marked as plans text in any built page. It cannot catch an Owner's text
+// that is typed into a page by hand, or the same words without the marker: the text is only ever fetched in the browser.
 describe('no general plans text in built pages', () => {
   it('found pages to check', () => {
     expect(pages.length).toBeGreaterThan(0);
@@ -22,6 +24,5 @@ describe('no general plans text in built pages', () => {
   it('keeps the where we are card as an island, so the text can only arrive in the browser', () => {
     const where = pages.find((page) => page.name === 'where-we-are/index.html');
     expect(where?.html).toContain('season-heading');
-    expect(where?.html).not.toContain('General plans</p>');
   });
 });
