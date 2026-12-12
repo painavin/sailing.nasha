@@ -158,10 +158,6 @@
 
 - On the Where we are page the Follow button is a one-shot ease to the last GPS fix; it does not keep following and nothing ends it when you pan. The timelapse now has a continuous Follow that a hand pan switches off. Decide: give Where we are the same behaviour later, or leave it. **Waits on:** Navin.
 
-### 4. Azure: the queue consumer is still unproven (each step needs Navin's approval)
-
-- Checked 2026-12-12 in Application Insights (7 days): "Process positions" was pressed 7 times, all 200, but that button runs the run inline, so it does not use the queue. No `ProcessRequestsFunction` execution is recorded at all, and the poison alert is quiet. The queue consumer will first run for real when a kind change or new GPS fixes enqueue a request after the stay deploy: look for a `ProcessRequestsFunction` request then, and for the poison queue. The queues themselves could not be listed from the sandbox (proxy 403). **Waits on:** the stay deploy.
-
 ### 5. Only Navin can do these
 
 - Close the sign-up window. It was meant to close around 2026-12-11. Claude never closes it.
@@ -257,3 +253,4 @@ The owner's settings page lists every setting; those below still show "Coming so
 |  | Basemap in production: `Nasha:Basemap:TilesFile` is the dated file (2026-12-11 export), `current.json` absent so the fallback is unused, tiles and the dated copy are the same size, 1,024 fonts present, 92 of 94 token calls in 7 days succeeded (#4, basemap part) | 2026-12-12 |
 | 40 | Alarms: Pushover module, secret stores, Key Vault role, test alarm, subscribe flow, Who is alerted and Test alarm cards; reviewed, pushed and verified live by Navin; leftovers are #83 and #77 | 2026-12-12 |
 |  | Stay deploy: #79 fixed and pushed (068c700), production rebuilt 2026-12-12 (13 Legs, 13 Stays, 26 created, 26 removed), lifetime stats recounted (1134.9 nm, 13 passages, nights 0 anchor, 0 mooring, 15 marina), public answer 13 passages and 12 Stays; the deploy runbook now lists the production setup values | 2026-12-12 |
+| 4 | Azure queue and basemap verified: after Navin changed Stay kinds on the live site (2026-12-12, 17:25 to 17:28 UTC) Application Insights shows 10 `SetStayKind` calls (all 200) and 9 `ProcessRequestsFunction` runs, all successful, 0.5 to 1.7 s each, no exceptions in the last hour (the queue coalesces back-to-back requests); the queue consumer works; the poison queue itself could not be listed from the sandbox (proxy 403), the alert is quiet; basemap closed earlier | 2026-12-12 |
