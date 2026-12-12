@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [121 listed below](#constants-not-settings).
+Fixed constants that are not settings: [123 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -391,7 +391,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**121 constants.**
+**123 constants.**
 
 ### Privacy and public output
 
@@ -466,7 +466,9 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `RolesApi.MaxRequestBytes` | 65536 bytes | Largest body the sign-in roles call accepts |
 | `SettingsApi.MaxRequestBytes` | 32768 bytes | Largest body the settings calls accept |
 | `SettingsReader.CacheLifetime` | 30 seconds | How long stored settings are cached before they are read again |
-| `StatsApi.CacheControl` | public, max-age=3600 | How long browsers and the edge may keep the lifetime stats answer |
+| `StatsApi.CacheControl` | public, max-age=60 | How long browsers and the edge may keep the lifetime stats answer |
+| `StayKindRoutes.MaxRequestBytes` | 256 bytes | Largest body the stay kind call accepts |
+| `StayKindRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the stay kind call accepts |
 | `TestAlarmLimits.CooldownSeconds` | 120 seconds | How long after one test alarm finishes the next one may be sent |
 | `TestAlarmLimits.HistoryKept` | 5 tests | How many finished test alarms are kept to show |
 | `TestAlarmRoutes.MaxRequestBytes` | 256 bytes | Largest body the Send test alarm call accepts |

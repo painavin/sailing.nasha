@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/passages/{segmentId}/visibility (S5): the Owner hides one passage (a Leg) from the public or shows it
- *      again by setting the flag on the stored Leg. Owner only, checked first on every call. Idempotent; audited (field names only).
+ *      PUT /api/tracking/passages/{segmentId}/visibility (S5): the Owner hides one passage (a Leg) or one Stay from the public or shows it
+ *      again by setting the flag on the stored Leg or Stay (each has its own). Owner only, checked first on every call. Idempotent; audited (field names only).
  *      The public answer is computed at request time, so a hide shows within the cache windows.
  *
  * Author

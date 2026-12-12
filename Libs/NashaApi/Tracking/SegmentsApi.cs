@@ -79,7 +79,7 @@ public sealed class SegmentsApi(
             return tracks.Error;
         }
 
-        // S5: only the Owner, who can change it, is told which Legs are hidden from the public; nobody else gets the flag.
+        // S5: only the Owner, who can change it, is told which Legs and Stays are hidden from the public; nobody else gets the flag.
         bool owner = roleGuard.RequireRole(principal, Role.Owner).IsSuccess;
 
         logger.LogInformation("Segments read: {Segments} segments, {Tracks} tracks", segments.Count, tracks.Value.Count);
@@ -179,7 +179,9 @@ public sealed class SegmentsApi(
         segment.Centre is null ? null : new SegmentPointResponse(segment.Centre.Latitude, segment.Centre.Longitude),
         segment.RadiusM,
         track,
-        owner && segment.Kind == SegmentKind.Leg ? segment.PublicVisible : null);
+        owner ? segment.PublicVisible : null,
+        segment.Kind == SegmentKind.Stay ? (segment.StayKind ?? StayKind.Marina).ToString() : null,
+        segment.Kind == SegmentKind.Stay ? (segment.StayKindSource ?? StayKindSource.Default).ToString() : null);
 
     private static Result<(DateTimeOffset From, DateTimeOffset Until)> ParseQuery(SegmentsQuery query, DateTimeOffset now, SegmentOptions settings)
     {

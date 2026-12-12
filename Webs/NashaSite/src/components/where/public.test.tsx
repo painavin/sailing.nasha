@@ -111,7 +111,7 @@ describe('the public cards', () => {
     const html = renderToStaticMarkup(
       <PassageCard
         heading="Past passages"
-        legs={[]}
+        items={[]}
         selectedId={null}
         onSelect={() => undefined}
         timeZone="UTC"

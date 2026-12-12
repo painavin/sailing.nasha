@@ -17,6 +17,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,6 +35,9 @@ namespace NashaLib.Tracking;
 // What the public may see and nothing else. RulesOff is true while the delay is 0 (the Owner switched the public privacy rules off).
 public sealed record PublicPassageSet(IReadOnlyList<PublicPassage> Passages, bool RulesOff)
 {
+    // Open item #75: the Stays that passed the same rules as the Passages.
+    public IReadOnlyList<PublicStay> Stays { get; init; } = [];
+
     public static PublicPassageSet Empty(bool rulesOff) => new([], rulesOff);
 }
 
@@ -96,8 +100,13 @@ public sealed partial class PublicPassageSource(
         }
 
         // The newest GPS fix is read apart from the segments: they may be stale, and it is the hold-back reference either way.
+        // Open item #75: a Stay of another splitter version is withheld; a malformed stored Stay throws in the store read, like a malformed Leg.
+        List<PublicStaySegment> stays = listed.Value
+            .Where(segment => segment.Kind == SegmentKind.Stay && segment.SplitterVersion == rules.SplitterVersion)
+            .Select(ToPublicStay)
+            .ToList();
         List<GpsFix> reference = [];
-        if (legs.Count > 0)
+        if (legs.Count > 0 || stays.Count > 0)
         {
             Result<List<GpsFix>> newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, cutoff, now, cancellationToken);
             if (newest.IsFailure)
@@ -114,10 +123,16 @@ public sealed partial class PublicPassageSource(
             HoldBackNm = options.HoldBackNm,
             Zones = options.ZoneAreas(),
             RulesOff = options.RulesOff,
+            Stays = stays,
             NewestSegmentEnd = listed.Value.MaxBy(segment => segment.End)?.EndPosition,
         });
-        return new PublicPassageSet(built.Passages, options.RulesOff);
+        return new PublicPassageSet(built.Passages, options.RulesOff) { Stays = built.Stays };
     }
+
+    private static PublicStaySegment ToPublicStay(Segment stay) =>
+        stay.Centre is { } centre && stay.RadiusM is { } radius
+            ? new PublicStaySegment(stay.Start, stay.End, stay.Open, centre.Latitude, centre.Longitude, radius, stay.StayKind ?? StayKind.Marina, stay.PublicVisible)
+            : throw new InvalidDataException("A stored Stay has no centre or radius.");
 
     // One read of the GPS fixes spanning the Legs, cleaned as the splitter cleaned them, then each Leg's own stretch of it.
     private async Task<Result<List<PublicLeg>>> ReadLinesAsync(

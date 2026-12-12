@@ -1,0 +1,152 @@
+// What the Where we are page is built from, whoever is looking: one shape, filled by the crew's calls (exact segments and
+// the last GPS fix, fetched after sign-in) or by the public call (the stored passages the server chose to send). The view
+// never asks which it is; it draws what is here and leaves out what is not.
+import { useEffect, useState } from 'react';
+import { createApiClient, NASHA_VESSEL } from '../../api/client';
+import { createRequestScope } from '../../api/resilient-fetch';
+import { browserStorage, readRolesCache } from '../../lib/roles-cache';
+import { LOGBOOK_ROLES } from '../../lib/site-tabs';
+import { createLogbookApi } from '../logbook/data/logbook-api';
+import { boatTimeZoneOf } from '../logbook/data/model';
+import type { BasemapAccess } from '../map/basemap-access';
+import { sharedBasemapAccess } from '../map/basemap-warm';
+import { nightsBetween } from '../map/geo';
+import { fetchSegments } from '../map/segments-api';
+import { failureMessage, MAP_SETUP_FAILED, rangeFromSearch } from '../map/tracks-api';
+import type { StayPoint, TrackCollection } from '../map/types';
+import { fetchLatest, windowFor, type LatestGpsFix } from './latest-api';
+import { fetchPublicPassages } from './public-api';
+
+export interface WhereData {
+  tracks: TrackCollection;
+  stays: StayPoint[];
+  timeZone: string;
+  // Null when the map could not be set up: the list still works.
+  basemap: BasemapAccess | null;
+  // The Owner has switched the public delay and hidden places off; only the public answer says so.
+  rulesOff: boolean;
+  // Only the crew's data has the boat's last GPS fix; where it is absent there is no Live card and no boat marker.
+  live?: { latest: LatestGpsFix | null };
+}
+
+export type WhereState =
+  { phase: 'loading' } | { phase: 'failed'; message: string } | ({ phase: 'ready' } & WhereData);
+
+const PUBLIC_FAILED = 'The past passages could not be loaded. Try again in a moment.';
+// Public times are shown in UTC: the boat's own zone comes from settings that are not public.
+const PUBLIC_ZONE = 'UTC';
+
+// The boat's time zone is a logbook setting, which a Lookout may not read (the logbook stays closed to it): it gets UTC
+// and no refused request. Unknown roles (no remembered entry) try, and the 403 is tolerated.
+function readsLogbookSettings(): boolean {
+  const roles = readRolesCache(browserStorage(), Date.now());
+  return roles === null || roles.some((role) => LOGBOOK_ROLES.some((allowed) => allowed === role));
+}
+
+// The crew count nights in the boat's zone; the public answer carries no nights and none are made up for it.
+function withNights(stays: StayPoint[], timeZone: string): StayPoint[] {
+  return stays.map((stay) => {
+    const nights = nightsBetween(stay.startedAt, stay.endedAt, timeZone);
+    return nights === null ? stay : { ...stay, nights };
+  });
+}
+
+export function useCrewData(shown: boolean): WhereState {
+  const [state, setState] = useState<WhereState>({ phase: 'loading' });
+  useEffect(() => {
+    if (!shown) {
+      return undefined;
+    }
+    const scope = createRequestScope();
+    const client = createApiClient(scope);
+    void (async () => {
+      const [latest, settings, basemap] = await Promise.all([
+        fetchLatest(client),
+        readsLogbookSettings()
+          ? createLogbookApi(client, NASHA_VESSEL).settings()
+          : Promise.resolve(null),
+        sharedBasemapAccess(client),
+      ]);
+      if (!latest.ok && latest.aborted === true) {
+        return;
+      }
+      // No GPS fix yet is an answer, not a failure; anything else on the latest call is shown.
+      if (!latest.ok && latest.kind !== 'notFound') {
+        setState({ phase: 'failed', message: failureMessage(latest) });
+        return;
+      }
+      if (!basemap.ok) {
+        if (basemap.aborted !== true) {
+          setState({ phase: 'failed', message: MAP_SETUP_FAILED });
+        }
+        return;
+      }
+      const newest = latest.ok ? latest.data : null;
+      const range = windowFor(rangeFromSearch(window.location.search), newest);
+      const segments = await fetchSegments(client, {
+        ...(range.from === undefined ? {} : { from: range.from }),
+        ...(range.until === undefined ? {} : { until: range.until }),
+      });
+      if (!segments.ok) {
+        if (segments.aborted !== true) {
+          setState({ phase: 'failed', message: failureMessage(segments) });
+        }
+        return;
+      }
+      // The boat's zone (Q3); if the settings can't be read the times say UTC rather than guess.
+      const timeZone = settings?.ok === true ? boatTimeZoneOf(settings.data) : 'UTC';
+      setState({
+        phase: 'ready',
+        tracks: segments.data.tracks,
+        stays: withNights(segments.data.stays, timeZone),
+        timeZone,
+        basemap: basemap.data,
+        rulesOff: false,
+        live: { latest: newest },
+      });
+    })();
+    return () => {
+      scope.abortAll();
+    };
+  }, [shown]);
+  return state;
+}
+
+export function usePublicData(shown: boolean): WhereState {
+  const [state, setState] = useState<WhereState>({ phase: 'loading' });
+  useEffect(() => {
+    if (!shown) {
+      return undefined;
+    }
+    const scope = createRequestScope();
+    const client = createApiClient(scope);
+    void (async () => {
+      const passages = await fetchPublicPassages(client);
+      if (!passages.ok) {
+        if (passages.aborted !== true) {
+          setState({ phase: 'failed', message: PUBLIC_FAILED });
+        }
+        return;
+      }
+      const { features, stays, privacyRulesOff } = passages.data;
+      const nothing = features.length === 0 && stays.length === 0;
+      // Nothing to draw, nothing to fetch: the basemap token is asked for only when there is something to show.
+      const basemap = nothing ? null : await sharedBasemapAccess(client);
+      if (basemap !== null && !basemap.ok && basemap.aborted === true) {
+        return;
+      }
+      setState({
+        phase: 'ready',
+        tracks: { type: 'FeatureCollection', features },
+        stays,
+        timeZone: PUBLIC_ZONE,
+        basemap: basemap?.ok === true ? basemap.data : null,
+        rulesOff: privacyRulesOff,
+      });
+    })();
+    return () => {
+      scope.abortAll();
+    };
+  }, [shown]);
+  return state;
+}

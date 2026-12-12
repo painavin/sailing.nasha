@@ -77,6 +77,10 @@ internal static class ZoneTrimmer
         return pieces;
     }
 
+    // A Stay is a circle, not a point: it is inside when its circle touches the zone plus margin (the edge counts).
+    public static bool TouchesCircle(PrivacyZoneArea zone, double latitude, double longitude, double radiusM) =>
+        TrackSimplifier.DistanceMetres(latitude, longitude, zone.Latitude, zone.Longitude) <= LimitM(zone) + radiusM;
+
     // At the edge counts as inside.
     private static bool Within(PrivacyZoneArea zone, double latitude, double longitude) =>
         TrackSimplifier.DistanceMetres(latitude, longitude, zone.Latitude, zone.Longitude) <= LimitM(zone);

@@ -29,7 +29,13 @@ public class LifetimeStatsCalculatorFacts
     private static readonly DateTimeOffset _computedAt = new(2025, 6, 2, 0, 0, 0, TimeSpan.Zero);
 
     internal static Segment Seg(DateTimeOffset start, DateTimeOffset end, double distanceM, SegmentKind kind = SegmentKind.Leg, bool open = false) =>
-        new(Vessels.Nasha, kind, start, end, new GeoPoint(0, 0), new GeoPoint(0, 0), 10, distanceM, distanceM, 0, 0, null, 0, null, 0, 0, open, "test");
+        new(Vessels.Nasha, kind, start, end, new GeoPoint(0, 0), new GeoPoint(0, 0), 10, distanceM, distanceM, 0, 0, null, 0, null, 0, 0, open, "test")
+        {
+            Centre = kind == SegmentKind.Stay ? new GeoPoint(0, 0) : null,
+            RadiusM = kind == SegmentKind.Stay ? 50.0 : null,
+            StayKind = kind == SegmentKind.Stay ? StayKind.Marina : null,
+            StayKindSource = kind == SegmentKind.Stay ? StayKindSource.Default : null,
+        };
 
     private static LifetimeStats Calculate(params Segment[] segments) =>
         LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(segments, _since, _computedAt));
@@ -108,7 +114,7 @@ public class LifetimeStatsCalculatorFacts
     }
 
     [Fact]
-    public void TheFourUndetectedCountersAreZeroAndPendingAndMilesAndPassagesAreMeasured()
+    public void CountriesAreZeroAndPendingAndMilesPassagesAndNightsAreMeasured()
     {
         LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852));
 
@@ -116,8 +122,9 @@ public class LifetimeStatsCalculatorFacts
         Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.MilesSailed]);
         Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.Passages]);
         Assert.All(
-            new[] { LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina, LifetimeCounters.CountriesVisited },
-            counter => Assert.Equal(LifetimeSources.Pending, stats.Sources[counter]));
+            new[] { LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina },
+            counter => Assert.Equal("stored-stays-1", stats.Sources[counter]));
+        Assert.Equal(LifetimeSources.Pending, stats.Sources[LifetimeCounters.CountriesVisited]);
         Assert.Equal(LifetimeCounters.All.Count, stats.Sources.Count);
     }
 

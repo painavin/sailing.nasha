@@ -1,15 +1,25 @@
-// Which passage is picked. undefined: nothing chosen yet, so the newest opens; null: the visitor put it away, so none is open.
-import type { TrackFeature } from '../map/types';
+// Which passage is picked: a Leg or a Stay. undefined: nothing chosen yet, so the newest Leg opens; null: the visitor put it
+// away, so none is open.
+import type { StayPoint, TrackFeature } from '../map/types';
 
 export type Pick = string | null | undefined;
 
 export const PICK_A_PASSAGE = 'Pick a passage to play it.';
+export const STAY_HAS_NOTHING_TO_PLAY = 'A stay has no track to play. Pick a leg to play it.';
 
-export function resolveSelected(legs: readonly TrackFeature[], pick: Pick): TrackFeature | null {
+export function resolveSelectedId(
+  legs: readonly TrackFeature[],
+  stays: readonly StayPoint[],
+  pick: Pick,
+): string | null {
   if (pick === null) {
     return null;
   }
-  return legs.find((leg) => leg.id === pick) ?? legs[legs.length - 1] ?? null;
+  const known = legs.some((leg) => leg.id === pick) || stays.some((stay) => stay.id === pick);
+  if (pick !== undefined && known) {
+    return pick;
+  }
+  return legs[legs.length - 1]?.id ?? null;
 }
 
 // A second click on the open passage puts it away; any other passage opens.

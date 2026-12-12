@@ -24,11 +24,14 @@ export interface StaysGeoJson {
   features: {
     type: 'Feature';
     geometry: { type: 'Polygon'; coordinates: number[][][] };
-    properties: { stayId: string; approximate: boolean };
+    properties: { stayId: string; approximate: boolean; selected: boolean };
   }[];
 }
 
-export function toStaysGeoJson(stays: readonly StayPoint[]): StaysGeoJson {
+export function toStaysGeoJson(
+  stays: readonly StayPoint[],
+  selectedId: string | null = null,
+): StaysGeoJson {
   return {
     type: 'FeatureCollection',
     features: stays.map((stay) => ({
@@ -39,7 +42,11 @@ export function toStaysGeoJson(stays: readonly StayPoint[]): StaysGeoJson {
           circleRing(stay.lon, stay.lat, Math.max(stay.radiusM ?? 0, MIN_STAY_RADIUS_M)),
         ],
       },
-      properties: { stayId: stay.id, approximate: stay.approximate === true },
+      properties: {
+        stayId: stay.id,
+        approximate: stay.approximate === true,
+        selected: stay.id === selectedId,
+      },
     })),
   };
 }
@@ -167,21 +174,28 @@ export function buildStyle(
         id: STAY_LAYERS.fill,
         type: 'fill',
         source: STAYS_SOURCE,
-        paint: { 'fill-color': colours.line, 'fill-opacity': 0.12 },
+        paint: {
+          'fill-color': colours.line,
+          'fill-opacity': ['case', ['get', 'selected'], 0.3, 0.12],
+        },
       },
       {
         id: STAY_LAYERS.solid,
         type: 'line',
         source: STAYS_SOURCE,
         filter: ['==', ['get', 'approximate'], false],
-        paint: { 'line-color': colours.line, 'line-width': 2 },
+        paint: { 'line-color': colours.line, 'line-width': ['case', ['get', 'selected'], 5, 2] },
       },
       {
         id: STAY_LAYERS.dashed,
         type: 'line',
         source: STAYS_SOURCE,
         filter: ['==', ['get', 'approximate'], true],
-        paint: { 'line-color': colours.line, 'line-width': 2, 'line-dasharray': [2, 2] },
+        paint: {
+          'line-color': colours.line,
+          'line-width': ['case', ['get', 'selected'], 5, 2],
+          'line-dasharray': [2, 2],
+        },
       },
       {
         id: TRACK_LAYERS.casing,

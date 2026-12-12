@@ -43,17 +43,17 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
       json: {
         milesSailed: 123.4,
         passages: 7,
-        nightsAtAnchor: 0,
-        nightsOnMooring: 0,
-        nightsInMarina: 0,
+        nightsAtAnchor: 41,
+        nightsOnMooring: 3,
+        nightsInMarina: 12,
         countriesVisited: 0,
         since: '2025-01-01T00:00:00Z',
         sources: {
           milesSailed: 'stored-legs-2',
           passages: 'stored-legs-2',
-          nightsAtAnchor: 'pending',
-          nightsOnMooring: 'pending',
-          nightsInMarina: 'pending',
+          nightsAtAnchor: 'stored-stays-1',
+          nightsOnMooring: 'stored-stays-1',
+          nightsInMarina: 'stored-stays-1',
           countriesVisited: 'pending',
         },
       },
@@ -67,6 +67,10 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
   await expect(stats.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
   await expect(stats.locator('[data-stat-value]').first()).not.toHaveText('—');
   await expect(stats.locator('[data-stat-value]').nth(1)).toHaveText('7');
+  // The three kinds of night are the stored counts, not a placeholder zero; only the countries are still pending.
+  await expect(stats.locator('[data-stat-value]').nth(2)).toHaveText('41');
+  await expect(stats.locator('[data-stat-value]').nth(3)).toHaveText('3');
+  await expect(stats.locator('[data-stat-value]').nth(4)).toHaveText('12');
   await expect(
     stats.getByRole('link', { name: 'All stats and the season timelapse' }),
   ).toHaveAttribute('href', '/stats/');
@@ -86,6 +90,40 @@ test('Stats labels the power placeholder as sample data, and the timelapse and l
   await expect(lifetime.getByText('Sample data', { exact: true })).toHaveCount(0);
   await expect(lifetime.getByRole('term')).toHaveCount(6);
   await expect(lifetime.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
+});
+
+test('the Stats page shows the three night counters from the lifetime answer', async ({ page }) => {
+  await page.route('**/api/stats/lifetime', (route) =>
+    route.fulfill({
+      json: {
+        milesSailed: 123.4,
+        passages: 7,
+        nightsAtAnchor: 41,
+        nightsOnMooring: 3,
+        nightsInMarina: 12,
+        countriesVisited: 0,
+        since: '2025-01-01T00:00:00Z',
+        sources: {
+          milesSailed: 'stored-legs-2',
+          passages: 'stored-legs-2',
+          nightsAtAnchor: 'stored-stays-1',
+          nightsOnMooring: 'stored-stays-1',
+          nightsInMarina: 'stored-stays-1',
+          countriesVisited: 'pending',
+        },
+      },
+    }),
+  );
+  await page.goto('/stats/');
+
+  const lifetime = page.getByRole('region', { name: 'Lifetime' });
+  await expect(lifetime.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
+  await expect(lifetime.locator('[data-stat-value]').nth(2)).toHaveText('41');
+  await expect(lifetime.locator('[data-stat-value]').nth(3)).toHaveText('3');
+  await expect(lifetime.locator('[data-stat-value]').nth(4)).toHaveText('12');
+  await expect(lifetime.getByText('At anchor')).toBeVisible();
+  await expect(lifetime.getByText('On moorings')).toBeVisible();
+  await expect(lifetime.getByText('In marinas')).toBeVisible();
 });
 
 test('a failed stats call keeps the dashes and says so in plain words', async ({ page }) => {

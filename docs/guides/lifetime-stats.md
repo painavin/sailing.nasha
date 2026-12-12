@@ -12,8 +12,8 @@ The browser fetches it; no count is ever built into a static page (`dist-tests/l
 ## 2. Definitions
 
 - A **stay** is a stretch where the boat stays in one place (anchored, on a mooring or in a marina).
-- A **night** is a local midnight, in the boat's time zone (Q3), spent in a stay.
-  It is counted by kind: at anchor, on a mooring, in a marina.
+- A **night** is a local midnight, in the boat's time zone (Q3), inside a stay's closed span (a stay of three midnights is three nights; one that ends or starts exactly at 00:00 counts that midnight).
+  It is counted by the stay's kind (Anchor, Mooring or Marina; Marina until the Owner sets it): at anchor, on a mooring, in a marina. Every stored stay counts from `Since`, the open one, a hidden one and one inside a privacy zone included (`stored-stays-1`).
 - A **passage** is one Leg: a journey with no night in it, because a Stay needs a local midnight ([decision 91](../decisions/README.md#decision-91)), so a lunch stop does not split it (decision 99, [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
   A whole voyage made of several Legs and Stays is several passages.
 - **Countries visited** is the number of distinct countries (by place) the boat has been in since `Since`.
@@ -37,13 +37,13 @@ Interface `ILifetimeStatsStore` (`Tracking/Storage`): `InMemoryLifetimeStatsStor
 | `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `CountriesVisited` | The counters |
 | `Since` | The start of the numbers: **whole UTC days only** (F1, decision #89) |
 | `ComputedAt` | When the processor ran |
-| `DetectorVersion` | The miles source, now `stored-legs-2` |
+| `DetectorVersion` | The miles source, `stored-legs-2` (the nights' source is `stored-stays-1`, in `Sources`) |
 | `Sources` | Per counter: the detector version that produced it, or `pending` |
 
 **`pending` means no detector exists yet, so its 0 is "not counted yet", not "none".** The site shows the number as served and a quiet note while any counter is pending.
 When a detector lands it only has to fill its number and change its `Sources` entry.
 
-## 5. Miles sailed and passages (the two measured counters)
+## 5. Miles sailed, passages and nights (the measured counters)
 
 **The miles are the sum of the stored closed Legs in the stats window** (`stored-legs-2`), read from the segments only; the public passages play no part ([GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
 Distance sailed inside a privacy zone or on a Leg the hold-back withholds **is** counted: the number is the true total and says nothing about where.
@@ -53,6 +53,8 @@ Expect a few percent low on a winding coastal track.
 Good enough for a public headline.
 
 **Passages are counted over the same Legs** (`stored-legs-2`): one per Leg segment that starts at or after `Since`, the open one included, Stays never, with no delay, zones or hold-back.
+
+**Nights are counted over the stored Stays** (`stored-stays-1`, decision #108): see §2. Changing a stay's kind asks for a processing run, whose second step recounts them.
 
 **Order.**
 The processing run builds the segments, then the stats ([GPS fix processing §3.2](../architecture/gps-fix-processing.md#32-the-run-service)). The stats step needs only the segments. The public passages are not a step: they are computed when asked.
@@ -87,11 +89,11 @@ A reviewer should check that nothing is added to `LifetimeStatsResponse` that co
 
 Decision #89 corrects #87: the delay cuts GPS fixes by age, which does not hide a stay in progress.
 **Any count that includes a stay in progress must cut at the last point outside the current stay**, not at now minus the delay.
-The stay, night and country detectors must apply this before they replace a `pending` source.
+The country detector must apply this before it replaces its `pending` source. (The night counters count every stored Stay, the open one included, as decision #108 says: a night counts when its midnight has passed, which no delay hides.)
 
 ## 8. Later
 
-- The stay, night and country detectors (gps-tracking D1 and up) fill the four pending numbers.
+- The country detector (gps-tracking D1 and up) fills the one pending number. The night counters are built (decision #108): [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted).
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
 - The queued run after new GPS fixes and the admin page for the delay are built ([passage log §9](passage-log.md#9-processing-new-positions-d8), [admin settings](admin-settings.md)).
 

@@ -31,6 +31,9 @@ namespace NashaLib.Tracking;
 public interface IProcessRequests
 {
     Task RequestAsync(string vesselId, CancellationToken cancellationToken);
+
+    // For an Owner's own change (a Stay kind): the run is queued at once, not after the batching wait for new GPS fixes.
+    Task RequestNowAsync(string vesselId, CancellationToken cancellationToken);
 }
 
 // The queue the messages go to: Azure Storage in Azure, an in-process one in Local (NashaWeb runs the worker).
@@ -61,6 +64,8 @@ public sealed record ProcessMessage(string Vessel)
 public sealed class ManualProcessRequests : IProcessRequests
 {
     public Task RequestAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 public sealed class ProcessRequests(
@@ -73,7 +78,11 @@ public sealed class ProcessRequests(
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
 
-    public async Task RequestAsync(string vesselId, CancellationToken cancellationToken)
+    public Task RequestAsync(string vesselId, CancellationToken cancellationToken) => RequestAfterAsync(vesselId, options.CurrentValue.Delay, cancellationToken);
+
+    public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken) => RequestAfterAsync(vesselId, TimeSpan.Zero, cancellationToken);
+
+    private async Task RequestAfterAsync(string vesselId, TimeSpan delay, CancellationToken cancellationToken)
     {
         Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
         if (read.IsFailure)
@@ -103,7 +112,7 @@ public sealed class ProcessRequests(
 
         try
         {
-            await queue.SendAsync(vesselId, options.CurrentValue.Delay, cancellationToken);
+            await queue.SendAsync(vesselId, delay, cancellationToken);
         }
         catch (Exception failure)
         {

@@ -8,7 +8,7 @@
  *      Reads every stored GPS fix of a vessel, runs the leg and stay splitter and stores the Legs and Stays (D0, D1). A dry run
  *      unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes and
  *      the same splitter version change nothing. Segments of another splitter version are removed only with Rebuild. The Owner's
- *      public flag of a Leg (S5) survives a run and a rebuild by Leg id; a hidden Leg whose id is gone becomes visible by default,
+ *      public flag of a Leg or Stay (S5) and the Owner's Stay kind (open item #75) survive a run and a rebuild by id (StayChoices); a hidden Leg whose id is gone becomes visible by default,
  *      so an apply that would do that needs ConfirmHiddenLoss.
  *      Output and audit carry counts, never a position. The CLI verb and, later, a timer call this.
  *
@@ -67,6 +67,27 @@ public sealed record SegmentsRun(
 
     // S5: Legs the run hides because their time range overlaps a Leg that was hidden before it (a split, a shifted start or a merge).
     public int HiddenByOverlap { get; init; }
+
+    // Open item #75: the same three for the Stay's own flag and for a kind the Owner set (an unreadable stored kind counts as lost).
+    public int HiddenStaysKept { get; init; }
+
+    public int HiddenStaysLost { get; init; }
+
+    public int HiddenStaysByOverlap { get; init; }
+
+    public int StayKindsKept { get; init; }
+
+    public int StayKindsLost { get; init; }
+
+    public int StayKindsByOverlap { get; init; }
+
+    public OwnerChoiceLoss Loss => new(HiddenLost, HiddenStaysLost, StayKindsLost);
+}
+
+// What a rebuild would drop of the Owner's choices: hidden Legs, hidden Stays and Stay kinds whose id is gone. Counts only.
+public sealed record OwnerChoiceLoss(int Passages, int Stays, int Kinds)
+{
+    public int Total => Passages + Stays + Kinds;
 }
 
 public sealed class PassageLogProcessor(
@@ -114,6 +135,7 @@ public sealed class PassageLogProcessor(
         int hiddenLost;
         Dictionary<string, Segment> existingById = [];
         List<(DateTimeOffset Start, DateTimeOffset End)> hiddenSpans = [];
+        StayChoices stayChoices = StayChoices.None;
         if (request.Rebuild)
         {
             // S5: the ids and flags are read first and tolerantly (an old-shape document still lists), because the purge below removes every segment.
@@ -123,16 +145,20 @@ public sealed class PassageLogProcessor(
                 return flags.Error;
             }
 
-            HashSet<string> hiddenIds = flags.Value.Where(item => !item.PublicVisible).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            // Open item #75: the Stay's own flag and kind are carried by StayChoices; the Leg arithmetic below is only about Legs.
+            stayChoices = StayChoices.FromRebuild(flags.Value, newIds);
+            List<StoredLegVisibility> legFlags = flags.Value.Where(item => Segment.KindOfId(item.Id) != SegmentKind.Stay).ToList();
+            HashSet<string> hiddenIds = legFlags.Where(item => !item.PublicVisible).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
             hiddenKept = hiddenIds.Count(newIds.Contains);
             hiddenLost = hiddenIds.Count - hiddenKept;
-            if (request.Apply && hiddenLost > 0 && !request.ConfirmHiddenLoss)
+            OwnerChoiceLoss loss = new(hiddenLost, stayChoices.HiddenLost, stayChoices.KindsLost);
+            if (request.Apply && loss.Total > 0 && !request.ConfirmHiddenLoss)
             {
-                return Error.Validation("confirm", HiddenLossMessage(hiddenLost));
+                return Error.Validation("confirm", LossMessage(loss));
             }
 
             toWrite = [.. split.Segments.Select(segment => hiddenIds.Contains(segment.Id) ? segment with { PublicVisible = false } : segment)];
-            hiddenSpans = [.. flags.Value.Where(item => !item.PublicVisible && item.Start is not null && item.End is not null).Select(item => (item.Start!.Value, item.End!.Value))];
+            hiddenSpans = [.. legFlags.Where(item => !item.PublicVisible && item.Start is not null && item.End is not null).Select(item => (item.Start!.Value, item.End!.Value))];
             storedCount = flags.Value.Count;
         }
         else
@@ -152,8 +178,9 @@ public sealed class PassageLogProcessor(
             removeIds = [.. toRemove.Select(segment => segment.Id)];
             storedCount = toRemove.Count;
             hiddenSpans = [.. stored.Value.Where(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible).Select(segment => (segment.Start, segment.End))];
-            hiddenKept = stored.Value.Count(segment => !segment.PublicVisible && newIds.Contains(segment.Id));
-            hiddenLost = toRemove.Count(segment => !segment.PublicVisible);
+            hiddenKept = stored.Value.Count(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible && newIds.Contains(segment.Id));
+            hiddenLost = toRemove.Count(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible);
+            stayChoices = StayChoices.FromStored(stored.Value, newIds, version);
             if (kept > 0 && request.Apply)
             {
                 return Error.Conflict($"{kept} segment(s) of another splitter version are stored; run again with --rebuild to replace them.");
@@ -195,6 +222,9 @@ public sealed class PassageLogProcessor(
 
             return segment with { PublicVisible = false };
         })];
+        // Open item #75: the Stays take the Owner's flag and kind by id, then by overlap, on their own spans; a hidden Leg never hides a Stay.
+        StayChoiceOutcome stayOutcome = stayChoices.Apply(toWrite, existingById);
+        toWrite = stayOutcome.Segments;
         SegmentWriteCounts plan = Plan(toWrite, existingById);
         SegmentsRun run = new(split, version, plan, storedCount, kept, request.Apply)
         {
@@ -204,6 +234,12 @@ public sealed class PassageLogProcessor(
             HiddenKept = hiddenKept,
             HiddenLost = hiddenLost,
             HiddenByOverlap = byOverlap,
+            HiddenStaysKept = stayChoices.HiddenKept,
+            HiddenStaysLost = stayChoices.HiddenLost,
+            HiddenStaysByOverlap = stayOutcome.HiddenByOverlap,
+            StayKindsKept = stayChoices.KindsKept,
+            StayKindsLost = stayChoices.KindsLost,
+            StayKindsByOverlap = stayOutcome.KindsByOverlap,
         };
         if (!request.Apply)
         {
@@ -227,6 +263,15 @@ public sealed class PassageLogProcessor(
             }
         }
 
+        foreach (string id in stayOutcome.ForceHidden)
+        {
+            Result<bool> hiddenStay = await segmentStore.SetPublicVisibleAsync(vesselId, id, false, cancellationToken);
+            if (hiddenStay.IsFailure)
+            {
+                return hiddenStay.Error;
+            }
+        }
+
         Result<int> removed = await segmentStore.DeleteAsync(vesselId, removeIds, cancellationToken);
         if (removed.IsFailure)
         {
@@ -245,9 +290,14 @@ public sealed class PassageLogProcessor(
             changed.Add("updated");
         }
 
-        if (byOverlap > 0)
+        if (byOverlap > 0 || stayOutcome.HiddenByOverlap > 0)
         {
             changed.Add("hidden");
+        }
+
+        if (stayOutcome.KindsByOverlap > 0)
+        {
+            changed.Add("stayKind");
         }
 
         if (removed.Value + purgedCount > 0)
@@ -264,6 +314,36 @@ public sealed class PassageLogProcessor(
     public static string HiddenLossMessage(int lost) => string.Create(
         CultureInfo.InvariantCulture,
         $"{lost} hidden {(lost == 1 ? "passage has" : "passages have")} no matching leg after this rebuild (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to rebuild anyway.");
+
+    // The Leg-only text is kept as it was; Stays and kinds add their own sentence.
+    public static string LossMessage(OwnerChoiceLoss loss)
+    {
+        ArgumentNullException.ThrowIfNull(loss);
+
+        List<string> parts = [];
+        if (loss.Passages > 0)
+        {
+            parts.Add(HiddenLossMessage(loss.Passages));
+        }
+
+        if (loss.Stays > 0 || loss.Kinds > 0)
+        {
+            List<string> what = [];
+            if (loss.Stays > 0)
+            {
+                what.Add(string.Create(CultureInfo.InvariantCulture, $"{loss.Stays} hidden {(loss.Stays == 1 ? "stay" : "stays")}"));
+            }
+
+            if (loss.Kinds > 0)
+            {
+                what.Add(string.Create(CultureInfo.InvariantCulture, $"{loss.Kinds} stay {(loss.Kinds == 1 ? "kind" : "kinds")} you set"));
+            }
+
+            parts.Add($"{string.Join(" and ", what)} would be lost: no stay after this rebuild starts at the same time. A stay over the same time takes its place; check the stays afterwards and set again any that you want. Confirm to rebuild anyway.");
+        }
+
+        return string.Join(' ', parts);
+    }
 
     // The day counts say where the GPS fixes are, so no start date has to be guessed.
     private async Task<Result<IReadOnlyList<GpsFix>>> ReadAllGpsFixesAsync(string vesselId, CancellationToken cancellationToken)
@@ -307,7 +387,7 @@ public sealed class PassageLogProcessor(
             {
                 created++;
             }
-            else if (stored == segment with { PublicVisible = stored.PublicVisible })
+            else if (stored == SegmentChecks.KeepOwnerChoices(segment, stored))
             {
                 unchanged++;
             }

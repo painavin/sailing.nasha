@@ -297,7 +297,7 @@ public sealed class LifetimeStatsProcessorFacts
         Assert.True(result.IsSuccess);
         Assert.Contains("Miles sailed: 0.5 nm (stored-legs-2)", output, StringComparison.Ordinal);
         Assert.Contains("Passages: 1 (stored-legs-2)", output, StringComparison.Ordinal);
-        Assert.Contains("Nights at anchor: 0 (pending)", output, StringComparison.Ordinal);
+        Assert.Contains("Nights at anchor: 0 (stored-stays-1)", output, StringComparison.Ordinal);
         Assert.Contains("Countries visited: 0 (pending)", output, StringComparison.Ordinal);
         Assert.Contains("(live, no delay); 1 stored leg(s) read.", output, StringComparison.Ordinal);
         Assert.Contains("Record: lifetime-stats:nasha", output, StringComparison.Ordinal);

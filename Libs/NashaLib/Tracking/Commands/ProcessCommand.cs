@@ -109,13 +109,18 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
             await output.WriteLineAsync(string.Create(number, $"  Hidden passages: {run.HiddenKept} keep their setting, {run.HiddenLost} have no matching leg after the run."));
         }
 
-        if (run.HiddenLost > 0)
+        if (run.HiddenStaysKept > 0 || run.HiddenStaysLost > 0 || run.StayKindsKept > 0 || run.StayKindsLost > 0)
         {
-            await output.WriteLineAsync(string.Create(number, $"  WARNING: {PassageLogProcessor.HiddenLossMessage(run.HiddenLost)}"));
+            await output.WriteLineAsync(string.Create(number, $"  Stays: {run.HiddenStaysKept} hidden and {run.StayKindsKept} kinds you set keep their setting; {run.HiddenStaysLost} hidden and {run.StayKindsLost} kinds you set have no matching stay after the run."));
+        }
+
+        if (run.Loss.Total > 0)
+        {
+            await output.WriteLineAsync(string.Create(number, $"  WARNING: {PassageLogProcessor.LossMessage(run.Loss)}"));
         }
 
         await output.WriteLineAsync($"  Record: {run.RecordId}");
-        await output.WriteLineAsync(request.Apply ? "Applied." : run.HiddenLost > 0 && request.Rebuild ? "Dry run: nothing was written. Add --apply --confirm to store the segments." : "Dry run: nothing was written. Add --apply to store the segments.");
+        await output.WriteLineAsync(request.Apply ? "Applied." : run.Loss.Total > 0 && request.Rebuild ? "Dry run: nothing was written. Add --apply --confirm to store the segments." : "Dry run: nothing was written. Add --apply to store the segments.");
         await output.WriteLineAsync(string.Create(number, $"Took {watch.Elapsed.TotalSeconds:0.0} s"));
         return Result.Success();
     }

@@ -48,9 +48,9 @@ public sealed record SegmentPointResponse(double Latitude, double Longitude);
 // A Leg's simplified track as a GeoJSON Feature of a LineString, with one UTC time per coordinate. Stays carry none.
 public sealed record SegmentTrackResponse(string Type, TrackGeometryResponse Geometry, IReadOnlyList<DateTimeOffset> Times);
 
-// Distances are nautical miles, speeds knots, times UTC. Centre and RadiusM (metres) are on a Stay only; Track on a Leg only.
+// Distances are nautical miles, speeds knots, times UTC. Centre and RadiusM (metres) are on a Stay only; Track and the speeds on a Leg only.
 // Open means its end still moves as GPS fixes arrive. Private data: exact positions (S6). PublicVisible is the Owner's S5 choice stored on
-// the Leg, sent to the Owner only and on a Leg only: false means the Owner hid it from the public; true does not mean the public can see it (the delay, hold-back and zones still apply).
+// the Leg or Stay, sent to the Owner only (the Stay's is added by open item #75). StayKind and StayKindSource are on a Stay only. For a Leg: false means the Owner hid it from the public; true does not mean the public can see it (the delay, hold-back and zones still apply).
 public sealed record SegmentResponse(
     string Id,
     string Kind,
@@ -64,7 +64,7 @@ public sealed record SegmentResponse(
     double MovingSeconds,
     double StoppedSeconds,
     double? AvgSogKn,
-    double MaxSogKn,
+    double? MaxSogKn,
     double? AvgCourseDegTrue,
     int GapCount,
     double GapSeconds,
@@ -73,6 +73,8 @@ public sealed record SegmentResponse(
     SegmentPointResponse? Centre,
     double? RadiusM,
     SegmentTrackResponse? Track,
-    bool? PublicVisible = null);
+    bool? PublicVisible = null,
+    string? StayKind = null,
+    string? StayKindSource = null);
 
 public sealed record SegmentListResponse(IReadOnlyList<SegmentResponse> Segments);

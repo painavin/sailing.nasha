@@ -111,6 +111,9 @@
 | 104 | 2026-12-11 | [Public site values are served by one allow-listed anonymous read and cached on the client (stale-while-revalidate).](#decision-104) | Decided |
 | 105 | 2026-12-11 | [Alarms go out by Pushover with a key per person from the URL-based subscription; the application token is a secret in Key Vault (a local table in development), written through a custom set-secret-only role; the Owner can send a test alarm.](#decision-105) | Decided |
 | 106 | 2026-12-11 | [Public location privacy as built: the delay has no 24-hour floor, the rules are listed once, and delay 0 still honours a hidden passage; documents were brought into line with the code.](#decision-106) | Decided; supersedes the delay floor and rule list of [#94](#decision-94) and the "everything is public" wording of [#98](#decision-98) |
+| 107 | 2026-12-12 | [Public Stays go through the Leg rules, in the same order; each Stay has a kind (Anchor, Mooring, Marina) that is public, and its own eye.](#decision-107) | Decided |
+| 108 | 2026-12-12 | [The night counters count the stored Stays by kind, live, like the miles.](#decision-108) | Decided |
+| 109 | 2026-12-12 | [The crew and public Where we are views share one set of components and differ only by the data they get and the role signed in.](#decision-109) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2056,4 +2059,49 @@ It supersedes the rule list of [#94](#decision-94) where it says "a delay of at 
 - **Requirements** S3, S4 and S9 were reworded to match (the newest and open Leg rule, no zone means nothing is published, the public season is grouped in UTC).
 
 - **Why:** a reader of #94 or #98 alone would believe the delay cannot go below 24 hours and that delay 0 publishes literally everything.
+- **Status:** Decided
+
+<a id="decision-107"></a>
+
+### 107. Public Stays go through the Leg rules, in the same order; each Stay has a kind (Anchor, Mooring, Marina) that is public, and its own eye.
+
+*2026-12-12*
+
+Navin decided this (open item #75). **Nothing about the location-privacy rules changed**: no rule, number or order of the Leg path is different, and the Leg output is pinned byte for byte by SHA-256 fingerprints recorded before the change (`PublicPassagesNoChangeFacts`).
+
+- **A Stay is public** under the same rules as a Leg, applied in the same order by the same builder, reusing the Leg code paths: the delay cutoff, the newest and open exclusions (the Stay the boat is at and an open Stay are always withheld, also with the rules off), the hold-back measured from the Stay's centre against the same references, the Owner's flag, privacy zones with the margin plus the Stay's own radius (a Stay whose circle touches a zone plus margin is dropped), the delay-0 mode and the untrusted-time handling. The table is [GPS fix processing §6.10](../architecture/gps-fix-processing.md#610-stays-in-the-public-answer).
+- **What leaves** is a start, an end (whole seconds, UTC), one position rounded to four decimals and the kind. No radius, counts, speeds, version, flag, id or source. The kind is public on purpose; so is where the boat stayed, but only after the same delay and only if it passes the same rules as the passage that left it.
+- **The kind** is Anchor, Mooring or Marina; Marina until someone says otherwise. `StayKindDetector.Guess` is the only place a guess is made and its version is part of the splitter version. An Owner's choice (source Owner) is never overwritten by a run, an upsert or a rebuild; a rebuild carries it by Stay id and by overlap, with the warning and confirmation hidden Legs have.
+- **A Stay has its own eye** (the same `PublicVisible` field and route as a Leg). Hiding a Leg does not hide the Stay at its ends, and hiding a Stay does not hide a Leg (Navin's rule).
+- **Where a Leg rule could not apply as it stands** and what was done (conservative in each case): the Leg is cut at the start date and a Stay is a place, so a Stay starting before it is withheld whole; a Leg's newest and open exclusions do not apply with the rules off but a Stay's do; a Stay is dropped whole at a zone where a Leg is trimmed; the newest Stays are capped at the same number as the passages.
+- **Not built:** the season timelapse stays Legs only. The detector that guesses anything but Marina.
+- **Why:** the site shows where the boat stayed and for how many nights by kind; the same rules mean no new way to learn where the boat is or was too recently.
+- **Status:** Decided
+
+<a id="decision-108"></a>
+
+### 108. The night counters count the stored Stays by kind, live, like the miles.
+
+*2026-12-12*
+
+Navin accepted that the nights are live with no delay, like the miles and the passages (decision #98).
+
+- **A night** is a local midnight in the boat time zone inside a Stay's closed span, start to end, found with the splitter's own midnight rule (`LegStaySplitter.LocalMidnightsBetween`), so daylight saving and a skipped midnight behave alike. A Stay spanning three midnights is three nights; a Stay ending or starting exactly at 00:00 counts that midnight.
+- **Every stored Stay** that starts at or after `Nasha:Stats:Since` counts: the open one, a hidden one and one inside a privacy zone too. They are summed by kind into nights at anchor, on a mooring and in a marina; a Stay with no kind is a Marina. The source of the three counters is `stored-stays-1`; countries visited stays 0 and `pending`.
+- **A change of kind** asks for a processing run through the process-request queue (the mechanism new positions use); its second step recounts. Step 2 refuses segments of another splitter version, Legs or Stays.
+- **Why:** the counters were `pending` zeros; the Stays and their kinds are the only honest source, and the public record of them is the lifetime numbers, not a place.
+- **Status:** Decided
+
+<a id="decision-109"></a>
+
+### 109. The crew and public Where we are views share one set of components and differ only by the data they get and the role signed in.
+
+*2026-12-12*
+
+Open item #75. The crew page and the public page had grown two copies of the same view (`WhereCrew` and `WherePublic`), and Stays would have meant building the list rows, the map wiring and the selection twice more.
+
+- **One view:** `WhereView` (`Webs/NashaSite/src/components/where/WhereView.tsx`) draws the Map, Passages and Play cards for both audiences, from one data shape (`where-data.ts`). Only the loader differs: the crew loader reads the segments and the last GPS fix after sign-in, the public loader reads `GET /api/public/passages`. The Live card, the boat marker and the Follow button exist only where the data has a last GPS fix.
+- **The list holds Legs and Stays in time order**, and a Stay row is picked, highlighted and zoomed to exactly as a Leg row is.
+- **What the public lacks is decided by the data and by who is signed in**, never by a separate layout: the server leaves out what the public may not see (no radius, no nights, no Owner flag), and the Owner's eye and kind choice appear only on a Leg or Stay that carries the Owner-only `publicVisible` flag. The page makes no privacy decision of its own and renders what it is sent.
+- **Why:** one set of components cannot drift between the two views, and a rule that the page enforces by hiding things in the UI is not access control (A5); the server stays the only authority.
 - **Status:** Decided

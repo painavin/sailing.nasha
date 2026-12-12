@@ -88,8 +88,9 @@ public class StatsApiFacts
         Assert.Equal("stored-legs-2", response.Sources["milesSailed"]);
         Assert.Equal("stored-legs-2", response.Sources["passages"]);
         Assert.All(
-            new[] { "nightsAtAnchor", "nightsOnMooring", "nightsInMarina", "countriesVisited" },
-            counter => Assert.Equal("pending", response.Sources[counter]));
+            new[] { "nightsAtAnchor", "nightsOnMooring", "nightsInMarina" },
+            counter => Assert.Equal("stored-stays-1", response.Sources[counter]));
+        Assert.Equal("pending", response.Sources["countriesVisited"]);
     }
 
     [Fact]
@@ -224,7 +225,7 @@ public class StatsApiFacts
         using HttpResponseMessage response = await client.GetAsync(Route);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("public, max-age=3600", response.Headers.CacheControl?.ToString());
+        Assert.Equal("public, max-age=60", response.Headers.CacheControl?.ToString());
         JsonObject body = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.Equal(_publicFields.Order(), body.Select(property => property.Key).Order());
         Assert.Null(body["computedThrough"]);

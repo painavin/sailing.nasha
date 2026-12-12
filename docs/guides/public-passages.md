@@ -3,7 +3,7 @@
 > Status: **DRAFT** (2026-12-11; the delay is in minutes and 0 switches the rules off). The first public projection of the boat's track: a minimal, conservative version (S3, S4, S9). It is not the full projection of [gps-tracking §3.7](../plan/gps-tracking.md).
 > **Every rule, setting, constant and known limit is owned by [GPS fix processing](../architecture/gps-fix-processing.md); this page keeps how to run it, the answer's shape and the review checklist.**
 
-What the public sees on [Where we are](where-we-are.md): past passages, from the stored Leg segments of the [passage log](passage-log.md), with the newest ones held back.
+What the public sees on [Where we are](where-we-are.md): past passages, from the stored Leg segments of the [passage log](passage-log.md), with the newest ones held back, and the places the boat stayed (the Stays, see "Stays" below).
 **Computed when asked** (decision [#103](../decisions/README.md#decision-103)): nothing is stored for the public passages. Each uncached request reads the stored Legs and the settings and runs the builder.
 The lifetime miles do not use the passages published here: they come from the stored segments alone ([GPS fix processing §7](../architecture/gps-fix-processing.md#7-step-2-the-lifetime-stats)).
 
@@ -16,7 +16,7 @@ The standard and the full list of limits are in [GPS fix processing §11](../arc
 ## Flow
 
 1. `GET /api/public/passages` ([`PublicPassagesApi`](../../Libs/NashaApi/Tracking/PublicPassagesApi.cs)) asks `IPublicPassageSource` ([`PublicPassageSource`](../../Libs/NashaLib/Tracking/Stats/PublicPassageSource.cs)), its only way in, and keeps the answer in memory for `PublicPassagesApi.CacheLifetime` ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).
-2. The source reads the stored Leg segments (with the Owner's public flag), each Leg's cleaned line, the newest GPS fixes, where the newest segment ends (the hold-back references) and the settings, and builds the passages with the pure [`PublicPassagesBuilder`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs) ([GPS fix processing §6.1](../architecture/gps-fix-processing.md#61-inputs)).
+2. The source reads the stored Leg and Stay segments (with the Owner's public flags), each Leg's cleaned line, the newest GPS fixes, where the newest segment ends (the hold-back references) and the settings, and builds the passages with the pure [`PublicPassagesBuilder`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs) ([GPS fix processing §6.1](../architecture/gps-fix-processing.md#61-inputs)).
 3. The source returns only the builder's output type, so no segment or GPS fix can reach the anonymous path.
 
 **With the rules on and no privacy zone saved the answer is empty** (the home berth would be published). An unreadable Leg, a flag that is not a boolean or a store that fails gives an error, never an unchecked list.
@@ -44,10 +44,18 @@ On the page: saving 0 asks for a confirmation in plain words, the settings page 
 Switching to or from 0 takes effect on the next uncached request.
 With the rules off, "live" is only as fresh as the cache windows ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).
 
+## Stays (open item #75, decisions #107 and #108)
+
+Each stored Stay has a **kind**: Anchor, Mooring or Marina (Marina until the Owner says otherwise; `StayKindDetector` is where a better guess will live, and the Owner's choice always beats a guess).
+The public answer's `stays` list holds the Stays that pass **the same rules as the passages, in the same order** ([GPS fix processing §6.10](../architecture/gps-fix-processing.md#610-stays-in-the-public-answer)): the delay, the newest and open Stay never, the hold-back from the Stay's centre, the Owner's eye, privacy zones (with the margin and the Stay's own radius) and the rules-off mode.
+Nothing about those rules changed. A public Stay is a start, an end, one rounded position and the kind; nothing else.
+**A Stay has its own eye: hiding a Leg does not hide the Stay at either end of it**, and hiding a Stay does not hide a Leg.
+The three night counters count every stored Stay by its kind and are live, like the miles ([lifetime stats](lifetime-stats.md)); the Owner sets the kind with `PUT /api/tracking/stays/{segmentId}/kind`.
+
 ## Hiding one passage (S5)
 
 The Owner can hide any single passage from the public, and show it again, with the eye in the corner of its card on the crew page ([where we are](where-we-are.md)); only the Owner sees it.
-The choice is a field on the Leg (`PublicVisible`, default true), so there is no separate list. A normal run keeps it, and a rebuild carries it over to the Leg with the same id; a Leg that overlaps a hidden one (a split, a moved start, a merge) is hidden too, and a rebuild warns with the count of hidden passages whose Leg id no longer exists and needs a confirmation.
+The choice is a field on the Leg or Stay (`PublicVisible`, default true), so there is no separate list. A normal run keeps it, and a rebuild carries it over to the Leg with the same id; a Leg that overlaps a hidden one (a split, a moved start, a merge) is hidden too, and a rebuild warns with the count of hidden passages whose Leg id no longer exists and needs a confirmation.
 **Hiding a passage hides that passage only:** the places where it starts and ends can still show where the passages next to it end and start, and you can hide those too; neighbours are not trimmed.
 **After a click the next uncached request leaves the passage out; a visitor's browser, the edge or another host's memory copy can keep the older answer for the cache windows ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).**
 It applies with the rules off too. Everything else (the stored flag, the endpoint, the cache windows, the tests) is in [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5).
@@ -71,7 +79,7 @@ Each feature has exactly:
 - `geometry` (`type`, `coordinates` as `[lon, lat]`);
 - `properties` (`startedAt`, `endedAt`, `times` (one per coordinate), `distanceNm`).
 
-The collection also carries `privacyRulesOff`, true only while the delay is 0.
+The collection also carries `privacyRulesOff`, true only while the delay is 0, and `stays`, a list of exactly `id` (`stay-<n>`), `kind` (`Anchor`, `Mooring` or `Marina`), `startedAt`, `endedAt`, `latitude` and `longitude` (4 decimals); empty when there are none.
 
 Times are UTC to the whole second.
 Nothing says where the boat is now, how many legs were held back or why.

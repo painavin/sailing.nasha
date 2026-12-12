@@ -26,9 +26,27 @@ public enum SegmentKind
     Stay = 2,
 }
 
+// Open item #75: what a Stay is. Marina until the Owner (or, later, a detector) says otherwise.
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum StayKind
+{
+    Anchor = 1,
+    Mooring = 2,
+    Marina = 3,
+}
+
+// Who set the kind: the splitter's default, a detector's guess, or the Owner. An Owner's choice always beats a guess.
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum StayKindSource
+{
+    Default = 1,
+    Detected = 2,
+    Owner = 3,
+}
+
 public sealed record GeoPoint(double Latitude, double Longitude);
 
-// Centre and RadiusM are Stay-only; AvgCourseDegTrue is null on a Stay or when nothing moved.
+// Centre and RadiusM are Stay-only; AvgCourseDegTrue is null on a Stay or when nothing moved; AvgSogMps and MaxSogMps are null on a Stay (noise there).
 public sealed record Segment(
     string VesselId,
     SegmentKind Kind,
@@ -42,7 +60,7 @@ public sealed record Segment(
     double MovingSeconds,
     double StoppedSeconds,
     double? AvgSogMps,
-    double MaxSogMps,
+    double? MaxSogMps,
     double? AvgCourseDegTrue,
     int GapCount,
     double GapSeconds,
@@ -56,11 +74,25 @@ public sealed record Segment(
 
     public double? RadiusM { get; init; }
 
-    // S5: the Owner's choice, stored on the Leg. False keeps it out of every public record, rules off included; a Stay is never public.
+    // Stay-only (null on a Leg). A stored Stay with neither field reads as Marina, Default.
+    public StayKind? StayKind { get; init; }
+
+    public StayKindSource? StayKindSource { get; init; }
+
+    // S5: the Owner's choice, stored on the Leg or the Stay (each has its own). False keeps it out of every public record, rules off included.
     public bool PublicVisible { get; init; } = true;
 
     // Deterministic: the same start of the same kind is the same segment on every rerun.
     public string Id => IdOf(VesselId, Kind, Start);
+
+    // The kind a stored id names, or null when the id is not one of ours.
+    public static SegmentKind? KindOfId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        string[] parts = id.Split(':');
+        return parts.Length == 4 && parts[0] == DocumentType && Enum.TryParse(parts[2], true, out SegmentKind kind) && Enum.IsDefined(kind) ? kind : null;
+    }
 
     public static string IdOf(string vesselId, SegmentKind kind, DateTimeOffset start) =>
         string.Create(

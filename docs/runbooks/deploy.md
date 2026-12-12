@@ -214,6 +214,17 @@ Navin approves each step.
    - A browser CORS error means the blob CORS rule differs from [§4.1](#41-photos-and-pdfs-on-notes-decision-58-what-to-approve-and-deploy-in-order).
    - 403 on tiles means an expired token (reload) or the files are not uploaded.
 
+### 4.3 Stays (open item #75, decisions #107 and #108): rebuild the passage log after the publish
+
+The Stay work raises the splitter rules to version 3 and adds `stay-kind=1` to the version string ([gps-fix-processing §5.3](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter)), so every stored segment is of another version the moment the new code is live.
+**Until the rebuild runs, `GET /api/public/passages` answers with no passages and no Stays, and the lifetime stats step refuses** ("Segments of another splitter version are stored").
+Nothing else is lost: GPS fixes are untouched, and the rebuild carries over every hidden passage and every Owner-set kind.
+
+1. **Publish** by pushing to `main` (CI's `publish-fn` and `publish-site`).
+2. **Dry run** with your own sign-in: `NashaApp tracking process --rebuild --env prod`. Read its "Hidden passages" and "Stays" lines; if some have no matching segment after the run, the apply needs `--confirm` and those become visible again.
+3. **Apply:** `NashaApp tracking process --apply --rebuild --env prod` (add `--confirm` only if step 2 said so), then `NashaApp tracking stats --apply --env prod`.
+4. **Check:** the public Where we are page shows the passages and Stays again, and the stats page shows the night counters.
+
 ## 5. Rebuilding from nothing
 
 Use this if `svnasha-rg` has to be recreated (or for a new `environment`).

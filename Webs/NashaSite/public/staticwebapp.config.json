@@ -86,7 +86,7 @@
     {
       "route": "/api/stats/lifetime",
       "headers": {
-        "Cache-Control": "public, max-age=3600"
+        "Cache-Control": "public, max-age=60"
       }
     },
     {
@@ -113,6 +113,13 @@
     },
     {
       "route": "/api/tracking/passages/*",
+      "allowedRoles": ["owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
+      "route": "/api/tracking/stays/*",
       "allowedRoles": ["owner"],
       "headers": {
         "Cache-Control": "no-store"

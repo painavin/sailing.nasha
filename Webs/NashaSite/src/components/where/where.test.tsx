@@ -6,7 +6,9 @@ import type { TrackFeature } from '../map/types';
 import { windowFor } from './latest-api';
 import { LiveCard } from './LiveCard';
 import { PassageCard } from './PassageCard';
-import { pickFromMap, pickFromRow, PICK_A_PASSAGE, resolveSelected } from './selection';
+import { passageItems } from './passage-items';
+import { sampleStay } from './stay-fixtures';
+import { pickFromMap, pickFromRow, PICK_A_PASSAGE, resolveSelectedId } from './selection';
 import {
   INITIAL_VISIBILITY,
   requestVisibility,
@@ -131,22 +133,27 @@ describe('windowFor', () => {
 });
 
 describe('PassageCard', () => {
-  it('lists newest first, marks only the picked row with aria-current, and invents no stays', () => {
+  it('lists newest first, marks only the picked row with aria-current, and has no Stay rows when there are no Stays', () => {
     const html = renderToStaticMarkup(
-      <PassageCard legs={legs} selectedId="leg-1" onSelect={() => undefined} timeZone="UTC" />,
+      <PassageCard
+        items={passageItems(legs, [])}
+        selectedId="leg-1"
+        onSelect={() => undefined}
+        timeZone="UTC"
+      />,
     );
 
     expect(html.indexOf('Leg 2')).toBeLessThan(html.indexOf('Leg 1'));
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
     expect(html).toContain('data-card="passages"');
     expect(html).not.toContain('id="passages-heading"');
-    expect(html).not.toMatch(/Nights at anchor|Stays/);
+    expect(html).not.toContain('data-passage="stay"');
   });
 
   it('says why the list is empty, as a status', () => {
     const html = renderToStaticMarkup(
       <PassageCard
-        legs={[]}
+        items={[]}
         selectedId={null}
         onSelect={() => undefined}
         timeZone="UTC"
@@ -206,7 +213,7 @@ describe('PassageCard visibility overlay (S5)', () => {
   const render = (legs: TrackFeature[] = ownerLegs, withCall = true) =>
     renderToStaticMarkup(
       <PassageCard
-        legs={legs}
+        items={passageItems(legs, [])}
         selectedId="leg-1"
         onSelect={() => undefined}
         timeZone="UTC"
@@ -385,11 +392,14 @@ describe('selection', () => {
   const legs = [sampleLeg('leg-0', 0), sampleLeg('leg-1', 1)];
 
   it('opens the newest passage until the visitor chooses, and none once it was put away', () => {
-    expect(resolveSelected(legs, undefined)?.id).toBe('leg-1');
-    expect(resolveSelected(legs, 'leg-0')?.id).toBe('leg-0');
-    expect(resolveSelected(legs, 'gone')?.id).toBe('leg-1');
-    expect(resolveSelected(legs, null)).toBeNull();
-    expect(resolveSelected([], undefined)).toBeNull();
+    expect(resolveSelectedId(legs, [], undefined)).toBe('leg-1');
+    expect(resolveSelectedId(legs, [], 'leg-0')).toBe('leg-0');
+    expect(resolveSelectedId(legs, [], 'gone')).toBe('leg-1');
+    expect(resolveSelectedId(legs, [], null)).toBeNull();
+    expect(resolveSelectedId([], [], undefined)).toBeNull();
+    expect(resolveSelectedId(legs, [sampleStay('stay-0', '2026-01-02T00:00:00Z')], 'stay-0')).toBe(
+      'stay-0',
+    );
   });
 
   it('puts the open passage away on a second click and opens any other', () => {

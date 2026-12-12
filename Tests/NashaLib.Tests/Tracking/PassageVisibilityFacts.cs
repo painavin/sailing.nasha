@@ -313,8 +313,8 @@ public sealed class PassageVisibilityProcessingFacts
         SegmentsRun dry = (await Processor(store: store).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Rebuild = true }, None)).Value;
         SegmentsRun run = (await Processor(store: store).RunAsync(Apply(rebuild: true), None)).Value;
 
-        Assert.Equal((2, 0), (dry.HiddenKept, dry.HiddenLost));
-        Assert.Equal((2, 0), (run.HiddenKept, run.HiddenLost));
+        Assert.Equal((1, 0, 1, 0), (dry.HiddenKept, dry.HiddenLost, dry.HiddenStaysKept, dry.HiddenStaysLost));
+        Assert.Equal((1, 0, 1, 0), (run.HiddenKept, run.HiddenLost, run.HiddenStaysKept, run.HiddenStaysLost));
         IReadOnlyList<Segment> after = (await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
         Assert.Contains(after, segment => segment.Id == leg.Id && !segment.PublicVisible);
         Assert.Contains(after, segment => segment.Id == stay.Id && !segment.PublicVisible);
@@ -648,19 +648,17 @@ public sealed class PassageVisibilityApiFacts
     }
 
     [Fact]
-    public async Task AnUnknownIdAStayAndAnIdOfTheWrongSizeAreNotFoundAndAMissingValueIsRefused()
+    public async Task AnUnknownIdAndAnIdOfTheWrongSizeAreNotFoundAndAMissingValueIsRefused()
     {
         (_, Segment stay) = await SeedAsync();
         NashaPrincipal owner = LogbookApiFixture.Owner;
 
         Result<PassageVisibilityResponse> unknown = await Api.SetAsync(owner, "segment:nasha:leg:1", new PassageVisibilityRequest(false), None);
-        Result<PassageVisibilityResponse> forStay = await Api.SetAsync(owner, stay.Id, new PassageVisibilityRequest(false), None);
         Result<PassageVisibilityResponse> tooLong = await Api.SetAsync(owner, new string('x', PassageVisibilityRoutes.MaxSegmentIdLength + 1), new PassageVisibilityRequest(false), None);
         Result<PassageVisibilityResponse> noValue = await Api.SetAsync(owner, stay.Id, new PassageVisibilityRequest(null), None);
         Result<PassageVisibilityResponse> noBody = await Api.SetAsync(owner, stay.Id, null, None);
 
         Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);
-        Assert.Equal(ErrorKind.NotFound, forStay.Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, tooLong.Error!.Kind);
         Assert.Equal(ErrorKind.Validation, noValue.Error!.Kind);
         Assert.Equal(ErrorKind.Validation, noBody.Error!.Kind);
@@ -698,6 +696,25 @@ public sealed class PassageVisibilityApiFacts
         Result<SegmentListResponse> list = await segmentsApi.GetSegmentsAsync(LogbookApiFixture.As(caller), new SegmentsQuery(), None);
 
         Assert.True(list.IsSuccess);
-        Assert.Equal(told ? new bool?[] { null, false, null } : new bool?[] { null, null, null }, list.Value.Segments.Select(segment => segment.PublicVisible));
+        // Open item #75: a Stay has its own flag, told to the Owner only; the kind and its source are on Stays only and are told to everyone allowed to read.
+        Assert.Equal(told ? new bool?[] { true, false, true } : new bool?[] { null, null, null }, list.Value.Segments.Select(segment => segment.PublicVisible));
+        Assert.Equal(["Marina", null, "Marina"], list.Value.Segments.Select(segment => segment.StayKind));
+        Assert.Equal(["Default", null, "Default"], list.Value.Segments.Select(segment => segment.StayKindSource));
+    }
+
+    [Fact]
+    public async Task AStayCanBeHiddenAndShownByTheSameCallAndHidingALegLeavesTheStaysAtItsEnds()
+    {
+        (Segment leg, Segment stay) = await SeedAsync();
+        NashaPrincipal owner = LogbookApiFixture.Owner;
+
+        Result<PassageVisibilityResponse> hideStay = await Api.SetAsync(owner, stay.Id, new PassageVisibilityRequest(false), None);
+        Result<PassageVisibilityResponse> hideLeg = await Api.SetAsync(owner, leg.Id, new PassageVisibilityRequest(false), None);
+        Result<PassageVisibilityResponse> showStay = await Api.SetAsync(owner, stay.Id, new PassageVisibilityRequest(true), None);
+
+        Assert.True(hideStay.IsSuccess && hideLeg.IsSuccess && showStay.IsSuccess);
+        IReadOnlyList<Segment> stored = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        Assert.False(stored.Single(segment => segment.Id == leg.Id).PublicVisible);
+        Assert.All(stored.Where(segment => segment.Kind == SegmentKind.Stay), segment => Assert.True(segment.PublicVisible));
     }
 }

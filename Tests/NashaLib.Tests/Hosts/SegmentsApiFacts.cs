@@ -77,7 +77,10 @@ public sealed class SegmentsApiFacts
         Assert.Equal(["Stay", "Leg", "Stay"], list.Select(segment => segment.Kind));
         SegmentResponse leg = list[1];
         Assert.InRange(leg.DistanceNm, 9, 11);
-        Assert.InRange(leg.MaxSogKn, 4.9, 5.1);
+        Assert.InRange(leg.MaxSogKn!.Value, 4.9, 5.1);
+        Assert.NotNull(leg.AvgSogKn);
+        // Open item #75: the speeds of a Stay are noise, so the answer says nothing about them.
+        Assert.All(new[] { list[0], list[2] }, stay => Assert.Equal((null, null), (stay.AvgSogKn, stay.MaxSogKn)));
         Assert.NotNull(leg.Track);
         Assert.Equal(leg.Track!.Geometry.Coordinates.Count, leg.Track.Times.Count);
         Assert.Equal("LineString", leg.Track.Geometry.Type);

@@ -1,0 +1,219 @@
+/*
+ * Module Name
+ *
+ *      StayChoices.cs
+ *
+ * Abstract
+ *
+ *      What a processing run keeps of the Owner's choices on Stays (S3, S5, open item #75): the Stay's own public flag and the kind
+ *      the Owner set. Both survive a run and a rebuild by Stay id; a new Stay overlapping a Stay the Owner hid, or one whose kind
+ *      the Owner set, takes that choice (hidden wins; the largest overlap wins for a kind). A hidden Leg never hides a Stay. Pure.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace NashaLib.Tracking;
+
+internal sealed record StayChoiceOutcome(
+    IReadOnlyList<Segment> Segments, int HiddenByOverlap, int KindsByOverlap, IReadOnlyList<string> ForceHidden);
+
+internal sealed class StayChoices
+{
+    private readonly HashSet<string> _hiddenIds = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, StayKind> _ownerKinds = new(StringComparer.Ordinal);
+
+    private readonly List<(DateTimeOffset Start, DateTimeOffset End)> _hiddenSpans = [];
+
+    private readonly List<(DateTimeOffset Start, DateTimeOffset End, StayKind Kind)> _ownerSpans = [];
+
+    public static StayChoices None => new();
+
+    public int HiddenKept { get; private set; }
+
+    public int HiddenLost { get; private set; }
+
+    public int KindsKept { get; private set; }
+
+    public int KindsLost { get; private set; }
+
+    // A rebuild: the stored documents are read tolerantly (they are purged next), so a flag or kind is carried by id and by span.
+    public static StayChoices FromRebuild(IReadOnlyList<StoredLegVisibility> stored, HashSet<string> newIds)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(newIds);
+
+        StayChoices choices = new();
+        foreach (StoredLegVisibility item in stored.Where(item => Segment.KindOfId(item.Id) == SegmentKind.Stay))
+        {
+            if (!item.PublicVisible)
+            {
+                choices._hiddenIds.Add(item.Id);
+                choices.Count(newIds.Contains(item.Id), hidden: true);
+                choices.AddHiddenSpan(item.Start, item.End);
+            }
+
+            // A kind that cannot be read is an Owner's choice we cannot carry: counted as lost so the rebuild asks first.
+            if (item.StayKindUnreadable)
+            {
+                choices.KindsLost++;
+            }
+            else if (item is { StayKindSource: StayKindSource.Owner, StayKind: { } kind })
+            {
+                choices._ownerKinds[item.Id] = kind;
+                choices.Count(newIds.Contains(item.Id), hidden: false);
+                if (item.Start is { } start && item.End is { } end)
+                {
+                    choices._ownerSpans.Add((start, end, kind));
+                }
+            }
+        }
+
+        return choices;
+    }
+
+    // A plain run: the upsert keeps a stored flag and an Owner kind by id, so only the spans and the counts are needed.
+    public static StayChoices FromStored(IReadOnlyList<Segment> stored, HashSet<string> newIds, string version)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(newIds);
+
+        StayChoices choices = new();
+        foreach (Segment stay in stored.Where(segment => segment.Kind == SegmentKind.Stay))
+        {
+            bool gone = !newIds.Contains(stay.Id);
+            bool counted = !gone || stay.SplitterVersion == version;
+            if (!stay.PublicVisible)
+            {
+                choices._hiddenSpans.Add((stay.Start, stay.End));
+                if (counted)
+                {
+                    choices.Count(!gone, hidden: true);
+                }
+            }
+
+            if (stay is { StayKindSource: StayKindSource.Owner, StayKind: { } kind })
+            {
+                choices._ownerSpans.Add((stay.Start, stay.End, kind));
+                if (counted)
+                {
+                    choices.Count(!gone, hidden: false);
+                }
+            }
+        }
+
+        return choices;
+    }
+
+    public StayChoiceOutcome Apply(IReadOnlyList<Segment> segments, IReadOnlyDictionary<string, Segment> existingById)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        ArgumentNullException.ThrowIfNull(existingById);
+
+        List<Segment> result = new(segments.Count);
+        List<string> forceHidden = [];
+        int hiddenByOverlap = 0, kindsByOverlap = 0;
+        foreach (Segment segment in segments)
+        {
+            if (segment.Kind != SegmentKind.Stay)
+            {
+                result.Add(segment);
+                continue;
+            }
+
+            Segment stay = segment;
+            existingById.TryGetValue(stay.Id, out Segment? existing);
+            if (_hiddenIds.Contains(stay.Id))
+            {
+                stay = stay with { PublicVisible = false };
+            }
+
+            if (_ownerKinds.TryGetValue(stay.Id, out StayKind carried))
+            {
+                stay = stay with { StayKind = carried, StayKindSource = StayKindSource.Owner };
+            }
+
+            if (_hiddenSpans.Any(span => Overlaps(stay, span.Start, span.End)))
+            {
+                if (existing?.PublicVisible ?? stay.PublicVisible)
+                {
+                    hiddenByOverlap++;
+                    if (existing is not null)
+                    {
+                        forceHidden.Add(stay.Id);
+                    }
+                }
+
+                stay = stay with { PublicVisible = false };
+            }
+
+            if (stay.StayKindSource != StayKindSource.Owner && existing?.StayKindSource != StayKindSource.Owner && BestOverlap(stay) is { } inherited)
+            {
+                kindsByOverlap++;
+                stay = stay with { StayKind = inherited, StayKindSource = StayKindSource.Owner };
+            }
+
+            result.Add(stay);
+        }
+
+        return new StayChoiceOutcome(result, hiddenByOverlap, kindsByOverlap, forceHidden);
+    }
+
+    private StayKind? BestOverlap(Segment stay)
+    {
+        (DateTimeOffset Start, DateTimeOffset End, StayKind Kind)? best = null;
+        TimeSpan bestLength = TimeSpan.Zero;
+        foreach ((DateTimeOffset start, DateTimeOffset end, StayKind kind) in _ownerSpans.OrderBy(span => span.Start))
+        {
+            if (!Overlaps(stay, start, end))
+            {
+                continue;
+            }
+
+            TimeSpan length = (stay.End < end ? stay.End : end) - (stay.Start > start ? stay.Start : start);
+            if (best is null || length > bestLength)
+            {
+                best = (start, end, kind);
+                bestLength = length;
+            }
+        }
+
+        return best?.Kind;
+    }
+
+    private static bool Overlaps(Segment stay, DateTimeOffset start, DateTimeOffset end) => stay.Start < end && start < stay.End;
+
+    private void AddHiddenSpan(DateTimeOffset? start, DateTimeOffset? end)
+    {
+        if (start is { } from && end is { } until)
+        {
+            _hiddenSpans.Add((from, until));
+        }
+    }
+
+    private void Count(bool kept, bool hidden)
+    {
+        if (hidden && kept)
+        {
+            HiddenKept++;
+        }
+        else if (hidden)
+        {
+            HiddenLost++;
+        }
+        else if (kept)
+        {
+            KindsKept++;
+        }
+        else
+        {
+            KindsLost++;
+        }
+    }
+}

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Client } from 'openapi-fetch';
 import type { components, paths } from '../../api/schema';
 import { circleRing, formatStayDuration, staySummary } from './geo';
-import { APPROXIMATE_STAY_LABEL, fetchSegments, STAY_LABEL, toSegmentView } from './segments-api';
+import { fetchSegments, toSegmentView } from './segments-api';
+import { stayLabel } from './stay-kind';
 import { buildStyle, MIN_STAY_RADIUS_M, STAY_LAYERS, toStaysGeoJson } from './style';
 
 type Segment = components['schemas']['SegmentResponse'];
@@ -153,11 +154,38 @@ describe('toSegmentView', () => {
         lat: 1.2,
         radiusM: 120,
         approximate: false,
-        label: STAY_LABEL,
+        label: 'Stay in a marina',
+        kind: 'Marina',
       }),
-      expect.objectContaining({ id: 'stay-b', approximate: true, label: APPROXIMATE_STAY_LABEL }),
+      expect.objectContaining({
+        id: 'stay-b',
+        approximate: true,
+        label: 'Stay in a marina · tracker off, position approximate',
+      }),
     ]);
-    expect(APPROXIMATE_STAY_LABEL).toBe('Stay · tracker off, position approximate');
+  });
+
+  it('reads a Stay kind and where it came from, and the Owner flag; an unknown kind is the default', () => {
+    const view = toSegmentView({
+      segments: [
+        stay('stay-a', '2026-01-01T12:00:00Z', {
+          stayKind: 'Anchor',
+          stayKindSource: 'Owner',
+          publicVisible: false,
+        }),
+        stay('stay-b', '2026-01-04T12:00:00Z', { stayKind: 'Boat', stayKindSource: null }),
+      ],
+    });
+
+    expect(view.stays[0]).toMatchObject({
+      kind: 'Anchor',
+      kindSource: 'Owner',
+      label: 'Stay at anchor',
+      publicVisible: false,
+    });
+    expect(view.stays[1]).toMatchObject({ kind: 'Marina' });
+    expect(view.stays[1]).not.toHaveProperty('kindSource');
+    expect(view.stays[1]).not.toHaveProperty('publicVisible');
   });
 
   it('skips a Stay that has no position, keeps one with no radius, and ignores unknown kinds', () => {
@@ -221,8 +249,8 @@ describe('stays on the map', () => {
     const geojson = toStaysGeoJson(stays);
 
     expect(geojson.features.map((feature) => feature.properties)).toEqual([
-      { stayId: 'stay-a', approximate: false },
-      { stayId: 'stay-b', approximate: true },
+      { stayId: 'stay-a', approximate: false, selected: false },
+      { stayId: 'stay-b', approximate: true, selected: false },
     ]);
     const ring = geojson.features[0]?.geometry.coordinates[0] ?? [];
     expect(ring[0]).toEqual(ring.at(-1));
@@ -257,18 +285,35 @@ describe('stays on the map', () => {
     ]);
   });
 
+  it('marks the picked Stay in the ring data so it is drawn heavier', () => {
+    const picked = toStaysGeoJson(stays, 'stay-b');
+
+    expect(picked.features.map((feature) => feature.properties.selected)).toEqual([false, true]);
+    expect(toStaysGeoJson(stays).features.every((feature) => !feature.properties.selected)).toBe(
+      true,
+    );
+  });
+
   it('says a Stay in one line a screen reader can take in', () => {
     expect(formatStayDuration('2026-01-01T00:00:00Z', '2026-01-01T18:00:00Z')).toBe('18 h');
     expect(formatStayDuration('2026-01-01T00:00:00Z', '2026-01-05T00:00:00Z')).toBe('4.0 days');
     expect(
       staySummary(
-        { label: STAY_LABEL, startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T18:00:00Z' },
+        {
+          label: stayLabel('Anchor', false),
+          startedAt: '2026-01-01T00:00:00Z',
+          endedAt: '2026-01-01T18:00:00Z',
+        },
         'UTC',
       ),
-    ).toContain('Stay, 1 Jan 2026');
+    ).toContain('Stay at anchor, 1 Jan 2026');
     expect(
       staySummary(
-        { label: STAY_LABEL, startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T18:00:00Z' },
+        {
+          label: stayLabel('Anchor', false),
+          startedAt: '2026-01-01T00:00:00Z',
+          endedAt: '2026-01-01T18:00:00Z',
+        },
         'UTC',
       ),
     ).toContain('18 h');

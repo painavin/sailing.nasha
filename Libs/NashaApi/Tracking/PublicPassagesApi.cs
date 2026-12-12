@@ -38,7 +38,14 @@ public static class PublicPassagesRoutes
 
 // Type is "FeatureCollection". Nothing here says where the boat is now, how many legs were held back or why.
 // PrivacyRulesOff is true only while the delay is 0 (the Owner switched the rules off).
-public sealed record PublicPassagesResponse(string Type, IReadOnlyList<PublicPassageFeatureResponse> Features, bool PrivacyRulesOff);
+public sealed record PublicPassagesResponse(string Type, IReadOnlyList<PublicPassageFeatureResponse> Features, bool PrivacyRulesOff)
+{
+    // Open item #75: Stays that passed the same rules as the features. Empty when there are none.
+    public IReadOnlyList<PublicStayResponse> Stays { get; init; } = [];
+}
+
+// Kind is Anchor, Mooring or Marina. Times are UTC to whole seconds, the position is rounded like a passage's points. Nothing else.
+public sealed record PublicStayResponse(string Id, string Kind, DateTimeOffset StartedAt, DateTimeOffset EndedAt, double Latitude, double Longitude);
 
 public sealed record PublicPassageFeatureResponse(string Type, string Id, PublicPassageGeometryResponse Geometry, PublicPassagePropertiesResponse Properties);
 
@@ -170,7 +177,7 @@ public sealed class PublicPassagesApi(
             Result<PublicPassageSet> set = await source.GetAsync(Vessels.Nasha, cancellationToken);
             return set.IsFailure
                 ? new CacheEntry(null, set.Error, null, now)
-                : new CacheEntry(ToResponse(set.Value.Passages, set.Value.RulesOff), null, null, now);
+                : new CacheEntry(ToResponse(set.Value), null, null, now);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
@@ -191,10 +198,10 @@ public sealed class PublicPassagesApi(
         return now - cached.At < (cached.Response is null ? FailureCacheLifetime : CacheLifetime) ? cached : null;
     }
 
-    private static PublicPassagesResponse ToResponse(IReadOnlyList<PublicPassage> passages, bool rulesOff) =>
+    private static PublicPassagesResponse ToResponse(PublicPassageSet set) =>
         new(
             FeatureCollectionType,
-            [.. passages.Select((passage, passageIdx) => new PublicPassageFeatureResponse(
+            [.. set.Passages.Select((passage, passageIdx) => new PublicPassageFeatureResponse(
                 "Feature",
                 $"passage-{passageIdx}",
                 new PublicPassageGeometryResponse(
@@ -205,7 +212,20 @@ public sealed class PublicPassagesApi(
                     ToSeconds(passage.EndedAt),
                     [.. passage.Points.Select(point => ToSeconds(point.Time))],
                     Math.Round(passage.DistanceM / 1852, 1))))],
-            rulesOff);
+            set.RulesOff)
+        {
+            // Open item #75: ids are positions in this answer, never the stored id.
+            Stays =
+            [
+                .. set.Stays.Select((stay, stayIdx) => new PublicStayResponse(
+                    $"stay-{stayIdx}",
+                    stay.Kind.ToString(),
+                    ToSeconds(stay.StartedAt),
+                    ToSeconds(stay.EndedAt),
+                    Math.Round(stay.Latitude, CoordinateDecimals),
+                    Math.Round(stay.Longitude, CoordinateDecimals))),
+            ],
+        };
 
     // Only a good answer is cacheable; a failure must be asked again.
     public static void MarkPublicCache(HttpResponse response, bool rulesOff = false)

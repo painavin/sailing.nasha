@@ -68,7 +68,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                 {
                     created++;
                 }
-                else if (stored == segment with { PublicVisible = stored.PublicVisible })
+                else if (stored == SegmentChecks.KeepOwnerChoices(segment, stored))
                 {
                     unchanged++;
                     continue;
@@ -78,8 +78,8 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                     updated++;
                 }
 
-                // S5: the splitter does not own the public flag; a stored segment keeps its own.
-                _segments[key] = stored is null ? segment : segment with { PublicVisible = stored.PublicVisible };
+                // S5, #75: the splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
+                _segments[key] = stored is null ? segment : SegmentChecks.KeepOwnerChoices(segment, stored);
             }
         }
 
@@ -98,7 +98,11 @@ internal sealed class InMemorySegmentStore : ISegmentStore
         {
             IReadOnlyList<StoredLegVisibility> found = [.. _segments
                 .Where(entry => entry.Key.VesselId == vesselId)
-                .Select(entry => new StoredLegVisibility(entry.Key.Id, entry.Value.PublicVisible, entry.Value.Start, entry.Value.End))
+                .Select(entry => new StoredLegVisibility(entry.Key.Id, entry.Value.PublicVisible, entry.Value.Start, entry.Value.End)
+                {
+                    StayKind = entry.Value.StayKind,
+                    StayKindSource = entry.Value.StayKindSource,
+                })
                 .OrderBy(item => item.Id, StringComparer.Ordinal)];
             return Task.FromResult(Result.Success(found));
         }
@@ -114,7 +118,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
 
         lock (_gate)
         {
-            if (!_segments.TryGetValue((vesselId, segmentId), out Segment? stored) || stored.Kind != SegmentKind.Leg)
+            if (!_segments.TryGetValue((vesselId, segmentId), out Segment? stored))
             {
                 return Task.FromResult<Result<bool>>(SegmentChecks.NoSuchPassage);
             }
@@ -125,6 +129,31 @@ internal sealed class InMemorySegmentStore : ISegmentStore
             }
 
             _segments[(vesselId, segmentId)] = stored with { PublicVisible = visible };
+            return Task.FromResult(Result.Success(true));
+        }
+    }
+
+    public Task<Result<bool>> SetStayKindAsync(string vesselId, string segmentId, StayKind kind, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return Task.FromResult<Result<bool>>(error);
+        }
+
+        lock (_gate)
+        {
+            if (!_segments.TryGetValue((vesselId, segmentId), out Segment? stored) || stored.Kind != SegmentKind.Stay || !Enum.IsDefined(kind))
+            {
+                return Task.FromResult<Result<bool>>(SegmentChecks.NoSuchStay);
+            }
+
+            if (stored.StayKind == kind && stored.StayKindSource == StayKindSource.Owner)
+            {
+                return Task.FromResult(Result.Success(false));
+            }
+
+            _segments[(vesselId, segmentId)] = stored with { StayKind = kind, StayKindSource = StayKindSource.Owner };
             return Task.FromResult(Result.Success(true));
         }
     }

@@ -404,6 +404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracking/stays/{segmentId}/kind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SetStayKind"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracking/process/last": {
         parameters: {
             query?: never;
@@ -1111,10 +1127,23 @@ export interface components {
             type: string;
             features: components["schemas"]["PublicPassageFeatureResponse"][];
             privacyRulesOff: boolean;
+            stays?: components["schemas"]["PublicStayResponse"][];
         };
         PublicSiteResponse: {
             generalPlans: string;
             version: string;
+        };
+        PublicStayResponse: {
+            id: string;
+            kind: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string;
+            /** Format: double */
+            latitude: number | string;
+            /** Format: double */
+            longitude: number | string;
         };
         PushoverRedirectResponse: {
             url: string;
@@ -1177,7 +1206,7 @@ export interface components {
             /** Format: double */
             avgSogKn: null | number | string;
             /** Format: double */
-            maxSogKn: number | string;
+            maxSogKn: null | number | string;
             /** Format: double */
             avgCourseDegTrue: null | number | string;
             /** Format: int32 */
@@ -1191,6 +1220,8 @@ export interface components {
             radiusM: null | number | string;
             track: null | components["schemas"]["SegmentTrackResponse"];
             publicVisible?: null | boolean;
+            stayKind?: null | string;
+            stayKindSource?: null | string;
         };
         SegmentTrackResponse: {
             type: string;
@@ -1254,6 +1285,17 @@ export interface components {
             /** @default false */
             confirm: boolean;
         };
+        /** @enum {unknown} */
+        StayKind: "Anchor" | "Mooring" | "Marina";
+        StayKindRequest: {
+            kind: null | components["schemas"]["StayKind"];
+        };
+        StayKindResponse: {
+            kind: components["schemas"]["StayKind"];
+            source: components["schemas"]["StayKindSource"];
+        };
+        /** @enum {unknown} */
+        StayKindSource: "Default" | "Detected" | "Owner";
         SubscriberCheck: {
             personId: string;
             name: string;
@@ -3096,6 +3138,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PassageVisibilityResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SetStayKind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                segmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StayKindRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StayKindResponse"];
                 };
             };
             /** @description Bad Request */

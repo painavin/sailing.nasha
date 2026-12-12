@@ -46,8 +46,8 @@ public interface ILegStaySplitter
 
 public sealed class LegStaySplitter : ILegStaySplitter
 {
-    // Bumped whenever the rules change; SplitRules.SplitterVersion adds the threshold values and the zone.
-    public const string RulesVersion = "2";
+    // Bumped whenever the rules change; SplitRules.SplitterVersion adds the threshold values, the Stay kind guess and the zone. 3: a Stay has no speeds (open item #75).
+    public const string RulesVersion = "3";
 
     public LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SplitRules rules)
     {
@@ -265,6 +265,29 @@ public sealed class LegStaySplitter : ILegStaySplitter
         return false;
     }
 
+    // How many local 00:00s fall at or between the two times (closed at both ends); more than 0 exactly when SpansLocalMidnight is true. S3: one night each.
+    internal static int LocalMidnightsBetween(DateTimeOffset start, DateTimeOffset end, TimeZoneInfo zone)
+    {
+        if (end < start)
+        {
+            return 0;
+        }
+
+        int nights = 0;
+        DateTime firstDay = TimeZoneInfo.ConvertTime(start, zone).Date;
+        DateTime lastDay = TimeZoneInfo.ConvertTime(end, zone).Date;
+        for (DateTime day = firstDay; day <= lastDay.AddDays(1); day = day.AddDays(1))
+        {
+            DateTimeOffset midnight = LocalMidnightUtc(day, zone);
+            if (midnight >= start && midnight <= end)
+            {
+                nights++;
+            }
+        }
+
+        return nights;
+    }
+
     // A zone that skips its midnight (some do, on a clock change) starts its day at the first valid time.
     private static DateTimeOffset LocalMidnightUtc(DateTime localDate, TimeZoneInfo zone)
     {
@@ -367,8 +390,8 @@ public sealed class LegStaySplitter : ILegStaySplitter
             TrackSimplifier.DistanceMetres(first, last),
             movingSeconds,
             stoppedSeconds,
-            activeSeconds > 0 ? distance / activeSeconds : null,
-            maxSog,
+            kind == SegmentKind.Leg && activeSeconds > 0 ? distance / activeSeconds : null,
+            kind == SegmentKind.Leg ? maxSog : null,
             course,
             gapCount,
             gapSeconds,
@@ -386,7 +409,9 @@ public sealed class LegStaySplitter : ILegStaySplitter
             radius = Math.Max(radius, TrackSimplifier.DistanceMetres(centre.Latitude, centre.Longitude, gpsFixes[gpsFixIdx].Latitude, gpsFixes[gpsFixIdx].Longitude));
         }
 
-        return segment with { Centre = centre, RadiusM = radius };
+        Segment stay = segment with { Centre = centre, RadiusM = radius };
+        (StayKind guessedKind, StayKindSource guessedSource) = StayKindDetector.Guess(stay);
+        return stay with { StayKind = guessedKind, StayKindSource = guessedSource };
     }
 
     // The mean of unit vectors, so a stay either side of the antimeridian still has a sensible centre.

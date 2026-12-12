@@ -390,6 +390,78 @@ public sealed class ProcessHostFacts
         { Role.Owner, 404 },
     };
 
+    // ---- Stay kind (S3, open item #75), both hosts
+
+    private const string StayKind = "/api/tracking/stays/segment:nasha:stay:1/kind";
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("crew", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("editor", HttpStatusCode.Forbidden)]
+    [InlineData("owner", HttpStatusCode.NotFound)]
+    public async Task NashaWebOnlyTheOwnerReachesTheStayKindCallAndAnUnknownStayIs404(string? devUser, HttpStatusCode expected)
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
+
+        using HttpResponseMessage put = await client.PutAsync(StayKind, Json("{\"kind\":\"Anchor\"}"));
+
+        Assert.Equal(expected, put.StatusCode);
+        Assert.True(put.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
+    public async Task NashaWebTheStayKindRoleIsCheckedBeforeTheBodyAndABadBodyIs400413Or415()
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient owner = ClientFor(app, "owner");
+        using HttpClient crew = ClientFor(app, "crew");
+        string big = $"{{\"kind\":\"Anchor\",\"padding\":\"{new string('x', StayKindRoutes.MaxRequestBytes + 10)}\"}}";
+
+        using HttpResponseMessage crewBig = await crew.PutAsync(StayKind, Json(big));
+        using HttpResponseMessage ownerBig = await owner.PutAsync(StayKind, Json(big));
+        using HttpResponseMessage empty = await owner.PutAsync(StayKind, Json("{}"));
+        using HttpResponseMessage unknownKind = await owner.PutAsync(StayKind, Json("{\"kind\":\"Dock\"}"));
+        using HttpResponseMessage notJson = await owner.PutAsync(StayKind, new StringContent("anchor", Encoding.UTF8, "text/plain"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, crewBig.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, ownerBig.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownKind.StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, notJson.StatusCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(FnVisibilityCallers))]
+    public async Task NashaFnOnlyTheOwnerReachesTheStayKindCall(Role? role, int expected)
+    {
+        using ApiHarness harness = new();
+        SetStayKind trigger = new(harness.Get<PrincipalReader>(), harness.Get<StayKindApi>());
+        DefaultHttpContext context = Context("PUT", role, "{\"kind\":\"Anchor\"}");
+
+        IActionResult result = await trigger.Run(context.Request, "segment:nasha:stay:1", CancellationToken.None);
+
+        Assert.Equal(expected, StatusOf(result));
+        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
+    public async Task NashaFnTheStayKindRoleIsCheckedBeforeTheBodyAndABadBodyIs400Or413()
+    {
+        using ApiHarness harness = new();
+        SetStayKind trigger = new(harness.Get<PrincipalReader>(), harness.Get<StayKindApi>());
+        string big = $"{{\"kind\":\"Anchor\",\"padding\":\"{new string('x', StayKindRoutes.MaxRequestBytes + 10)}\"}}";
+
+        IActionResult crewBig = await trigger.Run(Context("PUT", Role.Crew, big).Request, "segment:nasha:stay:1", CancellationToken.None);
+        IActionResult ownerBig = await trigger.Run(Context("PUT", Role.Owner, big).Request, "segment:nasha:stay:1", CancellationToken.None);
+        IActionResult ownerEmpty = await trigger.Run(Context("PUT", Role.Owner, "{}").Request, "segment:nasha:stay:1", CancellationToken.None);
+
+        Assert.Equal(403, StatusOf(crewBig));
+        Assert.Equal(413, StatusOf(ownerBig));
+        Assert.Equal(400, StatusOf(ownerEmpty));
+    }
+
     // ---- NashaFn triggers
 
     private static DefaultHttpContext Context(string method, Role? role, string? body = null, string contentType = "application/json")

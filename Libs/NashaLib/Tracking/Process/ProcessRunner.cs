@@ -106,11 +106,11 @@ public sealed class ProcessRunner(
         return summary;
     }
 
-    // S5: how many hidden passages a rebuild would make visible again (their Leg id is gone). A dry run: nothing is read for write or stored.
-    public async Task<Result<int>> PreviewHiddenLossAsync(string vesselId, CancellationToken cancellationToken)
+    // S5: how many hidden passages, hidden Stays and Owner-set Stay kinds a rebuild would lose (their id is gone). A dry run: nothing is stored.
+    public async Task<Result<OwnerChoiceLoss>> PreviewHiddenLossAsync(string vesselId, CancellationToken cancellationToken)
     {
         Result<SegmentsRun> dry = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Rebuild = true }, cancellationToken);
-        return dry.IsFailure ? dry.Error : dry.Value.HiddenLost;
+        return dry.IsFailure ? dry.Error : dry.Value.Loss;
     }
 
     // A hand run of one step (NashaApp tracking process, stats --apply): the same lock and lease as a full run, held for that step only.
@@ -238,7 +238,9 @@ public sealed class ProcessRunner(
                 IReadOnlyDictionary<string, int> counts = Counts(
                     ("gpsFixesRead", split.GpsFixesRead), ("legs", split.Legs), ("stays", split.Stays), ("gaps", split.Gaps),
                     ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed),
-                    ("hiddenKept", ran.Value.HiddenKept), ("hiddenLost", ran.Value.HiddenLost));
+                    ("hiddenKept", ran.Value.HiddenKept), ("hiddenLost", ran.Value.HiddenLost),
+                    ("hiddenStaysKept", ran.Value.HiddenStaysKept), ("hiddenStaysLost", ran.Value.HiddenStaysLost),
+                    ("stayKindsKept", ran.Value.StayKindsKept), ("stayKindsLost", ran.Value.StayKindsLost));
                 return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
             });
         steps.Add(first.Step);

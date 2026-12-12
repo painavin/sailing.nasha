@@ -7,7 +7,8 @@
  *
  *      Works out the lifetime counters (L9, S3). Miles sailed and passages are measured today, both from the stored Leg segments,
  *      the open one included, that start at or after the owner's start date: the miles are their summed distance and a passage is
- *      one Leg (decision 99). No delay, zones or hold-back. The other four are 0 and marked pending until their detectors exist. Pure.
+ *      one Leg (decision 99). The nights are the local midnights inside each stored Stay, by kind (decision 108). No delay, zones or hold-back.
+ *      Countries are 0 and marked pending until a detector exists. Pure.
  *
  * Author
  *
@@ -17,9 +18,11 @@
 using System;
 using System.Collections.Generic;
 
+using NashaLib.Logbook;
+
 namespace NashaLib.Tracking;
 
-// A Leg counts, open or closed, when Since <= Start. Stays never count.
+// A Leg counts, open or closed, when Since <= Start. A Stay counts for the nights it spans (S3), when Since <= Start.
 public sealed class LifetimeStatsRequest(IReadOnlyList<Segment> segments, DateTimeOffset since, DateTimeOffset computedAt)
 {
     public IReadOnlyList<Segment> Segments { get; } = segments ?? throw new ArgumentNullException(nameof(segments));
@@ -27,6 +30,9 @@ public sealed class LifetimeStatsRequest(IReadOnlyList<Segment> segments, DateTi
     public DateTimeOffset Since { get; } = since;
 
     public DateTimeOffset ComputedAt { get; } = computedAt;
+
+    // The boat's zone: a night is a local midnight in it.
+    public string BoatTimeZone { get; init; } = LogbookOptions.DefaultBoatTimeZone;
 }
 
 public static class LifetimeStatsCalculator
@@ -41,27 +47,55 @@ public static class LifetimeStatsCalculator
 
         double metres = 0.0;
         int passages = 0;
+        int atAnchor = 0, onMooring = 0, inMarina = 0;
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(request.BoatTimeZone);
         foreach (Segment segment in request.Segments)
         {
-            if (segment.Kind == SegmentKind.Leg && segment.Start >= request.Since)
+            if (segment.Start < request.Since)
+            {
+                continue;
+            }
+
+            if (segment.Kind == SegmentKind.Leg)
             {
                 metres += segment.DistanceM;
                 passages++;
+                continue;
+            }
+
+            // S3: every stored Stay counts, the open one, a hidden one and one inside a privacy zone too; a Stay with no kind is a Marina.
+            int nights = LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, zone);
+            switch (segment.StayKind ?? StayKind.Marina)
+            {
+                case StayKind.Anchor:
+                    atAnchor += nights;
+                    break;
+                case StayKind.Mooring:
+                    onMooring += nights;
+                    break;
+                default:
+                    inMarina += nights;
+                    break;
             }
         }
 
         Dictionary<string, string> sources = new(StringComparer.Ordinal);
         foreach (string counter in LifetimeCounters.All)
         {
-            sources[counter] = counter is LifetimeCounters.MilesSailed or LifetimeCounters.Passages ? LifetimeSources.StoredLegs2 : LifetimeSources.Pending;
+            sources[counter] = counter switch
+            {
+                LifetimeCounters.MilesSailed or LifetimeCounters.Passages => LifetimeSources.StoredLegs2,
+                LifetimeCounters.NightsAtAnchor or LifetimeCounters.NightsOnMooring or LifetimeCounters.NightsInMarina => LifetimeSources.StoredStays1,
+                _ => LifetimeSources.Pending,
+            };
         }
 
         return new LifetimeStats(
             Math.Round(metres / MetresPerNauticalMile, 1),
             passages,
-            NightsAtAnchor: 0,
-            NightsOnMooring: 0,
-            NightsInMarina: 0,
+            NightsAtAnchor: atAnchor,
+            NightsOnMooring: onMooring,
+            NightsInMarina: inMarina,
             CountriesVisited: 0,
             request.Since,
             request.ComputedAt,

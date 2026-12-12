@@ -1,35 +1,85 @@
-// The Passage card: one tall card, one scrolling list of passages (a passage is a leg until stored passages exist).
-// Each row is a button; the picked one carries aria-current and shows its stats; clicking it again puts it away. Nights at anchor and stays are not
-// shown: that data does not exist yet.
+// The Passage card: one tall card, one scrolling list of Legs and Stays in time order, the same for crew and the public.
+// Each row is a button; the picked one carries aria-current and shows its details; clicking it again puts it away. What a
+// visitor lacks is decided by the data (no flag, no eye; no radius, no ring) and by the calls the page hands in, never here.
 import { useId, useReducer, type ReactNode } from 'react';
-import { formatLegTime, legTitle } from '../map/geo';
-import type { TrackFeature } from '../map/types';
+import { formatLegTime, formatNights, formatStayDuration, legTitle } from '../map/geo';
+import { STAY_KIND_LABEL } from '../map/stay-kind';
+import type { StayKind, StayPoint, TrackFeature } from '../map/types';
 import { FRAME } from './layout';
+import type { PassageItem } from './passage-items';
 import {
   INITIAL_VISIBILITY,
   visibilityReducer,
   type VisibilityOutcome,
 } from './passage-visibility';
-import { boatDay, formatDuration, formatKnots, formatNm, legStats } from './playback';
+import {
+  boatDay,
+  formatDuration,
+  formatKnots,
+  formatNm,
+  formatPosition,
+  legStats,
+} from './playback';
+import { StayKindButton } from './StayKindButton';
 import { VisibilityButton } from './VisibilityButton';
 
+// The Owner's choice of kind, with what the page knows of a save in flight or a failed one.
+export interface StayKindControl {
+  onChange: (id: string, kind: StayKind) => void;
+  pending: { id: string; kind: StayKind } | null;
+  failed: { id: string; message: string } | null;
+}
+
 interface Props {
-  legs: readonly TrackFeature[];
+  items: readonly PassageItem[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   timeZone: string;
   // The card's title: Passages for crew, Past passages for the public.
   heading?: string;
-  // Shown instead of the list when there are no legs: "Loading…", a failure, or "no track for this period".
+  // Shown instead of the list when there is nothing: "Loading…", a failure, or "no track for this period".
   message?: ReactNode;
   messageRole?: 'status' | 'alert';
   // The Owner's hide/show call (S5). Absent for everyone else: then no card has an eye. A card also needs the server's
   // publicVisible flag, which only the Owner is sent.
   onSetVisible?: (id: string, visible: boolean) => Promise<VisibilityOutcome>;
+  // The Owner's kind call. Absent for everyone else: then a Stay's kind is plain text.
+  stayKind?: StayKindControl;
+}
+
+const DETAIL_LABEL = 'text-xs font-semibold tracking-wide text-ink-muted uppercase';
+
+function Detail({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+  return (
+    <div className={wide === true ? 'col-span-2' : undefined}>
+      <dt className={DETAIL_LABEL}>{label}</dt>
+      <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+    </div>
+  );
 }
 
 // The eye sits at the right end of the From and To lines, so they keep clear of it.
-function StatGrid({
+function FromTo({
+  startedAt,
+  endedAt,
+  timeZone,
+  eye,
+}: {
+  startedAt: string;
+  endedAt: string;
+  timeZone: string;
+  eye: boolean;
+}) {
+  return (
+    <p className={`mt-3 border-t border-line pt-2 text-sm text-ink-muted ${eye ? 'pr-12' : ''}`}>
+      From {formatLegTime(startedAt, timeZone)}
+      <br />
+      To {formatLegTime(endedAt, timeZone)}
+    </p>
+  );
+}
+
+function LegDetails({
   feature,
   timeZone,
   eye,
@@ -39,34 +89,55 @@ function StatGrid({
   eye: boolean;
 }) {
   const stats = legStats(feature);
-  const items: [string, string][] = [
-    ['Distance', formatNm(stats.distanceNm)],
-    ['Duration', formatDuration(stats.hours)],
-    ['Average', formatKnots(stats.averageKn)],
-  ];
   return (
     <>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-        {items.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
-              {label}
-            </dt>
-            <dd className="text-lg font-semibold tabular-nums">{value}</dd>
-          </div>
-        ))}
+        <Detail label="Distance" value={formatNm(stats.distanceNm)} />
+        <Detail label="Duration" value={formatDuration(stats.hours)} />
+        <Detail label="Average" value={formatKnots(stats.averageKn)} />
       </dl>
-      <p className={`mt-3 border-t border-line pt-2 text-sm text-ink-muted ${eye ? 'pr-12' : ''}`}>
-        From {formatLegTime(feature.properties.startedAt, timeZone)}
-        <br />
-        To {formatLegTime(feature.properties.endedAt, timeZone)}
-      </p>
+      <FromTo
+        startedAt={feature.properties.startedAt}
+        endedAt={feature.properties.endedAt}
+        timeZone={timeZone}
+        eye={eye}
+      />
     </>
   );
 }
 
+function StayDetails({ stay, timeZone, eye }: { stay: StayPoint; timeZone: string; eye: boolean }) {
+  const duration = formatStayDuration(stay.startedAt, stay.endedAt);
+  return (
+    <>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+        {stay.nights !== undefined && <Detail label="Nights" value={stay.nights.toString()} />}
+        {duration !== '' && <Detail label="Duration" value={duration} />}
+        <Detail label="Position" value={formatPosition(stay.lat, stay.lon)} wide />
+      </dl>
+      <FromTo startedAt={stay.startedAt} endedAt={stay.endedAt} timeZone={timeZone} eye={eye} />
+    </>
+  );
+}
+
+function legSummaryLine(feature: TrackFeature, timeZone: string): string {
+  const stats = legStats(feature);
+  return `${boatDay(feature.properties.startedAt, timeZone)} → ${boatDay(feature.properties.endedAt, timeZone)} · ${formatNm(stats.distanceNm)} · ${formatDuration(stats.hours)}`;
+}
+
+function staySummaryLine(stay: StayPoint, timeZone: string): string {
+  const parts = [
+    STAY_KIND_LABEL[stay.kind],
+    `${boatDay(stay.startedAt, timeZone)} → ${boatDay(stay.endedAt, timeZone)}`,
+  ];
+  if (stay.nights !== undefined) {
+    parts.push(formatNights(stay.nights));
+  }
+  return parts.join(' · ');
+}
+
 export function PassageCard({
-  legs,
+  items,
   selectedId,
   onSelect,
   timeZone,
@@ -74,6 +145,7 @@ export function PassageCard({
   message = null,
   messageRole = 'status',
   onSetVisible,
+  stayKind,
 }: Props) {
   const [visibility, dispatch] = useReducer(visibilityReducer, INITIAL_VISIBILITY);
   const toggle = (id: string, nowVisible: boolean) => {
@@ -108,53 +180,83 @@ export function PassageCard({
           </p>
         )}
         <ul className="space-y-2">
-          {legs
+          {items
             .slice()
             .reverse()
-            .map((feature) => {
-              const selected = feature.id === selectedId;
-              const stats = legStats(feature);
+            .map((item) => {
+              const selected = item.id === selectedId;
               // Only the Owner is sent the flag; the server's last answer wins over what the page loaded with.
-              const loaded = feature.properties.publicVisible;
-              const publicVisible = visibility.confirmed[feature.id] ?? loaded;
+              const loaded =
+                item.type === 'leg'
+                  ? item.feature.properties.publicVisible
+                  : item.stay.publicVisible;
+              const publicVisible = visibility.confirmed[item.id] ?? loaded;
               const showEye = onSetVisible !== undefined && publicVisible !== undefined;
-              const failed =
-                visibility.failed?.id === feature.id ? visibility.failed.message : null;
+              const failed = visibility.failed?.id === item.id ? visibility.failed.message : null;
+              // The kind choice belongs to the Owner, who is the one sent the flag; the same signal as the eye.
+              const choosesKind =
+                item.type === 'stay' &&
+                stayKind !== undefined &&
+                item.stay.publicVisible !== undefined;
+              const kindFailed = stayKind?.failed?.id === item.id ? stayKind.failed.message : null;
+              const kindPending = stayKind?.pending?.id === item.id ? stayKind.pending.kind : null;
               return (
-                <li key={feature.id} className="relative">
+                <li key={item.id} className="relative" data-passage={item.type}>
                   <button
                     type="button"
                     aria-current={selected ? 'true' : undefined}
                     onClick={() => {
-                      onSelect(feature.id);
+                      onSelect(item.id);
                     }}
                     className={`w-full rounded-2xl border p-3 text-left ${showEye && !selected ? 'pb-14' : ''} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? 'border-ink bg-page' : 'border-line hover:border-ink-muted'}`}
                   >
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="font-semibold">{legTitle(feature)}</span>
+                      <span className="font-semibold">
+                        {item.type === 'leg' ? legTitle(item.feature) : 'Stay'}
+                      </span>
                       <span className="text-sm text-ink-muted tabular-nums">
-                        {boatDay(feature.properties.startedAt, timeZone)}
+                        {boatDay(item.startedAt, timeZone)}
                       </span>
                     </span>
                     <span className="mt-0.5 block text-sm text-ink-muted">
-                      {boatDay(feature.properties.startedAt, timeZone)} →{' '}
-                      {boatDay(feature.properties.endedAt, timeZone)} · {formatNm(stats.distanceNm)}{' '}
-                      · {formatDuration(stats.hours)}
+                      {item.type === 'leg'
+                        ? legSummaryLine(item.feature, timeZone)
+                        : staySummaryLine(item.stay, timeZone)}
                     </span>
-                    {selected && <StatGrid feature={feature} timeZone={timeZone} eye={showEye} />}
+                    {selected &&
+                      (item.type === 'leg' ? (
+                        <LegDetails feature={item.feature} timeZone={timeZone} eye={showEye} />
+                      ) : (
+                        <StayDetails stay={item.stay} timeZone={timeZone} eye={showEye} />
+                      ))}
                   </button>
+                  {choosesKind && (
+                    <StayKindButton
+                      stayId={item.id}
+                      kind={item.stay.kind}
+                      pendingKind={kindPending}
+                      onChange={(kind) => {
+                        stayKind.onChange(item.id, kind);
+                      }}
+                    />
+                  )}
                   {showEye && (
                     <VisibilityButton
                       visible={publicVisible}
-                      pending={visibility.pendingId === feature.id}
+                      pending={visibility.pendingId === item.id}
                       onToggle={() => {
-                        toggle(feature.id, publicVisible);
+                        toggle(item.id, publicVisible);
                       }}
                     />
                   )}
                   {failed !== null && (
                     <p role="alert" className="mt-1 px-1 text-sm text-ink">
                       {failed}
+                    </p>
+                  )}
+                  {kindFailed !== null && (
+                    <p role="alert" className="mt-1 px-1 text-sm text-ink">
+                      {kindFailed}
                     </p>
                   )}
                 </li>

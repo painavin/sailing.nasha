@@ -202,6 +202,7 @@ In words: raw GPS fixes are cleaned of outliers, labelled moving or stopped (wit
   - Real history: counts compared by Navin (pending).
   - **Not built:** simulator scenarios for passages and stays.
 - [ ] **D2 Classify stays and name places.**
+  - **Built first (open item #75, 2026-12-12):** every Stay has a kind (Anchor, Mooring, Marina; Marina by default, from `StayKindDetector`, the one place the guess is made) and the Owner can set it; the public answer carries the Stays that pass the Leg rules; the three night counters count the stored Stays by kind ([GPS fix processing §6.10](../architecture/gps-fix-processing.md#610-stays-in-the-public-answer), decisions #107 and #108). The detector that replaces the default guess is still to build.
   - A small `places` registry (marinas, anchorages, mooring fields, the home berth; the same registry feeds the privacy zones of S4).
   - A Stay becomes Anchor, Mooring, Marina or Other from the place it is in and how the boat sat.
   - Nights counted by local midnight with the boat's time zone (Q3); nearest place name and country.
