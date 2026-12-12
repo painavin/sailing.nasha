@@ -1,21 +1,19 @@
 import { usePublicSite } from '../../lib/public-site/use-public-site';
 
 // S1: the general plans text from the public site values; plain text only, never HTML or links.
-// Until an answer is known the block holds its space, so the card does not jump when the text arrives.
+// The heading is always there; until an answer is known the text holds its space so the card does not jump.
 export default function GeneralPlans() {
   const { known, values } = usePublicSite();
-  if (!known) {
-    return <div className="mt-5 min-h-[4lh] border-t border-transparent pt-4" aria-hidden="true" />;
-  }
-  if (values.generalPlans === '') {
-    return null;
-  }
+  const text = values.generalPlans;
   return (
-    <div className="mt-5 border-t border-line pt-4">
+    <div className="mt-5 min-w-0 border-t border-line pt-4">
       <p className="eyebrow text-ink-muted">General plans</p>
-      <p className="mt-1.5 whitespace-pre-line" data-testid="general-plans">
-        {values.generalPlans}
-      </p>
+      {!known && <div className="mt-1.5 min-h-[3lh]" aria-hidden="true" />}
+      {known && text !== '' && (
+        <p className="mt-1.5 break-words" data-testid="general-plans">
+          {text}
+        </p>
+      )}
     </div>
   );
 }

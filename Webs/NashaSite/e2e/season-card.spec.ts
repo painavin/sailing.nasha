@@ -59,7 +59,7 @@ test.describe('Where we are: the season card general plans', () => {
     await stubSite(page, { generalPlans: NEW, version: 'v1' }, hold);
     await page.goto('/where-we-are/');
     await expect(page.getByRole('heading', { name: 'This season' })).toBeVisible();
-    await expect(page.getByText('General plans', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('General plans', { exact: true })).toBeVisible();
     await expect(planText(page)).toHaveCount(0);
     release();
     await expect(planText(page)).toHaveText(NEW);
@@ -93,11 +93,31 @@ test.describe('Where we are: the season card general plans', () => {
     await stubSite(page, { generalPlans: '', version: 'v4' });
     await page.goto('/where-we-are/');
     await expect(planText(page)).toHaveCount(0);
-    await expect(page.getByText('General plans', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('General plans', { exact: true })).toBeVisible();
     const stored = await page.evaluate((key) => window.localStorage.getItem(key), KEY);
     expect((JSON.parse(stored ?? '{}') as { values: unknown }).values).toEqual({
       generalPlans: '',
     });
+  });
+
+  test('a 280-character string with no break never overflows the card at 375 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await stubSite(page, { generalPlans: 'W'.repeat(280), version: 'v8' });
+    await page.goto('/where-we-are/');
+    await expect(planText(page)).toHaveText('W'.repeat(280));
+    const overflow = await page.evaluate(() => {
+      const card = document.querySelector('section[aria-labelledby=season-heading]');
+      const text = document.querySelector('[data-testid=general-plans]');
+      if (!card || !text) return null;
+      return {
+        card: card.scrollWidth > card.clientWidth,
+        text: text.scrollWidth > text.clientWidth,
+        page: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+    expect(overflow).toEqual({ card: false, text: false, page: false });
   });
 
   test('a failed call keeps the cached text and shows no error', async ({ page }) => {

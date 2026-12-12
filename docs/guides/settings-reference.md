@@ -54,7 +54,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-general-cruisingregion"></a>Cruising region | `Nasha:General:CruisingRegion` | Value | Florida | 1 to 40 characters; pattern `^[^0-9]+$` | - | Coming soon | Owner | One region name, never a place. Published the moment you save. | none yet | publishes at once | S1, S2 |
-| <a id="nasha-general-generalplans"></a>General plans | `Nasha:General:GeneralPlans` | Value | Sample: heading south as the weather allows. | 1 to 280 characters | - | Wired | Owner | A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within about a minute of saving; every save is audited like any setting. Never saved, it shows nothing. | PublicSiteApi | publishes at once | PublicSiteApi; S1, S3 |
+| <a id="nasha-general-generalplans"></a>General plans | `Nasha:General:GeneralPlans` | Value | (empty) | up to 280 characters | - | Wired | Owner | A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing. | PublicSiteApi | publishes at once | PublicSiteApi; S1, S3 |
 
 ### Site
 

@@ -111,11 +111,11 @@ public sealed class PublicSiteApi(
         return response;
     }
 
-    // A text never saved is empty, not the catalog's sample sentence. An empty saved text is a real answer.
+    // The catalog default is empty, so a text never saved and an empty saved text both answer empty.
     private static PublicSiteResponse ToResponse(SettingsSnapshot snapshot)
     {
         string key = FieldKeys["generalPlans"];
-        string generalPlans = snapshot.IsSet(key) ? snapshot.Get<string>(key) ?? string.Empty : string.Empty;
+        string generalPlans = snapshot.Get<string>(key) ?? string.Empty;
         string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"generalPlans={generalPlans}")));
         return new PublicSiteResponse(generalPlans, hash[..VersionLength]);
     }

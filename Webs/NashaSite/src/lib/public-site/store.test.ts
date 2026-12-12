@@ -3,6 +3,7 @@ import {
   FALLBACK,
   GENERAL_PLANS_MAX,
   PUBLIC_SITE_KEY,
+  PUBLIC_SITE_MAX_AGE_MS,
   PUBLIC_SITE_MIN_REFRESH_MS,
   PUBLIC_SITE_SCHEMA,
   createPublicSiteStore,
@@ -90,11 +91,31 @@ describe('parseStored', () => {
     expect(parseStored(raw)).toBeNull();
   });
 
+  it('drops an entry just over the age limit and keeps one just under, a future time included', () => {
+    expect(parseStored(stored('x', NOW - PUBLIC_SITE_MAX_AGE_MS), NOW)?.values.generalPlans).toBe(
+      'x',
+    );
+    expect(parseStored(stored('x', NOW - PUBLIC_SITE_MAX_AGE_MS - 1), NOW)).toBeNull();
+    expect(
+      parseStored(stored('x', NOW + 5 * PUBLIC_SITE_MAX_AGE_MS), NOW)?.values.generalPlans,
+    ).toBe('x');
+  });
+
   it('keeps a good entry, an empty text included', () => {
     expect(parseStored(stored(''))?.values.generalPlans).toBe('');
     expect(parseStored(stored('x'.repeat(GENERAL_PLANS_MAX)))?.values.generalPlans).toHaveLength(
       GENERAL_PLANS_MAX,
     );
+  });
+});
+
+describe('an entry past the age limit', () => {
+  it('shows the neutral fallback and refreshes at once, whatever the throttle', async () => {
+    const { store, fetcher } = setup(stored('ancient', NOW - PUBLIC_SITE_MAX_AGE_MS - 1));
+    expect(store.getSnapshot()).toEqual({ known: false, values: FALLBACK });
+    await store.refresh();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().values.generalPlans).toBe('from server');
   });
 });
 

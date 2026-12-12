@@ -9,6 +9,8 @@ export const PUBLIC_SITE_SCHEMA = 1;
 // The one place this window is stated (docs/architecture/public-site-values.md): a cached answer fetched less
 // than this long ago is not asked for again.
 export const PUBLIC_SITE_MIN_REFRESH_MS = 60 * 1000;
+// A cached entry older than this is dropped, as if there were none: the neutral fallback shows and a refresh starts at once.
+export const PUBLIC_SITE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // Same as the catalog's limit for the general plans text; a longer value is not ours and is dropped.
 export const GENERAL_PLANS_MAX = 280;
 const VERSION_MAX = 64;
@@ -79,7 +81,7 @@ export function parseAnswer(value: unknown): PublicSiteAnswer | null {
   return { version, values: { generalPlans } };
 }
 
-export function parseStored(raw: string | null): StoredEntry | null {
+export function parseStored(raw: string | null, now: number = Date.now()): StoredEntry | null {
   if (raw === null || raw.length > 4096) {
     return null;
   }
@@ -100,6 +102,10 @@ export function parseStored(raw: string | null): StoredEntry | null {
   if (answer === null || typeof fetchedAt !== 'number' || !Number.isFinite(fetchedAt)) {
     return null;
   }
+  // A time in the future counts as now, so a bad clock cannot keep an entry for ever or throw it away.
+  if (now - fetchedAt > PUBLIC_SITE_MAX_AGE_MS) {
+    return null;
+  }
   return { ...answer, schema: PUBLIC_SITE_SCHEMA, fetchedAt };
 }
 
@@ -113,7 +119,7 @@ export function createPublicSiteStore(options: PublicSiteStoreOptions): PublicSi
 
   const readStorage = (): StoredEntry | null => {
     try {
-      return parseStored(options.storage()?.getItem(PUBLIC_SITE_KEY) ?? null);
+      return parseStored(options.storage()?.getItem(PUBLIC_SITE_KEY) ?? null, now());
     } catch {
       return null;
     }

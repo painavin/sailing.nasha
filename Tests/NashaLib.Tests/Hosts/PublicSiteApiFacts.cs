@@ -33,9 +33,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.Time.Testing;
 using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaFn.Apis.Http;
 using NashaLib.Common;
 using NashaLib.Settings;
@@ -46,7 +49,7 @@ namespace NashaLib.Tests;
 
 public class PublicSiteApiFacts
 {
-    private const string Plans = "Sample: heading south as the weather allows.";
+    private const string Plans = "Heading somewhere warm when the weather allows.";
 
     private static readonly JsonSerializerOptions _web = new(JsonSerializerDefaults.Web);
 
@@ -117,12 +120,12 @@ public class PublicSiteApiFacts
     }
 
     [Fact]
-    public async Task ATextNeverSavedIsEmptyNotTheSampleSentence()
+    public async Task ATextNeverSavedIsEmptyBecauseTheCatalogDefaultIsEmpty()
     {
         PublicSiteResponse response = (await Api(new FakeSettings()).GetAsync("203.0.113.9", None)).Value;
 
         Assert.Equal(string.Empty, response.GeneralPlans);
-        Assert.DoesNotContain("Sample", response.GeneralPlans, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, (string?)SettingsCatalog.All.Single(setting => setting.Key == "Nasha:General:GeneralPlans").Default?.GetValue<string>());
     }
 
     [Fact]
@@ -238,6 +241,116 @@ public class PublicSiteApiFacts
         JsonObject body = (await plain.Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.Equal(["generalPlans", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(await plain.Content.ReadAsStringAsync(), await withQuery.Content.ReadAsStringAsync());
+    }
+
+    private sealed class UnreadableSettings : ISettingsReader
+    {
+        public SettingsSnapshot Current => SettingsSnapshot.Empty;
+
+        public Task<SettingsSnapshot> GetAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("secret internals: the store is down");
+
+        public Task<SettingsSnapshot> RefreshAsync(CancellationToken cancellationToken) => Task.FromResult(SettingsSnapshot.Empty);
+
+        public IChangeToken GetChangeToken() => new CancellationChangeToken(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task NashaWebNeverAnswersWhenTheSettingsCannotBeReadSoKestrelGivesItsOwnBare500()
+    {
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
+            ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"],
+            builder =>
+            {
+                builder.WebHost.UseTestServer();
+                builder.Services.Replace(ServiceDescriptor.Singleton<ISettingsReader>(new UnreadableSettings()));
+            });
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        await using WebApplication app = built.Value;
+        await app.StartAsync();
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+
+        // NashaWeb has no exception handler: the throw reaches the server, which writes its bare 500 with no body and no cache header.
+        // The test server rethrows it to the caller instead, so the answer itself cannot be read here.
+        InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/api/public/site"));
+        Assert.Contains("store is down", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheFunctionsHostAnswersAFixed500WithATraceIdWhenTheSettingsCannotBeRead()
+    {
+        DefaultHttpContext context = new();
+        context.Response.Body = new MemoryStream();
+        PublicSiteApi api = new(new UnreadableSettings(), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), TimeProvider.System, TestRateLimiter.New());
+        Exception? thrown = null;
+        try
+        {
+            await new GetPublicSite(api).Run(context.Request, None);
+        }
+        catch (InvalidOperationException failure)
+        {
+            thrown = failure;
+        }
+
+        Assert.NotNull(thrown);
+        await UnhandledFailure.WriteAsync(context, thrown, new Microsoft.Extensions.Logging.Testing.FakeLogger<PublicSiteApi>());
+
+        context.Response.Body.Position = 0;
+        string body = await new StreamReader(context.Response.Body).ReadToEndAsync();
+        Assert.Equal(500, context.Response.StatusCode);
+        Assert.Contains("traceId", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no-store", context.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheFunctionsHostWritesCamelCaseJsonWithExactlyTheTwoFields()
+    {
+        FakeSettings settings = new();
+        settings.Save(Plans);
+        DefaultHttpContext context = new();
+        context.RequestServices = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddLogging().AddControllers().Services.BuildServiceProvider();
+        context.Response.Body = new MemoryStream();
+
+        IActionResult result = await new GetPublicSite(Api(settings)).Run(context.Request, None);
+        await result.ExecuteResultAsync(new ActionContext(context, new Microsoft.AspNetCore.Routing.RouteData(), new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor()));
+
+        context.Response.Body.Position = 0;
+        JsonObject body = JsonNode.Parse(await new StreamReader(context.Response.Body).ReadToEndAsync())!.AsObject();
+        Assert.Equal(["generalPlans", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(Plans, (string?)body["generalPlans"]);
+    }
+
+    [Theory]
+    [InlineData("HEAD")]
+    [InlineData("OPTIONS")]
+    [InlineData("POST")]
+    public async Task OnlyGetIsAcceptedOnBothHosts(string method)
+    {
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site"], builder => builder.WebHost.UseTestServer());
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        await using WebApplication app = built.Value;
+        await app.StartAsync();
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+
+        using HttpResponseMessage response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), "/api/public/site"));
+
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("public", response.Headers.CacheControl?.ToString() ?? string.Empty, StringComparison.Ordinal);
+
+        // The Functions trigger lists GET alone, so the platform refuses the rest before our code runs.
+        HttpTriggerAttribute trigger = typeof(GetPublicSite).GetMethod(nameof(GetPublicSite.Run))!.GetParameters().Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()).OfType<HttpTriggerAttribute>().Single();
+        Assert.DoesNotContain(method, trigger.Methods!, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AnEmptyTextIsAcceptedOnSaveAndAnOverlongOneIsNot()
+    {
+        SettingDefinition setting = SettingsCatalog.All.Single(candidate => candidate.Key == "Nasha:General:GeneralPlans");
+
+        Assert.True(SettingValidator.Validate(setting, JsonValue.Create(string.Empty), null).IsSuccess);
+        Assert.True(SettingValidator.Validate(setting, JsonValue.Create(new string('x', 280)), null).IsSuccess);
+        Assert.True(SettingValidator.Validate(setting, JsonValue.Create(new string('x', 281)), null).IsFailure);
+        Assert.True(SettingValidator.Validate(setting, setting.Default, null).IsSuccess);
     }
 
     [Fact]
