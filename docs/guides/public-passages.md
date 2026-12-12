@@ -15,7 +15,7 @@ The standard and the full list of limits are in [GPS fix processing §11](../arc
 
 ## Flow
 
-1. `GET /api/public/passages` ([`PublicPassagesApi`](../../Libs/NashaApi/Tracking/PublicPassagesApi.cs)) asks `IPublicPassageSource` ([`PublicPassageSource`](../../Libs/NashaLib/Tracking/Stats/PublicPassageSource.cs)), its only way in, and keeps the answer in memory for a minute ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).
+1. `GET /api/public/passages` ([`PublicPassagesApi`](../../Libs/NashaApi/Tracking/PublicPassagesApi.cs)) asks `IPublicPassageSource` ([`PublicPassageSource`](../../Libs/NashaLib/Tracking/Stats/PublicPassageSource.cs)), its only way in, and keeps the answer in memory for `PublicPassagesApi.CacheLifetime` ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).
 2. The source reads the stored Leg segments (with the Owner's public flag), each Leg's cleaned line, the newest GPS fixes, where the newest segment ends (the hold-back references) and the settings, and builds the passages with the pure [`PublicPassagesBuilder`](../../Libs/NashaLib/Tracking/Domain/PublicPassagesBuilder.cs) ([GPS fix processing §6.1](../architecture/gps-fix-processing.md#61-inputs)).
 3. The source returns only the builder's output type, so no segment or GPS fix can reach the anonymous path.
 
@@ -49,7 +49,7 @@ With the rules off, "live" is only as fresh as the cache windows ([GPS fix proce
 The Owner can hide any single passage from the public, and show it again, with the eye in the corner of its card on the crew page ([where we are](where-we-are.md)); only the Owner sees it.
 The choice is a field on the Leg (`PublicVisible`, default true), so there is no separate list. A normal run keeps it, and a rebuild carries it over to the Leg with the same id; a Leg that overlaps a hidden one (a split, a moved start, a merge) is hidden too, and a rebuild warns with the count of hidden passages whose Leg id no longer exists and needs a confirmation.
 **Hiding a passage hides that passage only:** the places where it starts and ends can still show where the passages next to it end and start, and you can hide those too; neighbours are not trimmed.
-**After a click the next uncached request leaves the passage out; a visitor's browser, the edge or another host's memory copy can keep the older answer for the cache windows (about six minutes at most).**
+**After a click the next uncached request leaves the passage out; a visitor's browser, the edge or another host's memory copy can keep the older answer for the cache windows ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).**
 It applies with the rules off too. Everything else (the stored flag, the endpoint, the cache windows, the tests) is in [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5).
 The public answer never says how many Legs were hidden.
 The override text half of S5 is not built.
@@ -81,7 +81,7 @@ Code: `PublicPassagesEndpoints.cs` (NashaWeb), `GetPublicPassages.cs` (NashaFn).
 
 ## Cache header of the answer
 
-The hosts set `Cache-Control` on each answer (values: [GPS fix processing §10](../architecture/gps-fix-processing.md#10-constants-in-code)); the static web app rule sets none. That the header passes through is **unverified until after a deploy**: run `curl -sI` on `/api/public/passages` (rules on: `public, max-age=300`; rules off: `no-store`).
+The hosts set `Cache-Control` on each answer (values: [GPS fix processing §10](../architecture/gps-fix-processing.md#10-constants-in-code)); the static web app rule sets none. That the header passes through is **unverified until after a deploy**: run `curl -sI` on `/api/public/passages` (rules on: `PublicPassagesApi.CacheControl`; rules off: `no-store`).
 
 ## Errors are never cached
 

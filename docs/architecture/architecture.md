@@ -117,7 +117,7 @@ Containers group records **by owner on a sale** (X6): boat records go with the b
 
 | Container | Partition key | Holds | Goes with the boat on a sale (X6)? |
 |---|---|---|---|
-| `vessels` | `/vesselId` | vessel profile and specs (F6), settings, recorded-path choices (T10), privacy zones (S4), public-region overrides (S5) | yes |
+| `vessels` | `/vesselId` | vessel profile and specs (F6), settings, recorded-path choices (T10), privacy zones (S4), the public location override (S5, not built) | yes |
 | `logbook` | `/vesselId` | projects, tasks and project notes (P1–P2, decision #40), maintenance entries and schedules (P4, M1–M6), equipment (F4), document metadata (F1), ship's log (P6), passages and stays (P5, S8) | yes |
 | `boat` | `/vesselId` | devices and their certificate registry (T3, T9), commands and results (T6), desired vs reported state (T7), last check-in | yes |
 | `telemetry` | hierarchical `/vesselId`, `/day` | GPS fixes (GPS, inReach) now, one item per GPS fix with a deterministic id, **no TTL until the archive tier exists** (decision #82, [position-data.md](position-data.md)); raw Signal K values by path later (T8) | yes |
@@ -311,7 +311,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [GPS fix processing §8](gps-fix-processing.md#8-who-sees-what).
   The crew cards on Where we are are shown to the Lookout.
   It has no logbook, money, documents or settings.
-- **Location privacy** (S2–S6, S11) is applied in NashaLib before anything reaches a public response; the rules that are built (delay, hold-back, privacy zones, computed at request time) are in [GPS fix processing §6](gps-fix-processing.md#6-the-public-passages-computed-at-request-time) and what is not built (regions, hysteresis, owner override) in its [§14](gps-fix-processing.md#requirements-that-disagree-with-the-code).
+- **Location privacy** (S2–S6, S11) is applied in NashaLib before anything reaches a public response; the rules that are built (delay, hold-back, privacy zones, computed at request time) are in [GPS fix processing §6](gps-fix-processing.md#6-the-public-passages-computed-at-request-time) and what is not built (the owner's override text; there are no regions or hysteresis, decision #94) in its [§14](gps-fix-processing.md#requirements-that-disagree-with-the-code).
 - **Azure access:** managed identity everywhere.
   - `svnasha-fn`'s identity has:
     - Storage Blob/Queue/Table roles
