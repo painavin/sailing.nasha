@@ -80,6 +80,13 @@
 
 - F6 (low, confirmed): the public timelapse groups years by the boat's time zone but labels times UTC, so the zone's offset shows at New Year, and `timelapse.md:15` says the zone is not public. F6 is FIXED and merged (the public gets UTC years and times in the visitor's zone). F4 is FIXED (a generation counter). F5 (low): a hide made during a rebuild is lost (flags are read before the purge). F7 is FIXED (non-finite and out-of-range coordinates fail closed). F8 (low): each uncached minute re-reads every GPS fix spanning every Leg (see #60), and the static web app rules may edge-cache error responses for 5 minutes (docs say unverified). F9 (info): the old `public-passages` Cosmos document can be deleted (#61); `RuleVersion` and a comment in `IAuditLog.cs` are dead leftovers; built pages carry `decision #25` and `decision #41` in HTML comments (view-source only; the rule says no decision numbers in site-visible text). After the next deploy, check the live `Cache-Control` of `/api/public/passages` with `curl -sI` (the static web app route rule no longer sets it, so the host's header must pass through; unverified). Test gaps: a hidden Leg that splits, shifts or merges; the cache after a settings change and the `Clear` race; a toggle during a rebuild; NaN coordinates; the year grouping pins the boat zone, not UTC. **Waits on:** Navin (F6 with the #58 answers; the rest when to do).
 
+### 73. The browser reads the photo and PDF limits and the photo long edge from the settings (from #18)
+
+- The server half (the two byte limits read from `Nasha:Media:MaxPhotoBytes` and `Nasha:Media:MaxPdfMiB`) is merged into `main` (`agent/media-limits`, 2026-12-11). The browser still uses its own copies: `PHOTO.maxBytes` and `PHOTO.longEdges` in `attach/photo.ts` and `PDF_MAX_BYTES` in `attach/attach.ts`.
+- To do: put the limits on a signed-in response (the logbook dashboard already carries `BoatTimeZone`), regenerate the API client and the OpenAPI snapshot, read them in the attach code, make `Nasha:Media:PhotoLongEdgePx` the top rung of the shrink ladder (it has no server half), and update the e2e specs that stub that response.
+- Leftovers from `agent/media-limits`: the comments at `attach/photo.ts:23` (names `LogbookLimits.MaxPhotoBytes`, which no longer exists) and `attach/attach.ts:14`, and the "50 MiB PDF" prose at `architecture.md:205` and `:207` and `site-design.md:556`, change with this item.
+- Until this is done a saved photo or PDF limit changes only what the server accepts, not what the browser shrinks to, so keep `Nasha:Media:PhotoLongEdgePx` "Coming soon". **Waits on:** `agent/media-limits` being merged.
+
 ### 66. Privacy review 5: low findings (from #44)
 
 - N1 (low, plausible, needs hand-edited data): a Leg with a bad point in its line is dropped from the working list in `PublicPassagesBuilder.cs`; if it was the latest or open Leg its line no longer serves as a hold-back reference (the newest GPS fixes and the newest segment end still cover the boat). Fix: fail the whole answer, as for the references; no test yet.
@@ -114,7 +121,7 @@
 
 ### 13. Simplification candidates
 
-- From the fix-processing doc, section 15: public builder re-slices raw GPS fixes per Leg; three caches in a row; 14 builder rules and two zone trims; duplicated helpers (the stamp, the segment-set hash and the separate public step are gone with decision #103). Go through them once the doc is merged. **Waits on:** Navin.
+- From the fix-processing doc, section 15 (re-slicing the GPS fixes per Leg is ruled out by Navin, decision #103; four other candidates are done or need nothing): three caches in a row; 14 builder rules and two zone trims; duplicated helpers (the stamp, the segment-set hash and the separate public step are gone with decision #103). Go through them once the doc is merged. **Waits on:** Navin.
 
 ### 15. Decision log
 
@@ -127,7 +134,7 @@
 The owner's settings page lists every setting; those below still show "Coming soon" because nothing reads them yet ([settings reference](../guides/settings-reference.md), "Coming soon" status; how to wire one: [admin settings guide, adding a setting](../guides/admin-settings.md#3-adding-a-setting)).
 
 - [ ] Wire the rest as their features are built (boat devices, public override; per-passage visibility is a field on the Leg, not a setting).
-- [ ] Wire the settings the site holds its own copy of: the photo and PDF limits, the photo long edge, the season text (cruising region and general plans), the boat name, the hailing port, the theme and the default map view. They need a public endpoint (an anonymous read with a fixed list of keys, never `GET /api/settings`) or a front-end change. The season text and region are now #72.
+- [ ] Wire the settings the site holds its own copy of: the photo and PDF limits (server half merged, browser half is #73), the photo long edge, the season text (cruising region and general plans), the boat name, the hailing port, the theme and the default map view. They need a public endpoint (an anonymous read with a fixed list of keys, never `GET /api/settings`) or a front-end change. The season text and region are now #72.
 
 ### 33. Pre-push rule in CLAUDE.md
 

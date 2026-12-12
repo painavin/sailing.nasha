@@ -764,7 +764,6 @@ Navin decides requirements; this lists where they differ from what is built:
 
 | Candidate | Where | Cost today | What would go | What must stay |
 |---|---|---|---|---|
-| The public source rebuilds each Leg's line from raw GPS fixes (`ReadLinesAsync`, a second cleaning pass, `Slice`) instead of using a stored line | `PublicPassageSource.ReadLinesAsync`, `PositionLogCleaner` called in step 1, in the source and in `SegmentsApi.TracksAsync` | Now at every uncached request, bounded by the 60 s cache and the rate limit | Store a cleaned line on each Leg, written by step 1 | Real GPS fixes only, cleaned once |
 | Three caches in a row | `SettingsReader` (30 s), `PublicPassagesApi` (60 s), HTTP (300 s) | A setting change or a hide takes up to about seven minutes to reach a visitor; hard to reason about | Drop the middle one (the computation is now the cost it would save) | A cache or limiter that protects the anonymous route and its cost |
 | One more special case in the builder: `RulesOff` | `PublicPassagesBuilder.Build`, `PublicPassageSource` (no zone needed), `PublicPassagesApi` (`privacyRulesOff`) | The mode touches three places | Drop the mode if it is not used | The Owner's one switch and its confirmation |
 | Many small rules in the builder | `PublicPassagesBuilder.Build` (15 rules, 2 trims, untrusted-time handling) | Each rule is tested but the interactions (future-dated GPS fixes, two trims, caps) are the hardest part to review | Drop untrusted-time handling if the trusted-clock assumption is acceptable; one trim if simplification is done first or never | Delay, latest Leg never, open Leg never, hold-back, zones |
@@ -773,6 +772,8 @@ Navin decides requirements; this lists where they differ from what is built:
 | `GapHours` in two roles | cleaner (gate not compared across a gap) and splitter (gap speed rule) | One number, two meanings, and the catalog text says a gap "ends a segment" | Fix the label; no code change needed to simplify | The gap handling itself (the tracker is often off) |
 | Two time zone settings (merged) | Was `Nasha:Tracking:Segments:BoatTimeZone` plus `Nasha:Logbook:BoatTimeZone`; now only the latter, read by the splitter through `SplitRulesSource` | Easy to set one and forget the other | Done: one zone setting | The splitter needing a zone |
 | Unused or placeholder settings | the catalog rows listed in [section 9](#9-settings) | A setting that changes nothing looks live | Mark them "Coming soon" or remove them | n/a |
+
+Ruled out by Navin (2026-12-11): a stored cleaned line on each Leg. The public source reads and cleans the GPS fixes of each Leg itself, and decision [#103](../decisions/README.md#decision-103) lists that cost as accepted.
 
 Things that must stay whatever is simplified:
 - the one narrow source as the only thing the anonymous passages endpoint reads, returning only the builder's output type;
