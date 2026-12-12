@@ -7,7 +7,7 @@ import { passageItems } from './passage-items';
 import { PassagePicker, passageOptions } from './PassagePicker';
 import { PlayRibbon } from './PlayRibbon';
 import { sampleStay } from './stay-fixtures';
-import { SLOT } from './layout';
+import { SLOT, TITLED_CARD } from './layout';
 import type { Player } from './use-player';
 
 function leg(id: string, legIdx: number, startedAt: string): TrackFeature {
@@ -120,5 +120,10 @@ describe('the cards the phone does without', () => {
   it('hides the Passages list and the Play card below lg and leaves them as they were on desktop', () => {
     expect(SLOT.passage).toContain('max-lg:hidden');
     expect(SLOT.play).toContain('max-lg:hidden');
+  });
+
+  it('wears the same card as the Stats timelapse, whose pieces it shares', () => {
+    expect(TITLED_CARD.box).toBe('rounded-[20px] border border-line bg-surface p-5 sm:p-6');
+    expect(TITLED_CARD.header).toContain('justify-between');
   });
 });

@@ -42,7 +42,8 @@ export function PassagePicker({ items, selectedId, onSelect, timeZone, label }: 
       value={selectedId ?? NONE_PICKED}
       options={passageOptions(items, selectedId, timeZone)}
       onChange={onSelect}
-      selectClassName="min-h-11 max-w-[min(70vw,18rem)]"
+      hideLabel
+      selectClassName="min-h-11 max-w-36"
     />
   );
 }

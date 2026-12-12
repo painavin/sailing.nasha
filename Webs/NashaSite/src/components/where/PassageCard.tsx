@@ -120,12 +120,12 @@ function StayDetails({ stay, timeZone, eye }: { stay: StayPoint; timeZone: strin
   );
 }
 
-function legSummaryLine(feature: TrackFeature, timeZone: string): string {
+export function legSummaryLine(feature: TrackFeature, timeZone: string): string {
   const stats = legStats(feature);
   return `${boatDay(feature.properties.startedAt, timeZone)} → ${boatDay(feature.properties.endedAt, timeZone)} · ${formatNm(stats.distanceNm)} · ${formatDuration(stats.hours)}`;
 }
 
-function staySummaryLine(stay: StayPoint, timeZone: string): string {
+export function staySummaryLine(stay: StayPoint, timeZone: string): string {
   const parts = [
     STAY_KIND_LABEL[stay.kind],
     `${boatDay(stay.startedAt, timeZone)} → ${boatDay(stay.endedAt, timeZone)}`,
