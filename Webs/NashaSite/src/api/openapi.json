@@ -2360,6 +2360,96 @@
         }
       }
     },
+    "/api/tracking/stays/{segmentId}/kind": {
+      "put": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "SetStayKind",
+        "parameters": [
+          {
+            "name": "segmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StayKindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StayKindResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracking/process/last": {
       "get": {
         "tags": [
@@ -5904,6 +5994,12 @@
           },
           "privacyRulesOff": {
             "type": "boolean"
+          },
+          "stays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicStayResponse"
+            }
           }
         }
       },
@@ -5919,6 +6015,49 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "PublicStayResponse": {
+        "required": [
+          "id",
+          "kind",
+          "startedAt",
+          "endedAt",
+          "latitude",
+          "longitude"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latitude": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "longitude": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -6190,6 +6329,7 @@
           "maxSogKn": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -6259,6 +6399,18 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "stayKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stayKindSource": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -6542,6 +6694,53 @@
             "default": false
           }
         }
+      },
+      "StayKind": {
+        "enum": [
+          "Anchor",
+          "Mooring",
+          "Marina"
+        ]
+      },
+      "StayKindRequest": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StayKind"
+              }
+            ]
+          }
+        }
+      },
+      "StayKindResponse": {
+        "required": [
+          "kind",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/StayKind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/StayKindSource"
+          }
+        }
+      },
+      "StayKindSource": {
+        "enum": [
+          "Default",
+          "Detected",
+          "Owner"
+        ]
       },
       "SubscriberCheck": {
         "required": [

@@ -44,6 +44,9 @@ public static class LifetimeSources
     public const string Pending = "pending";
 
     public const string StoredLegs2 = "stored-legs-2";
+
+    // Open item #75: the three night counters, counted from the stored Stays by kind.
+    public const string StoredStays1 = "stored-stays-1";
 }
 
 // The numbers are live: ComputedAt is when we ran. Old stored records may still carry a ComputedThrough, which is ignored.

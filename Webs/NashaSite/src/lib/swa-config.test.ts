@@ -99,6 +99,9 @@ describe('staticwebapp.config.json', () => {
     ['/alerts/*', ['crew', 'lookout', 'editor', 'owner']],
     ['/api/alerts/pushover/*', ['crew', 'lookout', 'editor', 'owner']],
     ['/api/alerts*', ['owner']],
+    // S3: only the Owner sets a Stay's kind or hides a passage; the server checks the same role (StayKindApi.CheckAccess).
+    ['/api/tracking/stays/*', ['owner']],
+    ['/api/tracking/passages/*', ['owner']],
   ])('gates %s to %j', (route, roles) => {
     expect(config.routes.find((rule) => rule.route === route)?.allowedRoles).toEqual(roles);
   });

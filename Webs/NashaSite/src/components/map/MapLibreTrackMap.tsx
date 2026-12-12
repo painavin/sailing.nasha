@@ -12,7 +12,7 @@ import {
 } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import { withBasemapToken } from './basemap-access';
-import { fitFeature, styleHasLayer } from './fit';
+import { fitFeature, fitStay, styleHasLayer } from './fit';
 import {
   extentOf,
   extentOfFeature,
@@ -90,11 +90,13 @@ function middleOf(feature: TrackFeature): [number, number] {
 }
 
 function styleOptionsOf(props: TrackMapProps): StyleOptions {
-  const selectedId = props.selectedId ?? null;
+  const pickedId = props.selectedId ?? null;
+  // A picked Stay highlights its own ring; the legs then read as if nothing were picked.
+  const selectedId = props.tracks.features.some((leg) => leg.id === pickedId) ? pickedId : null;
   return {
     tracks: toGeoJson(props.tracks),
     speed: toSpeedGeoJson(props.tracks.features, selectedId),
-    stays: toStaysGeoJson(props.stays ?? []),
+    stays: toStaysGeoJson(props.stays ?? [], pickedId),
     selectedId,
     colorBy: props.colorBy ?? 'none',
   };
@@ -124,6 +126,7 @@ function stayElement(stay: StayPoint, timeZone: string): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
   element.className = `nasha-stay ${stay.approximate === true ? 'nasha-stay--approximate' : 'nasha-stay--exact'}`;
+  element.dataset.stayId = stay.id;
   element.setAttribute('aria-label', staySummary(stay, timeZone));
   element.title = staySummary(stay, timeZone);
   element.innerHTML = stay.approximate === true ? STAY_DOT_HOLLOW : STAY_DOT_SOLID;
@@ -396,6 +399,13 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       const feature = latest.current.tracks.features.find(
         (candidate) => candidate.id === selectedId,
       );
+      const pickedStay = (latest.current.stays ?? []).find(
+        (candidate) => candidate.id === selectedId,
+      );
+      if (feature === undefined && pickedStay !== undefined) {
+        fitStay(map, pickedStay, latest.current.padding, !prefersReducedMotion());
+        return;
+      }
       if (feature === undefined) {
         const target = putAway ? (latest.current.bounds ?? extentOf(latest.current.tracks)) : null;
         if (target !== null) {
@@ -446,6 +456,13 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     const feature = current.tracks.features.find(
       (candidate) => candidate.id === current.selectedId,
     );
+    const pickedStay = (current.stays ?? []).find(
+      (candidate) => candidate.id === current.selectedId,
+    );
+    if (feature === undefined && pickedStay !== undefined) {
+      fitStay(map, pickedStay, current.padding, !prefersReducedMotion());
+      return;
+    }
     const target =
       (feature === undefined ? null : extentOfFeature(feature)) ??
       current.bounds ??
@@ -546,6 +563,11 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       const element = stayElement(stay, zone);
       element.addEventListener('click', (event) => {
         event.stopPropagation();
+        // A page with its own list picks the Stay there, as it does for a leg; the list row says the rest.
+        if (latest.current.popups === false) {
+          latest.current.onSelect?.(stay.id);
+          return;
+        }
         stayPopupRef.current?.remove();
         stayPopupRef.current = new Popup({
           closeButton: true,
@@ -567,6 +589,16 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
       stayPopupRef.current = null;
     };
   }, [stays]);
+
+  // The picked Stay's marker is marked, for the pointer and for assistive technology.
+  useEffect(() => {
+    for (const marker of stayMarkers.current) {
+      const element = marker.getElement();
+      const picked = element.dataset.stayId === selectedId;
+      element.classList.toggle('nasha-stay--selected', picked);
+      element.setAttribute('aria-pressed', picked ? 'true' : 'false');
+    }
+  }, [selectedId, stays]);
 
   // Follow: ease to the marker each time the page asks.
   useEffect(() => {

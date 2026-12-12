@@ -37,17 +37,30 @@ export interface TrackCollection {
   features: readonly TrackFeature[];
 }
 
-// A place the boat stayed (anchorage, marina, mooring): the centre is the mean of its GPS fixes and RadiusM the largest
-// distance from it. Approximate is a Stay found across a tracker gap, drawn dashed and hollow. No place name exists yet.
+// What kind of stop a Stay was. Marina is the server's default until the Owner or the detector says otherwise.
+export type StayKind = 'Anchor' | 'Mooring' | 'Marina';
+
+// Where the kind came from: the server's default, a detector, or the Owner's own choice.
+export type StayKindSource = 'Default' | 'Detected' | 'Owner';
+
+// A place the boat stayed: the centre is the mean of its GPS fixes and RadiusM the largest distance from it (the public
+// answer has no radius). Approximate is a Stay found across a tracker gap, drawn dashed and hollow. No place name exists yet.
 export interface StayPoint {
   id: string;
   lon: number;
   lat: number;
+  // The kind in words, for the marker's name, tooltip and popup ("Stay at anchor").
   label: string;
+  kind: StayKind;
+  kindSource?: StayKindSource;
   startedAt: string;
   endedAt: string;
   radiusM?: number;
   approximate?: boolean;
+  // The Owner's choice to hide this Stay from the public (S5); sent to the Owner only, so absent for everyone else.
+  publicVisible?: boolean;
+  // Nights spent there, counted in the boat's zone; absent where the page was not given enough to count them.
+  nights?: number;
 }
 
 // 'speed' colours the selected leg (every leg when none is selected) by speed over the ground, from the leg's own

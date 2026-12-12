@@ -1,14 +1,7 @@
 // A note's photos, PDFs and links share one list and one Attach button (decision #60). Photos are shrunk here, in the
 // browser, before anything is sent; nothing leaves the page until the note is saved (attach-run.ts sends the files).
-import {
-  useEffect,
-  useReducer,
-  useRef,
-  useState,
-  type Dispatch,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react';
+import { useEffect, useReducer, useRef, type Dispatch, type RefObject } from 'react';
+import { PopupMenu } from '../../ui/PopupMenu';
 import {
   attachReducer,
   linkItem,
@@ -112,52 +105,10 @@ export function AttachMenu({
   disabled: boolean;
   buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
-  const menuId = `${idPrefix}-menu`;
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    wrapRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const outside = (event: MouseEvent) => {
-      if (!(event.target instanceof Node) || wrapRef.current?.contains(event.target) !== true) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('click', outside);
-    return () => {
-      document.removeEventListener('click', outside);
-    };
-  }, [open]);
-
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) {
-      buttonRef.current?.focus();
-    }
-  };
-
-  const onMenuKey = (event: KeyboardEvent<HTMLUListElement>) => {
-    const entries = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    const at = entries.indexOf(document.activeElement as HTMLElement);
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close(true);
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      entries[(at + step + entries.length) % entries.length]?.focus();
-    } else if (event.key === 'Tab') {
-      setOpen(false);
-    }
-  };
 
   const choose = (kind: 'photo' | 'pdf' | 'link') => {
-    setOpen(false);
     if (kind === 'link') {
       dispatch({ type: 'add', items: [linkItem('', '', true)] });
       return;
@@ -184,56 +135,42 @@ export function AttachMenu({
   };
 
   return (
-    <div className="lb-attach-wrap" ref={wrapRef}>
-      <button
-        ref={buttonRef}
-        type="button"
-        id={`${idPrefix}-button`}
-        className="lb-btn lb-small lb-attach-btn"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        disabled={disabled}
-        onClick={() => {
-          setOpen((now) => !now);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' && !open) {
-            event.preventDefault();
-            setOpen(true);
-          }
-        }}
-      >
-        <Icon name="clip" /> Attach
-        {count > 0 && (
-          <span className="lb-attach-count">
-            {count}
-            <span className="sr-only"> attached</span>
-          </span>
-        )}
-      </button>
-      {open && (
-        <ul className="lb-menu" role="menu" id={menuId} aria-label="Attach" onKeyDown={onMenuKey}>
-          {MENU.map((entry) => (
-            <li key={entry.kind} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                className="lb-menu-item"
-                onClick={() => {
-                  choose(entry.kind);
-                }}
-              >
-                <Icon name={entry.icon} />
-                <span>
-                  {entry.label}
-                  <span className="lb-menu-hint">{entry.hint}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <PopupMenu
+      idPrefix={idPrefix}
+      menuLabel="Attach"
+      wrapClassName="lb-attach-wrap"
+      buttonRef={buttonRef}
+      buttonClassName="lb-btn lb-small lb-attach-btn"
+      menuClassName="lb-menu"
+      itemClassName="lb-menu-item"
+      disabled={disabled}
+      items={MENU.map((entry) => ({
+        key: entry.kind,
+        content: (
+          <>
+            <Icon name={entry.icon} />
+            <span>
+              {entry.label}
+              <span className="lb-menu-hint">{entry.hint}</span>
+            </span>
+          </>
+        ),
+      }))}
+      onPick={(key) => {
+        choose(key as 'photo' | 'pdf' | 'link');
+      }}
+      buttonChildren={
+        <>
+          <Icon name="clip" /> Attach
+          {count > 0 && (
+            <span className="lb-attach-count">
+              {count}
+              <span className="sr-only"> attached</span>
+            </span>
+          )}
+        </>
+      }
+    >
       {/* No `capture` attribute: phones then offer both the camera and the library. */}
       <input
         ref={photoInput}
@@ -261,7 +198,7 @@ export function AttachMenu({
           event.target.value = '';
         }}
       />
-    </div>
+    </PopupMenu>
   );
 }
 

@@ -73,7 +73,10 @@ public class PublicPassagesApiFacts
             _t.AddHours(2),
             18_520,
             [new PublicPoint(_t.AddMilliseconds(789), 1.123456789, -30.987654321), new PublicPoint(_t.AddHours(2).AddMilliseconds(999), 1.2, -30.9)])],
-        rulesOff);
+        rulesOff)
+    {
+        Stays = [new PublicStay(_t.AddMilliseconds(5), _t.AddHours(30).AddMilliseconds(999), 1.987654321, -30.123456789, StayKind.Anchor)],
+    };
 
     private sealed class FakeSource(Func<Result<PublicPassageSet>> answer) : IPublicPassageSource
     {
@@ -120,12 +123,24 @@ public class PublicPassagesApiFacts
     }
 
     [Fact]
+    public async Task AStayComesBackWithItsKindWholeSecondTimesAndARoundedPositionAndNothingElse()
+    {
+        PublicPassagesResponse response = (await Api(Fake()).GetAsync("203.0.113.9", None)).Value;
+
+        PublicStayResponse stay = Assert.Single(response.Stays);
+        Assert.Equal(("stay-0", "Anchor", 1.9877, -30.1235), (stay.Id, stay.Kind, stay.Latitude, stay.Longitude));
+        Assert.Equal((_t, _t.AddHours(30)), (stay.StartedAt.AddMilliseconds(0), stay.EndedAt));
+        Assert.All([stay.StartedAt, stay.EndedAt], time => Assert.Equal(0, time.Millisecond));
+    }
+
+    [Fact]
     public async Task WithNothingToPublishItIsAnEmptyListNeverAnError()
     {
         Result<PublicPassagesResponse> result = await Api(new FakeSource(() => PublicPassageSet.Empty(false))).GetAsync("203.0.113.9", None);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Value.Features);
+        Assert.Empty(result.Value.Stays);
         Assert.Equal("FeatureCollection", result.Value.Type);
     }
 
@@ -136,7 +151,9 @@ public class PublicPassagesApiFacts
 
         JsonObject json = JsonSerializer.SerializeToNode(response, _web)!.AsObject();
 
-        Assert.Equal(["features", "privacyRulesOff", "type"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["features", "privacyRulesOff", "stays", "type"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
+        JsonObject stay = json["stays"]![0]!.AsObject();
+        Assert.Equal(["endedAt", "id", "kind", "latitude", "longitude", "startedAt"], stay.Select(property => property.Key).Order(StringComparer.Ordinal));
         JsonObject feature = json["features"]![0]!.AsObject();
         Assert.Equal(["geometry", "id", "properties", "type"], feature.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(["coordinates", "type"], feature["geometry"]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));

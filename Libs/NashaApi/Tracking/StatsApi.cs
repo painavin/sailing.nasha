@@ -57,11 +57,11 @@ public sealed class StatsApi(
     TimeProvider timeProvider,
     IRateLimiter limiter)
 {
-    // An hour: the figures change only when the processor runs, and the delay already blurs them.
+    // A minute: the counters are live (decision #108), so a Stay kind change shows within the queue's own latency, not an hour later.
     [FixedLimit(FixedLimitArea.Requests, "How long browsers and the edge may keep the lifetime stats answer")]
-    public const string CacheControl = "public, max-age=3600";
+    public const string CacheControl = "public, max-age=60";
 
-    // Per client address and per instance, best effort; the hour of cache does the real work.
+    // Per client address and per instance, best effort; the minute of cache and the limiter do the work.
     public const int RateLimitPerMinute = SiteOptions.DefaultPublicRateLimitPerMinute;
 
     // The query string is never read: it cannot change the answer or the cache key (F6).

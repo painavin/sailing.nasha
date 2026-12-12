@@ -79,14 +79,14 @@ public sealed class LifetimeStatsProcessor(
             return listed.Error;
         }
 
-        // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Legs of another splitter version would overlap the current ones.
+        // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Segments of another splitter version would overlap the current ones.
         List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
-        if (legs.Any(leg => leg.SplitterVersion != rulesSource.Current.SplitterVersion))
+        if (listed.Value.Any(segment => segment.SplitterVersion != rulesSource.Current.SplitterVersion))
         {
             return Error.Conflict(OtherVersionMessage);
         }
 
-        LifetimeStats stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now));
+        LifetimeStats stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now) { BoatTimeZone = rulesSource.Current.BoatTimeZone });
         Result<List<GpsFix>> newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
         if (newest.IsFailure)
         {

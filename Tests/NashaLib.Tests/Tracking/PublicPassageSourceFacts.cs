@@ -469,6 +469,99 @@ public sealed class PublicPassageSourceFacts
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetAsync(Vessels.Nasha, None));
     }
 
+    // ---- Stays (open item #75)
+
+    private async Task SeedStayAsync(DateTimeOffset start, double lat, double lon, StayKind kind = StayKind.Anchor, bool visible = true, string? version = null, double radiusM = 40)
+    {
+        Segment stay = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(30), 0, SegmentKind.Stay) with
+        {
+            SplitterVersion = version ?? _version,
+            Centre = new GeoPoint(lat, lon),
+            RadiusM = radiusM,
+            StayKind = kind,
+            StayKindSource = StayKindSource.Owner,
+            PublicVisible = visible,
+            EndPosition = new GeoPoint(lat, lon),
+        };
+        Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [stay], None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task AStoredStayIsPublicWithItsKindOnceItPassesTheRulesAndTheNewestStayNeverIs()
+    {
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 5.123456, -25.654321, StayKind.Mooring);
+        await SeedStayAsync(_now.AddDays(-15), 6, -20, StayKind.Marina);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        // The second Stay is the newest Stay, so it is withheld.
+        PublicStay stay = Assert.Single(run.Stays);
+        Assert.Equal((StayKind.Mooring, 5.1235, -25.6543), (stay.Kind, stay.Latitude, stay.Longitude));
+        Assert.Equal(2, run.Passages.Count);
+    }
+
+    [Fact]
+    public async Task AStayHiddenByTheOwnerOrInsideAZoneOrWithinTheHoldBackOfALegOrBeforeTheStartDateIsNotPublic()
+    {
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 5, -25, visible: false);
+        await SeedStayAsync(_now.AddDays(-18), 40, 40);
+        await SeedStayAsync(_now.AddDays(-16), 0.15, -24);
+        await SeedStayAsync(new DateTimeOffset(2025, 12, 31, 0, 0, 0, TimeSpan.Zero), 7, -22);
+        await SeedStayAsync(_now.AddDays(-12), 8, -10);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Stays);
+    }
+
+    [Fact]
+    public async Task AStayOfAnotherSplitterVersionIsWithheldWhileTheLegsStayPublicAndAStayWithNoCentreFailsTheCall()
+    {
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 5, -25, version: "old");
+        await SeedStayAsync(_now.AddDays(-15), 6, -20);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Stays);
+        Assert.Equal(2, run.Passages.Count);
+
+        Segment broken = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-17), _now.AddDays(-16), 0, SegmentKind.Stay) with { SplitterVersion = _version, Centre = null };
+        await _segments.UpsertAsync(Vessels.Nasha, [broken], None);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().GetAsync(Vessels.Nasha, None));
+    }
+
+    [Fact]
+    public async Task AMalformedStoredKindFailsTheCallInsteadOfAnUncheckedAnswer()
+    {
+        FakeLogbookDocuments documents = new();
+        _segments = new CosmosSegmentStore(documents);
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 5, -25);
+        string id = Segment.IdOf(Vessels.Nasha, SegmentKind.Stay, _now.AddDays(-19));
+        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, id, None))!;
+        System.Text.Json.Nodes.JsonObject body = (System.Text.Json.Nodes.JsonObject)stored.Body.DeepClone();
+        body["stayKind"] = "Dock";
+        await documents.ReplaceAsync(Vessels.Nasha, body, stored.ETag, None);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => Source().GetAsync(Vessels.Nasha, None));
+    }
+
+    [Fact]
+    public async Task WithTheRulesOffTheStaysFollowThatModeAndStillNeverShowTheNewestOne()
+    {
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 40, 40);
+        await SeedStayAsync(_now.AddDays(-15), 6, -20);
+
+        PublicPassageSet off = (await Source(new PublicTrackingOptions { DelayMinutes = 0 }).GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.True(off.RulesOff);
+        Assert.Equal(40, Assert.Single(off.Stays).Latitude);
+    }
+
     [Fact]
     public void TheAnonymousPathCanOnlyReachThePublicOutputTypeNeverASegmentOrAGpsFixStore()
     {
@@ -490,7 +583,7 @@ public sealed class PublicPassageSourceFacts
         Walk(typeof(PublicPassageSet), graph);
         Assert.Contains(typeof(IPublicPassageSource), reachable);
         Assert.DoesNotContain(reachable.Concat(graph), type => banned.Contains(type));
-        Assert.All(graph.Where(type => type.Namespace == "NashaLib.Tracking"), type => Assert.Contains(type, new[] { typeof(PublicPassageSet), typeof(PublicPassage), typeof(PublicPoint) }));
+        Assert.All(graph.Where(type => type.Namespace == "NashaLib.Tracking"), type => Assert.Contains(type, new[] { typeof(PublicPassageSet), typeof(PublicPassage), typeof(PublicPoint), typeof(PublicStay), typeof(StayKind) }));
         Assert.DoesNotContain(typeof(PublicPassagesApi).GetFields(BindingFlags.Instance | BindingFlags.NonPublic), field => banned.Contains(field.FieldType));
     }
 
@@ -535,6 +628,8 @@ public sealed class PublicPassageSourceFacts
         public Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException();
 
         public Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken) => throw new InvalidOperationException();
+
+        public Task<Result<bool>> SetStayKindAsync(string vesselId, string segmentId, StayKind kind, CancellationToken cancellationToken) => throw new InvalidOperationException();
 
         public Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken) => throw new InvalidOperationException();
 

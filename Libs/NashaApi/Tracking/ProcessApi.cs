@@ -90,18 +90,18 @@ public sealed class ProcessApi(
             return Error.Validation("confirm", ConfirmMessage);
         }
 
-        // S5: say how many hidden passages the rebuild would make visible again before anything is changed.
+        // S5: say how many hidden passages, hidden Stays and Stay kinds the rebuild would lose before anything is changed.
         if (request.Rebuild && !request.ConfirmHidden)
         {
-            Result<int> lost = await runner.PreviewHiddenLossAsync(Vessels.Nasha, cancellationToken);
+            Result<OwnerChoiceLoss> lost = await runner.PreviewHiddenLossAsync(Vessels.Nasha, cancellationToken);
             if (lost.IsFailure)
             {
                 return lost.Error;
             }
 
-            if (lost.Value > 0)
+            if (lost.Value.Total > 0)
             {
-                return Error.Validation("confirmHidden", PassageLogProcessor.HiddenLossMessage(lost.Value));
+                return Error.Validation("confirmHidden", PassageLogProcessor.LossMessage(lost.Value));
             }
         }
 

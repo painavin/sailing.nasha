@@ -1,6 +1,7 @@
 // The eye in the corner of a Leg card (S5), the Owner's only. A real button: the state and the action are in its name,
 // and the picture is decorative. Its own box, never inside the row button, so a click cannot pick or open the card.
 import { visibilityLabel } from './passage-visibility';
+import { CARD_BUTTON_BOX } from './StayKindButton';
 
 interface Props {
   visible: boolean;
@@ -43,7 +44,7 @@ export function VisibilityButton({ visible, pending, onToggle }: Props) {
         event.stopPropagation();
         onToggle();
       }}
-      className="absolute right-3 bottom-3 grid size-9 place-items-center rounded-xl border border-line bg-surface text-ink hover:border-ink hover:bg-page focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
+      className={`absolute right-3 bottom-3 ${CARD_BUTTON_BOX}`}
     >
       <Eye slashed={!visible} />
     </button>

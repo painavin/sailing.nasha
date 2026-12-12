@@ -49,6 +49,8 @@ public abstract class SegmentStoreContract
         {
             Centre = kind == SegmentKind.Stay ? new GeoPoint(1.05, -30.0) : null,
             RadiusM = kind == SegmentKind.Stay ? 40.0 : null,
+            StayKind = kind == SegmentKind.Stay ? Tracking.StayKind.Marina : null,
+            StayKindSource = kind == SegmentKind.Stay ? Tracking.StayKindSource.Default : null,
         };
 
     [Fact]
@@ -210,19 +212,80 @@ public abstract class SegmentStoreContract
     }
 
     [Fact]
-    public async Task AnUnknownIdOrAStayCannotBeHiddenAndTheAnswerIsNotFound()
+    public async Task AnUnknownIdOrAnotherVesselCannotBeHiddenAndAStayHasItsOwnFlag()
     {
         Segment stay = Make(0, SegmentKind.Stay);
         await Store.UpsertAsync(Vessels.Nasha, [stay], None);
 
         Result<bool> unknown = await Store.SetPublicVisibleAsync(Vessels.Nasha, "segment:nasha:leg:1", false, None);
-        Result<bool> forStay = await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
         Result<bool> otherVessel = await Store.SetPublicVisibleAsync("nope", stay.Id, false, None);
+        Result<bool> forStay = await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
+        Result<bool> again = await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
 
         Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);
-        Assert.Equal(ErrorKind.NotFound, forStay.Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, otherVessel.Error!.Kind);
-        Assert.True(Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value).PublicVisible);
+        Assert.True(forStay.Value);
+        Assert.False(again.Value);
+        Assert.False(Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value).PublicVisible);
+    }
+
+    [Fact]
+    public async Task AStayKindIsSetByTheOwnerOnAStayOnlyAndASecondSetChangesNothing()
+    {
+        Segment stay = Make(0, SegmentKind.Stay);
+        Segment leg = Make(5);
+        await Store.UpsertAsync(Vessels.Nasha, [stay, leg], None);
+
+        Result<bool> set = await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, StayKind.Anchor, None);
+        Result<bool> again = await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, StayKind.Anchor, None);
+        Result<bool> forLeg = await Store.SetStayKindAsync(Vessels.Nasha, leg.Id, StayKind.Anchor, None);
+        Result<bool> unknown = await Store.SetStayKindAsync(Vessels.Nasha, "segment:nasha:stay:1", StayKind.Anchor, None);
+        Result<bool> otherVessel = await Store.SetStayKindAsync("nope", stay.Id, StayKind.Anchor, None);
+        Result<bool> undefined = await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, (StayKind)9, None);
+
+        Segment stored = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Single(segment => segment.Kind == SegmentKind.Stay);
+        Assert.True(set.Value);
+        Assert.False(again.Value);
+        Assert.All(new[] { forLeg, unknown, otherVessel, undefined }, result => Assert.Equal(ErrorKind.NotFound, result.Error!.Kind));
+        Assert.Equal((StayKind.Anchor, StayKindSource.Owner), (stored.StayKind!.Value, stored.StayKindSource!.Value));
+    }
+
+    [Fact]
+    public async Task AnOwnersKindAndFlagSurviveAnUpsertButAGuessIsReplaced()
+    {
+        Segment stay = Make(0, SegmentKind.Stay);
+        await Store.UpsertAsync(Vessels.Nasha, [stay], None);
+        await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, StayKind.Mooring, None);
+        await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
+
+        Result<SegmentWriteCounts> same = await Store.UpsertAsync(Vessels.Nasha, [stay], None);
+        Result<SegmentWriteCounts> changed = await Store.UpsertAsync(Vessels.Nasha, [stay with { DistanceM = 1 }], None);
+        Segment kept = Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+
+        Assert.Equal(new SegmentWriteCounts(0, 0, 1), same.Value);
+        Assert.Equal(new SegmentWriteCounts(0, 1, 0), changed.Value);
+        Assert.Equal((StayKind.Mooring, StayKindSource.Owner, false, 1.0), (kept.StayKind!.Value, kept.StayKindSource!.Value, kept.PublicVisible, kept.DistanceM));
+
+        Segment other = Make(10, SegmentKind.Stay);
+        await Store.UpsertAsync(Vessels.Nasha, [other], None);
+        await Store.UpsertAsync(Vessels.Nasha, [other with { StayKind = StayKind.Anchor, StayKindSource = StayKindSource.Detected }], None);
+        Segment guessed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Single(segment => segment.Id == other.Id);
+        Assert.Equal((StayKind.Anchor, StayKindSource.Detected), (guessed.StayKind!.Value, guessed.StayKindSource!.Value));
+    }
+
+    [Fact]
+    public async Task AStayWithNoKindIsStoredAsMarinaDefaultAndABadCombinationIsRefused()
+    {
+        Segment bare = Make(0, SegmentKind.Stay) with { StayKind = null, StayKindSource = null };
+
+        await Store.UpsertAsync(Vessels.Nasha, [bare], None);
+        Result<SegmentWriteCounts> halfSet = await Store.UpsertAsync(Vessels.Nasha, [Make(5, SegmentKind.Stay) with { StayKindSource = null }], None);
+        Result<SegmentWriteCounts> legWithKind = await Store.UpsertAsync(Vessels.Nasha, [Make(9) with { StayKind = StayKind.Anchor, StayKindSource = StayKindSource.Owner }], None);
+        Result<SegmentWriteCounts> undefined = await Store.UpsertAsync(Vessels.Nasha, [Make(12, SegmentKind.Stay) with { StayKind = (StayKind)7 }], None);
+
+        Segment stored = Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Assert.Equal((StayKind.Marina, StayKindSource.Default), (stored.StayKind!.Value, stored.StayKindSource!.Value));
+        Assert.All(new[] { halfSet, legWithKind, undefined }, result => Assert.Equal(ErrorKind.Validation, result.Error!.Kind));
     }
 
     [Fact]

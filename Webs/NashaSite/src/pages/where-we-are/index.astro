@@ -3,8 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import PrivacyCard from '../../components/where/PrivacyCard.astro';
 import SeasonCard from '../../components/where/SeasonCard.astro';
-import WhereCrew from '../../components/where/WhereCrew';
-import WherePublic from '../../components/where/WherePublic';
+import WhereView from '../../components/where/WhereView';
 import {
   CREW_CARDS_ATTRIBUTE,
   GRID,
@@ -38,10 +37,10 @@ const publicOnly = { [HIDE_FOR_ATTRIBUTE]: LOCATION_ROLES.join(' '), [PUBLIC_CAR
         <SeasonCard />
       </div>
       <div class="contents" {...publicOnly}>
-        <WherePublic client:visible />
+        <WhereView audience="public" client:visible />
       </div>
       <div class="contents" {...crewOnly}>
-        <WhereCrew client:visible />
+        <WhereView audience="crew" client:visible />
       </div>
       <div class={SLOT.privacy}>
         <PrivacyCard />

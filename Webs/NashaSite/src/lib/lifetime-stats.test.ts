@@ -52,6 +52,30 @@ describe('fetchLifetimeStats', () => {
     });
   });
 
+  it('keeps the stored night counts and lists only the still-pending counters', async () => {
+    const stored = {
+      ...body,
+      nightsAtAnchor: 41,
+      nightsOnMooring: 3,
+      nightsInMarina: 12,
+      sources: {
+        ...body.sources,
+        nightsAtAnchor: 'stored-stays-1',
+        nightsOnMooring: 'stored-stays-1',
+        nightsInMarina: 'stored-stays-1',
+      },
+    };
+
+    const result = await fetchLifetimeStats(clientAnswering(200, stored));
+
+    expect(result.ok && result.data).toMatchObject({
+      nightsAtAnchor: 41,
+      nightsOnMooring: 3,
+      nightsInMarina: 12,
+      pending: ['countriesVisited'],
+    });
+  });
+
   it('reads numbers the generated types allow as text', async () => {
     const result = await fetchLifetimeStats(clientAnswering(200, { ...body, milesSailed: '12.5' }));
 

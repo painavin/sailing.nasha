@@ -78,6 +78,8 @@ public sealed class TimelapseApiFacts
 
         public Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were written.");
 
+        public Task<Result<bool>> SetStayKindAsync(string vesselId, string segmentId, StayKind kind, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were written.");
+
         public Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException("The segments were deleted.");
     }
 

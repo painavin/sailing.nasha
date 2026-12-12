@@ -7,7 +7,7 @@
  *
  *      The derived Legs and Stays of a vessel (D0), one document each. Upsert writes by deterministic id and leaves an
  *      identical document alone, so a rerun with the same splitter version changes nothing. Upsert never changes the Owner's
- *      public flag (S5) of a stored segment; only SetPublicVisibleAsync does. Segments are private data.
+ *      public flag (S5) or an Owner-set Stay kind of a stored segment; only SetPublicVisibleAsync and SetStayKindAsync do. Segments are private data.
  *
  * Author
  *
@@ -29,9 +29,17 @@ public sealed record SegmentRange(DateTimeOffset? From = null, DateTimeOffset? U
 
 public sealed record SegmentWriteCounts(int Created, int Updated, int Unchanged);
 
-// What a rebuild keeps of a stored segment: its id and the Owner's public flag (S5). A flag that cannot be read as a boolean reads as false.
-// Start and End are read tolerantly and are null when the stored document has no readable time span.
-public sealed record StoredLegVisibility(string Id, bool PublicVisible, DateTimeOffset? Start = null, DateTimeOffset? End = null);
+// What a rebuild keeps of a stored segment (Leg or Stay): its id, the Owner's public flag (S5) and, on a Stay, its kind and who set it. A flag that cannot be read as a boolean reads as false.
+// Start and End are read tolerantly and are null when the stored document has no readable time span. A Stay's kind or source that is none of the allowed values is
+// StayKindUnreadable (both null), so a rebuild can warn rather than lose an Owner's choice silently.
+public sealed record StoredLegVisibility(string Id, bool PublicVisible, DateTimeOffset? Start = null, DateTimeOffset? End = null)
+{
+    public StayKind? StayKind { get; init; }
+
+    public StayKindSource? StayKindSource { get; init; }
+
+    public bool StayKindUnreadable { get; init; }
+}
 
 public interface ISegmentStore
 {
@@ -43,8 +51,11 @@ public interface ISegmentStore
     // Id and flag of every stored segment, read without the rest of the document, so one in an old shape is still listed. Never throws for a malformed field: a flag that is not a boolean reads as hidden (fail closed).
     Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken);
 
-    // Sets the flag of one stored Leg; true when it changed, false when it already had that value. NotFound for an unknown id or a Stay.
+    // Sets the flag of one stored Leg or Stay; true when it changed, false when it already had that value. NotFound for an unknown id.
     Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken);
+
+    // Sets the kind of one stored Stay and its source to Owner; true when the kind or source changed. NotFound for an unknown id or a Leg.
+    Task<Result<bool>> SetStayKindAsync(string vesselId, string segmentId, StayKind kind, CancellationToken cancellationToken);
 
     // Ids already gone are skipped; returns how many were removed.
     Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken);
@@ -74,21 +85,43 @@ internal static class SegmentChecks
             {
                 return Error.Validation("A segment needs a start before its end, a GPS fix and a splitter version.");
             }
+
+            if (!KindFieldsFit(segment))
+            {
+                return Error.Validation("A Stay needs both a kind and its source (or neither); a Leg has neither.");
+            }
         }
 
         return null;
     }
 
+    // A Leg has no kind; a Stay has both fields or neither (neither reads as Marina, Default).
+    public static bool KindFieldsFit(Segment segment) => segment.Kind == SegmentKind.Leg
+        ? segment.StayKind is null && segment.StayKindSource is null
+        : (segment.StayKind is null) == (segment.StayKindSource is null)
+            && (segment.StayKind is not { } kind || Enum.IsDefined(kind))
+            && (segment.StayKindSource is not { } source || Enum.IsDefined(source));
+
+    // S5 and open item #75: the splitter owns neither the public flag nor an Owner's kind, so a stored segment keeps its own.
+    public static Segment KeepOwnerChoices(Segment incoming, Segment stored) => stored.Kind == SegmentKind.Stay && stored.StayKindSource == StayKindSource.Owner
+        ? incoming with { PublicVisible = stored.PublicVisible, StayKind = stored.StayKind, StayKindSource = StayKindSource.Owner }
+        : incoming with { PublicVisible = stored.PublicVisible };
+
     public static Error NoSuchPassage => Error.NotFound("There is no such passage.");
+
+    public static Error NoSuchStay => Error.NotFound("There is no such stay.");
 
     public static bool Overlaps(Segment segment, SegmentRange range) =>
         (range.From is not { } from || segment.End >= from) && (range.Until is not { } until || segment.Start < until);
 
     // Stored times are epoch milliseconds (decision #83).
+    // A Stay with no kind reads as Marina, Default.
     public static Segment ToStoredPrecision(Segment segment) => segment with
     {
         Start = Trim(segment.Start),
         End = Trim(segment.End),
+        StayKind = segment.Kind == SegmentKind.Stay ? segment.StayKind ?? StayKind.Marina : null,
+        StayKindSource = segment.Kind == SegmentKind.Stay ? segment.StayKindSource ?? StayKindSource.Default : null,
     };
 
     private static DateTimeOffset Trim(DateTimeOffset value) => StoredInstant.FromEpochMilliseconds(StoredInstant.ToEpochMilliseconds(value));

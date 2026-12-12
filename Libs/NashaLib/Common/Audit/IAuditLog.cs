@@ -123,6 +123,9 @@ public static class AuditActions
     // The Owner hid a passage from the public or showed it again (S5); one entry per real change, the field name says which, no id or time.
     public const string TrackingPassageVisibility = "tracking.passage.visibility";
 
+    // The Owner set the kind of a Stay (open item #75); the field name says which, no id, time or value.
+    public const string TrackingStayKind = "tracking.stay.kind";
+
     public const string TrackingProcessRebuild = "tracking.process.rebuild";
 
     public const string TrackingProcessTakeover = "tracking.process.takeover";

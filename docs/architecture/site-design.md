@@ -1,6 +1,6 @@
 # SV Nasha — Site design
 
-**Status:** DRAFT · last updated 2026-12-10 (header placeholder chip with the remembered name, decision #79; API calls: at most 3 in flight per page load, decision #78; §7.3 header shows the account from /.auth/me, decision #77; §8 note photos keep EXIF, decision #75; §7.3a where a Guest lands after sign-in, decision #65)
+**Status:** DRAFT · last updated 2026-12-12 (Where we are is one view for crew and public, decision #109; header placeholder chip with the remembered name, decision #79; API calls: at most 3 in flight per page load, decision #78; §7.3 header shows the account from /.auth/me, decision #77; §8 note photos keep EXIF, decision #75; §7.3a where a Guest lands after sign-in, decision #65)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows [decision #1](../decisions/README.md) (page 4 of Shannon's PDF, never pages 6–7) and [decision #25](../decisions/README.md) (light and dark on every page).
@@ -283,10 +283,12 @@ Section components are in `src/components/landing/` unless noted.
 | Our story | `NameStory.astro` (NA + SHA), `Meanings.astro`, `Crew.astro`, and "Sailing with us" (coming soon) | L3, L4, L7, L12, CR1 |
 | Admin | Owner only by its route rule. A placeholder naming what will load from the API (people and roles in the Entra admin center, alarm recipients, boat devices, public location and privacy zones, the AIS reminder). **No settings or recipients are built into it** | A4, S4, S5, S11 |
 
-The Where we are cards are in two islands over the same grid:
+The Where we are cards are one component, `WhereView`, in two islands over the same grid (decision #109):
 
-- the public one (`WherePublic`, from `GET /api/public/passages`)
-- the crew one (`WhereCrew`, built hidden, S6)
+- the public island (`audience="public"`, data from `GET /api/public/passages`)
+- the crew island (`audience="crew"`, built hidden, data fetched after sign-in, S6)
+
+Both draw the same Map, Passages and Play cards, so the page differs only by the data it is given and the role signed in. The Passages list holds Legs and Stays in time order. A Stay row is picked like a Leg (`aria-current`, a second click puts it away, the map highlights and zooms to it); it shows its kind (At anchor, On a mooring, In a marina), its dates, its position and, for crew only, its nights. The Owner alone gets the eye (the same as on a Leg) and, to its left and the same size, a kind button that opens a three-item menu (icon and words, the shared `components/ui/PopupMenu.tsx` that the logbook's Attach button also uses) and saves at once; the three kind icons are one module, `components/map/stay-kind-icons.tsx`. The stats page's three night counters read the lifetime answer as it comes.
 
 Every boat figure comes from `boatData` ([boat data](boat-data.md)) and carries "Sample data" while it's a placeholder.
 

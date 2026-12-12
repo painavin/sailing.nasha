@@ -4,15 +4,12 @@
 import type { Client } from 'openapi-fetch';
 import type { paths, components } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
+import { stayKindOf, stayKindSourceOf, stayLabel } from './stay-kind';
 import type { StayPoint, TrackCollection, TrackFeature } from './types';
 
 type Segment = components['schemas']['SegmentResponse'];
 
 const METRES_PER_NAUTICAL_MILE = 1852;
-
-// The label of a Stay found across a tracker gap: its position is the mean of what little was recorded.
-export const APPROXIMATE_STAY_LABEL = 'Stay · tracker off, position approximate';
-export const STAY_LABEL = 'Stay';
 
 export interface SegmentRange {
   from?: string;
@@ -75,15 +72,20 @@ function stayOf(segment: Segment): StayPoint | null {
   const radiusM = finite(segment.radiusM);
   // Found across a tracker gap: the boat was somewhere in the circle, but the track does not show it.
   const approximate = (finite(segment.gapCount) ?? 0) > 0;
+  const kind = stayKindOf(segment.stayKind);
+  const kindSource = stayKindSourceOf(segment.stayKindSource);
   return {
     id: segment.id,
     lon,
     lat,
-    label: approximate ? APPROXIMATE_STAY_LABEL : STAY_LABEL,
+    label: stayLabel(kind, approximate),
+    kind,
+    ...(kindSource === undefined ? {} : { kindSource }),
     startedAt: segment.start,
     endedAt: segment.end,
     ...(radiusM === null ? {} : { radiusM }),
     approximate,
+    ...(typeof segment.publicVisible === 'boolean' ? { publicVisible: segment.publicVisible } : {}),
   };
 }
 

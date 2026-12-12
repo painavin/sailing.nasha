@@ -46,14 +46,48 @@ function passage(idx: number, stepDeg = 0.05) {
   };
 }
 
+// A public Stay as the server sends it: a kind and a point, with no radius, no flag and no nights.
+function publicStay(id: string, startedAt: string, kind = 'Anchor') {
+  return {
+    id,
+    kind,
+    startedAt,
+    endedAt: new Date(Date.parse(startedAt) + 20 * 3_600_000).toISOString(),
+    latitude: 1.2,
+    longitude: -29.8,
+  };
+}
+
 async function stubPublicPassages(
   page: Page,
   features: unknown[],
   privacyRulesOff = false,
+  stays: unknown[] = [],
 ): Promise<void> {
   await page.route('**/api/public/passages', (route) =>
-    route.fulfill({ json: { type: 'FeatureCollection', features, privacyRulesOff } }),
+    route.fulfill({ json: { type: 'FeatureCollection', features, privacyRulesOff, stays } }),
   );
+}
+
+// The map's scale bar changes with every fit, so two reads that agree mean the view has landed.
+async function settledMapView(page: Page): Promise<string> {
+  const scale = page.locator('.maplibregl-ctrl-scale');
+  await expect(scale).toBeVisible();
+  const read = async () =>
+    `${(await scale.textContent()) ?? ''}${await scale.evaluate((node) => (node as HTMLElement).style.width)}`;
+  let previous = '';
+  await expect
+    .poll(
+      async () => {
+        const current = await read();
+        const same = current === previous;
+        previous = current;
+        return same;
+      },
+      { intervals: [400], timeout: 15_000 },
+    )
+    .toBe(true);
+  return previous;
 }
 
 // One stored Leg in the segments answer, from a passage() feature: the crew view reads Legs and Stays from one call.
@@ -85,8 +119,16 @@ function legSegment(feature: ReturnType<typeof passage>, publicVisible?: boolean
   };
 }
 
+// What the server adds to a Stay: its kind and where the kind came from for every crew member, and the Owner-only flag.
+interface StayExtras {
+  stayKind?: string;
+  stayKindSource?: string;
+  publicVisible?: boolean;
+  centre?: { latitude: number; longitude: number };
+}
+
 // A Stay at a made-up place; gapCount above 0 is one found across a tracker gap (approximate).
-function staySegment(idx: number, gapCount: number) {
+function staySegment(idx: number, gapCount: number, extras: StayExtras = {}) {
   const start = Date.UTC(2026, 0, 1 + idx * 3, 12);
   return {
     ...legSegment(passage(idx)),
@@ -100,6 +142,9 @@ function staySegment(idx: number, gapCount: number) {
     centre: { latitude: 1.2, longitude: -29.8 },
     radiusM: 150,
     track: null,
+    stayKind: 'Marina',
+    stayKindSource: 'Default',
+    ...extras,
   };
 }
 
@@ -142,6 +187,20 @@ async function stubCrewBackend(
     return route.fulfill({ status: 500, json: { title: 'unused' } });
   });
   return asked;
+}
+
+// A working token, so the map is drawn (and its Stay markers with it) without any basemap file behind it.
+async function stubWorkingBasemapToken(page: Page): Promise<void> {
+  await page.route('**/api/basemap/token', (route) =>
+    route.fulfill({
+      json: {
+        baseUrl: '/basemap',
+        token: '',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        tilesFile: 'tiles.pmtiles',
+      },
+    }),
+  );
 }
 
 // The basemap token fails, so no map (and no WebGL) is needed; the list and the Play card work without it.
@@ -311,7 +370,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     );
   });
 
-  test('the crew view reads the segments, lists Legs only and keeps the Stays off the list', async ({
+  test('the crew view reads the segments and lists Legs and Stays together, newest first', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
@@ -325,13 +384,126 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    const rows = page.getByRole('region', { name: 'Passages', exact: true }).getByRole('button');
-    await expect(rows).toHaveCount(2);
-    await expect(page.getByRole('region', { name: 'Passages', exact: true })).not.toContainText(
-      /Stay/,
-    );
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    await expect(passages.getByRole('button')).toHaveCount(4);
+    const order = passages.locator('li[data-passage]');
+    await expect(order).toHaveCount(4);
+    expect(
+      await order.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-passage'))),
+    ).toEqual(['stay', 'leg', 'stay', 'leg']);
+    // The newest Leg is open on arrival; a Stay shows its kind as plain words, with no choice offered to crew.
+    await expect(
+      passages.locator('li[data-passage=leg]').first().getByRole('button'),
+    ).toHaveAttribute('aria-current', 'true');
+    await expect(passages.getByText('In a marina').first()).toBeVisible();
+    await expect(passages.getByRole('radio')).toHaveCount(0);
+    await expect(page.locator('button.nasha-stay')).toHaveCount(2);
     expect(asked.filter((path) => path.includes('/tracks'))).toEqual([]);
     expect(asked).toContain('/api/tracking/segments');
+  });
+
+  test('a Stay row is picked like a Leg: it highlights on the map, the map zooms to it, and a second click puts it away', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, [passage(0, 0.5), passage(1, 0.5)], [staySegment(0, 0)]);
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const stayRow = passages.locator('li[data-passage=stay]').getByRole('button').first();
+    const legView = await settledMapView(page);
+
+    await stayRow.click();
+
+    await expect(stayRow).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('button.nasha-stay--selected')).toHaveCount(1);
+    await expect(passages.getByText('Position', { exact: true })).toBeVisible();
+    // Crew get the nights, counted in the boat's zone: 12:00 to 06:00 the next day is one night.
+    await expect(passages.getByText('1 night').first()).toBeVisible();
+    await expect(
+      page.getByText('A stay has no track to play. Pick a leg to play it.'),
+    ).toBeVisible();
+    expect(await settledMapView(page)).not.toBe(legView);
+
+    await stayRow.click();
+
+    await expect(stayRow).not.toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('button.nasha-stay--selected')).toHaveCount(0);
+    await expect(page.getByText('Pick a passage to play it.')).toBeVisible();
+  });
+
+  test('a click on a Stay marker picks its row', async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    // On the leg itself, so the marker is in view when the newest Leg is fitted.
+    await stubCrewBackend(
+      page,
+      [passage(0)],
+      [staySegment(0, 0, { centre: { latitude: 1.05, longitude: -29.95 } })],
+    );
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+
+    await page.locator('button.nasha-stay').first().click();
+
+    await expect(
+      passages.locator('li[data-passage=stay]').getByRole('button').first(),
+    ).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('the public page lists Stays and marks them on the map through the same cards, with no radius, nights, eye or choice', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubPublicPassages(page, [passage(0), passage(1)], false, [
+      publicStay('stay-a', '2026-01-02T12:00:00Z'),
+      publicStay('stay-b', '2026-01-05T12:00:00Z', 'Mooring'),
+    ]);
+    await stubWorkingBasemapToken(page);
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+    const list = page.getByRole('region', { name: 'Past passages', exact: true });
+
+    await expect(list.getByRole('button')).toHaveCount(4);
+    expect(
+      await list
+        .locator('li[data-passage]')
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-passage'))),
+    ).toEqual(['stay', 'leg', 'stay', 'leg']);
+    await expect(list.getByText('On a mooring').first()).toBeVisible();
+    await expect(page.locator('button.nasha-stay[aria-label^="Stay on a mooring"]')).toHaveCount(1);
+    await expect(page.locator('button.nasha-stay[aria-label^="Stay at anchor"]')).toHaveCount(1);
+
+    await list.locator('li[data-passage=stay]').first().getByRole('button').click();
+
+    await expect(list.locator('li[data-passage=stay]').first().getByRole('button')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await expect(page.locator('button.nasha-stay--selected')).toHaveCount(1);
+    await expect(list).not.toContainText(/night/i);
+    await expect(list.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
+    await list.locator('li[data-passage=stay]').first().getByRole('button').click();
+    await expect(page.locator('button.nasha-stay--selected')).toHaveCount(0);
+  });
+
+  test('with only Stays to show, the public page still lists them and draws the map', async ({
+    page,
+  }) => {
+    await stubPublicPassages(page, [], false, [publicStay('stay-a', '2026-01-02T12:00:00Z')]);
+    await stubBasemapToken(page);
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+
+    await expect(
+      page.getByRole('region', { name: 'Past passages', exact: true }).getByRole('button'),
+    ).toHaveCount(1);
+    await expect(page.getByText('No public passages yet.')).toHaveCount(0);
   });
 
   test('a Guest sees the public view, not the crew one', async ({ page }) => {
@@ -621,5 +793,328 @@ test.describe('Where we are: crew and public share one layout', () => {
     );
     await expect(passages.getByRole('button', { name: HIDE })).toBeEnabled();
     await expect(passages.getByRole('button', { name: SHOW })).toHaveCount(0);
+  });
+});
+
+// The Owner's view of Stays: the eye and the kind menu button. Both calls are stubbed: CI has no API.
+test.describe('Where we are: the Owner and a Stay', () => {
+  const KIND_URL = '**/api/tracking/stays/*/kind';
+  const owned = { publicVisible: true };
+
+  async function openAsOwner(page: Page, extras: StayExtras = owned): Promise<Locator> {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'owner');
+    await stubCrewBackend(page, [passage(0)], [staySegment(0, 0, extras)], [true]);
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'owner');
+    return page.getByRole('region', { name: 'Passages', exact: true });
+  }
+
+  const kindButton = (stay: Locator) => stay.getByRole('button', { name: /^Kind of stay: / });
+
+  test('the Owner sees one kind button with the current kind, the same size as the eye and to its left', async ({
+    page,
+  }) => {
+    const passages = await openAsOwner(page);
+    const stay = passages.locator('li[data-passage=stay]');
+
+    const button = kindButton(stay);
+    await expect(button).toHaveAccessibleName('Kind of stay: In a marina. Change');
+    await expect(button).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(button.locator('[data-stay-kind-icon="Marina"]')).toHaveCount(1);
+    await expect(stay.getByRole('radio')).toHaveCount(0);
+    await expect(stay.getByText('Set by you')).toHaveCount(0);
+    const eye = stay.getByRole('button', { name: /^Not hidden\./ });
+    await expect(eye).toBeVisible();
+    const kindBox = await button.boundingBox();
+    const eyeBox = await eye.boundingBox();
+    expect(kindBox).not.toBeNull();
+    expect(eyeBox).not.toBeNull();
+    // The same size, side by side (the kind button to the left of the eye), nothing else asserted about pixels.
+    expect(Math.round(kindBox?.width ?? 0)).toBe(Math.round(eyeBox?.width ?? -1));
+    expect(Math.round(kindBox?.height ?? 0)).toBe(Math.round(eyeBox?.height ?? -1));
+    expect((kindBox?.x ?? 0) + (kindBox?.width ?? 0)).toBeLessThanOrEqual(eyeBox?.x ?? 0);
+    expect(Math.abs((kindBox?.y ?? 0) - (eyeBox?.y ?? 99999))).toBeLessThan(2);
+  });
+
+  test('the two buttons sit side by side inside the card on a 390 px phone, with a long card in the list', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await stubSignIn(page, 'owner');
+    await stubCrewBackend(
+      page,
+      [passage(0)],
+      [staySegment(0, 0, { ...owned, stayKindSource: 'Owner' })],
+      [true],
+    );
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'owner');
+    const stay = page
+      .getByRole('region', { name: 'Passages', exact: true })
+      .locator('li[data-passage=stay]');
+    const button = kindButton(stay);
+    const eye = stay.getByRole('button', { name: /^Not hidden\./ });
+    await button.scrollIntoViewIfNeeded();
+
+    const card = await stay.boundingBox();
+    const kindBox = await button.boundingBox();
+    const eyeBox = await eye.boundingBox();
+    expect(card).not.toBeNull();
+    expect(kindBox).not.toBeNull();
+    expect(eyeBox).not.toBeNull();
+    expect(Math.round(kindBox?.width ?? 0)).toBe(Math.round(eyeBox?.width ?? -1));
+    expect(kindBox?.x ?? 0).toBeGreaterThanOrEqual(card?.x ?? 0);
+    expect((eyeBox?.x ?? 0) + (eyeBox?.width ?? 0)).toBeLessThanOrEqual(
+      (card?.x ?? 0) + (card?.width ?? 0),
+    );
+    // The page itself does not scroll sideways.
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    // The Owner's own choice is not announced on the card.
+    await expect(stay.getByText('Set by you')).toHaveCount(0);
+  });
+
+  test('one pick from the menu saves the kind at once and the map marker says it too', async ({
+    page,
+  }) => {
+    const sent: unknown[] = [];
+    await page.route(KIND_URL, (route) => {
+      sent.push({
+        method: route.request().method(),
+        url: new URL(route.request().url()).pathname,
+        body: route.request().postDataJSON() as unknown,
+      });
+      return route.fulfill({ json: { kind: 'Anchor', source: 'Owner' } });
+    });
+    const passages = await openAsOwner(page);
+    const stay = passages.locator('li[data-passage=stay]');
+
+    await kindButton(stay).click();
+    const menu = stay.getByRole('menu', { name: 'Kind of stay' });
+    await expect(menu.getByRole('menuitemradio')).toHaveText([
+      'At anchor',
+      'On a mooring',
+      'In a marina✓',
+    ]);
+    await expect(menu.getByRole('menuitemradio', { name: /In a marina/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await menu.getByRole('menuitemradio', { name: 'At anchor' }).click();
+
+    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: At anchor. Change');
+    await expect(stay.getByText('Set by you')).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
+    await expect(kindButton(stay)).toBeFocused();
+    await expect(page.locator('button.nasha-stay[aria-label^="Stay at anchor"]')).toHaveCount(1);
+    expect(sent).toEqual([
+      { method: 'PUT', url: '/api/tracking/stays/stay-0/kind', body: { kind: 'Anchor' } },
+    ]);
+    // Opening and picking did not pick the row.
+    await expect(stay.getByRole('button').first()).not.toHaveAttribute('aria-current', 'true');
+  });
+
+  test('the menu works from the keyboard: open, move, pick; Escape returns focus; Home and End; Tab closes', async ({
+    page,
+  }) => {
+    const sent: unknown[] = [];
+    await page.route(KIND_URL, (route) => {
+      sent.push(route.request().postDataJSON() as unknown);
+      return route.fulfill({ json: { kind: 'Mooring', source: 'Owner' } });
+    });
+    const passages = await openAsOwner(page);
+    const stay = passages.locator('li[data-passage=stay]');
+    const button = kindButton(stay);
+    const items = stay.getByRole('menuitemradio');
+
+    await button.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(items.nth(2)).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(items.nth(0)).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(items.nth(2)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(items.nth(1)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(stay.getByRole('menu')).toHaveCount(0);
+    await expect(button).toBeFocused();
+    expect(sent).toEqual([]);
+
+    await page.keyboard.press('Enter');
+    await expect(items.nth(2)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(stay.getByRole('menu')).toHaveCount(0);
+
+    await button.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAccessibleName('Kind of stay: On a mooring. Change');
+    await expect(button).toBeFocused();
+    expect(sent).toEqual([{ kind: 'Mooring' }]);
+  });
+
+  test('a click outside closes the menu, and picking the kind already set sends nothing', async ({
+    page,
+  }) => {
+    const sent: unknown[] = [];
+    await page.route(KIND_URL, (route) => {
+      sent.push(route.request().postDataJSON() as unknown);
+      return route.fulfill({ json: { kind: 'Marina', source: 'Owner' } });
+    });
+    const passages = await openAsOwner(page);
+    const stay = passages.locator('li[data-passage=stay]');
+
+    await kindButton(stay).click();
+    await expect(stay.getByRole('menu')).toBeVisible();
+    await page.getByRole('heading', { name: 'Passages' }).click();
+    await expect(stay.getByRole('menu')).toHaveCount(0);
+
+    await kindButton(stay).click();
+    await stay.getByRole('menuitemradio', { name: /In a marina/ }).click();
+    await expect(stay.getByRole('menu')).toHaveCount(0);
+    expect(sent).toEqual([]);
+  });
+
+  test('while it saves the button says so, and a failure puts the old kind back with a plain message', async ({
+    page,
+  }) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(KIND_URL, async (route) => {
+      await gate;
+      await route.fulfill({ status: 500, json: { title: 'down' } });
+    });
+    const passages = await openAsOwner(page);
+    const stay = passages.locator('li[data-passage=stay]');
+
+    await kindButton(stay).click();
+    await stay.getByRole('menuitemradio', { name: 'On a mooring' }).click();
+
+    await expect(stay.getByText('Saving…')).toBeVisible();
+    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: On a mooring. Change');
+    await expect(kindButton(stay)).toHaveAttribute('aria-busy', 'true');
+    release();
+    await expect(stay.getByRole('alert')).toHaveText(
+      'The kind was not saved. Try again in a moment.',
+    );
+    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: In a marina. Change');
+    await expect(kindButton(stay)).not.toHaveAttribute('aria-busy', 'true');
+    await expect(stay.getByText('Set by you')).toHaveCount(0);
+    await expect(page.locator('button.nasha-stay[aria-label^="Stay in a marina"]')).toHaveCount(1);
+  });
+
+  test('an Owner-set kind that the server sent shows the kind and no "set by you" text', async ({
+    page,
+  }) => {
+    const passages = await openAsOwner(page, {
+      publicVisible: true,
+      stayKind: 'Mooring',
+      stayKindSource: 'Owner',
+    });
+
+    const stay = passages.locator('li[data-passage=stay]');
+    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: On a mooring. Change');
+    await expect(kindButton(stay).locator('[data-stay-kind-icon="Mooring"]')).toHaveCount(1);
+    await expect(stay.getByText('Set by you')).toHaveCount(0);
+    await expect(page.getByText(/Owner-set|Set by/i)).toHaveCount(0);
+  });
+
+  test('the eye on a Stay hides it through the same route as a Leg', async ({ page }) => {
+    const sent: string[] = [];
+    await page.route('**/api/tracking/passages/*/visibility', (route) => {
+      sent.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ json: { visible: false } });
+    });
+    const passages = await openAsOwner(page);
+    const stay = passages.locator('li[data-passage=stay]');
+
+    await stay.getByRole('button', { name: /^Not hidden\./ }).click();
+
+    await expect(stay.getByRole('button', { name: /^Hidden from the public\./ })).toBeVisible();
+    expect(sent).toEqual(['/api/tracking/passages/stay-0/visibility']);
+    await expect(stay.getByRole('button').first()).not.toHaveAttribute('aria-current', 'true');
+  });
+
+  for (const role of ['crew', 'lookout', 'editor'] as const) {
+    test(`a ${role} sees the kind as plain text, with no choice and no eye`, async ({ page }) => {
+      await page.setViewportSize({ width: 1360, height: 900 });
+      await stubSignIn(page, role);
+      await stubCrewBackend(
+        page,
+        [passage(0)],
+        [staySegment(0, 0, { stayKind: 'Anchor', stayKindSource: 'Owner' })],
+      );
+      await page.goto('/where-we-are/');
+      await waitForAccount(page, role);
+      const passages = page.getByRole('region', { name: 'Passages', exact: true });
+
+      await expect(passages.getByText('At anchor')).toBeVisible();
+      await expect(passages.getByRole('radio')).toHaveCount(0);
+      await expect(passages.getByRole('button', { name: /^Kind of stay/ })).toHaveCount(0);
+      await expect(passages.getByText('Set by you')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
+    });
+  }
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    for (const size of [
+      { name: 'desktop', width: 1360, height: 900 },
+      { name: 'phone', width: 375, height: 800 },
+    ]) {
+      test(`the Stay rows have no blocking accessibility violations for the Owner in the ${colorScheme} theme on a ${size.name}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await page.setViewportSize({ width: size.width, height: size.height });
+        await stubSignIn(page, 'owner');
+        await stubCrewBackend(
+          page,
+          [passage(0)],
+          [staySegment(0, 0, { ...owned, stayKindSource: 'Owner' }), staySegment(1, 2, owned)],
+          [true],
+        );
+        await page.goto('/where-we-are/');
+        await waitForAccount(page, 'owner');
+        const passages = page.getByRole('region', { name: 'Passages', exact: true });
+        await passages.locator('li[data-passage=stay]').first().getByRole('button').first().click();
+
+        await expectNoBlockingAxeViolations(page);
+        // And with the kind menu open.
+        await passages
+          .locator('li[data-passage=stay]')
+          .first()
+          .getByRole('button', { name: /^Kind of stay: / })
+          .click();
+        await expect(page.getByRole('menu', { name: 'Kind of stay' })).toBeVisible();
+        await expectNoBlockingAxeViolations(page);
+      });
+    }
+  }
+
+  test('the public page with Stays has no blocking accessibility violations in the dark theme on a phone', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 375, height: 800 });
+    await stubPublicPassages(page, [passage(0)], false, [
+      publicStay('stay-a', '2026-01-02T12:00:00Z'),
+    ]);
+    await stubBasemapToken(page);
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+    await page
+      .getByRole('region', { name: 'Past passages', exact: true })
+      .locator('li[data-passage=stay]')
+      .getByRole('button')
+      .click();
+
+    await expectNoBlockingAxeViolations(page);
   });
 });

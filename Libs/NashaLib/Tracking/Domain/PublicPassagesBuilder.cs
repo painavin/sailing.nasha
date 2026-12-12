@@ -30,6 +30,10 @@ namespace NashaLib.Tracking;
 // growing; it is never public. PublicVisible is the Owner's S5 flag, with no default so a caller cannot forget it.
 public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<GpsFix> Line, bool PublicVisible);
 
+// A stored Stay and what the rules need of it (open item #75): its span, centre, radius and the Owner's own flag (S5), with no default so a caller cannot forget it.
+public sealed record PublicStaySegment(
+    DateTimeOffset Start, DateTimeOffset End, bool Open, double Latitude, double Longitude, double RadiusM, StayKind Kind, bool PublicVisible);
+
 public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOnlyList<GpsFix> referenceGpsFixes, DateTimeOffset since, DateTimeOffset cutoff)
 {
     public IReadOnlyList<PublicLeg> Legs { get; } = legs ?? throw new ArgumentNullException(nameof(legs));
@@ -50,6 +54,9 @@ public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOn
     // The clock. A GPS fix or leg dated more than PublicPassagesBuilder.FutureTolerance after it has no trusted time and only its
     // position counts. Null means there is no clock to check against (tests, a replay).
     public DateTimeOffset? Now { get; init; }
+
+    // Open item #75: the stored Stays, put through the same rules as the Legs (BuildStays). Empty means none.
+    public IReadOnlyList<PublicStaySegment> Stays { get; init; } = [];
 
     public double HoldBackNm { get; init; } = PublicTrackingOptions.DefaultHoldBackNm;
 
@@ -86,6 +93,9 @@ public sealed record PublicPassagesResult(
 
     // Legs that passed every rule and were then removed because the Owner hid them (S5). Never stored or served.
     public int HiddenByOwner { get; init; }
+
+    // Open item #75: the Stays that passed the rules, oldest first.
+    public IReadOnlyList<PublicStay> Stays { get; init; } = [];
 }
 
 public static class PublicPassagesBuilder
@@ -224,6 +234,7 @@ public static class PublicPassagesBuilder
         }
 
         int droppedOldest = Math.Max(0, passages.Count - MaxPassages);
+        List<PublicStay> stays = BuildStays(request, references, holdBackM, trusted, zones);
         return new PublicPassagesResult(
             [.. passages.Skip(droppedOldest)], legs.Count, tooRecent, latestLeg, nearLatest, droppedShort, droppedOldest, counts.Removed, counts.Dropped)
         {
@@ -231,7 +242,52 @@ public static class PublicPassagesBuilder
             ImplausibleSplits = jumpSplits,
             IgnoredFutureGpsFixes = ignoredFuture,
             HiddenByOwner = hiddenByOwner,
+            Stays = stays,
         };
+    }
+
+    // Open item #75: a Stay goes through the Leg rules in the Leg order, using the same reference list, NearAny, zones and rounding. The Stay the boat is at
+    // (the one that ends last), an open Stay and a Stay with an untrusted time are withheld in every mode. A Stay is a circle: the zone test adds its radius.
+    private static List<PublicStay> BuildStays(
+        PublicPassagesRequest request, List<GpsFix> references, double holdBackM, DateTimeOffset trusted, IReadOnlyList<PrivacyZoneArea> zones)
+    {
+        // A Stay whose centre or radius is not a real number cannot be placed, so it is withheld whole (fail closed); one starting before the start date is withheld whole too.
+        List<PublicStaySegment> real = request.Stays
+            .Where(stay => stay.Start >= request.Since && stay.End >= stay.Start && IsSane(stay.Latitude, stay.Longitude) && double.IsFinite(stay.RadiusM) && stay.RadiusM >= 0)
+            .ToList();
+        PublicStaySegment? latest = real.Where(stay => stay.End <= trusted).MaxBy(stay => stay.End);
+        List<PublicStay> stays = new();
+        foreach (PublicStaySegment stay in real.OrderBy(stay => stay.Start))
+        {
+            if (ReferenceEquals(stay, latest) || stay.Open || stay.End > trusted)
+            {
+                continue;
+            }
+
+            if (!request.RulesOff)
+            {
+                GpsFix centre = new(string.Empty, "stay", GpsFixSourceKind.Import, string.Empty, stay.End, stay.Latitude, stay.Longitude, true);
+                if (stay.End > request.Cutoff || NearAny([centre], references, holdBackM))
+                {
+                    continue;
+                }
+            }
+
+            // S5: the Stay's own flag, decided after the rules above, like a Leg's.
+            if (!stay.PublicVisible)
+            {
+                continue;
+            }
+
+            if (zones.Any(zone => ZoneTrimmer.TouchesCircle(zone, stay.Latitude, stay.Longitude, stay.RadiusM)))
+            {
+                continue;
+            }
+
+            stays.Add(new PublicStay(ToSeconds(stay.Start), ToSeconds(stay.End), Math.Round(stay.Latitude, OutputDecimals), Math.Round(stay.Longitude, OutputDecimals), stay.Kind));
+        }
+
+        return [.. stays.Skip(Math.Max(0, stays.Count - MaxPassages))];
     }
 
     private static bool IsSane(GpsFix gpsFix) => IsSane(gpsFix.Latitude, gpsFix.Longitude);

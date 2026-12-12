@@ -1,9 +1,14 @@
 // Fitting the view to a leg, kept apart from the MapLibre component so it can be tested with a fake map.
-import { extentOfFeature } from './geo';
-import type { Bounds, MapPadding, TrackFeature } from './types';
+import { circleRing, extentOfFeature } from './geo';
+import type { Bounds, MapPadding, StayPoint, TrackFeature } from './types';
 
 export const DEFAULT_PADDING: MapPadding = { top: 48, right: 48, bottom: 48, left: 48 };
 export const FIT_MAX_ZOOM = 12;
+// A Stay fits closer than a leg. The public answer has no radius, so it gets a fixed one around the point; a tiny radius
+// is raised to the floor so the map never zooms in to a few metres.
+export const STAY_FIT_MAX_ZOOM = 15;
+export const STAY_FIT_RADIUS_M = 400;
+export const STAY_FIT_MIN_RADIUS_M = 150;
 
 // The few map calls a fit needs; MapLibre's Map satisfies it.
 export interface FitTarget {
@@ -38,6 +43,27 @@ export function fitFeature(
     animate,
   });
   return true;
+}
+
+export function stayBounds(stay: Pick<StayPoint, 'lon' | 'lat' | 'radiusM'>): Bounds {
+  const radiusM = Math.max(stay.radiusM ?? STAY_FIT_RADIUS_M, STAY_FIT_MIN_RADIUS_M);
+  const ring = circleRing(stay.lon, stay.lat, radiusM, 8);
+  const lons = ring.map(([lon]) => lon);
+  const lats = ring.map(([, lat]) => lat);
+  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+}
+
+export function fitStay(
+  map: FitTarget,
+  stay: StayPoint,
+  padding: MapPadding | undefined,
+  animate: boolean,
+): void {
+  map.fitBounds(toLngLatBounds(stayBounds(stay)), {
+    padding: padding ?? DEFAULT_PADDING,
+    maxZoom: STAY_FIT_MAX_ZOOM,
+    animate,
+  });
 }
 
 // Not isStyleLoaded(): that is false while any tile is still loading, so a pick or a new range made then waited for a

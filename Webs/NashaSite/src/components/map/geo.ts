@@ -159,3 +159,30 @@ export function staySummary(
   const duration = formatStayDuration(stay.startedAt, stay.endedAt);
   return `${stay.label}, ${formatLegTime(stay.startedAt, timeZone)} to ${formatLegTime(stay.endedAt, timeZone)}${duration === '' ? '' : `, ${duration}`}`;
 }
+
+// Local midnights between two instants in the boat's zone: the nights a Stay lasted (8 Dec 14:00 to 9 Dec 08:00 is one).
+export function nightsBetween(startedAt: string, endedAt: string, timeZone: string): number | null {
+  const zone = isTimeZone(timeZone) ? timeZone : 'UTC';
+  const dayNumber = (iso: string): number | null => {
+    const instant = new Date(iso);
+    if (Number.isNaN(instant.getTime())) {
+      return null;
+    }
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(instant);
+    const part = (type: string): number =>
+      Number(parts.find((entry) => entry.type === type)?.value);
+    return Date.UTC(part('year'), part('month') - 1, part('day')) / 86_400_000;
+  };
+  const first = dayNumber(startedAt);
+  const last = dayNumber(endedAt);
+  return first === null || last === null || last < first ? null : last - first;
+}
+
+export function formatNights(nights: number): string {
+  return `${nights.toString()} night${nights === 1 ? '' : 's'}`;
+}
