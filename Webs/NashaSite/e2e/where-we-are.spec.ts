@@ -253,6 +253,8 @@ test.describe('Where we are: crew and public share one layout', () => {
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
       await expect(page.getByText('Crew: exact positions')).toBeVisible();
+      // The page is settled once the crew's empty answer is on screen (below lg the card is drawn after hydration).
+      await expect(page.getByText('No passages yet.').first()).toBeVisible();
       const crewBoxes = await boxes(page);
 
       expect(crewBoxes).toEqual(publicBoxes);
@@ -281,11 +283,22 @@ test.describe('Where we are: crew and public share one layout', () => {
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
 
-      const picker = page.getByRole('combobox', { name: 'Past passages' });
+      const picker = page.getByRole('combobox', { name: 'Passage' });
       await expect(picker).toBeVisible();
       await expect(picker.locator('option')).toHaveCount(3);
       await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(0);
       await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
+
+      // One titled card like the Stats timelapse: the drop-down at its top right, the facts of the open passage, the map and the ribbon inside.
+      const card = page.locator('section[data-card=passage-picker]:visible');
+      await expect(card).toHaveCount(1);
+      await expect(card.getByRole('heading', { name: 'Past passages' })).toBeVisible();
+      const cardBox = await boxOf(card);
+      const pickerBox = await boxOf(picker);
+      expect(pickerBox.x + pickerBox.width).toBeGreaterThan(cardBox.x + cardBox.width * 0.8);
+      expect(pickerBox.y).toBeLessThan(cardBox.y + 80);
+      await expect(card.getByText(/→/)).toBeVisible();
+      await expect(card.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
 
       const ribbon = page.getByRole('region', { name: 'Voyage controls' });
       await expect(ribbon).toBeVisible();
@@ -307,8 +320,8 @@ test.describe('Where we are: crew and public share one layout', () => {
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
 
-      await expect(page.getByRole('combobox', { name: 'Passages' })).toBeVisible();
-      await expect(page.getByRole('combobox', { name: 'Passages' }).locator('option')).toHaveCount(
+      await expect(page.getByRole('combobox', { name: 'Passage' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Passage' }).locator('option')).toHaveCount(
         3,
       );
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
@@ -323,7 +336,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await waitForAccount(page, 'signedOut');
 
       await expect(page.getByText('No public passages yet.').first()).toBeVisible();
-      await expect(page.getByRole('combobox', { name: 'Past passages' })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Passage' })).toHaveCount(0);
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
     });
   });
@@ -340,7 +353,8 @@ test.describe('Where we are: crew and public share one layout', () => {
 
     await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(1);
     await expect(page.locator('section[data-card=play]:visible')).toHaveCount(1);
-    await expect(page.getByRole('combobox', { name: 'Past passages' })).toHaveCount(0);
+    await expect(page.locator('section[data-card=passage-picker]')).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Passage' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
   });
 
@@ -1199,7 +1213,7 @@ test.describe('Where we are: the Owner and a Stay', () => {
       await expectNoBlockingAxeViolations(page);
 
       // A Stay has nothing to play, so the ribbon goes and the drop-down stays.
-      await page.getByRole('combobox', { name: 'Past passages' }).selectOption({ index: 0 });
+      await page.getByRole('combobox', { name: 'Passage' }).selectOption({ index: 0 });
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
       await expectNoBlockingAxeViolations(page);
     });

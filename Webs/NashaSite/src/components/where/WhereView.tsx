@@ -3,7 +3,7 @@
 // same data with some of it left out by the server's privacy rules, so nothing here asks who is looking. The Owner's eye and
 // kind choice appear only on a Leg or Stay whose data carries the Owner-only flag. The crew's data is fetched after sign-in
 // and never built into the page (S6); both audiences fill the same grid slots and frames (layout.ts).
-import { useMemo, useReducer, useState, type ReactNode } from 'react';
+import { useId, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
 import { browserStorage, readRolesCache } from '../../lib/roles-cache';
@@ -12,10 +12,10 @@ import { useRenewedBasemap } from '../map/use-renewed-basemap';
 import { withKind } from '../map/stay-kind';
 import TrackMap from '../map/TrackMap';
 import type { Bounds, MapMarker, MapPadding, StayKind, StayPoint } from '../map/types';
-import { CREW_CARDS_ATTRIBUTE, FRAME, PUBLIC_CARDS_ATTRIBUTE, SLOT } from './layout';
+import { CREW_CARDS_ATTRIBUTE, FRAME, PUBLIC_CARDS_ATTRIBUTE, SLOT, TITLED_CARD } from './layout';
 import { LiveCard } from './LiveCard';
 import { MapErrorBoundary } from './MapErrorBoundary';
-import { PassageCard, type StayKindControl } from './PassageCard';
+import { legSummaryLine, PassageCard, staySummaryLine, type StayKindControl } from './PassageCard';
 import { passageItems } from './passage-items';
 import { PassagePicker } from './PassagePicker';
 import { requestVisibility } from './passage-visibility';
@@ -128,6 +128,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
   const state = audience === 'crew' ? crewState : publicState;
   const theme = useTheme();
   const narrow = useNarrow();
+  const cardHeadingId = useId();
   const nowMs = useNow();
   const ready = state.phase === 'ready' ? state : null;
   const live = ready?.live;
@@ -240,105 +241,129 @@ export default function WhereView({ audience }: { audience: Audience }) {
           ? PICK_A_PASSAGE
           : copy.empty;
 
+  const headingText = audience === 'public' && !rulesOff ? 'Past passages' : 'Passages';
+  const selectedItem = items.find((item) => item.id === selectedId);
+  const mapFrame = (
+    <div className={FRAME.map}>
+      {ready !== null && basemap !== null && (
+        <MapErrorBoundary>
+          <TrackMap
+            bare
+            fill
+            popups={false}
+            tracks={ready.tracks}
+            stays={stays}
+            {...(bounds === undefined ? {} : { bounds })}
+            selectedId={selectedId}
+            onSelect={(id) => {
+              setPick(pickFromMap(id));
+            }}
+            theme={theme}
+            basemapUrl={basemap.baseUrl}
+            basemapToken={basemap.token}
+            basemapTilesFile={basemap.tilesFile}
+            timeZone={timeZone}
+            markers={markers}
+            colorBy={colourBySpeed ? 'speed' : 'none'}
+            {...(live === undefined
+              ? {}
+              : { follow: { markerId: 'last-gps-fix', requestId: followRequest } })}
+            {...(padding === undefined ? {} : { padding })}
+            label={mapLabel(audience, rulesOff)}
+          />
+        </MapErrorBoundary>
+      )}
+      {live !== undefined && (
+        <LiveCard
+          gpsFix={live.latest}
+          motion={newestMotion}
+          nowMs={nowMs}
+          open={liveOpen}
+          onOpenChange={setLiveOpen}
+          onFollow={() => {
+            setFollowRequest((count) => count + 1);
+          }}
+          narrow={narrow}
+          timeZone={timeZone}
+          emptyText={state.phase === 'loading' ? LOADING_GPS_FIX_TEXT : NO_GPS_FIX_TEXT}
+        />
+      )}
+      <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase max-lg:bottom-32">
+        {badgeText(audience, rulesOff)}
+      </p>
+      {ribbon && (
+        <PlayRibbon
+          startMs={startMs}
+          endMs={endMs}
+          player={player}
+          formatTime={(ms) => boatTime(ms, timeZone)}
+        />
+      )}
+      {mapSetupFailed && (
+        <p
+          role="alert"
+          className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm max-lg:bottom-32"
+        >
+          {MAP_SETUP_FAILED} The list of passages still works.
+        </p>
+      )}
+      {ready === null && (
+        <p
+          role={state.phase === 'failed' ? 'alert' : 'status'}
+          className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm"
+        >
+          {message}
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <>
       <div className={SLOT.map}>
-        {/* Always there below lg, so the map does not move when the passages arrive; gone on desktop. */}
-        <div className="mb-3 flex min-h-11 justify-end lg:hidden">
-          {narrow &&
-            ready !== null &&
-            (items.length > 0 ? (
-              <PassagePicker
-                label={audience === 'public' && !rulesOff ? 'Past passages' : 'Passages'}
-                items={items}
-                selectedId={selectedId}
-                onSelect={(id) => {
-                  setPick(id);
-                }}
-                timeZone={timeZone}
-              />
-            ) : (
-              <p role="status" className="text-sm text-ink-muted">
+        {narrow ? (
+          <section
+            aria-labelledby={cardHeadingId}
+            data-card="passage-picker"
+            className={TITLED_CARD.box}
+          >
+            <div className={TITLED_CARD.header}>
+              <h2 id={cardHeadingId} className={TITLED_CARD.title}>
+                {headingText}
+              </h2>
+              {ready !== null && items.length > 0 && (
+                <PassagePicker
+                  label="Passage"
+                  items={items}
+                  selectedId={selectedId}
+                  onSelect={(id) => {
+                    setPick(id);
+                  }}
+                  timeZone={timeZone}
+                />
+              )}
+            </div>
+            {selectedItem !== undefined && (
+              <p className={TITLED_CARD.facts}>
+                {selectedItem.type === 'leg'
+                  ? legSummaryLine(selectedItem.feature, timeZone)
+                  : staySummaryLine(selectedItem.stay, timeZone)}
+              </p>
+            )}
+            {ready !== null && items.length === 0 && message !== null && (
+              <p role="status" className="mt-3 text-sm text-ink-muted">
                 {message}
               </p>
-            ))}
-        </div>
-        <div className={FRAME.map}>
-          {ready !== null && basemap !== null && (
-            <MapErrorBoundary>
-              <TrackMap
-                bare
-                fill
-                popups={false}
-                tracks={ready.tracks}
-                stays={stays}
-                {...(bounds === undefined ? {} : { bounds })}
-                selectedId={selectedId}
-                onSelect={(id) => {
-                  setPick(pickFromMap(id));
-                }}
-                theme={theme}
-                basemapUrl={basemap.baseUrl}
-                basemapToken={basemap.token}
-                basemapTilesFile={basemap.tilesFile}
-                timeZone={timeZone}
-                markers={markers}
-                colorBy={colourBySpeed ? 'speed' : 'none'}
-                {...(live === undefined
-                  ? {}
-                  : { follow: { markerId: 'last-gps-fix', requestId: followRequest } })}
-                {...(padding === undefined ? {} : { padding })}
-                label={mapLabel(audience, rulesOff)}
-              />
-            </MapErrorBoundary>
-          )}
-          {live !== undefined && (
-            <LiveCard
-              gpsFix={live.latest}
-              motion={newestMotion}
-              nowMs={nowMs}
-              open={liveOpen}
-              onOpenChange={setLiveOpen}
-              onFollow={() => {
-                setFollowRequest((count) => count + 1);
-              }}
-              narrow={narrow}
-              timeZone={timeZone}
-              emptyText={state.phase === 'loading' ? LOADING_GPS_FIX_TEXT : NO_GPS_FIX_TEXT}
-            />
-          )}
-          <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase max-lg:bottom-32">
-            {badgeText(audience, rulesOff)}
-          </p>
-          {ribbon && (
-            <PlayRibbon
-              startMs={startMs}
-              endMs={endMs}
-              player={player}
-              formatTime={(ms) => boatTime(ms, timeZone)}
-            />
-          )}
-          {mapSetupFailed && (
-            <p
-              role="alert"
-              className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm max-lg:bottom-32"
-            >
-              {MAP_SETUP_FAILED} The list of passages still works.
-            </p>
-          )}
-          {ready === null && (
-            <p
-              role={state.phase === 'failed' ? 'alert' : 'status'}
-              className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm"
-            >
-              {message}
-            </p>
-          )}
-        </div>
+            )}
+            <div className="mt-4">{mapFrame}</div>
+          </section>
+        ) : (
+          mapFrame
+        )}
       </div>
       <div className={SLOT.passage}>
         <PassageCard
-          heading={audience === 'public' && !rulesOff ? 'Past passages' : 'Passages'}
+          heading={headingText}
           items={items}
           selectedId={selectedId}
           onSelect={(id) => {

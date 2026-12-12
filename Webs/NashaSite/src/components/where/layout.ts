@@ -14,6 +14,14 @@ export const SLOT = {
   privacy: 'min-w-0 lg:col-span-12 lg:row-start-4',
 } as const;
 
+// The titled card of the Stats page's season timelapse; the phone's Passage card on Where we are wears the same.
+export const TITLED_CARD = {
+  box: 'rounded-[20px] border border-line bg-surface p-5 sm:p-6',
+  header: 'flex flex-wrap items-center justify-between gap-3',
+  title: 'text-xl font-semibold tracking-tight',
+  facts: 'mt-1 text-sm text-ink-muted tabular-nums',
+} as const;
+
 const CARD = 'rounded-[20px] border border-line bg-surface';
 
 export const FRAME = {

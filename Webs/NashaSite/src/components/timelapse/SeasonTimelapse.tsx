@@ -10,7 +10,7 @@ import TrackMap from '../map/TrackMap';
 import { MAP_SETUP_FAILED } from '../map/tracks-api';
 import type { MapMarker, MapPadding } from '../map/types';
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
-import { FRAME } from '../where/layout';
+import { FRAME, TITLED_CARD } from '../where/layout';
 import { LiveCard } from '../where/LiveCard';
 import { SelectField } from '../ui/SelectField';
 import { MapErrorBoundary } from '../where/MapErrorBoundary';
@@ -273,13 +273,9 @@ export default function SeasonTimelapse() {
   const failed = yearsState.phase === 'failed' || yearState.phase === 'failed';
 
   return (
-    <section
-      aria-labelledby={headingId}
-      data-card="timelapse"
-      className="rounded-[20px] border border-line bg-surface p-5 sm:p-6"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id={headingId} className="text-xl font-semibold tracking-tight">
+    <section aria-labelledby={headingId} data-card="timelapse" className={TITLED_CARD.box}>
+      <div className={TITLED_CARD.header}>
+        <h2 id={headingId} className={TITLED_CARD.title}>
           Season timelapse
         </h2>
         {year !== null && (
@@ -297,7 +293,7 @@ export default function SeasonTimelapse() {
         )}
       </div>
       {yearState.phase === 'ready' && (
-        <p className="mt-1 text-sm text-ink-muted tabular-nums">
+        <p className={TITLED_CARD.facts}>
           {yearState.data.tracks.features.length.toString()}{' '}
           {yearState.data.tracks.features.length === 1 ? 'leg' : 'legs'} ·{' '}
           {formatNm(yearState.data.distanceNm)} ·{' '}

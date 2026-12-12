@@ -14,13 +14,22 @@ interface Props {
   onChange: (value: string) => void;
   // Extra classes for the select itself, for example a taller touch target.
   selectClassName?: string;
+  // The label is for screen readers only, where a heading beside the select already says what it chooses.
+  hideLabel?: boolean;
 }
 
-export function SelectField({ label, value, options, onChange, selectClassName = '' }: Props) {
+export function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+  selectClassName = '',
+  hideLabel = false,
+}: Props) {
   const selectId = useId();
   return (
     <label htmlFor={selectId} className="flex items-center gap-2 text-sm font-medium">
-      {label}
+      {hideLabel ? <span className="sr-only">{label}</span> : label}
       <select
         id={selectId}
         value={value}
