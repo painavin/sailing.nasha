@@ -12,8 +12,10 @@ import type { MapMarker, MapPadding } from '../map/types';
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
 import { FRAME } from '../where/layout';
 import { LiveCard } from '../where/LiveCard';
+import { SelectField } from '../ui/SelectField';
 import { MapErrorBoundary } from '../where/MapErrorBoundary';
 import { PlayCard } from '../where/PlayCard';
+import { PlayRibbon } from '../where/PlayRibbon';
 import { boatTime, formatDuration, formatNm } from '../where/playback';
 import { usePlayer } from '../where/use-player';
 import {
@@ -35,6 +37,8 @@ const YEAR_FAILED = 'That year could not be loaded. Try again in a moment.';
 const OVERLAY_TOP_OPEN = 190;
 const OVERLAY_TOP_STRIP = 70;
 const HOUR_SECONDS = 3600;
+// Pixels the fit keeps clear along the bottom for the Play ribbon (phones only).
+const RIBBON_BOTTOM = 120;
 
 type YearsState =
   | { phase: 'loading' }
@@ -125,6 +129,7 @@ function Voyage({ data, basemap: first }: VoyageProps) {
   const player = usePlayer(0, timeline.totalMs);
   const located = locate(timeline, player.timeMs);
   const motion = located?.motion ?? null;
+  const timeText = (sailingMs: number) => boatTime(locate(timeline, sailingMs)?.realMs ?? 0, zone);
   const [colourBySpeed, setColourBySpeed] = useState(false);
   const [camera, setCamera] = useState(INITIAL_CAMERA);
   // Camera decisions follow the player and the year while rendering, so no frame shows the old view.
@@ -147,7 +152,8 @@ function Voyage({ data, basemap: first }: VoyageProps) {
   const padding: MapPadding = {
     top: liveOpen ? OVERLAY_TOP_OPEN : OVERLAY_TOP_STRIP,
     right: 50,
-    bottom: 50,
+    // On a phone the Play ribbon covers the bottom of the map.
+    bottom: narrow ? RIBBON_BOTTOM : 50,
     left: 50,
   };
   const markers: MapMarker[] =
@@ -189,7 +195,7 @@ function Voyage({ data, basemap: first }: VoyageProps) {
         {basemap === null && (
           <p
             role="alert"
-            className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm"
+            className="absolute inset-x-3 bottom-14 rounded-xl border border-line bg-surface p-3 text-sm max-lg:bottom-32"
           >
             {MAP_SETUP_FAILED}
           </p>
@@ -211,11 +217,14 @@ function Voyage({ data, basemap: first }: VoyageProps) {
           timeZone={zone}
           emptyText="No GPS fix at this point."
         />
-        <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase">
+        {narrow && (
+          <PlayRibbon startMs={0} endMs={timeline.totalMs} player={player} formatTime={timeText} />
+        )}
+        <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase max-lg:bottom-32">
           {sourceLabel(data)}
         </p>
       </div>
-      <div className="mt-4">
+      <div className="mt-4 max-lg:hidden">
         <PlayCard
           title={`Leg ${((located?.legIdx ?? 0) + 1).toString()} of ${timeline.legs.length.toString()}`}
           startMs={0}
@@ -225,7 +234,7 @@ function Voyage({ data, basemap: first }: VoyageProps) {
           colourBySpeed={colourBySpeed}
           onColourBySpeed={setColourBySpeed}
           timeZone={zone}
-          formatTime={(sailingMs) => boatTime(locate(timeline, sailingMs)?.realMs ?? 0, zone)}
+          formatTime={timeText}
           marks={joins}
         />
       </div>
@@ -235,7 +244,6 @@ function Voyage({ data, basemap: first }: VoyageProps) {
 
 export default function SeasonTimelapse() {
   const headingId = useId();
-  const selectId = useId();
   const yearsState = useYears();
   const [chosenYear, setChosenYear] = useState<number | null>(null);
   const years = yearsState.phase === 'ready' ? yearsState.years : [];
@@ -275,23 +283,17 @@ export default function SeasonTimelapse() {
           Season timelapse
         </h2>
         {year !== null && (
-          <label htmlFor={selectId} className="flex items-center gap-2 text-sm font-medium">
-            Year
-            <select
-              id={selectId}
-              value={year}
-              onChange={(event) => {
-                setChosenYear(Number(event.target.value));
-              }}
-              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-base focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              {years.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label="Year"
+            value={year.toString()}
+            options={years.map((option) => ({
+              value: option.toString(),
+              label: option.toString(),
+            }))}
+            onChange={(value) => {
+              setChosenYear(Number(value));
+            }}
+          />
         )}
       </div>
       {yearState.phase === 'ready' && (
