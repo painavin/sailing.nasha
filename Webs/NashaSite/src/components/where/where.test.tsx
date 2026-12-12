@@ -182,7 +182,8 @@ describe('LiveCard', () => {
   it('is a last known GPS fix with its age: no live dot and no silent state', () => {
     const html = renderToStaticMarkup(<LiveCard {...props} open />);
 
-    expect(html).toContain('last GPS fix');
+    expect(html).toContain('Last GPS fix');
+    expect(html).not.toMatch(/Crew|Public/);
     expect(html).toContain('10 minutes ago');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('Follow');

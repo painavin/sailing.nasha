@@ -350,7 +350,7 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
                     set({ isMoney: event.target.checked });
                   }}
                 />
-                Receipt or invoice (Editor and Owner only)
+                Receipt or invoice
               </label>
             )}
           </>

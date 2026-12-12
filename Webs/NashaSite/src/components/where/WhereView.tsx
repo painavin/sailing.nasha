@@ -38,8 +38,7 @@ import { useNarrow, useNow, useTheme } from './where-hooks';
 
 export type Audience = 'crew' | 'public';
 
-export const NO_PUBLIC_PASSAGES = 'No public passages yet.';
-const NO_PASSAGES = 'No passages yet.';
+export const NO_PASSAGES = 'No passages yet.';
 const NO_GPS_FIX_TEXT = 'No position has been received yet.';
 const LOADING_GPS_FIX_TEXT = 'Loading the last known GPS fix…';
 const LOADING = 'Loading the passages…';
@@ -50,24 +49,15 @@ const OVERLAY_TOP_STRIP = 70;
 const RIBBON_BOTTOM = 120;
 const DEFAULT_PAD = 48;
 
-// The few words that differ by audience: which wrapper wakes the island, and what the page says about itself.
+// Which wrapper wakes each island.
 const AUDIENCES = {
-  crew: { attribute: CREW_CARDS_ATTRIBUTE, empty: NO_PASSAGES },
-  public: { attribute: PUBLIC_CARDS_ATTRIBUTE, empty: NO_PUBLIC_PASSAGES },
-} as const satisfies Record<Audience, { attribute: string; empty: string }>;
-
-function badgeText(audience: Audience, rulesOff: boolean): string {
-  if (audience === 'crew') {
-    return 'Crew: exact positions';
-  }
-  return rulesOff
-    ? 'Public: every passage, including the current one'
-    : 'Public: past passages, delayed';
-}
+  crew: { attribute: CREW_CARDS_ATTRIBUTE },
+  public: { attribute: PUBLIC_CARDS_ATTRIBUTE },
+} as const satisfies Record<Audience, { attribute: string }>;
 
 function mapLabel(audience: Audience, rulesOff: boolean): string {
   if (audience === 'crew') {
-    return "Map of the boat's passages and stays, for crew. The Passages list has the same ones.";
+    return "Map of the boat's passages and stays. The Passages list has the same ones.";
   }
   return rulesOff
     ? 'Map of every passage and stay, including the one in progress. The Passages list has the same ones.'
@@ -228,7 +218,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
       state.message
     ) : items.length === 0 ? (
       <>
-        {copy.empty}
+        {NO_PASSAGES}
         {audience === 'crew' ? ownerHint() : null}
       </>
     ) : null;
@@ -239,7 +229,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
         ? STAY_HAS_NOTHING_TO_PLAY
         : items.length > 0
           ? PICK_A_PASSAGE
-          : copy.empty;
+          : NO_PASSAGES;
 
   const headingText = audience === 'public' && !rulesOff ? 'Past passages' : 'Passages';
   const selectedItem = items.find((item) => item.id === selectedId);
@@ -288,9 +278,6 @@ export default function WhereView({ audience }: { audience: Audience }) {
           emptyText={state.phase === 'loading' ? LOADING_GPS_FIX_TEXT : NO_GPS_FIX_TEXT}
         />
       )}
-      <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase max-lg:bottom-32">
-        {badgeText(audience, rulesOff)}
-      </p>
       {ribbon && (
         <PlayRibbon
           startMs={startMs}

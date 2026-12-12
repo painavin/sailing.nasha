@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import {
   accountButton,
   expect,
+  expectNoAudienceLabels,
   expectNoBlockingAxeViolations,
   ignoreApi,
   personId,
@@ -101,7 +102,7 @@ test.describe('signed in as crew', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    await expect(page.getByText('Crew: exact positions')).toBeVisible();
+    await expectNoAudienceLabels(page);
     await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Play the voyage' })).toBeVisible();
     // The public cards are hidden for crew: only one Play card and no "Past passages" card.

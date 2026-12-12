@@ -1,5 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
+import {
+  expect,
+  expectNoAudienceLabels,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+  waitForAccount,
+} from './support';
 
 // CI has no API behind the site, so both timelapse calls are answered here. Made-up open-ocean positions; never a real place.
 const LEG_HOURS = 4;
@@ -91,7 +98,7 @@ test.describe('Stats: the season timelapse', () => {
     const year = card(page).getByLabel('Year');
     await expect(year).toHaveValue('2026');
     await expect(year.locator('option')).toHaveText(['2026', '2025']);
-    await expect(card(page).getByText('Public: past passages, delayed')).toBeVisible();
+    await expectNoAudienceLabels(page);
     await expect(card(page).getByText('2 legs ·')).toBeVisible();
     await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
     await expect(card(page).getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
@@ -180,15 +187,15 @@ test.describe('Stats: the season timelapse', () => {
     await expect(card(page).getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   });
 
-  test('crew is told the source is exact positions', async ({ page }) => {
+  test('crew gets no audience label on the map either', async ({ page }) => {
     await stubTimelapse(page, [2026], 'crew', 'America/New_York');
     await stubSignIn(page, 'crew');
 
     await page.goto('/stats/');
     await waitForAccount(page, 'crew');
 
-    await expect(card(page).getByText('Crew: exact positions')).toBeVisible();
-    await expect(card(page).getByText('Public: past passages, delayed')).toHaveCount(0);
+    await expect(card(page).getByText('2 legs ·')).toBeVisible();
+    await expectNoAudienceLabels(page);
   });
 
   test('with no years it says so in the same frame, with no controls', async ({ page }) => {

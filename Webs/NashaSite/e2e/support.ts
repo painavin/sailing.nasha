@@ -149,6 +149,15 @@ export async function waitForAccount(page: Page, state: SignInState): Promise<vo
   }
 }
 
+// The pages never tell the visitor which audience view they have (Navin, 2026-12-12).
+export const AUDIENCE_WORDING =
+  /exact positions?|crew:|public:|public view|crew view|owner view|rules off/i;
+
+export async function expectNoAudienceLabels(page: Page): Promise<void> {
+  const text = await page.locator('main').innerText();
+  expect(text).not.toMatch(AUDIENCE_WORDING);
+}
+
 export async function expectNoBlockingAxeViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = results.violations
