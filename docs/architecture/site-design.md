@@ -272,7 +272,7 @@ Section components are in `src/components/landing/` unless noted.
 |---|---|---|
 | Home | `Hero.astro` (the `<h1>`, the sail photo, the hull band; buttons to Our story and Where we are), `StatsBar.astro` with a link to Stats, `Explore.astro` (a card into Journal, Where we are, The boat, Our story) | L1–L3, L9, L10 |
 | Journal | `JournalComingSoon.astro`: the "first entries are on their way" state and the category cards. **No sample post cards**: the prototype showed some, but the rule here is an honest empty state | B1, B2, B6, L11 |
-| Where we are | The region (`cruisingRegion`) and general plans (`generalPlans`, sample), "How we share our position" (S2–S4 wording; the delay's value isn't repeated), the Map, Passage and Play cards (islands in the list below the table); see [where-we-are](../guides/where-we-are.md) | S1–S6 |
+| Where we are | The region (`cruisingRegion`) and general plans (the `GeneralPlans.tsx` island: the setting, fetched and cached in the browser, never built into the page; [public site values](public-site-values.md)), "How we share our position" (S2–S4 wording; the delay's value isn't repeated), the Map, Passage and Play cards (islands in the list below the table); see [where-we-are](../guides/where-we-are.md) | S1–S6 |
 | Stats | `StatsBar.astro` (heading "Lifetime"), `SeasonTimelapse.tsx` (the season timelapse island, [timelapse](timelapse.md)), `PowerToday.astro` (solar, power used, batteries) | S1, S8, S9, L8, L9 |
 | The boat | `BoatIntro.astro` (the `<h1>`, facts, the photo), the specs table and equipment list (`boatSpecs`, `equipment` in `site.ts`, both placeholders with "Sample data"), and "Refits and upgrades" (coming soon) | F6, L11 |
 | Our story | `NameStory.astro` (NA + SHA), `Meanings.astro`, `Crew.astro`, and "Sailing with us" (coming soon) | L3, L4, L7, L12, CR1 |
@@ -367,6 +367,7 @@ Layout and access:
     2. `overview()` in `logbook-api.ts` starts the settings (skipped when remembered ones are fresh) and the first list page together, and the dashboard as soon as either answers, so the logbook has at most 2 in flight plus `/api/me`: the list and dashboard are what people wait for, so they stay first.
     3. The footer health check waits `FIRST_CHECK_DELAY_MS` (3 s) after load, then for `apiInFlight` to be idle (at most `IDLE_WAIT_MAX_MS`, 20 s, then it goes anyway so the keep-alive of decision #69 is never starved); the same wait precedes every 45 s check.
   - Its 3 attempts of 15 s are unchanged (`lib/health-status.ts`).
+  - The public site values refresh (`lib/public-site/start-refresh.ts`, every page) waits the same way: for the page load, then for `apiInFlight` to be idle, then one more look after a short settle, so it never joins a burst ([public site values](public-site-values.md)).
   - The read timeout and retry below are unchanged.
   - Tests: `in-flight.test.ts`, `health-keepalive-delay.test.ts`, `logbook/overview-concurrency.test.ts`, `e2e/logbook-concurrency.spec.ts`.
 - **API read timeouts (decision #70; this paragraph owns the numbers).**

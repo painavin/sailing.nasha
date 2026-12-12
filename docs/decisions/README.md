@@ -107,6 +107,7 @@
 | 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.](#decision-100) | Decided |
 | 101 | 2026-12-11 | [Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.](#decision-101) | Decided |
 | 103 | 2026-12-11 | [Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.](#decision-103) | Decided; supersedes the last line of [#93](#decision-93) |
+| 104 | 2026-12-11 | [Public site values are served by one allow-listed anonymous read and cached on the client (stale-while-revalidate).](#decision-104) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2005,4 +2006,19 @@ Removed: the stored `public-passages` record and its store, the stamp and `Segme
 - **Fail closed:** with the rules on and no zone saved, the answer is empty; segments of another splitter version give an empty answer and a fixed warning; an unreadable Leg, a flag that is not a boolean, a store failure or settings that never loaded give an error, never an unchecked answer. Logs carry fixed words only.
 - **Cost, accepted:** each uncached request reads the Legs and the GPS fixes they span, bounded by the 60 s memory cache, the 300 s HTTP cache and the rate limit. A hide shows for visitors within the cache windows, not at once, and the docs say so.
 - **Left in place:** a `public-passages` document written earlier may still sit in the container; nothing reads or writes it and `logbook verify` still knows its type.
+- **Status:** Decided
+
+<a id="decision-104"></a>
+
+### 104. Public site values are served by one allow-listed anonymous read and cached on the client (stale-while-revalidate).
+
+*2026-12-11*
+
+Navin decided this (open item #72, phase 1). Text the public site shows from the settings (first the general plans of the season card) is no longer a copy in `content/site.ts`. One anonymous `GET /api/public/site` returns a fixed record with a field for each catalog row that publishes and is wired, plus a `version` hash. It is never a view of `GET /api/settings`, and a test pins the record to the catalog.
+The browser keeps the last server answer in localStorage, shows it at once, and refreshes it in the background on every page, throttled; the built pages carry no value. Details and numbers: [public site values](../architecture/public-site-values.md).
+
+- **Why:** an Owner-edited text must not need a site rebuild, and must show on the first paint of the next page without a visible wait. A fixed record keeps the public surface to a list a reviewer can read in one place.
+- **Fail closed:** if the settings never loaded or cannot be read the read is an error, never the catalog default (a sample sentence). A text never saved is empty; an empty saved text is a valid answer.
+- **Rejected options:** building the text into the page (needs a deploy per edit and puts it in crawlers and previews); exposing `GET /api/settings` or a key list parameter (a caller could ask for any key); ETag or 304 for change detection (the static web app may not pass conditional headers); a `version` the client must trust over the text (it is only a change signal).
+- **Left for later:** the cruising region (item #70) and the other published rows stay unwired until each is added through the steps in the doc.
 - **Status:** Decided

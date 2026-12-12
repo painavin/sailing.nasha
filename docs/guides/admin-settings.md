@@ -25,7 +25,7 @@ A [`SettingDefinition`](../../Libs/NashaLib/Settings/Domain/SettingDefinition.cs
 | `Confirmation` | A save must carry `confirm: true` when: `Always` (alarm thresholds and recipients), `OnRemoveOrShrink` (privacy zones, and a stored list that can't be read), `OnDecrease` (any lowering of the public delay, a reset to the default included; setting it to 0 shows the plain words that the public privacy rules go off), `OnZero` (the hold-back distance set to 0). |
 | `MinItems` | A list that must not be empty once set (alarm recipients: at least 1). A save below it is refused, and **reading an unset or empty one throws**, never an empty list. |
 | `ReadOnly` | Shown, never saved: roles and sign-up (decision #55, section 8). |
-| `Publishes` | An edit goes public at once (cruising region, general plans). |
+| `Publishes` | The value goes to the public site. Once wired, it is served by the one anonymous read `GET /api/public/site` ([public site values](../architecture/public-site-values.md)); today that is the general plans only, and an edit reaches visitors within the cache windows stated there. |
 | `Kind` | `Value`, or `Fact`, `Action`, `Link` for rows that show something but hold nothing. An `Action` is "Coming soon" until `Wired` is set on it, which means an endpoint behind it works; today only **Process positions** (`Nasha:Tracking:ProcessNow`) is wired. It draws a Process button, a Rebuild button with the confirmation panel, a running state, the result and a status line instead of a value control ([passage log §9](passage-log.md#9-processing-new-positions-d8)). |
 | `Consumer` | The class that reads a wired key; shown in the reference's "Used by" column. |
 
@@ -226,7 +226,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 
 - **The look.** The page works like the macOS System Settings and Windows 11 Settings apps: a sidebar of categories with a search box, grouped rows (label, one-line description, control), and a save per row.
 - **Every setting we have thought of is on the page, even when the backend is not built.** An unwired setting is greyed out with a "Coming soon" badge, and search finds all of them.
-- **Saves are immediate, per row.** Public text (cruising region, general plans) publishes the moment it is saved; there is no Publish step.
+- **Saves are immediate, per row.** Public text publishes without a Publish step: the general plans text is saved, audited like any setting write, and served to visitors within the cache windows of [public site values](../architecture/public-site-values.md); the cruising region is still the fixed copy in `content/site.ts` until item #70 wires it.
 - **Prototype C was chosen** after layout prototypes A (macOS style) and B (Windows style) were built and compared. The real page is built to C and the prototype pages are deleted. C means:
   - A's left navigation and search.
   - A **Home** entry at the top of the navigation, with B's category tiles and recently changed list.
