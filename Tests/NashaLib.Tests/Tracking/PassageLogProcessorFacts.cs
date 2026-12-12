@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 
 using Xunit;
@@ -35,6 +36,7 @@ public sealed class PassageLogProcessorFacts
         new LegStaySplitter(),
         audit ?? _audit,
         TestRules.Source(options, "UTC"),
+        new SettingsReader(new InMemorySettingsStore(), TimeProvider.System),
         TimeProvider.System);
 
     private async Task SeedAsync()
