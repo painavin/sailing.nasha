@@ -38,6 +38,15 @@ public sealed class NoteUploadInput(NoteAttachmentKind kind, string? fileName, s
     public AttachmentCapture? Capture { get; init; }
 }
 
+// The largest photo and PDF a new upload may be (the Nasha:Media settings).
+public sealed record MediaLimits(long MaxPhotoBytes, long MaxDocumentBytes)
+{
+    public static MediaLimits Default { get; } = new(LogbookLimits.DefaultMaxPhotoBytes, LogbookLimits.DefaultMaxPdfMiB * 1024L * 1024);
+
+    // The range ends: what a stored file is checked against, so a lowered setting leaves existing notes valid.
+    public static MediaLimits Ceiling { get; } = new(LogbookLimits.CeilingMaxPhotoBytes, LogbookLimits.CeilingMaxPdfMiB * 1024L * 1024);
+}
+
 public static class NoteMedia
 {
     public const string JpegType = "image/jpeg";
@@ -96,7 +105,7 @@ public static class NoteMedia
     }
 
     // A file that fails here is refused before a slot is issued. Field names are the request's wire names.
-    public static Result ValidateUpload(NoteUploadInput input)
+    public static Result ValidateUpload(NoteUploadInput input, MediaLimits limits)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -108,7 +117,7 @@ public static class NoteMedia
 
         AddProblem(errors, "fileName", FileNameProblem(input.FileName));
         AddProblem(errors, "contentType", ContentTypeProblem(input.Kind, input.ContentType));
-        AddProblem(errors, "sizeBytes", SizeProblem(input.Kind, input.SizeBytes));
+        AddProblem(errors, "sizeBytes", SizeProblem(input.Kind, input.SizeBytes, limits));
         AddProblem(errors, "caption", CaptionProblem(input.Caption));
         foreach ((string? field, string? message) in CaptureProblems(input.Capture))
         {
@@ -118,14 +127,14 @@ public static class NoteMedia
         return errors.Count == 0 ? Result.Success() : Error.Validation(errors);
     }
 
-    // Null when the file is fine as stored; used for Pending and Ready files alike.
+    // Null when the file is fine as stored; used for Pending and Ready files alike. Checks the range ends, so lowering the setting never invalidates a stored file.
     public static string? FileProblem(NoteAttachment file)
     {
         ArgumentNullException.ThrowIfNull(file);
 
         return FileNameProblem(file.FileName)
             ?? ContentTypeProblem(file.Kind, file.ContentType)
-            ?? SizeProblem(file.Kind, file.SizeBytes)
+            ?? SizeProblem(file.Kind, file.SizeBytes, MediaLimits.Ceiling)
             ?? CaptionProblem(file.Caption)
             ?? CaptureProblems(file.Capture).Select(problem => problem.Message).FirstOrDefault();
     }
@@ -152,14 +161,14 @@ public static class NoteMedia
         _ => "A file is a photo or a PDF.",
     };
 
-    public static string? SizeProblem(NoteAttachmentKind kind, long sizeBytes) => kind switch
+    public static string? SizeProblem(NoteAttachmentKind kind, long sizeBytes, MediaLimits limits) => kind switch
     {
-        NoteAttachmentKind.Photo => sizeBytes is >= 1 and <= LogbookLimits.MaxPhotoBytes
+        NoteAttachmentKind.Photo => sizeBytes >= 1 && sizeBytes <= limits.MaxPhotoBytes
             ? null
-            : $"A photo must be between 1 byte and {LogbookLimits.MaxPhotoBytes:N0} bytes; the browser shrinks it first.",
-        NoteAttachmentKind.Document => sizeBytes is >= 1 and <= LogbookLimits.MaxAttachmentBytes
+            : $"A photo must be between 1 byte and {limits.MaxPhotoBytes:N0} bytes; the browser shrinks it first.",
+        NoteAttachmentKind.Document => sizeBytes >= 1 && sizeBytes <= limits.MaxDocumentBytes
             ? null
-            : $"A PDF must be between 1 byte and {LogbookLimits.MaxAttachmentBytes / (1024 * 1024)} MiB.",
+            : $"A PDF must be between 1 byte and {limits.MaxDocumentBytes / (1024 * 1024)} MiB.",
         _ => "A file is a photo or a PDF.",
     };
 

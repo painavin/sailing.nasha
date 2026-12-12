@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Settings for photos and PDFs on project notes (decision #58): how long upload and read links live, the block size
- *      the browser uploads in, and when an unfinished upload counts as stale. Bound from Nasha:Media, validated at startup.
+ *      the browser uploads in, the largest photo and PDF, and when an unfinished upload counts as stale. Bound from Nasha:Media, validated at startup.
  *      The values are owned by architecture §3.2.
  *
  * Author
@@ -39,6 +39,13 @@ public sealed class MediaOptions
     // A Pending file older than this is what `logbook clean-pending` removes.
     public int StalePendingHours { get; set; } = 24;
 
+    // Applies to new uploads only; a stored file is checked against the range ends (MediaLimits.Ceiling).
+    public int MaxPhotoBytes { get; set; } = LogbookLimits.DefaultMaxPhotoBytes;
+
+    public int MaxPdfMiB { get; set; } = LogbookLimits.DefaultMaxPdfMiB;
+
+    public MediaLimits Limits => new(MaxPhotoBytes, MaxPdfMiB * 1024L * 1024);
+
     public TimeSpan UploadUrlLifetime => TimeSpan.FromMinutes(UploadUrlMinutes);
 
     public TimeSpan ReadUrlLifetime => TimeSpan.FromMinutes(ReadUrlMinutes);
@@ -57,6 +64,8 @@ public sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
         AddRange(failures, nameof(MediaOptions.ReadUrlMinutes), options.ReadUrlMinutes, 1, 60);
         AddRange(failures, nameof(MediaOptions.BlockSizeBytes), options.BlockSizeBytes, 256 * 1024, 16 * 1024 * 1024);
         AddRange(failures, nameof(MediaOptions.StalePendingHours), options.StalePendingHours, 1, 168);
+        AddRange(failures, nameof(MediaOptions.MaxPhotoBytes), options.MaxPhotoBytes, LogbookLimits.MinMaxPhotoBytes, LogbookLimits.CeilingMaxPhotoBytes);
+        AddRange(failures, nameof(MediaOptions.MaxPdfMiB), options.MaxPdfMiB, LogbookLimits.MinMaxPdfMiB, LogbookLimits.CeilingMaxPdfMiB);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 

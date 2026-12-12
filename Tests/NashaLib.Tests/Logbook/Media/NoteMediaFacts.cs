@@ -42,7 +42,7 @@ public class NoteMediaFacts
     [InlineData("", false)]
     [InlineData(null, false)]
     public void APhotoIsJpegOrWebpOnly(string? type, bool valid) =>
-        Assert.Equal(valid, NoteMedia.ValidateUpload(Photo(type: type)).IsSuccess);
+        Assert.Equal(valid, Validate(Photo(type: type)).IsSuccess);
 
     [Theory]
     [InlineData("application/pdf", true)]
@@ -50,45 +50,85 @@ public class NoteMediaFacts
     [InlineData("image/jpeg", false)]
     [InlineData("application/pdfx", false)]
     public void ADocumentIsAPdfOnly(string type, bool valid) =>
-        Assert.Equal(valid, NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", type, 100)).IsSuccess);
+        Assert.Equal(valid, Validate(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", type, 100)).IsSuccess);
 
     [Theory]
     [InlineData(NoteAttachmentKind.Link)]
     [InlineData(NoteAttachmentKind.YouTube)]
     [InlineData((NoteAttachmentKind)9)]
     public void OnlyPhotosAndDocumentsCanBeUploaded(NoteAttachmentKind kind) =>
-        Assert.Contains("kind", FieldsOf(NoteMedia.ValidateUpload(new NoteUploadInput(kind, "a.jpg", "image/jpeg", 100))));
+        Assert.Contains("kind", FieldsOf(Validate(new NoteUploadInput(kind, "a.jpg", "image/jpeg", 100))));
 
     [Theory]
     [InlineData(0L, false)]
     [InlineData(-1L, false)]
     [InlineData(1L, true)]
-    [InlineData(LogbookLimits.MaxPhotoBytes, true)]
-    [InlineData(LogbookLimits.MaxPhotoBytes + 1, false)]
-    public void APhotoIsUnderOneMegabyteExactly(long size, bool valid) =>
-        Assert.Equal(valid, NoteMedia.ValidateUpload(Photo(size: size)).IsSuccess);
+    [InlineData(LogbookLimits.DefaultMaxPhotoBytes, true)]
+    [InlineData(LogbookLimits.DefaultMaxPhotoBytes + 1, false)]
+    public void APhotoIsUnderTheDefaultLimitExactly(long size, bool valid) =>
+        Assert.Equal(valid, Validate(Photo(size: size)).IsSuccess);
+
+    [Theory]
+    [InlineData(LogbookLimits.MinMaxPhotoBytes, true)]
+    [InlineData(LogbookLimits.MinMaxPhotoBytes + 1, false)]
+    public void ALoweredPhotoLimitIsExact(long size, bool valid) =>
+        Assert.Equal(valid, Validate(Photo(size: size), new MediaLimits(LogbookLimits.MinMaxPhotoBytes, MediaLimits.Default.MaxDocumentBytes)).IsSuccess);
+
+    [Theory]
+    [InlineData(LogbookLimits.CeilingMaxPhotoBytes, true)]
+    [InlineData(LogbookLimits.CeilingMaxPhotoBytes + 1, false)]
+    public void ARaisedPhotoLimitIsExact(long size, bool valid) =>
+        Assert.Equal(valid, Validate(Photo(size: size), MediaLimits.Ceiling).IsSuccess);
 
     [Theory]
     [InlineData(0L, false)]
     [InlineData(1L, true)]
-    [InlineData(LogbookLimits.MaxAttachmentBytes, true)]
-    [InlineData(LogbookLimits.MaxAttachmentBytes + 1, false)]
-    public void APdfIsUpToTheDocumentLimitExactly(long size, bool valid) =>
-        Assert.Equal(valid, NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", "application/pdf", size)).IsSuccess);
+    [InlineData(LogbookLimits.DefaultMaxPdfMiB * 1024L * 1024, true)]
+    [InlineData(LogbookLimits.DefaultMaxPdfMiB * 1024L * 1024 + 1, false)]
+    public void APdfIsUpToTheDefaultLimitExactly(long size, bool valid) =>
+        Assert.Equal(valid, Validate(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", "application/pdf", size)).IsSuccess);
+
+    [Theory]
+    [InlineData(LogbookLimits.MinMaxPdfMiB * 1024L * 1024, true)]
+    [InlineData(LogbookLimits.MinMaxPdfMiB * 1024L * 1024 + 1, false)]
+    public void ALoweredPdfLimitIsExact(long size, bool valid) =>
+        Assert.Equal(valid, Validate(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", "application/pdf", size), new MediaLimits(MediaLimits.Default.MaxPhotoBytes, LogbookLimits.MinMaxPdfMiB * 1024L * 1024)).IsSuccess);
+
+    [Theory]
+    [InlineData(LogbookLimits.CeilingMaxPdfMiB * 1024L * 1024, true)]
+    [InlineData(LogbookLimits.CeilingMaxPdfMiB * 1024L * 1024 + 1, false)]
+    public void ARaisedPdfLimitIsExact(long size, bool valid) =>
+        Assert.Equal(valid, Validate(new NoteUploadInput(NoteAttachmentKind.Document, "a.pdf", "application/pdf", size), MediaLimits.Ceiling).IsSuccess);
+
+    // The setting is for new uploads: a stored file is checked against the range ends, so lowering it never breaks an existing note.
+    [Fact]
+    public void AStoredFileIsCheckedAgainstTheRangeEndsNotTheSetting()
+    {
+        NoteAttachment bigPhoto = new(LogbookIds.NewId(), NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", LogbookLimits.CeilingMaxPhotoBytes, false, NoteAttachmentStatus.Ready);
+        NoteAttachment bigPdf = new(LogbookIds.NewId(), NoteAttachmentKind.Document, "a.pdf", "application/pdf", LogbookLimits.CeilingMaxPdfMiB * 1024L * 1024, false, NoteAttachmentStatus.Pending);
+
+        Assert.Null(NoteMedia.FileProblem(bigPhoto));
+        Assert.Null(NoteMedia.FileProblem(bigPdf));
+        Assert.NotNull(NoteMedia.FileProblem(bigPhoto with { SizeBytes = LogbookLimits.CeilingMaxPhotoBytes + 1 }));
+        Assert.NotNull(NoteMedia.FileProblem(bigPdf with { SizeBytes = LogbookLimits.CeilingMaxPdfMiB * 1024L * 1024 + 1 }));
+        Assert.True(Validate(Photo(size: bigPhoto.SizeBytes)).IsFailure);
+    }
+
+    private static Result Validate(NoteUploadInput input, MediaLimits? limits = null) => NoteMedia.ValidateUpload(input, limits ?? MediaLimits.Default);
 
     [Fact]
     public void TheFileNameAndCaptionLimitsAreExact()
     {
-        Assert.True(NoteMedia.ValidateUpload(Photo(name: new string('n', LogbookLimits.MaxFileNameLength))).IsSuccess);
-        Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: new string('n', LogbookLimits.MaxFileNameLength + 1)))));
-        Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: " "))));
-        Assert.Contains("fileName", FieldsOf(NoteMedia.ValidateUpload(Photo(name: "a\nb.jpg"))));
+        Assert.True(Validate(Photo(name: new string('n', LogbookLimits.MaxFileNameLength))).IsSuccess);
+        Assert.Contains("fileName", FieldsOf(Validate(Photo(name: new string('n', LogbookLimits.MaxFileNameLength + 1)))));
+        Assert.Contains("fileName", FieldsOf(Validate(Photo(name: " "))));
+        Assert.Contains("fileName", FieldsOf(Validate(Photo(name: "a\nb.jpg"))));
 
         string maxCaption = new('c', LogbookLimits.MaxCaptionLength);
-        Assert.True(NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = maxCaption }).IsSuccess);
-        Assert.Contains("caption", FieldsOf(NoteMedia.ValidateUpload(
+        Assert.True(Validate(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = maxCaption }).IsSuccess);
+        Assert.Contains("caption", FieldsOf(Validate(
             new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = maxCaption + "c" })));
-        Assert.Contains("caption", FieldsOf(NoteMedia.ValidateUpload(
+        Assert.Contains("caption", FieldsOf(Validate(
             new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Caption = "two\nlines" })));
     }
 
@@ -104,7 +144,7 @@ public class NoteMediaFacts
     [InlineData(0.0, double.PositiveInfinity, false)]
     public void CaptureCoordinatesAreRangeChecked(double latitude, double longitude, bool valid)
     {
-        Result result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
+        Result result = Validate(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
         {
             Capture = new AttachmentCapture(F.Now, latitude, longitude),
         });
@@ -118,17 +158,17 @@ public class NoteMediaFacts
         NoteUploadInput WithCapture(AttachmentCapture capture) =>
             new(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1) { Capture = capture };
 
-        Assert.Contains("capture", FieldsOf(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(null, 10, null)))));
-        Assert.Contains("capture", FieldsOf(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(null, null, 10)))));
-        Assert.Contains("capture.capturedAt", FieldsOf(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(F.Now.ToOffset(TimeSpan.FromHours(-5)), null, null)))));
-        Assert.True(NoteMedia.ValidateUpload(WithCapture(new AttachmentCapture(F.Now, null, null))).IsSuccess);
+        Assert.Contains("capture", FieldsOf(Validate(WithCapture(new AttachmentCapture(null, 10, null)))));
+        Assert.Contains("capture", FieldsOf(Validate(WithCapture(new AttachmentCapture(null, null, 10)))));
+        Assert.Contains("capture.capturedAt", FieldsOf(Validate(WithCapture(new AttachmentCapture(F.Now.ToOffset(TimeSpan.FromHours(-5)), null, null)))));
+        Assert.True(Validate(WithCapture(new AttachmentCapture(F.Now, null, null))).IsSuccess);
         Assert.Null(NoteMedia.Normalise(new AttachmentCapture(null, null, null)));
     }
 
     [Fact]
     public void ValidationErrorsNeverRepeatTheCoordinates()
     {
-        Result result = NoteMedia.ValidateUpload(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
+        Result result = Validate(new NoteUploadInput(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 1)
         {
             Capture = new AttachmentCapture(F.Now, 123.456789, 26.7777),
         });
@@ -244,7 +284,7 @@ public class NoteMediaFacts
     }
 
     private static NoteAttachment MaxFile(int fileIdx, char fill) =>
-        new(LogbookIds.NewId(), NoteAttachmentKind.Photo, new string(fill, LogbookLimits.MaxFileNameLength), "image/jpeg", LogbookLimits.MaxPhotoBytes, true, NoteAttachmentStatus.Ready)
+        new(LogbookIds.NewId(), NoteAttachmentKind.Photo, new string(fill, LogbookLimits.MaxFileNameLength), "image/jpeg", LogbookLimits.DefaultMaxPhotoBytes, true, NoteAttachmentStatus.Ready)
         {
             Caption = new string(fill, LogbookLimits.MaxCaptionLength),
             Capture = new AttachmentCapture(F.Now.AddSeconds(fileIdx), -12.345678901234567, -123.45678901234567),

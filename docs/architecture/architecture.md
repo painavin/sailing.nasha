@@ -759,10 +759,10 @@ It is `null` for anyone who can't read the Money area (decision #36), like every
 | Attachments size budget per note (`LogbookLimits.MaxAttachmentsDocumentBytes`) | 1,800,000 bytes of estimated stored size (`NoteMedia.EstimatedBytes`: 512 bytes each plus the UTF-8 bytes of the file name, content type, caption, link title and address), so a note document stays under Cosmos's 2 MB item limit even with 1000 attachments at their longest names and captions; only a note with hundreds of the longest non-ASCII captions or 2,048-character links can hit it (400 on `attachments`) |
 | Caption | 300 characters, one line, optional (`LogbookLimits.MaxCaptionLength`) |
 | File name | 255 characters, no control characters (`LogbookLimits.MaxFileNameLength`) |
-| Photo size | 1,000,000 bytes (`LogbookLimits.MaxPhotoBytes`; the browser shrinks every photo under it) |
+| Photo size | Setting `Nasha:Media:MaxPhotoBytes`, [Largest photo](../guides/settings-reference.md#nasha-media-maxphotobytes); applies to new uploads, a stored file is checked against the range end (`MediaLimits.Ceiling`), so lowering it never invalidates a note; the browser shrinks every photo under it |
 | Link address | 2,048 characters, https only (`LogbookLimits.MaxLinkUrlLength`) |
 | Link title | 120 characters, optional (`LogbookLimits.MaxLinkTitleLength`) |
-| PDF size (`LogbookLimits.MaxAttachmentBytes`) | 50 MiB (large PDF manuals reach tens of MiB) |
+| PDF size | Setting `Nasha:Media:MaxPdfMiB`, [Largest PDF](../guides/settings-reference.md#nasha-media-maxpdfmib); same rule as photos; the local upload endpoint is capped at the range end (`LogbookLimits.MaxAttachmentBytes`) |
 | Blocked reason | 500 characters |
 | Task name | 200 characters |
 | Tasks per project | 100 |

@@ -203,8 +203,18 @@ public static class LogbookLimits
     [FixedLimit(FixedLimitArea.Logbook, "Longest attachment file name", "characters")]
     public const int MaxFileNameLength = 255;
 
-    // The browser shrinks photos under this before uploading (decision #58); there is no server image processing.
-    public const long MaxPhotoBytes = 1_000_000;
+    // Defaults and range ends of the two upload-size settings (Nasha:Media, MediaOptions); the browser shrinks photos, the server does no image processing (decision #58).
+    public const int DefaultMaxPhotoBytes = 1_000_000;
+
+    public const int MinMaxPhotoBytes = 200_000;
+
+    public const int CeilingMaxPhotoBytes = 5_000_000;
+
+    public const int DefaultMaxPdfMiB = 50;
+
+    public const int MinMaxPdfMiB = 5;
+
+    public const int CeilingMaxPdfMiB = 200;
 
     // Estimated stored size of one attachment apart from its text, and the budget for a note's attachments, so a note stays under Cosmos's 2 MB item limit.
     [FixedLimit(FixedLimitArea.Logbook, "Stored size assumed for one attachment apart from its text", "bytes")]
@@ -219,8 +229,9 @@ public static class LogbookLimits
     [FixedLimit(FixedLimitArea.Logbook, "Longest note link title", "characters")]
     public const int MaxLinkTitleLength = 120;
 
-    // PDFs; photos have MaxPhotoBytes.
-    public const long MaxAttachmentBytes = 50L * 1024 * 1024;
+    // The largest any upload can be whatever the setting says: the range ends, for stored-file checks and the local upload cap.
+    [FixedLimit(FixedLimitArea.Requests, "Largest PDF the local development upload endpoint accepts, whatever the Largest PDF setting says", "bytes")]
+    public const long MaxAttachmentBytes = CeilingMaxPdfMiB * 1024L * 1024;
 
     // Each dashboard panel shows at most this many projects.
     [FixedLimit(FixedLimitArea.Requests, "Items on each logbook dashboard panel", "items")]

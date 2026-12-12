@@ -76,6 +76,8 @@ public sealed class SettingsCatalogFacts
         [MediaOptions.SectionName + ":ReadUrlMinutes"] = typeof(InMemoryMediaStore),
         [MediaOptions.SectionName + ":BlockSizeBytes"] = typeof(LogbookApi),
         [MediaOptions.SectionName + ":StalePendingHours"] = typeof(CleanPendingCommand),
+        [MediaOptions.SectionName + ":MaxPhotoBytes"] = typeof(LogbookApi),
+        [MediaOptions.SectionName + ":MaxPdfMiB"] = typeof(LogbookApi),
         [BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes"] = typeof(BasemapApi),
         [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = typeof(BasemapApi),
         [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = typeof(BasemapApi),
@@ -180,6 +182,8 @@ public sealed class SettingsCatalogFacts
             [MediaOptions.SectionName + ":ReadUrlMinutes"] = media.ReadUrlMinutes,
             [MediaOptions.SectionName + ":BlockSizeBytes"] = media.BlockSizeBytes,
             [MediaOptions.SectionName + ":StalePendingHours"] = media.StalePendingHours,
+            [MediaOptions.SectionName + ":MaxPhotoBytes"] = media.MaxPhotoBytes,
+            [MediaOptions.SectionName + ":MaxPdfMiB"] = media.MaxPdfMiB,
             [BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes"] = token.TokenLifetimeMinutes,
             [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = token.RenewalMarginMinutes,
             [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = token.RateLimitPerMinute,
@@ -254,6 +258,16 @@ public sealed class SettingsCatalogFacts
         Assert.All([stale.Min, stale.Max], hours => Assert.True(Media(new MediaOptions { StalePendingHours = hours })));
         Assert.False(Media(new MediaOptions { StalePendingHours = stale.Min - 1 }));
         Assert.False(Media(new MediaOptions { StalePendingHours = stale.Max + 1 }));
+
+        (int Min, int Max) photo = Range(MediaOptions.SectionName + ":MaxPhotoBytes");
+        Assert.All([photo.Min, photo.Max], bytes => Assert.True(Media(new MediaOptions { MaxPhotoBytes = bytes })));
+        Assert.False(Media(new MediaOptions { MaxPhotoBytes = photo.Min - 1 }));
+        Assert.False(Media(new MediaOptions { MaxPhotoBytes = photo.Max + 1 }));
+
+        (int Min, int Max) pdf = Range(MediaOptions.SectionName + ":MaxPdfMiB");
+        Assert.All([pdf.Min, pdf.Max], mib => Assert.True(Media(new MediaOptions { MaxPdfMiB = mib })));
+        Assert.False(Media(new MediaOptions { MaxPdfMiB = pdf.Min - 1 }));
+        Assert.False(Media(new MediaOptions { MaxPdfMiB = pdf.Max + 1 }));
 
         (int Min, int Max) read = Range(MediaOptions.SectionName + ":ReadUrlMinutes");
         Assert.All([read.Min, read.Max], minutes => Assert.True(Media(new MediaOptions { ReadUrlMinutes = minutes })));

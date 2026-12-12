@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**117 settings:** 36 wired, 62 coming soon, 19 shown only (facts and links).
+**117 settings:** 38 wired, 60 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
@@ -17,13 +17,13 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Public and privacy](#area-public) | 21 | 3 |
 | [Map and tracking](#area-map) | 22 | 16 |
 | [Projects](#area-projects) | 8 | 6 |
-| [Media](#area-media) | 8 | 4 |
+| [Media](#area-media) | 8 | 6 |
 | [People and access](#area-people) | 6 | 0 |
 | [Alerts and devices](#area-alerts) | 21 | 0 |
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [99 listed below](#constants-not-settings).
+Fixed constants that are not settings: [100 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -226,8 +226,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-media-maxphotobytes"></a>Largest photo | `Nasha:Media:MaxPhotoBytes` | Value | 1000000 bytes | 200000 to 5000000 | bytes | Coming soon | Owner | The browser shrinks every photo under this before it goes up. | none yet | - | LogbookLimits.MaxPhotoBytes |
-| <a id="nasha-media-maxpdfmib"></a>Largest PDF | `Nasha:Media:MaxPdfMiB` | Value | 50 MiB | 5 to 200 | MiB | Coming soon | Owner | Manuals can run to tens of MiB. | none yet | - | LogbookLimits.MaxAttachmentBytes |
+| <a id="nasha-media-maxphotobytes"></a>Largest photo | `Nasha:Media:MaxPhotoBytes` | Value | 1000000 bytes | 200000 to 5000000 | bytes | Wired | Owner | The largest photo the server accepts for a new upload. Photos already attached stay valid. The browser shrinks every photo under this before it goes up. | LogbookApi | - | MediaOptions.MaxPhotoBytes |
+| <a id="nasha-media-maxpdfmib"></a>Largest PDF | `Nasha:Media:MaxPdfMiB` | Value | 50 MiB | 5 to 200 | MiB | Wired | Owner | The largest PDF the server accepts for a new upload. PDFs already attached stay valid. Manuals can run to tens of MiB. | LogbookApi | - | MediaOptions.MaxPdfMiB |
 | <a id="nasha-media-photolongedgepx"></a>Photo long edge | `Nasha:Media:PhotoLongEdgePx` | Value | 2048 px | 1024 to 4096 | px | Coming soon | Owner | Photos are scaled so their longest side is this many pixels. | none yet | - | site-design §8; decision #60 |
 
 ### Privacy
@@ -390,7 +390,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**99 constants.**
+**100 constants.**
 
 ### Privacy and public output
 
@@ -440,6 +440,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ClientPrincipalHeader.MaxRoles` | 16 roles | Most roles a sign-in principal may carry |
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
 | `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
+| `LogbookLimits.MaxAttachmentBytes` | 209715200 bytes | Largest PDF the local development upload endpoint accepts, whatever the Largest PDF setting says |
 | `PassageVisibilityRoutes.MaxRequestBytes` | 256 bytes | Largest body the passage visibility call accepts |
 | `PassageVisibilityRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the passage visibility call accepts |
 | `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |

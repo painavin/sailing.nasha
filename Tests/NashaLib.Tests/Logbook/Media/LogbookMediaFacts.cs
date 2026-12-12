@@ -163,7 +163,7 @@ public class LogbookMediaFacts
     [InlineData("image/png", 100, "contentType")]
     [InlineData("image/heic", 100, "contentType")]
     [InlineData("image/jpeg", 0, "sizeBytes")]
-    [InlineData("image/jpeg", LogbookLimits.MaxPhotoBytes + 1, "sizeBytes")]
+    [InlineData("image/jpeg", LogbookLimits.DefaultMaxPhotoBytes + 1, "sizeBytes")]
     public async Task ABadPhotoGetsNoSlotAndChangesNothing(string type, long size, string field)
     {
         F fixture = new();
@@ -176,6 +176,53 @@ public class LogbookMediaFacts
         Assert.Contains(field, result.Error!.FieldErrors!.Keys);
         Assert.Equal(3, (await StoredAsync(fixture, seed)).Attachments.Count);
         Assert.Empty(fixture.Audit.Entries);
+    }
+
+    [Theory]
+    [InlineData(1_500_000, 1_000_000, false)]
+    [InlineData(1_500_000, 1_500_000, true)]
+    [InlineData(1_500_001, 1_500_000, false)]
+    [InlineData(200_000, 200_000, true)]
+    [InlineData(200_001, 200_000, false)]
+    public async Task TheLargestPhotoSettingDecidesWhichNewPhotosGetASlot(long size, int limit, bool granted)
+    {
+        F fixture = new();
+        fixture.MediaSettings.MaxPhotoBytes = limit;
+        LogbookSeed seed = await fixture.SeedAsync();
+
+        Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest(size)), None);
+
+        Assert.Equal(granted, result.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(4, false)]
+    public async Task TheLargestPdfSettingDecidesWhichNewPdfsGetASlot(int limitMiB, bool granted)
+    {
+        F fixture = new();
+        fixture.MediaSettings.MaxPdfMiB = limitMiB;
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentRequest pdf = new(NoteAttachmentKind.Document, "manual.pdf", NoteMedia.PdfType, 5L * 1024 * 1024, false);
+
+        Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, pdf), None);
+
+        Assert.Equal(granted, result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task LoweringTheLimitNeverMakesAStoredNoteInvalidOnItsNextEdit()
+    {
+        F fixture = new();
+        fixture.MediaSettings.MaxPhotoBytes = 5_000_000;
+        LogbookSeed seed = await fixture.SeedAsync();
+        UploadAttachmentResponse big = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest(4_000_000)), None)).Value;
+        fixture.MediaSettings.MaxPhotoBytes = 200_000;
+        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+
+        Assert.True(LogbookRules.ValidateNote(stored.Value).IsSuccess);
+        Assert.Contains(stored.Value.Attachments, attachment => attachment.Id == big.Attachment.Id);
+        Assert.Equal(ErrorKind.Validation, (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest(4_000_000)), None)).Error?.Kind);
     }
 
     [Fact]
