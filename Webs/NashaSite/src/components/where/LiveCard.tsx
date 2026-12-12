@@ -104,7 +104,7 @@ export function LiveCard({
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="eyebrow text-nasha-teal-light">
-            {replay ? 'Voyage replay · GPS fix' : 'Crew · last GPS fix'}
+            {replay ? 'Voyage replay · GPS fix' : 'Last GPS fix'}
           </p>
           <p className="mt-0.5 text-sm text-white">
             {gpsFix === null

@@ -115,12 +115,12 @@ describe('the public cards', () => {
         selectedId={null}
         onSelect={() => undefined}
         timeZone="UTC"
-        message="No public passages yet."
+        message="No passages yet."
       />,
     );
 
     expect(html).toContain('Past passages');
-    expect(html).toContain('No public passages yet.');
+    expect(html).toContain('No passages yet.');
     expect(html).toContain('role="status"');
   });
 
@@ -142,11 +142,11 @@ describe('the public cards', () => {
         colourBySpeed={false}
         onColourBySpeed={() => undefined}
         timeZone="UTC"
-        message="No public passages yet."
+        message="No passages yet."
       />,
     );
 
-    expect(html).toContain('No public passages yet.');
+    expect(html).toContain('No passages yet.');
     expect(html).not.toContain('type="range"');
     expect(html).not.toContain('1970');
   });

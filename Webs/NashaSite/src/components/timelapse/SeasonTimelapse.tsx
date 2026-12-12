@@ -103,15 +103,6 @@ function useYear(year: number | null): YearState {
   return loaded !== null && loaded.year === year ? loaded.state : { phase: 'loading' };
 }
 
-function sourceLabel(data: TimelapseYear): string {
-  if (data.source !== 'public') {
-    return 'Crew: exact positions';
-  }
-  return data.privacyRulesOff
-    ? 'Public: every passage, including the current one'
-    : 'Public: past passages, delayed';
-}
-
 interface VoyageProps {
   data: TimelapseYear;
   basemap: BasemapAccess | null;
@@ -220,9 +211,6 @@ function Voyage({ data, basemap: first }: VoyageProps) {
         {narrow && (
           <PlayRibbon startMs={0} endMs={timeline.totalMs} player={player} formatTime={timeText} />
         )}
-        <p className="pointer-events-none absolute bottom-10 left-3 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold tracking-wider uppercase max-lg:bottom-32">
-          {sourceLabel(data)}
-        </p>
       </div>
       <div className="mt-4 max-lg:hidden">
         <PlayCard

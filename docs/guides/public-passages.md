@@ -40,7 +40,7 @@ The page is never blank while it waits (this replaced the stamp, open item #48).
 
 The privacy boundary is best effort (AIS already shows the position), so the Owner may switch the public privacy rules off by **setting the delay to 00:00** on the settings page; there is no other switch.
 What it does to each rule and the stats is in [GPS fix processing §6.8](../architecture/gps-fix-processing.md#68-the-rules-off-mode-delay-0).
-On the page: saving 0 asks for a confirmation in plain words, the settings page shows a notice while the value is 0, and the public page stops saying the passages are delayed because the answer carries `privacyRulesOff: true` ([where we are](where-we-are.md)).
+On the page: saving 0 asks for a confirmation in plain words, the settings page shows a notice while the value is 0, and the public page's card heading and map description stop saying the passages are past and delayed because the answer carries `privacyRulesOff: true` ([where we are](where-we-are.md)). No badge or other on-page message announces it (Navin, 2026-12-12).
 Switching to or from 0 takes effect on the next uncached request.
 With the rules off, "live" is only as fresh as the cache windows ([GPS fix processing §6.6](../architecture/gps-fix-processing.md#66-the-anonymous-endpoint)).
 

@@ -1,6 +1,7 @@
 import { sampleChanges, sampleResponse } from '../src/components/admin/settings/fixtures';
 import {
   expect,
+  expectNoAudienceLabels,
   expectNoBlockingAxeViolations,
   ignoreApi,
   PUBLIC_PAGES,
@@ -75,9 +76,10 @@ test.describe('tab navigation', () => {
     await expect(page.getByText('Past passages are drawn as lines on the map')).toBeVisible();
     await expect(page.getByText('only after we’ve left it and moved on')).toBeVisible();
     await expect(page.getByText('never a point', { exact: false })).toHaveCount(0);
-    await expect(page.getByText('Crew: exact positions')).toBeHidden();
-    await expect(page.getByText('Public: past passages, delayed')).toBeVisible();
-    await expect(page.getByText('No public passages yet.').first()).toBeVisible();
+    await expectNoAudienceLabels(page);
+    await expect(
+      page.getByText('No passages yet.').filter({ visible: true }).first(),
+    ).toBeVisible();
     await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
   });
 });

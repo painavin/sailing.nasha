@@ -1,6 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { sampleSettings } from '../src/components/logbook/data/fixtures';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
+import {
+  expect,
+  expectNoAudienceLabels,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+  waitForAccount,
+} from './support';
 
 // Crew and public view use the same grid: every card has the same box in both, at every width. Only contents differ.
 const WIDTHS = [1360, 1024, 820, 390] as const;
@@ -243,7 +250,9 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubSignIn(page, 'signedOut');
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
-      await expect(page.getByText('No public passages yet.').first()).toBeVisible();
+      await expect(
+        page.getByText('No passages yet.').filter({ visible: true }).first(),
+      ).toBeVisible();
       const publicBoxes = await boxes(page);
 
       await page.unroute('**/.auth/me');
@@ -252,9 +261,11 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubCrewBackend(page, []);
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
-      await expect(page.getByText('Crew: exact positions')).toBeVisible();
+      await expectNoAudienceLabels(page);
       // The page is settled once the crew's empty answer is on screen (below lg the card is drawn after hydration).
-      await expect(page.getByText('No passages yet.').first()).toBeVisible();
+      await expect(
+        page.getByText('No passages yet.').filter({ visible: true }).first(),
+      ).toBeVisible();
       const crewBoxes = await boxes(page);
 
       expect(crewBoxes).toEqual(publicBoxes);
@@ -335,7 +346,9 @@ test.describe('Where we are: crew and public share one layout', () => {
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
 
-      await expect(page.getByText('No public passages yet.').first()).toBeVisible();
+      await expect(
+        page.getByText('No passages yet.').filter({ visible: true }).first(),
+      ).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Passage' })).toHaveCount(0);
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
     });
@@ -380,7 +393,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(page.getByRole('slider', { name: 'Voyage time' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
-    await expect(page.getByText('Crew: exact positions')).toBeHidden();
+    await expectNoAudienceLabels(page);
     // Only the public passages and the basemap token; never tracks, the latest GPS fix, settings or any crew route.
     const api = requests.filter((path) => path.startsWith('/api/'));
     expect(api).toContain('/api/public/passages');
@@ -399,7 +412,9 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
 
-    await expect(page.getByText('No public passages yet.').first()).toBeVisible();
+    await expect(
+      page.getByText('No passages yet.').filter({ visible: true }).first(),
+    ).toBeVisible();
     expect(tokenRequests).toEqual([]);
   });
 
@@ -413,8 +428,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
 
-    await expect(page.getByText('Public: every passage, including the current one')).toBeVisible();
-    await expect(page.getByText('Public: past passages, delayed')).toHaveCount(0);
+    await expectNoAudienceLabels(page);
     await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
   });
 
@@ -601,7 +615,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(
       page.getByRole('region', { name: 'Past passages', exact: true }).getByRole('button'),
     ).toHaveCount(1);
-    await expect(page.getByText('No public passages yet.')).toHaveCount(0);
+    await expect(page.getByText('No passages yet.').filter({ visible: true })).toHaveCount(0);
   });
 
   test('a Guest sees the public view, not the crew one', async ({ page }) => {
@@ -612,7 +626,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'guest');
 
-    await expect(page.getByText('Crew: exact positions')).toBeHidden();
+    await expectNoAudienceLabels(page);
     await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
   });
 
@@ -624,7 +638,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'lookout');
 
-    await expect(page.getByText('Crew: exact positions')).toBeVisible();
+    await expectNoAudienceLabels(page);
     await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toBeVisible();
   });
 

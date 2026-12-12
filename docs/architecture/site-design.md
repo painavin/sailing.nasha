@@ -559,7 +559,7 @@ The note form (new and edit) has one **Attach** button on the Cost row (`.lb-att
     - `preparePhoto` strips by default, so any other photo path (S7: Public and Crew photos) stays stripped, and a test fails if another file uses the switch.
     - A PNG or HEIC, a JPEG with no EXIF, or a failed write uploads stripped (with a calm note on the row for a failure, and a `photo.failed` `exif` report).
   - A file the browser can't decode (for example HEIC in Chrome) is refused with "This photo can't be read. Choose a JPEG."
-  - The row shows a thumbnail, "Resized to N KB." followed by "Location data kept in the photo." or "Location data removed.", an optional caption (the picture's alt text; the file name when empty) and, for Editor and Owner, a **Receipt or invoice (Editor and Owner only)** tick (`isMoney`).
+  - The row shows a thumbnail, "Resized to N KB." followed by "Location data kept in the photo." or "Location data removed.", an optional caption (the picture's alt text; the file name when empty) and, for Editor and Owner, a **Receipt or invoice** tick (`isMoney`).
   - `photo.ts` owns the sizes (the steps above); the byte ceiling and the 50 MiB PDF limit are the server's.
 - **PDFs** show the name and size and the same Money tick; **links** show an address field (https only, checked as before by `links.ts`), with the title behind **Add a title**.
   A YouTube link keeps its **Play video** behaviour below.
