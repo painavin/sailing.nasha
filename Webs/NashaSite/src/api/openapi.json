@@ -161,6 +161,36 @@
         }
       }
     },
+    "/api/public/site": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "GetPublicSite",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicSiteResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/timelapse/years": {
       "get": {
         "tags": [
@@ -4807,6 +4837,21 @@
           },
           "privacyRulesOff": {
             "type": "boolean"
+          }
+        }
+      },
+      "PublicSiteResponse": {
+        "required": [
+          "generalPlans",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "generalPlans": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },

@@ -68,6 +68,7 @@ public static class NashaApiServices
         services.AddSingleton<PassageVisibilityApi>();
         services.AddSingleton<PublicPassagesApi>(provider => ActivatorUtilities.CreateInstance<PublicPassagesApi>(provider).WatchSettings(provider.GetRequiredService<ISettingsReader>()));
         services.AddSingleton<IPublicAnswerCache>(provider => provider.GetRequiredService<PublicPassagesApi>());
+        services.AddSingleton<PublicSiteApi>(provider => ActivatorUtilities.CreateInstance<PublicSiteApi>(provider).WatchSettings());
         services.AddSingleton<ITimelapsePublicLegs, PublicPassagesTimelapseLegs>();
         services.AddSingleton<TimelapseApi>();
         services.AddSingleton<SettingsApi>();

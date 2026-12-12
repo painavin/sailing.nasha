@@ -81,6 +81,7 @@ public sealed class SettingsCatalogFacts
         [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = typeof(BasemapApi),
         [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = typeof(StatsApi),
         ["Nasha:Tracking:ProcessNow"] = typeof(ProcessApi),
+        ["Nasha:General:GeneralPlans"] = typeof(PublicSiteApi),
     };
 
     [Fact]

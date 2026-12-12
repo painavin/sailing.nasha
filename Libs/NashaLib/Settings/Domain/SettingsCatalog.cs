@@ -74,6 +74,7 @@ public static class SettingsCatalog
         "Nasha:Basemap:RateLimitPerMinute",
         LogbookOptions.SectionName + ":LatestNotes",
         SiteOptions.SectionName + ":PublicRateLimitPerMinute",
+        "Nasha:General:GeneralPlans",
     };
 
     // The class that reads each wired key, shown in docs/guides/settings-reference.md; SettingsCatalogFacts checks it against the real types.
@@ -114,6 +115,7 @@ public static class SettingsCatalog
         ["Nasha:Basemap:RateLimitPerMinute"] = "BasemapApi",
         [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = "StatsApi",
         ["Nasha:Tracking:ProcessNow"] = "ProcessApi",
+        ["Nasha:General:GeneralPlans"] = "PublicSiteApi",
     };
 
     private static readonly IReadOnlyList<SettingDefinition> _all =
@@ -137,7 +139,7 @@ public static class SettingsCatalog
         TimeZone(LogbookOptions.SectionName + ":BoatTimeZone", General, "The boat", "Boat time zone", "Times on the site are shown in this zone, and a stay needs a midnight in it. Stored times stay in UTC. One zone for the whole log.", LogbookOptions.DefaultBoatTimeZone, "LogbookOptions.BoatTimeZone; D1; Q3", keywords: ["clock", "timezone", "utc"]),
         Choice("Nasha:General:DefaultUnits", General, "The boat", "Default units", "What new visitors see until they choose their own.", ["Nautical", "Metric", "Imperial"], "Nautical", "Q4"),
         Text("Nasha:General:CruisingRegion", General, "Season card", "Cruising region", "One region name, never a place. Published the moment you save.", "Florida", "S1, S2", provisional: false, publishes: true, maxLength: 40, pattern: "^[^0-9]+$", patternMessage: "A region name has no numbers in it, so it can never be a position.", keywords: ["where", "public", "season"]),
-        Text("Nasha:General:GeneralPlans", General, "Season card", "General plans", "A sentence or two about the season. No dates, no routes. Published the moment you save.", "Sample: heading south as the weather allows.", "content/site.ts generalPlans; S1, S3", provisional: false, publishes: true, maxLength: 280),
+        Text("Nasha:General:GeneralPlans", General, "Season card", "General plans", "A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within about a minute of saving; every save is audited like any setting. Never saved, it shows nothing.", "Sample: heading south as the weather allows.", "PublicSiteApi; S1, S3", provisional: false, publishes: true, maxLength: 280),
         Choice("Nasha:General:DefaultTheme", General, "Site", "Default theme", "Visitors can still switch. Auto follows their device.", ["Auto", "Light", "Dark"], "Auto", "decision #25; Q9"),
         Bool("Nasha:General:Analytics", General, "Site", "Visitor analytics", "Page views and popular posts, with no cookies and no consent banner.", true, "Q16"),
         Text("Nasha:General:ContactForwardTo", General, "Site", "Contact form goes to", "Messages from the contact form are forwarded here.", "", "LP16", allowEmpty: true, maxLength: 120) with { Sensitive = true },
