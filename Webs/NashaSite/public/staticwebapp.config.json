@@ -87,6 +87,10 @@
       "methods": ["GET"]
     },
     {
+      "route": "/api/public/site",
+      "methods": ["GET"]
+    },
+    {
       "route": "/api/tracking/segments",
       "allowedRoles": ["crew", "lookout", "editor", "owner"],
       "headers": {

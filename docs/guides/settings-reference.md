@@ -7,13 +7,13 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**118 settings:** 35 wired, 64 coming soon, 19 shown only (facts and links).
+**118 settings:** 36 wired, 63 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
 | Area | Settings | Wired |
 |---|---|---|
-| [General](#area-general) | 12 | 1 |
+| [General](#area-general) | 12 | 2 |
 | [Public and privacy](#area-public) | 21 | 3 |
 | [Map and tracking](#area-map) | 22 | 16 |
 | [Projects](#area-projects) | 8 | 6 |
@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [97 listed below](#constants-not-settings).
+Fixed constants that are not settings: [99 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -54,7 +54,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-general-cruisingregion"></a>Cruising region | `Nasha:General:CruisingRegion` | Value | Florida | 1 to 40 characters; pattern `^[^0-9]+$` | - | Coming soon | Owner | One region name, never a place. Published the moment you save. | none yet | publishes at once | S1, S2 |
-| <a id="nasha-general-generalplans"></a>General plans | `Nasha:General:GeneralPlans` | Value | Sample: heading south as the weather allows. | 1 to 280 characters | - | Coming soon | Owner | A sentence or two about the season. No dates, no routes. Published the moment you save. | none yet | publishes at once | content/site.ts generalPlans; S1, S3 |
+| <a id="nasha-general-generalplans"></a>General plans | `Nasha:General:GeneralPlans` | Value | Sample: heading south as the weather allows. | 1 to 280 characters | - | Wired | Owner | A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within about a minute of saving; every save is audited like any setting. Never saved, it shows nothing. | PublicSiteApi | publishes at once | PublicSiteApi; S1, S3 |
 
 ### Site
 
@@ -391,7 +391,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**97 constants.**
+**99 constants.**
 
 ### Privacy and public output
 
@@ -448,6 +448,8 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PublicPassagesApi.CacheControl` | public, max-age=300 | How long browsers and the edge may keep the public passages answer |
 | `PublicPassagesApi.CacheLifetime` | 1 minute | How long the public passages answer is kept in memory per instance |
 | `PublicPassagesApi.FailureCacheLifetime` | 5 seconds | How long a failed or corrupt public passages computation is remembered |
+| `PublicSiteApi.CacheControl` | public, max-age=60 | How long browsers and the edge may keep the public site values answer |
+| `PublicSiteApi.CacheLifetime` | 1 minute | How long the public site values answer is kept in memory per instance |
 | `RequestTimer.MaxPhases` | 8 phases | Most timing phases one API call records |
 | `RolesApi.MaxRequestBytes` | 65536 bytes | Largest body the sign-in roles call accepts |
 | `SettingsApi.MaxRequestBytes` | 32768 bytes | Largest body the settings calls accept |

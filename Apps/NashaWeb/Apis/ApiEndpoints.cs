@@ -101,6 +101,7 @@ public static class ApiEndpoints
         api.MapTrackingApis();
         api.MapStatsApis();
         api.MapPublicPassagesApis();
+        api.MapPublicSiteApis();
         api.MapTimelapseApis();
         api.MapSettingsApis();
         api.MapBasemapTokenApi();
