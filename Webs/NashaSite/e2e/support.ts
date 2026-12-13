@@ -149,6 +149,15 @@ export async function waitForAccount(page: Page, state: SignInState): Promise<vo
   }
 }
 
+// client:visible islands wake only when scrolled into view, and a phone's first screen may not reach them (the Stats
+// counters stack there). Scrolling the island's own markup into view is what a visitor does, and is the real signal.
+export async function scrollIslandIntoView(page: Page, component: string): Promise<void> {
+  await page
+    .locator(`astro-island[component-url*="${component}"] > *:visible`)
+    .first()
+    .scrollIntoViewIfNeeded();
+}
+
 // The pages never tell the visitor which audience view they have (Navin, 2026-12-12).
 export const AUDIENCE_WORDING =
   /exact positions?|crew:|public:|public view|crew view|owner view|rules off/i;

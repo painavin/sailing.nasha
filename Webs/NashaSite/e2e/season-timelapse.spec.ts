@@ -3,6 +3,7 @@ import {
   expect,
   expectNoAudienceLabels,
   expectNoBlockingAxeViolations,
+  scrollIslandIntoView,
   stubSignIn,
   test,
   waitForAccount,
@@ -121,6 +122,8 @@ test.describe('Stats: the season timelapse', () => {
     await stubSignIn(page, 'signedOut');
     await page.goto('/stats/');
     await waitForAccount(page, 'signedOut');
+    // The timelapse wakes when it is scrolled into view; on a phone the counters above it can push it below the first screen.
+    await scrollIslandIntoView(page, 'SeasonTimelapse');
 
     const ribbon = card(page).getByRole('region', { name: 'Voyage controls' });
     await expect(ribbon).toBeVisible();

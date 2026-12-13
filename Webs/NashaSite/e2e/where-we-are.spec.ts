@@ -4,6 +4,7 @@ import {
   expect,
   expectNoAudienceLabels,
   expectNoBlockingAxeViolations,
+  scrollIslandIntoView,
   stubSignIn,
   test,
   waitForAccount,
@@ -250,6 +251,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubSignIn(page, 'signedOut');
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
+      await scrollIslandIntoView(page, 'WhereView');
       await expect(
         page.getByText('No passages yet.').filter({ visible: true }).first(),
       ).toBeVisible();
@@ -261,6 +263,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubCrewBackend(page, []);
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
+      await scrollIslandIntoView(page, 'WhereView');
       await expectNoAudienceLabels(page);
       // The page is settled once the crew's empty answer is on screen (below lg the card is drawn after hydration).
       await expect(
@@ -293,6 +296,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubSignIn(page, 'signedOut');
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
+      await scrollIslandIntoView(page, 'WhereView');
 
       const picker = page.getByRole('combobox', { name: 'Passage' });
       await expect(picker).toBeVisible();
@@ -330,6 +334,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubCrewBackend(page, [passage(0), passage(1)], [staySegment(0, 0)]);
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
+      await scrollIslandIntoView(page, 'WhereView');
 
       await expect(page.getByRole('combobox', { name: 'Passage' })).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Passage' }).locator('option')).toHaveCount(
@@ -345,6 +350,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubSignIn(page, 'signedOut');
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
+      await scrollIslandIntoView(page, 'WhereView');
 
       await expect(
         page.getByText('No passages yet.').filter({ visible: true }).first(),

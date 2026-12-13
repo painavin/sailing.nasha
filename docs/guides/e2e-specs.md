@@ -24,8 +24,9 @@ A spec that has never been run is the usual reason CI fails. Run what you write:
 6. **No timing assumptions.** A page drawn from a cache, an animation frame, a font swap or a slow answer can come before or after your check.
    - Wait for the event you depend on (`expect.poll` on the recorded frames, not on the clock).
    - Use `page.clock` to move time on purpose.
-7. **Look for the shared helpers first** in [`e2e/support.ts`](../../Webs/NashaSite/e2e/support.ts) (`stubSignIn`, `waitForAccount`, `accountButton`, `siteTabs`, `ignoreApi`, `expectNoBlockingAxeViolations`, `PUBLIC_PAGES`) and the fixtures the components already use (`src/components/*/data/fixtures.ts`, `src/components/admin/settings/fixtures.ts`).
+7. **Look for the shared helpers first** in [`e2e/support.ts`](../../Webs/NashaSite/e2e/support.ts) (`stubSignIn`, `waitForAccount`, `accountButton`, `siteTabs`, `ignoreApi`, `scrollIslandIntoView`, `expectNoBlockingAxeViolations`, `PUBLIC_PAGES`) and the fixtures the components already use (`src/components/*/data/fixtures.ts`, `src/components/admin/settings/fixtures.ts`).
    - Add a helper to `support.ts` when a second spec needs the same thing.
+   - A `client:visible` island (Stats timelapse, Where we are) wakes only when scrolled into view, and on a phone the content above it can push it below the first screen. Call `scrollIslandIntoView(page, 'SeasonTimelapse')` before expecting what the island draws (the phone Play ribbon spec failed in CI without it, 2026-12-12).
 8. **Don't weaken a test to make it pass.** A test that asserts nothing is worse than a failing one. If a check is flaky, find what it races with and wait for that.
 
 ## Which specs does my change touch?
