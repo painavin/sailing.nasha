@@ -130,6 +130,14 @@ The owner's settings page lists every setting; those below still show "Coming so
 
 - Uploading a photo with the phone's camera does not work. Needs a look first: which page (logbook project, task or note media, or the ship's log), which phone and browser, what happens (no camera option, the upload fails, the photo is rejected), and the browser console and the API response. Then an agent with a phone-width e2e spec. **Waits on:** Navin (the details), then a brief.
 
+### 104. One private working folder: `.nasha-data/` in the project (Navin, 2026-12-13)
+
+- Built on branch `agent/nasha-data-folder` (last commit `b6a9eea`, on top of the already committed `f54940e`; 28 files, +208 -843 against main; decisions #121, #122 and #123), **not merged**. `.nasha-data/` at the repo root is the one private folder (`localdb/` replaces `.local/`; the basemap, countries and settings export defaults move in). Ran: build 0 warnings, format clean, 5,309 .NET tests passed (40 skipped); no site change, so no site checks or Playwright.
+- **Navin's simplifications, done in this branch:** the settings export "inside the repository" guard is removed (#122); `--confirm` (settings set, reset and import, `tracking process --rebuild`), `--replace` (settings import) and `--yes` (the typed `yes` of the users commands) are removed (#123); `--apply` alone confirms and each dry run prints what would be lost or loosened. The production guard, the typed `prod` prompt, the Rebuild button's own confirmation and the HTTP settings confirmation are unchanged.
+- **Navin's answers 2026-12-13:** (a) an import of a file exported from another environment goes ahead with `--apply` after its warning: kept as built; (b) `users remove` keeps its typed exact-email prompt. **Still open:** (c) an independent review of `SettingsTransfer.ApplyAsync` (it now always saves with `Confirm = true`, so an alarm or privacy loosening depends on the dry run being read): wanted, or accepted? (d) the merge word.
+- **Main session, after the merge:** move `~/.nasha-data/*` and `.local/*` into `<repo>/.nasha-data/` (database into `localdb/`) and fix the `$HOME/.nasha-data` paths in the scripts there. Leftover wording on past records: `docs/plan/gps-tracking.md` lines 105 and 301 and `docs/plan/trials.md` lines 405 to 425 still name `~/.nasha-data/...`; `docs/runbooks/clean-orphans.md` still says "There is no `--yes`" (harmless).
+
+
 ## Closed
 
 | # | Item | Closed |

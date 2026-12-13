@@ -382,6 +382,47 @@ Pure and clock-free ([`LegStaySplitter.cs`](../../Libs/NashaLib/Tracking/Domain/
 8. **Metrics** (`Measure`): start, end, first and last position, GPS fix count, distance along the path (gaps excluded), straight-line distance, moving and stopped seconds, average and maximum speed and average course (**Legs only: all three are null on a Stay**, where they were noise; `AvgSogMps` and `MaxSogMps` are nullable, a stored Stay that still holds numbers reads them until a rebuild), gap count and seconds. A Stay also has a centre (mean of unit vectors, so it works across the antimeridian) and the largest distance from it as its radius, and a **kind** (Anchor, Mooring or Marina) with its source: the splitter writes whatever `StayKindDetector.Guess` says, which today is Marina with source Default (open item #75, decision [#107](../decisions/README.md#decision-107)). The detector is the only place the guess is made; its `Version` is part of the splitter version string (`stay-kind=`), so a better guess is a new version and needs a rebuild. An Owner's choice (source Owner) is never overwritten by a run or a rebuild ([6.9](#69-hiding-a-passage-s5)).
 9. **Open:** the last segment is marked `Open` when it ends at the last accepted GPS fix.
 
+The whole of `LegStaySplitter.Split`, from GPS fixes to Segments (the numbers are the steps above; the next diagram zooms in on the Stay decision):
+
+```mermaid
+flowchart TD
+    input["GPS fixes of the run, with an optional checkpoint to resume an open Leg or a restart time"] --> clean["1. Clean: drop invalid, duplicate and outlier GPS fixes"]
+    clean --> speed["2. Speed per GPS fix: its SOG when it has one, else distance over time"]
+    speed --> resume{"Resuming an open Leg from its checkpoint?"}
+    resume -- yes --> trusted{"Is the checkpoint GPS fix the first accepted one, under the same rules version?"}
+    trusted -- no --> refused["Refused: the caller splits that Leg again from its start"]
+    trusted -- yes --> label
+    resume -- no --> restart["Skip the GPS fixes before the restart time"] --> label
+
+    subgraph motion ["3 and 4. LabelMotion: every GPS fix is moving or stopped"]
+        label["Take the GPS fixes in time order"] --> gap{"More than the gap setting since the previous GPS fix?"}
+        gap -- yes --> gapspeed{"Implied speed across the gap above the moving speed?"}
+        gapspeed -- yes --> gapmoving["Both sides moving: underway untracked"]
+        gapspeed -- no --> gapstopped["Both sides stopped: sat still with the tracker off"]
+        gap -- no --> hysteresis["Hysteresis: a change of state counts only after the new state lasted the moving-minutes setting, then counts from where it began"]
+    end
+
+    gapmoving --> stretches
+    gapstopped --> stretches
+    hysteresis --> stretches
+    stretches["Each stopped stretch"] --> markstays["5 and 6. MarkStays: grow a candidate from an anchor GPS fix while all its GPS fixes are within the diameter setting"]
+    markstays --> staytest{"At least the stay-minutes setting long, and spans a local midnight in the zone at its centre?"}
+    staytest -- no --> slide["Not a Stay: move the anchor one GPS fix on and try again"]
+    slide --> markstays
+    staytest -- yes --> staymark["These GPS fixes are Stay n; the next candidate starts after it"]
+    staymark --> markstays
+
+    markstays --> groups["Cut the run into groups: each Stay, and everything else is a Leg"]
+    groups --> kind{"Stay or Leg?"}
+    kind -- Stay --> measureStay["8. Measure the Stay: centre and radius, no speeds, the kind guess, zone and country at the centre"]
+    kind -- Leg --> size{"7. At least the min Leg GPS fixes, or the resumed Leg?"}
+    size -- no --> dropped["Dropped and counted"]
+    size -- yes --> measureLeg["8. Measure the Leg: distance, speeds and course, zones and countries at its first and last position, a checkpoint when it runs to the end"]
+    measureStay --> done
+    measureLeg --> done
+    done["9. Segments in order; the last is Open when it ends at the last accepted GPS fix"]
+```
+
 How the splitter treats a stop (steps 3 to 6):
 
 ```mermaid
