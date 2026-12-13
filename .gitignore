@@ -74,3 +74,6 @@ secrets/
 
 # Local SQLite store (decision #48)
 .local/
+
+# Claude Code sandbox lists: local to this machine, never committed
+.claude/apple/
