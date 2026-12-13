@@ -60,20 +60,17 @@ blob-report/
 secrets/
 **/ca/private/
 
-# ---- Claude Code (personal settings; CLAUDE.md and .mcp.json are committed; .claude/apple stays local) ----
-.claude/settings.local.json
-.claude/worktrees/
+# ---- Claude Code: everything under .claude stays local except CLAUDE.md and skills ----
+.claude/*
+!.claude/CLAUDE.md
+!.claude/skills/
 
 # ---- macOS ----
 .DS_Store
 ._*
 
-# Agent progress files (docs/plan/parallel-work.md)
-.claude/progress/
+# Agent progress files (docs/plan/parallel-work.md) live under .claude/progress/, ignored above
 .aider*
 
 # Local SQLite store (decision #48)
 .local/
-
-# Claude Code sandbox lists: local to this machine, never committed
-.claude/apple/
