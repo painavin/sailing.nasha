@@ -141,7 +141,7 @@ public sealed class LifetimeStatsDocumentFacts
         Assert.IsType<JsonObject>(body["sources"]);
         Assert.Equal("stored-legs-2", (string?)body["sources"]!["passages"]);
         Assert.Equal("stored-stays-1", (string?)body["sources"]!["nightsAtAnchor"]);
-        Assert.Equal("pending", (string?)body["sources"]!["countriesVisited"]);
+        Assert.Equal("stored-countries-1", (string?)body["sources"]!["countriesVisited"]);
         Assert.Equal(1, documents.Count);
     }
 

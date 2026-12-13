@@ -42,7 +42,7 @@ public static class LifetimeCounters
         [MilesSailed, Passages, NightsAtAnchor, NightsOnMooring, NightsInMarina, NightsOnPassage, DaysSailed, CountriesVisited];
 }
 
-// What a Sources entry can say: a detector's version, or that no detector exists yet (0 then means "not built", not "none").
+// What a Sources entry can say: a detector's version, or that no recount has been stored yet (0 then means "not counted", not "none").
 public static class LifetimeSources
 {
     public const string Pending = "pending";
@@ -57,6 +57,9 @@ public static class LifetimeSources
 
     // Days sailed (decision #119): the distinct local dates touched by every stored Leg.
     public const string StoredLegs4 = "stored-legs-4";
+
+    // Countries visited (decision #120): the distinct stored countries of every Stay and of every Leg's start and end.
+    public const string StoredCountries1 = "stored-countries-1";
 }
 
 // The numbers are live: ComputedAt is when we ran. Old stored records may still carry a ComputedThrough, which is ignored.

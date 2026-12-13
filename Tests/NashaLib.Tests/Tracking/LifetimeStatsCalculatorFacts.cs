@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The lifetime-stats calculator (L9, S3): the miles are the sum of the stored closed Leg segments that lie wholly between the
- *      start and the cutoff (both ends inclusive), Stays and the open segment count nothing, each Leg is one passage, and the four undetected counters are 0 and pending.
+ *      start and the cutoff (both ends inclusive), Stays and the open segment count nothing, each Leg is one passage, and the countries are the distinct stored ones of the Stays and the Leg ends.
  *      Positions are synthetic.
  *
  * Author
@@ -114,7 +114,7 @@ public class LifetimeStatsCalculatorFacts
     }
 
     [Fact]
-    public void CountriesAreZeroAndPendingAndMilesPassagesAndNightsAreMeasured()
+    public void CountriesAreZeroWithNoneStoredAndMilesPassagesAndNightsAreMeasured()
     {
         LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852));
 
@@ -125,8 +125,50 @@ public class LifetimeStatsCalculatorFacts
         Assert.All(
             new[] { LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina },
             counter => Assert.Equal("stored-stays-1", stats.Sources[counter]));
-        Assert.Equal(LifetimeSources.Pending, stats.Sources[LifetimeCounters.CountriesVisited]);
+        Assert.Equal(LifetimeSources.StoredCountries1, stats.Sources[LifetimeCounters.CountriesVisited]);
         Assert.Equal(LifetimeCounters.All.Count, stats.Sources.Count);
+    }
+
+    private static Segment In(Segment segment, string? start, string? end = null) => segment with { StartCountry = start, EndCountry = end ?? start };
+
+    [Fact]
+    public void CountriesAreTheDistinctStoredCountriesOverStaysAndLegEnds()
+    {
+        LifetimeStats stats = Calculate(
+            In(Leg(_since.AddDays(1), 1852), "AA", "AB"),
+            In(Seg(_since.AddDays(2), _since.AddDays(3), 0, SegmentKind.Stay), "AB"),
+            In(Leg(_since.AddDays(4), 1852), "AB", "AC"),
+            In(Seg(_since.AddDays(5), _since.AddDays(6), 0, SegmentKind.Stay), "AC"));
+
+        Assert.Equal(3, stats.CountriesVisited);
+    }
+
+    [Fact]
+    public void ASegmentWithNoStoredCountryOrAnInvalidOneCountsForNothing()
+    {
+        LifetimeStats stats = Calculate(
+            Leg(_since.AddDays(1), 1852),
+            In(Seg(_since.AddDays(2), _since.AddDays(3), 0, SegmentKind.Stay), "usa"),
+            In(Seg(_since.AddDays(4), _since.AddDays(5), 0, SegmentKind.Stay), "AA"));
+
+        Assert.Equal(1, stats.CountriesVisited);
+    }
+
+    [Fact]
+    public void TheOpenLegAndAHiddenSegmentCountTheirCountries()
+    {
+        Segment open = In(Leg(_since.AddDays(1), 1852, open: true), "AA", "AB");
+        Segment hidden = In(Seg(_since.AddDays(2), _since.AddDays(3), 0, SegmentKind.Stay), "AC") with { PublicVisible = false };
+
+        Assert.Equal(3, Calculate(open, hidden).CountriesVisited);
+    }
+
+    [Fact]
+    public void ACountrySegmentBeforeTheStartDateIsNotCounted()
+    {
+        LifetimeStats stats = Calculate(In(Leg(_since.AddDays(-2), 1852), "AA", "AB"), In(Leg(_since.AddDays(1), 1852), "AC"));
+
+        Assert.Equal(1, stats.CountriesVisited);
     }
 
     [Fact]
