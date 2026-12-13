@@ -5,7 +5,7 @@
 
 ## 1. What it is
 
-Public counters on Home and the Stats page: miles sailed, passages, nights at anchor, nights on moorings, nights in marinas and countries visited.
+Public counters on Home and the Stats page: in this order: miles sailed, passages, days sailed, nights underway, nights at anchor, nights on a mooring, nights in a marina and countries visited (eight tiles: two columns on a phone, four from the `sm` breakpoint up; `Webs/NashaSite/src/components/StatsBar.astro`, `src/lib/stat-items.ts`).
 The server computes them from the stored segments alone, **stores the result as one derived record**, and serves it from a public endpoint.
 The browser fetches it; no count is ever built into a static page (`dist-tests/lifetime-stats.test.ts`).
 
@@ -15,7 +15,7 @@ The browser fetches it; no count is ever built into a static page (`dist-tests/l
 - A **night** is a local midnight, in the boat's time zone (Q3), inside a stay's closed span (a stay of three midnights is three nights; one that ends or starts exactly at 00:00 counts that midnight).
   It is counted by the stay's kind (Anchor, Mooring or Marina; Marina until the Owner sets it): at anchor, on a mooring, in a marina. Every stored stay counts from `Since`, the open one, a hidden one and one inside a privacy zone included (`stored-stays-1`).
 - A **night on passage** is a local midnight inside a Leg, counted for every stored Leg from `Since` (the open one and a hidden one too), in the zone stored on the Leg where it starts (`stored-legs-3`, decision #114). Through several zones it is approximate by at most one night per zone change, and the ship's clocks are not modelled.
-- **Days sailed** (`daysSailed`, `stored-legs-4`, decision #119) is the number of distinct local calendar dates on which any Leg was underway: for every stored Leg from `Since` (the open one and a hidden one too), every date from the date of its start to the date of its end inclusive, in the zone stored on the Leg (the same fallback as nights on passage), and the dates are counted once across all Legs (two Legs on one day count once; dates from different zones are compared as plain calendar dates). A one-night passage touches 2 dates and a 45-day passage 46. A record stored before the counter existed reads 0 until the next recount. The site does not show it yet.
+- **Days sailed** (`daysSailed`, `stored-legs-4`, decision #119) is the number of distinct local calendar dates on which any Leg was underway: for every stored Leg from `Since` (the open one and a hidden one too), every date from the date of its start to the date of its end inclusive, in the zone stored on the Leg (the same fallback as nights on passage), and the dates are counted once across all Legs (two Legs on one day count once; dates from different zones are compared as plain calendar dates). A one-night passage touches 2 dates and a 45-day passage 46. A record stored before the counter existed reads 0 until the next recount. The site shows it as the third counter, "Days sailed".
 - A **passage** is one Leg: a journey with no night in it, because a Stay needs a local midnight ([decision 91](../decisions/README.md#decision-91)), so a lunch stop does not split it (decision 99, [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
   A whole voyage made of several Legs and Stays is several passages.
 - **Countries visited** is the number of distinct countries (by place) the boat has been in since `Since`.
