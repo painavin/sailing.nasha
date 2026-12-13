@@ -124,7 +124,7 @@ The anonymous passages endpoint is given only `IPublicPassageSource`, and the st
 
 ### 3.2 The run service
 
-[`ProcessRunner`](../../Libs/NashaLib/Tracking/Process/ProcessRunner.cs) is one plain service used by the queue and the Process button.
+[`ProcessRunner`](../../Libs/NashaLib/Tracking/Process/ProcessRunner.cs) is one plain service. **The queue handler is its only caller** (decision [#124](../decisions/README.md#decision-124)), apart from the command line, which runs its own steps in process through `RunHandStepAsync`: the Process and Rebuild buttons never call it, they queue a request.
 
 ```mermaid
 sequenceDiagram
@@ -136,6 +136,7 @@ sequenceDiagram
     participant H as ProcessRequestHandler
     participant R as ProcessRunner
     actor Owner as Owner
+    participant A as ProcessApi
     Door->>Ing: new GPS fixes
     Ing->>Ing: validate, dedupe, write, audit
     Ing->>Req: RequestAsync (new GPS fixes were written, earliest time)
@@ -148,8 +149,13 @@ sequenceDiagram
     end
     Q->>Fn: message arrives after the delay
     Fn->>H: HandleAsync
-    H->>R: RunAsync (source Queue)
-    Owner->>R: Process button, same RunAsync (source Button, Owner only)
+    Owner->>A: Process or Rebuild button (Owner only)
+    A->>A: checks: role, confirm, hidden-loss warning
+    A->>Req: RequestPressAsync (flags on the run record)
+    Req->>Q: the press's OWN message, visible at once (one per waiting press, even if the delayed one waits)
+    A-->>Owner: 202 queued, nothing has run
+    Owner->>A: GET last, about every 5 s, until finished
+    H->>R: RunAsync (source Queue, takes a Rebuild request from the run record)
     alt a live lease holds the lock
         R-->>H: Conflict, already running
         H->>Q: put the message back, after the delay
@@ -167,7 +173,10 @@ In words:
 - A source door hands new GPS fixes to `GpsFixIngest`, which writes them and then calls `ProcessRequests.RequestAsync`.
 - The ingest counts the written GPS fixes that are at or before the end of the newest stored segment (the late ones) and passes the count to `RequestAsync`, which sets `PositionsPending` and adds the count to `LateGpsFixes` on the run record. If the `Requested` flag is already set, no new message is sent. Otherwise the flag is set and ONE message goes on the `process-requests` queue, visible only after the process delay.
 - When the message arrives, the queue consumer (`ProcessRequestsFunction` in Azure, `LocalProcessWorker` locally) calls `ProcessRequestHandler`, which calls `ProcessRunner` with source Queue.
-- The Process button joins here: the Owner's `POST /api/tracking/process` calls the same `ProcessRunner` with source Button. A button run does not clear the flag.
+- **The Process and Rebuild buttons queue and answer at once** (decisions [#124](../decisions/README.md#decision-124) and [#125](../decisions/README.md#decision-125)): `POST /api/tracking/process` checks the role, the `confirm` and the hidden-loss warning exactly as before (a refusal queues nothing), then `ProcessRequests.RequestPressAsync` writes the request on the run record with the ETag-checked write and sends **the press's own message, visible at once**, even when the delayed batching message is already waiting. The `PressRequested` flag keeps it to one press message (two presses merge their flags and send one); new GPS fixes still share the one delayed message (`Requested`). It answers 202 `queued`. The press message and the delayed one never do the work twice: the lock and the flags decide, the second run finds nothing owed and runs only the stats recount. A press while a run holds the lock queues anyway; the handler puts the message back (never Busy). The message carries only the vessel.
+- **The request rides on the run record**, not the message: `PositionsPending` and `StatsPending` (both steps are owed), `RequestedBy` (the Owner's id), and for a Rebuild `RebuildRequested` and `RebuildConfirmHidden` (the Owner's answer to the S5 warning). The lock-taking write of a queue run reads them (`ProcessRunRequest.TakeRebuildFromRecord`): with `RebuildRequested` it runs a Rebuild as that Owner (audit `tracking.process.rebuild`, `source:queue`), otherwise the incremental run as `system`. A later plain press never clears an earlier Rebuild request.
+- **A failed Rebuild is aborted, never retried** (decision [#125](../decisions/README.md#decision-125)). When a queue Rebuild does not finish its passage log step (failed or out of time), the release write clears `RebuildRequested`, `RebuildConfirmHidden` and `RequestedBy` and records `RebuildFailure` on the run record: a short plain message ("The rebuild failed at step 1 (Passage log)." and never a position, a time or a stack trace), who asked and when. The handler logs the `ProcessRequestPoisoned` line at once (the same alert as a poisoned message) and **returns normally, so the message is deleted and the queue never retries it**; a stale request therefore can never rebuild on a later GPS fix. If the runner throws (an audit or record error) it logs the same line, the release has already cleared the request, and the queue's retries run an ordinary incremental run, not a second Rebuild. A Rebuild whose passage log step finished and whose stats step failed is not aborted: the stats are owed and the retry recounts them.
+- **The Owner sees the failure once.** `GET /api/tracking/process/last` carries `rebuildFailure` `{message, at}`; its words end "It was not retried. The passages may be incomplete: check them and run Rebuild again." (after a purge nothing can be promised about what was left). GET never writes. The card, after it has rendered the failure, calls `POST /api/tracking/process/failure/acknowledge` `{at}` (Owner only, role first), which clears the failure only if `at` matches the one on the record, so a newer failure is never cleared unseen and a second browser shows nothing after the first has acknowledged.
 - If a live lease holds the lock, the runner answers Conflict and the handler puts a fresh message back on the queue after the delay.
 - Otherwise the runner takes the lock, audits, runs steps 1 and 2 in order under the time budget, writes `Idle` with the summary and releases.
 - A failed step throws, so the queue retries and then poisons the message ([3.3](#33-where-each-part-runs)).
@@ -209,9 +218,9 @@ A failed run is not silent: the Process card's last summary says which step fail
 
 1. **Lock.** Take the run record with an ETag-checked write: `State = Running`, a lease of [`RunLeaseMinutes`](../guides/settings-reference.md#nasha-tracking-process-runleaseminutes).
    A live lease makes a second request fail with a Conflict ("already running"); an expired one is taken over and audited (`tracking.process.takeover`).
-   A run from the queue clears `Requested` in the same write, so GPS fixes arriving mid-run set it again and queue a new message; a button run leaves the flag alone.
+   A run from the queue clears `Requested` in the same write, so GPS fixes arriving mid-run set it again and queue a new message (a hand run leaves the flag alone).
    Three attempts at the ETag write (`LockAttempts`), then "busy".
-2. **Audit first** (queue and button runs): `tracking.process.run` (and `tracking.process.rebuild` for a rebuild) with actor, source and field names. If it cannot be written nothing is processed and the lock is released. A hand run writes no entry of the runner's own: the processor's entry carries the person and `source:cli` (see the CLI row of [3.3](#33-where-each-part-runs)).
+2. **Audit first** (queue runs): `tracking.process.run` (and `tracking.process.rebuild` for a rebuild) with actor, source and field names. If it cannot be written nothing is processed and the lock is released. A hand run writes no entry of the runner's own: the processor's entry carries the person and `source:cli` (see the CLI row of [3.3](#33-where-each-part-runs)).
 3. **The two steps, in order**, with the passage log working in chunks: each chunk is written before the next starts, and the loop stops a margin before the time budget ([`RunBudgetSeconds`](../guides/settings-reference.md#nasha-tracking-process-runbudgetseconds), [`QueueStopMarginSeconds`](../guides/settings-reference.md#nasha-tracking-process-queuestopmarginseconds)). No step starts after the deadline and a running step is cancelled through its token when it passes ([3.5](#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal)).
 4. **Release.** Re-read the record (a flag set meanwhile is kept), write `Idle` with the summary. If the lease was taken over meanwhile the record is left alone.
    An exception releases the lock with a failed summary and is rethrown.
@@ -234,10 +243,10 @@ A failed run is not silent: the Process card's last summary says which step fail
 | Consumer | `ProcessRequestsFunction` in NashaFn (thin; calls `ProcessRequestHandler` as actor `system`, source Queue) | `LocalProcessWorker` in NashaWeb runs the same handler after the same delay |
 | Failure | A failed step throws, the queue retries (`maxDequeueCount` in `Webs/NashaFn/host.json`, the same number as `ProcessRequestHandler.MaxAttempts`), then the message goes to the poison queue; on the last try the log line `ProcessRequestPoisoned` raises `svnasha-process-poison-alert` | The worker logs the error and says to run `tracking process` by hand |
 | Held lock | The handler queues a fresh message after the delay and stops | Same |
-| Process button | `POST /api/tracking/process` (Owner) in both hosts | Same |
-| CLI | `NashaApp tracking process` and `tracking stats` **with `--apply`** call `ProcessRunner.RunHandStepAsync`: the same lock and lease as a button run, held for that one step, source Cli, **one audit entry**, the processor's own, naming the person (the actor) with the field `source:cli` (and `rebuild` for a rebuild) before its counts (`tracking.segments.compute` or `stats.lifetime.compute`; the runner writes none, so a failed append throws out of the step and the lock is released), the other steps not run, and the last summary left as it was. `tracking process` (without `--rebuild`) loops: when the run stops at its margin it takes the lock again and carries on from what is unprocessed until nothing is left, printing one line of counts per loop; a rebuild is one pass (no lease heartbeat). A live lease gives `ErrorKind.Busy` with the button's words and nothing is written; the lock is released after every loop, and on failure and cancellation. A dry run takes no lock and writes nothing | Same |
+| Process button | `POST /api/tracking/process` (Owner) in both hosts: checks, `RequestPressAsync`, answers 202; the consumer above does the run (in NashaWeb the `LocalProcessWorker` takes the message at once) | Same |
+| CLI | `NashaApp tracking process` and `tracking stats` **with `--apply`** call `ProcessRunner.RunHandStepAsync`: the same lock and lease as a queue run, held for that one step, source Cli, **one audit entry**, the processor's own, naming the person (the actor) with the field `source:cli` (and `rebuild` for a rebuild) before its counts (`tracking.segments.compute` or `stats.lifetime.compute`; the runner writes none, so a failed append throws out of the step and the lock is released), the other steps not run, and the last summary left as it was. `tracking process` (without `--rebuild`) loops: when the run stops at its margin it takes the lock again and carries on from what is unprocessed until nothing is left, printing one line of counts per loop; a rebuild is one pass (no lease heartbeat). A live lease gives `ErrorKind.Busy` with the button's words and nothing is written; the lock is released after every loop, and on failure and cancellation. A dry run takes no lock and writes nothing | Same |
 
-- A rebuild is never requested by the queue: the runner refuses `Rebuild` from source Queue.
+- A caller can never ask the runner for a Rebuild with source Queue (it refuses); the queue gets one only from the run record, written by an Owner's confirmed press.
 - A step that keeps failing for a reason a person must fix (for example a stored segment whose splitter version this build does not trust, which needs `--rebuild`) ends in the poison queue by design.
 - Timers and Durable workflows run only in NashaFn; there is no timer here at all.
 - Safety alarms never depend on this pipeline.
@@ -261,8 +270,8 @@ Open items #85 and #86, decisions [#110](../decisions/README.md#decision-110), [
 
 | Way | Who asks | Reads |
 |---|---|---|
-| **Process positions** (incremental) | The queue after new GPS fixes, the Process button and `NashaApp tracking process`, all through the same code | The GPS fixes from the start of the newest stored segment (with the segment before it as context); the first run, with no segment stored, reads everything once |
-| **Rebuild** | The Owner: the Process card's Rebuild, `NashaApp tracking process --rebuild` | Every GPS fix; the only full-history path; purges and recomputes, with the Owner-choice carry-over and its confirmation unchanged |
+| **Process positions** (incremental) | The queue after new GPS fixes or an Owner's Process press, and `NashaApp tracking process` (its own steps, the same code) | The GPS fixes from the start of the newest stored segment (with the segment before it as context); the first run, with no segment stored, reads everything once |
+| **Rebuild** | The Owner: the Process card's Rebuild (queued, run by the handler), `NashaApp tracking process --rebuild` | Every GPS fix; the only full-history path; purges and recomputes, with the Owner-choice carry-over and its confirmation unchanged |
 
 A Stay kind change asks for the stats recount alone (`RequestNowAsync`): the passage log step is `Skipped` and **no GPS fix is read**.
 
@@ -274,9 +283,9 @@ A Stay kind change asks for the stats recount alone (`RequestNowAsync`): the pas
   - **No endless requeue.** The loop does not start a chunk when one as long as the last would pass the deadline, and a run cancelled by the full budget before a single chunk was finished is a failure (the queue retries it and in the end poisons it), never a stop that requeues for ever. If that happens, lower the chunk size or raise the budget. A requeue that fails on the last attempt logs the poison line too; the owed flags stay set and the next new GPS fix queues them.
   - **A Rebuild cannot be cancelled once it has purged**: from the purge on (purge, upserts, flags, audit) it runs with no cancellation, because the Owner's hidden flags and kinds are only in memory until the upserts. The read and split before the purge can still be cancelled, and nothing is lost then.
   - **The queue** requeues the rest: `PositionsPending` and `StatsPending` stay set, and the handler sends a message at once. If that fails it throws, so the queue retries and in the end poisons the message (loud).
-  - **The button** stops and says "Press Process positions again"; nothing is queued.
+  - **The button** is a queued run too, so a stopped Process run requeues the rest like any queue run; a Rebuild that fails or runs out of time is aborted instead, with the alert at once and the failure shown once on the card ([3.2](#32-the-run-service), decision [#125](../decisions/README.md#decision-125)). The card follows a press until nothing is queued or running.
   - **The CLI** starts again by itself: each loop takes and releases the lock, prints one line of counts and plain words, and the command exits only when nothing is left or a loop fails. A rebuild cannot stop part way (its Owner choices were read before the purge), so it is one pass: it reads only what Cosmos holds and takes seconds to a minute, and if it ever outlives the lease (`RunLease`), the lease setting is raised. There is no lease heartbeat.
-- **The run record** keeps `Requested`, `PositionsPending` (new GPS fixes arrived or a run stopped part way), `StatsPending` (a recount is owed) and `LateGpsFixes`. A queue run does both steps when positions are pending (or it took over a crashed run's lease) and the stats alone otherwise; a failed or stopped step sets its flag again.
+- **The run record** keeps `Requested`, `PressRequested`, `RebuildFailure`, `RebuildRequested`, `RebuildConfirmHidden`, `RequestedBy`, `PositionsPending` (new GPS fixes arrived or a run stopped part way), `StatsPending` (a recount is owed) and `LateGpsFixes`. A queue run does both steps when positions are pending (or it took over a crashed run's lease) and the stats alone otherwise; a failed or stopped step sets its flag again.
 - **Forward only** (decision #110): a changed threshold, stay-kind guess or zone applies to the segments a run builds from then on. No stored segment is marked stale or re-judged because of its version, and no rule-version field exists. The version stamp stays on every segment only so the checkpoint can tell that the rules changed; nothing refuses a segment for its stamp (decision #118).
 - **What a stats recount costs today** (the stats step stays a full recount of the stored segments by design): one list query of every stored segment of the vessel (26 documents in production when this was written, 13 Legs and 13 Stays), one read of the stored stats record, one upsert and one audit entry; no GPS fix. A run from the command line also reads the newest day of GPS fixes for its freshness line; the queue's run does not.
 

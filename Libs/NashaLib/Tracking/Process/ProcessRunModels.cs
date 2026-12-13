@@ -66,6 +66,9 @@ public sealed record ProcessRunSummary(
     string Message,
     IReadOnlyList<ProcessStepSummary> Steps)
 {
+    // Set by the runner: this run was a Rebuild (the handler aborts a failed one and never retries it).
+    public bool Rebuild { get; init; }
+
     // The step that failed, counted from 1, or null.
     public int? FailedStep
     {
@@ -83,6 +86,9 @@ public sealed record ProcessRunSummary(
         }
     }
 }
+
+// A Rebuild that failed and was aborted: a short plain message (no positions, no stack trace), who asked and when. Shown once to the Owner, then acknowledged and cleared.
+public sealed record RebuildFailure(string Message, string? RequestedBy, DateTimeOffset At);
 
 public sealed record TrackingRun(string VesselId, ProcessRunState State)
 {
@@ -111,6 +117,20 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
 
     // GPS fixes written that are older than the newest stored segment: ordinary processing does not reprocess them, only a Rebuild does.
     public int LateGpsFixes { get; init; }
+
+    // A button press has its own queued message (it runs at once, not after the batching delay); this says one is waiting, so two presses send one.
+    public bool PressRequested { get; init; }
+
+    // The Owner's Rebuild press, kept here and not on the queue message (which carries only the vessel). Cleared when the Rebuild ends, finished or failed: a failed one is aborted, never retried (decision #125).
+    public bool RebuildRequested { get; init; }
+
+    public RebuildFailure? RebuildFailure { get; init; }
+
+    // S5: the Owner's answer to the hidden-loss warning, given with that press.
+    public bool RebuildConfirmHidden { get; init; }
+
+    // Who pressed the button, so the queued run is audited as that Owner; null when nobody pressed it.
+    public string? RequestedBy { get; init; }
 
     public ProcessRunSummary? LastSummary { get; init; }
 
@@ -151,4 +171,7 @@ public sealed class ProcessRunRequest(string actor, ProcessRunSource source)
 
     // The queue handler clears the "requested" flag in the same write that takes the lock.
     public bool ClearRequested { get; init; }
+
+    // The queue handler: the lock-taking write reads the Owner's Rebuild request from the record, so a press landing during the handoff is never lost or doubled.
+    public bool TakeRebuildFromRecord { get; init; }
 }

@@ -1,11 +1,49 @@
 // What the Process positions row says, from the server's answers. Plain words and counts only; the server composes the result.
-import type { ProcessLast, ProcessOutcome, ProcessRun } from './process-api';
+import type { ProcessLast, ProcessOutcome, ProcessQueued, ProcessRun } from './process-api';
 
 export const REBUILD_QUESTION = 'Rebuild all stored segments with the current settings?';
 
 export interface Notice {
   tone: 'good' | 'neutral' | 'bad';
   text: string;
+}
+
+// How often the card asks for the last run after a press, and how many asks it makes (about three minutes) before it stops.
+export const POLL_MS = 5000;
+
+export const MAX_POLLS = 36;
+
+export const STILL_RUNNING_NOTICE: Notice = {
+  tone: 'neutral',
+  text: 'Still running. The card will show the result when you come back.',
+};
+
+// The server's "triggered" words: the press only queued the work.
+export function noticeOfQueued(queued: ProcessQueued): Notice {
+  return { tone: 'neutral', text: queued.message };
+}
+
+// A press has finished once nothing is running or queued and the finished time is not the one the card saw when it was pressed.
+export function finishedSince(last: ProcessLast, baseline: string | null): boolean {
+  return (
+    !last.running && !last.requested && last.last !== null && last.last.finishedAt !== baseline
+  );
+}
+
+// What a followed press does after each answer: stop with the result, stop after MAX_POLLS asks, or keep asking.
+export function watchStep(
+  last: ProcessLast,
+  baseline: string | null,
+  polls: number,
+): 'finished' | 'gaveUp' | 'keepWatching' {
+  if (finishedSince(last, baseline)) {
+    return 'finished';
+  }
+  return polls >= MAX_POLLS ? 'gaveUp' : 'keepWatching';
+}
+
+export function noticeOfFinished(last: ProcessLast): Notice {
+  return last.last === null ? STILL_RUNNING_NOTICE : noticeOfRun(last.last);
 }
 
 export function noticeOfRun(run: ProcessRun): Notice {
@@ -17,11 +55,6 @@ export function noticeOfRun(run: ProcessRun): Notice {
 
 export function noticeOfFailure(outcome: Exclude<ProcessOutcome, { ok: true }>): Notice {
   switch (outcome.kind) {
-    case 'busy':
-      return {
-        tone: 'neutral',
-        text: 'A run is already going. Wait for it to finish, then press the button again.',
-      };
     case 'unauthorized':
       return { tone: 'bad', text: 'You are signed out. Sign in again, then try again.' };
     case 'forbidden':
@@ -33,7 +66,7 @@ export function noticeOfFailure(outcome: Exclude<ProcessOutcome, { ok: true }>):
     default:
       return {
         tone: 'bad',
-        text: 'The server did not answer, so the run may not have finished. Check the last run below, then try again.',
+        text: 'The server did not answer, so the request may not have been queued. Check the status below, then try again.',
       };
   }
 }
@@ -45,9 +78,13 @@ const when = (iso: string) =>
 export function statusLines(last: ProcessLast): string[] {
   const lines: string[] = [];
   if (last.running) {
-    lines.push('A run is going now.');
+    lines.push(last.rebuildRequested ? 'A rebuild is going now.' : 'A run is going now.');
   } else if (last.requested) {
-    lines.push('A run is queued: it starts when the wait after new positions is over.');
+    lines.push(
+      last.rebuildRequested
+        ? 'A rebuild is queued: it starts when the queue picks it up.'
+        : 'A run is queued: it starts when the queue picks it up.',
+    );
   }
   // The API sends a whole number; the generated type allows a numeric string too.
   const n = Number(last.lateGpsFixes);

@@ -39,6 +39,19 @@ public interface IProcessRequests
 
     // A run stopped before it finished: queue the rest at once. Throws if it cannot, so the failure is never silent.
     Task RequeueAsync(string vesselId, CancellationToken cancellationToken);
+
+    // An Owner pressed Process positions or Rebuild: record the request on the run record and queue ONE message, visible at once. The run happens in the queue handler.
+    Task RequestPressAsync(string vesselId, ProcessPress press, CancellationToken cancellationToken);
+}
+
+// What the Owner's button press leaves on the run record. Rebuild is the Rebuild button; ConfirmHiddenLoss is the answer to the S5 warning.
+public sealed class ProcessPress(string actor)
+{
+    public string Actor { get; } = actor ?? throw new ArgumentNullException(nameof(actor));
+
+    public bool Rebuild { get; init; }
+
+    public bool ConfirmHiddenLoss { get; init; }
 }
 
 // The queue the messages go to: Azure Storage in Azure, an in-process one in Local (NashaWeb runs the worker).
@@ -103,6 +116,10 @@ public sealed class ManualProcessRequests(IProcessRunStore? store = null) : IPro
     public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task RequeueAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    // The command line runs its steps itself; a button press never reaches this implementation.
+    public Task RequestPressAsync(string vesselId, ProcessPress press, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The command line runs the processing itself; there is no queue to press.");
 }
 
 public sealed class ProcessRequests(
@@ -120,14 +137,34 @@ public sealed class ProcessRequests(
     private const int MergeAttempts = 5;
 
     public Task RequestAsync(string vesselId, int lateGpsFixes, CancellationToken cancellationToken) =>
-        MergeAsync(vesselId, options.CurrentValue.Delay, run => run with { PositionsPending = true, LateGpsFixes = run.LateGpsFixes + lateGpsFixes }, cancellationToken);
+        MergeAsync(vesselId, options.CurrentValue.Delay, press: false, run => run with { PositionsPending = true, LateGpsFixes = run.LateGpsFixes + lateGpsFixes }, cancellationToken);
 
     public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken) =>
-        MergeAsync(vesselId, TimeSpan.Zero, run => run with { StatsPending = true }, cancellationToken);
+        MergeAsync(vesselId, TimeSpan.Zero, press: false, run => run with { StatsPending = true }, cancellationToken);
 
-    public Task RequeueAsync(string vesselId, CancellationToken cancellationToken) => MergeAsync(vesselId, TimeSpan.Zero, run => run, cancellationToken);
+    public Task RequeueAsync(string vesselId, CancellationToken cancellationToken) => MergeAsync(vesselId, TimeSpan.Zero, press: false, run => run, cancellationToken);
 
-    private async Task MergeAsync(string vesselId, TimeSpan delay, Func<TrackingRun, TrackingRun> change, CancellationToken cancellationToken)
+    // A later plain press never clears an earlier Rebuild press; a later Rebuild press brings its own hidden-loss answer.
+    public Task RequestPressAsync(string vesselId, ProcessPress press, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(press);
+
+        return MergeAsync(
+            vesselId,
+            TimeSpan.Zero,
+            press: true,
+            run => run with
+            {
+                PositionsPending = true,
+                StatsPending = true,
+                RequestedBy = press.Actor,
+                RebuildRequested = run.RebuildRequested || press.Rebuild,
+                RebuildConfirmHidden = press.Rebuild ? press.ConfirmHiddenLoss : run.RebuildConfirmHidden,
+            },
+            cancellationToken);
+    }
+
+    private async Task MergeAsync(string vesselId, TimeSpan delay, bool press, Func<TrackingRun, TrackingRun> change, CancellationToken cancellationToken)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
         bool sendMessage = false;
@@ -144,10 +181,11 @@ public sealed class ProcessRequests(
 
             // The wish is merged even when a message is already queued, so a second kind of work is never lost.
             TrackingRun merged = change(before);
-            sendMessage = !before.Requested;
+            // A press has its own message (it runs at once); everything else shares the one batching message behind the delay.
+            sendMessage = press ? !before.PressRequested : !before.Requested;
             if (sendMessage)
             {
-                merged = merged with { Requested = true, RequestedAt = now };
+                merged = press ? merged with { PressRequested = true } : merged with { Requested = true, RequestedAt = now };
             }
 
             if (merged == before && current is not null)
@@ -186,7 +224,7 @@ public sealed class ProcessRequests(
         catch (Exception failure)
         {
             _logger.LogError(failure, "Queueing the processing request failed for {Vessel}", vesselId);
-            await ClearFlagAsync(vesselId, cancellationToken);
+            await ClearFlagAsync(vesselId, press, cancellationToken);
             await auditLog.AppendAsync(
                 new AuditEntry(now, ProcessRunner.SystemActor, vesselId, AuditActions.TrackingProcessRequestFailed, TrackingRun.DocumentType, TrackingRun.IdOf(vesselId), ["requested"]),
                 cancellationToken);
@@ -194,15 +232,18 @@ public sealed class ProcessRequests(
         }
     }
 
-    // Best effort: a stuck flag would block every later request, so un-set it; if that fails too the audit entry and the log say so.
-    private async Task ClearFlagAsync(string vesselId, CancellationToken cancellationToken)
+    // Best effort: a stuck flag would block every later request (and a stuck Rebuild request would rebuild on the next new GPS fix), so un-set them; if that fails too the audit entry and the log say so.
+    private async Task ClearFlagAsync(string vesselId, bool press, CancellationToken cancellationToken)
     {
         try
         {
             Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
-            if (read.IsSuccess && read.Value is { } stored && stored.Run.Requested)
+            if (read.IsSuccess && read.Value is { } stored && (press ? stored.Run.PressRequested : stored.Run.Requested))
             {
-                await store.TryWriteAsync(vesselId, stored.Run with { Requested = false, RequestedAt = null }, stored.ETag, cancellationToken);
+                TrackingRun cleared = press
+                    ? stored.Run with { PressRequested = false, RebuildRequested = false, RebuildConfirmHidden = false, RequestedBy = null }
+                    : stored.Run with { Requested = false, RequestedAt = null };
+                await store.TryWriteAsync(vesselId, cleared, stored.ETag, cancellationToken);
             }
         }
         catch (Exception failure) when (failure is not OperationCanceledException)

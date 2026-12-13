@@ -1,4 +1,4 @@
-// The Process positions button (D8): Owner only on both hosts, role before body, a rebuild needs a confirm, 409 while a run is live,
+// The Process positions button (D8): Owner only on both hosts, role before body, a rebuild needs a confirm, a press queues and answers 202 even while a run is live,
 // counts and plain words only in the answer, and the owner's id in the audit entry. Made-up zone and ocean data only.
 using System;
 using System.Collections.Generic;
@@ -36,7 +36,7 @@ public sealed class ProcessApiFacts
     private static CancellationToken None => CancellationToken.None;
 
     private static ProcessApi ApiFor(ProcessHarness harness) =>
-        new(harness.Runner, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
+        new(harness.Runner, harness.Requests, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
 
     private static readonly ProcessPositionsRequest _plain = new();
 
@@ -45,63 +45,90 @@ public sealed class ProcessApiFacts
 
     [Theory]
     [MemberData(nameof(Refused))]
-    public async Task OnlyTheOwnerMayProcessOrReadTheLastRunAndNothingRunsForAnyoneElse(LogbookCaller caller)
+    public async Task OnlyTheOwnerMayProcessOrReadTheLastRunAndNothingIsQueuedForAnyoneElse(LogbookCaller caller)
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
         ProcessApi api = ApiFor(harness);
 
-        Result<ProcessRunResponse> ran = await api.RunAsync(LogbookApiFixture.As(caller), _plain, None);
+        Result<ProcessQueuedResponse> queued = await api.RequestAsync(LogbookApiFixture.As(caller), _plain, None);
         Result<ProcessLastResponse> last = await api.LastAsync(LogbookApiFixture.As(caller), None);
 
-        Assert.Equal(ErrorKind.Forbidden, ran.Error!.Kind);
+        Assert.Equal(ErrorKind.Forbidden, queued.Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, last.Error!.Kind);
+        Assert.Empty(harness.Queue.Sent);
         Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
         Assert.Null((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value);
     }
 
     [Fact]
-    public async Task TheOwnerRunsItAndTheAuditEntryCarriesTheOwnersId()
-    {
-        ProcessHarness harness = new();
-        await harness.SeedAsync();
-        NashaPrincipal owner = LogbookApiFixture.Owner;
-
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(owner, _plain, None);
-
-        Assert.True(ran.IsSuccess, ran.Error?.Message);
-        AuditEntry entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRun);
-        Assert.Equal(owner.User!.Value, entry.Actor);
-        Assert.Contains("source:button", entry.ChangedFields);
-        Assert.DoesNotContain(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
-    }
-
-    [Fact]
-    public async Task ARebuildWithoutAConfirmIsA400OnTheConfirmFieldAndRunsNothing()
+    public async Task APressQueuesExactlyOneMessageAtOnceAndRunsNothingItself()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
 
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true), None);
+        Result<ProcessQueuedResponse> queued = await ApiFor(harness).RequestAsync(LogbookApiFixture.Owner, _plain, None);
 
-        Assert.Equal(ErrorKind.Validation, ran.Error!.Kind);
-        Assert.Contains("confirm", ran.Error.FieldErrors!.Keys);
+        Assert.True(queued.IsSuccess, queued.Error?.Message);
+        Assert.Equal(("queued", false), (queued.Value.Status, queued.Value.Rebuild));
+        Assert.Equal((Vessels.Nasha, TimeSpan.Zero), Assert.Single(harness.Queue.Sent));
         Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
         Assert.Empty((await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        TrackingRun record = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        Assert.Equal((true, true, true, false), (record.PressRequested, record.PositionsPending, record.StatsPending, record.RebuildRequested));
+        Assert.False(record.Requested);
+        Assert.Equal(LogbookApiFixture.Owner.User!.Value, record.RequestedBy);
     }
 
     [Fact]
-    public async Task AConfirmedRebuildRunsAndIsAuditedAsARebuildByTheOwner()
+    public async Task TheQueueHandlerRunsTheMessageAsAnIncrementalRun()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        await ApiFor(harness).RequestAsync(LogbookApiFixture.Owner, _plain, None);
+
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+
+        AuditEntry entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRun);
+        Assert.Contains("source:queue", entry.ChangedFields);
+        Assert.DoesNotContain(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
+        Assert.Equal(ProcessRunStatus.Done, (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.LastSummary!.Status);
+    }
+
+    [Fact]
+    public async Task ARebuildWithoutAConfirmIsA400OnTheConfirmFieldAndQueuesNothing()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+
+        Result<ProcessQueuedResponse> queued = await ApiFor(harness).RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true), None);
+
+        Assert.Equal(ErrorKind.Validation, queued.Error!.Kind);
+        Assert.Contains("confirm", queued.Error.FieldErrors!.Keys);
+        Assert.Empty(harness.Queue.Sent);
+        Assert.Null((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value);
+        Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
+    }
+
+    [Fact]
+    public async Task AConfirmedRebuildIsQueuedAndTheHandlerRunsItAsThatOwnerThenClearsTheRequest()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
         NashaPrincipal owner = LogbookApiFixture.Owner;
 
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        Result<ProcessQueuedResponse> queued = await ApiFor(harness).RequestAsync(owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        TrackingRun before = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
-        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.True(queued.Value.Rebuild);
+        Assert.True(before.RebuildRequested);
         AuditEntry entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
         Assert.Equal(owner.User!.Value, entry.Actor);
+        TrackingRun after = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        Assert.Equal((false, false, null), (after.RebuildRequested, after.RebuildConfirmHidden, after.RequestedBy));
+        Assert.Equal(ProcessRunStatus.Done, after.LastSummary!.Status);
     }
 
     [Fact]
@@ -109,13 +136,14 @@ public sealed class ProcessApiFacts
     {
         ProcessHarness harness = new();
 
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, null, None);
+        Result<ProcessQueuedResponse> queued = await ApiFor(harness).RequestAsync(LogbookApiFixture.Owner, null, None);
 
-        Assert.Equal(ErrorKind.Validation, ran.Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, queued.Error!.Kind);
+        Assert.Empty(harness.Queue.Sent);
     }
 
     [Fact]
-    public async Task ALiveRunAnswersBusyAndAnExpiredOneIsTakenOver()
+    public async Task APressWhileARunHoldsTheLockQueuesAndIsNotBusyAndTheHandlerPutsItBack()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -124,17 +152,150 @@ public sealed class ProcessApiFacts
             Vessels.Nasha, new TrackingRun(Vessels.Nasha, ProcessRunState.Running) { StartedAt = started, LeaseUntil = started.AddMinutes(5) }, null, None);
         ProcessApi api = ApiFor(harness);
 
-        Result<ProcessRunResponse> busy = await api.RunAsync(LogbookApiFixture.Owner, _plain, None);
+        Result<ProcessQueuedResponse> queued = await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
         Result<ProcessLastResponse> whileLive = await api.LastAsync(LogbookApiFixture.Owner, None);
+        ProcessHandling handling = await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
         harness.Time.Advance(TimeSpan.FromMinutes(6));
         Result<ProcessLastResponse> afterExpiry = await api.LastAsync(LogbookApiFixture.Owner, None);
-        Result<ProcessRunResponse> taken = await api.RunAsync(LogbookApiFixture.Owner, _plain, None);
 
-        Assert.Equal(ErrorKind.Busy, busy.Error!.Kind);
-        Assert.Equal(409, ApiProblems.StatusCodeFor(busy.Error, signedIn: true));
+        Assert.True(queued.IsSuccess, queued.Error?.Message);
         Assert.True(whileLive.Value.Running);
+        Assert.True(whileLive.Value.Requested);
+        Assert.Equal(ProcessHandling.Requeued, handling);
+        Assert.Equal(2, harness.Queue.Sent.Count);
         Assert.False(afterExpiry.Value.Running);
-        Assert.True(taken.IsSuccess);
+    }
+
+    [Fact]
+    public async Task TwoPressesSendOneMessageAndALaterPlainPressNeverClearsAnEarlierRebuild()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
+
+        await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
+
+        Assert.Single(harness.Queue.Sent);
+        Assert.True((await api.LastAsync(LogbookApiFixture.Owner, None)).Value.RebuildRequested);
+    }
+
+    [Fact]
+    public async Task AFailedRebuildIsAbortedNotRetriedAndRecordedForTheOwner()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
+        await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        harness.GpsFixReads.ReadError = Error.Conflict("The GPS fix store is busy.");
+
+        ProcessHandling handling = await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        TrackingRun failed = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        ProcessLastResponse last = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value;
+        harness.GpsFixReads.ReadError = null;
+        await harness.Handler.HandleAsync(Vessels.Nasha, 2, None);
+
+        Assert.Equal(ProcessHandling.Handled, handling);
+        Assert.False(failed.RebuildRequested);
+        Assert.Equal(LogbookApiFixture.Owner.User!.Value, failed.RebuildFailure!.RequestedBy);
+        Assert.Equal("The rebuild failed at step 1 (Passage log).", failed.RebuildFailure.Message);
+        Assert.Contains("It was not retried.", last.RebuildFailure!.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("busy", last.RebuildFailure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(harness.HandlerLog.Collector.GetSnapshot(), record => record.Message.StartsWith("ProcessRequestPoisoned:", StringComparison.Ordinal));
+        Assert.Single(harness.Queue.Sent);
+        Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
+    }
+
+    [Fact]
+    public async Task AcknowledgingClearsTheFailureOnlyForTheOwnerAndOnlyTheOneShown()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
+        await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        harness.GpsFixReads.ReadError = Error.Conflict("The GPS fix store is busy.");
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        DateTimeOffset shown = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value.RebuildFailure!.At;
+        TrackingRun beforeRead = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+
+        Result forbidden = await api.AcknowledgeFailureAsync(LogbookApiFixture.As(LogbookCaller.Editor), new ProcessAcknowledgeRequest(shown), None);
+        Result other = await api.AcknowledgeFailureAsync(LogbookApiFixture.Owner, new ProcessAcknowledgeRequest(shown.AddMinutes(1)), None);
+        bool stillThere = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value.RebuildFailure is not null;
+        Result cleared = await api.AcknowledgeFailureAsync(LogbookApiFixture.Owner, new ProcessAcknowledgeRequest(shown), None);
+        Result again = await api.AcknowledgeFailureAsync(LogbookApiFixture.Owner, new ProcessAcknowledgeRequest(shown), None);
+        Result noBody = await api.AcknowledgeFailureAsync(LogbookApiFixture.Owner, null, None);
+
+        Assert.Equal(ErrorKind.Forbidden, forbidden.Error!.Kind);
+        Assert.True(other.IsSuccess);
+        Assert.True(stillThere);
+        Assert.True(cleared.IsSuccess);
+        Assert.True(again.IsSuccess);
+        Assert.Equal(ErrorKind.Validation, noBody.Error!.Kind);
+        Assert.Null((await api.LastAsync(LogbookApiFixture.Owner, None)).Value.RebuildFailure);
+        Assert.NotNull(beforeRead.RebuildFailure);
+    }
+
+    [Fact]
+    public async Task ReadingTheLastRunNeverWritesTheRunRecord()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
+        await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        harness.GpsFixReads.ReadError = Error.Conflict("The GPS fix store is busy.");
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        string eTag = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.ETag;
+
+        await api.LastAsync(LogbookApiFixture.Owner, None);
+        await api.LastAsync(LogbookApiFixture.Owner, None);
+
+        Assert.Equal(eTag, (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.ETag);
+    }
+
+    [Fact]
+    public async Task APressSendsItsOwnMessageAtOnceEvenWhenTheDelayedOneIsWaitingAndTwoPressesSendOne()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
+
+        await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
+        await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+
+        Assert.Equal([TimeSpan.FromMinutes(5), TimeSpan.Zero], harness.Queue.Sent.Select(sent => sent.Delay));
+    }
+
+    [Fact]
+    public async Task ThePressMessageAndTheDelayedOneNeverDoTheWorkTwice()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
+        await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
+
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+
+        List<AuditEntry> runs = ((InMemoryAuditLog)harness.Audit).Entries.Where(audit => audit.Action == AuditActions.TrackingProcessRun).ToList();
+        Assert.Equal(2, runs.Count);
+        Assert.Contains("passageLog", runs[0].ChangedFields);
+        Assert.DoesNotContain("passageLog", runs[1].ChangedFields);
+    }
+
+    [Fact]
+    public async Task APressWhoseQueueIsDownFailsLoudlyAndLeavesNoRebuildRequestBehind()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        harness.Queue.Fail = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ApiFor(harness).RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None));
+
+        TrackingRun record = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run;
+        Assert.Equal((false, false, null), (record.Requested, record.RebuildRequested, record.RequestedBy));
+        Assert.Contains(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRequestFailed);
     }
 
     [Fact]
@@ -142,12 +303,14 @@ public sealed class ProcessApiFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
 
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
-        Result<ProcessLastResponse> last = await ApiFor(harness).LastAsync(LogbookApiFixture.Owner, None);
+        Result<ProcessQueuedResponse> queued = await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        Result<ProcessLastResponse> last = await api.LastAsync(LogbookApiFixture.Owner, None);
 
-        string text = JsonSerializer.Serialize(ran.Value) + JsonSerializer.Serialize(last.Value);
-        Assert.Equal("Done: 1 leg and 2 stays; stats updated.", ran.Value.Message);
+        string text = JsonSerializer.Serialize(queued.Value) + JsonSerializer.Serialize(last.Value);
+        Assert.Equal("Done: 1 leg and 2 stays; stats updated.", last.Value.Last!.Message);
         foreach (string forbidden in new[] { "Hidden Berth Alpha", "40.123456", "70.654321", "latitude", "longitude", "NashaApp", "--rebuild" })
         {
             Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
@@ -158,19 +321,20 @@ public sealed class ProcessApiFacts
     public async Task AnEmptyLogSaysThereIsNothingToProcess()
     {
         ProcessHarness harness = new();
+        ProcessApi api = ApiFor(harness);
+        await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
 
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        ProcessRunResponse last = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value.Last!;
 
-        Assert.Equal(ProcessRunner.NoPositionsMessage, ran.Value.Message);
-        Assert.Equal("skipped", ran.Value.Status);
+        Assert.Equal(ProcessRunner.NoPositionsMessage, last.Message);
+        Assert.Equal("skipped", last.Status);
     }
 
     [Fact]
-    public async Task WhenTheBudgetRunsOutTheAnswerSaysAfterWhichStepWithoutDeveloperWords()
+    public void WhenTheBudgetRunsOutTheAnswerSaysAfterWhichStepWithoutDeveloperWords()
     {
-        ProcessHarness harness = new(processOptions: new ProcessOptions { RunBudgetSeconds = ProcessOptions.MinRunBudgetSeconds });
-        await harness.SeedAsync();
-        DateTimeOffset started = harness.Time.GetUtcNow();
+        DateTimeOffset started = ProcessHarness.Now;
         ProcessRunSummary stopped = new(
             ProcessRunStatus.Stopped,
             started,
@@ -192,13 +356,16 @@ public sealed class ProcessApiFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
+        ProcessApi api = ApiFor(harness);
+        await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
         harness.GpsFixReads.ReadError = Error.Conflict("The GPS fix store is busy.");
 
-        Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
+        await Assert.ThrowsAsync<ProcessStepFailedException>(() => harness.Handler.HandleAsync(Vessels.Nasha, 1, None));
+        ProcessRunResponse last = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value.Last!;
 
-        Assert.Equal("failed", ran.Value.Status);
-        Assert.StartsWith("Failed at step 1 (Passage log). Nothing was changed.", ran.Value.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("--rebuild", ran.Value.Message, StringComparison.Ordinal);
+        Assert.Equal("failed", last.Status);
+        Assert.StartsWith("Failed at step 1 (Passage log). Nothing was changed.", last.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("--rebuild", last.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -222,6 +389,8 @@ public sealed class ProcessHostFacts
     private const string Process = "/api/tracking/process";
 
     private const string Last = "/api/tracking/process/last";
+
+    private const string Acknowledge = "/api/tracking/process/failure/acknowledge";
 
     private static async Task<WebApplication> StartAsync()
     {
@@ -255,7 +424,7 @@ public sealed class ProcessHostFacts
     [InlineData("crew", HttpStatusCode.Forbidden)]
     [InlineData("lookout", HttpStatusCode.Forbidden)]
     [InlineData("editor", HttpStatusCode.Forbidden)]
-    [InlineData("owner", HttpStatusCode.OK)]
+    [InlineData("owner", HttpStatusCode.Accepted)]
     public async Task NashaWebOnlyTheOwnerProcessesAndReadsTheLastRunBothNoStore(string? devUser, HttpStatusCode expected)
     {
         await using WebApplication app = await StartAsync();
@@ -265,7 +434,7 @@ public sealed class ProcessHostFacts
         using HttpResponseMessage get = await client.GetAsync(Last);
 
         Assert.Equal(expected, post.StatusCode);
-        Assert.Equal(expected, get.StatusCode);
+        Assert.Equal(expected == HttpStatusCode.Accepted ? HttpStatusCode.OK : expected, get.StatusCode);
         Assert.True(post.Headers.CacheControl?.NoStore);
         Assert.True(get.Headers.CacheControl?.NoStore);
     }
@@ -290,7 +459,7 @@ public sealed class ProcessHostFacts
     }
 
     [Fact]
-    public async Task NashaWebALiveRunIsA409WithAProblemBody()
+    public async Task NashaWebAPressWhileARunIsLiveIsStillA202AndTheLastRunSaysRunning()
     {
         await using WebApplication app = await StartAsync();
         using HttpClient owner = ClientFor(app, "owner");
@@ -303,9 +472,39 @@ public sealed class ProcessHostFacts
         using HttpResponseMessage response = await owner.PostAsync(Process, Json("{\"rebuild\":false,\"confirm\":false}"));
         using HttpResponseMessage last = await owner.GetAsync(Last);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Contains("already running", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Contains("\"status\":\"queued\"", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Contains("\"running\":true", await last.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("crew", HttpStatusCode.Forbidden)]
+    [InlineData("editor", HttpStatusCode.Forbidden)]
+    [InlineData("owner", HttpStatusCode.NoContent)]
+    public async Task NashaWebOnlyTheOwnerAcknowledgesAFailureAndTheRoleIsCheckedBeforeTheBody(string? devUser, HttpStatusCode expected)
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, devUser);
+
+        using HttpResponseMessage ack = await client.PostAsync(Acknowledge, Json("{\"at\":\"2030-01-10T12:00:00+00:00\"}"));
+        using HttpResponseMessage big = await client.PostAsync(Acknowledge, Json(Big()));
+
+        Assert.Equal(expected, ack.StatusCode);
+        Assert.Equal(expected == HttpStatusCode.NoContent ? HttpStatusCode.RequestEntityTooLarge : expected, big.StatusCode);
+        Assert.True(ack.Headers.CacheControl?.NoStore);
+    }
+
+    [Theory]
+    [MemberData(nameof(FnCallers))]
+    public async Task NashaFnOnlyTheOwnerAcknowledgesAFailure(Role? role, int expected)
+    {
+        using ApiHarness harness = new();
+        AcknowledgeProcessFailure trigger = new(harness.Get<PrincipalReader>(), harness.Get<ProcessApi>());
+
+        IActionResult result = await trigger.Run(Context("POST", role, "{\"at\":\"2030-01-10T12:00:00+00:00\"}").Request, CancellationToken.None);
+
+        Assert.Equal(expected == 202 ? 204 : expected, StatusOf(result));
     }
 
     // ---- Passage visibility (S5), both hosts
@@ -492,7 +691,7 @@ public sealed class ProcessHostFacts
         { Role.Lookout, 403 },
         { Role.Crew, 403 },
         { Role.Editor, 403 },
-        { Role.Owner, 200 },
+        { Role.Owner, 202 },
     };
 
     [Theory]
@@ -509,7 +708,7 @@ public sealed class ProcessHostFacts
         IActionResult read = await lastTrigger.Run(get.Request, CancellationToken.None);
 
         Assert.Equal(expected, StatusOf(posted));
-        Assert.Equal(expected, StatusOf(read));
+        Assert.Equal(expected == 202 ? 200 : expected, StatusOf(read));
         Assert.Equal("no-store", post.Response.Headers.CacheControl.ToString());
         Assert.Equal("no-store", get.Response.Headers.CacheControl.ToString());
     }
@@ -532,7 +731,7 @@ public sealed class ProcessHostFacts
     }
 
     [Fact]
-    public async Task NashaFnALiveRunIsA409()
+    public async Task NashaFnAPressWhileARunIsLiveIsStillA202()
     {
         using ApiHarness harness = new();
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -542,7 +741,7 @@ public sealed class ProcessHostFacts
 
         IActionResult result = await trigger.Run(Context("POST", Role.Owner, "{\"rebuild\":false,\"confirm\":false}").Request, CancellationToken.None);
 
-        Assert.Equal(409, StatusOf(result));
+        Assert.Equal(202, StatusOf(result));
     }
 
     [Fact]

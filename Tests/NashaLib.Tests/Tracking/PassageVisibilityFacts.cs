@@ -377,17 +377,20 @@ public sealed class PassageVisibilityProcessingFacts
         await harness.Segments.SetPublicVisibleAsync(Vessels.Nasha, (await LegOfAsync(harness.Segments)).Id, false, None);
         await harness.GpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
         await harness.GpsFixes.WriteAsync(new SyntheticTrack().Start().Stay(900).Sail(120).Stay(1320).GpsFixes, None);
-        ProcessApi api = new(harness.Runner, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
+        ProcessApi api = new(harness.Runner, harness.Requests, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
 
-        Result<ProcessRunResponse> first = await api.RunAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
-        Result<ProcessRunResponse> second = await api.RunAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true, ConfirmHidden: true), None);
+        Result<ProcessQueuedResponse> first = await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        Assert.Empty(harness.Queue.Sent);
+        Result<ProcessQueuedResponse> second = await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true, ConfirmHidden: true), None);
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        ProcessRunResponse finished = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value.Last!;
 
         Assert.Equal(ErrorKind.Validation, first.Error!.Kind);
         Assert.Contains("confirmHidden", first.Error.FieldErrors!.Keys);
         Assert.Contains("1 hidden passage has no matching leg", first.Error.FieldErrors["confirmHidden"][0], StringComparison.Ordinal);
         Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRebuild);
         Assert.True(second.IsSuccess, second.Error?.Message);
-        Assert.Contains("1 hidden passage had no matching leg (a leg over the same time is hidden in its place): check the passages and hide again any you want hidden", second.Value.Message, StringComparison.Ordinal);
+        Assert.Contains("1 hidden passage had no matching leg (a leg over the same time is hidden in its place): check the passages and hide again any you want hidden", finished.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -395,11 +398,12 @@ public sealed class PassageVisibilityProcessingFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
-        ProcessApi api = new(harness.Runner, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
+        ProcessApi api = new(harness.Runner, harness.Requests, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
 
-        Result<ProcessRunResponse> ran = await api.RunAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
+        Result<ProcessQueuedResponse> queued = await api.RequestAsync(LogbookApiFixture.Owner, new ProcessPositionsRequest(Rebuild: true, Confirm: true), None);
 
-        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.True(queued.IsSuccess, queued.Error?.Message);
+        Assert.Single(harness.Queue.Sent);
     }
 }
 

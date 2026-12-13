@@ -81,7 +81,7 @@ public static class TrackingEndpoints
             Result<IReadOnlySet<Role>> access = processApi.CheckAccess(principal);
             if (access.IsFailure)
             {
-                return (Results<Ok<ProcessRunResponse>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
+                return (Results<Accepted<ProcessQueuedResponse>, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
             }
 
             BoundedBody<ProcessPositionsRequest> read = await BoundedJson.ReadAsync<ProcessPositionsRequest>(http.Request, ProcessRoutes.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
@@ -94,9 +94,12 @@ public static class TrackingEndpoints
                 case BoundedBodyProblem.Invalid:
                     return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request body isn't valid for this call."), principal.IsAuthenticated));
                 default:
-                    return ToHttp(await processApi.RunAsync(principal, read.Body, cancellationToken), principal);
+                    Result<ProcessQueuedResponse> queued = await processApi.RequestAsync(principal, read.Body, cancellationToken);
+                    return queued.IsSuccess
+                        ? TypedResults.Accepted((string?)null, queued.Value)
+                        : TypedResults.Problem(ApiProblems.ToProblemDetails(queued.Error, principal.IsAuthenticated));
             }
-        }).WithName("ProcessPositions").Accepts<ProcessPositionsRequest>("application/json").ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status413PayloadTooLarge);
+        }).WithName("ProcessPositions").Accepts<ProcessPositionsRequest>("application/json").ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         // S5: Owner only; the role is checked before the body is read, and the read is bounded.
         tracking.MapPut(PassageVisibilityRoutes.Visibility, async (
@@ -169,6 +172,38 @@ public static class TrackingEndpoints
             Result<ProcessLastResponse> result = await processApi.LastAsync(principal, cancellationToken);
             return ToHttp(result, principal);
         }).WithName("GetLastProcessRun");
+
+        // Owner only, role before body: the card clears a Rebuild failure after showing it (GET last never writes).
+        tracking.MapPost(ProcessRoutes.Acknowledge, async (
+            HttpContext http,
+            PrincipalReader reader,
+            ProcessApi processApi,
+            IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json,
+            CancellationToken cancellationToken) =>
+        {
+            NashaPrincipal principal = reader.Read(http.Request);
+            Result<IReadOnlySet<Role>> access = processApi.CheckAccess(principal);
+            if (access.IsFailure)
+            {
+                return (Results<NoContent, ProblemHttpResult>)TypedResults.Problem(ApiProblems.ToProblemDetails(access.Error, principal.IsAuthenticated));
+            }
+
+            BoundedBody<ProcessAcknowledgeRequest> read = await BoundedJson.ReadAsync<ProcessAcknowledgeRequest>(http.Request, ProcessRoutes.MaxRequestBytes, json.Value.SerializerOptions, cancellationToken);
+            switch (read.Problem)
+            {
+                case BoundedBodyProblem.TooLarge:
+                    return TypedResults.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "Payload Too Large", detail: $"The request body can be at most {ProcessRoutes.MaxRequestBytes} bytes.");
+                case BoundedBodyProblem.NotJson:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request needs a JSON body."), principal.IsAuthenticated));
+                case BoundedBodyProblem.Invalid:
+                    return TypedResults.Problem(ApiProblems.ToProblemDetails(Error.Validation("The request body isn't valid for this call."), principal.IsAuthenticated));
+                default:
+                    Result cleared = await processApi.AcknowledgeFailureAsync(principal, read.Body, cancellationToken);
+                    return cleared.IsSuccess
+                        ? TypedResults.NoContent()
+                        : TypedResults.Problem(ApiProblems.ToProblemDetails(cleared.Error, principal.IsAuthenticated));
+            }
+        }).WithName("AcknowledgeProcessFailure").Accepts<ProcessAcknowledgeRequest>("application/json").ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         return api;
     }

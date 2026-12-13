@@ -6,11 +6,12 @@ import type { ApiResult } from '../../logbook/data/logbook-api';
 
 export type ProcessRun = Schemas['ProcessRunResponse'];
 export type ProcessLast = Schemas['ProcessLastResponse'];
+export type ProcessQueued = Schemas['ProcessQueuedResponse'];
+export type ProcessFailure = Schemas['ProcessFailureResponse'];
 
 export type ProcessOutcome =
-  | { ok: true; run: ProcessRun }
-  // A run is already going (409).
-  | { ok: false; kind: 'busy' }
+  // 202: the request is queued; nothing has run yet.
+  | { ok: true; queued: ProcessQueued }
   // A rebuild would make hidden passages visible again (S5): the server's words, with the count, to show before asking again.
   | { ok: false; kind: 'confirmHidden'; message: string }
   | { ok: false; kind: 'confirm' | 'unauthorized' | 'forbidden' | 'failed' };
@@ -19,7 +20,8 @@ export function loadLastRun(): Promise<ApiResult<ProcessLast>> {
   return settle(() => api.GET('/api/tracking/process/last'));
 }
 
-export async function runProcessing(
+// Queues the work and answers at once; the run itself happens in the background (decision #124).
+export async function requestProcessing(
   rebuild: boolean,
   confirm: boolean,
   confirmHidden = false,
@@ -30,16 +32,14 @@ export async function runProcessing(
       body: { rebuild, confirm, confirmHidden },
     });
   } catch {
-    // No answer is reported, never swallowed: the page says the run may not have finished.
+    // No answer is reported, never swallowed: the page says the request may not have been queued.
     return { ok: false, kind: 'failed' };
   }
   const { response, data, error } = result;
   if (response.ok && data) {
-    return { ok: true, run: data };
+    return { ok: true, queued: data };
   }
   switch (response.status) {
-    case 409:
-      return { ok: false, kind: 'busy' };
     case 400: {
       const errors = parseProblem(error)?.errors ?? {};
       const hidden = errors.confirmHidden?.[0];
@@ -54,5 +54,17 @@ export async function runProcessing(
       return { ok: false, kind: 'forbidden' };
     default:
       return { ok: false, kind: 'failed' };
+  }
+}
+
+// The card has shown a Rebuild failure: clear it on the server so no other browser shows it again. `at` says which failure was shown.
+export async function acknowledgeFailure(at: string): Promise<boolean> {
+  try {
+    const { response } = await api.POST('/api/tracking/process/failure/acknowledge', {
+      body: { at },
+    });
+    return response.ok;
+  } catch {
+    return false;
   }
 }

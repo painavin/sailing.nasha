@@ -2284,12 +2284,12 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "Accepted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProcessRunResponse"
+                  "$ref": "#/components/schemas/ProcessQueuedResponse"
                 }
               }
             }
@@ -2326,16 +2326,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -2586,6 +2576,79 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracking/process/failure/acknowledge": {
+      "post": {
+        "tags": [
+          "Tracking"
+        ],
+        "operationId": "AcknowledgeProcessFailure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessAcknowledgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -5178,11 +5241,41 @@
           }
         }
       },
+      "ProcessAcknowledgeRequest": {
+        "required": [
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProcessFailureResponse": {
+        "required": [
+          "message",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ProcessLastResponse": {
         "required": [
           "last",
           "running",
           "requested",
+          "rebuildRequested",
+          "rebuildFailure",
           "nextRun",
           "lateGpsFixes"
         ],
@@ -5203,6 +5296,19 @@
           },
           "requested": {
             "type": "boolean"
+          },
+          "rebuildRequested": {
+            "type": "boolean"
+          },
+          "rebuildFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProcessFailureResponse"
+              }
+            ]
           },
           "nextRun": {
             "type": "string"
@@ -5231,6 +5337,25 @@
           "confirmHidden": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "ProcessQueuedResponse": {
+        "required": [
+          "status",
+          "message",
+          "rebuild"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "rebuild": {
+            "type": "boolean"
           }
         }
       },

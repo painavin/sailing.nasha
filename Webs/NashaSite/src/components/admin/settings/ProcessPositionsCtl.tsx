@@ -1,20 +1,29 @@
-// The Process positions row (docs/guides/passage-log.md): two buttons, a running state, the result in plain words and a status line.
+// The Process positions row (docs/guides/passage-log.md): two buttons that queue the work and answer at once, then a status line that follows it (queued, running, finished).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmPanel } from './ConfirmPanel';
 import { Icon } from './icons';
-import { loadLastRun, runProcessing, type ProcessLast } from './process-api';
+import {
+  acknowledgeFailure,
+  loadLastRun,
+  requestProcessing,
+  type ProcessFailure,
+  type ProcessLast,
+} from './process-api';
 import {
   noticeOfFailure,
-  noticeOfRun,
+  noticeOfFinished,
+  noticeOfQueued,
+  POLL_MS,
   REBUILD_QUESTION,
   statusLines,
+  STILL_RUNNING_NOTICE,
+  watchStep,
   type Notice,
 } from './process-model';
 import { button, idOf } from './ui';
 
-export type ProcessPhase = 'idle' | 'running' | 'confirm' | 'confirmHidden';
-
-const POLL_MS = 4000;
+// 'sending' is the press in flight; 'watching' is a queued request the card follows until it finishes.
+export type ProcessPhase = 'idle' | 'sending' | 'confirm' | 'confirmHidden' | 'watching';
 
 const TONES: Record<Notice['tone'], string> = {
   good: 'text-emerald-800 dark:text-emerald-300',
@@ -29,6 +38,8 @@ export interface ProcessViewProps {
   loadFailed: boolean;
   phase: ProcessPhase;
   notice: Notice | null;
+  // A Rebuild that failed and was aborted: shown as an error until the Owner leaves or presses again.
+  failure?: ProcessFailure | null;
   // The server's warning, with the count, shown in the second confirmation (phase 'confirmHidden').
   hiddenWarning?: string | null;
   onProcess: () => void;
@@ -39,8 +50,8 @@ export interface ProcessViewProps {
 }
 
 export function ProcessPositionsView(props: ProcessViewProps) {
-  const { settingKey, label, last, loadFailed, phase, notice, hiddenWarning } = props;
-  const busy = phase === 'running' || last?.running === true;
+  const { settingKey, label, last, loadFailed, phase, notice, hiddenWarning, failure } = props;
+  const busy = phase === 'sending' || last?.running === true;
   return (
     <div className="flex w-full flex-col gap-2" aria-busy={busy}>
       <div className="flex flex-wrap gap-2">
@@ -79,11 +90,18 @@ export function ProcessPositionsView(props: ProcessViewProps) {
           onCancel={props.onCancel}
         />
       ) : null}
+      {failure ? (
+        <p
+          role="alert"
+          data-testid="process-failure"
+          className="text-sm font-semibold text-red-800 dark:text-red-300"
+        >
+          {failure.message}
+        </p>
+      ) : null}
       <div role="status" aria-live="polite" id={idOf(settingKey, 'status')} className="text-sm">
-        {phase === 'running' ? (
-          <p className="text-ink-muted">Processing… this can take up to a minute.</p>
-        ) : null}
-        {notice && phase !== 'running' ? (
+        {phase === 'sending' ? <p className="text-ink-muted">Sending the request…</p> : null}
+        {notice && phase !== 'sending' ? (
           <p className={`flex items-start gap-1 font-semibold ${TONES[notice.tone]}`}>
             {notice.tone === 'good' ? <Icon name="check" size={14} /> : null}
             {notice.text}
@@ -109,9 +127,14 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
   const [phase, setPhase] = useState<ProcessPhase>('idle');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [hiddenWarning, setHiddenWarning] = useState<string | null>(null);
-  // Bumped to ask for the last run again: after a run, and while one started elsewhere is going.
+  const [failure, setFailure] = useState<ProcessFailure | null>(null);
+  // The failure times already shown, so each one is acknowledged once.
+  const acknowledged = useRef<Set<string>>(new Set());
+  // Bumped to ask for the last run again: while a press is followed, and while a run started elsewhere is going.
   const [reads, setReads] = useState(0);
   const alive = useRef<boolean>(true);
+  // What the card saw when the press was made (the last finished time) and how many times it has asked since.
+  const watch = useRef<{ baseline: string | null; polls: number }>({ baseline: null, polls: 0 });
 
   useEffect(() => {
     alive.current = true;
@@ -137,37 +160,78 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
     };
   }, [reads]);
 
-  // A run started by someone else, or by the queue, is followed until it ends.
-  const going = last?.running === true;
+  // A failure the server holds is copied into the card; the next effect acknowledges it once it has been rendered.
   useEffect(() => {
-    if (!going) {
+    const held = last?.rebuildFailure ?? null;
+    if (held !== null && !acknowledged.current.has(held.at)) {
+      acknowledged.current.add(held.at);
+      setFailure(held);
+    }
+  }, [last]);
+
+  useEffect(() => {
+    if (failure !== null) {
+      void acknowledgeFailure(failure.at);
+    }
+  }, [failure]);
+
+  // A followed press ends when its run has finished, or after MAX_POLLS asks with a plain "still running".
+  useEffect(() => {
+    if (phase !== 'watching' || last === null) {
+      return;
+    }
+    const step = watchStep(last, watch.current.baseline, watch.current.polls);
+    if (step === 'finished') {
+      setNotice(noticeOfFinished(last));
+      setPhase('idle');
+    } else if (step === 'gaveUp') {
+      setNotice(STILL_RUNNING_NOTICE);
+      setPhase('idle');
+    }
+  }, [phase, last, reads]);
+
+  // Asks again every POLL_MS while a followed press is open or a run started elsewhere is going; the timer is cleared on unmount.
+  const polling = phase === 'watching' || last?.running === true;
+  useEffect(() => {
+    if (!polling) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
+      watch.current.polls += 1;
       setReads((count) => count + 1);
     }, POLL_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [going, last]);
+  }, [polling, last, reads]);
 
-  const start = useCallback(async (rebuild: boolean, confirmHidden = false) => {
-    setPhase('running');
-    setNotice(null);
-    const outcome = await runProcessing(rebuild, rebuild, confirmHidden);
-    if (!alive.current) {
-      return;
-    }
-    if (!outcome.ok && outcome.kind === 'confirmHidden') {
-      // Nothing was changed: ask again, saying how many hidden passages would become visible.
-      setHiddenWarning(outcome.message);
-      setPhase('confirmHidden');
-      return;
-    }
-    setPhase('idle');
-    setNotice(outcome.ok ? noticeOfRun(outcome.run) : noticeOfFailure(outcome));
-    setReads((count) => count + 1);
-  }, []);
+  const start = useCallback(
+    async (rebuild: boolean, confirmHidden = false) => {
+      setPhase('sending');
+      setNotice(null);
+      const outcome = await requestProcessing(rebuild, rebuild, confirmHidden);
+      if (!alive.current) {
+        return;
+      }
+      if (!outcome.ok && outcome.kind === 'confirmHidden') {
+        // Nothing was queued: ask again, saying how many hidden passages would become visible.
+        setHiddenWarning(outcome.message);
+        setPhase('confirmHidden');
+        return;
+      }
+      if (!outcome.ok) {
+        setPhase('idle');
+        setNotice(noticeOfFailure(outcome));
+        return;
+      }
+      // Triggered: say so at once and follow the run in the background; the page is not held.
+      watch.current = { baseline: last?.last?.finishedAt ?? null, polls: 0 };
+      setNotice(noticeOfQueued(outcome.queued));
+      setPhase('watching');
+      setReads((count) => count + 1);
+    },
+    [last],
+  );
 
   return (
     <ProcessPositionsView
@@ -177,6 +241,7 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
       loadFailed={loadFailed}
       phase={phase}
       notice={notice}
+      failure={failure}
       hiddenWarning={hiddenWarning}
       onProcess={() => {
         void start(false);

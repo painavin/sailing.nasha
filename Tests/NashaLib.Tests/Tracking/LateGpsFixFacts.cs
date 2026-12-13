@@ -87,7 +87,7 @@ public sealed class LateGpsFixFacts
     {
         (ProcessHarness harness, GpsFixIngest ingest, DateTimeOffset newestEnd) = await StartAsync();
         await IngestAsync(ingest, MakeGpsFix("late1", newestEnd.AddHours(-30)), MakeGpsFix("late2", newestEnd.AddHours(-29)));
-        ProcessApi api = new(harness.Runner, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
+        ProcessApi api = new(harness.Runner, harness.Requests, harness.RunStore, new TestOptionsMonitor<ProcessOptions>(harness.ProcessOptions), new RoleGuard(), harness.Time);
 
         ProcessLastResponse before = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value;
         await harness.Runner.RunAsync(Vessels.Nasha, new ProcessRunRequest("owner-1", ProcessRunSource.Button) { Rebuild = true, ConfirmHiddenLoss = true }, None);

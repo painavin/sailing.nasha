@@ -52,11 +52,50 @@ describe('ProcessPositionsView', () => {
     expect(html).toContain('disabled=""');
   });
 
-  it('shows a running state and disables both buttons while it runs', () => {
-    const html = render({ phase: 'running' });
-    expect(html).toContain('Processing…');
+  it('disables both buttons only while the press itself is in flight', () => {
+    const html = render({ phase: 'sending' });
+    expect(html).toContain('Sending the request…');
     expect(html).toContain('aria-busy="true"');
     expect(html.match(/disabled=""/g)).toHaveLength(2);
+  });
+
+  it('says it was triggered and holds nothing: no spinner, no busy state, buttons enabled', () => {
+    const html = render({
+      phase: 'watching',
+      notice: {
+        tone: 'neutral',
+        text: 'Triggered: processing is queued and runs in the background.',
+      },
+      last: { ...sampleLastRun, requested: true },
+    });
+    expect(html).toContain('Triggered: processing is queued and runs in the background.');
+    expect(html).toContain('A run is queued: it starts when the queue picks it up.');
+    expect(html).toContain('aria-busy="false"');
+    expect(html).not.toContain('disabled=""');
+    expect(html).not.toContain('Sending the request');
+  });
+
+  it('shows an aborted rebuild as an error alert in the server words', () => {
+    const html = render({
+      failure: {
+        message:
+          'The rebuild failed at step 1 (Passage log). It was not retried. The passages may be incomplete: check them and run Rebuild again.',
+        at: '2026-12-10T15:09:00+00:00',
+      },
+    });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('The rebuild failed at step 1 (Passage log). It was not retried.');
+    expect(html).not.toContain('Nothing was left half done');
+    expect(render()).not.toContain('process-failure');
+  });
+
+  it('says a queued rebuild is a rebuild, and that a running one is going', () => {
+    expect(
+      render({ last: { ...sampleLastRun, requested: true, rebuildRequested: true } }),
+    ).toContain('A rebuild is queued');
+    const running = render({ last: { ...sampleLastRun, running: true, rebuildRequested: true } });
+    expect(running).toContain('A rebuild is going now.');
+    expect(running.match(/disabled=""/g)).toHaveLength(2);
   });
 
   it('disables the buttons while a run started elsewhere is going', () => {

@@ -4,6 +4,7 @@ import {
   sampleChanges,
   sampleLastRun,
   sampleResponse,
+  sampleRun,
   sampleSetting,
   sampleTimeZones,
 } from '../src/components/admin/settings/fixtures';
@@ -103,28 +104,82 @@ interface ProcessBody {
 
 interface ProcessStub {
   posts: ProcessBody[];
-  // Lets a held run finish.
-  release: () => void;
+  // The failure times the card acknowledged.
+  acks: string[];
 }
 
-// The Process positions calls. `hold` keeps a run open until released; `busy` answers 409 like a live run.
+// What GET /api/tracking/process/last answers after a press, one state per read (the last one repeats).
+type LastState = 'queued' | 'running' | 'done' | 'failedAborted';
+
+const FINISHED_AT = '2026-12-10T15:09:00+00:00';
+
+const failureShown = {
+  message:
+    'The rebuild failed at step 1 (Passage log). It was not retried. The passages may be incomplete: check them and run Rebuild again.',
+  at: FINISHED_AT,
+};
+
+function lastIn(state: LastState, late: number) {
+  const base = { ...sampleLastRun, lateGpsFixes: late };
+  switch (state) {
+    case 'queued':
+      return { ...base, requested: true };
+    case 'running':
+      return { ...base, running: true };
+    case 'failedAborted':
+      return {
+        ...base,
+        rebuildFailure: failureShown,
+        last: {
+          ...sampleRun,
+          status: 'failed',
+          message: 'The rebuild failed at step 1 (Passage log). It was not retried.',
+          finishedAt: FINISHED_AT,
+        },
+      };
+    default:
+      return {
+        ...base,
+        last: {
+          ...sampleRun,
+          message: 'Done: 3 legs and 4 stays; stats updated.',
+          finishedAt: FINISHED_AT,
+        },
+      };
+  }
+}
+
+// The Process positions calls: a press answers 202 "queued" at once, then the last-run reads go through `states`.
 async function stubProcess(
   page: Page,
-  options: { hold?: boolean; busy?: boolean; hiddenLoss?: number; late?: number } = {},
+  options: { states?: LastState[]; hiddenLoss?: number; late?: number } = {},
 ): Promise<ProcessStub> {
-  const stub: ProcessStub = { posts: [], release: () => undefined };
-  const gate = new Promise<void>((resolve) => {
-    stub.release = resolve;
-  });
+  const stub: ProcessStub = { posts: [], acks: [] };
+  const states = options.states ?? ['done'];
+  const late = options.late ?? 0;
+  let readsSincePress = 0;
   await page.route('**/api/tracking/process**', async (route: Route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/api/tracking/process/failure/acknowledge') {
+      stub.acks.push((route.request().postDataJSON() as { at: string }).at);
+      return route.fulfill({ status: 204 });
+    }
     if (url.pathname === '/api/tracking/process/last') {
-      return route.fulfill({ json: { ...sampleLastRun, lateGpsFixes: options.late ?? 0 } });
+      if (stub.posts.length === 0) {
+        return route.fulfill({ json: { ...sampleLastRun, lateGpsFixes: late } });
+      }
+      const state = states[Math.min(readsSincePress, states.length - 1)] ?? 'done';
+      readsSincePress += 1;
+      const answer = lastIn(state, late);
+      // The server clears an acknowledged failure, so no later read carries it.
+      return route.fulfill({
+        json: stub.acks.length > 0 ? { ...answer, rebuildFailure: null } : answer,
+      });
     }
     const body = route.request().postDataJSON() as ProcessBody;
-    stub.posts.push(body);
     // S5: a rebuild that would make hidden passages visible again is refused until it is confirmed a second time.
     if (body.rebuild && options.hiddenLoss && !body.confirmHidden) {
+      stub.posts.push(body);
       return route.fulfill({
         status: 400,
         contentType: 'application/problem+json',
@@ -139,20 +194,16 @@ async function stubProcess(
         },
       });
     }
-    if (options.busy) {
-      return route.fulfill({
-        status: 409,
-        contentType: 'application/problem+json',
-        json: { title: 'Conflict', status: 409, detail: 'Processing is already running.' },
-      });
-    }
-    if (options.hold) {
-      await gate;
-    }
+    stub.posts.push(body);
+    readsSincePress = 0;
     return route.fulfill({
+      status: 202,
       json: {
-        ...sampleLastRun.last,
-        message: 'Done: 3 legs and 4 stays; stats updated.',
+        status: 'queued',
+        message: body.rebuild
+          ? 'Triggered: the rebuild is queued and runs in the background. This card shows the result when it finishes.'
+          : 'Triggered: processing is queued and runs in the background. This card shows the result when it finishes.',
+        rebuild: body.rebuild,
       },
     });
   });
@@ -431,24 +482,29 @@ test.describe('settings page, desktop', () => {
     ).toBeVisible();
   });
 
-  test('pressing Process positions shows a running state, then the result in plain words', async ({
+  test('pressing Process positions says it was triggered at once and follows the run: queued, going, then the result', async ({
     page,
   }) => {
-    const process = await stubProcess(page, { hold: true });
+    const process = await stubProcess(page, { states: ['queued', 'running', 'done'] });
     await open(page);
     await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
     const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
     await row.getByRole('button', { name: 'Process positions' }).click();
 
-    await expect(row.getByText(/Processing…/)).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Process positions' })).toBeDisabled();
-    await expect(row.getByRole('button', { name: 'Rebuild…' })).toBeDisabled();
-    process.release();
-    await expect(row.getByText('Done: 3 legs and 4 stays; stats updated.')).toBeVisible();
+    // The page is not held: the answer is "triggered", the buttons stay usable and the status line says queued.
+    await expect(row.getByText(/^Triggered: processing is queued/)).toBeVisible();
+    await expect(
+      row.getByText('A run is queued: it starts when the queue picks it up.'),
+    ).toBeVisible();
     await expect(row.getByRole('button', { name: 'Process positions' })).toBeEnabled();
-    await expect
-      .poll(() => process.posts)
-      .toEqual([{ rebuild: false, confirm: false, confirmHidden: false }]);
+    // The card asks again about every 5 seconds, so the next states take a real wait.
+    await expect(row.getByText('A run is going now.')).toBeVisible({ timeout: 15_000 });
+    await expect(row.getByRole('button', { name: 'Process positions' })).toBeDisabled();
+    await expect(row.getByText(/^Done: 3 legs and 4 stays; stats updated\./)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(row.getByRole('button', { name: 'Process positions' })).toBeEnabled();
+    expect(process.posts).toEqual([{ rebuild: false, confirm: false, confirmHidden: false }]);
   });
 
   test('the Process card says how many GPS fixes arrived late and that a Rebuild takes them in', async ({
@@ -506,13 +562,28 @@ test.describe('settings page, desktop', () => {
     expect(process.posts.at(-1)).toEqual({ rebuild: true, confirm: true, confirmHidden: true });
   });
 
-  test('a run that is already going is reported in plain words', async ({ page }) => {
-    await stubProcess(page, { busy: true });
+  test('a queued Rebuild that fails is shown as an error, not retried, and acknowledged once so it is not shown again', async ({
+    page,
+  }) => {
+    const process = await stubProcess(page, { states: ['failedAborted'] });
     await open(page);
     await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
     const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
-    await row.getByRole('button', { name: 'Process positions' }).click();
-    await expect(row.getByText(/A run is already going/)).toBeVisible();
+    await row.getByRole('button', { name: 'Rebuild…' }).click();
+    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
+    const alert = row.getByTestId('process-failure');
+    await expect(alert).toContainText(
+      'The rebuild failed at step 1 (Passage log). It was not retried.',
+    );
+    await expect(alert).toContainText('The passages may be incomplete');
+    await expect(row.getByText('Nothing was left half done')).toHaveCount(0);
+    // The card cleared it on the server after rendering it; a fresh page load then shows no failure.
+    await expect.poll(() => process.acks).toEqual([failureShown.at]);
+    await page.reload();
+    await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+    await expect(row.getByText(/Last run finished/)).toBeVisible();
+    await expect(row.getByTestId('process-failure')).toHaveCount(0);
+    expect(process.acks).toHaveLength(1);
   });
 
   test('has no serious accessibility violations', async ({ page }) => {
