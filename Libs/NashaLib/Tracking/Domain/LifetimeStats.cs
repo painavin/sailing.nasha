@@ -32,10 +32,12 @@ public static class LifetimeCounters
 
     public const string NightsInMarina = "nightsInMarina";
 
+    public const string NightsOnPassage = "nightsOnPassage";
+
     public const string CountriesVisited = "countriesVisited";
 
     public static readonly IReadOnlyList<string> All =
-        [MilesSailed, Passages, NightsAtAnchor, NightsOnMooring, NightsInMarina, CountriesVisited];
+        [MilesSailed, Passages, NightsAtAnchor, NightsOnMooring, NightsInMarina, NightsOnPassage, CountriesVisited];
 }
 
 // What a Sources entry can say: a detector's version, or that no detector exists yet (0 then means "not built", not "none").
@@ -47,6 +49,9 @@ public static class LifetimeSources
 
     // Open item #75: the three night counters, counted from the stored Stays by kind.
     public const string StoredStays1 = "stored-stays-1";
+
+    // Nights on passage, counted from every stored Leg; stored-legs-2 stays the label of the miles and passages.
+    public const string StoredLegs3 = "stored-legs-3";
 }
 
 // The numbers are live: ComputedAt is when we ran. Old stored records may still carry a ComputedThrough, which is ignored.
@@ -65,6 +70,9 @@ public sealed record LifetimeStats(
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "lifetime-stats";
 
+    // Local midnights inside every stored Leg (S3); a record stored before the counter existed reads 0 until the next recount.
+    public int NightsOnPassage { get; init; }
+
     // Same numbers and sources, whatever the times: ComputedAt moves with the clock, so it is not a change in the result.
     public bool SameResultAs(LifetimeStats? other) =>
         other is not null
@@ -73,6 +81,7 @@ public sealed record LifetimeStats(
         && NightsAtAnchor == other.NightsAtAnchor
         && NightsOnMooring == other.NightsOnMooring
         && NightsInMarina == other.NightsInMarina
+        && NightsOnPassage == other.NightsOnPassage
         && CountriesVisited == other.CountriesVisited
         && Since == other.Since
         && DetectorVersion == other.DetectorVersion

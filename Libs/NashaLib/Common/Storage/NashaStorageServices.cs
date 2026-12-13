@@ -126,7 +126,8 @@ public static class NashaStorageServices
             provider.GetRequiredService<IRawPayloadStore>(),
             provider.GetRequiredService<IAuditLog>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IProcessRequests>()));
+            provider.GetRequiredService<IProcessRequests>(),
+            provider.GetRequiredService<ISegmentStore>()));
 
         return services;
     }
@@ -216,7 +217,8 @@ public static class NashaStorageServices
             provider.GetRequiredService<IRawPayloadStore>(),
             provider.GetRequiredService<IAuditLog>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IProcessRequests>()));
+            provider.GetRequiredService<IProcessRequests>(),
+            provider.GetRequiredService<ISegmentStore>()));
         return services;
     }
 

@@ -60,19 +60,54 @@ public sealed class HandRunLockFacts
     }
 
     [Fact]
-    public async Task TheRunRecordAndTheAuditEntryNameSourceCliAndOnlyTheStep()
+    public async Task AHandRunWritesOneAuditEntryThatNamesThePersonAndSourceCli()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
 
         Result<SegmentsRun> ran = await harness.Runner.RunHandStepAsync(
-            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, "passageLog", token => harness.PassageLog.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, token)),
+            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, token => harness.PassageLog.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Actor = Hand.Actor, Source = "cli" }, token)),
             None);
 
-        AuditEntry entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRun);
+        // One entry, the processor's own, with the person as the actor; the runner writes none of its own.
+        AuditEntry entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries);
         Assert.True(ran.IsSuccess);
-        Assert.Equal(["source:cli", "passageLog"], entry.ChangedFields);
+        Assert.Equal(AuditActions.TrackingSegmentsCompute, entry.Action);
+        Assert.Equal("source:cli", entry.ChangedFields[0]);
         Assert.Equal("local:navin", entry.Actor);
+        Assert.DoesNotContain(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action is AuditActions.TrackingProcessRun or AuditActions.TrackingProcessRebuild);
+    }
+
+    [Fact]
+    public async Task AHandStatsRunWritesOneAuditEntryThatNamesThePersonAndSourceCli()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+        await harness.PassageLog.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
+
+        Result<LifetimeStatsRun> ran = await harness.Runner.RunHandStepAsync(
+            new HandStep<LifetimeStatsRun>(Vessels.Nasha, Hand, token => harness.LifetimeStats.RunAsync(new LifetimeStatsRunRequest(Vessels.Nasha, Hand.Actor) { Apply = true, Source = "cli" }, token)) { Steps = ProcessSteps.Stats },
+            None);
+
+        AuditEntry entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.StatsLifetimeCompute);
+        Assert.True(ran.IsSuccess);
+        Assert.DoesNotContain(((InMemoryAuditLog)harness.Audit).Entries, audit => audit.Action == AuditActions.TrackingProcessRun);
+        Assert.Equal("source:cli", entry.ChangedFields[0]);
+        Assert.Equal("local:navin", entry.Actor);
+    }
+
+    [Fact]
+    public async Task ARebuildByHandMarksItsOneAuditEntryRebuild()
+    {
+        ProcessHarness harness = new();
+        await harness.SeedAsync();
+
+        await harness.Runner.RunHandStepAsync(
+            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, token => harness.PassageLog.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true, ConfirmHiddenLoss = true, Actor = Hand.Actor, Source = "cli" }, token)),
+            None);
+
+        AuditEntry entry = Assert.Single(((InMemoryAuditLog)harness.Audit).Entries);
+        Assert.Equal(["source:cli", "rebuild"], entry.ChangedFields.Take(2));
     }
 
     [Fact]
@@ -101,7 +136,7 @@ public sealed class HandRunLockFacts
         ProcessHarness harness = new();
 
         Result<int> ran = await harness.Runner.RunHandStepAsync(
-            new HandStep<int>(Vessels.Nasha, Hand, "passageLog", _ => Task.FromResult<Result<int>>(Error.Validation("no"))), None);
+            new HandStep<int>(Vessels.Nasha, Hand, _ => Task.FromResult<Result<int>>(Error.Validation("no"))), None);
 
         Assert.Equal(ErrorKind.Validation, ran.Error!.Kind);
         Assert.Equal(ProcessRunState.Idle, (await RunRecordAsync(harness))!.State);
@@ -113,7 +148,7 @@ public sealed class HandRunLockFacts
         ProcessHarness harness = new();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Runner.RunHandStepAsync(
-            new HandStep<int>(Vessels.Nasha, Hand, "passageLog", _ => throw new InvalidOperationException("boom")), None));
+            new HandStep<int>(Vessels.Nasha, Hand, _ => throw new InvalidOperationException("boom")), None));
 
         Assert.Equal(ProcessRunState.Idle, (await RunRecordAsync(harness))!.State);
     }
@@ -128,7 +163,6 @@ public sealed class HandRunLockFacts
             new HandStep<int>(
                 Vessels.Nasha,
                 Hand,
-                "passageLog",
                 async token =>
                 {
                     await cancel.CancelAsync();
@@ -141,15 +175,15 @@ public sealed class HandRunLockFacts
     }
 
     [Fact]
-    public async Task AnAuditThatCantBeWrittenStopsTheStepAndReleasesTheLock()
+    public async Task AnAuditThatCantBeWrittenFailsTheHandRunLoudlyAndReleasesTheLock()
     {
+        // The processor's own entry is the audit of a hand run: a failed append throws out of the step, never a quiet success.
         ProcessHarness harness = new(audit: new ThrowingAudit());
-        bool ran = false;
+        await harness.SeedAsync();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Runner.RunHandStepAsync(
-            new HandStep<int>(Vessels.Nasha, Hand, "passageLog", _ => { ran = true; return Task.FromResult<Result<int>>(1); }), None));
+            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, token => harness.PassageLog.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Actor = Hand.Actor, Source = "cli" }, token)), None));
 
-        Assert.False(ran);
         Assert.Equal(ProcessRunState.Idle, (await RunRecordAsync(harness))!.State);
     }
 
@@ -178,10 +212,10 @@ public sealed class HandRunLockFacts
         ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
-        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
         TrackingRun before = (await RunRecordAsync(harness))!;
 
-        await harness.Runner.RunHandStepAsync(new HandStep<int>(Vessels.Nasha, Hand, "passageLog", _ => Task.FromResult<Result<int>>(1)), None);
+        await harness.Runner.RunHandStepAsync(new HandStep<int>(Vessels.Nasha, Hand, _ => Task.FromResult<Result<int>>(1)), None);
 
         TrackingRun after = (await RunRecordAsync(harness))!;
         Assert.NotNull(before.LastSummary);
@@ -194,7 +228,7 @@ public sealed class HandRunLockFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
-        await harness.Runner.RunHandStepAsync(new HandStep<int>(Vessels.Nasha, Hand, "passageLog", _ => Task.FromResult<Result<int>>(1)), None);
+        await harness.Runner.RunHandStepAsync(new HandStep<int>(Vessels.Nasha, Hand, _ => Task.FromResult<Result<int>>(1)), None);
 
         Result<ProcessRunSummary> queued = await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(ProcessRunSource.Queue), None);
         Assert.Equal(ProcessRunSource.Queue, (await RunRecordAsync(harness))!.Source);
@@ -213,7 +247,7 @@ public sealed class HandRunLockFacts
         await HoldLockAsync(harness);
 
         Result<ProcessRunSummary> button = await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
-        Result<int> unknown = await harness.Runner.RunHandStepAsync(new HandStep<int>("atlantis", Hand, "passageLog", _ => Task.FromResult<Result<int>>(1)), None);
+        Result<int> unknown = await harness.Runner.RunHandStepAsync(new HandStep<int>("atlantis", Hand, _ => Task.FromResult<Result<int>>(1)), None);
 
         Assert.Equal(ErrorKind.Conflict, button.Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);

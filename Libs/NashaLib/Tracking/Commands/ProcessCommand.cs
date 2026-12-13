@@ -6,8 +6,8 @@
  * Abstract
  *
  *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and Stays (D0, D1). A dry run unless --apply; prints
- *      counts and durations only, never a position, a place or a GPS fix time. --rebuild first removes segments of other
- *      splitter versions and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot, and --confirm accepts that (S5).
+ *      counts and durations only, never a position, a place or a GPS fix time. --rebuild first removes every stored segment
+ *      and works them all out again (a rule change applies forward only), and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot, and --confirm accepts that (S5).
  *
  * Author
  *
@@ -38,10 +38,10 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
         ArgumentNullException.ThrowIfNull(cli);
 
         Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
-        Option<bool> apply = new("--apply") { Description = "Store the segments. Without it nothing is written." };
-        Option<bool> rebuild = new("--rebuild") { Description = "Remove segments of other splitter versions first (needed after a threshold change)." };
+        Option<bool> apply = new("--apply") { Description = "Store the segments, in loops that each stop a margin before the run budget and start again until nothing is left. Without it nothing is written." };
+        Option<bool> rebuild = new("--rebuild") { Description = "Remove every stored segment first and derive them all again, including their time zones (a threshold change applies forward only; this is the one way to re-judge the old ones)." };
         Option<bool> confirm = new("--confirm") { Description = "With --rebuild --apply: accept that hidden passages with no matching leg become visible again." };
-        Command verb = new(VerbName, "Cut the stored GPS fixes into legs and stays (dry run unless --apply).")
+        Command verb = new(VerbName, "Process the GPS fixes not yet processed into legs and stays, looping until nothing is left (dry run unless --apply). Use --rebuild to work out everything again.")
         {
             vessel,
             apply,
@@ -69,14 +69,9 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
                 return actor.Error;
             }
 
-            // A hand apply takes the run lock for this one step; a dry run touches nothing.
-            ran = await runner.RunHandStepAsync(
-                new HandStep<SegmentsRun>(
-                    request.VesselId,
-                    new ProcessRunRequest(actor.Value, ProcessRunSource.Cli) { Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHiddenLoss },
-                    "passageLog",
-                    stepToken => processor.RunAsync(request, stepToken)),
-                cancellationToken);
+            // A hand apply takes the run lock for this one step, and starts again where the loop stopped until nothing is left; each loop takes and releases the lease.
+            // A rebuild cannot stop part way, so it is one loop and renews its lease while it runs. A dry run touches nothing.
+            ran = await ApplyInLoopsAsync(request, actor.Value, watch, cancellationToken);
         }
         else
         {
@@ -99,11 +94,6 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
         await output.WriteLineAsync(string.Create(number, $"  Dropped legs of too few GPS fixes: {split.DroppedLegs} ({split.DroppedLegGpsFixes} GPS fix(es))"));
         await output.WriteLineAsync(string.Create(number, $"  Longest segment: {Format(run.Longest)}; shortest: {Format(run.Shortest)}"));
         await output.WriteLineAsync(string.Create(number, $"  Store: {run.Written.Created} to create, {run.Written.Updated} to update, {run.Written.Unchanged} unchanged, {run.Removed} to remove"));
-        if (run.OtherVersionKept > 0)
-        {
-            await output.WriteLineAsync(string.Create(number, $"  {run.OtherVersionKept} segment(s) of another splitter version are stored: add --rebuild to replace them."));
-        }
-
         if (run.HiddenKept > 0 || run.HiddenLost > 0)
         {
             await output.WriteLineAsync(string.Create(number, $"  Hidden passages: {run.HiddenKept} keep their setting, {run.HiddenLost} have no matching leg after the run."));
@@ -123,6 +113,60 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
         await output.WriteLineAsync(request.Apply ? "Applied." : run.Loss.Total > 0 && request.Rebuild ? "Dry run: nothing was written. Add --apply --confirm to store the segments." : "Dry run: nothing was written. Add --apply to store the segments.");
         await output.WriteLineAsync(string.Create(number, $"Took {watch.Elapsed.TotalSeconds:0.0} s"));
         return Result.Success();
+    }
+
+    private async Task<Result<SegmentsRun>> ApplyInLoopsAsync(SegmentRunRequest request, string actor, Stopwatch watch, CancellationToken cancellationToken)
+    {
+        SegmentsRun? total = null;
+        int loopIdx = 0;
+        while (true)
+        {
+            loopIdx++;
+            SegmentRunRequest loopRequest = new(request.VesselId)
+            {
+                Apply = true,
+                Rebuild = request.Rebuild,
+                ConfirmHiddenLoss = request.ConfirmHiddenLoss,
+                StopAt = request.Rebuild ? null : runner.StopAtFromNow(),
+                Actor = actor,
+                Source = "cli",
+            };
+            Result<SegmentsRun> ran = await runner.RunHandStepAsync(
+                new HandStep<SegmentsRun>(
+                    request.VesselId,
+                    new ProcessRunRequest(actor, ProcessRunSource.Cli) { Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHiddenLoss },
+                    stepToken => processor.RunAsync(loopRequest, stepToken))
+                {
+                    IsComplete = run => !run.Stopped,
+                    RenewLease = request.Rebuild,
+                },
+                cancellationToken);
+            if (ran.IsFailure)
+            {
+                return ran.Error;
+            }
+
+            total = total is null ? ran.Value : PassageLogProcessor.Merge(total, ran.Value);
+            if (!request.Rebuild)
+            {
+                // Counts and plain words only, never a position, a time or a zone.
+                SegmentsRun loop = ran.Value;
+                CultureInfo number = CultureInfo.InvariantCulture;
+                await console.Out.WriteLineAsync(string.Create(
+                    number,
+                    $"Loop {loopIdx}: {loop.Chunks:N0} chunks, {loop.Split.GpsFixesRead:N0} GPS fixes processed, {loop.Written.Created + loop.Written.Updated:N0} segments written, {(loop.Stopped ? "more left" : "nothing left")}, {watch.Elapsed.TotalSeconds:0} s so far"));
+            }
+
+            if (!ran.Value.Stopped)
+            {
+                if (!request.Rebuild)
+                {
+                    await console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Done in {loopIdx} {(loopIdx == 1 ? "loop" : "loops")}, nothing left to process"));
+                }
+
+                return total with { Stopped = false };
+            }
+        }
     }
 
     private static string Format(TimeSpan span) => string.Create(CultureInfo.InvariantCulture, $"{(int)span.TotalHours}h{span.Minutes:00}m");

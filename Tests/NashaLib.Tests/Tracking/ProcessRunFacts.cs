@@ -38,17 +38,43 @@ internal sealed class RecordingQueue : IProcessQueue
     }
 }
 
-// Runs a hook when the GPS fixes are read, so a test can move the clock or set the requested flag in the middle of a step.
-internal sealed class HookedGpsFixStore(InMemoryGpsFixStore inner, Func<Task> hook) : IGpsFixStore
+// Counts the reads, can fail them, and runs a hook on each (a test can move the clock or set the requested flag in the middle of a step).
+internal sealed class CountingGpsFixStore(InMemoryGpsFixStore inner) : IGpsFixStore
 {
+    public Func<Task>? Hook { get; init; }
+
+    public Error? ReadError { get; set; }
+
+    public int Queries { get; private set; }
+
+    public int GpsFixesRead { get; private set; }
+
+    public void ResetCounts()
+    {
+        Queries = 0;
+        GpsFixesRead = 0;
+    }
+
     public Task<Result> CheckReadyAsync(CancellationToken cancellationToken) => inner.CheckReadyAsync(cancellationToken);
 
     public Task<Result<GpsFixWriteCounts>> WriteAsync(IReadOnlyList<GpsFix> gpsFixes, CancellationToken cancellationToken) => inner.WriteAsync(gpsFixes, cancellationToken);
 
     public async Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(GpsFixRangeQuery query, CancellationToken cancellationToken)
     {
-        await hook();
-        return await inner.ReadAsync(query, cancellationToken);
+        Queries++;
+        if (Hook is not null)
+        {
+            await Hook();
+        }
+
+        if (ReadError is { } error)
+        {
+            return error;
+        }
+
+        Result<IReadOnlyList<GpsFix>> read = await inner.ReadAsync(query, cancellationToken);
+        GpsFixesRead += read.IsSuccess ? read.Value.Count : 0;
+        return read;
     }
 
     public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken) => inner.CountAsync(vesselId, source, cancellationToken);
@@ -60,17 +86,18 @@ internal sealed class ProcessHarness
 {
     public static readonly DateTimeOffset Now = new(2030, 1, 10, 12, 0, 0, TimeSpan.Zero);
 
-    public ProcessHarness(ProcessOptions? processOptions = null, IAuditLog? audit = null, Func<Task>? readHook = null)
+    public ProcessHarness(ProcessOptions? processOptions = null, IAuditLog? audit = null, Func<Task>? readHook = null, TimeSpan? chunkSpan = null)
     {
         Time = new FakeTimeProvider(Now);
         Audit = audit ?? new InMemoryAuditLog();
         ProcessOptions = processOptions ?? new ProcessOptions();
-        IGpsFixStore gpsFixes = readHook is null ? (IGpsFixStore)GpsFixes : new HookedGpsFixStore(GpsFixes, readHook);
+        GpsFixReads = new CountingGpsFixStore(GpsFixes) { Hook = readHook };
+        IGpsFixStore gpsFixes = GpsFixReads;
         SplitRulesSource segmentOptions = TestRules.Source(zone: "UTC");
         TestOptionsMonitor<LifetimeStatsOptions> stats = new(new LifetimeStatsOptions());
         SettingsReader settings = new(new InMemorySettingsStore(), Time);
-        PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(), Audit, segmentOptions, settings, Time);
-        LifetimeStats = new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, segmentOptions, settings, Time);
+        PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(FakeZones.Always("UTC")), Audit, segmentOptions, settings, Time) { ChunkSpan = chunkSpan ?? PassageLogProcessor.ReadWindow };
+        LifetimeStats = new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, settings, Time);
         Runner = new ProcessRunner(
             RunStore,
             PassageLog,
@@ -79,8 +106,8 @@ internal sealed class ProcessHarness
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
             Time,
             RunnerLog);
-        Handler = new ProcessRequestHandler(Runner, Queue, new TestOptionsMonitor<ProcessOptions>(ProcessOptions), HandlerLog);
         Requests = new ProcessRequests(RunStore, Queue, Audit, new TestOptionsMonitor<ProcessOptions>(ProcessOptions), Time);
+        Handler = new ProcessRequestHandler(Runner, Queue, Requests, new TestOptionsMonitor<ProcessOptions>(ProcessOptions), HandlerLog);
     }
 
     public FakeTimeProvider Time { get; }
@@ -94,6 +121,8 @@ internal sealed class ProcessHarness
     public ProcessOptions ProcessOptions { get; }
 
     public InMemoryGpsFixStore GpsFixes { get; } = new();
+
+    public CountingGpsFixStore GpsFixReads { get; }
 
     public InMemorySegmentStore Segments { get; } = new();
 
@@ -178,9 +207,8 @@ public sealed class ProcessRunFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
-        // A stored segment of another splitter version makes step 1 refuse without a rebuild.
-        Segment old = SegmentStoreContract.Make(-5000, version: "old");
-        await harness.Segments.UpsertAsync(Vessels.Nasha, [old], None);
+        // The GPS fix store refusing a read makes step 1 fail.
+        harness.GpsFixReads.ReadError = Error.Conflict("The GPS fix store is busy.");
 
         ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
@@ -263,23 +291,24 @@ public sealed class ProcessRunFacts
     }
 
     [Fact]
-    public async Task TheBudgetStopsTheRunBetweenStepsAndSaysHowToFinish()
+    public async Task AChunkThatTakesLongerThanTheWholeBudgetFailsTheRunInsteadOfStoppingAndRequeuingForever()
     {
         ProcessHarness? harness = null;
-        harness = new ProcessHarness(processOptions: new ProcessOptions { RunBudgetSeconds = 10 }, readHook: () =>
+        harness = new ProcessHarness(processOptions: new ProcessOptions { RunBudgetSeconds = 15 }, readHook: () =>
         {
-            harness!.Time.Advance(TimeSpan.FromSeconds(11));
+            harness!.Time.Advance(TimeSpan.FromSeconds(16));
             return Task.CompletedTask;
         });
         await harness.SeedAsync();
 
         ProcessRunSummary summary = (await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None)).Value;
 
-        Assert.Equal(ProcessRunStatus.Stopped, summary.Status);
-        Assert.StartsWith("Stopped after step", summary.Message, StringComparison.Ordinal);
-        Assert.Contains("NashaApp tracking process and tracking stats", summary.Message, StringComparison.Ordinal);
+        Assert.Equal(ProcessRunStatus.Failed, summary.Status);
+        Assert.Equal(1, summary.FailedStep);
+        Assert.Contains("longer than the whole time budget", summary.Steps[0].Message, StringComparison.Ordinal);
         Assert.Null((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value);
         Assert.Equal(ProcessRunState.Idle, (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.State);
+        Assert.True((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.PositionsPending);
     }
 
     [Fact]
@@ -364,7 +393,7 @@ public sealed class ProcessRequestFacts
     {
         (GpsFixIngest ingest, ProcessHarness harness) = Build();
         await Ingest(ingest, MakeGpsFixes(0, 3));
-        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
         StoredRun stored = (await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!;
         await harness.RunStore.TryWriteAsync(Vessels.Nasha, stored.Run with { Requested = false }, stored.ETag, None);
         harness.Queue.Sent.Clear();
@@ -390,7 +419,7 @@ public sealed class ProcessRequestFacts
     {
         ProcessHarness harness = new();
 
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => harness.Requests.RequestAsync(Vessels.Nasha, None)));
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => harness.Requests.RequestAsync(Vessels.Nasha, 0, None)));
 
         Assert.Single(harness.Queue.Sent);
     }
@@ -402,7 +431,7 @@ public sealed class ProcessRequestFacts
         RaceRunStore racing = new(harness.RunStore);
         ProcessRequests requests = new(racing, harness.Queue, harness.Audit, new TestOptionsMonitor<ProcessOptions>(new ProcessOptions()), harness.Time);
 
-        await requests.RequestAsync(Vessels.Nasha, None);
+        await requests.RequestAsync(Vessels.Nasha, 0, None);
 
         Assert.Empty(harness.Queue.Sent);
         Assert.True((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.Requested);
@@ -414,12 +443,12 @@ public sealed class ProcessRequestFacts
         ProcessHarness harness = new();
         harness.Queue.Fail = true;
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Requests.RequestAsync(Vessels.Nasha, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Requests.RequestAsync(Vessels.Nasha, 0, None));
 
         Assert.False((await harness.RunStore.GetAsync(Vessels.Nasha, None)).Value!.Run.Requested);
         Assert.Contains(((InMemoryAuditLog)harness.Audit).Entries, entry => entry.Action == AuditActions.TrackingProcessRequestFailed);
         harness.Queue.Fail = false;
-        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
         Assert.Single(harness.Queue.Sent);
     }
 
@@ -428,7 +457,7 @@ public sealed class ProcessRequestFacts
     {
         ProcessHarness harness = new(processOptions: new ProcessOptions { DelayMinutes = 17 });
 
-        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
 
         Assert.Equal(TimeSpan.FromMinutes(17), Assert.Single(harness.Queue.Sent).Delay);
     }
@@ -443,11 +472,11 @@ public sealed class ProcessRequestFacts
             if (armed)
             {
                 armed = false;
-                await harness!.Requests.RequestAsync(Vessels.Nasha, None);
+                await harness!.Requests.RequestAsync(Vessels.Nasha, 0, None);
             }
         });
         await harness.SeedAsync();
-        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
         harness.Queue.Sent.Clear();
 
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
@@ -509,7 +538,7 @@ public sealed class ProcessHandlerFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
-        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
 
         ProcessHandling handling = await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
@@ -524,7 +553,8 @@ public sealed class ProcessHandlerFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
-        await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000, version: "old")], None);
+        harness.GpsFixReads.ReadError = Error.Conflict("The GPS fix store is busy.");
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
 
         ProcessStepFailedException first = await Assert.ThrowsAsync<ProcessStepFailedException>(() => harness.Handler.HandleAsync(Vessels.Nasha, 1, None));
         Assert.Equal(1, first.Step);
@@ -581,8 +611,12 @@ public sealed class ProcessOptionsFacts
     [InlineData("RunLeaseMinutes", 0, false)]
     [InlineData("RunLeaseMinutes", 60, true)]
     [InlineData("RunLeaseMinutes", 61, false)]
-    [InlineData("RunBudgetSeconds", 9, false)]
-    [InlineData("RunBudgetSeconds", 10, true)]
+    [InlineData("RunBudgetSeconds", 14, false)]
+    [InlineData("RunBudgetSeconds", 15, true)]
+    [InlineData("QueueStopMarginSeconds", 0, false)]
+    [InlineData("QueueStopMarginSeconds", 1, true)]
+    [InlineData("QueueStopMarginSeconds", 30, true)]
+    [InlineData("QueueStopMarginSeconds", 31, false)]
     [InlineData("RunBudgetSeconds", 55, true)]
     [InlineData("RunBudgetSeconds", 56, false)]
     public void EachSettingIsValidatedAtItsEdges(string field, int value, bool valid)

@@ -53,7 +53,8 @@ public sealed record ProcessRunResponse(
     DateTimeOffset FinishedAt,
     IReadOnlyList<ProcessStepResponse> Steps);
 
-public sealed record ProcessLastResponse(ProcessRunResponse? Last, bool Running, bool Requested, string NextRun);
+// LateGpsFixes: written GPS fixes older than the newest segment, which only a Rebuild reprocesses (a count, no time or place).
+public sealed record ProcessLastResponse(ProcessRunResponse? Last, bool Running, bool Requested, string NextRun, int LateGpsFixes);
 
 public sealed class ProcessApi(
     ProcessRunner runner,
@@ -110,8 +111,7 @@ public sealed class ProcessApi(
             Vessels.Nasha, new ProcessRunRequest(actor, ProcessRunSource.Button) { Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHidden }, cancellationToken);
         if (ran.IsFailure)
         {
-            // The runner says Conflict for a held lock; on the wire that is 409, not the ETag mismatch's 412.
-            return ran.Error.Kind == ErrorKind.Conflict ? Error.Busy(ran.Error.Message) : ran.Error;
+            return ProcessRunner.AsBusy(ran.Error);
         }
 
         return ToResponse(ran.Value);
@@ -137,7 +137,8 @@ public sealed class ProcessApi(
             run?.LastSummary is { } summary ? ToResponse(summary) : null,
             running,
             run?.Requested ?? false,
-            NextRunWords(options.CurrentValue.DelayMinutes));
+            NextRunWords(options.CurrentValue.DelayMinutes),
+            run?.LateGpsFixes ?? 0);
     }
 
     public static string NextRunWords(int delayMinutes) =>

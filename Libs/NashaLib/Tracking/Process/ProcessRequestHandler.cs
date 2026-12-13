@@ -50,6 +50,7 @@ public sealed class ProcessStepFailedException(string vesselId, int? step, strin
 public sealed class ProcessRequestHandler(
     ProcessRunner runner,
     IProcessQueue queue,
+    IProcessRequests requests,
     IOptionsMonitor<ProcessOptions> options,
     ILogger<ProcessRequestHandler>? logger = null)
 {
@@ -105,7 +106,18 @@ public sealed class ProcessRequestHandler(
 
         if (summary.Status == ProcessRunStatus.Stopped)
         {
+            // The run wrote what it finished and the rest is derived from the data: queue it. If that fails the exception fails the message, so the queue retries and in the end poisons it.
             _logger.LogWarning("Processing for {Vessel} stopped at its time budget: {Message}", vesselId, summary.Message);
+            try
+            {
+                await requests.RequeueAsync(vesselId, cancellationToken);
+            }
+            catch (Exception failure) when (failure is not OperationCanceledException && dequeueCount >= MaxAttempts)
+            {
+                // The owed work stays marked (PositionsPending, StatsPending) and the next new GPS fix queues it; until then the poison alert is the signal.
+                _logger.LogError(failure, "ProcessRequestPoisoned: the rest of the request for {Vessel} could not be queued and goes to the poison queue", vesselId);
+                throw;
+            }
         }
 
         return ProcessHandling.Handled;

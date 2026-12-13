@@ -80,9 +80,10 @@ public sealed class StayKindApi(
         {
             // The kind is public (it rides on the public Stays) and the night counters count by kind: both follow the change.
             publicAnswer.Clear();
-            await processRequests.RequestNowAsync(Vessels.Nasha, cancellationToken);
         }
 
+        // Also when the kind was already set: if the recount failed to queue the first time, a retry must still queue it (the request is idempotent).
+        await processRequests.RequestNowAsync(Vessels.Nasha, cancellationToken);
         return new StayKindResponse(kind, StayKindSource.Owner);
     }
 }

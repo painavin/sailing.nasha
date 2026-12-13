@@ -66,8 +66,10 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, ProcessRunn
                 new HandStep<LifetimeStatsRun>(
                     vesselId,
                     new ProcessRunRequest(actor.Value, ProcessRunSource.Cli),
-                    "lifetimeStats",
-                    stepToken => processor.RunAsync(vesselId, apply: true, actor.Value, stepToken)),
+                    stepToken => processor.RunAsync(new LifetimeStatsRunRequest(vesselId, actor.Value) { Apply = true, Source = "cli" }, stepToken))
+                {
+                    Steps = ProcessSteps.Stats,
+                },
                 cancellationToken);
         }
         else
@@ -90,6 +92,7 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, ProcessRunn
         await output.WriteLineAsync(string.Create(number, $"  Nights at anchor: {stats.NightsAtAnchor} ({stats.Sources[LifetimeCounters.NightsAtAnchor]})"));
         await output.WriteLineAsync(string.Create(number, $"  Nights on moorings: {stats.NightsOnMooring} ({stats.Sources[LifetimeCounters.NightsOnMooring]})"));
         await output.WriteLineAsync(string.Create(number, $"  Nights in marinas: {stats.NightsInMarina} ({stats.Sources[LifetimeCounters.NightsInMarina]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights on passage: {stats.NightsOnPassage} ({stats.Sources[LifetimeCounters.NightsOnPassage]})"));
         await output.WriteLineAsync(string.Create(number, $"  Countries visited: {stats.CountriesVisited} ({stats.Sources[LifetimeCounters.CountriesVisited]})"));
         await output.WriteLineAsync(string.Create(
             number, $"  Counted from {stats.Since:yyyy-MM-dd'T'HH:mm:ss'Z'} (live, no delay); {run.LegsRead} stored leg(s) read."));

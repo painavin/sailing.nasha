@@ -85,7 +85,8 @@ public sealed partial class PublicPassageSource(
         }
 
         List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
-        if (legs.Any(leg => leg.SplitterVersion != rules.SplitterVersion))
+        // Older splitter versions are valid (rule changes apply forward only); a stamp that is malformed or from a newer build fails closed.
+        if (legs.Any(leg => !SplitterVersions.IsAccepted(leg.SplitterVersion)))
         {
             LogOtherVersion(_logger);
             return PublicPassageSet.Empty(options.RulesOff);
@@ -100,9 +101,9 @@ public sealed partial class PublicPassageSource(
         }
 
         // The newest GPS fix is read apart from the segments: they may be stale, and it is the hold-back reference either way.
-        // Open item #75: a Stay of another splitter version is withheld; a malformed stored Stay throws in the store read, like a malformed Leg.
+        // Open item #75: a Stay whose version is not trusted is withheld; a malformed stored Stay throws in the store read, like a malformed Leg.
         List<PublicStaySegment> stays = listed.Value
-            .Where(segment => segment.Kind == SegmentKind.Stay && segment.SplitterVersion == rules.SplitterVersion)
+            .Where(segment => segment.Kind == SegmentKind.Stay && SplitterVersions.IsAccepted(segment.SplitterVersion))
             .Select(ToPublicStay)
             .ToList();
         List<GpsFix> reference = [];
@@ -184,7 +185,7 @@ public sealed partial class PublicPassageSource(
     [LoggerMessage(Level = LogLevel.Warning, Message = "No privacy zone is configured and the public rules are on; serving an empty list of public passages.")]
     private static partial void LogNoZones(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Segments of another splitter version are stored; serving an empty list of public passages until the passage log is rebuilt.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A stored Leg has a splitter version this build does not trust; serving an empty list of public passages until the passage log is rebuilt.")]
     private static partial void LogOtherVersion(ILogger logger);
 
     private static DateTimeOffset Trim(DateTimeOffset value) => StoredInstant.FromEpochMilliseconds(StoredInstant.ToEpochMilliseconds(value));

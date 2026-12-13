@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The public delay (S3): public figures count only GPS fixes older than now minus this. Bound from Nasha:Public and
- *      validated at startup: the delay (docs/guides/lifetime-stats.md), the hold-back and the privacy zones (docs/guides/public-passages.md).
+ *      validated at startup: the delay, the hold-back and the privacy zones (docs/guides/public-passages.md, gps-fix-processing.md section 6).
  *
  * Author
  *

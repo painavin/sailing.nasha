@@ -53,7 +53,7 @@ public class StatsApiFacts
     private static readonly DateTimeOffset _since = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static readonly string[] _publicFields =
-        ["milesSailed", "passages", "nightsAtAnchor", "nightsOnMooring", "nightsInMarina", "countriesVisited", "since", "sources"];
+        ["milesSailed", "passages", "nightsAtAnchor", "nightsOnMooring", "nightsInMarina", "nightsOnPassage", "countriesVisited", "since", "sources"];
 
     private static CancellationToken None => CancellationToken.None;
 
@@ -100,9 +100,9 @@ public class StatsApiFacts
 
         Assert.True(result.IsSuccess);
         LifetimeStatsResponse response = result.Value;
-        Assert.Equal(0, response.MilesSailed + response.Passages + response.NightsAtAnchor + response.NightsOnMooring + response.NightsInMarina + response.CountriesVisited);
+        Assert.Equal(0, response.MilesSailed + response.Passages + response.NightsAtAnchor + response.NightsOnMooring + response.NightsInMarina + response.NightsOnPassage + response.CountriesVisited);
         Assert.Equal(_since, response.Since);
-        Assert.Equal(6, response.Sources.Count);
+        Assert.Equal(7, response.Sources.Count);
         Assert.All(response.Sources.Values, source => Assert.Equal("pending", source));
     }
 

@@ -815,6 +815,8 @@ export interface components {
             /** Format: int32 */
             nightsInMarina: number | string;
             /** Format: int32 */
+            nightsOnPassage: number | string;
+            /** Format: int32 */
             countriesVisited: number | string;
             /** Format: date-time */
             since: string;
@@ -913,6 +915,8 @@ export interface components {
             running: boolean;
             requested: boolean;
             nextRun: string;
+            /** Format: int32 */
+            lateGpsFixes: number | string;
         };
         ProcessPositionsRequest: {
             /** @default false */

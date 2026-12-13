@@ -18,8 +18,6 @@
 using System;
 using System.Collections.Generic;
 
-using NashaLib.Logbook;
-
 namespace NashaLib.Tracking;
 
 // A Leg counts, open or closed, when Since <= Start. A Stay counts for the nights it spans (S3), when Since <= Start.
@@ -31,8 +29,8 @@ public sealed class LifetimeStatsRequest(IReadOnlyList<Segment> segments, DateTi
 
     public DateTimeOffset ComputedAt { get; } = computedAt;
 
-    // The boat's zone: a night is a local midnight in it.
-    public string BoatTimeZone { get; init; } = LogbookOptions.DefaultBoatTimeZone;
+    // S3: a night is a local midnight in the Stay's own stored zone; this only derives one that an older document lacks.
+    public IPositionZones Zones { get; init; } = GeoPositionZones.Instance;
 }
 
 public static class LifetimeStatsCalculator
@@ -47,8 +45,7 @@ public static class LifetimeStatsCalculator
 
         double metres = 0.0;
         int passages = 0;
-        int atAnchor = 0, onMooring = 0, inMarina = 0;
-        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(request.BoatTimeZone);
+        int atAnchor = 0, onMooring = 0, inMarina = 0, onPassage = 0;
         foreach (Segment segment in request.Segments)
         {
             if (segment.Start < request.Since)
@@ -60,11 +57,14 @@ public static class LifetimeStatsCalculator
             {
                 metres += segment.DistanceM;
                 passages++;
+
+                // S3: a night on passage is a local midnight inside any stored Leg, open or hidden too, in the zone where the Leg starts (about one night off per zone change, and the ship's clocks are not modelled).
+                onPassage += LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, SegmentZones.StartZone(segment, request.Zones));
                 continue;
             }
 
             // S3: every stored Stay counts, the open one, a hidden one and one inside a privacy zone too; a Stay with no kind is a Marina.
-            int nights = LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, zone);
+            int nights = LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, SegmentZones.StartZone(segment, request.Zones));
             switch (segment.StayKind ?? StayKind.Marina)
             {
                 case StayKind.Anchor:
@@ -85,6 +85,7 @@ public static class LifetimeStatsCalculator
             sources[counter] = counter switch
             {
                 LifetimeCounters.MilesSailed or LifetimeCounters.Passages => LifetimeSources.StoredLegs2,
+                LifetimeCounters.NightsOnPassage => LifetimeSources.StoredLegs3,
                 LifetimeCounters.NightsAtAnchor or LifetimeCounters.NightsOnMooring or LifetimeCounters.NightsInMarina => LifetimeSources.StoredStays1,
                 _ => LifetimeSources.Pending,
             };
@@ -100,6 +101,9 @@ public static class LifetimeStatsCalculator
             request.Since,
             request.ComputedAt,
             DetectorVersion,
-            sources);
+            sources)
+        {
+            NightsOnPassage = onPassage,
+        };
     }
 }

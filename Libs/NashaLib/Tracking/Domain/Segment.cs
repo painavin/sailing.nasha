@@ -15,6 +15,7 @@
  */
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace NashaLib.Tracking;
@@ -45,6 +46,35 @@ public enum StayKindSource
 }
 
 public sealed record GeoPoint(double Latitude, double Longitude);
+
+// INTERNAL cache of the running totals of an open Leg up to a settled GPS fix (Time, Latitude, Longitude), so a run reads only the GPS fixes after it. Never in an API response, a public
+// type, a log or an audit entry. Rules is the splitter version it was built under: another one means the checkpoint is ignored and the Leg is split again from its start.
+public sealed record SegmentCheckpoint(
+    string Rules,
+    DateTimeOffset Time,
+    double Latitude,
+    double Longitude,
+    int GpsFixes,
+    double DistanceM,
+    double MovingSeconds,
+    double StoppedSeconds,
+    int GapCount,
+    double GapSeconds,
+    double MaxSogMps,
+    double East,
+    double North)
+{
+    // A stored one that is malformed (empty, not finite, negative) reads as absent.
+    public bool IsUsable => !string.IsNullOrEmpty(Rules)
+        && GpsFixes >= 1
+        && GapCount >= 0
+        && new[] { Latitude, Longitude, DistanceM, MovingSeconds, StoppedSeconds, GapSeconds, MaxSogMps, East, North }.All(double.IsFinite)
+        && DistanceM >= 0
+        && MovingSeconds >= 0
+        && StoppedSeconds >= 0
+        && GapSeconds >= 0
+        && MaxSogMps >= 0;
+}
 
 // Centre and RadiusM are Stay-only; AvgCourseDegTrue is null on a Stay or when nothing moved; AvgSogMps and MaxSogMps are null on a Stay (noise there).
 public sealed record Segment(
@@ -81,6 +111,20 @@ public sealed record Segment(
 
     // S5: the Owner's choice, stored on the Leg or the Stay (each has its own). False keeps it out of every public record, rules off included.
     public bool PublicVisible { get; init; } = true;
+
+    // D1, S3: the IANA zone where the segment starts and ends (a Stay: its centre, both the same). Set once by the splitter, kept by an ordinary run,
+    // never in a public answer (a zone is coarse location). Absent on older documents; SegmentZones derives it from the stored position.
+    public string? StartTimeZone { get; init; }
+
+    public string? EndTimeZone { get; init; }
+
+    // Reserved for the country (open item #88): ISO 3166-1 alpha-2, always null until a lookup fills it. Stored, kept by an ordinary run, internal like the zones.
+    public string? StartCountry { get; init; }
+
+    public string? EndCountry { get; init; }
+
+    // Only on a Leg that ends at the end of the data (the open one, or the last of a chunk); a closed segment has none.
+    public SegmentCheckpoint? Checkpoint { get; init; }
 
     // Deterministic: the same start of the same kind is the same segment on every rerun.
     public string Id => IdOf(VesselId, Kind, Start);

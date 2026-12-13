@@ -37,7 +37,7 @@ public sealed class StayNightFacts
         LifetimeStatsCalculatorFacts.Seg(start, end, 0, SegmentKind.Stay, open) with { StayKind = kind, StayKindSource = kind is null ? null : StayKindSource.Default, PublicVisible = visible };
 
     private static LifetimeStats Calculate(string zone, params Segment[] segments) =>
-        LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(segments, _since, _computedAt) { BoatTimeZone = zone });
+        LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest([.. segments.Select(segment => segment with { StartTimeZone = zone, EndTimeZone = zone })], _since, _computedAt));
 
     private static int Nights(string zone, DateTimeOffset start, DateTimeOffset end) => Calculate(zone, StayOf(start, end)).NightsInMarina;
 

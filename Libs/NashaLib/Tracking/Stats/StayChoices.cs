@@ -79,7 +79,7 @@ internal sealed class StayChoices
     }
 
     // A plain run: the upsert keeps a stored flag and an Owner kind by id, so only the spans and the counts are needed.
-    public static StayChoices FromStored(IReadOnlyList<Segment> stored, HashSet<string> newIds, string version)
+    public static StayChoices FromStored(IReadOnlyList<Segment> stored, HashSet<string> newIds)
     {
         ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(newIds);
@@ -88,27 +88,39 @@ internal sealed class StayChoices
         foreach (Segment stay in stored.Where(segment => segment.Kind == SegmentKind.Stay))
         {
             bool gone = !newIds.Contains(stay.Id);
-            bool counted = !gone || stay.SplitterVersion == version;
             if (!stay.PublicVisible)
             {
                 choices._hiddenSpans.Add((stay.Start, stay.End));
-                if (counted)
-                {
-                    choices.Count(!gone, hidden: true);
-                }
+                choices.Count(!gone, hidden: true);
             }
 
             if (stay is { StayKindSource: StayKindSource.Owner, StayKind: { } kind })
             {
                 choices._ownerSpans.Add((stay.Start, stay.End, kind));
-                if (counted)
-                {
-                    choices.Count(!gone, hidden: false);
-                }
+                choices.Count(!gone, hidden: false);
             }
         }
 
         return choices;
+    }
+
+    // Stored segments just before an incremental restart: they are not rewritten, but a hidden Stay or an Owner kind there still overlaps the new ones. No counts.
+    public void AddContext(IReadOnlyList<Segment> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        foreach (Segment stay in context.Where(segment => segment.Kind == SegmentKind.Stay))
+        {
+            if (!stay.PublicVisible)
+            {
+                _hiddenSpans.Add((stay.Start, stay.End));
+            }
+
+            if (stay is { StayKindSource: StayKindSource.Owner, StayKind: { } kind })
+            {
+                _ownerSpans.Add((stay.Start, stay.End, kind));
+            }
+        }
     }
 
     public StayChoiceOutcome Apply(IReadOnlyList<Segment> segments, IReadOnlyDictionary<string, Segment> existingById)

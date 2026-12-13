@@ -103,13 +103,42 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
 
     public DateTimeOffset? RequestedAt { get; init; }
 
+    // New GPS fixes arrived (or a run stopped part way), so the passage log has work; what exactly is unprocessed is derived from the data, never kept here.
+    public bool PositionsPending { get; init; }
+
+    // A recount of the lifetime stats is still owed (a Stay kind changed, or a run stopped before the stats step).
+    public bool StatsPending { get; init; }
+
+    // GPS fixes written that are older than the newest stored segment: ordinary processing does not reprocess them, only a Rebuild does.
+    public int LateGpsFixes { get; init; }
+
     public ProcessRunSummary? LastSummary { get; init; }
 
     public static string IdOf(string vesselId) => $"{DocumentType}:{vesselId}";
 }
 
-// One step run by hand under the run lock: Field names the step in the audit entry (X4); Run is the work.
-public sealed record HandStep<T>(string VesselId, ProcessRunRequest Request, string Field, Func<CancellationToken, Task<Result<T>>> Run);
+// One step run by hand under the run lock; Run is the work, and its processor writes the audit entry (X4).
+public sealed record HandStep<T>(string VesselId, ProcessRunRequest Request, Func<CancellationToken, Task<Result<T>>> Run)
+{
+    // What the step covers when it succeeds: the passage log or the stats recount.
+    public ProcessSteps Steps { get; init; } = ProcessSteps.PassageLog;
+
+    // A result that says the work is not finished (a loop stopped at its deadline) leaves the step owed.
+    public Func<T, bool>? IsComplete { get; init; }
+
+    // Keeps the lease alive while the step runs: for a rebuild, which cannot stop part way.
+    public bool RenewLease { get; init; }
+}
+
+// The steps a run does: a Stay kind change needs only the stats; new GPS fixes need the passage log (what is unprocessed) and then the stats.
+[Flags]
+public enum ProcessSteps
+{
+    None = 0,
+    PassageLog = 1,
+    Stats = 2,
+    Both = PassageLog | Stats,
+}
 
 public sealed class ProcessRunRequest(string actor, ProcessRunSource source)
 {

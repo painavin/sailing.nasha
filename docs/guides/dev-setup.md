@@ -266,6 +266,8 @@ The parsing rules and exit codes are in [tech-stack §2](../architecture/tech-st
 **After an API change** (decision #37): run `NASHA_UPDATE_OPENAPI=1 dotnet test -m:1` to rewrite the OpenAPI snapshot `Webs/NashaSite/src/api/openapi.json`, then `pnpm api:types` in `Webs/NashaSite` to regenerate `src/api/schema.d.ts`, and commit both.
 `OpenApiSnapshotFacts` and `pnpm api:types:check` (a `scripts/check.sh` and CI step) fail when either is stale ([architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
 
+**In the Claude Code sandbox** the `dotnet test` step of `scripts/check.sh` fails with a vstest socket error (`SocketException 13`); run `dotnet build -m:1`, `dotnet format Nasha.sln --verify-no-changes` and `dotnet test -m:1` directly, and the Playwright tests with `NASHA_E2E_SERVERLESS=1`.
+
 **The live Cosmos store facts** (`LiveCosmosLogbookStoreContractFacts`) run the store contract against a real Cosmos container, and are skipped unless `NASHA_COSMOS_TEST_ENDPOINT` is set (CI has no emulator).
 
 - Point it at a **test** account, never `svnasha-cosmos` (the facts refuse it); `NASHA_COSMOS_TEST_DATABASE` and `NASHA_COSMOS_TEST_CONTAINER` default to `nasha` and `logbook`.

@@ -54,6 +54,9 @@ public sealed record GpsFixIngestResult
 
     public DateTimeOffset? LastGpsFix { get; init; }
 
+    // Written GPS fixes at or before the end of the newest stored segment; only a Rebuild reprocesses them.
+    public int LateGpsFixes { get; init; }
+
     public string? RawPayloadName { get; init; }
 
     // Size of the raw payload as received (uncompressed); 0 when none was kept.

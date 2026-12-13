@@ -181,7 +181,7 @@ Tests use made-up coordinates; the real zone is entered through the page.
 
 ### Time zone settings (a menu, not typing)
 
-`Nasha:Logbook:BoatTimeZone` ("Boat time zone": the zone the site shows times in, and the zone the [passage log](passage-log.md) uses to find local midnights) is a **Choice** setting, built by `SettingsCatalog.TimeZone(...)`.
+`Nasha:Logbook:BoatTimeZone` ("Boat time zone": the zone the site shows times in; the [passage log](passage-log.md) finds local midnights in the zone where the boat is and uses this one only when no zone can be found from a position) is a **Choice** setting, built by `SettingsCatalog.TimeZone(...)`.
 Nobody types an id.
 
 - **The list** is [`TimeZones`](../../Libs/NashaLib/Settings/Domain/TimeZones.cs): the IANA tz database's `zone.tab` (release 2026f, public domain; one canonical id per country region, so Europe/Amsterdam is there) plus `UTC`, 419 ids, committed.

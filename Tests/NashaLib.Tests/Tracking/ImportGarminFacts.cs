@@ -294,6 +294,8 @@ public sealed class ImportGarminFacts : IDisposable
 
         public InMemoryGpsFixStore Store { get; } = new();
 
+        public InMemorySegmentStore Segments { get; } = new();
+
         public InMemoryAuditLog Audit { get; } = new();
 
         public InMemoryRawPayloadStore Raw { get; } = new();
@@ -319,6 +321,7 @@ public sealed class ImportGarminFacts : IDisposable
                 .AddNashaLib(configuration)
                 .AddSingleton<TokenCredential>(new FakeTokenCredential("11111111-1111-1111-1111-111111111111"))
                 .AddSingleton<IGpsFixStore>(Store)
+                .AddSingleton<ISegmentStore>(Segments)
                 .AddSingleton<IAuditLog>(Audit)
                 .AddSingleton<IRawPayloadStore>(Raw)
                 .AddNashaStorage(configuration)
@@ -379,6 +382,21 @@ public sealed class ImportGarminFacts : IDisposable
         Assert.Equal(1, harness.Console.LinesRead);
         Assert.Contains("PRODUCTION", harness.Console.OutWriter.ToString(), StringComparison.Ordinal);
         Assert.Equal(3, (await harness.Store.CountAsync(Vessels.Nasha, null, None)).Value.Sum(count => count.Count));
+    }
+
+    [Fact]
+    public async Task TheImportSaysHowManyGpsFixesAreOlderThanTheNewestSegmentAndThatARebuildTakesThemIn()
+    {
+        CliHarness harness = new(interactive: false);
+        await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(0) with { Start = new DateTimeOffset(2024, 12, 31, 0, 0, 0, TimeSpan.Zero), End = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero) }], None);
+
+        int exitCode = await harness.RunAsync("tracking", "import-garmin", "--file", ThreeGpsFixes(), "--source", "inreach-1", "--vessel", "nasha", "--since", "2025-01-01T00:00:00Z", "--apply");
+
+        string output = harness.Console.OutWriter.ToString()!;
+        Assert.Equal(ExitCodes.Success, exitCode);
+        Assert.Contains("GPS fix(es) are older than the newest segment", output, StringComparison.Ordinal);
+        Assert.Contains("tracking process --rebuild", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Run tracking process (it also", output, StringComparison.Ordinal);
     }
 
     [Fact]

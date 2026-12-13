@@ -247,6 +247,7 @@ export const sampleLastRun: ProcessLast = {
   running: false,
   requested: false,
   nextRun: 'The next run starts about 5 minutes after new positions arrive.',
+  lateGpsFixes: 0,
 };
 
 // A made-up crowd for the people list: the same answers the server gives (counts for every role, a page of names), kept as plain data.

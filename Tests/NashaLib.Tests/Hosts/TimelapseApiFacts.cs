@@ -133,7 +133,7 @@ public sealed class TimelapseApiFacts
     {
         List<GpsFix> shifted = [.. track.GpsFixes.Select(gpsFix => gpsFix with { Time = gpsFix.Time + shift, SourceGpsFixId = prefix + gpsFix.SourceGpsFixId })];
         await _gpsFixes.WriteAsync(shifted, None);
-        LegStaySplit split = new LegStaySplitter().Split(Vessels.Nasha, shifted, _rules);
+        LegStaySplit split = new LegStaySplitter(FakeZones.Always("UTC")).Split(Vessels.Nasha, shifted, _rules);
         await _segments.UpsertAsync(Vessels.Nasha, split.Segments, None);
     }
 

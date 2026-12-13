@@ -95,7 +95,7 @@
 | 88 | 2026-12-10 | [Owner settings live in the `logbook` Cosmos container, one document per area (`type: "setting"`), saved immediately per row, validated by the existing options validators, audited and ETag-checked; the admin page shows every setting we have thought of, wired or not; the basemap file name moves from `current.json` into this store.](#decision-88) | Decided |
 | 89 | 2026-12-10 | [Stays in progress and the public lifetime stats: supersedes the wording of #87 (1); the cutoff is whole UTC days.](#decision-89) | Decided |
 | 90 | 2026-12-10 | [The Lookout sees location as Crew does, in real time and always: supersedes A8's "the position during passages".](#decision-90) |  |
-| 91 | 2026-12-10 | [A Stay needs a local midnight; a silent gap never ends a segment; the stay limit is a diameter; every threshold is a setting.](#decision-91) |  |
+| 91 | 2026-12-10 | [A Stay needs a local midnight; a silent gap never ends a segment; the stay limit is a diameter; every threshold is a setting.](#decision-91) | Decided; one zone for the whole log is replaced by [#112](#decision-112) |
 | 92 | 2026-12-10 | [Positions are processed when new fixes arrive, not on a timer: the ingest door asks for a run, a delayed queue message starts it.](#decision-92) |  |
 | 93 | 2026-12-11 | [Public passages and the lifetime stats will read the stored segments, not a splitter of their own; `GET /api/tracking/tracks` and `GapLegDetector` are to be removed.](#decision-93) | Decided; zone-cut wording replaced by [#94](#decision-94) |
 | 94 | 2026-12-11 | [Location privacy is best effort: the boat's AIS is public, so the public passages use one simple zone rule and the lifetime miles are the published miles; supersedes the zone-cut wording of #93.](#decision-94) | Decided |
@@ -107,13 +107,20 @@
 | 100 | 2026-12-11 | [The Owner can hide a single passage from the public; the choice is a field on the Leg, carried over a rebuild by Leg id.](#decision-100) | Decided |
 | 101 | 2026-12-11 | [Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff, validates everything first, and `--replace` never resets alarm or privacy settings.](#decision-101) | Decided |
 | 102 | 2026-12-11 | [The season timelapse is a card on the stats page: one calendar year, played from two role-picked endpoints.](#decision-102) | Decided |
-| 103 | 2026-12-11 | [Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.](#decision-103) | Decided; supersedes the last line of [#93](#decision-93) |
+| 103 | 2026-12-11 | [Public passages are computed at request time from the stored Legs by the same builder, through one narrow source; there is no stored public record, stamp or processing step for them.](#decision-103) | Decided; supersedes the last line of [#93](#decision-93); the fail-closed answer for another splitter version is relaxed by [#110](#decision-110) |
 | 104 | 2026-12-11 | [Public site values are served by one allow-listed anonymous read and cached on the client (stale-while-revalidate).](#decision-104) | Decided |
 | 105 | 2026-12-11 | [Alarms go out by Pushover with a key per person from the URL-based subscription; the application token is a secret in Key Vault (a local table in development), written through a custom set-secret-only role; the Owner can send a test alarm.](#decision-105) | Decided |
 | 106 | 2026-12-11 | [Public location privacy as built: the delay has no 24-hour floor, the rules are listed once, and delay 0 still honours a hidden passage; documents were brought into line with the code.](#decision-106) | Decided; supersedes the delay floor and rule list of [#94](#decision-94) and the "everything is public" wording of [#98](#decision-98) |
 | 107 | 2026-12-12 | [Public Stays go through the Leg rules, in the same order; each Stay has a kind (Anchor, Mooring, Marina) that is public, and its own eye.](#decision-107) | Decided |
-| 108 | 2026-12-12 | [The night counters count the stored Stays by kind, live, like the miles.](#decision-108) | Decided |
+| 108 | 2026-12-12 | [The night counters count the stored Stays by kind, live, like the miles.](#decision-108) | Decided; the zone and the version refusal are replaced by [#112](#decision-112) and [#110](#decision-110) |
 | 109 | 2026-12-12 | [The crew and public Where we are views share one set of components and differ only by the data they get and the role signed in.](#decision-109) | Decided |
+| 110 | 2026-12-12 | [A rule change applies forward only: no stored segment is stale because of its splitter version, and the public guards accept older versions.](#decision-110) | Decided |
+| 111 | 2026-12-12 | [Passage log runs are incremental: GPS fixes already analysed are read again only on the Owner's ask, and a Stay kind change reads none.](#decision-111) | Decided; the full-run and dirty-time parts are replaced by [#113](#decision-113) |
+| 112 | 2026-12-12 | [The time zone of a Leg or Stay comes from its position, is stored on it and is never judged again by a run.](#decision-112) | Decided |
+| 113 | 2026-12-12 | [Two ways to run the passage log (Process positions and Rebuild), unprocessed derived from the data, the queue stops a margin before its budget, and late GPS fixes are loud.](#decision-113) | Decided; supersedes the full-run and dirty-time parts of [#111](#decision-111); its restart rule replaced by [#116](#decision-116) |
+| 114 | 2026-12-12 | [Nights on passage: a fourth night counter, the local midnights inside every stored Leg, live and public like the miles.](#decision-114) | Decided |
+| 115 | 2026-12-12 | [An open Leg keeps an internal checkpoint of its running totals at a settled GPS fix, so a long passage is not read again at every run.](#decision-115) | Decided; completes the restart rule of [#113](#decision-113) |
+| 116 | 2026-12-12 | [A run restarts at the latest segment that began a moving span before the end of the stored data, because a boundary inside that span is provisional.](#decision-116) | Decided; supersedes the restart rule of [#113](#decision-113) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2090,6 +2097,7 @@ Navin accepted that the nights are live with no delay, like the miles and the pa
 - **Every stored Stay** that starts at or after `Nasha:Stats:Since` counts: the open one, a hidden one and one inside a privacy zone too. They are summed by kind into nights at anchor, on a mooring and in a marina; a Stay with no kind is a Marina. The source of the three counters is `stored-stays-1`; countries visited stays 0 and `pending`.
 - **A change of kind** asks for a processing run through the process-request queue (the mechanism new positions use); its second step recounts. Step 2 refuses segments of another splitter version, Legs or Stays.
 - **Why:** the counters were `pending` zeros; the Stays and their kinds are the only honest source, and the public record of them is the lifetime numbers, not a place.
+- **Amended 2026-12-12 (Navin, from the stay privacy review):** (a) the lifetime stats answer is cached for 60 seconds (`StatsApi.CacheControl`) for every counter, miles and passages included, so a visitor who polls it can read how the miles change within about 6 minutes (the 60 s cache plus the batching wait for new GPS fixes); accepted, like the live miles in decision #98. A kind change asks for its recount at once, without the batching wait. (b) The night counters stay as they are: they include the open Stay, hidden Stays and Stays inside privacy zones, with no delay, so a visitor can tell the kind of the place the boat is in now, and, by comparing with the public Stays, how many nights were in hidden or zoned Stays; accepted.
 - **Status:** Decided
 
 <a id="decision-109"></a>
@@ -2104,4 +2112,121 @@ Open item #75. The crew page and the public page had grown two copies of the sam
 - **The list holds Legs and Stays in time order**, and a Stay row is picked, highlighted and zoomed to exactly as a Leg row is.
 - **What the public lacks is decided by the data and by who is signed in**, never by a separate layout: the server leaves out what the public may not see (no radius, no nights, no Owner flag), and the Owner's eye and kind choice appear only on a Leg or Stay that carries the Owner-only `publicVisible` flag. The page makes no privacy decision of its own and renders what it is sent.
 - **Why:** one set of components cannot drift between the two views, and a rule that the page enforces by hiding things in the UI is not access control (A5); the server stays the only authority.
+- **Status:** Decided
+
+<a id="decision-110"></a>
+
+### 110. A rule change applies forward only: no stored segment is stale because of its splitter version, and the public guards accept older versions.
+
+*2026-12-12*
+
+Open item #87 and #86. Supersedes the rebuild-on-version-change rule in [#91](#decision-91), [#103](#decision-103) (the fail-closed answer for another version) and [#108](#decision-108) (step 2 refusing another version); the rest of those decisions stands.
+
+- **Forward only.** A changed threshold, a changed Stay kind guess or a new rules version applies to the segments a run builds from then on. No stored segment is marked stale, and none is re-judged, because of its version. **No rule-version field is added.** The stored `SplitterVersion` stays on every segment as information.
+- **The guards** (`PublicPassageSource` for Legs and Stays, `LifetimeStatsProcessor`) accept a rules number from 1 up to the current `LegStaySplitter.RulesVersion` (`SplitterVersions.IsAccepted`). A stamp that is empty, malformed or from a newer build still fails closed: an empty answer for the Legs, a withheld Stay, a refused recount. This is a public-filter change, so it is reviewed on its own; no privacy rule (delay, zones, hold-back, the newest and open exclusions, the Owner's eye) changed.
+- **Deploy.** The release that takes the zone out of the version string changes the string. Because the guards are relaxed in the same release, the segments stamped with the earlier string (`3;...;tz=...`) stay valid and no rebuild is needed; a test loads exactly that string.
+- **Who re-derives.** Only the Owner: `--rebuild` (and a full run on the Process button) re-split everything with the current rules.
+- **Why:** a rebuild after every deploy made the public answer empty until Navin ran it, and a changed setting re-judged all history, which the Owner never asked for.
+- **Rejected options:** a rule-version field on each segment to mark which rules judged it (more state, and nothing reads it); keeping the all-or-nothing version guard (it caused the empty answer after a deploy).
+- **Status:** Decided
+
+<a id="decision-111"></a>
+
+### 111. Passage log runs are incremental: GPS fixes already analysed are read again only on the Owner's ask, and a Stay kind change reads none.
+
+*2026-12-12*
+
+Open items #85 and #86. Detail: [GPS fix processing §3.5](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal).
+
+- **Three modes.** Incremental (the queue, after new GPS fixes), Full (the Process button, `NashaApp tracking process`, `--rebuild`, dry runs) and Stats only (a Stay kind change). Full history is read only on demand.
+- **The dirty time** is kept on the run record (`DirtyFrom`, merged by min, cleared only by a run that covered it; `InFlightFrom` while a run holds it); the queue message stays vessel-id-only. A late or out-of-order GPS fix sets it too.
+- **The restart** is the start of the latest stored segment at or before the dirty time less `MovingSpan` plus `Gap`, with the end of the segment before it as context. The result equals a full run's (segments, ids, kinds, hidden flags, zones); a property test over every cut of made-up trips is the gate. Where no restart can be found the run is a full one.
+- **The stats step stays a full recount of the stored segments** (small data, so it cannot drift). A stats-only run reads no GPS fix; if a stats-only request is pending and a GPS-triggered one arrives, both steps run; a failing passage log step cannot block a recount asked for alone.
+- **Why:** every run re-read and re-split every stored GPS fix, and a Stay kind change, which only needs a recount, paid for all of it.
+- **Rejected options:** making the stats incremental (it could drift for a few rows of savings); carrying the dirty time in the queue message (a lost or duplicated message would lose it); a restart with no context fix (the cleaner and the first speed depend on the GPS fix before).
+- **Status:** Decided
+
+<a id="decision-112"></a>
+
+### 112. The time zone of a Leg or Stay comes from its position, is stored on it and is never judged again by a run.
+
+*2026-12-12*
+
+Open item #87. Supersedes the "one zone for the whole log" part of [#91](#decision-91) and [#108](#decision-108): the splitter's midnight test and the night counters no longer read `Nasha:Logbook:BoatTimeZone`.
+
+- **From the position.** The splitter takes the zone at a Stay candidate's centre for the midnight test, and stores `StartTimeZone` and `EndTimeZone` (IANA ids) on every Leg (at its first and last position) and Stay (its centre, both the same). The lookup is the GeoTimeZone NuGet package (MIT, pinned 7.0.0), an offline lookup, behind `IPositionZones`.
+- **Fallback.** `Nasha:Logbook:BoatTimeZone` is used by the splitter only when the lookup cannot answer. It stays the zone the site shows times in.
+- **Stored once.** A run keeps the stored zones of a segment with an unchanged id, as it keeps the Owner's choices; a stored id this machine does not know counts as absent. Only `--rebuild` derives them again, so a package upgrade or a changed setting never changes a stored segment or a counter. A segment with no zone (the ones stored before this) is read with the zone derived from its position.
+- **Nights** are local midnights between a Stay's stored start and end in its stored `StartTimeZone` (no separate nights field), by kind.
+- **Never public, never in an API response.** A zone id is coarse location: it is on neither `PublicStay` nor `PublicPassageFeature`, and no response carries it (no OpenAPI or generated-client change).
+- **Reserved for the country (open item #88).** The same schema change adds `StartCountry` and `EndCountry` (ISO 3166-1 alpha-2) to every segment. Nothing fills them: no lookup, package or counter change. They are stored, read tolerantly (anything but two upper-case letters is null), kept by an ordinary run and internal, like the zones.
+- **Why:** the boat crosses zones, and one setting re-judged all history whenever it changed or any recount ran.
+- **Rejected options:** a zone per vessel setting read at every recount (the problem); storing a nights count (derivable, and it could drift); showing the zone in the where-we-are views (not wanted).
+- **Status:** Decided
+
+<a id="decision-113"></a>
+
+### 113. Two ways to run the passage log (Process positions and Rebuild), unprocessed derived from the data, the queue stops a margin before its budget, and late GPS fixes are loud.
+
+*2026-12-12*
+
+Open items #85, #86, #87 (follow-up round). Supersedes the "Full" run, the `DirtyFrom` and `InFlightFrom` fields and the restart margin of [#111](#decision-111); the rest of #111 stands. Detail: [GPS fix processing §3.5](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal).
+
+- **Two ways only.** Process positions (the queue, the button and `NashaApp tracking process` without `--rebuild`, one code path) processes what is unprocessed. Rebuild purges and recomputes everything, with the Owner-choice carry-over and its confirmation unchanged. A "full run that is not a rebuild" is removed: the list-all, compare and delete-what-is-not-produced pass, the `Source != Queue` rule and the old-request special case are gone.
+- **Unprocessed is derived, not stored.** It is any GPS fix newer than the end of the newest stored segment. `DirtyFrom`, `InFlightFrom` and the merge-by-min write with its give-back after a failure are removed; the run record keeps `Requested`, `PositionsPending` and `StatsPending` (which steps are owed) and `LateGpsFixes` (a count).
+- **Restart = the start of the current segment.** The current segment is the newest one, still being built; what is behind it is fixed. The previous segment's last GPS fix is only context for the cleaner and the first speed. No margin is kept as insurance: the equivalence gate (author cases plus 100 seeded random tracks, whole and chunked) shows Process positions equals a Rebuild on the same GPS fixes and rules. It assumes a bounded current segment; for a long passage a checkpoint inside the open segment will replace this restart (the same method, `FindRestartAsync`). A long open Stay restarts at its own start: a month at anchor is about 4,300 GPS fixes per run at a 10 minute interval.
+- **Late GPS fixes** (older than the end of the newest segment) are never reprocessed silently: the ingest counts them, audits the count, the run record keeps it, the Process card shows it ("run Rebuild") and the import prints it. A Rebuild is the explicit, confirmed way, and clears the count it saw.
+- **The queue time budget.** The loop works in chunks (each written before the next) and stops `Nasha:Tracking:Process:QueueStopMarginSeconds` (default 10) before the run budget. The queue requeues the rest (a throw on failure, so the queue retries and in the end poisons the message); the button stops and says to press again; the CLI loops by itself, each loop taking and releasing the lease, and a rebuild renews its lease because it cannot stop part way. The run budget's lowest value is now 15 seconds, so the margin always fits.
+- **Why:** the earlier modes and the time stored on the run record were more state than the data already holds, a full run that is not a rebuild had no use, and a stopped queue run lost its owed work.
+- **Rejected options:** keeping a margin in the restart (Navin: keep it simple; the gate decides); reprocessing late GPS fixes automatically (it would re-judge history without the Owner asking); a chunked rebuild (its carry-over data lives in one process and a crash would lose it).
+- **Status:** Decided
+
+<a id="decision-114"></a>
+
+### 114. Nights on passage: a fourth night counter, the local midnights inside every stored Leg, live and public like the miles.
+
+*2026-12-12*
+
+Navin: the Atlantic and the Pacific are nights too, so the nights are counted on passage as well as at anchor, on a mooring and in a marina. Detail: [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted), [lifetime stats guide](../guides/lifetime-stats.md).
+
+- **Definition.** For every stored Leg that starts at or after `Nasha:Stats:Since`, closed, open and hidden alike, the number of local midnights between its start and its end, in the Leg's stored `StartTimeZone` (`LegStaySplitter.LocalMidnightsBetween`, the Stay nights' own rule, so a daylight saving change and a skipped midnight behave alike). A Leg with no stored zone is read with the zone derived from its start position.
+- **Approximate by design.** Through several zones the count is off by at most one night per zone change, and the ship's clocks are not modelled.
+- **Where.** `NightsOnPassage` on `LifetimeStats`, in the stored record, `LifetimeCounters.All` (`nightsOnPassage`), the public stats response and the generated client, the stats audit entry (counter names only) and the `tracking stats` output. Its source label is `stored-legs-3`: the number after "legs" is the version of what the stored Legs are read for, and the miles and passages stay `stored-legs-2`. The public page does not show it yet (no component changed).
+- **Exposure.** The same live, no-delay public exposure as the miles and the Stay nights that Navin accepted in decisions #98 and #108: it is a count, with no time or place. A record stored before the counter reads 0 until the next processing run or `tracking stats --apply` writes it.
+- **Status:** Decided
+
+<a id="decision-115"></a>
+
+### 115. An open Leg keeps an internal checkpoint of its running totals at a settled GPS fix, so a long passage is not read again at every run.
+
+*2026-12-12*
+
+Navin crosses oceans: a 30 to 45 day open Leg is 6,500 to 32,000 GPS fixes. Detail: [GPS fix processing §3.6](../architecture/gps-fix-processing.md#36-the-checkpoint-in-an-open-leg). Replaces the "bounded open segment" assumption in [#113](#decision-113); the start-of-the-current-segment restart stays for everything else.
+
+- **What and where.** `Segment.Checkpoint` (`SegmentCheckpoint`) on a Leg that ends at the end of the data (the open Leg, or the last Leg of a chunk): the time and position of a settled GPS fix, the splitter version it was built under and the additive totals through it. A closed segment keeps none. It is a field of the segment's own document, so both are written together.
+- **Settled.** The latest GPS fix that is labelled moving with no stop pending, has no gap after it, is not the last, and is at least `MovingSpan` plus `Gap` older than the last. The margin Navin removed from the restart rule lives here: the restart rule reads from a fixed point and needs none, but a checkpoint must hold only final state, so nothing a later GPS fix can still relabel is baked into it.
+- **Exact.** Carrying on adds to the stored totals in the order a Rebuild adds them; the gate (random tracks up to 45 days, 10 and 2 minute intervals, many steps) shows the stored result equals a Rebuild's after every step.
+- **Rules change.** The checkpoint keeps the splitter version it was built under; a different one is ignored and the current Leg is judged afresh from its start, so a threshold change applies forward only. A checkpoint that is malformed, or whose GPS fix is not the first one read, is ignored the same way and never fails a run.
+- **Open Leg only.** A Stay is not checkpointed: its candidate tests every new GPS fix against every earlier one, so a resumed Stay needs the whole set. A long open Stay restarts at its own start; a month at anchor is about 4,300 GPS fixes per run at a 10 minute interval, which Navin accepted for now.
+- **Internal.** In no API response, public type, log line, audit entry or run summary; a Rebuild drops them and writes fresh ones.
+- **Why:** re-reading 6,481 GPS fixes (45 days at 10 minutes) for three new ones is the cost to avoid; with the checkpoint a run reads 11.
+- **Rejected options:** a checkpoint in a separate document (two writes could disagree after a crash); a checkpoint inside a Stay (not compact); settling at the newest GPS fix (a later gap or a confirmed stop can relabel it).
+- **Status:** Decided
+
+<a id="decision-116"></a>
+
+### 116. A run restarts at the latest segment that began a moving span before the end of the stored data, because a boundary inside that span is provisional.
+
+*2026-12-12*
+
+Open item #94 (independent review 3). Supersedes the restart rule of [#113](#decision-113) ("the start of the current segment, no margin"); the rest of #113 and [#115](#decision-115) stand. Detail: [GPS fix processing §3.5](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal).
+
+- **The problem.** The splitter confirms a move or a stop only `MovingSpan` after its first GPS fix and then backdates the label to that first GPS fix. Until confirmed, the tail is stored as the other state, so a Stay ends and a Leg starts too late; when the confirming GPS fixes arrive, a Rebuild moves both back into the segment before the current one. The old restart began at the current segment and treated the one before as fixed, so the boundary stayed wrong and only a Rebuild repaired it. About 0.6% of random tracks differed from a Rebuild (one departure cut 7 to 10 GPS fixes in gave a Stay end and a Leg start 5 minutes late, a Leg id different from a Rebuild's, and so a hide choice keyed to another id).
+- **The rule.** A run restarts at the start of the latest stored segment whose start is at or before (the end of the stored data minus `MovingSpan`), with the segment before it as context. A boundary older than `MovingSpan` has already resolved (a candidate that old was confirmed or cancelled), so the splitter's starting state there (stopped, no candidate) is exact; everything from the restart on is rebuilt and rewritten by the existing machinery. The same method serves the chunk loop (each chunk end is a stored end) and the open Leg's checkpoint, which is a further `Gap` older than the margin, so it is never inside the rewritten window.
+- **A Stay that vanishes.** A gap judged after the last GPS fix can turn that GPS fix from stopped to moving (the splitter's gap rule relabels the GPS fix before the gap), so a Stay made of the last GPS fixes may stop being one and the Leg before it merges with what follows. A run whose rebuilt tail does not begin with a Stay at the restart, with a Leg before the restart, writes nothing and restarts one segment earlier. The same change makes a Leg that is closed from its checkpoint alone obey `MinLegGpsFixes` like any Leg (it was kept at 2 GPS fixes under a minimum of 4).
+- **Owner choices.** A rewritten segment that changes its id (a Stay end or a Leg start moving back) keeps the choices the way any run does: a Stay keeps its flag and kind by id, then by overlap; a Leg over a hidden Leg's time is hidden (hidden wins), and the old id counts as a lost hidden Leg, as it does when a Rebuild changes an id.
+- **Settings.** The rule depends only on `MovingSpan`. A Stay exists only inside a confirmed stop, and a stay point whose run has ended cannot change, so the Stay minimum (5 to 720 minutes, which can be below the moving span of 1 to 60) needs no validator rule; the tests run it below and above.
+- **Cost.** In the normal case the restart is the current segment, as before. Within `MovingSpan` of a flip it is the segment before, so a Stay is read once more for the first minutes of a departure (a month at anchor, 4,300 GPS fixes at 10 minute intervals).
+- **Why:** an incremental run must equal a Rebuild (decision #113's gate); a margin on the restart is the smallest change that makes the gate true for every cut.
+- **Rejected options:** storing the candidate in the stored segment (a second state to keep in step); a settled Stay end (the same margin, spread over the splitter).
 - **Status:** Decided

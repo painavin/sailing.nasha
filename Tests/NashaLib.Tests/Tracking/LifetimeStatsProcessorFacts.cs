@@ -57,7 +57,6 @@ public sealed class LifetimeStatsProcessorFacts
         _stats,
         _audit,
         new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions { Since = since ?? LifetimeStatsOptions.DefaultSince }),
-        TestRules.Source(),
         new SettingsReader(new InMemorySettingsStore(), _time),
         _time);
 
@@ -186,6 +185,35 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
+    public async Task SegmentsStampedWithTheVersionStringOfBeforeThisChangeAreCountedAndAMalformedStampStillFailsClosed()
+    {
+        const string before = "3;stay=400m/30min;move=0.5kn/10min;gap=1h;gate=20kn;minleg=2;stay-kind=1;tz=America/New_York";
+        await SeedPairAsync("a", _now.AddDays(-10), version: before);
+
+        Result<LifetimeStatsRun> counted = await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
+        await SeedPairAsync("b", _now.AddDays(-9), version: "garbage");
+        Result<LifetimeStatsRun> refused = await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
+
+        Assert.Equal(1, counted.Value.LegsRead);
+        Assert.Equal(ErrorKind.Conflict, refused.Error!.Kind);
+    }
+
+    [Fact]
+    public async Task ARecountOfJustTheStoredSegmentsReadsNoGpsFix()
+    {
+        await SeedPairAsync("a", _now.AddDays(-10));
+        await _gpsFixes.WriteAsync([new GpsFix(Vessels.Nasha, "t", GpsFixSourceKind.Import, "1", _now.AddDays(-1), 1, 2, true)], None);
+        CountingGpsFixStore counting = new(_gpsFixes);
+        LifetimeStatsProcessor processor = new(
+            counting, _segments, _stats, _audit, new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+
+        Result<LifetimeStatsRun> run = await processor.RunAsync(new LifetimeStatsRunRequest(Vessels.Nasha, "system") { Apply = true, WithFreshness = false }, None);
+
+        Assert.True(run.IsSuccess);
+        Assert.Equal((0, 0), (counting.Queries, counting.GpsFixesRead));
+    }
+
+    [Fact]
     public async Task ApplyWritesTheCallersActorIntoTheAuditEntry()
     {
         await Processor().RunAsync(Vessels.Nasha, apply: true, "owner:abc", None);
@@ -280,7 +308,7 @@ public sealed class LifetimeStatsProcessorFacts
     public async Task AFailedAuditAppendFailsTheRunLoudly()
     {
         LifetimeStatsProcessor processor = new(
-            _gpsFixes, _segments, _stats, new ThrowingAudit(), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), TestRules.Source(), new SettingsReader(new InMemorySettingsStore(), _time), _time);
+            _gpsFixes, _segments, _stats, new ThrowingAudit(), new TestOptionsMonitor<LifetimeStatsOptions>(new LifetimeStatsOptions()), new SettingsReader(new InMemorySettingsStore(), _time), _time);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => processor.RunAsync(Vessels.Nasha, apply: true, "tester", None));
     }
