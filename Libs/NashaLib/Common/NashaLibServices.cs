@@ -85,6 +85,7 @@ public static class NashaLibServices
         services.AddSettingsBackedOptions<ProcessOptions>(ProcessOptions.SectionName);
 
         // The two steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
+        services.TryAddSingleton<IPositionZones>(GeoPositionZones.Instance);
         services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.TryAddSingleton<SplitRulesSource>();
         services.TryAddTransient<PassageLogProcessor>();

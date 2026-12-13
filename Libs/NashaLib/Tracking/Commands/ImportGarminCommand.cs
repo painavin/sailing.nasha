@@ -169,9 +169,15 @@ internal sealed class ImportGarminCommand(IGpsFixIngest ingest, INashaConsole co
                 string.Create(number, $"Raw file kept: {rawName} ({outcome.RawBytesKept} bytes{(outcome.RawPayloadCreated ? string.Empty : ", already stored")})."));
         }
 
-        if (outcome.Written > 0)
+        if (outcome.LateGpsFixes > 0)
         {
-            await console.Out.WriteLineAsync("Run tracking process (then tracking public and tracking stats) to bring the legs, passages and stats up to date.");
+            await console.Out.WriteLineAsync(string.Create(
+                number, $"{outcome.LateGpsFixes} GPS fix(es) are older than the newest segment: tracking process does not reprocess them. Run tracking process --rebuild to include them."));
+        }
+
+        if (outcome.Written > outcome.LateGpsFixes)
+        {
+            await console.Out.WriteLineAsync("Run tracking process (it also brings the stats up to date) to bring the legs, passages and stats up to date.");
         }
 
         int sent = outcome.Written + outcome.WriteDuplicates;

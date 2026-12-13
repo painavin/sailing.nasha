@@ -14,6 +14,7 @@ The browser fetches it; no count is ever built into a static page (`dist-tests/l
 - A **stay** is a stretch where the boat stays in one place (anchored, on a mooring or in a marina).
 - A **night** is a local midnight, in the boat's time zone (Q3), inside a stay's closed span (a stay of three midnights is three nights; one that ends or starts exactly at 00:00 counts that midnight).
   It is counted by the stay's kind (Anchor, Mooring or Marina; Marina until the Owner sets it): at anchor, on a mooring, in a marina. Every stored stay counts from `Since`, the open one, a hidden one and one inside a privacy zone included (`stored-stays-1`).
+- A **night on passage** is a local midnight inside a Leg, counted for every stored Leg from `Since` (the open one and a hidden one too), in the zone stored on the Leg where it starts (`stored-legs-3`, decision #114). Through several zones it is approximate by at most one night per zone change, and the ship's clocks are not modelled.
 - A **passage** is one Leg: a journey with no night in it, because a Stay needs a local midnight ([decision 91](../decisions/README.md#decision-91)), so a lunch stop does not split it (decision 99, [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
   A whole voyage made of several Legs and Stays is several passages.
 - **Countries visited** is the number of distinct countries (by place) the boat has been in since `Since`.
@@ -34,7 +35,7 @@ Interface `ILifetimeStatsStore` (`Tracking/Storage`): `InMemoryLifetimeStatsStor
 
 | Field | Meaning |
 |---|---|
-| `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `CountriesVisited` | The counters |
+| `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `NightsOnPassage`, `CountriesVisited` | The counters |
 | `Since` | The start of the numbers: **whole UTC days only** (F1, decision #89) |
 | `ComputedAt` | When the processor ran |
 | `DetectorVersion` | The miles source, `stored-legs-2` (the nights' source is `stored-stays-1`, in `Sources`) |
@@ -68,7 +69,7 @@ After the deploy that introduced this rule the old stored stats still hold the o
 
 - A dry run unless `--apply`; prod needs the usual typed confirmation and owner sign-in.
 - It reads the stored Leg segments and the newest GPS fixes (for the freshness line), prints the aggregates, the number of legs read, the segments' freshness and the record id, and ends with `Took ...`.
-- `--apply` upserts the record and writes one audit entry (`stats.lifetime.compute`, counter names only).
+- `--apply` upserts the record and writes one audit entry (`stats.lifetime.compute`, counter names only, with `source:cli` first).
 - The miles are live: no delay and no cutoff ([GPS fix processing §7.2](../architecture/gps-fix-processing.md#72-live-no-delay)).
 - Running it twice with the same GPS fixes changes only `ComputedAt`.
 - `--apply` records the real actor in the audit entry: `owner:<Entra object id>` on prod (the id the owner sign-in check verified; no verified sign-in, nothing is written) and `local:<user name>` locally.

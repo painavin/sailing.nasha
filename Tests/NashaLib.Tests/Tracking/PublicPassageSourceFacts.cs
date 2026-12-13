@@ -253,7 +253,7 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task OnlyLegsArePublishedNeverAStayNorTheOpenSegment()
+    public async Task OnlyLegsArePassagesAndTheOpenSegmentIsWithheld()
     {
         await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
         await SeedLegAsync("stay", _now.AddDays(-17), 0, -25, kind: SegmentKind.Stay);
@@ -414,6 +414,79 @@ public sealed class PublicPassageSourceFacts
 
         Assert.Empty(none.Passages);
         Assert.Empty(other.Value.Passages);
+    }
+
+    // What the 13 Legs and 13 Stays in production carry today: the string the splitter wrote before the zone left it.
+    private const string VersionBeforeTheZoneLeftIt = "3;stay=400m/30min;move=0.5kn/10min;gap=1h;gate=20kn;minleg=2;stay-kind=1;tz=America/New_York";
+
+    [Fact]
+    public async Task SegmentsStampedWithTheVersionStringOfBeforeThisChangeStayPublicSoADeployNeedsNoRebuild()
+    {
+        for (int legIdx = 0; legIdx < 3; legIdx++)
+        {
+            await SeedLegAsync($"l{legIdx}s", _now.AddDays(-20 + legIdx * 3), 0, -30 + legIdx * 3, version: VersionBeforeTheZoneLeftIt);
+        }
+
+        await SeedStayAsync(_now.AddDays(-19), 5, -25, version: VersionBeforeTheZoneLeftIt);
+        await SeedStayAsync(_now.AddDays(-15), 6, -20, version: VersionBeforeTheZoneLeftIt);
+
+        // The newest Stay is withheld, so one of the two is public.
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Equal(2, run.Passages.Count);
+        Assert.Single(run.Stays);
+    }
+
+    [Theory]
+    [InlineData("garbage")]
+    [InlineData("x;stay=400m")]
+    [InlineData("99;stay=400m/30min")]
+    [InlineData("3")]
+    [InlineData("0;old")]
+    public async Task AStampThatIsMalformedOrFromANewerBuildStillFailsClosedForLegsAndStays(string version)
+    {
+        await SeedAsync();
+        await SeedLegAsync("bad", _now.AddDays(-30), 0, -40, version: version);
+        await SeedStayAsync(_now.AddDays(-15), 6, -20, version: version);
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        Assert.Empty(run.Passages);
+        Assert.Empty(run.Stays);
+    }
+
+    [Fact]
+    public async Task AZoneOrACountryStoredOnASegmentNeverReachesThePublicAnswer()
+    {
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 5, -25);
+        await SeedStayAsync(_now.AddDays(-15), 6, -20);
+        foreach (Segment stored in (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value)
+        {
+            await _segments.DeleteAsync(Vessels.Nasha, [stored.Id], None);
+            await _segments.UpsertAsync(Vessels.Nasha, [stored with { StartTimeZone = "Europe/Paris", EndTimeZone = "Europe/Paris", StartCountry = "FR", EndCountry = "FR" }], None);
+        }
+
+        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
+
+        string json = System.Text.Json.JsonSerializer.Serialize(run);
+        Assert.NotEmpty(run.Passages);
+        Assert.NotEmpty(run.Stays);
+        Assert.DoesNotContain("Zone", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Europe", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Paris", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Country", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"FR\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain(typeof(PublicPassageSet).Assembly.GetTypes().Where(type => type.Name.StartsWith("Public", StringComparison.Ordinal)).SelectMany(type => type.GetProperties()), property => property.Name.Contains("TimeZone", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheFieldsOfTheAnswerAndOfAPublicStayAreExactlyTheseAndOfAPassageFeature()
+    {
+        // A new field here is a new thing the public can see: it has to be added on purpose, with its rule, never by a side effect.
+        Assert.Equal(["Passages", "RulesOff", "Stays"], typeof(PublicPassageSet).GetProperties().Select(property => property.Name).Order());
+        Assert.Equal(["EndedAt", "Kind", "Latitude", "Longitude", "StartedAt"], typeof(PublicStay).GetProperties().Select(property => property.Name).Order());
+        Assert.Equal(["Geometry", "Id", "Properties", "Type"], typeof(NashaApi.Apis.PublicPassageFeatureResponse).GetProperties().Select(property => property.Name).Order());
     }
 
     [Fact]
@@ -728,6 +801,10 @@ public sealed class PublicPassagesOptionsFacts
         Assert.False(Valid(new PublicTrackingOptions { PrivacyZones = many }));
         Assert.True(Valid(new PublicTrackingOptions { PrivacyZones = [.. many.Take(PublicTrackingOptions.MaxPrivacyZones)] }));
     }
+
+    [Fact]
+    public void TheOptionsCapAndTheSettingsCapOnPrivacyZonesAreTheSameNumber() =>
+        Assert.Equal(PrivacyZones.MaxZones, PublicTrackingOptions.MaxPrivacyZones);
 
     [Fact]
     public void ValidationMessagesNameTheIndexNeverTheZoneNameOrPosition()

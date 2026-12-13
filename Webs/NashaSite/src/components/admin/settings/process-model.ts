@@ -49,6 +49,15 @@ export function statusLines(last: ProcessLast): string[] {
   } else if (last.requested) {
     lines.push('A run is queued: it starts when the wait after new positions is over.');
   }
+  // The API sends a whole number; the generated type allows a numeric string too.
+  const n = Number(last.lateGpsFixes);
+  if (n > 0) {
+    lines.push(
+      n === 1
+        ? '1 GPS fix arrived that is older than the newest segment: run Rebuild.'
+        : `${String(n)} GPS fixes arrived that are older than the newest segment: run Rebuild.`,
+    );
+  }
   lines.push(
     last.last === null
       ? 'No run has finished yet.'

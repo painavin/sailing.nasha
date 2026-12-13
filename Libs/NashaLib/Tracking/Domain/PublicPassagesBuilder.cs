@@ -104,7 +104,7 @@ public static class PublicPassagesBuilder
     [FixedLimit(FixedLimitArea.Privacy, "Most points in one public passage; the line is simplified until it fits", "points")]
     public const int MaxPointsPerPassage = 100;
 
-    // The newest passages are kept; with 100 points each the stored document stays well under 1 MB.
+    // The newest passages are kept, so the answer stays small.
     [FixedLimit(FixedLimitArea.Privacy, "Most passages in the public record; the newest are kept", "passages")]
     public const int MaxPassages = 100;
 

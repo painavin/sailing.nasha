@@ -47,6 +47,8 @@ public sealed class ProcessRunner(
 
     public const string LifetimeStatsStep = "Lifetime stats";
 
+    public const string StoppedMessage = "Stopped part way: the time budget ran out, after writing what was finished. The rest is still to process.";
+
     public const string NoPositionsMessage = "There are no stored positions yet, so there is nothing to process.";
 
     // The attempts to take the lock when the record keeps changing under us (GPS fixes arriving set the flag).
@@ -71,32 +73,33 @@ public sealed class ProcessRunner(
 
         ProcessOptions settingsOptions = options.CurrentValue;
         DateTimeOffset startedAt = Trim(timeProvider.GetUtcNow());
-        Result lease = await AcquireAsync(vesselId, request, settingsOptions, startedAt, cancellationToken);
-        if (lease.IsFailure)
+        Result<RunLease> acquired = await AcquireAsync(vesselId, request, null, settingsOptions, startedAt, cancellationToken);
+        if (acquired.IsFailure)
         {
-            return lease.Error;
+            return acquired.Error;
         }
 
+        RunLease lease = acquired.Value;
         ProcessRunSummary summary;
         try
         {
             // X4: the audit entry comes first. If it can't be written nothing has been processed, and the lock is released below.
-            await AppendAuditAsync(vesselId, request, startedAt, cancellationToken);
-            summary = await RunStepsAsync(vesselId, request, startedAt, settingsOptions.RunBudget, cancellationToken);
+            await AppendAuditAsync(vesselId, request, startedAt, StepFields(lease.Steps), cancellationToken);
+            summary = await RunStepsAsync(vesselId, request, lease, startedAt, settingsOptions, cancellationToken);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
             _logger.LogError(failure, "A processing run failed for {Vessel}", vesselId);
-            await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run stopped on an error; see the log."), CancellationToken.None);
+            await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run stopped on an error; see the log."), lease, ProcessSteps.None, CancellationToken.None);
             throw;
         }
         catch (OperationCanceledException)
         {
-            await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run was cancelled."), CancellationToken.None);
+            await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run was cancelled."), lease, ProcessSteps.None, CancellationToken.None);
             throw;
         }
 
-        await ReleaseAsync(vesselId, startedAt, summary, cancellationToken);
+        await ReleaseAsync(vesselId, startedAt, summary, lease, StepsDone(summary), cancellationToken);
         _logger.LogInformation(
             "Processing run for {Vessel}: {Status} (source {Source}, failed step {FailedStep})",
             vesselId,
@@ -113,6 +116,14 @@ public sealed class ProcessRunner(
         return dry.IsFailure ? dry.Error : dry.Value.Loss;
     }
 
+    // The runner says Conflict for a held lock (the queue puts the message back on it); a caller that answers a person says Busy with the same words (409 on the wire, not the ETag mismatch's 412).
+    public static Error AsBusy(Error error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        return error.Kind == ErrorKind.Conflict ? Error.Busy(error.Message) : error;
+    }
+
     // A hand run of one step (NashaApp tracking process, stats --apply): the same lock and lease as a full run, held for that step only.
     public async Task<Result<T>> RunHandStepAsync<T>(HandStep<T> step, CancellationToken cancellationToken)
     {
@@ -123,28 +134,71 @@ public sealed class ProcessRunner(
         }
 
         DateTimeOffset startedAt = Trim(timeProvider.GetUtcNow());
-        Result lease = await AcquireAsync(step.VesselId, step.Request, options.CurrentValue, startedAt, cancellationToken);
-        if (lease.IsFailure)
+        Result<RunLease> acquired = await AcquireAsync(step.VesselId, step.Request, step.Steps, options.CurrentValue, startedAt, cancellationToken);
+        if (acquired.IsFailure)
         {
-            // Same words and kind as the Process button's refusal.
-            return lease.Error.Kind == ErrorKind.Conflict ? Error.Busy(lease.Error.Message) : lease.Error;
+            return AsBusy(acquired.Error);
         }
 
+        ProcessSteps done = ProcessSteps.None;
+        using CancellationTokenSource heartbeatStop = new();
+        Task heartbeat = step.RenewLease ? RenewLeaseAsync(step.VesselId, startedAt, heartbeatStop.Token) : Task.CompletedTask;
         try
         {
-            // X4: the audit entry comes first, as in a full run.
-            await AppendAuditAsync(step.VesselId, step.Request, startedAt, [step.Field], cancellationToken);
-            return await step.Run(cancellationToken);
+            // X4: the step's processor writes its own audit entry, with the person and `source:cli`; there is no second one here.
+            Result<T> ran = await step.Run(cancellationToken);
+            done = ran.IsSuccess && (step.IsComplete?.Invoke(ran.Value) ?? true) ? step.Steps : ProcessSteps.None;
+            return ran;
         }
         finally
         {
+            await heartbeatStop.CancelAsync();
+            try
+            {
+                await heartbeat;
+            }
+            catch (Exception failure) when (failure is not OperationCanceledException)
+            {
+                // A failed renewal must not hide the step's own result or skip the release below.
+                _logger.LogError(failure, "Renewing the lease of {Vessel} failed", step.VesselId);
+            }
+
             // Every path, including a failure and a cancellation; the last summary of a full run stays as it was.
-            await ReleaseAsync(step.VesselId, startedAt, null, CancellationToken.None);
+            await ReleaseAsync(step.VesselId, startedAt, null, acquired.Value, done, CancellationToken.None);
         }
     }
 
-    private async Task<Result> AcquireAsync(
-        string vesselId, ProcessRunRequest request, ProcessOptions settingsOptions, DateTimeOffset now, CancellationToken cancellationToken)
+    // When a hand run should stop between chunks: the same budget and margin as the queue's.
+    public DateTimeOffset StopAtFromNow() => timeProvider.GetUtcNow() + options.CurrentValue.RunBudget - options.CurrentValue.QueueStopMargin;
+
+    // A rebuild cannot stop part way (its Owner choices were read before the purge), so while it runs the lease is pushed forward, never outlived.
+    private async Task RenewLeaseAsync(string vesselId, DateTimeOffset startedAt, CancellationToken stop)
+    {
+        TimeSpan lease = options.CurrentValue.RunLease;
+        using PeriodicTimer timer = new(lease / 3, timeProvider);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stop))
+            {
+                Result<StoredRun?> read = await store.GetAsync(vesselId, stop);
+                if (read.IsSuccess && read.Value is { } stored && stored.Run.State == ProcessRunState.Running && stored.Run.StartedAt == startedAt)
+                {
+                    // A lost race is tried again at the next tick.
+                    await store.TryWriteAsync(vesselId, stored.Run with { LeaseUntil = Trim(timeProvider.GetUtcNow()) + lease }, stored.ETag, stop);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The step ended.
+        }
+    }
+
+    // What a run took when it got the lock: the steps it will do, whether it is a rebuild, and the late GPS fixes counted when it started.
+    private sealed record RunLease(ProcessSteps Steps, bool Rebuild, int LateAtStart);
+
+    private async Task<Result<RunLease>> AcquireAsync(
+        string vesselId, ProcessRunRequest request, ProcessSteps? handSteps, ProcessOptions settingsOptions, DateTimeOffset now, CancellationToken cancellationToken)
     {
         for (int attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
         {
@@ -161,8 +215,12 @@ public sealed class ProcessRunner(
             }
 
             bool takeover = run.State == ProcessRunState.Running;
+
+            RunLease lease = LeaseFor(request, handSteps, run, takeover);
             TrackingRun taken = run with
             {
+                PositionsPending = !lease.Steps.HasFlag(ProcessSteps.PassageLog) && run.PositionsPending,
+                StatsPending = !lease.Steps.HasFlag(ProcessSteps.Stats) && run.StatsPending,
                 State = ProcessRunState.Running,
                 StartedAt = now,
                 FinishedAt = null,
@@ -191,14 +249,37 @@ public sealed class ProcessRunner(
                     cancellationToken);
             }
 
-            return Result.Success();
+            return lease;
         }
 
         return Error.Conflict("Processing is busy for this vessel. Try again in a few minutes.");
     }
 
-    private Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, CancellationToken cancellationToken) =>
-        AppendAuditAsync(vesselId, request, now, ["passageLog", "lifetimeStats"], cancellationToken);
+    // A hand step does what it says; the button, a rebuild and a queue run with positions pending do both steps; a queue run with only a recount owed does the stats alone.
+    // A run an earlier crash left Running did not finish its passage log, so its taker does it.
+    private static RunLease LeaseFor(ProcessRunRequest request, ProcessSteps? handSteps, TrackingRun run, bool takeover)
+    {
+        ProcessSteps steps = handSteps
+            ?? (request.Rebuild || request.Source != ProcessRunSource.Queue || run.PositionsPending || takeover ? ProcessSteps.Both : ProcessSteps.Stats);
+        return new RunLease(steps, request.Rebuild, run.LateGpsFixes);
+    }
+
+    private static string[] StepFields(ProcessSteps steps) => steps switch
+    {
+        ProcessSteps.Stats => ["lifetimeStats"],
+        _ => ["passageLog", "lifetimeStats"],
+    };
+
+    private static ProcessSteps StepsDone(ProcessRunSummary summary)
+    {
+        ProcessSteps done = ProcessSteps.None;
+        foreach (ProcessStepSummary step in summary.Steps.Where(step => step.Status is ProcessStepStatus.Done or ProcessStepStatus.Skipped))
+        {
+            done |= step.Name == PassageLogStep ? ProcessSteps.PassageLog : ProcessSteps.Stats;
+        }
+
+        return done;
+    }
 
     private async Task AppendAuditAsync(string vesselId, ProcessRunRequest request, DateTimeOffset now, string[] stepFields, CancellationToken cancellationToken)
     {
@@ -216,19 +297,39 @@ public sealed class ProcessRunner(
     }
 
     private async Task<ProcessRunSummary> RunStepsAsync(
-        string vesselId, ProcessRunRequest request, DateTimeOffset startedAt, TimeSpan budget, CancellationToken cancellationToken)
+        string vesselId, ProcessRunRequest request, RunLease lease, DateTimeOffset startedAt, ProcessOptions processOptions, CancellationToken cancellationToken)
     {
-        DateTimeOffset deadline = startedAt + budget;
+        DateTimeOffset deadline = startedAt + processOptions.RunBudget;
         List<ProcessStepSummary> steps = new();
+        bool noGpsFixes = false;
+        RunProgress progress = new();
 
-        // Step 1
-        (ProcessStepSummary Step, bool Stopped) first = await StepAsync(
+        // The loop stops between chunks a margin before the budget; a rebuild cannot stop part way.
+        DateTimeOffset? stopAt = request.Rebuild ? null : deadline - processOptions.QueueStopMargin;
+
+        // Step 1: only a stats recount skips it, so a failing passage log can never block one.
+        (ProcessStepSummary Step, bool Stopped) first = !lease.Steps.HasFlag(ProcessSteps.PassageLog)
+            ? (new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Skipped, "Not needed: only the lifetime stats were asked for.", Counts()), false)
+            : await StepAsync(
             PassageLogStep,
             deadline,
             cancellationToken,
             async stepToken =>
             {
-                Result<SegmentsRun> ran = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHiddenLoss }, stepToken);
+                // Every trigger processes what is unprocessed, in chunks; only a rebuild reads everything.
+                Result<SegmentsRun> ran;
+                try
+                {
+                    ran = await passageLog.RunAsync(
+                        new SegmentRunRequest(vesselId) { Apply = true, Rebuild = request.Rebuild, ConfirmHiddenLoss = request.ConfirmHiddenLoss, StopAt = stopAt, Progress = progress },
+                        stepToken);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && progress.ChunksDone == 0 && !request.Rebuild)
+                {
+                    // Not one chunk fitted in the whole budget: stopping and requeuing would repeat forever, so it fails and the queue retries and then poisons it.
+                    return Failed(PassageLogStep, "One chunk of GPS fixes took longer than the whole time budget; no chunk was finished.");
+                }
+
                 if (ran.IsFailure)
                 {
                     return Failed(PassageLogStep, ran.Error.Message);
@@ -240,8 +341,15 @@ public sealed class ProcessRunner(
                     ("created", ran.Value.Written.Created), ("updated", ran.Value.Written.Updated), ("removed", ran.Value.Removed),
                     ("hiddenKept", ran.Value.HiddenKept), ("hiddenLost", ran.Value.HiddenLost),
                     ("hiddenStaysKept", ran.Value.HiddenStaysKept), ("hiddenStaysLost", ran.Value.HiddenStaysLost),
-                    ("stayKindsKept", ran.Value.StayKindsKept), ("stayKindsLost", ran.Value.StayKindsLost));
-                return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, "Legs and stays are up to date.", counts);
+                    ("stayKindsKept", ran.Value.StayKindsKept), ("stayKindsLost", ran.Value.StayKindsLost), ("chunks", ran.Value.Chunks));
+                noGpsFixes = ran.Value.NoGpsFixes;
+                if (ran.Value.Stopped)
+                {
+                    // NotRun: the step is not finished, so its work stays owed and the caller queues or asks for the rest.
+                    return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.NotRun, StoppedMessage, counts);
+                }
+
+                return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, ran.Value.NothingToProcess ? "Nothing to process." : "Legs and stays are up to date.", counts);
             });
         steps.Add(first.Step);
         if (first.Stopped)
@@ -254,7 +362,7 @@ public sealed class ProcessRunner(
             return Finish(startedAt, steps, stopped: false);
         }
 
-        if (first.Step.Counts.GetValueOrDefault("gpsFixesRead") == 0)
+        if (noGpsFixes)
         {
             steps.Add(new ProcessStepSummary(LifetimeStatsStep, ProcessStepStatus.NotRun, NoPositionsMessage, Counts()));
             return new ProcessRunSummary(ProcessRunStatus.Skipped, startedAt, Trim(timeProvider.GetUtcNow()), NoPositionsMessage, steps);
@@ -267,7 +375,7 @@ public sealed class ProcessRunner(
             cancellationToken,
             async stepToken =>
             {
-                Result<LifetimeStatsRun> ran = await lifetimeStats.RunAsync(vesselId, apply: true, request.Actor, stepToken);
+                Result<LifetimeStatsRun> ran = await lifetimeStats.RunAsync(new LifetimeStatsRunRequest(vesselId, request.Actor) { Apply = true, WithFreshness = false }, stepToken);
                 if (ran.IsFailure)
                 {
                     return Failed(LifetimeStatsStep, ran.Error.Message);
@@ -294,7 +402,10 @@ public sealed class ProcessRunner(
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
         try
         {
-            return (await step(linked.Token), false);
+            ProcessStepSummary summary = await step(linked.Token);
+
+            // A step that reports NotRun by itself stopped at its own deadline.
+            return (summary, summary.Status == ProcessStepStatus.NotRun);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -319,7 +430,7 @@ public sealed class ProcessRunner(
                 ProcessRunStatus.Stopped,
                 startedAt,
                 finishedAt,
-                string.Create(CultureInfo.InvariantCulture, $"Stopped after step {done}; run the rest with NashaApp tracking process and tracking stats."),
+                string.Create(CultureInfo.InvariantCulture, $"Stopped after step {done}: the time budget ran out; what is left is still to process."),
                 PadSteps(steps));
         }
 
@@ -344,8 +455,11 @@ public sealed class ProcessRunner(
         new(ProcessRunStatus.Failed, startedAt, Trim(timeProvider.GetUtcNow()), message, []);
 
     // Re-reads so a flag set by arriving GPS fixes during the run is kept; if the lease was taken over meanwhile it isn't ours to release.
-    private async Task ReleaseAsync(string vesselId, DateTimeOffset startedAt, ProcessRunSummary? summary, CancellationToken cancellationToken)
+    // A step the run planned but did not finish stays owed: PositionsPending or StatsPending is set again. A rebuild that finished clears the late GPS fixes it counted at its start.
+    private async Task ReleaseAsync(
+        string vesselId, DateTimeOffset startedAt, ProcessRunSummary? summary, RunLease lease, ProcessSteps done, CancellationToken cancellationToken)
     {
+        ProcessSteps planned = lease.Steps;
         for (int attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
         {
             Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
@@ -368,6 +482,21 @@ public sealed class ProcessRunner(
                 LeaseUntil = null,
                 LastSummary = summary ?? stored.Run.LastSummary,
             };
+            if (planned.HasFlag(ProcessSteps.PassageLog) && !done.HasFlag(ProcessSteps.PassageLog))
+            {
+                idle = idle with { PositionsPending = true };
+            }
+
+            if (lease.Rebuild && done.HasFlag(ProcessSteps.PassageLog))
+            {
+                idle = idle with { LateGpsFixes = Math.Max(0, stored.Run.LateGpsFixes - lease.LateAtStart) };
+            }
+
+            if (planned.HasFlag(ProcessSteps.Stats) && !done.HasFlag(ProcessSteps.Stats))
+            {
+                idle = idle with { StatsPending = true };
+            }
+
             Result<bool> written = await store.TryWriteAsync(vesselId, idle, stored.ETag, cancellationToken);
             if (written.IsSuccess && written.Value)
             {

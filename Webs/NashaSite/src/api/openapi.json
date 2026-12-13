@@ -4553,6 +4553,7 @@
           "nightsAtAnchor",
           "nightsOnMooring",
           "nightsInMarina",
+          "nightsOnPassage",
           "countriesVisited",
           "since",
           "sources"
@@ -4592,6 +4593,14 @@
             "format": "int32"
           },
           "nightsInMarina": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nightsOnPassage": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -5026,7 +5035,8 @@
           "last",
           "running",
           "requested",
-          "nextRun"
+          "nextRun",
+          "lateGpsFixes"
         ],
         "type": "object",
         "properties": {
@@ -5048,6 +5058,14 @@
           },
           "nextRun": {
             "type": "string"
+          },
+          "lateGpsFixes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

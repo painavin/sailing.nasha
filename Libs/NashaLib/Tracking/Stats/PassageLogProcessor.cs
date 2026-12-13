@@ -5,9 +5,10 @@
  *
  * Abstract
  *
- *      Reads every stored GPS fix of a vessel, runs the leg and stay splitter and stores the Legs and Stays (D0, D1). A dry run
- *      unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes and
- *      the same splitter version change nothing. Segments of another splitter version are removed only with Rebuild. The Owner's
+ *      Runs the leg and stay splitter and stores the Legs and Stays (D0, D1). Two ways: Process positions handles what is unprocessed (any
+ *      GPS fix newer than the newest segment), in chunks, restarting at the latest resolved segment (MovingSpan behind the stored data); Rebuild reads every GPS fix. The same result as a
+ *      Rebuild, whichever way. A dry run unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes
+ *      change nothing. A rule change applies forward only: no segment is stale because of its version; only Rebuild re-derives. The Owner's
  *      public flag of a Leg or Stay (S5) and the Owner's Stay kind (open item #75) survive a run and a rebuild by id (StayChoices); a hidden Leg whose id is gone becomes visible by default,
  *      so an apply that would do that needs ConfirmHiddenLoss.
  *      Output and audit carry counts, never a position. The CLI verb and, later, a timer call this.
@@ -38,11 +39,25 @@ public sealed class SegmentRunRequest(string vesselId)
 
     public bool Apply { get; init; }
 
-    // Remove segments of other splitter versions first.
+    // Remove every stored segment first and re-derive all of them (the only run that re-judges a stored zone).
     public bool Rebuild { get; init; }
+
+    // Filled in by the processor as it goes, so a caller that has to cancel it can tell whether any chunk was written.
+    public RunProgress? Progress { get; init; }
+
+    // Stop between chunks once this time has passed (the run budget less the stop margin); null never stops. A rebuild never stops.
+    public DateTimeOffset? StopAt { get; init; }
+
+    // How far past the newest segment one chunk reads; null takes the processor's. A dry run reads the whole range in one.
+    public TimeSpan? ChunkSpan { get; init; }
 
     // S5: a rebuild that leaves hidden passages without a Leg of the same id is refused unless this is set (an overlapping new Leg is hidden anyway).
     public bool ConfirmHiddenLoss { get; init; }
+
+    // A hand run (X4): who ran it and from where ("cli"). The one audit entry then names that person and carries `source:cli` (and `rebuild`); null keeps the processor's own actor and no marker.
+    public string? Actor { get; init; }
+
+    public string? Source { get; init; }
 }
 
 // Created, Updated and Unchanged are what the store did (apply) or would do (dry run); Removed is stale segments deleted or to delete.
@@ -51,7 +66,6 @@ public sealed record SegmentsRun(
     string SplitterVersion,
     SegmentWriteCounts Written,
     int Removed,
-    int OtherVersionKept,
     bool Applied)
 {
     public string RecordId { get; init; } = string.Empty;
@@ -81,6 +95,22 @@ public sealed record SegmentsRun(
 
     public int StayKindsByOverlap { get; init; }
 
+    // The run stopped at its deadline with GPS fixes still unprocessed, or found nothing newer than the newest segment.
+    public bool Stopped { get; init; }
+
+    public bool NothingToProcess { get; init; }
+
+    // There is not a single stored GPS fix to process.
+    public bool NoGpsFixes { get; init; }
+
+    // A checkpoint did not match the GPS fixes or the rules: nothing was written, and the caller starts again from the segment start.
+    public bool ResumeRejected { get; init; }
+
+    // The segment before the restart and the first one rebuilt are both Legs, so one more segment back has to be rebuilt: nothing was written, and the caller starts again one segment earlier.
+    public bool RestartTooLate { get; init; }
+
+    public int Chunks { get; init; }
+
     public OwnerChoiceLoss Loss => new(HiddenLost, HiddenStaysLost, StayKindsLost);
 }
 
@@ -88,6 +118,24 @@ public sealed record SegmentsRun(
 public sealed record OwnerChoiceLoss(int Passages, int Stays, int Kinds)
 {
     public int Total => Passages + Stays + Kinds;
+}
+
+public sealed class RunProgress
+{
+    public int ChunksDone { get; set; }
+}
+
+// Where an incremental run restarts: the start of the latest resolved stored segment, and the end of the one before it (a GPS fix a rebuild accepts too, so the cleaner and the speed of the first GPS fix match it).
+internal sealed record RestartPoint(DateTimeOffset RestartAt, DateTimeOffset ContextFrom);
+
+// What a re-plan changes about the restart: no checkpoint (it did not match), or one segment further back (a Stay that vanished joined two Legs).
+internal sealed record RestartChoice(bool UseCheckpoint, bool StepBack);
+
+// The GPS fixes of one stretch, the restart (null: from the start of the data), the stored segments just before it, and whether it reaches the end of the data.
+internal sealed record Chunk(RestartPoint? Restart, IReadOnlyList<GpsFix> GpsFixes, IReadOnlyList<Segment> Context, bool Final, DateTimeOffset End)
+{
+    // The stored open Leg carried on from its checkpoint: the GPS fixes then start with the checkpoint's own.
+    public Segment? Resume { get; init; }
 }
 
 public sealed class PassageLogProcessor(
@@ -101,10 +149,14 @@ public sealed class PassageLogProcessor(
 {
     public const string Actor = "segments";
 
+    // How far past the newest segment one chunk reads (a test makes it small).
+    public TimeSpan ChunkSpan { get; init; } = ReadWindow;
+
     // Reads go in windows so one query never has to hold years of GPS fixes.
     [FixedLimit(FixedLimitArea.Processing, "The span of GPS fixes read in one query when the segments are built")]
     public static readonly TimeSpan ReadWindow = TimeSpan.FromDays(31);
 
+    // Two ways to run: process what is unprocessed (incremental, derived from the data), or Rebuild (purge and recompute everything).
     public async Task<Result<SegmentsRun>> RunAsync(SegmentRunRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -115,17 +167,274 @@ public sealed class PassageLogProcessor(
             return Error.NotFound("There is no such vessel.");
         }
 
-        Result<IReadOnlyList<GpsFix>> gpsFixes = await ReadAllGpsFixesAsync(vesselId, cancellationToken);
-        if (gpsFixes.IsFailure)
-        {
-            return gpsFixes.Error;
-        }
-
         // The rules come from the stored settings: load them first, or a host or CLI run that has not read them splits on defaults.
         await settings.GetAsync(cancellationToken);
         SplitRules rules = rulesSource.Current;
+        if (request.Rebuild)
+        {
+            Result<IReadOnlyList<GpsFix>> all = await ReadAllGpsFixesAsync(vesselId, cancellationToken);
+            return all.IsFailure ? all.Error : await RunRangeAsync(request, rules, new Chunk(null, all.Value, [], true, DateTimeOffset.MaxValue), cancellationToken);
+        }
+
+        return await ProcessAsync(request, rules, cancellationToken);
+    }
+
+    // Unprocessed is whatever is newer than the end of the newest stored segment. It goes in chunks, each written before the next starts,
+    // so a stop at the deadline leaves a consistent state and the next run carries on from the data.
+    private async Task<Result<SegmentsRun>> ProcessAsync(SegmentRunRequest request, SplitRules rules, CancellationToken cancellationToken)
+    {
+        string vesselId = request.VesselId;
+        Result<IReadOnlyList<GpsFixCount>> counts = await gpsFixStore.CountAsync(vesselId, null, cancellationToken);
+        if (counts.IsFailure)
+        {
+            return counts.Error;
+        }
+
+        List<DateTimeOffset> days = [.. counts.Value.Select(count => ParseDay(count.Day)).Distinct().Order()];
+        Dictionary<DateTimeOffset, int> perDay = counts.Value.GroupBy(count => ParseDay(count.Day)).ToDictionary(group => group.Key, group => group.Sum(count => count.Count));
+        SegmentsRun? total = null;
+        Chunk? lastChunk = null;
+        bool useCheckpoint = true;
+        bool stepBack = false;
+        bool stopped = false;
+        int chunks = 0;
+        DateTimeOffset coveredUntil = DateTimeOffset.MinValue;
+        while (days.Count > 0)
+        {
+            Result<Chunk?> planned = await PlanChunkAsync(request, rules, days, perDay, coveredUntil, new RestartChoice(useCheckpoint, stepBack), cancellationToken);
+            if (planned.IsFailure)
+            {
+                return planned.Error;
+            }
+
+            if (planned.Value is not { } chunk)
+            {
+                // The last chunk stopped short of the end of the data but nothing is newer than its last segment: it was the final one, so its open segment is closed out as open.
+                if (lastChunk is { Final: false } && request.Apply)
+                {
+                    Result<SegmentsRun> closed = await RunRangeAsync(request, rules, lastChunk with { Final = true }, cancellationToken);
+                    if (closed.IsFailure)
+                    {
+                        return closed.Error;
+                    }
+
+                    total = total is null ? closed.Value : Merge(total, closed.Value);
+                }
+
+                break;
+            }
+
+            lastChunk = chunk;
+
+            long chunkStartedAt = timeProvider.GetTimestamp();
+            Result<SegmentsRun> ran = await RunRangeAsync(request, rules, chunk, cancellationToken);
+            if (ran.IsFailure)
+            {
+                return ran.Error;
+            }
+
+            if (ran.Value.ResumeRejected)
+            {
+                // The checkpoint cannot be trusted: split the open Leg again from its start. Nothing was written.
+                useCheckpoint = false;
+                continue;
+            }
+
+            if (ran.Value.RestartTooLate)
+            {
+                // A stay that ended up not being one: the Leg before it and the Leg after it are one Leg, so the restart goes one segment back (nothing was written).
+                if (stepBack)
+                {
+                    return Error.Conflict("The passage log could not find a segment to restart at: run a Rebuild.");
+                }
+
+                stepBack = true;
+                continue;
+            }
+
+            stepBack = false;
+
+            total = total is null ? ran.Value : Merge(total, ran.Value);
+            chunks++;
+            if (request.Progress is not null)
+            {
+                request.Progress.ChunksDone = chunks;
+            }
+
+            if (!request.Apply || chunk.Final)
+            {
+                break;
+            }
+
+            // Stop when the deadline is here, or when a chunk as long as the last one would pass it: no chunk is started that cannot finish.
+            coveredUntil = chunk.End;
+            TimeSpan lastChunkTook = timeProvider.GetElapsedTime(chunkStartedAt);
+            if (request.StopAt is { } stopAt && timeProvider.GetUtcNow() + lastChunkTook >= stopAt)
+            {
+                stopped = true;
+                break;
+            }
+        }
+
+        // A run that stopped after a chunk that was not the last leaves the newest segment not open; when nothing newer is found later, that segment is the open one.
+        if (total is null && request.Apply && days.Count > 0)
+        {
+            Result<Segment?> newestStored = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, days[^1].AddDays(1), inclusive: true, cancellationToken);
+            if (newestStored.IsFailure)
+            {
+                return newestStored.Error;
+            }
+
+            if (newestStored.Value is { Open: false } notOpen)
+            {
+                Result<SegmentWriteCounts> reopened = await segmentStore.UpsertAsync(vesselId, [notOpen with { Open = true }], cancellationToken);
+                if (reopened.IsFailure)
+                {
+                    return reopened.Error;
+                }
+            }
+        }
+
+        return total is null
+            ? new SegmentsRun(new LegStaySplit([], 0, 0, 0, 0, 0, 0, 0, 0), rules.SplitterVersion, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { NothingToProcess = true, NoGpsFixes = days.Count == 0, RecordId = $"{Segment.DocumentType}s:{vesselId}" }
+            : total with { Stopped = stopped, Chunks = chunks };
+    }
+
+    // The next chunk: the restart (the start of the latest resolved segment, with the end of the one before it as context) and the GPS fixes from there to the chunk end. Null when nothing is newer than the newest segment. The read ends where a Rebuild's does: the day after the last GPS fix.
+    private async Task<Result<Chunk?>> PlanChunkAsync(
+        SegmentRunRequest request, SplitRules rules, List<DateTimeOffset> days, Dictionary<DateTimeOffset, int> perDay, DateTimeOffset coveredUntil, RestartChoice choice, CancellationToken cancellationToken)
+    {
+        string vesselId = request.VesselId;
+        DateTimeOffset dataEnd = days[^1].AddDays(1);
+        Result<Segment?> newestFound = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, dataEnd, inclusive: true, cancellationToken);
+        if (newestFound.IsFailure)
+        {
+            return newestFound.Error;
+        }
+
+        Segment? newest = newestFound.Value;
+        Result<(RestartPoint? Restart, List<Segment> Context, Segment? Resume)> found = await FindRestartAsync(vesselId, newest, rules, choice, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        (RestartPoint? restart, List<Segment> context, Segment? resume) = found.Value;
+        DateTimeOffset from = restart?.ContextFrom ?? days[0];
+        DateTimeOffset floor = newest?.End ?? DateTimeOffset.MinValue;
+        DateTimeOffset baseline = new[] { floor, coveredUntil, from }.Max();
+        while (true)
+        {
+            DateTimeOffset end = request.Apply ? baseline + (request.ChunkSpan ?? ChunkSpan) : dataEnd;
+            end = end >= dataEnd ? dataEnd : end;
+            Result<List<GpsFix>> read = await GpsFixReads.ReadRangeAsync(gpsFixStore, vesselId, from, end, cancellationToken);
+            if (read.IsFailure)
+            {
+                return read.Error;
+            }
+
+            // Final when the chunk holds every stored GPS fix up to the end of the data: no later day has any, and the day it ends in is whole.
+            DateTimeOffset endDay = new(end.UtcDateTime.Date, TimeSpan.Zero);
+            bool final = end >= dataEnd || (days.All(day => day <= endDay) && perDay.GetValueOrDefault(endDay) == read.Value.Count(gpsFix => gpsFix.Time >= endDay));
+
+            if (read.Value.Any(gpsFix => gpsFix.Time > floor))
+            {
+                return new Chunk(restart, read.Value, context, final, end) { Resume = resume };
+            }
+
+            if (final)
+            {
+                return (Chunk?)null;
+            }
+
+            // Nothing newer in this stretch: jump to the next day that has GPS fixes.
+            DateTimeOffset? nextDay = days.Where(day => day.AddDays(1) > end).Select(day => (DateTimeOffset?)day).FirstOrDefault();
+            if (nextDay is not { } next)
+            {
+                return (Chunk?)null;
+            }
+
+            baseline = next > end ? next : end;
+        }
+    }
+
+    // The one place that says where an incremental run restarts: the start of the latest stored segment that began at least MovingSpan before the end of the stored data, with the end of the one before it as context.
+    // A boundary newer than that is provisional (the hysteresis backdates a move or a stop once it is confirmed), so it is rewritten; an older one is final. A Leg with a checkpoint built under these rules carries on from it instead.
+    private async Task<Result<(RestartPoint? Restart, List<Segment> Context, Segment? Resume)>> FindRestartAsync(
+        string vesselId, Segment? newest, SplitRules rules, RestartChoice choice, CancellationToken cancellationToken)
+    {
+        if (newest is null)
+        {
+            return ((RestartPoint?)null, new List<Segment>(), (Segment?)null);
+        }
+
+        Result<Segment?> anchorFound = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, newest.End - rules.Segments.MovingSpan, inclusive: true, cancellationToken);
+        if (anchorFound.IsFailure)
+        {
+            return anchorFound.Error;
+        }
+
+        Segment? found = anchorFound.Value;
+        if (found is not null && choice.StepBack)
+        {
+            Result<Segment?> earlierFound = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, found.Start, inclusive: false, cancellationToken);
+            if (earlierFound.IsFailure)
+            {
+                return earlierFound.Error;
+            }
+
+            found = earlierFound.Value;
+        }
+
+        if (found is not { } anchor)
+        {
+            // Every stored boundary is still provisional: read from the first GPS fix, as a Rebuild does.
+            return ((RestartPoint?)null, new List<Segment>(), (Segment?)null);
+        }
+
+        Result<Segment?> beforeFound = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, anchor.Start, inclusive: false, cancellationToken);
+        if (beforeFound.IsFailure)
+        {
+            return beforeFound.Error;
+        }
+
+        List<Segment> context = beforeFound.Value is { } previous ? [previous] : [];
+        if (choice.UseCheckpoint && anchor is { Kind: SegmentKind.Leg, Checkpoint: { } checkpoint } && checkpoint.Rules == rules.SplitterVersion && checkpoint.Time >= anchor.Start && checkpoint.Time <= anchor.End)
+        {
+            return (new RestartPoint(anchor.Start, checkpoint.Time), context, anchor);
+        }
+
+        return beforeFound.Value is { } before
+            ? (new RestartPoint(anchor.Start, before.End < anchor.Start ? before.End : anchor.Start), context, (Segment?)null)
+            : ((RestartPoint?)null, context, (Segment?)null);
+    }
+
+    private async Task<Result<SegmentsRun>> RunRangeAsync(SegmentRunRequest request, SplitRules rules, Chunk chunk, CancellationToken cancellationToken)
+    {
+        string vesselId = request.VesselId;
         string version = rules.SplitterVersion;
-        LegStaySplit split = splitter.Split(vesselId, gpsFixes.Value, rules);
+        RestartPoint? restart = chunk.Restart;
+        LegStaySplit split = splitter.Split(new SplitRequest(vesselId, chunk.GpsFixes, rules) { RestartAt = restart?.RestartAt, Resume = chunk.Resume });
+        if (split.ResumeRejected)
+        {
+            return new SegmentsRun(split, version, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { ResumeRejected = true };
+        }
+
+        if (restart is not null && chunk.Resume is null && chunk.Context.Count > 0 && chunk.Context[^1].Kind == SegmentKind.Leg
+            && !(split.Segments.Count > 0 && split.Segments[0].Kind == SegmentKind.Stay && split.Segments[0].Start == restart.RestartAt))
+        {
+            // The Leg before the restart has no Stay after it any more (a gap judged on the GPS fix before it), so the GPS fixes at the restart belong to that Leg, which has to be rebuilt too.
+            return new SegmentsRun(split, version, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { RestartTooLate = true };
+        }
+
+        if (!chunk.Final && split.Segments.Count > 0)
+        {
+            // More GPS fixes follow this chunk, so its last segment is not open yet; the next chunk restarts at or before it.
+            List<Segment> cut = [.. split.Segments];
+            cut[^1] = cut[^1] with { Open = false };
+            split = split with { Segments = cut };
+        }
+
         HashSet<string> newIds = split.Segments.Select(segment => segment.Id).ToHashSet(StringComparer.Ordinal);
         DateTimeOffset now = Trim(timeProvider.GetUtcNow());
         string recordId = $"{Segment.DocumentType}s:{vesselId}";
@@ -133,7 +442,6 @@ public sealed class PassageLogProcessor(
         IReadOnlyList<Segment> toWrite = split.Segments;
         List<string> removeIds = [];
         int storedCount;
-        int kept = 0;
         int hiddenKept;
         int hiddenLost;
         Dictionary<string, Segment> existingById = [];
@@ -166,35 +474,36 @@ public sealed class PassageLogProcessor(
         }
         else
         {
-            Result<IReadOnlyList<Segment>> stored = await segmentStore.ListAsync(vesselId, new SegmentRange(), cancellationToken);
-            if (stored.IsFailure)
+            // An incremental run reads and rewrites only the segments from its restart; the ones before it are not read.
+            Result<IReadOnlyList<Segment>> listed = await segmentStore.ListAsync(
+                vesselId, restart is null ? new SegmentRange() : new SegmentRange(From: restart.RestartAt), cancellationToken);
+            if (listed.IsFailure)
             {
-                return stored.Error;
+                return listed.Error;
             }
 
-            existingById = stored.Value.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
-            List<Segment> stale = stored.Value.Where(segment => !newIds.Contains(segment.Id)).ToList();
+            IReadOnlyList<Segment> stored = restart is null ? listed.Value : [.. listed.Value.Where(segment => segment.Start >= restart.RestartAt)];
+            existingById = stored.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
 
-            // Same version but not produced now: the GPS fixes changed, so the derived segment goes. Another version goes only on a rebuild.
-            kept = stale.Count(segment => segment.SplitterVersion != version);
-            List<Segment> toRemove = stale.Where(segment => segment.SplitterVersion == version).ToList();
+            // Not produced now: the GPS fixes changed, so the derived segment goes (a rule change is forward only, so its version is not asked).
+            List<Segment> toRemove = stored.Where(segment => !newIds.Contains(segment.Id)).ToList();
             removeIds = [.. toRemove.Select(segment => segment.Id)];
             storedCount = toRemove.Count;
-            hiddenSpans = [.. stored.Value.Where(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible).Select(segment => (segment.Start, segment.End))];
-            hiddenKept = stored.Value.Count(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible && newIds.Contains(segment.Id));
+            hiddenSpans = [.. stored.Where(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible).Select(segment => (segment.Start, segment.End))];
+            hiddenKept = stored.Count(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible && newIds.Contains(segment.Id));
             hiddenLost = toRemove.Count(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible);
-            stayChoices = StayChoices.FromStored(stored.Value, newIds, version);
-            if (kept > 0 && request.Apply)
-            {
-                return Error.Conflict($"{kept} segment(s) of another splitter version are stored; run again with --rebuild to replace them.");
-            }
+            stayChoices = StayChoices.FromStored(stored, newIds);
+            stayChoices.AddContext(chunk.Context);
+            hiddenSpans.AddRange(chunk.Context.Where(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible).Select(segment => (segment.Start, segment.End)));
         }
 
+        // From the purge on, a Rebuild is not cancellable: the Owner's flags and kinds are only in memory until the upsert, so a cancel in between would lose them (S5).
+        CancellationToken writeToken = request.Rebuild && request.Apply ? CancellationToken.None : cancellationToken;
         // A rebuild replaces every segment, so the old ones go first without being read: one in an old stored shape could not be read.
         int purgedCount = 0;
         if (request.Rebuild && request.Apply)
         {
-            Result<int> purged = await segmentStore.DeleteAllAsync(vesselId, cancellationToken);
+            Result<int> purged = await segmentStore.DeleteAllAsync(vesselId, writeToken);
             if (purged.IsFailure)
             {
                 return purged.Error;
@@ -229,7 +538,7 @@ public sealed class PassageLogProcessor(
         StayChoiceOutcome stayOutcome = stayChoices.Apply(toWrite, existingById);
         toWrite = stayOutcome.Segments;
         SegmentWriteCounts plan = Plan(toWrite, existingById);
-        SegmentsRun run = new(split, version, plan, storedCount, kept, request.Apply)
+        SegmentsRun run = new(split, version, plan, storedCount, request.Apply)
         {
             RecordId = recordId,
             Longest = split.Segments.Count == 0 ? TimeSpan.Zero : split.Segments.Max(segment => segment.End - segment.Start),
@@ -243,6 +552,7 @@ public sealed class PassageLogProcessor(
             StayKindsKept = stayChoices.KindsKept,
             StayKindsLost = stayChoices.KindsLost,
             StayKindsByOverlap = stayOutcome.KindsByOverlap,
+            NoGpsFixes = chunk.GpsFixes.Count == 0,
         };
         if (!request.Apply)
         {
@@ -250,7 +560,7 @@ public sealed class PassageLogProcessor(
         }
 
         // Write first, then remove: a crash between leaves extra segments for the next run to clear, never a hole.
-        Result<SegmentWriteCounts> written = await segmentStore.UpsertAsync(vesselId, toWrite, cancellationToken);
+        Result<SegmentWriteCounts> written = await segmentStore.UpsertAsync(vesselId, toWrite, writeToken);
         if (written.IsFailure)
         {
             return written.Error;
@@ -259,7 +569,7 @@ public sealed class PassageLogProcessor(
         foreach (string id in forceHidden)
         {
             // The upsert keeps a stored flag, so a stored Leg that must become hidden is set on its own.
-            Result<bool> hidden = await segmentStore.SetPublicVisibleAsync(vesselId, id, false, cancellationToken);
+            Result<bool> hidden = await segmentStore.SetPublicVisibleAsync(vesselId, id, false, writeToken);
             if (hidden.IsFailure)
             {
                 return hidden.Error;
@@ -268,14 +578,14 @@ public sealed class PassageLogProcessor(
 
         foreach (string id in stayOutcome.ForceHidden)
         {
-            Result<bool> hiddenStay = await segmentStore.SetPublicVisibleAsync(vesselId, id, false, cancellationToken);
+            Result<bool> hiddenStay = await segmentStore.SetPublicVisibleAsync(vesselId, id, false, writeToken);
             if (hiddenStay.IsFailure)
             {
                 return hiddenStay.Error;
             }
         }
 
-        Result<int> removed = await segmentStore.DeleteAsync(vesselId, removeIds, cancellationToken);
+        Result<int> removed = await segmentStore.DeleteAsync(vesselId, removeIds, writeToken);
         if (removed.IsFailure)
         {
             return removed.Error;
@@ -283,6 +593,15 @@ public sealed class PassageLogProcessor(
 
         // X4: field names only. A failed append throws, so the caller never sees a quiet success.
         List<string> changed = new();
+        if (request.Source is { } source)
+        {
+            changed.Add($"source:{source}");
+            if (request.Rebuild)
+            {
+                changed.Add("rebuild");
+            }
+        }
+
         if (written.Value.Created > 0)
         {
             changed.Add("created");
@@ -309,8 +628,8 @@ public sealed class PassageLogProcessor(
         }
 
         await auditLog.AppendAsync(
-            new AuditEntry(now, Actor, vesselId, AuditActions.TrackingSegmentsCompute, Segment.DocumentType, recordId, changed),
-            cancellationToken);
+            new AuditEntry(now, request.Actor ?? Actor, vesselId, AuditActions.TrackingSegmentsCompute, Segment.DocumentType, recordId, changed),
+            writeToken);
         return run with { Written = written.Value, Removed = removed.Value + purgedCount };
     }
 
@@ -346,6 +665,37 @@ public sealed class PassageLogProcessor(
         }
 
         return string.Join(' ', parts);
+    }
+
+    internal static SegmentsRun Merge(SegmentsRun first, SegmentsRun second)
+    {
+        HashSet<string> later = second.Split.Segments.Select(segment => segment.Id).ToHashSet(StringComparer.Ordinal);
+        List<Segment> segments = [.. first.Split.Segments.Where(segment => !later.Contains(segment.Id)), .. second.Split.Segments];
+        LegStaySplit a = first.Split;
+        LegStaySplit b = second.Split;
+        LegStaySplit split = new(
+            segments, a.GpsFixesRead + b.GpsFixesRead, a.Invalid + b.Invalid, a.Duplicates + b.Duplicates, a.Outliers + b.Outliers, a.Accepted + b.Accepted, a.Gaps + b.Gaps, a.DroppedLegs + b.DroppedLegs, a.DroppedLegGpsFixes + b.DroppedLegGpsFixes);
+        return first with
+        {
+            Split = split,
+            Chunks = first.Chunks + second.Chunks,
+            Stopped = second.Stopped,
+            NothingToProcess = first.NothingToProcess && second.NothingToProcess,
+            NoGpsFixes = first.NoGpsFixes && second.NoGpsFixes,
+            Written = new SegmentWriteCounts(first.Written.Created + second.Written.Created, first.Written.Updated + second.Written.Updated, first.Written.Unchanged + second.Written.Unchanged),
+            Removed = first.Removed + second.Removed,
+            Longest = segments.Count == 0 ? TimeSpan.Zero : segments.Max(segment => segment.End - segment.Start),
+            Shortest = segments.Count == 0 ? TimeSpan.Zero : segments.Min(segment => segment.End - segment.Start),
+            HiddenKept = first.HiddenKept + second.HiddenKept,
+            HiddenLost = first.HiddenLost + second.HiddenLost,
+            HiddenByOverlap = first.HiddenByOverlap + second.HiddenByOverlap,
+            HiddenStaysKept = first.HiddenStaysKept + second.HiddenStaysKept,
+            HiddenStaysLost = first.HiddenStaysLost + second.HiddenStaysLost,
+            HiddenStaysByOverlap = first.HiddenStaysByOverlap + second.HiddenStaysByOverlap,
+            StayKindsKept = first.StayKindsKept + second.StayKindsKept,
+            StayKindsLost = first.StayKindsLost + second.StayKindsLost,
+            StayKindsByOverlap = first.StayKindsByOverlap + second.StayKindsByOverlap,
+        };
     }
 
     // The day counts say where the GPS fixes are, so no start date has to be guessed.

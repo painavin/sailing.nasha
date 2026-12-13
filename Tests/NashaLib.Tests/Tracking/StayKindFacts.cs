@@ -46,7 +46,7 @@ public sealed class StayKindDetectorFacts
     {
         SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
 
-        LegStaySplit split = new LegStaySplitter().Split(Vessels.Nasha, track.GpsFixes, new SplitRules(new SegmentOptions(), "UTC"));
+        LegStaySplit split = new LegStaySplitter(FakeZones.Always("UTC")).Split(Vessels.Nasha, track.GpsFixes, new SplitRules(new SegmentOptions(), "UTC"));
 
         Assert.Equal(2, split.Stays);
         Assert.All(split.Segments.Where(segment => segment.Kind == SegmentKind.Stay), stay => Assert.Equal(StayKindDetector.Guess(stay), (stay.StayKind!.Value, stay.StayKindSource!.Value)));
@@ -58,8 +58,8 @@ public sealed class StayKindDetectorFacts
     {
         SplitRules rules = new(new SegmentOptions(), "UTC");
 
-        Assert.Contains($";stay-kind={StayKindDetector.Version};", rules.SplitterVersion, StringComparison.Ordinal);
-        Assert.EndsWith(";tz=UTC", rules.SplitterVersion, StringComparison.Ordinal);
+        Assert.EndsWith($";stay-kind={StayKindDetector.Version}", rules.SplitterVersion, StringComparison.Ordinal);
+        Assert.DoesNotContain("tz=", rules.SplitterVersion, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class StayKindStoredFacts
         await WriteAsync(stay, body, etag);
         InMemoryGpsFixStore gpsFixes = new();
         await gpsFixes.WriteAsync(new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).GpsFixes, None);
-        PassageLogProcessor processor = new(gpsFixes, Store, new LegStaySplitter(), new InMemoryAuditLog(), TestRules.Source(null, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
+        PassageLogProcessor processor = new(gpsFixes, Store, new LegStaySplitter(FakeZones.Always("UTC")), new InMemoryAuditLog(), TestRules.Source(null, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
 
         SegmentsRun dry = (await processor.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Rebuild = true }, None)).Value;
         Result<SegmentsRun> refused = await processor.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Rebuild = true, Apply = true }, None);
@@ -207,11 +207,12 @@ public sealed class StayKindRebuildFacts
 
         public List<(int Start, int Hours)> Legs { get; set; } = [];
 
-        public LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SplitRules rules)
+        public LegStaySplit Split(SplitRequest request)
         {
+            SplitRules rules = request.Rules;
             List<Segment> segments = [.. Stays.Select(stay => SegmentStoreContract.Make(stay.Start, SegmentKind.Stay, rules.SplitterVersion, hours: stay.Hours))];
             segments.AddRange(Legs.Select(leg => SegmentStoreContract.Make(leg.Start, SegmentKind.Leg, rules.SplitterVersion, hours: leg.Hours)));
-            return new LegStaySplit(segments, gpsFixes.Count, 0, 0, 0, gpsFixes.Count, 0, 0, 0);
+            return new LegStaySplit(segments, request.GpsFixes.Count, 0, 0, 0, request.GpsFixes.Count, 0, 0, 0);
         }
     }
 
@@ -227,7 +228,7 @@ public sealed class StayKindRebuildFacts
     private static async Task<List<Segment>> StaysAsync(ISegmentStore store) =>
         [.. (await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Where(segment => segment.Kind == SegmentKind.Stay).OrderBy(segment => segment.Start)];
 
-    public static TheoryData<bool, bool> Modes() => new() { { false, false }, { true, false }, { false, true }, { true, true } };
+    public static TheoryData<bool, bool> Modes() => new() { { true, false }, { true, true } };
 
     [Theory]
     [MemberData(nameof(Modes))]
@@ -370,10 +371,20 @@ public sealed class StayKindApiFacts
     {
         public int Count { get; private set; }
 
-        public Task RequestAsync(string vesselId, CancellationToken cancellationToken) => throw new InvalidOperationException("A kind change must not wait for the batching delay.");
+        public bool FailNext { get; set; }
+
+        public Task RequeueAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task RequestAsync(string vesselId, int lateGpsFixes, CancellationToken cancellationToken) => throw new InvalidOperationException("A kind change must not wait for the batching delay.");
 
         public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken)
         {
+            if (FailNext)
+            {
+                FailNext = false;
+                throw new InvalidOperationException("the queue is down");
+            }
+
             Count++;
             return Task.CompletedTask;
         }
@@ -422,8 +433,21 @@ public sealed class StayKindApiFacts
         Assert.All(_audit.Entries, entry => Assert.Equal(AuditActions.TrackingStayKind, entry.Action));
         Assert.Equal(["kind", "kind"], _audit.Entries.Select(entry => Assert.Single(entry.ChangedFields)));
         Assert.DoesNotContain(stay.Id, string.Join('|', _audit.Entries.Select(entry => entry.TargetId)), StringComparison.Ordinal);
-        // Only the change drops the kept public answer and asks for the processing run whose second step recounts the nights.
-        Assert.Equal((1, 1), (_cache.Count, _requests.Count));
+        // Only the change drops the kept public answer; every call asks for the recount (it is idempotent), so a retry after a failed queueing still queues it.
+        Assert.Equal((1, 2), (_cache.Count, _requests.Count));
+    }
+
+    [Fact]
+    public async Task ARetryAfterTheRecountFailedToQueueStillQueuesIt()
+    {
+        (_, Segment stay) = await SeedAsync();
+        _requests.FailNext = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Api.SetAsync(LogbookApiFixture.Owner, stay.Id, new StayKindRequest(StayKind.Mooring), None));
+        Result<StayKindResponse> retry = await Api.SetAsync(LogbookApiFixture.Owner, stay.Id, new StayKindRequest(StayKind.Mooring), None);
+
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(1, _requests.Count);
     }
 
     [Fact]

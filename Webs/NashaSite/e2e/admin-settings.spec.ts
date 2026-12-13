@@ -110,7 +110,7 @@ interface ProcessStub {
 // The Process positions calls. `hold` keeps a run open until released; `busy` answers 409 like a live run.
 async function stubProcess(
   page: Page,
-  options: { hold?: boolean; busy?: boolean; hiddenLoss?: number } = {},
+  options: { hold?: boolean; busy?: boolean; hiddenLoss?: number; late?: number } = {},
 ): Promise<ProcessStub> {
   const stub: ProcessStub = { posts: [], release: () => undefined };
   const gate = new Promise<void>((resolve) => {
@@ -119,7 +119,7 @@ async function stubProcess(
   await page.route('**/api/tracking/process**', async (route: Route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/tracking/process/last') {
-      return route.fulfill({ json: sampleLastRun });
+      return route.fulfill({ json: { ...sampleLastRun, lateGpsFixes: options.late ?? 0 } });
     }
     const body = route.request().postDataJSON() as ProcessBody;
     stub.posts.push(body);
@@ -449,6 +449,18 @@ test.describe('settings page, desktop', () => {
     await expect
       .poll(() => process.posts)
       .toEqual([{ rebuild: false, confirm: false, confirmHidden: false }]);
+  });
+
+  test('the Process card says how many GPS fixes arrived late and that a Rebuild takes them in', async ({
+    page,
+  }) => {
+    await stubProcess(page, { late: 3 });
+    await open(page);
+    await nav(page).getByRole('button', { name: 'Map and tracking', exact: true }).click();
+    const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
+    await expect(
+      row.getByText('3 GPS fixes arrived that are older than the newest segment: run Rebuild.'),
+    ).toBeVisible();
   });
 
   test('Rebuild asks first, sends nothing on Cancel, and sends the confirm on Rebuild', async ({

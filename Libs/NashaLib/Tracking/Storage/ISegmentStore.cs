@@ -103,9 +103,23 @@ internal static class SegmentChecks
             && (segment.StayKindSource is not { } source || Enum.IsDefined(source));
 
     // S5 and open item #75: the splitter owns neither the public flag nor an Owner's kind, so a stored segment keeps its own.
-    public static Segment KeepOwnerChoices(Segment incoming, Segment stored) => stored.Kind == SegmentKind.Stay && stored.StayKindSource == StayKindSource.Owner
-        ? incoming with { PublicVisible = stored.PublicVisible, StayKind = stored.StayKind, StayKindSource = StayKindSource.Owner }
-        : incoming with { PublicVisible = stored.PublicVisible };
+    // D1: the zones too are judged once, when the splitter first builds the segment; a stored zone this machine does not know counts as absent.
+    // A Leg's end zone and country follow its end: they are kept only while the stored end equals the new one, so an open Leg that crosses a border moves on with the boat.
+    public static Segment KeepOwnerChoices(Segment incoming, Segment stored)
+    {
+        bool endMoved = stored.Kind == SegmentKind.Leg && stored.End != incoming.End;
+        Segment kept = incoming with
+        {
+            PublicVisible = stored.PublicVisible,
+            StartTimeZone = SegmentZones.Find(stored.StartTimeZone) is null ? incoming.StartTimeZone : stored.StartTimeZone,
+            EndTimeZone = endMoved || SegmentZones.Find(stored.EndTimeZone) is null ? incoming.EndTimeZone : stored.EndTimeZone,
+            StartCountry = SegmentCountries.IsValid(stored.StartCountry) ? stored.StartCountry : SegmentCountries.OrNull(incoming.StartCountry),
+            EndCountry = !endMoved && SegmentCountries.IsValid(stored.EndCountry) ? stored.EndCountry : SegmentCountries.OrNull(incoming.EndCountry),
+        };
+        return stored.Kind == SegmentKind.Stay && stored.StayKindSource == StayKindSource.Owner
+            ? kept with { StayKind = stored.StayKind, StayKindSource = StayKindSource.Owner }
+            : kept;
+    }
 
     public static Error NoSuchPassage => Error.NotFound("There is no such passage.");
 
@@ -120,6 +134,8 @@ internal static class SegmentChecks
     {
         Start = Trim(segment.Start),
         End = Trim(segment.End),
+        StartCountry = SegmentCountries.OrNull(segment.StartCountry),
+        EndCountry = SegmentCountries.OrNull(segment.EndCountry),
         StayKind = segment.Kind == SegmentKind.Stay ? segment.StayKind ?? StayKind.Marina : null,
         StayKindSource = segment.Kind == SegmentKind.Stay ? segment.StayKindSource ?? StayKindSource.Default : null,
     };

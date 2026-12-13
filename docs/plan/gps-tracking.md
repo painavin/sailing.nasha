@@ -223,7 +223,7 @@ In words: raw GPS fixes are cleaned of outliers, labelled moving or stopped (wit
 - [ ] **D7 Public projection.** See §3.7: a separately computed, delayed, region-only output; never a filter over the private data.
 - [ ] **D8 Incremental processing.**
   - The **trigger is built (2026-12-10, [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8))**: no timer; new GPS fixes request one queued run per vessel after a delay setting, which runs the passage log and the lifetime stats in order (the public passages are computed when asked, decision #103).
-  - **Not built:** reprocessing only the open tail (each run still reads the whole log) and splitter state per vessel with an etag; a rebuild command that re-runs everything exists as `--rebuild`.
+  - **Built since (open item #86, decision #111):** a run from new GPS fixes restarts at a stored segment and reads only from there; the button, the CLI and `--rebuild` still read everything. **Not built:** splitter state per vessel with an etag.
 
 ### 3.3a Libraries investigated (2026-12-10)
 

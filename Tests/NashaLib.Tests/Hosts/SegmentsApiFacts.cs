@@ -47,7 +47,7 @@ public sealed class SegmentsApiFacts
         SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
         List<GpsFix> gpsFixes = track.GpsFixes.Select(gpsFix => gpsFix with { VesselId = vessel }).ToList();
         await _gpsFixes.WriteAsync(gpsFixes, CancellationToken.None);
-        LegStaySplit split = new LegStaySplitter().Split(vessel, gpsFixes, _options);
+        LegStaySplit split = new LegStaySplitter(FakeZones.Always("UTC")).Split(vessel, gpsFixes, _options);
         await _segments.UpsertAsync(vessel, split.Segments, CancellationToken.None);
     }
 

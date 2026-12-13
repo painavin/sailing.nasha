@@ -57,6 +57,7 @@ public static class NashaCommandServices
         services.AddTransient<ImportGarminCommand>();
         services.AddTransient<LifetimeStatsProcessor>();
         services.AddTransient<StatsCommand>();
+        services.AddSingleton<IPositionZones>(GeoPositionZones.Instance);
         services.AddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.AddTransient<PassageLogProcessor>();
         services.AddTransient<ProcessCommand>();

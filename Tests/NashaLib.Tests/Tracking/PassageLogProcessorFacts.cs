@@ -33,7 +33,7 @@ public sealed class PassageLogProcessorFacts
     private PassageLogProcessor Processor(SegmentOptions? options = null, IAuditLog? audit = null) => new(
         _gpsFixes,
         _segments,
-        new LegStaySplitter(),
+        new LegStaySplitter(FakeZones.Always("UTC")),
         audit ?? _audit,
         TestRules.Source(options, "UTC"),
         new SettingsReader(new InMemorySettingsStore(), TimeProvider.System),
@@ -75,18 +75,19 @@ public sealed class PassageLogProcessorFacts
     }
 
     [Fact]
-    public async Task RunningTwiceChangesNothing()
+    public async Task RunningTwiceChangesNothingAndTheSecondRunSaysThereIsNothingToProcess()
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
         IReadOnlyList<Segment> before = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        int auditBefore = _audit.Entries.Count;
 
         SegmentsRun second = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
-        Assert.Equal(new SegmentWriteCounts(0, 0, 3), second.Written);
-        Assert.Equal(0, second.Removed);
+        Assert.True(second.NothingToProcess);
+        Assert.Equal(new SegmentWriteCounts(0, 0, 0), second.Written);
         Assert.Equal(before, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
-        Assert.Empty(_audit.Entries.Last().ChangedFields);
+        Assert.Equal(auditBefore, _audit.Entries.Count);
     }
 
     [Fact]
@@ -99,42 +100,45 @@ public sealed class PassageLogProcessorFacts
 
         SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 
-        Assert.Equal(new SegmentWriteCounts(0, 1, 2), run.Written);
+        Assert.Equal(new SegmentWriteCounts(0, 1, 0), run.Written);
         Assert.Equal(3, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Count);
     }
 
     [Fact]
-    public async Task ANewSplitterVersionNeedsRebuildAndThenReplacesTheOldOutputCleanly()
+    public async Task AChangedThresholdAppliesForwardOnlySoOnlyARebuildReplacesTheOldOutput()
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
         SegmentOptions changed = new() { MinLegGpsFixes = 30 };
 
-        SegmentsRun dry = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha), None)).Value;
-        Result<SegmentsRun> refused = await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
-
-        Assert.Equal(0, dry.Removed);
-        Assert.Equal(ErrorKind.Conflict, refused.Error!.Kind);
-
-        // Same starts keep their ids (overwritten); any other old segment is removed.
-        SegmentsRun rebuilt = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true }, None)).Value;
+        // Rules apply forward only: with nothing newer to process, the stored segments are left as they were and are not refused.
+        Result<SegmentsRun> ordinary = await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
         IReadOnlyList<Segment> stored = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
 
-        Assert.Equal(rebuilt.Split.Segments.Count, stored.Count);
-        Assert.All(stored, segment => Assert.Equal(new SplitRules(changed, "UTC").SplitterVersion, segment.SplitterVersion));
+        Assert.True(ordinary.IsSuccess);
+        Assert.Equal(3, stored.Count);
+        Assert.All(stored, segment => Assert.Equal(TestRules.DefaultVersion, segment.SplitterVersion));
+
+        SegmentsRun rebuilt = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true }, None)).Value;
+
+        Assert.Equal(rebuilt.Split.Segments.Count, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Count);
+        Assert.All((await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value, segment => Assert.Equal(new SplitRules(changed, "UTC").SplitterVersion, segment.SplitterVersion));
     }
 
     [Fact]
-    public async Task GpsFixesRemovedFromTheStoreRemoveTheirSameVersionSegments()
+    public async Task GpsFixesRemovedFromTheStoreChangeNothingUntilARebuildAndThenTheirSegmentsGo()
     {
         await SeedAsync();
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
         await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
         await _gpsFixes.WriteAsync(new SyntheticTrack().Start().Stay(840).GpsFixes, None);
 
-        SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
+        SegmentsRun ordinary = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
+        Assert.Equal((true, 3), (ordinary.NothingToProcess, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Count));
 
-        Assert.Equal(2, run.Removed);
+        SegmentsRun rebuilt = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true }, None)).Value;
+
+        Assert.Equal(3, rebuilt.Removed);
         Assert.Single((await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
     }
 

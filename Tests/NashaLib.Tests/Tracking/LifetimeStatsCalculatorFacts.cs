@@ -118,7 +118,8 @@ public class LifetimeStatsCalculatorFacts
     {
         LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852));
 
-        Assert.Equal([0, 0, 0, 0], [stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina, stats.CountriesVisited]);
+        Assert.Equal([0, 0, 0, 1, 0], [stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina, stats.NightsOnPassage, stats.CountriesVisited]);
+        Assert.Equal("stored-legs-3", stats.Sources[LifetimeCounters.NightsOnPassage]);
         Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.MilesSailed]);
         Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.Passages]);
         Assert.All(

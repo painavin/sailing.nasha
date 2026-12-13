@@ -38,20 +38,42 @@ public sealed record LifetimeStatsRun(LifetimeStats Stats, LifetimeStats? Previo
     public bool Changed => !Stats.SameResultAs(Previous);
 }
 
+public sealed class LifetimeStatsRunRequest(string vesselId, string actor)
+{
+    public string VesselId { get; } = vesselId ?? throw new ArgumentNullException(nameof(vesselId));
+
+    public string Actor { get; } = actor ?? throw new ArgumentNullException(nameof(actor));
+
+    public bool Apply { get; init; }
+
+    // False for a recount that only needs the stored segments: no GPS fix is read.
+    public bool WithFreshness { get; init; } = true;
+
+    // A hand run (X4): "cli" puts `source:cli` on the audit entry, so a hand run has one entry of the same shape as the passage log's.
+    public string? Source { get; init; }
+}
+
 public sealed class LifetimeStatsProcessor(
     IGpsFixStore gpsFixStore,
     ISegmentStore segmentStore,
     ILifetimeStatsStore statsStore,
     IAuditLog auditLog,
     IOptionsMonitor<LifetimeStatsOptions> statsOptions,
-    SplitRulesSource rulesSource,
     ISettingsReader settings,
     TimeProvider timeProvider)
 {
-    public const string OtherVersionMessage = "Segments of another splitter version are stored; run tracking process with --rebuild before the lifetime stats.";
+    public const string OtherVersionMessage = "A stored segment has a splitter version this build does not trust; run tracking process with --rebuild before the lifetime stats.";
 
-    public async Task<Result<LifetimeStatsRun>> RunAsync(string vesselId, bool apply, string actor, CancellationToken cancellationToken)
+    public Task<Result<LifetimeStatsRun>> RunAsync(string vesselId, bool apply, string actor, CancellationToken cancellationToken) =>
+        RunAsync(new LifetimeStatsRunRequest(vesselId, actor) { Apply = apply }, cancellationToken);
+
+    public async Task<Result<LifetimeStatsRun>> RunAsync(LifetimeStatsRunRequest request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
+
+        string vesselId = request.VesselId;
+        bool apply = request.Apply;
+        string actor = request.Actor;
         if (!Vessels.IsKnown(vesselId))
         {
             return Error.NotFound("There is no such vessel.");
@@ -79,18 +101,26 @@ public sealed class LifetimeStatsProcessor(
             return listed.Error;
         }
 
-        // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Segments of another splitter version would overlap the current ones.
+        // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Older splitter versions are valid (rules apply forward only); a stamp that is malformed or from a newer build fails closed.
         List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
-        if (listed.Value.Any(segment => segment.SplitterVersion != rulesSource.Current.SplitterVersion))
+        if (listed.Value.Any(segment => !SplitterVersions.IsAccepted(segment.SplitterVersion)))
         {
             return Error.Conflict(OtherVersionMessage);
         }
 
-        LifetimeStats stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now) { BoatTimeZone = rulesSource.Current.BoatTimeZone });
-        Result<List<GpsFix>> newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
-        if (newest.IsFailure)
+        LifetimeStats stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now));
+
+        // Freshness is only for a person at the command line; the queue's recount reads no GPS fix at all.
+        List<GpsFix> newestGpsFixes = [];
+        if (request.WithFreshness)
         {
-            return newest.Error;
+            Result<List<GpsFix>> newest = await GpsFixReads.ReadNewestAsync(gpsFixStore, vesselId, DateTimeOffset.MaxValue, now, cancellationToken);
+            if (newest.IsFailure)
+            {
+                return newest.Error;
+            }
+
+            newestGpsFixes = newest.Value;
         }
 
         Result<LifetimeStats?> previous = await statsStore.GetAsync(vesselId, cancellationToken);
@@ -102,7 +132,7 @@ public sealed class LifetimeStatsProcessor(
         LifetimeStatsRun run = new(stats, previous.Value, legs.Count, apply)
         {
             RecordId = $"{LifetimeStats.DocumentType}:{vesselId}",
-            Freshness = SegmentFreshness.Of(listed.Value, newest.Value),
+            Freshness = request.WithFreshness ? SegmentFreshness.Of(listed.Value, newestGpsFixes) : new SegmentFreshness(null, null),
         };
         if (!apply)
         {
@@ -117,7 +147,7 @@ public sealed class LifetimeStatsProcessor(
 
         // X4: field names only. A failed append throws, so the caller never sees a quiet success.
         await auditLog.AppendAsync(
-            new AuditEntry(now, actor, vesselId, AuditActions.StatsLifetimeCompute, LifetimeStats.DocumentType, run.RecordId, ChangedCounters(stats, previous.Value)),
+            new AuditEntry(now, actor, vesselId, AuditActions.StatsLifetimeCompute, LifetimeStats.DocumentType, run.RecordId, request.Source is { } source ? [$"source:{source}", .. ChangedCounters(stats, previous.Value)] : ChangedCounters(stats, previous.Value)),
             cancellationToken);
         return run;
     }
@@ -140,6 +170,7 @@ public sealed class LifetimeStatsProcessor(
         Add(LifetimeCounters.NightsAtAnchor, previous is null || stats.NightsAtAnchor != previous.NightsAtAnchor);
         Add(LifetimeCounters.NightsOnMooring, previous is null || stats.NightsOnMooring != previous.NightsOnMooring);
         Add(LifetimeCounters.NightsInMarina, previous is null || stats.NightsInMarina != previous.NightsInMarina);
+        Add(LifetimeCounters.NightsOnPassage, previous is null || stats.NightsOnPassage != previous.NightsOnPassage);
         Add(LifetimeCounters.CountriesVisited, previous is null || stats.CountriesVisited != previous.CountriesVisited);
         return changed;
     }

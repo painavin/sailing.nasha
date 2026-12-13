@@ -51,7 +51,7 @@ public sealed class PassageLogSettingsFacts
     }
 
     private static PassageLogProcessor Processor(ISettingsReader reader) =>
-        new(new InMemoryGpsFixStore(), new InMemorySegmentStore(), new LegStaySplitter(), new InMemoryAuditLog(), TestRules.Source(null, "UTC"), reader, TimeProvider.System);
+        new(new InMemoryGpsFixStore(), new InMemorySegmentStore(), new LegStaySplitter(FakeZones.Always("UTC")), new InMemoryAuditLog(), TestRules.Source(null, "UTC"), reader, TimeProvider.System);
 
     private sealed class CountingReader : ISettingsReader
     {

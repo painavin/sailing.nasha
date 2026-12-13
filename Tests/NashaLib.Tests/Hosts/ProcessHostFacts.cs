@@ -175,7 +175,7 @@ public sealed class ProcessApiFacts
             ProcessRunStatus.Stopped,
             started,
             started,
-            "Stopped after step 1; run the rest with NashaApp tracking process and tracking stats.",
+            "Stopped after step 1: the time budget ran out; what is left is still to process.",
             [
                 new ProcessStepSummary(ProcessRunner.PassageLogStep, ProcessStepStatus.Done, "x", new Dictionary<string, int> { ["legs"] = 1 }),
                 new ProcessStepSummary(ProcessRunner.LifetimeStatsStep, ProcessStepStatus.NotRun, "Not started.", new Dictionary<string, int>()),
@@ -192,7 +192,7 @@ public sealed class ProcessApiFacts
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
-        await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000, version: "old")], None);
+        harness.GpsFixReads.ReadError = Error.Conflict("The GPS fix store is busy.");
 
         Result<ProcessRunResponse> ran = await ApiFor(harness).RunAsync(LogbookApiFixture.Owner, _plain, None);
 
@@ -205,7 +205,7 @@ public sealed class ProcessApiFacts
     public async Task TheLastRunSaysQueuedAndTheDelayInWords()
     {
         ProcessHarness harness = new();
-        await harness.Requests.RequestAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
         ProcessApi api = ApiFor(harness);
 
         ProcessLastResponse before = (await api.LastAsync(LogbookApiFixture.Owner, None)).Value;
@@ -392,7 +392,7 @@ public sealed class ProcessHostFacts
 
     // ---- Stay kind (S3, open item #75), both hosts
 
-    private const string StayKind = "/api/tracking/stays/segment:nasha:stay:1/kind";
+    private const string StayKindPath = "/api/tracking/stays/segment:nasha:stay:1/kind";
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
@@ -405,7 +405,7 @@ public sealed class ProcessHostFacts
         await using WebApplication app = await StartAsync();
         using HttpClient client = ClientFor(app, devUser);
 
-        using HttpResponseMessage put = await client.PutAsync(StayKind, Json("{\"kind\":\"Anchor\"}"));
+        using HttpResponseMessage put = await client.PutAsync(StayKindPath, Json("{\"kind\":\"Anchor\"}"));
 
         Assert.Equal(expected, put.StatusCode);
         Assert.True(put.Headers.CacheControl?.NoStore);
@@ -419,11 +419,11 @@ public sealed class ProcessHostFacts
         using HttpClient crew = ClientFor(app, "crew");
         string big = $"{{\"kind\":\"Anchor\",\"padding\":\"{new string('x', StayKindRoutes.MaxRequestBytes + 10)}\"}}";
 
-        using HttpResponseMessage crewBig = await crew.PutAsync(StayKind, Json(big));
-        using HttpResponseMessage ownerBig = await owner.PutAsync(StayKind, Json(big));
-        using HttpResponseMessage empty = await owner.PutAsync(StayKind, Json("{}"));
-        using HttpResponseMessage unknownKind = await owner.PutAsync(StayKind, Json("{\"kind\":\"Dock\"}"));
-        using HttpResponseMessage notJson = await owner.PutAsync(StayKind, new StringContent("anchor", Encoding.UTF8, "text/plain"));
+        using HttpResponseMessage crewBig = await crew.PutAsync(StayKindPath, Json(big));
+        using HttpResponseMessage ownerBig = await owner.PutAsync(StayKindPath, Json(big));
+        using HttpResponseMessage empty = await owner.PutAsync(StayKindPath, Json("{}"));
+        using HttpResponseMessage unknownKind = await owner.PutAsync(StayKindPath, Json("{\"kind\":\"Dock\"}"));
+        using HttpResponseMessage notJson = await owner.PutAsync(StayKindPath, new StringContent("anchor", Encoding.UTF8, "text/plain"));
 
         Assert.Equal(HttpStatusCode.Forbidden, crewBig.StatusCode);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, ownerBig.StatusCode);

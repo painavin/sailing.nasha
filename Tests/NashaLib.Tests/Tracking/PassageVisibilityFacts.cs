@@ -173,7 +173,7 @@ public sealed class PassageVisibilityProcessingFacts
     private readonly InMemoryAuditLog _audit = new();
 
     private PassageLogProcessor Processor(SegmentOptions? options = null, ISegmentStore? store = null) => new(
-        _gpsFixes, store ?? _segments, new LegStaySplitter(), _audit, TestRules.Source(options, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
+        _gpsFixes, store ?? _segments, new LegStaySplitter(FakeZones.Always("UTC")), _audit, TestRules.Source(options, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
 
     private static SegmentRunRequest Apply(bool rebuild = false, bool confirm = false) =>
         new(Vessels.Nasha) { Apply = true, Rebuild = rebuild, ConfirmHiddenLoss = confirm };
@@ -222,7 +222,7 @@ public sealed class PassageVisibilityProcessingFacts
         await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
         await _gpsFixes.WriteAsync(new SyntheticTrack().Start().Stay(840).GpsFixes, None);
 
-        SegmentsRun run = (await Processor().RunAsync(Apply(), None)).Value;
+        SegmentsRun run = (await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true, ConfirmHiddenLoss = true }, None)).Value;
 
         Assert.Equal((0, 1), (run.HiddenKept, run.HiddenLost));
         Assert.DoesNotContain(SegmentKind.Leg, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Select(segment => segment.Kind));
@@ -416,11 +416,12 @@ public sealed class PassageVisibilityOverlapFacts
     {
         public List<(int Start, int Hours)> Legs { get; set; } = [];
 
-        public LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SplitRules rules)
+        public LegStaySplit Split(SplitRequest request)
         {
+            SplitRules rules = request.Rules;
             List<Segment> segments = [SegmentStoreContract.Make(0, SegmentKind.Stay, rules.SplitterVersion, hours: 1)];
             segments.AddRange(Legs.Select(leg => SegmentStoreContract.Make(leg.Start, SegmentKind.Leg, rules.SplitterVersion, hours: leg.Hours)));
-            return new LegStaySplit(segments, gpsFixes.Count, 0, 0, 0, gpsFixes.Count, 0, 0, 0);
+            return new LegStaySplit(segments, request.GpsFixes.Count, 0, 0, 0, request.GpsFixes.Count, 0, 0, 0);
         }
     }
 
@@ -442,8 +443,8 @@ public sealed class PassageVisibilityOverlapFacts
         Assert.True((await store.SetPublicVisibleAsync(Vessels.Nasha, legs[legIdx].Id, false, None)).Value);
     }
 
-    // Every case in a normal run and in a rebuild, over memory and over the Cosmos store on its fake.
-    public static TheoryData<bool, bool> Modes() => new() { { false, false }, { true, false }, { false, true }, { true, true } };
+    // Every case in a rebuild (the only run that re-splits what is stored), over memory and over the Cosmos store on its fake.
+    public static TheoryData<bool, bool> Modes() => new() { { true, false }, { true, true } };
 
     [Theory]
     [MemberData(nameof(Modes))]
@@ -567,12 +568,12 @@ public sealed class PassageVisibilityOverlapFacts
         await processor.RunAsync(Run(false), None);
         await HideAsync(store, 0);
         _splitter.Legs = [(2, 10), (20, 22)];
-        await processor.RunAsync(Run(false), None);
-        SegmentsRun again = (await processor.RunAsync(Run(false), None)).Value;
+        await processor.RunAsync(Run(true), None);
+        SegmentsRun again = (await processor.RunAsync(Run(true), None)).Value;
 
         List<Segment> legs = await LegsAsync(store);
         await store.SetPublicVisibleAsync(Vessels.Nasha, legs[1].Id, true, None);
-        SegmentsRun afterShow = (await processor.RunAsync(Run(false), None)).Value;
+        SegmentsRun afterShow = (await processor.RunAsync(Run(true), None)).Value;
 
         Assert.Equal(0, again.HiddenByOverlap);
         Assert.False((await LegsAsync(store))[0].PublicVisible);
@@ -689,7 +690,7 @@ public sealed class PassageVisibilityApiFacts
         SplitRules rules = new(new SegmentOptions(), "UTC");
         SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320);
         await gpsFixes.WriteAsync(track.GpsFixes, None);
-        await _segments.UpsertAsync(Vessels.Nasha, new LegStaySplitter().Split(Vessels.Nasha, track.GpsFixes, rules).Segments, None);
+        await _segments.UpsertAsync(Vessels.Nasha, new LegStaySplitter(FakeZones.Always("UTC")).Split(Vessels.Nasha, track.GpsFixes, rules).Segments, None);
         Segment leg = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Single(segment => segment.Kind == SegmentKind.Leg);
         await _segments.SetPublicVisibleAsync(Vessels.Nasha, leg.Id, false, None);
         SegmentsApi segmentsApi = new(_segments, gpsFixes, new TestOptionsMonitor<SegmentOptions>(rules.Segments), new RoleGuard(), new FixedTimeProvider(_now), new Microsoft.Extensions.Logging.Testing.FakeLogger<SegmentsApi>());

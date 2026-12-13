@@ -24,16 +24,21 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Settings;
 
 
 namespace NashaLib.Tracking;
 
 public interface IProcessRequests
 {
-    Task RequestAsync(string vesselId, CancellationToken cancellationToken);
+    // New GPS fixes were written; lateGpsFixes of them are at or before the end of the newest stored segment (only a Rebuild reprocesses those). What is unprocessed is derived from the data.
+    Task RequestAsync(string vesselId, int lateGpsFixes, CancellationToken cancellationToken);
 
-    // For an Owner's own change (a Stay kind): the run is queued at once, not after the batching wait for new GPS fixes.
+    // For an Owner's own change (a Stay kind): only the stats recount is owed, queued at once and not after the batching wait for new GPS fixes.
     Task RequestNowAsync(string vesselId, CancellationToken cancellationToken);
+
+    // A run stopped before it finished: queue the rest at once. Throws if it cannot, so the failure is never silent.
+    Task RequeueAsync(string vesselId, CancellationToken cancellationToken);
 }
 
 // The queue the messages go to: Azure Storage in Azure, an in-process one in Local (NashaWeb runs the worker).
@@ -61,11 +66,43 @@ public sealed record ProcessMessage(string Vessel)
 }
 
 // The command line: nothing is queued, the importer tells the person to run the steps.
-public sealed class ManualProcessRequests : IProcessRequests
+public sealed class ManualProcessRequests(IProcessRunStore? store = null) : IProcessRequests
 {
-    public Task RequestAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
+    // Nothing is queued, but the late count still goes onto the run record, so the Process card says it.
+    public async Task RequestAsync(string vesselId, int lateGpsFixes, CancellationToken cancellationToken)
+    {
+        if (store is null || lateGpsFixes <= 0)
+        {
+            return;
+        }
+
+        for (int attemptIdx = 0; attemptIdx < 5; attemptIdx++)
+        {
+            Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
+            if (read.IsFailure)
+            {
+                throw new InvalidOperationException($"The run record couldn't be read: {read.Error.Message}");
+            }
+
+            TrackingRun before = read.Value?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle);
+            Result<bool> written = await store.TryWriteAsync(vesselId, before with { PositionsPending = true, LateGpsFixes = before.LateGpsFixes + lateGpsFixes }, read.Value?.ETag, cancellationToken);
+            if (written.IsFailure)
+            {
+                throw new InvalidOperationException($"The run record couldn't be written: {written.Error.Message}");
+            }
+
+            if (written.Value)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException("The run record kept changing; the late GPS fixes could not be recorded.");
+    }
 
     public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task RequeueAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 public sealed class ProcessRequests(
@@ -78,34 +115,66 @@ public sealed class ProcessRequests(
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
 
-    public Task RequestAsync(string vesselId, CancellationToken cancellationToken) => RequestAfterAsync(vesselId, options.CurrentValue.Delay, cancellationToken);
+    // The tries to merge a request into a record that keeps changing under us.
+    [FixedLimit(FixedLimitArea.Processing, "Tries to merge a processing request into the run record when it keeps changing", "attempts")]
+    private const int MergeAttempts = 5;
 
-    public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken) => RequestAfterAsync(vesselId, TimeSpan.Zero, cancellationToken);
+    public Task RequestAsync(string vesselId, int lateGpsFixes, CancellationToken cancellationToken) =>
+        MergeAsync(vesselId, options.CurrentValue.Delay, run => run with { PositionsPending = true, LateGpsFixes = run.LateGpsFixes + lateGpsFixes }, cancellationToken);
 
-    private async Task RequestAfterAsync(string vesselId, TimeSpan delay, CancellationToken cancellationToken)
+    public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken) =>
+        MergeAsync(vesselId, TimeSpan.Zero, run => run with { StatsPending = true }, cancellationToken);
+
+    public Task RequeueAsync(string vesselId, CancellationToken cancellationToken) => MergeAsync(vesselId, TimeSpan.Zero, run => run, cancellationToken);
+
+    private async Task MergeAsync(string vesselId, TimeSpan delay, Func<TrackingRun, TrackingRun> change, CancellationToken cancellationToken)
     {
-        Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
-        if (read.IsFailure)
-        {
-            throw new InvalidOperationException($"The run record couldn't be read: {read.Error.Message}");
-        }
-
-        StoredRun? current = read.Value;
-        if (current?.Run.Requested == true)
-        {
-            return;
-        }
-
         DateTimeOffset now = timeProvider.GetUtcNow();
-        TrackingRun flagged = (current?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle)) with { Requested = true, RequestedAt = now };
-        Result<bool> written = await store.TryWriteAsync(vesselId, flagged, current?.ETag, cancellationToken);
-        if (written.IsFailure)
+        bool sendMessage = false;
+        for (int attemptIdx = 0; attemptIdx < MergeAttempts; attemptIdx++)
         {
-            throw new InvalidOperationException($"The run record couldn't be written: {written.Error.Message}");
+            Result<StoredRun?> read = await store.GetAsync(vesselId, cancellationToken);
+            if (read.IsFailure)
+            {
+                throw new InvalidOperationException($"The run record couldn't be read: {read.Error.Message}");
+            }
+
+            StoredRun? current = read.Value;
+            TrackingRun before = current?.Run ?? new TrackingRun(vesselId, ProcessRunState.Idle);
+
+            // The wish is merged even when a message is already queued, so a second kind of work is never lost.
+            TrackingRun merged = change(before);
+            sendMessage = !before.Requested;
+            if (sendMessage)
+            {
+                merged = merged with { Requested = true, RequestedAt = now };
+            }
+
+            if (merged == before && current is not null)
+            {
+                return;
+            }
+
+            Result<bool> written = await store.TryWriteAsync(vesselId, merged, current?.ETag, cancellationToken);
+            if (written.IsFailure)
+            {
+                throw new InvalidOperationException($"The run record couldn't be written: {written.Error.Message}");
+            }
+
+            if (written.Value)
+            {
+                break;
+            }
+
+            // Lost the race: read again, so the merge is never dropped.
+            sendMessage = false;
+            if (attemptIdx == MergeAttempts - 1)
+            {
+                throw new InvalidOperationException("The run record kept changing; the processing request could not be recorded.");
+            }
         }
 
-        // Lost the race: someone else set the flag, and they send the message.
-        if (!written.Value)
+        if (!sendMessage)
         {
             return;
         }

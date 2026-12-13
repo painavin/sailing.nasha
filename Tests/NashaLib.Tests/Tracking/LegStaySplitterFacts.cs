@@ -19,7 +19,7 @@ public sealed class LegStaySplitterFacts
     private static readonly TimeSpan _night = TimeSpan.FromMinutes(840);
 
     private static LegStaySplit Split(IEnumerable<GpsFix> gpsFixes, SplitRules? options = null) =>
-        new LegStaySplitter().Split(Vessels.Nasha, [.. gpsFixes], options ?? _defaults);
+        new LegStaySplitter(FakeZones.Always((options ?? _defaults).BoatTimeZone)).Split(Vessels.Nasha, [.. gpsFixes], options ?? _defaults);
 
     private static LegStaySplit Split(SyntheticTrack track, SplitRules? options = null) => Split(track.GpsFixes, options);
 
@@ -407,7 +407,7 @@ public sealed class LegStaySplitterFacts
         Assert.NotEqual(_defaults.SplitterVersion, changed.SplitterVersion);
         Assert.All(first.Segments, segment => Assert.Equal(_defaults.SplitterVersion, segment.SplitterVersion));
         Assert.StartsWith(LegStaySplitter.RulesVersion + ";", _defaults.SplitterVersion, StringComparison.Ordinal);
-        Assert.NotEqual(_defaults.SplitterVersion, otherZone.SplitterVersion);
+        Assert.Equal(_defaults.SplitterVersion, otherZone.SplitterVersion);
     }
 
     [Fact]

@@ -32,8 +32,8 @@ Why a diameter, with made-up numbers: a boat on 150 m of chain swings through ab
 GPS fixes 180 m east and 180 m west of the anchor are 360 m apart and one Stay; GPS fixes 210 m either side (420 m) are too spread to be one candidate with the shipped diameter.
 
 Tests: `LegStaySplitterFacts` covers a daylight saving change both ways (`ALocalMidnightIsFoundAcrossDaylightSavingChanges`).
-A changed zone is a different splitter version and needs `--rebuild`.
-Pick the new zone from the "Boat time zone" menu on the settings page (General, "The boat"); it is the one zone setting, so the site shows times in it too. A value saved earlier under `Nasha:Tracking:Segments:BoatTimeZone` is no longer read ([admin settings, time zone menu](admin-settings.md#time-zone-settings-a-menu-not-typing)).
+The zone of a Leg or Stay comes from its position (GeoTimeZone) and is stored on it; the setting is only the fallback when the lookup cannot answer, so changing it re-judges nothing ([decision #112](../decisions/README.md#decision-112)).
+Pick the new zone from the "Boat time zone" menu on the settings page (General, "The boat"); the site shows times in it, and the splitter uses it only as that fallback. A value saved earlier under `Nasha:Tracking:Segments:BoatTimeZone` is no longer read ([admin settings, time zone menu](admin-settings.md#time-zone-settings-a-menu-not-typing)).
 
 ## 4. The record (`Segment`)
 
@@ -58,11 +58,11 @@ A corrupt document (text date, missing field, wrong id or vessel) throws `Invali
 
 ## 6. `NashaApp tracking process [--apply] [--rebuild] [--confirm] [--vessel] [--env]`
 
-`PassageLogProcessor` reads the whole position log, splits it, compares with what is stored and, with `--apply`, upserts and then removes stale Segments, then writes one audit entry `tracking.segments.compute` (field names `created`, `updated`, `removed`; counts only).
+`PassageLogProcessor` processes the GPS fixes newer than the newest stored segment (or, with `--rebuild`, the whole position log): it splits them, compares with what is stored and, with `--apply`, upserts and then removes stale Segments, then writes one audit entry `tracking.segments.compute` (field names `created`, `updated`, `removed`; counts only). A run by hand writes that one entry only, with you as the actor and the field `source:cli` (and `rebuild`) first.
 How it works and the rebuild rule: [GPS fix processing §5.4](../architecture/gps-fix-processing.md#54-running-it-and-the-segment-store).
 
 - A dry run is the default.
-- `--rebuild` is needed after a threshold or time zone change: segments of another splitter version are removed only with it; without it an apply fails with a conflict that says so (a dry run lists them). **A rebuild keeps the Owner's hidden Legs hidden by Leg id** (S5); it prints how many hidden passages have no matching Leg afterwards, in the dry run and the apply. A new Leg over the same time is hidden in its place (the overlap rule, [§6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)); check them afterwards. An `--apply --rebuild` with a count above zero fails unless `--confirm` is added, before anything is purged ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
+- A threshold or zone change applies forward only ([decision #110](../decisions/README.md#decision-110)): an ordinary run no longer refuses stored segments of another version. There are two ways to run: Process positions (the queue, the button and this verb without `--rebuild`) handles only what is unprocessed, restarting at the latest segment that began a moving span before the end of the stored data ([decision #116](../decisions/README.md#decision-116)), and **never reprocesses GPS fixes that arrive older than the newest segment** (the Process card and the import say how many and tell you to rebuild); `--rebuild` removes every stored segment first and is the only run that reads all history and derives a stored zone again. After a deploy no rebuild is needed. **A rebuild keeps the Owner's hidden Legs hidden by Leg id** (S5); it prints how many hidden passages have no matching Leg afterwards, in the dry run and the apply. A new Leg over the same time is hidden in its place (the overlap rule, [§6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)); check them afterwards. An `--apply --rebuild` with a count above zero fails unless `--confirm` is added, before anything is purged ([GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)).
 - The production guard (`--env prod`, typed `prod`, owner sign-in) applies to `--apply`.
 - Output is counts, the longest and shortest duration and a `Took` line, never a position.
 
@@ -89,7 +89,7 @@ Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
 The mechanism is described in [GPS fix processing §3](../architecture/gps-fix-processing.md#3-the-pipeline-end-to-end): there is no timer; new GPS fixes set a flag and queue one delayed message; `ProcessRunner` takes a lock with a lease and a time budget, writes the audit entry first, and runs the two steps in order (the passage log, the lifetime stats).
 This section keeps what is specific to using it.
 
-**By hand:** `NashaApp tracking process --apply` runs step 1 only, under the same run lock and lease as the button (source Cli); a live run gives a Busy refusal and nothing is written. A dry run takes no lock ([GPS fix processing](../architecture/gps-fix-processing.md#32-the-run-service)).
+**By hand:** `NashaApp tracking process --apply` runs step 1 only, under the same run lock and lease as the button (source Cli). It keeps going by itself: when a loop stops at the time margin it takes the lock again and continues from what is unprocessed, printing one line of counts per loop ("Loop 3: 4 chunks, 2,310 GPS fixes processed, 6 segments written, more left, 41 s so far") and ending with "Done in 5 loops, nothing left to process". A rebuild is one run that renews its lease while it works. a live run gives a Busy refusal and nothing is written. A dry run takes no lock ([GPS fix processing](../architecture/gps-fix-processing.md#32-the-run-service)).
 
 **The Process positions button** (Settings, Map and tracking, Processing; Owner only): `POST /api/tracking/process` with `{ rebuild, confirm }` calls `ProcessRunner.RunAsync` with source Button and the signed-in owner's object id as the actor, so the audit entries `tracking.process.run` (and `tracking.process.rebuild`) carry the owner.
 The role is checked first on both hosts and before the body is read; `rebuild` without `confirm` is a 400 on the `confirm` field and nothing runs; a live run is a 409 (`ErrorKind.Busy`); the queue can never rebuild.

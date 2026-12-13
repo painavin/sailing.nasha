@@ -29,7 +29,7 @@ using NashaLib.Settings;
 namespace NashaLib.Tracking;
 
 public sealed partial class GpsFixIngest(
-    IGpsFixStore store, IRawPayloadStore rawStore, IAuditLog auditLog, TimeProvider timeProvider, IProcessRequests? processRequests = null) : IGpsFixIngest
+    IGpsFixStore store, IRawPayloadStore rawStore, IAuditLog auditLog, TimeProvider timeProvider, IProcessRequests? processRequests = null, ISegmentStore? segmentStore = null) : IGpsFixIngest
 {
     // GPS fixes per store call; the Cosmos store groups them by partition and batches itself. Documented in position-data.md.
     [FixedLimit(FixedLimitArea.Processing, "GPS fixes written to the store in one call", "GPS fixes")]
@@ -89,6 +89,10 @@ public sealed partial class GpsFixIngest(
             return result with { Elapsed = timeProvider.GetElapsedTime(startedAt) };
         }
 
+        // The late count is read before anything is written: if the segment read fails, nothing is stored, and a retry still writes, audits and requests.
+        // A written GPS fix at or before the end of the newest stored segment is late: ordinary processing starts after that end, so only a Rebuild picks it up.
+        int lateCandidates = await CountLateAsync(request.Source.VesselId, toWrite, now, cancellationToken);
+
         // 4 comes before 3: a written GPS fix must point at a payload that exists, and the name is the content hash so a retry reuses it.
         Result<StoredRawPayload?> raw = await KeepRawAsync(request, now, cancellationToken);
         if (raw.IsFailure)
@@ -111,19 +115,22 @@ public sealed partial class GpsFixIngest(
 
         TimeSpan writeElapsed = timeProvider.GetElapsedTime(writeStartedAt);
 
+        int late = Math.Min(lateCandidates, written.Value.Written);
+
         // 5
-        await AppendAuditAsync(request, written.Value.Written, now, cancellationToken);
+        await AppendAuditAsync(request, written.Value.Written, late, now, cancellationToken);
 
         // D8: new GPS fixes mean the legs, public passages and stats are out of date. Duplicates alone change nothing, so ask for nothing.
         if (written.Value.Written > 0 && processRequests is not null)
         {
-            await processRequests.RequestAsync(request.Source.VesselId, cancellationToken);
+            await processRequests.RequestAsync(request.Source.VesselId, late, cancellationToken);
         }
 
         return result with
         {
             Written = written.Value.Written,
             WriteDuplicates = written.Value.Duplicates,
+            LateGpsFixes = late,
             RawPayloadName = raw.Value?.Name,
             RawBytesKept = raw.Value?.Bytes ?? 0,
             RawPayloadCreated = raw.Value is { AlreadyStored: false },
@@ -255,7 +262,7 @@ public sealed partial class GpsFixIngest(
     }
 
     // X4: one entry per request that wrote, counts only; a failed append throws so the caller sees it.
-    internal async Task AppendAuditAsync(GpsFixIngestRequest request, int written, DateTimeOffset now, CancellationToken cancellationToken)
+    internal async Task AppendAuditAsync(GpsFixIngestRequest request, int written, int late, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (written == 0)
         {
@@ -270,8 +277,26 @@ public sealed partial class GpsFixIngest(
                 request.Source.Kind == GpsFixSourceKind.Import ? AuditActions.TelemetryImport : AuditActions.TelemetryIngest,
                 "gpsFixes",
                 request.Source.Source,
-                [$"written:{written.ToString(CultureInfo.InvariantCulture)}"]),
+                late > 0
+                    ? [$"written:{written.ToString(CultureInfo.InvariantCulture)}", $"late:{late.ToString(CultureInfo.InvariantCulture)}"]
+                    : [$"written:{written.ToString(CultureInfo.InvariantCulture)}"]),
             cancellationToken);
+    }
+
+    private async Task<int> CountLateAsync(string vesselId, IReadOnlyList<GpsFix> toWrite, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (segmentStore is null || toWrite.Count == 0)
+        {
+            return 0;
+        }
+
+        Result<Segment?> newest = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, now.AddDays(1), inclusive: true, cancellationToken);
+        if (newest.IsFailure)
+        {
+            throw new InvalidOperationException($"The newest segment couldn't be read: {newest.Error.Message}");
+        }
+
+        return newest.Value is { } segment ? toWrite.Count(gpsFix => gpsFix.Time <= segment.End) : 0;
     }
 
     private static void Count(SortedDictionary<GpsFixRejectReason, int> counts, GpsFixRejectReason reason) =>

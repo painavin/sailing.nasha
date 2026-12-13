@@ -87,7 +87,7 @@ Goal: the paisa layout ([tech-stack §2](../architecture/tech-stack.md#2-reposit
 
 ### 0b. Trials
 
-The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Results go in [trials.md](trials.md), and anything that changes a choice gets a decision-log entry.
+The seven trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Results go in [trials.md](trials.md), and anything that changes a choice gets a decision-log entry.
 
 | Order | Trial | Needed before | Answers open question |
 |---|---|---|---|
@@ -97,6 +97,7 @@ The six trials are listed in [tech-stack §10](../architecture/tech-stack.md#10-
 | 4 | **Cosmos DB free tier:** full-text search, and how much telemetry it can take | Phase 3 (search, P7) and Phase 4a (sets how often the boat checks in) | — |
 | 5 | **Astro rebuild on publish,** with private content kept out of every build | Phase 2 | — |
 | 6 | **Map tiles:** PMTiles on Blob compared with MapTiler and Azure Maps | Phase 4a | Q-9 |
+| 7 | **Place names from our own map tiles:** read the PMTiles by byte range from C# and see what the tiles name (open items #6 and #70) | the region name on Where we are, stay names and the stay kind detector | D2 |
 
 *(Q-n refers to item n in [requirements §15](../product/requirements.md#15-open-questions-and-items-to-verify).)*
 

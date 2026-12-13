@@ -379,3 +379,53 @@ While sign-up is on, a stranger could create an account but still can't get in (
 Toggle: `PATCH https://graph.microsoft.com/beta/identity/authenticationEventsFlows/<flow id>` with `onInteractiveAuthFlowStart.isSignUpAllowed` ([disable sign-up](https://learn.microsoft.com/entra/external-id/customers/how-to-disable-sign-up-user-flow)).
 `NashaApp users invite` now does these steps, emailing the link and returning, then `users finish` gives the role and closes sign-up (decision #59): see the [users runbook](../runbooks/users.md).
 
+## Trial 7: place names from our own map tiles
+
+> Status: **RUN** locally 2026-12-12; the production script is not yet run. Open items #6 (place names) and #70 (the region name on Where we are). Read-only; nothing is deployed and nothing is merged.
+
+### Question
+
+The production basemap (`tiles.pmtiles` and the dated copy in the private `basemap` container) is the Protomaps build 4.15.2 of OpenStreetMap data dated 2026-12-09, with the layers `places`, `pois`, `water`, `earth` and `boundaries`, zoom 0 to 15 ([basemap guide](../guides/basemap.md)). The trial answers:
+
+1. **Can C# read that file** with the Function app's own identity, by byte range, without a download: the archive header and directories, then one tile? Does `PMTiles.NET` (0.1.2) do it (v3 archives, reading from an Azure blob, leaf directories, gzip, maintenance), or do we need a small reader of our own (about 200 lines)? The tile is decoded with `NetTopologySuite.IO.VectorTiles.Mapbox`.
+2. **What do our tiles name?** For the 26 stored segments (13 Legs, 13 Stays: the Stay centre, the Leg start and end) and a few synthetic points, which layer and kind comes back: marina, cay or island, town, named water, or only a region? How many get nothing?
+3. **How long does a lookup take** and how many range reads (cold, then with the directory cached)?
+4. **Is the answer deterministic** for the same file (two runs, two dated copies)?
+5. **Which source gives the right country** (ISO 3166-1 alpha-2) for a point, for the stored `startCountry` and `endCountry` of open item #88: (a) our tiles (`boundaries` lines, `places` labels), (b) Natural Earth country polygons with a point-in-polygon test, or (c) the time zone's country from the tz database? Per source: how many points get a country, none, or disagree with another source (counts only), the cost, and the borders it cannot decide.
+
+The outcome is a source for place names (one of: **tiles are enough**; **tiles plus GeoNames** (cays, marinas, anchorages, CC BY 4.0) for what the tiles lack; or **region only for now**) and a source for the country.
+
+### What the documentation says
+
+To fill in (Microsoft Learn and the PMTiles v3 specification): the header layout (127 bytes), the Hilbert tile id, the directory encoding, the compression of directories and tiles, `BlobClient.DownloadStreamingAsync` with an `HttpRange`, and the Protomaps layer and `kind` values in the `pois` and `places` layers.
+
+### Method
+
+- Branch `agent/place-names-trial`, read-only, **never merged**. Nothing under `Libs/` or `Webs/` changes; the code lives in a trial folder that is deleted when the trial ends (prototypes are temporary).
+- Local runs read `~/.nasha-data/basemap/bvi-fll.pmtiles` from disk (a bounding box from the BVI to Florida via the Bahamas); production runs read `tiles.pmtiles` in `svnashastorage` with Navin's own sign-in (`az login`), run by Navin from a script the agent writes in `~/.nasha-data/`.
+- Positions come from the stored segments through the existing read path. **Names and coordinates never go into the repo, a test, a doc or a report**: the agent writes them to a local file in `~/.nasha-data/` only, and reports counts and kinds.
+- Tests, if any, use a tiny synthetic PMTiles file built in the test with invented places.
+- No Azure change. No `--env prod` from the agent: Navin runs the production step.
+
+### Steps
+
+1. Read the PMTiles v3 specification and the Protomaps layer documentation; list the `kind` values of `pois`, `places`, `water` and `earth` that could name a marina, a cay, an anchorage, a town or a region.
+2. Evaluate `PMTiles.NET` against the local file, then write the minimal reader if it falls short.
+3. Decode tiles with `NetTopologySuite.IO.VectorTiles.Mapbox`; pick the nearest named feature, or the one that contains the point, by kind priority.
+4. Run the 26 segments and the synthetic points locally; count by kind.
+5. Write `~/.nasha-data/place-names-trial.ps1` for Navin to run against the production file; he pastes the counts.
+6. Time the lookups (cold, cached) and count range reads; run twice for determinism.
+
+### Expected results
+
+Region and town names for every point; some marinas as `pois`; small cays and anchorages possibly missing (cartographic tiles drop features that do not pass their own rules). We expect **tiles plus GeoNames**, and the trial shows how large the gap is.
+
+### Results
+
+> Run 2026-12-12 on `agent/place-names-trial` (last commit `fcd38a9`, never merged; the code lives in `Trials/PlaceNames/` on that branch). Local part run; the production part is the script `~/.nasha-data/place-names-trial.ps1`, written and not yet run. No names or coordinates are in this section.
+
+- **Reading the file.** A C# PMTiles v3 reader of 222 lines reads the header, the root directory, a leaf directory and a tile by byte range: 3 reads cold (16 KiB for header and root, one leaf, one tile), then 1 per new tile. Its tile bytes match `PMTiles.NET` 0.1.2 exactly. `PMTiles.NET` also works over a stream, but its URL source cannot authenticate to a private blob, it has no metadata access or cache bound, one maintainer and a README saying "not fully tested". `NetTopologySuite.IO.VectorTiles.Mapbox` 1.1.0 decodes the tiles. The Azure blob read (`BlobClient` with an `HttpRange`, `DefaultAzureCredential`) is written and compiles but was not run.
+- **What the tiles name** (39 local segment points: 13 Stay centres, 13 Leg starts, 13 Leg ends; 23 synthetic points). The file holds more kinds than the Protomaps documentation lists: `places` (city, town, village, hamlet, neighbourhood, macrohood, country and region at low zoom), `pois` (marina, harbour, bay, beach, ferry terminal, boat rental, slipway), `water` (bay, strait, reef, canal, dock), `earth|island` (named but rare), `boundaries` (country lines). **There is no anchorage kind.** Best name by priority (marina within 300 m, island within 300 m, named water within 300 m, town within 5 km, region): local points marina 4, named water 9, town 11, region only 15, nothing 0; island or cay 0 within 300 m (17 within 1.5 km). A town lies within 20 km for 39 of 39 points. So 15 of 39 (38%) get only a region and 4 of 39 (10%) a marina.
+- **Speed and determinism.** A 27-tile lookup (three scans at zoom 15, 12 and 7) takes a median of 28 ms cold and 15 ms warm on local disk; a lean lookup (one tile at zoom 15 and one at low zoom) would be about 5 reads cold, about 2 warm. The classification hash is identical on two runs of the same file. Network cost, the world file's larger directories (cold reads may be 4 or more) and the comparison of `tiles.pmtiles` with the dated copy come from the production script.
+- **Country (question 5).** (a) Our tiles cannot give an ISO code: country labels carry only a name and a Wikidata id, country lines were absent within 80 km of nearly every point, and the nearest label disagreed with Natural Earth on 6 of 18 local points; not recommended. (b) Natural Earth 10 m countries (public domain, 12 MiB): 21 of 39 local points fall in the sea (the polygons are land only), all within 22 km (12 nautical miles) of land; with a "nearest polygon within 22 km" rule 39 of 39 are decided, and only 3 of 23 synthetic open-ocean points stay undecided. The map units variant gave identical answers. (c) The time zone's country through `zone.tab`: 39 of 39 decided, 0 disagreements with Natural Earth, but 6 of 39 local points are in `America/Puerto_Rico`, a zone shared by 20 countries, so a zone alone cannot say which; GeoTimeZone 7.0.0 returns ocean zones for open water. Not decidable near a border: land borders between neighbours, and open sea beyond 12 nautical miles.
+- **Outcome.** Tiles are not enough for cays, anchorages and most marinas: **tiles plus GeoNames** (CC BY 4.0, not yet measured; a short follow-up trial) is the recommended source for place names, with **region only** as the fallback. For the country: **Natural Earth with the 22 km nearest-polygon rule, the time zone as a cross-check**, and an empty country for open ocean. Decisions and follow-ups are open items #88 and #90.

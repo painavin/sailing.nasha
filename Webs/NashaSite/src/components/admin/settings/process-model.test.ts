@@ -75,6 +75,16 @@ describe('the Process positions status line', () => {
     expect(statusLines(sampleLastRun)[0]).not.toContain('queued');
   });
 
+  it('says how many GPS fixes arrived late and that only a Rebuild takes them in, and nothing when none did', () => {
+    expect(statusLines({ ...sampleLastRun, lateGpsFixes: 1 })).toContain(
+      '1 GPS fix arrived that is older than the newest segment: run Rebuild.',
+    );
+    expect(statusLines({ ...sampleLastRun, lateGpsFixes: 3 })).toContain(
+      '3 GPS fixes arrived that are older than the newest segment: run Rebuild.',
+    );
+    expect(statusLines(sampleLastRun).join(' ')).not.toContain('Rebuild');
+  });
+
   it('says so when nothing has run yet', () => {
     expect(statusLines({ ...sampleLastRun, last: null })[0]).toBe('No run has finished yet.');
   });
