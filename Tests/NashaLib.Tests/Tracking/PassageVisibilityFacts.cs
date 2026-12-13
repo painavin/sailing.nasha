@@ -341,7 +341,7 @@ public sealed class PassageVisibilityProcessingFacts
         string output = console.OutWriter.ToString();
         Assert.True(dry.IsSuccess);
         Assert.Contains("WARNING: 1 hidden passage has no matching leg", output, StringComparison.Ordinal);
-        Assert.Contains("Add --apply --confirm", output, StringComparison.Ordinal);
+        Assert.Contains("what --apply would lose", output, StringComparison.Ordinal);
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
         Assert.True(confirmed.IsSuccess);
         Assert.False((await LegOfAsync(harness.Segments)).PublicVisible);

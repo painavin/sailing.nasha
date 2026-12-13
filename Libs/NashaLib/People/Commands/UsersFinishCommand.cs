@@ -66,8 +66,6 @@ internal sealed class FinishOptions(UsersConnection connection, string email, st
 
     public bool Apply { get; init; }
 
-    public bool Yes { get; init; }
-
     public bool KeepOpen { get; init; }
 }
 
@@ -79,14 +77,12 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
         Option<string> email = UsersCommands.EmailOption();
         Option<string> role = UsersCommands.RoleOption();
         Option<bool> apply = UsersCommands.ApplyOption();
-        Option<bool> yes = UsersCommands.YesOption();
         Option<bool> keepOpen = new("--keep-open") { Description = "Give the role but leave sign-up ON (for inviting several people)." };
         Command verb = new("finish", "After 'users invite': give the person their role and close sign-up (dry run unless --apply).")
         {
             email,
             role,
             apply,
-            yes,
             keepOpen,
         };
         connection.AddTo(verb);
@@ -99,7 +95,6 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
                     new FinishOptions(connection.Read(parseResult), parseResult.GetValue(email) ?? string.Empty, parseResult.GetValue(role) ?? string.Empty)
                     {
                         Apply = parseResult.GetValue(apply),
-                        Yes = parseResult.GetValue(yes),
                         KeepOpen = parseResult.GetValue(keepOpen),
                     },
                     cancellationToken)),
@@ -181,13 +176,6 @@ internal sealed class UsersFinishCommand(UsersSession session, INashaConsole con
     {
         if (!plan.Change.IsEmpty)
         {
-            Result confirmed = await session.ConfirmAsync($"This will give a role to {person.Email}.", "yes", options.Yes, cancellationToken);
-            if (confirmed.IsFailure)
-            {
-                await PrintStateAsync(flow.IsSignUpAllowed);
-                return confirmed;
-            }
-
             try
             {
                 await connected.People.ApplyAsync(plan.Snapshot, plan.User, plan.Change, cancellationToken);

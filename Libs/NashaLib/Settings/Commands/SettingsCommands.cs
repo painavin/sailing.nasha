@@ -57,7 +57,6 @@ internal static class SettingsCommands
         Option<FileInfo?> file = new("--file") { Description = "Read the value (JSON) from this file, for lists such as privacy zones; keeps coordinates out of shell history." };
         Option<bool> apply = new("--apply") { Description = "Save it. Without it nothing is written." };
         Option<string?> ifMatch = new("--if-match") { Description = "The etag the dry run printed; --apply needs it, so a change made meanwhile is refused." };
-        Option<bool> confirm = new("--confirm") { Description = "Confirm a change that needs it (alarm settings, lowering the public delay, removing or shrinking a privacy zone)." };
         Option<string?> category = new("--category") { Description = "Only this category slug: general, public, map, projects, media, people, alerts, advanced, about." };
 
         Command list = new("list", "List the settings with their values.") { category };
@@ -66,16 +65,16 @@ internal static class SettingsCommands
         Command get = new("get", "Show one setting and its etag.") { key };
         cli.SetVerbAction<SettingsCommand>(get, (command, parse, token) => command.GetAsync(parse.GetValue(key)!, token));
 
-        Command set = new("set", "Change a setting (dry run unless --apply).") { key, value, file, apply, ifMatch, confirm };
+        Command set = new("set", "Change a setting (dry run unless --apply).") { key, value, file, apply, ifMatch };
         cli.SetVerbAction<SettingsCommand>(
             set,
-            (command, parse, token) => command.SetAsync(parse.GetValue(key)!, parse.GetValue(value), parse.GetValue(file), parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
+            (command, parse, token) => command.SetAsync(parse.GetValue(key)!, parse.GetValue(value), parse.GetValue(file), parse.GetValue(apply), parse.GetValue(ifMatch), token),
             writes: parse => parse.GetValue(apply));
 
-        Command reset = new("reset", "Reset a setting to its default (dry run unless --apply).") { key, apply, ifMatch, confirm };
+        Command reset = new("reset", "Reset a setting to its default (dry run unless --apply).") { key, apply, ifMatch };
         cli.SetVerbAction<SettingsCommand>(
             reset,
-            (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(ifMatch), parse.GetValue(confirm), token),
+            (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(ifMatch), token),
             writes: parse => parse.GetValue(apply));
 
         return new Command(Name, "The owner's settings (decision #88).") { list, get, set, reset, SettingsFileCommands.BuildExport(cli), SettingsFileCommands.BuildImport(cli), SettingsDocsCommands.Build(cli) };
@@ -117,7 +116,7 @@ internal sealed class SettingsCommand(
         return Result.Success();
     }
 
-    public async Task<Result> SetAsync(string key, string? text, FileInfo? file, bool apply, string? ifMatch, bool confirm, CancellationToken cancellationToken)
+    public async Task<Result> SetAsync(string key, string? text, FileInfo? file, bool apply, string? ifMatch, CancellationToken cancellationToken)
     {
         if (!SettingsCatalog.TryGet(key, out SettingDefinition? definition))
         {
@@ -145,10 +144,11 @@ internal sealed class SettingsCommand(
         if (!apply)
         {
             await console.Out.WriteLineAsync($"Dry run: {key} would be set. Add --apply --if-match {current.Value.ETag} to save it.");
+            await WriteLoosensAsync(definition, current.Value.Value, parsed.Value);
             return Result.Success();
         }
 
-        Result<SettingState> saved = await service.SaveAsync(Edit(key, ifMatch, confirm), parsed.Value, cancellationToken);
+        Result<SettingState> saved = await service.SaveAsync(Edit(key, ifMatch), parsed.Value, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error;
@@ -158,7 +158,7 @@ internal sealed class SettingsCommand(
         return Result.Success();
     }
 
-    public async Task<Result> ResetAsync(string key, bool apply, string? ifMatch, bool confirm, CancellationToken cancellationToken)
+    public async Task<Result> ResetAsync(string key, bool apply, string? ifMatch, CancellationToken cancellationToken)
     {
         Result<SettingState> current = await service.GetAsync(SettingsCommands.OwnerRoles, key, cancellationToken);
         if (current.IsFailure)
@@ -169,10 +169,11 @@ internal sealed class SettingsCommand(
         if (!apply)
         {
             await console.Out.WriteLineAsync($"Dry run: {key} would go back to its default. Add --apply --if-match {current.Value.ETag} to do it.");
+            await WriteLoosensAsync(current.Value.Definition, current.Value.Value, current.Value.Definition.Default);
             return Result.Success();
         }
 
-        Result<SettingState> reset = await service.ResetAsync(Edit(key, ifMatch, confirm), cancellationToken);
+        Result<SettingState> reset = await service.ResetAsync(Edit(key, ifMatch), cancellationToken);
         if (reset.IsFailure)
         {
             return reset.Error;
@@ -184,8 +185,17 @@ internal sealed class SettingsCommand(
 
     private string Actor() => SettingsCommands.ActorFor(nasha.Value, guard.Value);
 
-    private SettingsEdit Edit(string key, string? ifMatch, bool confirm) =>
-        new(Actor(), SettingsCommands.OwnerRoles, key, ifMatch) { Confirm = confirm };
+    // --apply is the confirmation (decision #123), so the dry run says what the change loosens; no value is printed.
+    private async Task WriteLoosensAsync(SettingDefinition definition, JsonNode? before, JsonNode? after)
+    {
+        if (SettingsService.NeedsConfirmation(definition, before, after))
+        {
+            await console.Out.WriteLineAsync("  This change loosens an alarm or privacy setting (lowers the public delay or sets it to 0, removes or shrinks a privacy zone, or changes an alarm). --apply saves it.");
+        }
+    }
+
+    private SettingsEdit Edit(string key, string? ifMatch) =>
+        new(Actor(), SettingsCommands.OwnerRoles, key, ifMatch) { Confirm = true };
 
     // Sensitive values (zones, recipients) are shown as a count, so a terminal log never holds a coordinate or an address.
     private static string Line(SettingState state)

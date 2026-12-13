@@ -29,22 +29,17 @@ namespace NashaLib.Settings;
 public enum ImportAction
 {
     Change,
-    Reset,
-
-    // --replace leaves an alarm or privacy setting alone.
-    Kept,
     Unchanged,
 }
 
+// NeedsConfirmation only marks the dry run's line: --apply is the confirmation (decision #123).
 public sealed record PlannedEntry(SettingDefinition Definition, ImportAction Action, JsonNode? Before, JsonNode? After, string ETag, bool NeedsConfirmation);
 
-public sealed record SettingsImportPlan(IReadOnlyList<PlannedEntry> Entries, IReadOnlyList<SettingsFileProblem> Problems, bool Replace)
+public sealed record SettingsImportPlan(IReadOnlyList<PlannedEntry> Entries, IReadOnlyList<SettingsFileProblem> Problems)
 {
-    public int Changed => Entries.Count(entry => entry.Action is ImportAction.Change or ImportAction.Reset);
+    public int Changed => Entries.Count(entry => entry.Action == ImportAction.Change);
 
     public int Unchanged => Entries.Count(entry => entry.Action == ImportAction.Unchanged);
-
-    public int Kept => Entries.Count(entry => entry.Action == ImportAction.Kept);
 
     public int NeedingConfirmation => Entries.Count(entry => entry.NeedsConfirmation);
 }
@@ -52,8 +47,6 @@ public sealed record SettingsImportPlan(IReadOnlyList<PlannedEntry> Entries, IRe
 public sealed class SettingsApplyOptions(string actor)
 {
     public string Actor { get; } = actor;
-
-    public bool Confirm { get; init; }
 }
 
 public sealed record SettingsApplyOutcome(IReadOnlyList<string> Written, IReadOnlyList<string> NotWritten, Error? Failure);
@@ -87,7 +80,7 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
     }
 
     // Nothing is written. A problem anywhere refuses the whole file, so Entries are only trusted when Problems is empty.
-    public async Task<Result<SettingsImportPlan>> PlanAsync(ParsedSettingsFile file, bool replace, CancellationToken cancellationToken)
+    public async Task<Result<SettingsImportPlan>> PlanAsync(ParsedSettingsFile file, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(file);
 
@@ -124,26 +117,22 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
             {
                 entries.Add(entry);
             }
-            else if (replace && !file.Values.Any(pair => pair.Key == definition.Key) && PlanAbsent(states[definition.Key]) is { } absent)
-            {
-                entries.Add(absent);
-            }
         }
 
         if (problems.Count == 0)
         {
             Error? together = await service.CheckTogetherAsync(
-                entries.Where(entry => entry.Action is ImportAction.Change or ImportAction.Reset).ToDictionary(entry => entry.Definition.Key, entry => entry.Action == ImportAction.Reset ? null : entry.After, StringComparer.Ordinal),
+                entries.Where(entry => entry.Action == ImportAction.Change).ToDictionary(entry => entry.Definition.Key, entry => entry.After, StringComparer.Ordinal),
                 cancellationToken);
             if (together is not null)
             {
                 // An options message could carry a value, so it is shown only when no sensitive setting is involved.
-                bool sensitive = entries.Any(entry => entry.Definition.Sensitive && entry.Action is ImportAction.Change or ImportAction.Reset);
+                bool sensitive = entries.Any(entry => entry.Definition.Sensitive && entry.Action == ImportAction.Change);
                 problems.Add(new SettingsFileProblem(string.Empty, sensitive ? "The settings are not valid together (details hidden: a sensitive setting is involved)." : "The settings are not valid together: " + together.Message));
             }
         }
 
-        return new SettingsImportPlan(entries, problems, replace);
+        return new SettingsImportPlan(entries, problems);
     }
 
     // Safety rules first, then one SaveAsync/ResetAsync per key with the ETag the plan read; the first failure stops the run and says what was and was not written.
@@ -157,28 +146,18 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
             return Error.Validation("The file has problems; nothing was written.");
         }
 
-        if (plan.Replace && !options.Confirm)
-        {
-            return Error.Validation("confirm", "--replace resets settings that are not in the file. Add --confirm to go ahead; nothing was written.");
-        }
-
-        if (plan.NeedingConfirmation > 0 && !options.Confirm)
-        {
-            return Error.Validation("confirm", $"{plan.NeedingConfirmation} change(s) need --confirm (alarm settings, lowering the public delay or setting it to 0, removing or shrinking a privacy zone); nothing was written.");
-        }
-
         // Tightening first, so a run between two writes never sees a looser delay without its zone (S3, S4); the sort is stable.
-        List<PlannedEntry> todo = plan.Entries.Where(entry => entry.Action is ImportAction.Change or ImportAction.Reset).OrderBy(entry => IsTightening(entry) ? 0 : 1).ToList();
+        List<PlannedEntry> todo = plan.Entries.Where(entry => entry.Action == ImportAction.Change).OrderBy(entry => IsTightening(entry) ? 0 : 1).ToList();
         List<string> written = new();
         for (int entryIdx = 0; entryIdx < todo.Count; entryIdx++)
         {
             PlannedEntry entry = todo[entryIdx];
-            SettingsEdit edit = new(options.Actor, SettingsCommands.OwnerRoles, entry.Definition.Key, entry.ETag) { Confirm = options.Confirm };
+            SettingsEdit edit = new(options.Actor, SettingsCommands.OwnerRoles, entry.Definition.Key, entry.ETag) { Confirm = true };
             Error? failure;
             bool stored = false;
             try
             {
-                Result<SettingState> saved = entry.Action == ImportAction.Reset ? await service.ResetAsync(edit, cancellationToken) : await service.SaveAsync(edit, entry.After, cancellationToken);
+                Result<SettingState> saved = await service.SaveAsync(edit, entry.After, cancellationToken);
                 failure = saved.IsFailure ? saved.Error : null;
             }
             catch (Exception problem) when (problem is not OperationCanceledException)
@@ -212,18 +191,13 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
         try
         {
             Result<JsonNode?> now = await service.ReadStoredAsync(entry.Definition, cancellationToken);
-            return now.IsSuccess && SettingsCodec.SameValue(now.Value ?? entry.Definition.Default, entry.Action == ImportAction.Reset ? entry.Definition.Default : entry.After);
+            return now.IsSuccess && SettingsCodec.SameValue(now.Value ?? entry.Definition.Default, entry.After);
         }
         catch (Exception problem) when (problem is not OperationCanceledException)
         {
             return false;
         }
     }
-
-    // The one rule for what --replace never resets (CLAUDE.md: alarm and privacy settings never change as a side effect): any
-    // setting that asks for confirmation, plus the alerts and the public-and-privacy areas. Derived from the catalog, so a new one is kept automatically.
-    internal static bool IsKeptByReplace(SettingDefinition definition) =>
-        definition.Confirmation != SettingConfirmation.None || definition.Category is SettingCategory.AlertsAndDevices or SettingCategory.PublicAndPrivacy;
 
     // The one definition of "tightening": a privacy setting that gets stricter (longer delay, bigger hold-back, zones only added or grown).
     // Anything not decidable here (alarms, other settings, unreadable zones) counts as loosening and is written last.
@@ -245,22 +219,6 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
 
         System.Text.Json.JsonElement element = System.Text.Json.JsonSerializer.SerializeToElement(node);
         return element.ValueKind == System.Text.Json.JsonValueKind.Number && element.TryGetDecimal(out number);
-    }
-
-    private static PlannedEntry? PlanAbsent(SettingState state)
-    {
-        SettingDefinition definition = state.Definition;
-        if (IsKeptByReplace(definition))
-        {
-            return new PlannedEntry(definition, ImportAction.Kept, state.Value, state.Value, state.ETag, false);
-        }
-
-        if (state.IsDefault || SettingsCodec.SameValue(state.Value, definition.Default))
-        {
-            return new PlannedEntry(definition, ImportAction.Unchanged, state.Value, state.Value, state.ETag, false);
-        }
-
-        return new PlannedEntry(definition, ImportAction.Reset, state.Value, definition.Default, state.ETag, SettingsService.NeedsConfirmation(definition, state.Value, definition.Default));
     }
 
     private async Task<PlannedEntry?> PlanKeyAsync(SettingState state, JsonNode? raw, List<SettingsFileProblem> problems, CancellationToken cancellationToken)

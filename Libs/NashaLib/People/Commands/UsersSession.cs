@@ -110,17 +110,12 @@ internal sealed class UsersSession(IEntraConnector connector, IOptions<EntraOpti
         }
     }
 
-    // Typed confirmation: `yes`, or the exact thing named. skip is --yes; redirected input can't confirm.
-    public async Task<Result> ConfirmAsync(string prompt, string expected, bool skip, CancellationToken cancellationToken)
+    // Typed confirmation of the exact thing named (only `users remove` asks); redirected input can't confirm.
+    public async Task<Result> ConfirmAsync(string prompt, string expected, CancellationToken cancellationToken)
     {
-        if (skip)
-        {
-            return Result.Success();
-        }
-
         if (!console.IsInputInteractive)
         {
-            return Error.Forbidden("This needs a typed confirmation, but input is redirected. Run it in a terminal or add --yes (not for remove).");
+            return Error.Forbidden("This needs a typed confirmation, but input is redirected. Run it in a terminal.");
         }
 
         await console.Out.WriteAsync($"{prompt} Type '{expected}' to continue: ");

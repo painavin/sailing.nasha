@@ -125,6 +125,9 @@
 | 118 | 2026-12-12 | [Active development: a live passage-log run may be a few minutes off near a stop or start until a Rebuild; no restart margin, version guard or lease heartbeat; the checkpoint is an optimisation.](#decision-118) | Decided; supersedes the "equals a Rebuild" claim of [#113](#decision-113), the exactness of [#115](#decision-115), [#116](#decision-116) and the version guard of [#110](#decision-110) |
 | 119 | 2026-12-12 | [Days sailed: the distinct local calendar dates on which any Leg was underway, a fifth counter, API only.](#decision-119) | Decided |
 | 120 | 2026-12-12 | [The country of a segment comes from Natural Earth polygons with a 22.2 km sea rule and is stored like the zone; countries visited counts the distinct stored countries.](#decision-120) | Decided |
+| 121 | 2026-12-13 | [One private, git-ignored working folder, `<repo root>/.nasha-data/`; the local database moves to `.nasha-data/localdb/`.](#decision-121) | Decided |
+| 122 | 2026-12-13 | [The settings export and import have no "inside the repository" path guard; the default folder is `.nasha-data/`.](#decision-122) | Decided |
+| 123 | 2026-12-13 | [The CLI has no second confirmation: `--confirm`, `--replace` and `--yes` are removed, and `--apply` alone confirms.](#decision-123) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2296,10 +2299,29 @@ Navin's decision of 2026-12-12 (open item #88, the outcome of [Trial 7](../plan/
 - **Rejected options:** map-tile place labels (they carry no ISO code), the time zone's country (a zone serves several), a hosted geocoder (a third party would see every position), counting countries a Leg only crosses (the polygons would have to be walked along the track).
 - **Status:** Decided
 
+<a id="decision-121"></a>
+
 ### 121. One private, git-ignored working folder, `<repo root>/.nasha-data/`; the local database moves to `.nasha-data/localdb/`.
 - **Decided (Navin, 2026-12-13).** The repository is public, so everything private lives in one folder at its root that git ignores: the local SQLite file, raw payloads and media (`.nasha-data/localdb/`, replacing `.local/` from decision #48), the basemap and Natural Earth files (`.nasha-data/basemap/`, replacing `~/.nasha-data/basemap`), and settings exports (`.nasha-data/settings-<env>.json`). Relative defaults resolve under the repository root (`NashaDataFolder`), found by the folder with `global.json`.
 - **The settings-export guard.** `settings export` and `import` still refuse any path inside the repository (decision #101) with one exception: a path whose typed form and real path (every link followed) are both under `<repo root>/.nasha-data/`, and where `.nasha-data` is not itself a link. A sibling such as `.nasha-data-x/`, `docs/`, a `..` climb, a link into or out of the folder, or a different letter case is still refused. The exception is safe only because `.gitignore` carries `.nasha-data/`; a test checks that line.
 - **Git worktrees.** Each agent worktree has its own `.nasha-data/` and so its own database. The basemap and countries files are not shared unless `Nasha:Basemap:Directory` and `Nasha:Countries:File` (existing options) point at the main checkout; no new setting was added.
 - **No migration code.** Navin moves the old files by hand; data is rebuilt at each major decision.
 - **Supersedes** the `.local/` path in decision #48 and the `~/.nasha-data` locations named in the basemap and settings-export docs; the old bodies are unchanged.
+- **Status:** Decided
+
+<a id="decision-122"></a>
+
+### 122. The settings export and import have no "inside the repository" path guard; the default folder is `<repo root>/.nasha-data/`.
+- **Decided (Navin, 2026-12-13): "we do not want to plan for user stupidity with features like export guard".** `settings export` and `import` accept any path given with `--file`. The default stays `<repo root>/.nasha-data/settings-<env>.json`, git-ignored, and the export still prints that the file holds personal data.
+- **Supersedes** the rule in decision #101 that the verbs refuse a file inside the repository (link resolution included), and the narrowed form of it in decision #121. Everything else in #101 and #121 stands: owner-only file mode, dry run unless `--apply`, `--confirm`, `--replace`, the audit, the prod sign-in.
+- **Kept:** a test fails if `.gitignore` loses the `.nasha-data/` line.
+- **Status:** Decided
+
+<a id="decision-123"></a>
+
+### 123. The CLI has no second confirmation: `--confirm`, `--replace` and `--yes` are removed, and `--apply` alone confirms.
+- **Decided (Navin, 2026-12-13): drop the double confirm, remove replace and yes.** `settings set`, `settings reset`, `settings import` and `tracking process --rebuild` lose `--confirm`; `settings import` loses `--replace` (an import writes only the keys in the file); the `users` verbs lose `--yes` and their typed `yes` prompt.
+- **What the dry run prints instead.** `settings set` and `reset` say when a change loosens an alarm or privacy setting; `settings import` marks each such line "loosens an alarm or privacy setting" and counts them; `tracking process --rebuild` prints the WARNING with the count of Owner-hidden Legs and Stays and Owner-set Stay kinds that would be lost. `--apply` then saves it. A file exported from another environment still prints its warning, and `--apply` goes ahead.
+- **Kept.** `--env prod`, the typed `prod` and the owner sign-in (`ProductionGuard`); `users remove`'s typed exact email; the HTTP API's `confirm` flags and the Rebuild button's second confirmation (`ProcessRunRequest.ConfirmHiddenLoss`, `SettingsEdit.Confirm`), which the CLI now sets itself.
+- **Supersedes** the `--confirm` and `--replace` rules in decisions #52, #53 and #101 and the typed `yes` in the users runbook; old bodies are unchanged.
 - **Status:** Decided

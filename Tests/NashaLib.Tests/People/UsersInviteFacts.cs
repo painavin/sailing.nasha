@@ -37,7 +37,7 @@ public class UsersInviteFacts
     }
 
     private static InviteOptions Options(UsersHarness harness, bool apply = true, bool noEmail = false, int minutes = 15, bool wait = true) =>
-        new(harness.Connection, Email, "crew") { Apply = apply, NoEmail = noEmail, WindowMinutes = minutes, Yes = true, Wait = wait };
+        new(harness.Connection, Email, "crew") { Apply = apply, NoEmail = noEmail, WindowMinutes = minutes, Wait = wait };
 
     [Fact]
     public async Task ByDefaultInviteOpensEmailsAndReturnsWithTheWindowOn()

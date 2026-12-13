@@ -224,8 +224,8 @@ Nothing else is lost: GPS fixes are untouched, and the rebuild carries over ever
 
 1. **Publish** by pushing to `main` (CI's `publish-fn` and `publish-site`).
    **Setup for any production run of `NashaApp`:** the CLI reads three public production values and your Entra object id from the environment: `Nasha__Storage__CosmosEndpoint` (`https://svnasha-cosmos.documents.azure.com:443/`), `Nasha__Storage__BlobEndpoint` (`https://svnashastorage.blob.core.windows.net/`), `Nasha__SecretStore__VaultName` (`svnasha-kv`) and `NASHA_OWNER_OBJECT_ID` (`az ad signed-in-user show --query id -o tsv`, needed to write). `~/.nasha-data/rebuild-prod-stays.ps1` sets them for one run and removes them afterwards.
-2. **Dry run** with your own sign-in: `NashaApp tracking process --rebuild --env prod`. Read its "Hidden passages" and "Stays" lines; if some have no matching segment after the run, the apply needs `--confirm` and those become visible again.
-3. **Apply:** `NashaApp tracking process --apply --rebuild --env prod` (add `--confirm` only if step 2 said so), then `NashaApp tracking stats --apply --env prod`.
+2. **Dry run** with your own sign-in: `NashaApp tracking process --rebuild --env prod`. Read its "Hidden passages" and "Stays" lines; if some have no matching segment after the run, the dry run prints a WARNING, and `--apply` accepts it: those become visible again.
+3. **Apply:** `NashaApp tracking process --apply --rebuild --env prod` (read the WARNING from step 2 first; `--apply` accepts it), then `NashaApp tracking stats --apply --env prod`.
 4. **Check:** the public Where we are page shows the passages and Stays again, and the stats page shows the night counters.
 
 ## 5. Rebuilding from nothing
@@ -345,7 +345,7 @@ The token only exists once that PUT has started, so it takes two deployments ([`
 
 ### 5.6 Configure the site for first use, or restore the settings
 
-Uses `NashaApp settings export` and `import` ([admin settings §11](../guides/admin-settings.md#11-export-and-import-decision-101)). **Nothing is applied without `--apply`.** The file holds personal data (privacy zones, emails): keep it in `.nasha-data/` at the repository root (git-ignored), never anywhere else in the repository (the verbs refuse a path inside it), and never commit or share it.
+Uses `NashaApp settings export` and `import` ([admin settings §11](../guides/admin-settings.md#11-export-and-import-decision-101)). **Nothing is applied without `--apply`.** The file holds personal data (privacy zones, emails): keep it in `.nasha-data/` at the repository root (git-ignored), and never commit or share it (any `--file` path is accepted).
 
 1. **Get a file to edit.** For a new site, a template of the defaults; to restore or tidy, the current values:
    ```bash
@@ -353,14 +353,14 @@ Uses `NashaApp settings export` and `import` ([admin settings §11](../guides/ad
    dotnet run --project Apps/NashaApp -- settings export --env prod --file .nasha-data/settings-prod.json   # type prod; your Azure sign-in is checked too
    ```
 2. **Edit it.** Change only the `value` of the settings you want; delete the entries you don't care about, or keep them (an unchanged value writes nothing).
-3. **Dry run on prod** (type `prod`; your Azure sign-in is checked; prints a diff, writes nothing, shows what needs `--confirm`). If the file came from another environment (`exportedFrom`), it warns and `--apply` will need `--confirm`:
+3. **Dry run on prod** (type `prod`; your Azure sign-in is checked; prints a diff, writes nothing, marks the lines that loosen an alarm or privacy setting). If the file came from another environment (`exportedFrom`), it warns:
    ```bash
    dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings-prod.json
    ```
-4. **Read the diff.** Correct any "invalid" line first: one invalid entry refuses the whole file. `--replace` is for a restore: it also resets every setting not in the file to its default, except alarm and privacy settings (zones, delay, hold-back), which stay unless the file names them; it needs `--confirm`.
+4. **Read the diff.** Correct any "invalid" line first: one invalid entry refuses the whole file. An import writes only the keys the file names; there is no reset-everything option (decision #123).
 5. **Apply** (type `prod`; your Azure sign-in is checked):
    ```bash
-   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings-prod.json --apply [--confirm]
+   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings-prod.json --apply
    ```
 6. **Check**: run the dry run again; it should say `0 changed`.
 

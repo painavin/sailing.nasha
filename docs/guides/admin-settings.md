@@ -132,7 +132,7 @@ Reads need Editor and show only the rows the caller's role may read (every row b
 | `GET /api/settings/people?role=&q=&take=&after=` | The people list: counts for every role and a page of names (section 9); Editor and Owner; `no-store` |
 
 **CLI.** `NashaApp settings list|get|set|reset` does the same from a terminal; `export` and `import` move all of them as one file ([section 11](#11-export-and-import-decision-101)).
-`set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict), `--confirm` where the setting needs it, `--env prod` with the production guard.
+`set` and `reset` are a dry run that prints the setting's ETag; `--apply --if-match <etag>` saves (a change made meanwhile is a conflict); the dry run says when a change loosens an alarm or privacy setting and `--apply` accepts it; `--env prod` with the production guard.
 A list value (zones) comes from `--file`, so it never lands in shell history; a bad value is described, never echoed; sensitive lists print as a count.
 The audit actor is the owner's object id (`NASHA_OWNER_OBJECT_ID`) on Prod and `local:<user>` elsewhere.
 **`NashaApp settings docs`** writes `docs/guides/settings-reference.md` from the in-code catalog (no `--env`, no database); `--check` writes nothing and exits non-zero when the committed file is stale; `--output <file>` writes elsewhere.
@@ -303,11 +303,11 @@ Two CLI verbs move every setting that can be changed in and out of one JSON file
 
 ```
 NashaApp settings export [--file <path>] [--template] [--env local|prod]
-NashaApp settings import --file <path> [--apply] [--confirm] [--replace] [--env local|prod]
+NashaApp settings import --file <path> [--apply] [--env local|prod]
 ```
 
-- **export** writes the current effective values (the stored value, or the default when nothing is stored). `--template` writes the catalog defaults instead and reads no stored value. The default path is `<repo root>/.nasha-data/settings-<env>.json`. On prod it needs the typed `prod` **and** the owner sign-in check, like an apply, because the file holds real zones and emails (`settings list` still needs only the typed word). It refuses a path that resolves into the repository, following every link (a linked folder, a linked or dangling file).
-- **import** is a **dry run unless `--apply`**: it prints a diff and writes nothing. On prod, the dry run and `--apply` both need the typed `prod` and the owner sign-in check. **Environment check:** the file's `exportedFrom` must match `--env`; if it differs the dry run prints a warning and `--apply` is refused unless `--confirm` is given. A file with no `exportedFrom` (the short form) is not checked. The audit actor is the owner's object id on prod and `local:<user>` elsewhere.
+- **export** writes the current effective values (the stored value, or the default when nothing is stored). `--template` writes the catalog defaults instead and reads no stored value. The default path is `<repo root>/.nasha-data/settings-<env>.json`. On prod it needs the typed `prod` **and** the owner sign-in check, like an apply, because the file holds real zones and emails (`settings list` still needs only the typed word). Any `--file` path is accepted.
+- **import** is a **dry run unless `--apply`**: it prints a diff and writes nothing. On prod, the dry run and `--apply` both need the typed `prod` and the owner sign-in check. **Environment check:** the file's `exportedFrom` must match `--env`; if it differs the dry run prints a warning (and `--apply` still goes ahead: it is the confirmation, decision #123). A file with no `exportedFrom` (the short form) is not checked. The audit actor is the owner's object id on prod and `local:<user>` elsewhere.
 
 ### The file
 
@@ -339,26 +339,25 @@ Import reads **only** `value`; `label`, `default`, `unit`, `range` and `exported
 ### What import does
 
 1. **Validate everything first, write nothing until all is valid.** Every entry goes through the same validation as `set` (type, range, patterns, list item rules, read-only, wired), and the options validators are run over the whole set. One invalid entry refuses the whole file; the message names the key and the reason and never the value.
-2. **Same confirmation rules as `set`**: an alarm setting, lowering the public delay or setting it to 0, setting the hold-back to 0, removing or shrinking a privacy zone. A file with any such change is refused on `--apply` unless `--confirm` is given; the dry run marks each one "confirmation needed". An empty or invalid alarm recipient list is refused (a read of unset recipients throws).
+2. **Loosenings are marked, not gated** (decision #123): an alarm setting, lowering the public delay or setting it to 0, setting the hold-back to 0, removing or shrinking a privacy zone. The dry run marks each one "loosens an alarm or privacy setting" and counts them; `--apply` alone saves them. An empty or invalid alarm recipient list is refused (a read of unset recipients throws).
 3. **Unchanged keys write nothing.** A key whose file value equals the value in force is "unchanged".
-4. **`--replace`** also resets every setting that is **not** in the file to its default, and needs `--confirm`. **It never resets an alarm or privacy setting by leaving it out** (CLAUDE.md: alarm and privacy settings never change as a side effect). `SettingsTransfer.IsKeptByReplace` derives the kept set from the catalog: any setting with a confirmation rule (alarms, the public delay, the hold-back, privacy zones), and every setting in the Alerts and devices and Public and privacy areas. Each is listed as "kept" in the dry run, with a line saying why; it changes only when the file names it, and then the usual confirmation rules apply (the delay at 0 still needs `--confirm`). A new privacy setting is kept automatically. Without `--replace` absent keys are left alone.
+4. **Only the keys in the file are written.** There is no reset-everything option (decision #123); a key the file leaves out is left alone.
 5. **Concurrency.** The plan records each key's ETag, and each key is saved through `SettingsService` with that ETag, exactly like `set --if-match`. A key changed since the plan is refused with "run the dry run again". Writes go **one key at a time**, tightening changes first (`SettingsTransfer.IsTightening`: a delay or hold-back that is not lowered, compared as numbers, or zones only added or grown) and everything else after in catalog order, so a run that reads the settings between two writes never sees a looser delay without its zone; a change that cannot be classified counts as loosening. Each with its own intent and applied audit entries (names and counts only, as for `set`); the first failure stops the run, the output says what was written and what was not, and the command exits with an error.
 6. **No sensitive value is ever shown.** The diff shows old and new values for ordinary settings. For anything marked sensitive (alarm recipients and thresholds, privacy zones, the contact address) it shows only the kind of change and counts. Nothing logs a value.
 
 Example (dry run on a made-up file):
 
 ```
-  change   Nasha:Public:DelayMinutes: 2160 -> 1500, confirmation needed
+  change   Nasha:Public:DelayMinutes: 2160 -> 1500, loosens an alarm or privacy setting
   change   Nasha:Public:HoldBackNm: 25 -> 40
-  change   Nasha:Public:PrivacyZones: 1 entries -> 0 entries, confirmation needed
-  reset    Nasha:Logbook:PlannedPageSize: 55 -> default
-Totals: 4 changed, 30 unchanged, 0 kept, 2 needing confirmation, 0 invalid.
-Dry run: nothing was written. Add --apply to save these changes. Changes marked "confirmation needed" also need --confirm.
+  change   Nasha:Public:PrivacyZones: 1 entries -> 0 entries, loosens an alarm or privacy setting
+Totals: 3 changed, 30 unchanged, 2 loosening, 0 invalid.
+Dry run: nothing was written. Add --apply to save these changes. Lines marked "loosens" lower an alarm or privacy protection; --apply saves them too.
 ```
 
 ### The file holds personal data
 
-An export holds real locations (privacy zones) and email addresses. The verbs **refuse to write or read a file inside the repository working tree** (a folder with `global.json` and `.git` above it), and say to keep it in `.nasha-data/` at the repository root (git-ignored) or outside the repository. The one exception is a path under `<repo root>/.nasha-data/` whose real path is also there and which is not itself a link; `.nasha-data-x/`, `docs/`, a `..` climb, a link into or out of it, or a different letter case is still refused (decision #121). A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
+An export holds real locations (privacy zones) and email addresses. The verbs accept any `--file` path (decision #122); the default is `<repo root>/.nasha-data/` (git-ignored), and the export says to keep the file there or outside the repository. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
 
 Writes are not locked against the process runner; the order above is the mitigation. Not done yet (open item 53): the short 0644 window on an existing export, a bounded read of special files, marking invitation emails sensitive, and one audit marker per import.
 

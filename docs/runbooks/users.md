@@ -92,8 +92,7 @@ Every writing verb is a **dry run unless you add `--apply`**.
 The rules for all verbs:
 
 - These verbs have no `--env`: they always act on the real tenant, and naming `--env` is an error.
-- Before anything is written the tenant's name and **your own name and address, in full** (it is your own sign-in on your own terminal) are shown, and you type `yes` (or the exact email for `remove`).
-- `--yes` skips the `yes` (never for `remove`).
+- Before anything is written the tenant's name and **your own name and address, in full** (it is your own sign-in on your own terminal) are shown, and for `remove` you type the exact email; the other verbs change on `--apply` alone (decision #123).
 - Every email the verbs print is shown **in full** (`shannon.sample@outlook.com`), as is every display name: it is your own terminal ([decision #64](../decisions/README.md)).
 - Object ids are still shown as short prefixes only.
 - Add `--tenant` / `--config-dir` to any verb instead of the variables.
@@ -113,7 +112,7 @@ dotnet run --project Apps/NashaApp -- users status
 | `users status` | Checks the tenant, says whether sign-up is ON or OFF, counts people per role (details in the notes below the table). |
 | `users list` | Name, full email, created date (UTC), user type, how they sign in, roles (details in the notes below the table). |
 | `users roles` | The four assignable roles and what each means, then `guest` as implicit (never assigned, no one can be given it). Needs no sign-in. |
-| `users open-window [--apply] [--yes]` | Turns sign-up ON in `svnasha-signin`, reads it back and reports what the tenant now says. |
+| `users open-window [--apply]` | Turns sign-up ON in `svnasha-signin`, reads it back and reports what the tenant now says. |
 | `users close-window [--apply]` | Turns sign-up OFF, reads it back. Never asks. |
 | `users invite --email a@b.co --role crew [--window-minutes 30] [--no-email] [--wait] [--apply]` | Opens sign-up, emails the link, returns. Below. |
 | `users finish --email a@b.co --role crew [--keep-open] [--apply]` | Gives the role and closes sign-up. Below. |
