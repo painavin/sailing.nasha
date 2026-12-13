@@ -114,14 +114,16 @@
 | 107 | 2026-12-12 | [Public Stays go through the Leg rules, in the same order; each Stay has a kind (Anchor, Mooring, Marina) that is public, and its own eye.](#decision-107) | Decided |
 | 108 | 2026-12-12 | [The night counters count the stored Stays by kind, live, like the miles.](#decision-108) | Decided; the zone and the version refusal are replaced by [#112](#decision-112) and [#110](#decision-110) |
 | 109 | 2026-12-12 | [The crew and public Where we are views share one set of components and differ only by the data they get and the role signed in.](#decision-109) | Decided |
-| 110 | 2026-12-12 | [A rule change applies forward only: no stored segment is stale because of its splitter version, and the public guards accept older versions.](#decision-110) | Decided |
+| 110 | 2026-12-12 | [A rule change applies forward only: no stored segment is stale because of its splitter version, and the public guards accept older versions.](#decision-110) | Decided; its version guard superseded by [#118](#decision-118) |
 | 111 | 2026-12-12 | [Passage log runs are incremental: GPS fixes already analysed are read again only on the Owner's ask, and a Stay kind change reads none.](#decision-111) | Decided; the full-run and dirty-time parts are replaced by [#113](#decision-113) |
 | 112 | 2026-12-12 | [The time zone of a Leg or Stay comes from its position, is stored on it and is never judged again by a run.](#decision-112) | Decided |
-| 113 | 2026-12-12 | [Two ways to run the passage log (Process positions and Rebuild), unprocessed derived from the data, the queue stops a margin before its budget, and late GPS fixes are loud.](#decision-113) | Decided; supersedes the full-run and dirty-time parts of [#111](#decision-111); its restart rule replaced by [#116](#decision-116) |
+| 113 | 2026-12-12 | [Two ways to run the passage log (Process positions and Rebuild), unprocessed derived from the data, the queue stops a margin before its budget, and late GPS fixes are loud.](#decision-113) | Decided; supersedes the full-run and dirty-time parts of [#111](#decision-111); its restart rule replaced by [#116](#decision-116), then [#118](#decision-118); "equals a Rebuild" superseded by [#118](#decision-118) |
 | 114 | 2026-12-12 | [Nights on passage: a fourth night counter, the local midnights inside every stored Leg, live and public like the miles.](#decision-114) | Decided |
-| 115 | 2026-12-12 | [An open Leg keeps an internal checkpoint of its running totals at a settled GPS fix, so a long passage is not read again at every run.](#decision-115) | Decided; completes the restart rule of [#113](#decision-113) |
-| 116 | 2026-12-12 | [A run restarts at the latest segment that began a moving span before the end of the stored data, because a boundary inside that span is provisional.](#decision-116) | Decided; supersedes the restart rule of [#113](#decision-113) |
+| 115 | 2026-12-12 | [An open Leg keeps an internal checkpoint of its running totals at a settled GPS fix, so a long passage is not read again at every run.](#decision-115) | Decided; completes the restart rule of [#113](#decision-113); exactness superseded by [#118](#decision-118) |
+| 116 | 2026-12-12 | [A run restarts at the latest segment that began a moving span before the end of the stored data, because a boundary inside that span is provisional.](#decision-116) | Decided; supersedes the restart rule of [#113](#decision-113); itself superseded by [#118](#decision-118) |
 | 117 | 2026-12-12 | [Logbook search (P7) reads note text, matches every word across a project, its tasks and its notes, never reads Money, and returns every match.](#decision-117) | Decided; supersedes the line "no other code reads note text" of [#68](#decision-68) |
+| 118 | 2026-12-12 | [Active development: a live passage-log run may be a few minutes off near a stop or start until a Rebuild; no restart margin, version guard or lease heartbeat; the checkpoint is an optimisation.](#decision-118) | Decided; supersedes the "equals a Rebuild" claim of [#113](#decision-113), the exactness of [#115](#decision-115), [#116](#decision-116) and the version guard of [#110](#decision-110) |
+| 119 | 2026-12-12 | [Days sailed: the distinct local calendar dates on which any Leg was underway, a fifth counter, API only.](#decision-119) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2247,4 +2249,34 @@ Navin's decisions of 2026-12-12 (backend only; the search box on the site comes 
 - **How:** one read of the vessel's text and matching in memory, the same code for Cosmos, SQLite and in-memory stores. No query text ever reaches a database query, a log line, an audit entry or an error message.
 - **Why:** at this boat's size (hundreds of projects, thousands of notes) it is the simplest thing that is certainly the same in every store; a `CONTAINS` query per word would scan the same documents and need its own Cosmos-only test.
 - **Rejected options:** per-word Cosmos `CONTAINS` queries with an intersection in memory (more code, same scan, store-specific results); a search index now (more to run for a few thousand notes); searching Money so Editors can find "$400" (a probe for Crew-hidden data, and Money search was not asked for).
+- **Status:** Decided
+
+<a id="decision-118"></a>
+
+### 118. Active development: a live passage-log run may be a few minutes off near a stop or start until a Rebuild; no restart margin, version guard or lease heartbeat; the checkpoint is an optimisation.
+
+*2026-12-12*
+
+Navin's decision of 2026-12-12 (open items #85 to #94 simplified). Supersedes the claim of [#113](#decision-113) that Process positions equals a Rebuild, the exactness of the checkpoint of [#115](#decision-115), the whole of [#116](#decision-116) (restart margin and step-back) and the version guard of [#110](#decision-110) (`SplitterVersions.IsAccepted`). Detail: [GPS fix processing §3.5 and §3.6](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal).
+
+- **Restart.** A run restarts at the start of the newest stored segment, with the one before it as context; with no segment stored it reads from the first GPS fix.
+- **Known limit.** The hysteresis moves a stop or start label back once confirmed, so a live run whose data ends within `MovingSpan` of a flip can leave a Stay end and a Leg start a few minutes late (with another Leg id; the Owner's choices carry over as before). A Rebuild gives the correct result and is the repair.
+- **Checkpoint.** An open Leg still keeps one, at a moving GPS fix at least `MovingSpan` older than the last; it is unused for a Stay and when the rules stamp differs. It is no exactness guarantee.
+- **Deleted.** The version guard (the stamp stays on segments so the checkpoint can see a rules change), the restart margin, the step-back, the lease heartbeat (a Rebuild reads only what Cosmos holds and takes seconds to a minute; if it outlives `RunLease`, raise the setting), the equality proofs and soak, and the read tolerance for a malformed stored checkpoint or zone.
+- **Data retention.** The planned archive's Cosmos TTL will be 90 days, so live processing must never need GPS fixes older than the TTL, and the TTL must exceed the longest passage (45 days) ([position data §4](../architecture/position-data.md#4-index-and-ttl)).
+- **Why.** Active development: data is rebuilt after every major decision, so version skew, rollbacks, hand-edited documents and exactness proofs cost more code than they protect.
+- **Rejected options:** keeping the margin and step-back (about 200 lines and a soak gate for a few minutes of error a Rebuild fixes); a daily or weekly recent-data rebuild (not needed yet).
+- **Status:** Decided
+
+<a id="decision-119"></a>
+
+### 119. Days sailed: the distinct local calendar dates on which any Leg was underway, a fifth counter, API only.
+
+*2026-12-12*
+
+Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#114](#decision-114)). Detail: [lifetime stats](../guides/lifetime-stats.md), [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted).
+
+- **Definition.** For every stored Leg at or after `Nasha:Stats:Since` (closed, open and hidden), every local date from the date of its start to the date of its end inclusive, in the Leg's stored `StartTimeZone` (the fallback of nights on passage); the count of distinct dates (yyyy-MM-dd, compared as plain dates across zones). A one-night passage touches 2 dates, a 45-day passage 46; two Legs on one day count once.
+- **Where.** `LifetimeCounters.DaysSailed` (`daysSailed`), source `stored-legs-4`, a new init property on `LifetimeStats` (an old record reads 0 until the next recount), the public stats response and its pending answer, the audit counter names, the `tracking stats` output. No site UI yet.
+- **Rejected options:** counting only the days with a Leg's GPS fixes (needs the position log, which the stats step never reads).
 - **Status:** Decided

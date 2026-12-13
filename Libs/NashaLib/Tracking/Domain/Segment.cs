@@ -64,16 +64,6 @@ public sealed record SegmentCheckpoint(
     double East,
     double North)
 {
-    // A stored one that is malformed (empty, not finite, negative) reads as absent.
-    public bool IsUsable => !string.IsNullOrEmpty(Rules)
-        && GpsFixes >= 1
-        && GapCount >= 0
-        && new[] { Latitude, Longitude, DistanceM, MovingSeconds, StoppedSeconds, GapSeconds, MaxSogMps, East, North }.All(double.IsFinite)
-        && DistanceM >= 0
-        && MovingSeconds >= 0
-        && StoppedSeconds >= 0
-        && GapSeconds >= 0
-        && MaxSogMps >= 0;
 }
 
 // Centre and RadiusM are Stay-only; AvgCourseDegTrue is null on a Stay or when nothing moved; AvgSogMps and MaxSogMps are null on a Stay (noise there).

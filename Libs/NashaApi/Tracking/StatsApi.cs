@@ -47,6 +47,7 @@ public sealed record LifetimeStatsResponse(
     int NightsOnMooring,
     int NightsInMarina,
     int NightsOnPassage,
+    int DaysSailed,
     int CountriesVisited,
     DateTimeOffset Since,
     IReadOnlyDictionary<string, string> Sources);
@@ -92,12 +93,14 @@ public sealed class StatsApi(
             stats.NightsOnMooring,
             stats.NightsInMarina,
             stats.NightsOnPassage,
+            stats.DaysSailed,
             stats.CountriesVisited,
             stats.Since.ToUniversalTime(),
             new Dictionary<string, string>(stats.Sources, StringComparer.Ordinal));
     }
 
     private LifetimeStatsResponse Pending() => new(
+        0,
         0,
         0,
         0,

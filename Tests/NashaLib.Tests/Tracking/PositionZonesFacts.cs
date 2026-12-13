@@ -114,20 +114,16 @@ public sealed class PositionZonesFacts
     }
 
     [Fact]
-    public void AStoredZoneThatIsNotTextReadsAsAbsentAndAZoneIdRoundTripsAsWritten()
+    public void AZoneIdRoundTripsAsWrittenAndAnUnknownOneFindsNoZone()
     {
         Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay) with { StartTimeZone = "Asia/Tokyo", EndTimeZone = "Asia/Tokyo" };
         System.Text.Json.Nodes.JsonObject document = SegmentDocument.ToDocument(stay);
 
-        Segment same = SegmentDocument.FromDocument(Vessels.Nasha, (System.Text.Json.Nodes.JsonObject)document.DeepClone());
-        document["startTimeZone"] = 5;
-        document["endTimeZone"] = System.Text.Json.Nodes.JsonValue.Create("Not/AZone");
-        Segment odd = SegmentDocument.FromDocument(Vessels.Nasha, document);
+        Segment same = SegmentDocument.FromDocument(Vessels.Nasha, document);
 
         Assert.Equal(("Asia/Tokyo", "Asia/Tokyo"), (same.StartTimeZone, same.EndTimeZone));
-        Assert.Null(odd.StartTimeZone);
-        Assert.Null(SegmentZones.Find(odd.EndTimeZone));
-        Assert.Equal("Asia/Tokyo", SegmentZones.StartZone(odd, FakeZones.Always("Asia/Tokyo")).Id);
+        Assert.Null(SegmentZones.Find("Not/AZone"));
+        Assert.Equal("Asia/Tokyo", SegmentZones.StartZone(same with { StartTimeZone = null }, FakeZones.Always("Asia/Tokyo")).Id);
     }
 
     [Fact]
@@ -137,24 +133,5 @@ public sealed class PositionZonesFacts
 
         Assert.DoesNotContain("tz=", version, StringComparison.Ordinal);
         Assert.DoesNotContain("Asia", version, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("3;stay=400m/30min;move=0.5kn/10min;gap=1h;gate=20kn;minleg=2;stay-kind=1;tz=America/New_York", true)]
-    [InlineData("4;stay=400m/30min;move=0.5kn/10min;gap=1h;gate=20kn;minleg=2;stay-kind=1", true)]
-    [InlineData("3;anything", true)]
-    [InlineData("2;anything", false)]
-    [InlineData("1;anything", false)]
-    [InlineData("99;stay=400m/30min", false)]
-    [InlineData("0;stay=400m/30min", false)]
-    [InlineData("-3;stay=400m/30min", false)]
-    [InlineData("x;stay=400m/30min", false)]
-    [InlineData("3", false)]
-    [InlineData(";stay", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
-    public void OlderVersionsAreAcceptedAndMalformedOrNewerOnesFailClosed(string? version, bool accepted)
-    {
-        Assert.Equal(accepted, SplitterVersions.IsAccepted(version));
     }
 }

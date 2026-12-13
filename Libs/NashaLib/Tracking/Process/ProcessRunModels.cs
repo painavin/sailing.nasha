@@ -125,9 +125,6 @@ public sealed record HandStep<T>(string VesselId, ProcessRunRequest Request, Fun
 
     // A result that says the work is not finished (a loop stopped at its deadline) leaves the step owed.
     public Func<T, bool>? IsComplete { get; init; }
-
-    // Keeps the lease alive while the step runs: for a rebuild, which cannot stop part way.
-    public bool RenewLease { get; init; }
 }
 
 // The steps a run does: a Stay kind change needs only the stats; new GPS fixes need the passage log (what is unprocessed) and then the stats.

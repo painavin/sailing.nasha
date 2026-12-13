@@ -95,6 +95,7 @@ What that means in practice:
 - **No TTL, item or default, for now.**
   - The archive tier that would make expiry safe does not exist yet, and imported history must never expire.
   - Adding a TTL later is a new decision (it supersedes #82's rule) and must come with the archive.
+  - **The planned TTL is 90 days** (decision #118): live processing must never need GPS fixes older than the TTL, and the TTL must exceed the longest passage (45 days).
 
 ## 5. Garmin KML mapping
 

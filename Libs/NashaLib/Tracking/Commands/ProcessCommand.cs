@@ -138,7 +138,6 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
                     stepToken => processor.RunAsync(loopRequest, stepToken))
                 {
                     IsComplete = run => !run.Stopped,
-                    RenewLease = request.Rebuild,
                 },
                 cancellationToken);
             if (ran.IsFailure)

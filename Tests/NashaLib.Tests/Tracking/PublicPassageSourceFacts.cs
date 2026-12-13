@@ -403,56 +403,12 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task WithNoSegmentsOrSegmentsOfAnotherSplitterVersionTheAnswerIsEmpty()
+    public async Task WithNoSegmentsTheAnswerIsEmpty()
     {
         await _gpsFixes.WriteAsync([MakeGpsFix("a", _now.AddDays(-20), 0, -30), MakeGpsFix("b", _now.AddDays(-20).AddHours(1), 0.05, -30)], None);
         PublicPassageSet none = (await Source().GetAsync(Vessels.Nasha, None)).Value;
-        await SeedAsync();
-        await SeedLegAsync("old", _now.AddDays(-30), 0, -40, version: "0;old");
-
-        Result<PublicPassageSet> other = await Source().GetAsync(Vessels.Nasha, None);
 
         Assert.Empty(none.Passages);
-        Assert.Empty(other.Value.Passages);
-    }
-
-    // What the 13 Legs and 13 Stays in production carry today: the string the splitter wrote before the zone left it.
-    private const string VersionBeforeTheZoneLeftIt = "3;stay=400m/30min;move=0.5kn/10min;gap=1h;gate=20kn;minleg=2;stay-kind=1;tz=America/New_York";
-
-    [Fact]
-    public async Task SegmentsStampedWithTheVersionStringOfBeforeThisChangeStayPublicSoADeployNeedsNoRebuild()
-    {
-        for (int legIdx = 0; legIdx < 3; legIdx++)
-        {
-            await SeedLegAsync($"l{legIdx}s", _now.AddDays(-20 + legIdx * 3), 0, -30 + legIdx * 3, version: VersionBeforeTheZoneLeftIt);
-        }
-
-        await SeedStayAsync(_now.AddDays(-19), 5, -25, version: VersionBeforeTheZoneLeftIt);
-        await SeedStayAsync(_now.AddDays(-15), 6, -20, version: VersionBeforeTheZoneLeftIt);
-
-        // The newest Stay is withheld, so one of the two is public.
-        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
-
-        Assert.Equal(2, run.Passages.Count);
-        Assert.Single(run.Stays);
-    }
-
-    [Theory]
-    [InlineData("garbage")]
-    [InlineData("x;stay=400m")]
-    [InlineData("99;stay=400m/30min")]
-    [InlineData("3")]
-    [InlineData("0;old")]
-    public async Task AStampThatIsMalformedOrFromANewerBuildStillFailsClosedForLegsAndStays(string version)
-    {
-        await SeedAsync();
-        await SeedLegAsync("bad", _now.AddDays(-30), 0, -40, version: version);
-        await SeedStayAsync(_now.AddDays(-15), 6, -20, version: version);
-
-        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
-
-        Assert.Empty(run.Passages);
-        Assert.Empty(run.Stays);
     }
 
     [Fact]
@@ -590,16 +546,9 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task AStayOfAnotherSplitterVersionIsWithheldWhileTheLegsStayPublicAndAStayWithNoCentreFailsTheCall()
+    public async Task AStayWithNoCentreFailsTheCall()
     {
         await SeedAsync();
-        await SeedStayAsync(_now.AddDays(-19), 5, -25, version: "old");
-        await SeedStayAsync(_now.AddDays(-15), 6, -20);
-
-        PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
-
-        Assert.Empty(run.Stays);
-        Assert.Equal(2, run.Passages.Count);
 
         Segment broken = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-17), _now.AddDays(-16), 0, SegmentKind.Stay) with { SplitterVersion = _version, Centre = null };
         await _segments.UpsertAsync(Vessels.Nasha, [broken], None);

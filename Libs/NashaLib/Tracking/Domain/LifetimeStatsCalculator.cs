@@ -46,6 +46,7 @@ public static class LifetimeStatsCalculator
         double metres = 0.0;
         int passages = 0;
         int atAnchor = 0, onMooring = 0, inMarina = 0, onPassage = 0;
+        HashSet<string> daysSailed = new(StringComparer.Ordinal);
         foreach (Segment segment in request.Segments)
         {
             if (segment.Start < request.Since)
@@ -59,7 +60,16 @@ public static class LifetimeStatsCalculator
                 passages++;
 
                 // S3: a night on passage is a local midnight inside any stored Leg, open or hidden too, in the zone where the Leg starts (about one night off per zone change, and the ship's clocks are not modelled).
-                onPassage += LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, SegmentZones.StartZone(segment, request.Zones));
+                TimeZoneInfo legZone = SegmentZones.StartZone(segment, request.Zones);
+                onPassage += LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, legZone);
+
+                // Decision #119: every local date from the Leg's start to its end, compared as plain calendar dates across zones.
+                DateTime lastDay = TimeZoneInfo.ConvertTime(segment.End, legZone).Date;
+                for (DateTime day = TimeZoneInfo.ConvertTime(segment.Start, legZone).Date; day <= lastDay; day = day.AddDays(1))
+                {
+                    daysSailed.Add(day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+                }
+
                 continue;
             }
 
@@ -86,6 +96,7 @@ public static class LifetimeStatsCalculator
             {
                 LifetimeCounters.MilesSailed or LifetimeCounters.Passages => LifetimeSources.StoredLegs2,
                 LifetimeCounters.NightsOnPassage => LifetimeSources.StoredLegs3,
+                LifetimeCounters.DaysSailed => LifetimeSources.StoredLegs4,
                 LifetimeCounters.NightsAtAnchor or LifetimeCounters.NightsOnMooring or LifetimeCounters.NightsInMarina => LifetimeSources.StoredStays1,
                 _ => LifetimeSources.Pending,
             };
@@ -104,6 +115,7 @@ public static class LifetimeStatsCalculator
             sources)
         {
             NightsOnPassage = onPassage,
+            DaysSailed = daysSailed.Count,
         };
     }
 }
