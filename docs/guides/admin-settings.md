@@ -1,6 +1,6 @@
 # Admin settings: how the settings system works
 
-> Status: **DRAFT** (2026-12-11; section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
+> Status: **DRAFT** (2026-12-12; the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](settings-reference.md). Decision [#88](../decisions/README.md). Requirements: A4 (Owner only), A5, S3, S4, S5, N5.
 
 ## 1. What it is
 
@@ -274,6 +274,11 @@ Settings the site holds its own copy of (the boat name, hailing port, cruising r
   - On desktop the box is exactly the height under the sticky header (`100dvh - var(--header-h) - 2rem`); only the category list and the pane scroll, each inside itself, and the normal site footer follows below the box: the document scrolls to reveal it, and scrolling inside the sidebar or the pane never moves the document (`overscroll-behavior: contain`).
   - On a phone the sidebar is a grouped list that drills into a category, with a sticky Back, and the page scrolls normally.
   - Switching category returns the pane to the top unless "Remember my place in each category" is on.
+- **Search** (`matchesQuery` and `searchSettings` in `Webs/NashaSite/src/components/admin/settings/model.ts`). It runs in the browser over the settings already loaded; there is no server call.
+  - The query is lowercased and split on spaces. Every word must appear in the setting, in any order, as a substring ("zon" finds "zone").
+  - It looks at the label, the help text, the section, the category label, the unit and the catalog's `keywords` (the place to add a synonym).
+  - Unwired ("Coming soon") settings are found too. There is no ranking and no typo tolerance: results come in catalog order, grouped as on a normal page, under "Results for ..." with a screen-reader count.
+  - An empty or blank query shows the normal page; starting or clearing a search scrolls the pane to the top.
 - **Rows.** Label, one-line help and the control.
   - Each row saves **immediately** and shows one of:
     - Saving.
