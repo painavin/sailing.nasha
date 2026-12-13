@@ -27,7 +27,7 @@ import {
 } from './camera';
 import { buildTimeline, joinsOf, locate, visitorTimeZone } from './timeline';
 import { fetchTimelapseYear, fetchTimelapseYears, type TimelapseYear } from './timelapse-api';
-import { useNarrow, useTheme } from './use-environment';
+import { useNarrow, useTheme } from '../map/use-environment';
 
 export const NO_TIMELAPSE_YEARS = 'No passages to replay yet.';
 const LOADING = 'Loading the season…';

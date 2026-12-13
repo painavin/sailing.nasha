@@ -7,8 +7,8 @@ import { createRequestScope } from '../../../api/resilient-fetch';
 import type { BasemapAccess } from '../../map/basemap-access';
 import { browserPosition, pageGeolocation, type StartView } from '../../map/browser-position';
 import { sharedBasemapAccess } from '../../map/basemap-warm';
-import { currentTheme, watchTheme } from '../../map/theme-watch';
-import type { MapTheme, ZonePickerProps } from '../../map/types';
+import type { ZonePickerProps } from '../../map/types';
+import { useTheme } from '../../map/use-environment';
 import { useRenewedBasemap } from '../../map/use-renewed-basemap';
 import ZonePickerMap from '../../map/ZonePickerMap';
 import { ZONE_MAX_RADIUS_NM, ZONE_MIN_RADIUS_NM, type Zone } from './model';
@@ -168,17 +168,6 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
       </div>
     </form>
   );
-}
-
-function useTheme(): MapTheme {
-  const [theme, setTheme] = useState<MapTheme>(() =>
-    currentTheme(
-      document.documentElement,
-      window.matchMedia('(prefers-color-scheme: dark)').matches,
-    ),
-  );
-  useEffect(() => watchTheme(setTheme), []);
-  return theme;
 }
 
 type Access = { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; first: BasemapAccess };

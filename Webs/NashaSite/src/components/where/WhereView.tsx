@@ -34,7 +34,8 @@ import { INITIAL_STAY_KIND, requestStayKind, stayKindReducer } from './stay-kind
 import { usePlayer } from './use-player';
 import { useWrapperShown } from './use-shown';
 import { useCrewData, usePublicData, type WhereData } from './where-data';
-import { useNarrow, useNow, useTheme } from './where-hooks';
+import { useNarrow, useTheme } from '../map/use-environment';
+import { useNow } from './where-hooks';
 
 export type Audience = 'crew' | 'public';
 
