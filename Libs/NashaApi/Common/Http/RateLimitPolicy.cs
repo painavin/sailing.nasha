@@ -38,6 +38,8 @@ public static class RateLimitPolicies
 
     public static readonly RateLimitPolicy PublicSite = new("public-site", TimeSpan.FromMinutes(1));
 
+    public static readonly RateLimitPolicy LogbookSearch = new("logbook-search", TimeSpan.FromMinutes(1));
+
     public static readonly RateLimitPolicy ClientLog = new("client-log", TimeSpan.FromMinutes(1)) { TotalLimit = ClientLogApi.TotalLimit };
 }
 

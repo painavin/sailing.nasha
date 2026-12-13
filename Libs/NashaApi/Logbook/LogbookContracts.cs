@@ -27,6 +27,11 @@ public static class LogbookRoutes
 
     public const string Dashboard = "vessels/{vesselId}/logbook/dashboard";
 
+    // GET with `q`: search over projects, tasks and notes (P7, decision #117).
+    public const string Search = "vessels/{vesselId}/logbook/search";
+
+    public const string QueryParameter = "q";
+
     public const string Projects = "vessels/{vesselId}/projects";
 
     // The query-string names of GET Projects.
@@ -160,6 +165,17 @@ public sealed record ListProjectsQuery(string VesselId)
 
     public string? Limit { get; init; }
 }
+
+// One project that matched, drawn as the projects list draws it (Money null below Editor). MatchedIn names the parts where a word was
+// found (the project's own text, a task, a note), never the text itself.
+public sealed record LogbookSearchResultResponse(ProjectListItemResponse Item, IReadOnlyList<LogbookSearchSource> MatchedIn);
+
+// Every matching project, latest update first. Total counts all matches; Results holds at most the ceiling of them, and
+// Truncated says the ceiling cut the list.
+public sealed record LogbookSearchResponse(IReadOnlyList<LogbookSearchResultResponse> Results, int Total, bool Truncated);
+
+// Q is the raw query string, parsed by LogbookApi so both hosts answer a bad one the same way.
+public sealed record SearchLogbookQuery(string VesselId, string? Q);
 
 // IsMoney attachments are left out for anyone who can't read the Money area. A file is read through its own route (decision #58).
 public sealed record NoteAttachmentResponse(

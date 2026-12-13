@@ -342,7 +342,7 @@ public class LogbookHostFacts
             .Where(endpoint => endpoint.RoutePattern.RawText?.Contains("/vessels/", StringComparison.Ordinal) == true)
             .ToList();
 
-        Assert.Equal(19, logbook.Count);
+        Assert.Equal(20, logbook.Count);
         Assert.All(logbook, endpoint =>
             Assert.Equal(LogbookApi.MaxRequestBytes, endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize));
     }

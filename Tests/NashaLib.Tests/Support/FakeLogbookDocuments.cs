@@ -215,6 +215,15 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                     string.Empty)),
                 LogbookQueryKind.TasksDueBefore => matches.Select(stored => new StoredDocument(
                     new JsonObject { ["projectId"] = Clone(stored.Body["projectId"]) }, string.Empty)),
+                LogbookQueryKind.NoteSearchRows => matches.Select(stored => new StoredDocument(
+                    new JsonObject
+                    {
+                        ["projectId"] = Clone(stored.Body["projectId"]),
+                        ["text"] = Clone(stored.Body["text"]),
+                        ["attachments"] = Clone(stored.Body["attachments"]),
+                        ["cost"] = Clone(stored.Body["cost"]),
+                    },
+                    string.Empty)),
                 _ => matches.OrderBy(stored => IdOf(stored.Body), StringComparer.Ordinal),
             };
             return ordered.Select(Copy).ToList();
@@ -235,8 +244,8 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         string[] types = query.Kind switch
         {
             LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows or LogbookQueryKind.ProjectsByIds => ["project"],
-            LogbookQueryKind.Tasks or LogbookQueryKind.TasksOfProjects or LogbookQueryKind.TasksDueBefore => ["task"],
-            LogbookQueryKind.Notes or LogbookQueryKind.NoteTallies => ["note"],
+            LogbookQueryKind.Tasks or LogbookQueryKind.TasksOfProjects or LogbookQueryKind.TasksDueBefore or LogbookQueryKind.TasksOfVessel => ["task"],
+            LogbookQueryKind.Notes or LogbookQueryKind.NoteTallies or LogbookQueryKind.NoteSearchRows => ["note"],
             LogbookQueryKind.People => ["person"],
             LogbookQueryKind.Segments => ["segment"],
             _ => ["task", "note"],
@@ -247,7 +256,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             .Where(stored => query.Kind == LogbookQueryKind.All || types.Contains((string?)stored.Body["type"]))
             .Where(stored => query.Kind switch
             {
-                LogbookQueryKind.People or LogbookQueryKind.All => true,
+                LogbookQueryKind.People or LogbookQueryKind.All or LogbookQueryKind.TasksOfVessel or LogbookQueryKind.NoteSearchRows => true,
                 LogbookQueryKind.Segments => (query.From is not { } from || (long)stored.Body["end"]! >= StoredInstant.ToEpochMilliseconds(from))
                     && (query.Until is not { } until || (long)stored.Body["start"]! < StoredInstant.ToEpochMilliseconds(until)),
                 LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows => !stored.Body.ContainsKey("deleting") && MatchesFilter(stored.Body, query.Filter),

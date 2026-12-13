@@ -808,4 +808,72 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         Assert.Equal(new[] { planned.Value.Id, active.Value.Id }.Order(StringComparer.Ordinal), open.Select(project => project.Value.Id));
         Assert.Equal(4, (await Store.ListProjectsAsync(Real, ProjectFilter.Any, None)).Count);
     }
+
+    // Decision #117: the same search data in every store, and the same answers from the one match rule.
+    [StoreFact]
+    public async Task SearchDataHoldsTheLiveProjectsTheirTasksAndTheNotesTextAndCostOfThisVesselOnly()
+    {
+        ILogbookStore store = Store;
+        Project project = (await store.CreateProjectAsync(NewProject() with { Title = "Rig check", Money = new ProjectMoney(900m) }, None)).Value.Value;
+        Project other = (await store.CreateProjectAsync(NewProject(Simulated), None)).Value.Value;
+        await store.CreateTaskAsync(NewTask(project, "task-b") with { Name = "Order shackles", Notes = "Two 10 mm" }, None);
+        await store.CreateTaskAsync(NewTask(project, "task-a"), None);
+        await store.CreateTaskAsync(NewTask(other), None);
+        await store.CreateNoteAsync(
+            NewNote(project) with
+            {
+                Text = "Rigger quoted \"fair\".",
+                Cost = 12.5m,
+                Attachments = [new NoteAttachment("link-1", NoteAttachmentKind.Link, string.Empty, string.Empty, 0, false, NoteAttachmentStatus.Ready) { Url = "https://example.com/m", Title = "Rigging manual" }],
+            },
+            None);
+        await store.CreateNoteAsync(NewNote(other), None);
+
+        LogbookSearchData data = await store.ReadSearchDataAsync(Real, None);
+
+        Assert.Equal(project.Id, Assert.Single(data.Projects).Value.Id);
+        Assert.Equal(["task-a", "task-b"], data.Tasks[project.Id].Select(task => task.Value.Id));
+        SearchNote note = Assert.Single(data.Notes[project.Id]);
+        Assert.Equal("Rigger quoted \"fair\".", note.Text);
+        Assert.Equal(12.5m, note.Cost);
+        Assert.Equal("Rigging manual", Assert.Single(note.Attachments).Title);
+        Assert.DoesNotContain(other.Id, data.Tasks.Keys);
+        Assert.DoesNotContain(other.Id, data.Notes.Keys);
+        Assert.DoesNotContain((await store.ReadSearchDataAsync(Vessels.Sim, None)).Projects, found => found.Value.Id == project.Id);
+    }
+
+    [StoreFact]
+    public async Task SearchDataLeavesOutADeletedProjectAndItsChildren()
+    {
+        ILogbookStore store = Store;
+        Versioned<Project> project = (await store.CreateProjectAsync(NewProject(), None)).Value;
+        await store.CreateTaskAsync(NewTask(project.Value), None);
+        await store.CreateNoteAsync(NewNote(project.Value), None);
+        await store.DeleteProjectAsync(Real, project.Value.Id, project.ETag, None);
+
+        LogbookSearchData data = await store.ReadSearchDataAsync(Real, None);
+
+        Assert.Empty(data.Projects);
+        Assert.Empty(data.Tasks);
+        Assert.Empty(data.Notes);
+    }
+
+    [StoreFact]
+    public async Task OneMatchRuleGivesTheSameAnswerInEveryStore()
+    {
+        ILogbookStore store = Store;
+        Project engine = (await store.CreateProjectAsync(NewProject() with { Title = "Engine service", Stamp = _stamp with { UpdatedAt = DateTimeOffset.UnixEpoch.AddDays(2) } }, None)).Value.Value;
+        Project sails = (await store.CreateProjectAsync(NewProject() with { Title = "Sail repair", Status = ProjectStatus.Complete }, None)).Value.Value;
+        await store.CreateTaskAsync(NewTask(engine) with { Name = "Change the oil" }, None);
+        await store.CreateNoteAsync(NewNote(sails) with { Text = "Dinghy OIL stain on the genoa" }, None);
+
+        IReadOnlyList<LogbookSearchHit> oil = LogbookSearch.Match((await store.ReadSearchDataAsync(Real, None)).ToSearchable(), ["oil"]);
+        IReadOnlyList<LogbookSearchHit> engineOil = LogbookSearch.Match((await store.ReadSearchDataAsync(Real, None)).ToSearchable(), ["engine", "oil"]);
+
+        Assert.Equal([engine.Id, sails.Id], oil.Select(match => match.ProjectId));
+        Assert.Equal([LogbookSearchSource.Task], oil[0].MatchedIn);
+        Assert.Equal([LogbookSearchSource.Note], oil[1].MatchedIn);
+        Assert.Equal(engine.Id, Assert.Single(engineOil).ProjectId);
+        Assert.Equal([LogbookSearchSource.Project, LogbookSearchSource.Task], engineOil[0].MatchedIn);
+    }
 }

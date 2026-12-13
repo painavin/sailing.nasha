@@ -133,7 +133,8 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
 
     // Projections carry no _etag.
     internal static bool IsProjection(LogbookQueryKind kind) =>
-        kind is LogbookQueryKind.Children or LogbookQueryKind.ProjectRows or LogbookQueryKind.NoteTallies or LogbookQueryKind.TasksDueBefore;
+        kind is LogbookQueryKind.Children or LogbookQueryKind.ProjectRows or LogbookQueryKind.NoteTallies or LogbookQueryKind.TasksDueBefore
+            or LogbookQueryKind.NoteSearchRows;
 
     public async Task<int> CountAsync(string vesselId, LogbookQuery query, CancellationToken cancellationToken)
     {
@@ -169,6 +170,10 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 .WithParameter("@type", CosmosDocumentMapping.TaskType),
             LogbookQueryKind.NoteTallies => WithIds(
                 "SELECT c.projectId, c.attachments, c.cost FROM c WHERE c.type = @type AND c.projectId", string.Empty, query)
+                .WithParameter("@type", CosmosDocumentMapping.NoteType),
+            LogbookQueryKind.TasksOfVessel => new QueryDefinition("SELECT * FROM c WHERE c.type = @type")
+                .WithParameter("@type", CosmosDocumentMapping.TaskType),
+            LogbookQueryKind.NoteSearchRows => new QueryDefinition("SELECT c.projectId, c.text, c.attachments, c.cost FROM c WHERE c.type = @type")
                 .WithParameter("@type", CosmosDocumentMapping.NoteType),
             LogbookQueryKind.TasksDueBefore => new QueryDefinition(
                 "SELECT c.projectId FROM c WHERE c.type = @type AND c.status != @done AND IS_NUMBER(c.dueDate) AND c.dueDate < @beforeMs")

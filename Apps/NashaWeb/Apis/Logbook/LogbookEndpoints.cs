@@ -58,6 +58,12 @@ public static class LogbookEndpoints
             return ToHttp(await logbookApi.GetDashboardAsync(principal, vesselId, cancellationToken), principal);
         }).WithName("GetLogbookDashboard");
 
+        logbook.MapGet(LogbookRoutes.Search, async (string vesselId, [FromQuery] string? q, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
+        {
+            NashaPrincipal principal = reader.Read(http.Request);
+            return ToHttp(await logbookApi.SearchAsync(principal, new SearchLogbookQuery(vesselId, q), cancellationToken), principal);
+        }).WithName("SearchLogbook").ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         logbook.MapGet(LogbookRoutes.Projects, async (string vesselId, [FromQuery] string? section, [FromQuery] string? view, [FromQuery] string? cursor, [FromQuery] string? limit, HttpContext http, PrincipalReader reader, LogbookApi logbookApi, CancellationToken cancellationToken) =>
         {
             NashaPrincipal principal = reader.Read(http.Request);

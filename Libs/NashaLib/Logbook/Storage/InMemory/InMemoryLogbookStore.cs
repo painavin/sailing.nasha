@@ -138,6 +138,27 @@ public sealed class InMemoryLogbookStore : ILogbookStore
         }
     }
 
+    public Task<LogbookSearchData> ReadSearchDataAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            List<Versioned<Project>> projects = _projects
+                .Where(entry => entry.Key.VesselId == vesselId)
+                .Select(entry => entry.Value)
+                .OrderBy(project => project.Value.Id, StringComparer.Ordinal)
+                .ToList();
+            Dictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = projects.ToDictionary(
+                project => project.Value.Id,
+                project => (IReadOnlyList<Versioned<ProjectTask>>)[.. TasksOf(vesselId, project.Value.Id).OrderBy(task => task.Value.Id, StringComparer.Ordinal)],
+                StringComparer.Ordinal);
+            Dictionary<string, IReadOnlyList<SearchNote>> notes = projects.ToDictionary(
+                project => project.Value.Id,
+                project => (IReadOnlyList<SearchNote>)[.. NotesOf(vesselId, project.Value.Id).Select(note => new SearchNote(note.Value.Text, note.Value.Attachments ?? [], note.Value.Cost))],
+                StringComparer.Ordinal);
+            return Task.FromResult(new LogbookSearchData(projects, tasks, notes));
+        }
+    }
+
     public Task<IReadOnlyList<string>> ListProjectIdsOfTasksDueBeforeAsync(
         string vesselId, DateTimeOffset before, CancellationToken cancellationToken)
     {

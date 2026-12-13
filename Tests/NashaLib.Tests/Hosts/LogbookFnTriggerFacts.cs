@@ -38,13 +38,18 @@ namespace NashaLib.Tests;
 
 public class LogbookFnTriggerFacts
 {
-    private sealed record TriggerSpec(bool Write, string? BodyKind, string? ETagOf);
+    private sealed record TriggerSpec(bool Write, string? BodyKind, string? ETagOf)
+    {
+        // A query string the trigger needs to succeed (search refuses an empty one).
+        public string? ValidQuery { get; init; }
+    }
 
     // Every logbook trigger; TheListCoversEveryLogbookTrigger fails if one is added without a line here.
     private static readonly Dictionary<string, TriggerSpec> _triggers = new(StringComparer.Ordinal)
     {
         ["GetLogbookSettings"] = new(false, null, null),
         ["GetLogbookDashboard"] = new(false, null, null),
+        ["SearchLogbook"] = new(false, null, null) { ValidQuery = "?q=rigging" },
         ["ListProjects"] = new(false, null, null),
         ["GetProject"] = new(false, null, null),
         ["CreateProject"] = new(true, "project", null),
@@ -107,9 +112,9 @@ public class LogbookFnTriggerFacts
                 ClientPrincipalHeader.Encode(SignInProviders.Entra, user.Value, user.Value, principal.Roles);
         }
 
-        if (call.Query is not null)
+        if ((call.Query ?? spec.ValidQuery) is { } query)
         {
-            context.Request.QueryString = new QueryString(call.Query);
+            context.Request.QueryString = new QueryString(query);
         }
 
         string? body = call.Body ?? (spec.BodyKind is { } kind ? ValidBody(kind) : null);
@@ -334,6 +339,23 @@ public class LogbookFnTriggerFacts
     }
 
     // Decision #46: the trigger passes `view` on too.
+    [Fact]
+    public async Task SearchLogbookReadsQFromTheQueryStringAndRefusesABadOneOnlyAfterTheRoleCheck()
+    {
+        (int found, HttpContext foundContext, F _) = await RunAsync(new TriggerCall("SearchLogbook", LogbookCaller.Crew) { Query = "?q=rigger%20quote" });
+        (int empty, HttpContext _, F _) = await RunAsync(new TriggerCall("SearchLogbook", LogbookCaller.Crew) { Query = "?q=%20%20" });
+        (int missing, HttpContext _, F _) = await RunAsync(new TriggerCall("SearchLogbook", LogbookCaller.Crew) { Query = string.Empty });
+        (int anonymous, HttpContext _, F _) = await RunAsync(new TriggerCall("SearchLogbook", LogbookCaller.Anonymous) { Query = "?q=%20" });
+        (int shore, HttpContext _, F _) = await RunAsync(new TriggerCall("SearchLogbook", LogbookCaller.Lookout) { Query = "?q=%20" });
+
+        Assert.Equal(200, found);
+        Assert.Equal(400, empty);
+        Assert.Equal(400, missing);
+        Assert.Equal(401, anonymous);
+        Assert.Equal(403, shore);
+        AssertNoStore(foundContext);
+    }
+
     [Fact]
     public async Task ListProjectsReadsTheViewFromTheQueryString()
     {
