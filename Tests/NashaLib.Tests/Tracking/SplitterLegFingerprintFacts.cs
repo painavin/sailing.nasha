@@ -61,7 +61,7 @@ public sealed class SplitterLegFingerprintFacts
     [Fact]
     public void TheSplitterRulesVersionChangedSoOneRebuildCoversTheSpeedsAndTheKind()
     {
-        Assert.Equal("4", LegStaySplitter.RulesVersion);
+        Assert.Equal("5", LegStaySplitter.RulesVersion);
         Assert.Contains($";stay-kind={StayKindDetector.Version}", new SplitRules(new SegmentOptions(), "UTC").SplitterVersion, StringComparison.Ordinal);
     }
 }

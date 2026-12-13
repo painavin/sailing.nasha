@@ -58,17 +58,19 @@ describe('fetchLifetimeStats', () => {
     });
   });
 
-  it('keeps the stored night counts and lists only the still-pending counters', async () => {
+  it('keeps the stored night and country counts and lists none as pending', async () => {
     const stored = {
       ...body,
       nightsAtAnchor: 41,
       nightsOnMooring: 3,
       nightsInMarina: 12,
+      countriesVisited: 3,
       sources: {
         ...body.sources,
         nightsAtAnchor: 'stored-stays-1',
         nightsOnMooring: 'stored-stays-1',
         nightsInMarina: 'stored-stays-1',
+        countriesVisited: 'stored-countries-1',
       },
     };
 
@@ -78,7 +80,8 @@ describe('fetchLifetimeStats', () => {
       nightsAtAnchor: 41,
       nightsOnMooring: 3,
       nightsInMarina: 12,
-      pending: ['countriesVisited'],
+      countriesVisited: 3,
+      pending: [],
     });
   });
 

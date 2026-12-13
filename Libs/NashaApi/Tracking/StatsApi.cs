@@ -38,7 +38,7 @@ public static class StatsRoutes
     public const string Lifetime = "stats/lifetime";
 }
 
-// Miles are nautical miles. Sources says what produced each counter ("pending" means no detector yet, so 0 is not a measurement).
+// Miles are nautical miles. Sources says what produced each counter ("pending" means no recount has been stored yet, so 0 is not a measurement).
 // No computed-at time on purpose: the site never reads one. The miles are live (decision #98).
 public sealed record LifetimeStatsResponse(
     double MilesSailed,

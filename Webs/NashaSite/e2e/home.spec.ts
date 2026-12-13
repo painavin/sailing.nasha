@@ -48,7 +48,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
         nightsInMarina: 12,
         nightsOnPassage: 7,
         daysSailed: 40,
-        countriesVisited: 0,
+        countriesVisited: 3,
         since: '2025-01-01T00:00:00Z',
         sources: {
           milesSailed: 'stored-legs-2',
@@ -58,7 +58,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
           nightsInMarina: 'stored-stays-1',
           nightsOnPassage: 'stored-legs-3',
           daysSailed: 'stored-legs-4',
-          countriesVisited: 'pending',
+          countriesVisited: 'stored-countries-1',
         },
       },
     }),
@@ -71,12 +71,13 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
   await expect(stats.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
   await expect(stats.locator('[data-stat-value]').first()).not.toHaveText('—');
   await expect(stats.locator('[data-stat-value]').nth(1)).toHaveText('7');
-  // The three kinds of night are the stored counts, not a placeholder zero; only the countries are still pending.
+  // The three kinds of night and the countries are the stored counts, not a placeholder zero.
   await expect(stats.locator('[data-stat-value]').nth(2)).toHaveText('40');
   await expect(stats.locator('[data-stat-value]').nth(3)).toHaveText('7');
   await expect(stats.locator('[data-stat-value]').nth(4)).toHaveText('41');
   await expect(stats.locator('[data-stat-value]').nth(5)).toHaveText('3');
   await expect(stats.locator('[data-stat-value]').nth(6)).toHaveText('12');
+  await expect(stats.locator('[data-stat-value]').nth(7)).toHaveText('3');
   await expect(stats.getByRole('term')).toHaveText([
     'Miles sailed',
     'Passages',
@@ -121,7 +122,7 @@ test('the Stats page shows the day and night counters from the lifetime answer',
         nightsInMarina: 12,
         nightsOnPassage: 7,
         daysSailed: 40,
-        countriesVisited: 0,
+        countriesVisited: 3,
         since: '2025-01-01T00:00:00Z',
         sources: {
           milesSailed: 'stored-legs-2',
@@ -131,7 +132,7 @@ test('the Stats page shows the day and night counters from the lifetime answer',
           nightsInMarina: 'stored-stays-1',
           nightsOnPassage: 'stored-legs-3',
           daysSailed: 'stored-legs-4',
-          countriesVisited: 'pending',
+          countriesVisited: 'stored-countries-1',
         },
       },
     }),
@@ -145,6 +146,7 @@ test('the Stats page shows the day and night counters from the lifetime answer',
   await expect(lifetime.locator('[data-stat-value]').nth(4)).toHaveText('41');
   await expect(lifetime.locator('[data-stat-value]').nth(5)).toHaveText('3');
   await expect(lifetime.locator('[data-stat-value]').nth(6)).toHaveText('12');
+  await expect(lifetime.locator('[data-stat-value]').nth(7)).toHaveText('3');
   await expect(lifetime.getByText('Sailed', { exact: true })).toBeVisible();
   await expect(lifetime.getByText('Underway', { exact: true })).toBeVisible();
   await expect(lifetime.getByText('At anchor', { exact: true })).toBeVisible();

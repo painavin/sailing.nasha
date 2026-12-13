@@ -95,14 +95,17 @@ internal sealed class PassageLogRig
 
     private readonly string _fallbackZone;
 
-    public PassageLogRig(SegmentOptions? options = null, IPositionZones? zones = null, string fallbackZone = "UTC")
+    private IPositionZones _zones;
+
+    public PassageLogRig(SegmentOptions? options = null, IPositionZones? zones = null, string fallbackZone = "UTC", IPositionCountries? countries = null)
     {
         Time = new FakeTimeProvider(new DateTimeOffset(2031, 6, 1, 0, 0, 0, TimeSpan.Zero));
         GpsFixes = new CountingGpsFixStore(_raw);
         Segments = new RecordingSegmentStore(Inner);
         _options = options;
         _fallbackZone = fallbackZone;
-        Processor = ProcessorWith(zones ?? FakeZones.Always("UTC"));
+        _zones = zones ?? FakeZones.Always("UTC");
+        Processor = ProcessorWith(_zones, countries);
     }
 
     public FakeTimeProvider Time { get; }
@@ -116,12 +119,19 @@ internal sealed class PassageLogRig
     public PassageLogProcessor Processor { get; private set; }
 
     // The same stores under another zone lookup, as after a package upgrade.
-    public void Upgrade(IPositionZones zones) => Processor = ProcessorWith(zones);
+    public void Upgrade(IPositionZones zones)
+    {
+        _zones = zones;
+        Processor = ProcessorWith(zones, null);
+    }
 
-    private PassageLogProcessor ProcessorWith(IPositionZones zones) => new(
+    // The same stores under another country lookup, as after a new countries file.
+    public void UpgradeCountries(IPositionCountries countries) => Processor = ProcessorWith(_zones, countries);
+
+    private PassageLogProcessor ProcessorWith(IPositionZones zones, IPositionCountries? countries) => new(
         GpsFixes,
         Segments,
-        new LegStaySplitter(zones),
+        new LegStaySplitter(zones, countries),
         new InMemoryAuditLog(),
         TestRules.Source(_options, _fallbackZone),
         new SettingsReader(new InMemorySettingsStore(), Time),

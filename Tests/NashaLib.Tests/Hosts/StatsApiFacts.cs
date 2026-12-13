@@ -90,7 +90,7 @@ public class StatsApiFacts
         Assert.All(
             new[] { "nightsAtAnchor", "nightsOnMooring", "nightsInMarina" },
             counter => Assert.Equal("stored-stays-1", response.Sources[counter]));
-        Assert.Equal("pending", response.Sources["countriesVisited"]);
+        Assert.Equal("stored-countries-1", response.Sources["countriesVisited"]);
     }
 
     [Fact]

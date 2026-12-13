@@ -124,6 +124,7 @@
 | 117 | 2026-12-12 | [Logbook search (P7) reads note text, matches every word across a project, its tasks and its notes, never reads Money, and returns every match.](#decision-117) | Decided; supersedes the line "no other code reads note text" of [#68](#decision-68) |
 | 118 | 2026-12-12 | [Active development: a live passage-log run may be a few minutes off near a stop or start until a Rebuild; no restart margin, version guard or lease heartbeat; the checkpoint is an optimisation.](#decision-118) | Decided; supersedes the "equals a Rebuild" claim of [#113](#decision-113), the exactness of [#115](#decision-115), [#116](#decision-116) and the version guard of [#110](#decision-110) |
 | 119 | 2026-12-12 | [Days sailed: the distinct local calendar dates on which any Leg was underway, a fifth counter, API only.](#decision-119) | Decided |
+| 120 | 2026-12-12 | [The country of a segment comes from Natural Earth polygons with a 22.2 km sea rule and is stored like the zone; countries visited counts the distinct stored countries.](#decision-120) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2279,4 +2280,18 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 - **Definition.** For every stored Leg at or after `Nasha:Stats:Since` (closed, open and hidden), every local date from the date of its start to the date of its end inclusive, in the Leg's stored `StartTimeZone` (the fallback of nights on passage); the count of distinct dates (yyyy-MM-dd, compared as plain dates across zones). A one-night passage touches 2 dates, a 45-day passage 46; two Legs on one day count once.
 - **Where.** `LifetimeCounters.DaysSailed` (`daysSailed`), source `stored-legs-4`, a new init property on `LifetimeStats` (an old record reads 0 until the next recount), the public stats response and its pending answer, the audit counter names, the `tracking stats` output. No site UI yet.
 - **Rejected options:** counting only the days with a Leg's GPS fixes (needs the position log, which the stats step never reads).
+- **Status:** Decided
+
+<a id="decision-120"></a>
+
+### 120. The country of a segment comes from Natural Earth polygons with a 22.2 km sea rule and is stored like the zone; countries visited counts the distinct stored countries.
+
+*2026-12-12*
+
+Navin's decision of 2026-12-12 (open item #88, the outcome of [Trial 7](../plan/trials.md#trial-7-place-names-from-our-own-map-tiles) question 5). Detail: [GPS fix processing §3.5](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal) and [§7.1](../architecture/gps-fix-processing.md#71-what-is-counted), [lifetime stats](../guides/lifetime-stats.md).
+
+- **The country.** `IPositionCountries.CountryAt(latitude, longitude)` gives an ISO 3166-1 alpha-2 code: the Natural Earth 10 m Admin 0 Countries polygon that contains the point; if none, the nearest polygon within 22.2 km (12 nautical miles, because anchorages are in the sea); otherwise null. A territory is its own country (Puerto Rico, the British Virgin Islands, Turks and Caicos). The splitter stores it in `StartCountry` and `EndCountry` the way it stores the zones (a Leg at its first and last position, a Stay at its centre) and `LegStaySplitter.RulesVersion` becomes 5. It stays internal: in no API response and never in the public answer.
+- **The file.** One `countries-<yyyymmdd>.geojson` in the private `basemap` container (the newest, read with the managed identity), or `Nasha:Countries:File` on a local host; parsed once per process when the first segment is built. If it cannot be read the country is null, one warning is logged and the run succeeds. NetTopologySuite reads and indexes it.
+- **The counter.** Countries visited is the number of distinct non-null stored countries over every stored Stay and the start and end of every stored Leg from `Nasha:Stats:Since` (open Leg and hidden segments included), source `stored-countries-1`. A segment with no stored country counts for nothing until a Rebuild fills it; nothing derives it for an old segment.
+- **Rejected options:** map-tile place labels (they carry no ISO code), the time zone's country (a zone serves several), a hosted geocoder (a third party would see every position), counting countries a Leg only crosses (the polygons would have to be walked along the track).
 - **Status:** Decided

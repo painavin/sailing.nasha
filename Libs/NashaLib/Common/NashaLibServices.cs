@@ -14,6 +14,8 @@
  */
 using System;
 
+using Azure.Storage.Blobs;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -86,6 +88,17 @@ public static class NashaLibServices
 
         // The two steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
         services.TryAddSingleton<IPositionZones>(GeoPositionZones.Instance);
+        // Decision #120: the country of a segment comes from the Natural Earth file, read only when the first segment is built.
+        services.AddOptions<CountriesOptions>()
+            .Bind(configuration.GetSection(CountriesOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<CountriesOptions>, CountriesOptionsValidator>());
+        services.TryAddSingleton<ICountriesFile>(provider => provider.GetRequiredService<IOptions<NashaOptions>>().Value.Environment == NashaEnvironment.Local
+            ? new LocalCountriesFile(provider.GetRequiredService<IOptions<CountriesOptions>>().Value.ResolvedFile)
+            : new BlobCountriesFile(provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(provider.GetRequiredService<IOptions<CountriesOptions>>().Value.ContainerName)));
+        services.TryAddSingleton<IPositionCountries>(provider => new NaturalEarthCountries(
+            provider.GetRequiredService<ICountriesFile>(),
+            provider.GetService<Microsoft.Extensions.Logging.ILogger<NaturalEarthCountries>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<NaturalEarthCountries>.Instance));
         services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.TryAddSingleton<SplitRulesSource>();
         services.TryAddTransient<PassageLogProcessor>();

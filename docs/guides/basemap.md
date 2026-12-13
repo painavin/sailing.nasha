@@ -51,6 +51,8 @@ Tests: [`BasemapHostFacts`](../../Tests/NashaLib.Tests/Basemap/BasemapHostFacts.
 The same files, in the same relative paths, live in a **private blob container `basemap`** on `svnashastorage` (declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep), `publicAccess: None`).
 The site's map reads them straight from blob storage with a short-lived, read-only token; NashaWeb's `/basemap` routes are Local only.
 
+The container also holds one **non-map file**, `countries-<yyyymmdd>.geojson` (the Natural Earth country polygons). The map never reads it and the token does not need it: the passage-log run reads the newest one with the Function's managed identity to set the country of each Leg and Stay ([GPS fix processing §3.5](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal), decision [#120](../decisions/README.md#decision-120)). Locally it is the file `Nasha:Countries:File` (default `~/.nasha-data/basemap/countries.geojson`). How to upload it: [basemap runbook §3b](../runbooks/basemap-refresh.md).
+
 | Blob | Same as local |
 | --- | --- |
 | `tiles.pmtiles` | `/basemap/tiles.pmtiles` (the file `bvi-fll.pmtiles`) |
