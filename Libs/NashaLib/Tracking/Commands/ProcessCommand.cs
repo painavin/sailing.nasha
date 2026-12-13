@@ -7,7 +7,7 @@
  *
  *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and Stays (D0, D1). A dry run unless --apply; prints
  *      counts and durations only, never a position, a place or a GPS fix time. --rebuild first removes every stored segment
- *      and works them all out again (a rule change applies forward only), and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot, and --confirm accepts that (S5).
+ *      and works them all out again (a rule change applies forward only), and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot (S5); --apply accepts that.
  *
  * Author
  *
@@ -40,18 +40,16 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
         Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         Option<bool> apply = new("--apply") { Description = "Store the segments, in loops that each stop a margin before the run budget and start again until nothing is left. Without it nothing is written." };
         Option<bool> rebuild = new("--rebuild") { Description = "Remove every stored segment first and derive them all again, including their time zones (a threshold change applies forward only; this is the one way to re-judge the old ones)." };
-        Option<bool> confirm = new("--confirm") { Description = "With --rebuild --apply: accept that hidden passages with no matching leg become visible again." };
         Command verb = new(VerbName, "Process the GPS fixes not yet processed into legs and stays, looping until nothing is left (dry run unless --apply). Use --rebuild to work out everything again.")
         {
             vessel,
             apply,
             rebuild,
-            confirm,
         };
         cli.SetVerbAction<ProcessCommand>(
             verb,
             (command, parseResult, cancellationToken) => command.RunAsync(
-                new SegmentRunRequest(parseResult.GetValue(vessel) ?? Vessels.Nasha) { Apply = parseResult.GetValue(apply), Rebuild = parseResult.GetValue(rebuild), ConfirmHiddenLoss = parseResult.GetValue(confirm) },
+                new SegmentRunRequest(parseResult.GetValue(vessel) ?? Vessels.Nasha) { Apply = parseResult.GetValue(apply), Rebuild = parseResult.GetValue(rebuild), ConfirmHiddenLoss = true },
                 cancellationToken),
             writes: parseResult => parseResult.GetValue(apply));
         return verb;
@@ -110,7 +108,7 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
         }
 
         await output.WriteLineAsync($"  Record: {run.RecordId}");
-        await output.WriteLineAsync(request.Apply ? "Applied." : run.Loss.Total > 0 && request.Rebuild ? "Dry run: nothing was written. Add --apply --confirm to store the segments." : "Dry run: nothing was written. Add --apply to store the segments.");
+        await output.WriteLineAsync(request.Apply ? "Applied." : run.Loss.Total > 0 && request.Rebuild ? "Dry run: nothing was written. The WARNING above is what --apply would lose; add --apply to store the segments." : "Dry run: nothing was written. Add --apply to store the segments.");
         await output.WriteLineAsync(string.Create(number, $"Took {watch.Elapsed.TotalSeconds:0.0} s"));
         return Result.Success();
     }

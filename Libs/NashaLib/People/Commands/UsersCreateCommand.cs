@@ -38,8 +38,6 @@ internal sealed class CreateOptions(UsersConnection connection, string email, st
     public bool Experimental { get; init; }
 
     public bool Apply { get; init; }
-
-    public bool Yes { get; init; }
 }
 
 internal sealed class UsersCreateCommand(UsersSession session, INashaConsole console, IGuidSource guids)
@@ -52,7 +50,6 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
         Option<string> role = UsersCommands.RoleOption();
         Option<bool> experimental = new("--experimental") { Description = "Required: you accept this method is unproven." };
         Option<bool> apply = UsersCommands.ApplyOption();
-        Option<bool> yes = UsersCommands.YesOption();
         Command verb = new("create", "EXPERIMENTAL: create a person without the sign-up window (dry run unless --apply).")
         {
             email,
@@ -60,7 +57,6 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
             role,
             experimental,
             apply,
-            yes,
         };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersCreateCommand>(
@@ -75,7 +71,6 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
                     {
                         Experimental = parseResult.GetValue(experimental),
                         Apply = parseResult.GetValue(apply),
-                        Yes = parseResult.GetValue(yes),
                     },
                     cancellationToken)),
             writes: parseResult => parseResult.GetValue(apply));
@@ -141,12 +136,6 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
             {
                 await console.Out.WriteLineAsync("Dry run: nothing was created. Add --apply to create.");
                 return Result.Success();
-            }
-
-            Result confirmed = await session.ConfirmAsync("This creates an account by an unproven method.", "yes", options.Yes, cancellationToken);
-            if (confirmed.IsFailure)
-            {
-                return confirmed;
             }
 
             IEntraDirectory directory = connected.Value.People.Directory;

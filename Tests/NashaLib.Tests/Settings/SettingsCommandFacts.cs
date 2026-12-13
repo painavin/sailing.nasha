@@ -40,7 +40,7 @@ public sealed class SettingsCommandFacts
     [Fact]
     public async Task ADryRunWritesNothingAndPrintsTheETagTheApplyNeedsBack()
     {
-        Result result = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: false, null, confirm: false, None);
+        Result result = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: false, null, None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("--if-match \"default\"", _console.OutWriter.ToString(), StringComparison.Ordinal);
@@ -50,24 +50,24 @@ public sealed class SettingsCommandFacts
     [Fact]
     public async Task ApplyNeedsTheETagAndAStaleOneIsAConflict()
     {
-        Result missing = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, null, confirm: false, None);
+        Result missing = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, null, None);
         Assert.Equal(ErrorKind.Validation, missing.Error!.Kind);
 
-        Result applied = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, confirm: false, None);
+        Result applied = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, None);
         Assert.True(applied.IsSuccess, applied.ToString());
 
-        Result stale = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2880", null, apply: true, SettingsCodec.DefaultETag, confirm: false, None);
+        Result stale = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2880", null, apply: true, SettingsCodec.DefaultETag, None);
         Assert.Equal(ErrorKind.Conflict, stale.Error!.Kind);
     }
 
     [Fact]
     public async Task TheAuditActorIsTheLocalUserLocallyAndTheOwnersObjectIdOnProd()
     {
-        await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, confirm: false, None);
+        await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, None);
         Assert.All(_audit.Entries, entry => Assert.Equal($"local:{Environment.UserName}", entry.Actor));
 
         string etag = SettingsCodec.ETagOf(System.Text.Json.Nodes.JsonValue.Create(2160));
-        await Command(NashaEnvironment.Prod, "00000000-0000-4000-8000-00000000d001").SetAsync(SettingKeys.PublicDelayMinutes, "2880", null, apply: true, etag, confirm: false, None);
+        await Command(NashaEnvironment.Prod, "00000000-0000-4000-8000-00000000d001").SetAsync(SettingKeys.PublicDelayMinutes, "2880", null, apply: true, etag, None);
         Assert.Equal("00000000-0000-4000-8000-00000000d001", _audit.Entries.Last().Actor);
         Assert.DoesNotContain(_audit.Entries, entry => entry.Actor == "nashaapp");
     }
@@ -76,13 +76,13 @@ public sealed class SettingsCommandFacts
     public async Task AProdWriteWithNoOwnerObjectIdFailsLoudly()
     {
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Command(NashaEnvironment.Prod, owner: null).SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, confirm: false, None));
+            Command(NashaEnvironment.Prod, owner: null).SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, None));
     }
 
     [Fact]
     public async Task ABadValueIsDescribedNeverEchoed()
     {
-        Result result = await Command().SetAsync(SettingKeys.PublicHoldBackNm, "secret-123-value", null, apply: false, null, confirm: false, None);
+        Result result = await Command().SetAsync(SettingKeys.PublicHoldBackNm, "secret-123-value", null, apply: false, null, None);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.DoesNotContain("secret", result.Error.Message, StringComparison.OrdinalIgnoreCase);
@@ -92,14 +92,14 @@ public sealed class SettingsCommandFacts
     [Fact]
     public async Task AListValueComesFromAFileNotTheArgument()
     {
-        Result inline = await Command().SetAsync(SettingKeys.PublicPrivacyZones, "[]", null, apply: false, null, confirm: false, None);
+        Result inline = await Command().SetAsync(SettingKeys.PublicPrivacyZones, "[]", null, apply: false, null, None);
         Assert.Contains("--file", inline.Error!.Message, StringComparison.Ordinal);
 
         string path = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(path, "[{\"name\":\"Test zone\",\"lat\":10,\"lon\":20,\"radiusNm\":25}]", None);
-            Result applied = await Command().SetAsync(SettingKeys.PublicPrivacyZones, null, new FileInfo(path), apply: true, SettingsCodec.DefaultETag, confirm: false, None);
+            Result applied = await Command().SetAsync(SettingKeys.PublicPrivacyZones, null, new FileInfo(path), apply: true, SettingsCodec.DefaultETag, None);
             Assert.True(applied.IsSuccess, applied.ToString());
 
             // A zone is never printed, only counted.
@@ -108,7 +108,7 @@ public sealed class SettingsCommandFacts
             Assert.DoesNotContain("Test zone", _console.OutWriter.ToString(), StringComparison.Ordinal);
 
             await File.WriteAllTextAsync(path, new string(' ', SettingsCommands.MaxFileBytes + 1), None);
-            Result big = await Command().SetAsync(SettingKeys.PublicPrivacyZones, null, new FileInfo(path), apply: false, null, confirm: false, None);
+            Result big = await Command().SetAsync(SettingKeys.PublicPrivacyZones, null, new FileInfo(path), apply: false, null, None);
             Assert.Equal(ErrorKind.Validation, big.Error!.Kind);
         }
         finally

@@ -47,8 +47,6 @@ internal sealed class InviteOptions(UsersConnection connection, string email, st
 
     public bool Apply { get; init; }
 
-    public bool Yes { get; init; }
-
     public bool NoEmail { get; init; }
 
     public bool Wait { get; init; }
@@ -78,7 +76,6 @@ internal sealed class UsersInviteCommand(
             DefaultValueFactory = _ => InviteOptions.DefaultWindowMinutes,
         };
         Option<bool> apply = UsersCommands.ApplyOption();
-        Option<bool> yes = UsersCommands.YesOption();
         Option<bool> noEmail = new("--no-email") { Description = "Don't send the invitation email; the link is printed to share by hand." };
         Option<bool> wait = new("--wait") { Description = "Stay and wait for them to sign up, then give the role and close sign-up (default: return, then run 'users finish')." };
         Command verb = new("invite", "Invite a person: open sign-up and email them a link; then run 'users finish' (dry run unless --apply).")
@@ -87,7 +84,6 @@ internal sealed class UsersInviteCommand(
             role,
             minutes,
             apply,
-            yes,
             noEmail,
             wait,
         };
@@ -102,7 +98,6 @@ internal sealed class UsersInviteCommand(
                     {
                         WindowMinutes = parseResult.GetValue(minutes),
                         Apply = parseResult.GetValue(apply),
-                        Yes = parseResult.GetValue(yes),
                         NoEmail = parseResult.GetValue(noEmail),
                         Wait = parseResult.GetValue(wait),
                     },
@@ -174,12 +169,6 @@ internal sealed class UsersInviteCommand(
             {
                 await console.Out.WriteLineAsync("Dry run: nothing was changed or sent. Add --apply to invite.");
                 return Result.Success();
-            }
-
-            Result confirmed = await session.ConfirmAsync("This opens sign-up to anyone for a while.", "yes", options.Yes, cancellationToken);
-            if (confirmed.IsFailure)
-            {
-                return confirmed;
             }
 
             return await RunWindowAsync(options, person.Value, connected.Value, snapshot.Value, cancellationToken);

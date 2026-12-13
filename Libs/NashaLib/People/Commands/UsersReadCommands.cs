@@ -48,8 +48,6 @@ internal static class UsersCommands
 
     public static Option<bool> ApplyOption() => new("--apply") { Description = "Make the change. Without it this is a dry run." };
 
-    public static Option<bool> YesOption() => new("--yes") { Description = "Skip the typed 'yes' (the change is still made only with --apply)." };
-
     public static Option<string> EmailOption() => new("--email") { Description = "The person's email address.", Required = true };
 
     public static Option<string> RoleOption() => new("--role")

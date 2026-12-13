@@ -197,7 +197,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
                 return Result.Success();
             }
 
-            Result confirmed = await session.ConfirmAsync("This deletes the person.", email, skip: false, cancellationToken);
+            Result confirmed = await session.ConfirmAsync("This deletes the person.", email, cancellationToken);
             if (confirmed.IsFailure)
             {
                 return confirmed;

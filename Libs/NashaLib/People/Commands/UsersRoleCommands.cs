@@ -38,8 +38,6 @@ internal sealed class RoleChangeRequest(UsersConnection connection, string email
 
     public bool Apply { get; init; }
 
-    public bool Yes { get; init; }
-
     public required Func<PeopleSnapshot, DirectoryUser, string, Result<RoleChange>> Plan { get; init; }
 }
 
@@ -96,12 +94,6 @@ internal sealed class RoleChanger(UsersSession session, INashaConsole console)
                 return Result.Success();
             }
 
-            Result confirmed = await session.ConfirmAsync($"This will {request.Wording} {person.Value.Email}.", "yes", request.Yes, cancellationToken);
-            if (confirmed.IsFailure)
-            {
-                return confirmed;
-            }
-
             await connected.Value.People.ApplyAsync(snapshot.Value, user.Value, change.Value, cancellationToken);
             await console.Out.WriteLineAsync("Done. Their current session keeps the old roles until they sign in again.");
             return Result.Success();
@@ -128,7 +120,6 @@ internal sealed class UsersAssignCommand(UsersSession session, INashaConsole con
             new RoleChangeRequest(input.Connection, input.Email, input.Role, "give a role to")
             {
                 Apply = input.Apply,
-                Yes = input.Yes,
                 Plan = PeopleAdmin.PlanAssign,
             },
             cancellationToken);
@@ -147,7 +138,6 @@ internal sealed class UsersUnassignCommand(UsersSession session, INashaConsole c
             new RoleChangeRequest(input.Connection, input.Email, input.Role, "take a role from")
             {
                 Apply = input.Apply,
-                Yes = input.Yes,
                 Plan = PeopleAdmin.PlanUnassign,
             },
             cancellationToken);
@@ -166,13 +156,12 @@ internal sealed class UsersSetRoleCommand(UsersSession session, INashaConsole co
             new RoleChangeRequest(input.Connection, input.Email, input.Role, "replace all roles of")
             {
                 Apply = input.Apply,
-                Yes = input.Yes,
                 Plan = PeopleAdmin.PlanSet,
             },
             cancellationToken);
 }
 
-internal sealed record RoleVerbInput(UsersConnection Connection, string Email, string Role, bool Apply, bool Yes);
+internal sealed record RoleVerbInput(UsersConnection Connection, string Email, string Role, bool Apply);
 
 internal static class RoleVerb
 {
@@ -184,8 +173,7 @@ internal static class RoleVerb
         Option<string> email = UsersCommands.EmailOption();
         Option<string> role = UsersCommands.RoleOption();
         Option<bool> apply = UsersCommands.ApplyOption();
-        Option<bool> yes = UsersCommands.YesOption();
-        Command verb = new(name, description) { email, role, apply, yes };
+        Command verb = new(name, description) { email, role, apply };
         connection.AddTo(verb);
         cli.SetVerbAction<TVerb>(
             verb,
@@ -196,7 +184,7 @@ internal static class RoleVerb
                     command,
                     new RoleVerbInput(
                         connection.Read(parseResult), parseResult.GetValue(email) ?? string.Empty, parseResult.GetValue(role) ?? string.Empty,
-                        parseResult.GetValue(apply), parseResult.GetValue(yes)),
+                        parseResult.GetValue(apply)),
                     cancellationToken)),
             writes: parseResult => parseResult.GetValue(apply));
         return verb;

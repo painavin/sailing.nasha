@@ -126,7 +126,7 @@ public class UsersCommandFacts
     public async Task GuestAndTheRetiredShoreContactNameAreRefusedWithAClearMessage(string verb, string role, string wording)
     {
         UsersHarness harness = WithPeople(true, "yes");
-        RoleVerbInput input = new(harness.Connection, "pat@example.com", role, Apply: true, Yes: true);
+        RoleVerbInput input = new(harness.Connection, "pat@example.com", role, Apply: true);
 
         Result result = verb == "assign"
             ? await new UsersAssignCommand(harness.Session, harness.Console).RunAsync(input, _none)
@@ -143,7 +143,7 @@ public class UsersCommandFacts
         UsersHarness harness = WithPeople(true, "yes");
 
         Result result = await new UsersAssignCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "lookout", Apply: false, Yes: false), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "lookout", Apply: false), _none);
 
         Assert.True(result.IsSuccess);
     }
@@ -153,7 +153,7 @@ public class UsersCommandFacts
     {
         UsersHarness harness = WithPeople(true, "yes");
         UsersAssignCommand assign = new(harness.Session, harness.Console);
-        RoleVerbInput input = new(harness.Connection, "pat@example.com", "editor", Apply: false, Yes: false);
+        RoleVerbInput input = new(harness.Connection, "pat@example.com", "editor", Apply: false);
 
         Assert.True((await assign.RunAsync(input, _none)).IsSuccess);
         Assert.Empty(harness.Directory.Writes);
@@ -170,7 +170,7 @@ public class UsersCommandFacts
         harness.Directory.Assignments.Add(new RoleAssignment("extra", "crew-1", FakeEntraDirectory.EditorRole));
 
         Result result = await new UsersSetRoleCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "shannon.sample@outlook.com", "crew", Apply: true, Yes: false), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "shannon.sample@outlook.com", "crew", Apply: true), _none);
 
         Assert.True(result.IsSuccess);
         Assert.Equal([FakeEntraDirectory.CrewRole], harness.Directory.Assignments.Where(assignment => assignment.PrincipalId == "crew-1").Select(assignment => assignment.AppRoleId));
@@ -182,9 +182,9 @@ public class UsersCommandFacts
         UsersHarness harness = WithPeople(true, "yes");
 
         Result demote = await new UsersSetRoleCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "crew", Apply: true, Yes: true), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "crew", Apply: true), _none);
         Result unassign = await new UsersUnassignCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "owner", Apply: true, Yes: true), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "owner", Apply: true), _none);
 
         Assert.Equal(ErrorKind.Forbidden, demote.Error!.Kind);
         Assert.Equal(ErrorKind.Forbidden, unassign.Error!.Kind);
@@ -198,21 +198,21 @@ public class UsersCommandFacts
         harness.Directory.Assignments.Add(new RoleAssignment("second-owner", "crew-1", FakeEntraDirectory.OwnerRole));
 
         Result result = await new UsersSetRoleCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "editor", Apply: true, Yes: true), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "navin@example.com", "editor", Apply: true), _none);
 
         Assert.True(result.IsSuccess);
     }
 
     [Fact]
-    public async Task ApplyNeedsTheTypedYesUnlessYesIsGiven()
+    public async Task ApplyAloneMakesTheChangeWithNoTypedYes()
     {
         UsersHarness harness = WithPeople(true, "no");
 
         Result result = await new UsersAssignCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "crew", Apply: true, Yes: false), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "crew", Apply: true), _none);
 
-        Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
-        Assert.Empty(harness.Directory.Writes);
+        Assert.True(result.IsSuccess, result.ToString());
+        Assert.NotEmpty(harness.Directory.Writes);
     }
 
     [Theory]
@@ -223,7 +223,7 @@ public class UsersCommandFacts
         UsersHarness harness = WithPeople();
 
         Result result = await new UsersAssignCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, email, "crew", Apply: true, Yes: true), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, email, "crew", Apply: true), _none);
 
         Assert.Equal(kind, result.Error!.Kind);
     }
@@ -235,7 +235,7 @@ public class UsersCommandFacts
         harness.Directory.WithUser(FakeEntraDirectory.CodeUser("dup-1", "pat@example.com", "pat2_example.com#EXT#@svnasha.onmicrosoft.com"));
 
         Result result = await new UsersAssignCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "crew", Apply: true, Yes: true), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "pat@example.com", "crew", Apply: true), _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
     }
@@ -474,7 +474,7 @@ public class UsersCommandFacts
         UsersHarness harness = WithPeople();
 
         Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
-            .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Apply = true, Yes = true }, _none);
+            .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Apply = true }, _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Contains("EXPERIMENTAL", result.Error!.Message);
@@ -487,7 +487,7 @@ public class UsersCommandFacts
         UsersHarness harness = new();
 
         Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
-            .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
+            .RunAsync(new CreateOptions(harness.Connection, "new@example.com", "New Person", "crew") { Experimental = true, Apply = true }, _none);
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
         Assert.Contains("No code account exists", result.Error!.Message);
@@ -500,7 +500,7 @@ public class UsersCommandFacts
         UsersHarness harness = WithPeople();
 
         Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
-            .RunAsync(new CreateOptions(harness.Connection, "New.Person@Example.org", "New Person", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
+            .RunAsync(new CreateOptions(harness.Connection, "New.Person@Example.org", "New Person", "crew") { Experimental = true, Apply = true }, _none);
 
         Assert.True(result.IsSuccess);
         DirectoryUser created = harness.Directory.Users.Single(user => user.DisplayName == "New Person");
@@ -533,8 +533,8 @@ public class UsersCommandFacts
         UsersHarness harness = WithGuidPeople();
         UsersCreateCommand command = new(harness.Session, harness.Console, new FixedGuids());
 
-        await command.RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
-        await command.RunAsync(new CreateOptions(harness.Connection, "two@example.org", "Two", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
+        await command.RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true }, _none);
+        await command.RunAsync(new CreateOptions(harness.Connection, "two@example.org", "Two", "crew") { Experimental = true, Apply = true }, _none);
 
         string[] upns = harness.Directory.Users.Where(user => user.DisplayName is "One" or "Two").Select(user => user.Identities[1].IssuerAssignedId).ToArray();
         Assert.Equal(["00000000-0000-4000-8000-000000000001@svnasha.onmicrosoft.com", "00000000-0000-4000-8000-000000000002@svnasha.onmicrosoft.com"], upns);
@@ -561,7 +561,7 @@ public class UsersCommandFacts
         UsersHarness harness = WithGuidPeople(withCode: false);
 
         Result result = await new UsersCreateCommand(harness.Session, harness.Console, new FixedGuids())
-            .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true, Yes = true }, _none);
+            .RunAsync(new CreateOptions(harness.Connection, "one@example.org", "One", "crew") { Experimental = true, Apply = true }, _none);
 
         Assert.Contains("No code account exists", result.Error!.Message);
         Assert.Empty(harness.Directory.Writes);
@@ -598,10 +598,10 @@ public class UsersCommandFacts
         UsersHarness harness = WithPeople(true, "yes");
         UsersOpenWindowCommand open = new(harness.Session, harness.Console);
 
-        await open.RunAsync(harness.Connection, apply: false, yes: false, _none);
+        await open.RunAsync(harness.Connection, apply: false, _none);
         Assert.Empty(harness.Directory.Writes);
 
-        Result result = await open.RunAsync(harness.Connection, apply: true, yes: false, _none);
+        Result result = await open.RunAsync(harness.Connection, apply: true, _none);
         Assert.True(result.IsSuccess);
         Assert.True(harness.Directory.SignUpAllowed);
         Assert.Contains("Sign-up is ON (checked by reading it back)", harness.Output);

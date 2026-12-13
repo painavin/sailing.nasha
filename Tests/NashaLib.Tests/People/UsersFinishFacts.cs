@@ -41,7 +41,7 @@ public class UsersFinishFacts
     }
 
     private static FinishOptions Options(UsersHarness harness, bool apply = true, bool keepOpen = false) =>
-        new(harness.Connection, Email, "crew") { Apply = apply, Yes = true, KeepOpen = keepOpen };
+        new(harness.Connection, Email, "crew") { Apply = apply, KeepOpen = keepOpen };
 
     private static string LastLine(UsersHarness harness) => harness.Output.TrimEnd().Split('\n').Last().Trim();
 
@@ -158,7 +158,7 @@ public class UsersFinishFacts
     {
         UsersHarness harness = Harness();
 
-        Result result = await harness.Finish().RunAsync(new FinishOptions(harness.Connection, Email, "captain") { Apply = true, Yes = true }, CancellationToken.None);
+        Result result = await harness.Finish().RunAsync(new FinishOptions(harness.Connection, Email, "captain") { Apply = true }, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Empty(harness.Directory.Writes);

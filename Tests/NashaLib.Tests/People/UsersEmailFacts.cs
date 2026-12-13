@@ -139,7 +139,7 @@ public class UsersEmailFacts
         UsersHarness harness = Harness();
 
         Result assign = await new UsersAssignCommand(harness.Session, harness.Console)
-            .RunAsync(new RoleVerbInput(harness.Connection, "gabi.sample@gmail.com", "crew", Apply: true, Yes: true), _none);
+            .RunAsync(new RoleVerbInput(harness.Connection, "gabi.sample@gmail.com", "crew", Apply: true), _none);
         Result remove = await new UsersRemoveCommand(harness.Session, harness.Console, harness.Pause)
             .RunAsync(new RemoveOptions(harness.Connection, "gabi.sample@gmail.com", harness.Retirer), _none);
 
