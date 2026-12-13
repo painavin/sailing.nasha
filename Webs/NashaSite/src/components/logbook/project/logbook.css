@@ -656,6 +656,48 @@
   cursor: default;
   color: var(--nasha-ink-muted);
 }
+/* ---- search box (P7): centred between the title and New project, its own row on a phone ---- */
+.lb-search {
+  display: flex;
+  flex: 0 1 28rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: min(100%, 16rem);
+  margin-inline: auto;
+}
+.lb-search input[type='search'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--lb-control-line);
+  background: var(--nasha-surface);
+  color: var(--nasha-ink);
+}
+.lb-search input[type='search']::placeholder {
+  color: var(--nasha-ink-muted);
+}
+.lb-search input[type='search']:focus-visible {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .lb-search {
+    flex: 1 1 100%;
+    order: 10;
+    margin-inline: 0;
+  }
+}
+.lb-match {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--nasha-ink-muted);
+}
+.lb-search-failed {
+  color: var(--nasha-ink);
+  font-weight: 600;
+}
 .lb-table {
   width: 100%;
   border-collapse: collapse;

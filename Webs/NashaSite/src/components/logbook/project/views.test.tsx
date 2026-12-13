@@ -133,6 +133,16 @@ describe('landing page', () => {
     expect(html).toContain('Back to default order');
   });
 
+  it('draws the search box, labelled, only when the page can search', () => {
+    const unused = () => Promise.reject(new Error('not called while rendering'));
+    const search = { search: unused, loadPane: unused };
+    const withBox = landing('crew', null, SAMPLE_PEOPLE, { searchApi: search });
+    expect(withBox).toContain('role="search"');
+    expect(withBox).toContain('for="lb-search-q"');
+    expect(withBox).toContain('Search projects, tasks and notes');
+    expect(landing('crew')).not.toContain('role="search"');
+  });
+
   it('draws one list: no stacked sections, one table, one All projects heading', () => {
     const html = landing('crew', null, SAMPLE_PEOPLE, {}, 86);
     expect(count(html, /<table/g)).toBe(1);

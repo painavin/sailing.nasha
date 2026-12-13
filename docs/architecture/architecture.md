@@ -741,6 +741,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 - **How it reads:** `ILogbookStore.ReadSearchDataAsync` makes three fixed-text reads of the vessel's partition (the live projects, every task, and each note's text, attachments and cost), and the matching is done in memory by `LogbookSearch`, the same code for Cosmos, SQLite and in memory. No search word is ever put in a Cosmos query, so there is nothing to inject, and the three stores cannot give different answers (`LogbookStoreContract`). The notes read is a projection (`projectId`, `text`, `attachments`, `cost`); `cost` is read only to total the list item's money for Editor and Owner and is never matched; for Crew it is dropped before the item is built.
 - **Cost:** about 3 to 4 MB read for a few hundred projects and a few thousand notes, so roughly 150 to 400 request units a search on Cosmos (an estimate, not measured), which is why the route has its own limit. If a vessel ever holds tens of thousands of notes, replace it with a search index (Cosmos full-text or Azure AI Search) behind the same contract.
 - **Logging:** counts only (words, matches, truncated); never the query, a project, or any text.
+- **Site:** the search box on `/logbook/` calls this route through the generated client (`createLogbookApi(...).search`); see [site design, logbook](site-design.md).
 
 **Dashboard (P3, `LogbookRules.PanelsFor`), as prototype D draws it (decision #41):**
 

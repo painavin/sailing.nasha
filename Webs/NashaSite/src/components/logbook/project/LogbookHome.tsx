@@ -68,6 +68,8 @@ import {
 } from '../data/model';
 import { Bar, PriorityTag, StatusChip, TimingTag, Who } from './Parts';
 import { ProjectFormDialog } from './ProjectForm';
+import { SearchBox, SearchNote } from './LogbookSearch';
+import { useLogbookSearch } from './use-logbook-search';
 import {
   leaveSignedOutPage,
   logbookApi,
@@ -533,6 +535,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       <SlowNotice />
       <ProjectsView
         overview={phase.overview}
+        searchApi={api}
         state={state}
         now={now}
         timeZone={timeZone}
@@ -643,6 +646,8 @@ interface ViewProps {
   onRetry?: () => void;
   onOpen?: (projectId: string) => void;
   onCreate?: () => void;
+  // The box searching the logbook (P7) is drawn only when this is given.
+  searchApi?: Pick<LogbookApi, 'search' | 'loadPane'>;
 }
 
 // What the landing page draws; money only when settings say so (canSeeMoney, decision #36).
@@ -659,8 +664,12 @@ export function ProjectsView({
   onRetry,
   onOpen,
   onCreate,
+  searchApi,
 }: ViewProps) {
   const { settings, pane, dashboard } = overview;
+  const search = useLogbookSearch(searchApi, state.tile);
+  const searching = search.state.kind !== 'idle';
+  const found = search.state.kind === 'done' ? search.state.hits : null;
   const ctx = makeContext(now, timeZone, state.who);
   const money = settings.canSeeMoney;
   const idle = fetch.kind === 'idle';
@@ -702,24 +711,26 @@ export function ProjectsView({
             <h2 id={LIST_HEADING_ID} tabIndex={-1}>
               All projects
             </h2>
-            <label className="lb-ctl lb-sort-phone">
-              Sort{' '}
-              <select
-                value={state.sort ?? ''}
-                onChange={(event) => {
-                  const sort = event.target.value === '' ? null : (event.target.value as SortKey);
-                  onState({ ...state, sort, dir: defaultDirection(sort) });
-                }}
-              >
-                <option value="">Default order</option>
-                {sortOptions(money).map((option) => (
-                  <option key={option.key} value={option.key}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {state.sort !== null && (
+            {!searching && (
+              <label className="lb-ctl lb-sort-phone">
+                Sort{' '}
+                <select
+                  value={state.sort ?? ''}
+                  onChange={(event) => {
+                    const sort = event.target.value === '' ? null : (event.target.value as SortKey);
+                    onState({ ...state, sort, dir: defaultDirection(sort) });
+                  }}
+                >
+                  <option value="">Default order</option>
+                  {sortOptions(money).map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!searching && state.sort !== null && (
               <button
                 type="button"
                 className="lb-linkbtn"
@@ -730,6 +741,7 @@ export function ProjectsView({
                 Back to default order
               </button>
             )}
+            {searchApi !== undefined && <SearchBox search={search} />}
             {settings.canEdit && (
               <button type="button" className="lb-btn lb-small" onClick={onCreate}>
                 <Icon name="plus" /> New project
@@ -740,7 +752,7 @@ export function ProjectsView({
           <p className="sr-only" role="status">
             {announcement === '' ? filterAnnouncement : announcement}
           </p>
-          {filtering && (
+          {!searching && filtering && (
             <div className="lb-filter-note">
               {!idle
                 ? 'Loading'
@@ -780,31 +792,48 @@ export function ProjectsView({
               )}
             </div>
           )}
-          {fetch.kind === 'failed' && (
+          {!searching && fetch.kind === 'failed' && (
             <div className="lb-pad">
               <FailureNote failure={fetch.failure} onReload={onRetry ?? (() => undefined)} />
             </div>
           )}
-          <ProjectTable
-            list={list}
-            settings={settings}
-            ctx={ctx}
-            now={now}
-            state={state}
-            person={person}
-            empty={
-              fetch.kind === 'loading'
-                ? 'Loading projects…'
-                : fetch.kind === 'failed'
-                  ? 'The projects could not be loaded.'
-                  : pane.total === 0
-                    ? 'No projects match.'
-                    : 'No loaded projects match.'
-            }
-            onState={onState}
-            {...(onOpen === undefined ? {} : { onOpen })}
-          />
-          {idle && pane.nextCursor !== null && onMore !== undefined && (
+          {searching && <SearchNote state={search.state} />}
+          {found !== null && found.items.length > 0 && (
+            <ProjectTable
+              list={found.items}
+              settings={settings}
+              ctx={ctx}
+              now={now}
+              state={state}
+              person={null}
+              empty=""
+              matches={found.matches}
+              onState={onState}
+              {...(onOpen === undefined ? {} : { onOpen })}
+            />
+          )}
+          {!searching && (
+            <ProjectTable
+              list={list}
+              settings={settings}
+              ctx={ctx}
+              now={now}
+              state={state}
+              person={person}
+              empty={
+                fetch.kind === 'loading'
+                  ? 'Loading projects…'
+                  : fetch.kind === 'failed'
+                    ? 'The projects could not be loaded.'
+                    : pane.total === 0
+                      ? 'No projects match.'
+                      : 'No loaded projects match.'
+              }
+              onState={onState}
+              {...(onOpen === undefined ? {} : { onOpen })}
+            />
+          )}
+          {!searching && idle && pane.nextCursor !== null && onMore !== undefined && (
             <MoreControl
               pane={pane}
               label={viewLabel(state)}
@@ -943,6 +972,8 @@ interface TableProps {
   state: ListState;
   person: string | null;
   empty: string;
+  // Search results: project id → where the words were found. Sorting is off, the server's order stands.
+  matches?: ReadonlyMap<string, string>;
   onState: (state: ListState) => void;
   onOpen?: (projectId: string) => void;
 }
@@ -955,6 +986,7 @@ function ProjectTable({
   state,
   person,
   empty,
+  matches,
   onState,
   onOpen,
 }: TableProps) {
@@ -981,9 +1013,9 @@ function ProjectTable({
       <thead>
         <tr>
           {columns.map((column) => {
-            if (column.key === 'notes') {
+            if (matches !== undefined || column.key === 'notes') {
               return (
-                <th key="notes" scope="col" className="lb-c-notes">
+                <th key={column.key} scope="col" className={`lb-c-${column.cls}`}>
                   {column.label}
                 </th>
               );
@@ -1041,6 +1073,9 @@ function ProjectTable({
                   {project.title}
                 </a>
                 <span className="lb-cat">{project.category}</span>
+                {matches?.has(project.id) === true && (
+                  <span className="lb-match">Matched in {matches.get(project.id)}</span>
+                )}
                 {project.assignedTo !== null && (
                   <span className="lb-owner">
                     <Who

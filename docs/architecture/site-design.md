@@ -1,6 +1,6 @@
 # SV Nasha — Site design
 
-**Status:** DRAFT · last updated 2026-12-12 (Where we are is one view for crew and public, decision #109; header placeholder chip with the remembered name, decision #79; API calls: at most 3 in flight per page load, decision #78; §7.3 header shows the account from /.auth/me, decision #77; §8 note photos keep EXIF, decision #75; §7.3a where a Guest lands after sign-in, decision #65)
+**Status:** DRAFT · last updated 2026-12-13 (the logbook search box, P7; Where we are is one view for crew and public, decision #109; header placeholder chip with the remembered name, decision #79; API calls: at most 3 in flight per page load, decision #78; §7.3 header shows the account from /.auth/me, decision #77; §8 note photos keep EXIF, decision #75; §7.3a where a Guest lands after sign-in, decision #65)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows [decision #1](../decisions/README.md) (page 4 of Shannon's PDF, never pages 6–7) and [decision #25](../decisions/README.md) (light and dark on every page).
@@ -335,6 +335,11 @@ The `/logbook/` page shows:
 - Seven count tiles (Active, Planned, Blocked, High priority, Overdue tasks, Completed, Cancelled), each a toggle that filters the list.
 - The **Tasks for** switch (Everyone plus the settings' assignees).
 - **All projects**, one sortable list (open projects by default; no Show select, decision #53), loading more as you scroll or on **Load more** (decision #46).
+- **Search box (P7, decision #117):** in the **All projects** card header, centred between the title and **New project** (its own full-width row on a phone). It is a labelled `role="search"` form in `LogbookSearch.tsx`, with the state in `use-logbook-search.ts` and the wording in `data/search.ts`.
+  - **When it runs:** on Enter or the Search button, not as the person types, so a slow typist does not meet the 20-a-minute limit ([architecture §8, Search](architecture.md#search-p7-decision-117)). An empty box sends nothing; Escape or **Clear search** returns to the normal list and keeps the focus in the box.
+  - **Scope:** the search runs within the selected tile: with **Active** selected it covers only the Active projects, and with no tile it covers all projects. The server's answer (all matches, ceiling 500) is narrowed in the browser to the ids of the tile's own view, read through the same `projects?view=` list the tile uses (`viewMemberIds`, `narrow` in `data/search.ts`), so no server change was needed. The ids are read once per tile per search; choosing or deselecting a tile re-applies the same words without searching again. The tiles stay visible and usable while a search shows, and **Clear search** keeps the selected tile.
+  - **What it shows:** the matching projects in the same table, in the server's order (sorting is off), each with "Matched in the project, its tasks and its notes" from `matchedIn`; one live line for the scope and count ("3 of the Active projects match “x”", "… of all projects …"), "No Active projects match", the cut-off (the server's `truncated`, with the scope: only the first 500 matches were looked at) or the failure. The Sort control is not drawn while a search shows.
+  - **429** says "Too many searches. Wait a minute, then search again."; 403 says the role cannot search. The box is drawn whenever the logbook is (Crew, Editor and Owner may all search, so it needs no role check of its own); the server checks the role on every search.
 - A side pane whose first panel is **Money** (Editor and Owner only) directly above **Recently updated**.
 - D's placeholders for maintenance (P4) and boat status (T2–T6).
 

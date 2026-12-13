@@ -399,6 +399,24 @@ describe('coming back to the list', () => {
   });
 });
 
+describe('search', () => {
+  it('asks the search route with the words as q, and passes a 429 on', async () => {
+    const { api, calls } = fakeApi((call) =>
+      call.search.includes('q=slow')
+        ? { status: 429, body: { status: 429, title: 'Too Many Requests' } }
+        : { status: 200, body: { results: [], total: 0, truncated: false } },
+    );
+
+    const found = await api.search('winch service');
+    const limited = await api.search('slow');
+
+    expect(calls[0]?.path).toBe('/api/vessels/nasha/logbook/search');
+    expect(new URLSearchParams(calls[0]?.search).get('q')).toBe('winch service');
+    expect(found.ok).toBe(true);
+    expect(!limited.ok && limited.status).toBe(429);
+  });
+});
+
 describe('remembering changes', () => {
   it('tells the page after every create, change and delete, done or refused', async () => {
     let written = 0;
