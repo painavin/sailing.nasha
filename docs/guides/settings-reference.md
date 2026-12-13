@@ -7,14 +7,14 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**119 settings:** 43 wired, 57 coming soon, 19 shown only (facts and links).
+**116 settings:** 43 wired, 54 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
 | Area | Settings | Wired |
 |---|---|---|
 | [General](#area-general) | 11 | 2 |
-| [Public and privacy](#area-public) | 21 | 3 |
+| [Public and privacy](#area-public) | 18 | 3 |
 | [Map and tracking](#area-map) | 23 | 17 |
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 8 | 6 |
@@ -76,9 +76,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-public-delayminutes"></a>Public delay after departure | `Nasha:Public:DelayMinutes` | Value | 24:00 (1440 minutes) | 00:00 to 72:00 | minutes | Wired | Owner | How long after we leave before an exact anchorage and track can show. 00:00 switches the public privacy rules off: everyone sees every passage, including the one in progress, and privacy zones and the hold-back are ignored. | PublicPassageSource | confirm lowering | S3; PublicTrackingOptions.DelayMinutes |
 | <a id="nasha-public-holdbacknm"></a>Keep clear of the boat's current position | `Nasha:Public:HoldBackNm` | Value | 25 nm | 0 to 500 | nm | Wired | Owner | A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public. | PublicPassageSource | confirm setting to 0 | S4; the public passages builder |
-| <a id="nasha-public-overrideenabled"></a>Hide the public location | `Nasha:Public:OverrideEnabled` | Value | off | on or off | - | Coming soon | Owner | Show a note instead of any region until you turn this off. | none yet | provisional default | S5 |
-| <a id="nasha-public-overridetext"></a>Override text | `Nasha:Public:OverrideText` | Value | Somewhere offshore | 1 to 80 characters | - | Coming soon | Owner | What the public sees while the override is on. | none yet | provisional default | S5 |
-| <a id="nasha-public-regionsize"></a>Region size | `Nasha:Public:RegionSize` | Value | Medium | Coarse, Medium, Fine | - | Coming soon | Owner | How large the public regions are. Positions never get random jitter. | none yet | provisional default | S2; open question 2 |
 
 ### Privacy zones
 

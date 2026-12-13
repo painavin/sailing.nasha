@@ -758,7 +758,7 @@ The label is the text the settings page shows.
 | [`Nasha:Site:PublicRateLimitPerMinute`](../guides/settings-reference.md#nasha-site-publicratelimitperminute) | Rate limit on public pages | Per-address limit of the two anonymous endpoints (and other public routes) | API | `PublicPassagesApi`, `StatsApi` |
 | [`Nasha:Logbook:BoatTimeZone`](../guides/settings-reference.md#nasha-logbook-boattimezone) | Boat time zone | The zone the site shows times in. For the splitter it is only the fallback when no zone can be found from a position (open item #87); the splitter and the counters no longer depend on it, so changing it re-judges nothing. | display, 1 (fallback) | `LogbookOptions`, `LegStaySplitter.Split` |
 
-**In the catalog but not used by GPS fix processing today:** `Nasha:Tracking:Simplification`, `Nasha:Tracking:PollMinutes`, `Nasha:Tracking:FastStoreDays`, `Nasha:Public:OverrideEnabled`, `OverrideText`, `RegionSize`, `PassageVisibility`, `AisReminder`. See each entry's wired state in the reference.
+**In the catalog but not used by GPS fix processing today:** `Nasha:Tracking:Simplification`, `Nasha:Tracking:PollMinutes`, `Nasha:Tracking:FastStoreDays`, `Nasha:Public:PassageVisibility`, `AisReminder`. See each entry's wired state in the reference.
 The basemap settings (`Nasha:Basemap:*`) affect how the map loads, not how GPS fixes are processed.
 A stored value replaces the appsettings one; the public source and `tracking stats` reload settings (the settings reader's cache) on every run or request ([settings guide](../guides/admin-settings.md)).
 
@@ -829,7 +829,7 @@ Limits, in plain words (L1 to L7 are named so other docs can point at them; they
 - A Leg is public up to its true start and end, so its start can be a place the boat left days ago and has not returned to. The hold-back protects only against the boat's present place.
 - The hold-back does not stop inference from timing and speed; the delay does.
 - A Leg with a long pause or a silent gap is one passage with its straight line across the gap; the hold-back and the zones apply to that line like any other.
-- **S5:** the hide half is built ([6.9](#69-hiding-a-passage-s5)); the **override text** ("Somewhere in the Gulf Islands", `Nasha:Public:OverrideEnabled` and `OverrideText`) is **not built**. A passage hidden a moment ago can stay visible for a visitor whose cache holds the older answer.
+- **S5:** the hide half is built ([6.9](#69-hiding-a-passage-s5)); the **override text** ("Somewhere in the Gulf Islands") is **not built** and its two settings are dropped from the catalog (no setting hides the public location or overrides its text). A passage hidden a moment ago can stay visible for a visitor whose cache holds the older answer.
 - **The lifetime stats record has no stamp** ([7.3](#73-the-record-and-the-endpoint)): a change to the delay, zones or hold-back never changes the miles.
 - **The caller address rule is unverified live.** The rate limiter takes the last `X-Forwarded-For` entry; if the platform adds its own address there, every visitor shares one limit. It is not a privacy control ([rate limiting](rate-limiting.md)).
 - Whether Static Web Apps compresses `/api` answers, and whether it caches an error on the public route, is unverified.
