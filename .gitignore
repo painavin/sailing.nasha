@@ -60,7 +60,7 @@ blob-report/
 secrets/
 **/ca/private/
 
-# ---- Claude Code (personal settings; CLAUDE.md, .mcp.json and .claude/apple are committed) ----
+# ---- Claude Code (personal settings; CLAUDE.md and .mcp.json are committed; .claude/apple stays local) ----
 .claude/settings.local.json
 .claude/worktrees/
 
