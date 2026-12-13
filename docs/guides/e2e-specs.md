@@ -41,3 +41,4 @@ It is the preview server's behaviour without a socket, so it does **not** exerci
 Anything else goes to CI or `E2E_BASE_URL`.
 
 Details: [dev-setup §4](dev-setup.md#the-serverless-harness).
+A stale preview server on port 4400 left running from another checkout can answer the e2e run with the wrong build, so run it with `NASHA_E2E_SERVERLESS=1`.

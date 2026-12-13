@@ -1,8 +1,7 @@
-// Small browser hooks for the season timelapse island: the page's colour theme and whether the screen is narrow (the
-// Live panel then sits as a strip). The same two the where-we-are islands carry inline.
+// Shared browser hooks for the map islands: the page's colour theme, and whether the screen is narrow.
 import { useSyncExternalStore } from 'react';
-import { currentTheme, watchTheme } from '../map/theme-watch';
-import type { MapTheme } from '../map/types';
+import { currentTheme, watchTheme } from './theme-watch';
+import type { MapTheme } from './types';
 
 const NARROW_QUERY = '(max-width: 1023px)';
 
