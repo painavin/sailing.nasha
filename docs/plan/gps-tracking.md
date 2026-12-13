@@ -73,7 +73,7 @@ In words:
 
 | Topic | State | Notes |
 |---|---|---|
-| Storage tiers: hot Cosmos with a TTL, a daily blob archive kept for good, derived data in `logbook` | **Proposed** | TTL between 30 and 90 days, to be set after the size trial (§3.0). The archive must run, and alert if it lags, before the TTL fires. |
+| Storage tiers: hot Cosmos with a TTL, a daily blob archive kept for good, derived data in `logbook` | **Proposed** | The planned TTL is 90 days ([position data §4](../architecture/position-data.md#4-index-and-ttl), decision #118); not set, it comes with the archive. The archive must run, and alert if it lags, before the TTL fires. |
 | Partition key `/vesselId` + `/day` (UTC day of the GPS fix) | **Proposed** | Alternatives weighed: `/vesselId` only, vessel + month. Check that one call can delete a whole `sim` vessel's partitions. |
 | Deterministic document `id` for dedupe (no unique-key policy) | **Proposed** | Unique-key policies can't change after creation, so we avoid them. |
 | Trimmed index on `telemetry` (time and source only) | **Proposed** | Roughly halves storage and write cost; measure first. |
