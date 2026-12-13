@@ -151,7 +151,7 @@ export const sampleSettingList: SettingView[] = [
     category: 'map',
     label: 'Process positions',
     section: 'Processing',
-    help: 'Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions, right now. New positions are also processed on their own a few minutes after they arrive.',
+    help: 'Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions: it queues a run that starts at once, and the card shows when it is done. New positions are also processed on their own a few minutes after they arrive.',
     kind: 'action',
     value: 'Process positions',
     keywords: ['process', 'rebuild', 'recalculate'],
@@ -246,6 +246,8 @@ export const sampleLastRun: ProcessLast = {
   last: sampleRun,
   running: false,
   requested: false,
+  rebuildRequested: false,
+  rebuildFailure: null,
   nextRun: 'The next run starts about 5 minutes after new positions arrive.',
   lateGpsFixes: 0,
 };

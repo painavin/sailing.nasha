@@ -128,6 +128,8 @@
 | 121 | 2026-12-13 | [One private, git-ignored working folder, `<repo root>/.nasha-data/`; the local database moves to `.nasha-data/localdb/`.](#decision-121) | Decided |
 | 122 | 2026-12-13 | [The settings export and import have no "inside the repository" path guard; the default folder is `.nasha-data/`.](#decision-122) | Decided |
 | 123 | 2026-12-13 | [The CLI has no second confirmation: `--confirm`, `--replace` and `--yes` are removed, and `--apply` alone confirms.](#decision-123) | Decided |
+| 125 | 2026-12-13 | [A button press sends its own message at once; a failed Rebuild is aborted (no retry, alert at once) and shown once to the Owner, then acknowledged.](#decision-125) | Decided; supersedes the "flag stays set after a failure" and "one message" lines of [#124](#decision-124) |
+| 124 | 2026-12-13 | [The Process positions and Rebuild buttons queue the work and answer 202; the queue handler is the only caller of `ProcessRunner` except the command line.](#decision-124) | Decided; supersedes the "button runs it in the request" line of [#108](#decision-108) and [#113](#decision-113) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2324,4 +2326,23 @@ Navin's decision of 2026-12-12 (open item #88, the outcome of [Trial 7](../plan/
 - **What the dry run prints instead.** `settings set` and `reset` say when a change loosens an alarm or privacy setting; `settings import` marks each such line "loosens an alarm or privacy setting" and counts them; `tracking process --rebuild` prints the WARNING with the count of Owner-hidden Legs and Stays and Owner-set Stay kinds that would be lost. `--apply` then saves it. A file exported from another environment still prints its warning, and `--apply` goes ahead.
 - **Kept.** `--env prod`, the typed `prod` and the owner sign-in (`ProductionGuard`); `users remove`'s typed exact email; the HTTP API's `confirm` flags and the Rebuild button's second confirmation (`ProcessRunRequest.ConfirmHiddenLoss`, `SettingsEdit.Confirm`), which the CLI now sets itself.
 - **Supersedes** the `--confirm` and `--replace` rules in decisions #52, #53 and #101 and the typed `yes` in the users runbook; old bodies are unchanged.
+- **Status:** Decided
+
+<a id="decision-124"></a>
+
+### 124. The Process positions and Rebuild buttons queue the work and answer 202; the queue handler is the only caller of `ProcessRunner` except the command line.
+- **Decided (Navin, 2026-12-13): "both button presses, Process and Rebuild, should put a message on the queue and let the user know that it has been triggered; there is no need for the user to wait on the processing; the Rebuild should have the same warning as before."** `POST /api/tracking/process` checks the role, the `confirm` and the hidden-loss warning (`confirmHidden`) as before, records the request on the run record and sends ONE message, then answers 202 `queued`. It never runs the processing in the request.
+- **The one rule.** `ProcessRequestHandler` is the only caller of `ProcessRunner.RunAsync`; the command line (`tracking process`, `tracking stats`) keeps running its own steps in process through `RunHandStepAsync`.
+- **Where the request lives.** On the run record, not the message (which stays `{ vessel }`): `RebuildRequested`, `RebuildConfirmHidden` and `RequestedBy` beside `PositionsPending` and `StatsPending`. The handler's lock-taking write reads them, so a Rebuild runs as the pressing Owner with their answer to the S5 warning, and a failed Rebuild keeps the flag so the retry rebuilds again. A press while a run holds the lock queues and is put back by the handler; there is no 409 for a press.
+- **The card** says "Triggered" and follows the run by reading `GET /api/tracking/process/last` about every 5 seconds (about 3 minutes at most).
+- **Supersedes** the line of [#108](#decision-108) and [#113](#decision-113) that says the button runs the same service in the request and answers with the summary, and the "Busy while a run is live" answer of the button; old bodies are unchanged.
+- **Status:** Decided
+
+<a id="decision-125"></a>
+
+### 125. A button press sends its own message at once; a failed Rebuild is aborted (no retry, alert at once) and shown once to the Owner, then acknowledged.
+- **Decided (Navin, 2026-12-13).** (a) A Process or Rebuild press must run at once, so it sends its OWN queue message even when the delayed batching message is waiting; a `PressRequested` flag on the run record keeps two quick presses to one press message (their flags merge). New GPS fixes still batch behind the delay. The press message and the delayed one never do the work twice: the lock and the flags decide, and the second finds nothing owed.
+- (b) A failed Rebuild is **aborted, not left owed**. The run clears `RebuildRequested` when it ends, finished or not, and records `RebuildFailure` (short plain message, who asked, when). The handler raises the `ProcessRequestPoisoned` alert line at once and returns normally, which deletes the message, so the queue does **no** retry of the Rebuild; if the runner throws instead, the request is already cleared and the queue's retries run an incremental run. A stale request can never rebuild on the next GPS fix.
+- The Process card shows the failure as an error, in words that promise nothing about what was left (after a purge the passages may be incomplete), then calls `POST /api/tracking/process/failure/acknowledge` (Owner only, role first, matching the failure's time). `GET last` never writes; once acknowledged no browser shows it again.
+- **Supersedes** the lines of [#124](#decision-124) that say the Rebuild flag stays set after a failure so the retry rebuilds again, and that a press sends no message when one is queued; old bodies are unchanged.
 - **Status:** Decided

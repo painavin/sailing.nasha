@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { sampleLastRun, sampleRun } from './fixtures';
 import type { ProcessLast, ProcessOutcome } from './process-api';
-import { noticeOfFailure, noticeOfRun, REBUILD_QUESTION, statusLines } from './process-model';
+import {
+  finishedSince,
+  MAX_POLLS,
+  noticeOfFailure,
+  noticeOfFinished,
+  noticeOfQueued,
+  noticeOfRun,
+  POLL_MS,
+  REBUILD_QUESTION,
+  statusLines,
+  STILL_RUNNING_NOTICE,
+  watchStep,
+} from './process-model';
 
 type Run = NonNullable<ProcessLast['last']>;
 
@@ -46,7 +58,6 @@ describe('the Process positions notices', () => {
   it('says what each refusal means', () => {
     const fail = (kind: Exclude<Failure['kind'], 'confirmHidden'>) =>
       noticeOfFailure({ ok: false, kind });
-    expect(fail('busy').text).toContain('already going');
     expect(fail('forbidden').text).toBe('Only the owner can do this.');
     expect(fail('unauthorized').text).toContain('signed out');
     expect(fail('confirm').text).toContain('confirmed');
@@ -54,7 +65,17 @@ describe('the Process positions notices', () => {
       'confirmed',
     );
     expect(fail('failed').tone).toBe('bad');
-    expect(fail('failed').text).toContain('may not have finished');
+    expect(fail('failed').text).toContain('may not have been queued');
+  });
+
+  it('says triggered, in the server words, when the press was queued', () => {
+    expect(
+      noticeOfQueued({
+        status: 'queued',
+        message: 'Triggered: the rebuild is queued.',
+        rebuild: true,
+      }),
+    ).toEqual({ tone: 'neutral', text: 'Triggered: the rebuild is queued.' });
   });
 
   it('asks the rebuild question the guide gives', () => {
@@ -87,5 +108,48 @@ describe('the Process positions status line', () => {
 
   it('says so when nothing has run yet', () => {
     expect(statusLines({ ...sampleLastRun, last: null })[0]).toBe('No run has finished yet.');
+  });
+});
+
+describe('following a press until it finishes', () => {
+  const before = sampleRun.finishedAt;
+  const newer = { ...sampleRun, finishedAt: '2026-12-10T15:09:00+00:00' };
+
+  it('is not finished while the press is queued or running, or while the finished time is the old one', () => {
+    expect(finishedSince({ ...sampleLastRun, requested: true, last: newer }, before)).toBe(false);
+    expect(finishedSince({ ...sampleLastRun, running: true, last: newer }, before)).toBe(false);
+    expect(finishedSince(sampleLastRun, before)).toBe(false);
+  });
+
+  it('is finished once nothing is queued or running and the finished time moved on, or there was no run before', () => {
+    expect(finishedSince({ ...sampleLastRun, last: newer }, before)).toBe(true);
+    expect(finishedSince(sampleLastRun, null)).toBe(true);
+    expect(finishedSince({ ...sampleLastRun, last: null }, null)).toBe(false);
+  });
+
+  it('shows the finished run in the tone of its status', () => {
+    expect(noticeOfFinished({ ...sampleLastRun, last: newer }).tone).toBe('good');
+    const failed = {
+      ...newer,
+      status: 'failed',
+      message: 'The rebuild failed at step 1 (Passage log). It was not retried.',
+    };
+    expect(noticeOfFinished({ ...sampleLastRun, last: failed }).tone).toBe('bad');
+  });
+
+  it('keeps asking while queued, stops with the result when finished, and gives up after the last ask', () => {
+    const queued = { ...sampleLastRun, requested: true };
+    expect(watchStep(queued, before, 0)).toBe('keepWatching');
+    expect(watchStep(queued, before, MAX_POLLS - 1)).toBe('keepWatching');
+    expect(watchStep(queued, before, MAX_POLLS)).toBe('gaveUp');
+    expect(watchStep({ ...sampleLastRun, last: newer }, before, MAX_POLLS)).toBe('finished');
+  });
+
+  it('asks about every five seconds for about three minutes, then says it is still running', () => {
+    expect(POLL_MS).toBe(5000);
+    expect((POLL_MS * MAX_POLLS) / 60000).toBe(3);
+    expect(STILL_RUNNING_NOTICE.text).toBe(
+      'Still running. The card will show the result when you come back.',
+    );
   });
 });

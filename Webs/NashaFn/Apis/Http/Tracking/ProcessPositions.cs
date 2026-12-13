@@ -48,7 +48,8 @@ public sealed class ProcessPositions(PrincipalReader reader, ProcessApi processA
             return read.Refusal!;
         }
 
-        return LogbookHttp.ToHttp(await processApi.RunAsync(principal, body, cancellationToken), principal);
+        Result<ProcessQueuedResponse> queued = await processApi.RequestAsync(principal, body, cancellationToken);
+        return queued.IsSuccess ? new ObjectResult(queued.Value) { StatusCode = StatusCodes.Status202Accepted } : LogbookHttp.Problem(queued.Error, principal);
     }
 }
 
@@ -62,5 +63,30 @@ public sealed class GetLastProcessRun(PrincipalReader reader, ProcessApi process
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
         return LogbookHttp.ToHttp(await processApi.LastAsync(principal, cancellationToken), principal);
+    }
+}
+
+public sealed class AcknowledgeProcessFailure(PrincipalReader reader, ProcessApi processApi)
+{
+    [Function(nameof(AcknowledgeProcessFailure))]
+    public async Task<IActionResult> Run(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = ProcessRoutes.Acknowledge)] HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        NashaPrincipal principal = reader.Read(request);
+        Result<IReadOnlySet<Role>> access = processApi.CheckAccess(principal);
+        if (access.IsFailure)
+        {
+            return LogbookHttp.Problem(access.Error, principal);
+        }
+
+        BodyRead<ProcessAcknowledgeRequest> read = await LogbookHttp.ReadBodyAsync<ProcessAcknowledgeRequest>(request, principal, cancellationToken, ProcessRoutes.MaxRequestBytes);
+        if (read.Body is not { } body)
+        {
+            return read.Refusal!;
+        }
+
+        return LogbookHttp.ToHttp(await processApi.AcknowledgeFailureAsync(principal, body, cancellationToken), principal);
     }
 }

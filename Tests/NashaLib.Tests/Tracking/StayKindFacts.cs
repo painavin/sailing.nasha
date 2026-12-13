@@ -375,6 +375,8 @@ public sealed class StayKindApiFacts
 
         public Task RequeueAsync(string vesselId, CancellationToken cancellationToken) => Task.CompletedTask;
 
+        public Task RequestPressAsync(string vesselId, ProcessPress press, CancellationToken cancellationToken) => throw new InvalidOperationException("A kind change is not a button press.");
+
         public Task RequestAsync(string vesselId, int lateGpsFixes, CancellationToken cancellationToken) => throw new InvalidOperationException("A kind change must not wait for the batching delay.");
 
         public Task RequestNowAsync(string vesselId, CancellationToken cancellationToken)

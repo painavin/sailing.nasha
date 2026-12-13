@@ -8,7 +8,8 @@
  *      Runs the two processing steps for a vessel in order: the passage log, the lifetime stats. One
  *      run at a time per vessel (a lock with a lease in the run record), a time budget checked between steps and through
  *      the steps' cancellation token, one audit entry written before anything else, and a summary of counts and plain
- *      words (never a position, a time in the log or a zone). The queue handler and the Process button both call this.
+ *      words (never a position, a time in the log or a zone). Only the queue handler (and the command line, through
+ *      RunHandStepAsync) calls this; the Process buttons queue a request instead (decision #124).
  *
  * Author
  *
@@ -65,7 +66,7 @@ public sealed class ProcessRunner(
             return Error.NotFound("There is no such vessel.");
         }
 
-        // Only the Process button may rebuild; a queue message never asks for it.
+        // A caller never asks the queue source for a rebuild; the queue takes an Owner's request from the run record (TakeRebuildFromRecord).
         if (request.Rebuild && request.Source == ProcessRunSource.Queue)
         {
             return Error.Validation("A rebuild can't be requested from the queue.");
@@ -80,6 +81,7 @@ public sealed class ProcessRunner(
         }
 
         RunLease lease = acquired.Value;
+        request = lease.Request;
         ProcessRunSummary summary;
         try
         {
@@ -90,6 +92,11 @@ public sealed class ProcessRunner(
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
             _logger.LogError(failure, "A processing run failed for {Vessel}", vesselId);
+            if (lease.Rebuild)
+            {
+                // Decision #125: a failed Rebuild is aborted at once and the queue's retries run it as an incremental run, so the alert is raised here.
+                _logger.LogError("ProcessRequestPoisoned: the Rebuild for {Vessel} failed with an error and is aborted", vesselId);
+            }
             await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run stopped on an error; see the log."), lease, ProcessSteps.None, CancellationToken.None);
             throw;
         }
@@ -99,6 +106,7 @@ public sealed class ProcessRunner(
             throw;
         }
 
+        summary = summary with { Rebuild = request.Rebuild };
         await ReleaseAsync(vesselId, startedAt, summary, lease, StepsDone(summary), cancellationToken);
         _logger.LogInformation(
             "Processing run for {Vessel}: {Status} (source {Source}, failed step {FailedStep})",
@@ -159,10 +167,10 @@ public sealed class ProcessRunner(
     public DateTimeOffset StopAtFromNow() => timeProvider.GetUtcNow() + options.CurrentValue.RunBudget - options.CurrentValue.QueueStopMargin;
 
     // What a run took when it got the lock: the steps it will do, whether it is a rebuild, and the late GPS fixes counted when it started.
-    private sealed record RunLease(ProcessSteps Steps, bool Rebuild, int LateAtStart);
+    private sealed record RunLease(ProcessSteps Steps, bool Rebuild, int LateAtStart, ProcessRunRequest Request);
 
     private async Task<Result<RunLease>> AcquireAsync(
-        string vesselId, ProcessRunRequest request, ProcessSteps? handSteps, ProcessOptions settingsOptions, DateTimeOffset now, CancellationToken cancellationToken)
+        string vesselId, ProcessRunRequest asked, ProcessSteps? handSteps, ProcessOptions settingsOptions, DateTimeOffset now, CancellationToken cancellationToken)
     {
         for (int attemptIdx = 0; attemptIdx < LockAttempts; attemptIdx++)
         {
@@ -180,6 +188,15 @@ public sealed class ProcessRunner(
 
             bool takeover = run.State == ProcessRunState.Running;
 
+            // The Owner's Rebuild press rides on the record (not the message): its actor and hidden-loss answer are the ones stored with that press.
+            ProcessRunRequest request = asked.TakeRebuildFromRecord && run.RebuildRequested
+                ? new ProcessRunRequest(run.RequestedBy ?? ProcessRunner.SystemActor, asked.Source)
+                {
+                    Rebuild = true,
+                    ConfirmHiddenLoss = run.RebuildConfirmHidden,
+                    ClearRequested = asked.ClearRequested,
+                }
+                : asked;
             RunLease lease = LeaseFor(request, handSteps, run, takeover);
             TrackingRun taken = run with
             {
@@ -192,6 +209,7 @@ public sealed class ProcessRunner(
                 Actor = request.Actor,
                 Source = request.Source,
                 Requested = !request.ClearRequested && run.Requested,
+                PressRequested = !request.ClearRequested && run.PressRequested,
                 RequestedAt = request.ClearRequested ? null : run.RequestedAt,
             };
             Result<bool> written = await store.TryWriteAsync(vesselId, taken, read.Value?.ETag, cancellationToken);
@@ -225,7 +243,7 @@ public sealed class ProcessRunner(
     {
         ProcessSteps steps = handSteps
             ?? (request.Rebuild || request.Source != ProcessRunSource.Queue || run.PositionsPending || takeover ? ProcessSteps.Both : ProcessSteps.Stats);
-        return new RunLease(steps, request.Rebuild, run.LateGpsFixes);
+        return new RunLease(steps, request.Rebuild, run.LateGpsFixes, request);
     }
 
     private static string[] StepFields(ProcessSteps steps) => steps switch
@@ -415,6 +433,30 @@ public sealed class ProcessRunner(
         return padded;
     }
 
+    // A Rebuild that did not finish its passage log step: the run record says so and the request is gone (decision #125).
+    public static bool RebuildAborted(ProcessRunSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+
+        return summary.Rebuild && summary.Status is ProcessRunStatus.Failed or ProcessRunStatus.Stopped
+            && (summary.Steps.Count == 0 || summary.Steps[0].Status is not (ProcessStepStatus.Done or ProcessStepStatus.Skipped));
+    }
+
+    // Plain words only: a step's name, never a position, a time in the log or a stack trace.
+    public static string FailureWords(ProcessRunSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+
+        if (summary.Status == ProcessRunStatus.Stopped)
+        {
+            return "The rebuild ran out of time.";
+        }
+
+        return summary.FailedStep is { } step
+            ? string.Create(CultureInfo.InvariantCulture, $"The rebuild failed at step {step} ({summary.Steps[step - 1].Name}).")
+            : summary.Message is { Length: > 0 } message && summary.Steps.Count == 0 ? message : "The rebuild did not finish.";
+    }
+
     private ProcessRunSummary FailedSummary(DateTimeOffset startedAt, string message) =>
         new(ProcessRunStatus.Failed, startedAt, Trim(timeProvider.GetUtcNow()), message, []);
 
@@ -454,6 +496,16 @@ public sealed class ProcessRunner(
             if (lease.Rebuild && done.HasFlag(ProcessSteps.PassageLog))
             {
                 idle = idle with { LateGpsFixes = Math.Max(0, stored.Run.LateGpsFixes - lease.LateAtStart) };
+            }
+
+            // The Rebuild request ends with the run: finished, or (a queue run only, which has a summary) failed and aborted, never left owed (decision #125).
+            if (lease.Rebuild && (done.HasFlag(ProcessSteps.PassageLog) || summary is not null))
+            {
+                idle = idle with { RebuildRequested = false, RebuildConfirmHidden = false, RequestedBy = null };
+                if (!done.HasFlag(ProcessSteps.PassageLog) && summary is not null)
+                {
+                    idle = idle with { RebuildFailure = new RebuildFailure(FailureWords(summary), stored.Run.RequestedBy ?? lease.Request.Actor, Trim(timeProvider.GetUtcNow())) };
+                }
             }
 
             if (planned.HasFlag(ProcessSteps.Stats) && !done.HasFlag(ProcessSteps.Stats))
