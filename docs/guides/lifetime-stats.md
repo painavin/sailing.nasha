@@ -5,7 +5,7 @@
 
 ## 1. What it is
 
-Public counters on Home and the Stats page: in this order: miles sailed, passages, days sailed, nights underway, nights at anchor, nights on a mooring, nights in a marina and countries visited (eight tiles: two columns on a phone, four from the `sm` breakpoint up; `Webs/NashaSite/src/components/StatsBar.astro`, `src/lib/stat-items.ts`).
+Public counters on Home and the Stats page: in this order: miles sailed, passages, days sailed, nights underway, nights at anchor, nights on a mooring, nights in a marina and countries visited. Each tile shows its value with the unit ("40 days", "7 nights") and a short label under it: Miles sailed, Passages, Sailed, Underway, At anchor, On moorings, In marinas, Countries visited (eight tiles: two columns on a phone, four from the `sm` breakpoint up; `Webs/NashaSite/src/components/StatsBar.astro`, `src/lib/stat-items.ts`).
 The server computes them from the stored segments alone, **stores the result as one derived record**, and serves it from a public endpoint.
 The browser fetches it; no count is ever built into a static page (`dist-tests/lifetime-stats.test.ts`).
 

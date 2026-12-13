@@ -80,11 +80,11 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
   await expect(stats.getByRole('term')).toHaveText([
     'Miles sailed',
     'Passages',
-    'Days sailed',
-    'Nights underway',
-    'Nights at anchor',
-    'Nights on a mooring',
-    'Nights in a marina',
+    'Sailed',
+    'Underway',
+    'At anchor',
+    'On moorings',
+    'In marinas',
     'Countries visited',
   ]);
   await expect(
@@ -145,11 +145,11 @@ test('the Stats page shows the day and night counters from the lifetime answer',
   await expect(lifetime.locator('[data-stat-value]').nth(4)).toHaveText('41');
   await expect(lifetime.locator('[data-stat-value]').nth(5)).toHaveText('3');
   await expect(lifetime.locator('[data-stat-value]').nth(6)).toHaveText('12');
-  await expect(lifetime.getByText('Days sailed')).toBeVisible();
-  await expect(lifetime.getByText('Nights underway')).toBeVisible();
-  await expect(lifetime.getByText('Nights at anchor')).toBeVisible();
-  await expect(lifetime.getByText('Nights on a mooring')).toBeVisible();
-  await expect(lifetime.getByText('Nights in a marina')).toBeVisible();
+  await expect(lifetime.getByText('Sailed', { exact: true })).toBeVisible();
+  await expect(lifetime.getByText('Underway', { exact: true })).toBeVisible();
+  await expect(lifetime.getByText('At anchor', { exact: true })).toBeVisible();
+  await expect(lifetime.getByText('On moorings', { exact: true })).toBeVisible();
+  await expect(lifetime.getByText('In marinas', { exact: true })).toBeVisible();
 });
 
 test('a failed stats call keeps the dashes and says so in plain words', async ({ page }) => {

@@ -19,11 +19,11 @@ describe('statItems', () => {
     expect(statItems(stats).map((item) => item.label)).toEqual([
       'Miles sailed',
       'Passages',
-      'Days sailed',
-      'Nights underway',
-      'Nights at anchor',
-      'Nights on a mooring',
-      'Nights in a marina',
+      'Sailed',
+      'Underway',
+      'At anchor',
+      'On moorings',
+      'In marinas',
       'Countries visited',
     ]);
   });
