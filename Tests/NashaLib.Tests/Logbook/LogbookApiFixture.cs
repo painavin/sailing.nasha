@@ -136,7 +136,7 @@ internal sealed class LogbookApiFixture
         Media = new InMemoryMediaStore(Clock, new TestOptionsMonitor<MediaOptions>(MediaSettings));
         Api = new LogbookApi(
             Store, Media, new TestOptionsMonitor<MediaOptions>(MediaSettings), auditLog ?? Audit, Directory, new RoleGuard(),
-            new TestOptionsMonitor<LogbookOptions>(Settings), Clock, Logger);
+            new TestOptionsMonitor<LogbookOptions>(Settings), Clock, Limiter, Logger);
     }
 
     // Roles as Entra app role values; Lookout isn't assignable by default, so isn't in the settings' assignees.
@@ -153,6 +153,8 @@ internal sealed class LogbookApiFixture
     public InMemoryLogbookStore Store { get; } = new();
 
     public InMemoryAuditLog Audit { get; } = new();
+
+    public RateLimiter Limiter { get; } = TestRateLimiter.New();
 
     public FixedTimeProvider Clock { get; } = new(Now);
 

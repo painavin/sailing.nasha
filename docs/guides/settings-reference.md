@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [124 listed below](#constants-not-settings).
+Fixed constants that are not settings: [128 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -392,7 +392,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**124 constants.**
+**128 constants.**
 
 ### Privacy and public output
 
@@ -447,8 +447,12 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ClientPrincipalHeader.MaxRoles` | 16 roles | Most roles a sign-in principal may carry |
 | `KeyVaultSecretStore.CacheSeconds` | 60 seconds | How long a secret read from Key Vault is kept in memory before it is read again |
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
+| `LogbookApi.SearchesPerMinute` | 20 searches | Logbook searches one signed-in person may run per minute, per server instance |
 | `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
 | `LogbookLimits.MaxAttachmentBytes` | 209715200 bytes | Largest PDF the local development upload endpoint accepts, whatever the Largest PDF setting says |
+| `LogbookSearch.MaxQueryLength` | 100 characters | Longest logbook search text |
+| `LogbookSearch.MaxResults` | 500 projects | Most projects one logbook search returns |
+| `LogbookSearch.MaxWords` | 8 words | Most words in one logbook search |
 | `PassageVisibilityRoutes.MaxRequestBytes` | 256 bytes | Largest body the passage visibility call accepts |
 | `PassageVisibilityRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the passage visibility call accepts |
 | `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |

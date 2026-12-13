@@ -8,7 +8,7 @@ It replaces four private copies: the basemap token's counter, `PerAddressRateLim
 ## Where it lives
 
 - `Libs/NashaApi/Common/Http/RateLimiter.cs`: `IRateLimiter.TryAcquire(policy, clientKey, limit, now)` and the `RateLimiter` singleton.
-- `Libs/NashaApi/Common/Http/RateLimitPolicy.cs`: `RateLimitPolicy` (name, window, optional total cap), the four named policies in `RateLimitPolicies`, and `RateLimiterOptions` with its validator.
+- `Libs/NashaApi/Common/Http/RateLimitPolicy.cs`: `RateLimitPolicy` (name, window, optional total cap), the five named policies in `RateLimitPolicies`, and `RateLimiterOptions` with its validator.
 - `Libs/NashaApi/Common/Http/ClientAddress.cs`: the one way to read the caller's address.
 - Registered once in `NashaApiServices.AddNashaApi`, so NashaFn and NashaWeb share the code.
 - The APIs pass the time they already read from `TimeProvider`, so tests drive the clock directly.
@@ -34,7 +34,7 @@ The standard limiter (and the ASP.NET rate-limiting middleware built on it) was 
 
 ## The routes
 
-All four windows are **one minute** (`RateLimitPolicies`).
+All five windows are **one minute** (`RateLimitPolicies`).
 A refused call returns `Error.RateLimited`, which both hosts answer as 429 with a problem body; no route sends `Retry-After`.
 
 | Policy | Route | Key | Limit (owner of the value) | Message |
@@ -42,6 +42,7 @@ A refused call returns `Error.RateLimited`, which both hosts answer as 429 with 
 | `basemap-token` | `GET /api/basemap/token` | caller address | `Nasha:Basemap:RateLimitPerMinute`, see [basemap](../guides/basemap.md) | Too many map token requests; try again in a minute. |
 | `public-stats` | `GET /api/stats/lifetime` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../guides/admin-settings.md) | Too many requests; try again in a minute. |
 | `public-passages` | `GET /api/public/passages` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../guides/admin-settings.md) | Too many requests; try again in a minute. |
+| `logbook-search` | `GET /api/vessels/{vesselId}/logbook/search` | signed-in user (after the role check) | `LogbookApi.SearchesPerMinute`, see [logbook search](architecture.md#search-p7-decision-117) | Too many searches; try again in a minute. |
 | `client-log` | `POST /api/client-log` | signed-in user | 30 a window each (`ClientLogApi.PerCallerLimit`) and 120 for everyone (`ClientLogApi.TotalLimit`, the policy's `TotalLimit`) | none: the host answers a bare 429 |
 
 The 30 and 120 are owned here; [diagnosing failures](../runbooks/diagnosing-failures.md) links to this table.

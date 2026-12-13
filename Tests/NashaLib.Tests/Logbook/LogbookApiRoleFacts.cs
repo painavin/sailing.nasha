@@ -32,6 +32,7 @@ public enum LogbookOperation
     GetSettings,
     GetDashboard,
     ListProjects,
+    Search,
     GetProject,
     CreateProject,
     UpdateProject,
@@ -55,6 +56,7 @@ public class LogbookApiRoleFacts
     private static readonly LogbookOperation[] _reads =
     [
         LogbookOperation.GetSettings, LogbookOperation.GetDashboard, LogbookOperation.ListProjects,
+        LogbookOperation.Search,
         LogbookOperation.GetProject, LogbookOperation.ListNotes, LogbookOperation.GetAttachmentRead,
     ];
 
@@ -130,6 +132,7 @@ public class LogbookApiRoleFacts
             LogbookOperation.GetSettings => await api.GetSettingsAsync(principal, vessel, none),
             LogbookOperation.GetDashboard => await api.GetDashboardAsync(principal, vessel, none),
             LogbookOperation.ListProjects => await api.ListProjectsAsync(principal, new ListProjectsQuery(vessel), none),
+            LogbookOperation.Search => await api.SearchAsync(principal, new SearchLogbookQuery(vessel, "rigging"), none),
             LogbookOperation.GetProject => await api.GetProjectAsync(principal, project, none),
             LogbookOperation.CreateProject => await api.CreateProjectAsync(
                 principal, new CreateProjectCommand(vessel, LogbookApiFixture.ProjectRequest()), none),

@@ -35,7 +35,7 @@ public sealed class SettingsWiringFacts
         new([.. items.Select(item => (JsonNode?)new JsonObject { ["name"] = item.Name, ["on"] = item.On })]);
 
     private static LogbookApi ApiOver(F fixture, SettingsProcess process, IMediaStore? media = null) =>
-        new(fixture.Store, media ?? fixture.Media, process.Monitor<MediaOptions>(), fixture.Audit, fixture.Directory, new RoleGuard(), process.Monitor<LogbookOptions>(), fixture.Clock, fixture.Logger);
+        new(fixture.Store, media ?? fixture.Media, process.Monitor<MediaOptions>(), fixture.Audit, fixture.Directory, new RoleGuard(), process.Monitor<LogbookOptions>(), fixture.Clock, fixture.Limiter, fixture.Logger);
 
     private static async Task SeedProjectsAsync(F fixture, ProjectStatus status, int count)
     {

@@ -40,6 +40,7 @@ public sealed partial class LogbookApi(
     RoleGuard roleGuard,
     IOptionsMonitor<LogbookOptions> options,
     TimeProvider timeProvider,
+    IRateLimiter rateLimiter,
     ILogger<LogbookApi> logger)
 {
     // Hosts refuse a larger body unread; the value and its reasoning are in architecture §8.
@@ -49,6 +50,10 @@ public sealed partial class LogbookApi(
     // X4: the append outlives a caller who disconnects after the write, but never hangs a request.
     [FixedLimit(FixedLimitArea.Retries, "How long an audit log write may run after the caller disconnects")]
     public static readonly TimeSpan AuditAppendTimeout = TimeSpan.FromSeconds(30);
+
+    // Each search reads the vessel's tasks and notes, so one person gets a few a minute, per server instance.
+    [FixedLimit(FixedLimitArea.Requests, "Logbook searches one signed-in person may run per minute, per server instance", "searches")]
+    public const int SearchesPerMinute = 20;
 
     private const string ProjectTarget = "project";
 
@@ -324,6 +329,10 @@ public sealed partial class LogbookApi(
     // Decision #73: counts and flags only, never the text or a link.
     [LoggerMessage(Level = LogLevel.Information, Message = "NoteWritten {Action} note {NoteId}: text {TextLength} chars, {LinkCount} link(s), {AttachmentCount} attachment(s), cost {HasCost}, filesFollow {FilesFollow}")]
     private static partial void LogNoteWritten(ILogger logger, string action, string noteId, int textLength, int linkCount, int attachmentCount, bool hasCost, bool filesFollow);
+
+    // Counts only: the query text may be anything and is never logged.
+    [LoggerMessage(Level = LogLevel.Information, Message = "LogbookSearch: {WordCount} word(s), {MatchCount} project(s) matched, truncated {Truncated}")]
+    private static partial void LogSearched(ILogger logger, int wordCount, int matchCount, bool truncated);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Logbook: the audit append failed after a successful {Action} of {TargetType} {TargetId}")]
     private static partial void LogAuditFailed(ILogger logger, Exception exception, string action, string targetType, string targetId);

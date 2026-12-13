@@ -563,7 +563,7 @@ public class LogbookMediaFacts
         LogbookSeed seed = await fixture.SeedAsync();
         LogbookApi api = new(
             fixture.Store, new ThrowingMediaStore(), new TestOptionsMonitor<MediaOptions>(fixture.MediaSettings), fixture.Audit, fixture.Directory,
-            new NashaApi.Helpers.RoleGuard(), new TestOptionsMonitor<LogbookOptions>(fixture.Settings), fixture.Clock, fixture.Logger);
+            new NashaApi.Helpers.RoleGuard(), new TestOptionsMonitor<LogbookOptions>(fixture.Settings), fixture.Clock, fixture.Limiter, fixture.Logger);
 
         Result deleted = await api.DeleteNoteAsync(F.Editor, new DeleteNoteCommand(seed.NoteRef, seed.Note.ETag), None);
 

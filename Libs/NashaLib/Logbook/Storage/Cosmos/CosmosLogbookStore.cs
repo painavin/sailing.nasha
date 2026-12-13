@@ -199,6 +199,35 @@ internal sealed class CosmosLogbookStore : ILogbookStore
             StringComparer.Ordinal);
     }
 
+    // Three fixed-text reads of the one partition, with no search text in any of them: matching is in memory (LogbookSearch).
+    public async Task<LogbookSearchData> ReadSearchDataAsync(string vesselId, CancellationToken cancellationToken)
+    {
+        Task<IReadOnlyList<StoredDocument>> projectsRead = _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Projects), cancellationToken);
+        Task<IReadOnlyList<StoredDocument>> tasksRead = _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.TasksOfVessel), cancellationToken);
+        Task<IReadOnlyList<StoredDocument>> notesRead = _documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.NoteSearchRows), cancellationToken);
+        List<Versioned<Project>> projects = (await projectsRead).Select(ToVersionedProject).ToList();
+        HashSet<string> live = projects.Select(project => project.Value.Id).ToHashSet(StringComparer.Ordinal);
+
+        // A project being deleted has no live row, so what is left of its children is skipped.
+        Dictionary<string, IReadOnlyList<Versioned<ProjectTask>>> tasks = (await tasksRead)
+            .Select(document => new Versioned<ProjectTask>(CosmosDocumentMapping.ToTask(document.Body), document.ETag))
+            .Where(task => live.Contains(task.Value.ProjectId))
+            .GroupBy(task => task.Value.ProjectId, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<Versioned<ProjectTask>>)[.. group.OrderBy(task => task.Value.Id, StringComparer.Ordinal)],
+                StringComparer.Ordinal);
+        Dictionary<string, IReadOnlyList<SearchNote>> notes = (await notesRead)
+            .Where(row => live.Contains(CosmosDocumentMapping.ProjectIdOf(row.Body)))
+            .GroupBy(row => CosmosDocumentMapping.ProjectIdOf(row.Body), StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<SearchNote>)[.. group.Select(row => new SearchNote(
+                    CosmosDocumentMapping.NoteTextOf(row.Body), CosmosDocumentMapping.AttachmentsOf(row.Body), CosmosDocumentMapping.CostOf(row.Body)))],
+                StringComparer.Ordinal);
+        return new LogbookSearchData(projects, tasks, notes);
+    }
+
     public async Task<IReadOnlyList<string>> ListProjectIdsOfTasksDueBeforeAsync(
         string vesselId, DateTimeOffset before, CancellationToken cancellationToken)
     {

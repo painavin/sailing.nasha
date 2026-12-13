@@ -121,6 +121,7 @@
 | 114 | 2026-12-12 | [Nights on passage: a fourth night counter, the local midnights inside every stored Leg, live and public like the miles.](#decision-114) | Decided |
 | 115 | 2026-12-12 | [An open Leg keeps an internal checkpoint of its running totals at a settled GPS fix, so a long passage is not read again at every run.](#decision-115) | Decided; completes the restart rule of [#113](#decision-113) |
 | 116 | 2026-12-12 | [A run restarts at the latest segment that began a moving span before the end of the stored data, because a boundary inside that span is provisional.](#decision-116) | Decided; supersedes the restart rule of [#113](#decision-113) |
+| 117 | 2026-12-12 | [Logbook search (P7) reads note text, matches every word across a project, its tasks and its notes, never reads Money, and returns every match.](#decision-117) | Decided; supersedes the line "no other code reads note text" of [#68](#decision-68) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2229,4 +2230,21 @@ Open item #94 (independent review 3). Supersedes the restart rule of [#113](#dec
 - **Cost.** In the normal case the restart is the current segment, as before. Within `MovingSpan` of a flip it is the segment before, so a Stay is read once more for the first minutes of a departure (a month at anchor, 4,300 GPS fixes at 10 minute intervals).
 - **Why:** an incremental run must equal a Rebuild (decision #113's gate); a margin on the restart is the smallest change that makes the gate true for every cut.
 - **Rejected options:** storing the candidate in the stored segment (a second state to keep in step); a settled Stay end (the same margin, spread over the splitter).
+- **Status:** Decided
+
+<a id="decision-117"></a>
+
+### 117. Logbook search (P7) reads note text, matches every word across a project, its tasks and its notes, never reads Money, and returns every match.
+
+*2026-12-12*
+
+Navin's decisions of 2026-12-12 (backend only; the search box on the site comes later). Supersedes the last line of [#68](#decision-68), "No other code reads note text": search now does. Requirements: P7, A5. Detail: [architecture §8, Search](../architecture/architecture.md#search-p7-decision-117).
+
+- **What is searched:** a project's title, description, blocked reason and category; a task's name and notes; a note's text and its link titles. Not photos, PDFs, file names, captions or link addresses, and not people's names. The ship's log (P6) has no stored type yet, so it is not searched; adding it later is one more source.
+- **Money never:** a budget, a currency, a note's `cost` and the totals are never searched and never leave in a way a search could probe, for any role, because only Editor and Owner may see Money (decision #36): Editor and Crew get the same matches, and an answer is exactly the projects list's item with `money` null below Editor.
+- **Match rule:** as the settings page search: trimmed, lowercased, split on whitespace, every word a substring, any order, no accent folding or fuzziness, no ranking. A project matches when every word is found somewhere in its combined text, tasks and notes (words may match in different places); `matchedIn` names the parts, never text.
+- **Every match, no paging:** all matching projects, Completed and Cancelled included, latest update first with the id breaking ties. Only a sanity ceiling stops a runaway answer (`truncated` says so). Query length and word count are limited, and the route has its own rate limit (the values are in architecture §8).
+- **How:** one read of the vessel's text and matching in memory, the same code for Cosmos, SQLite and in-memory stores. No query text ever reaches a database query, a log line, an audit entry or an error message.
+- **Why:** at this boat's size (hundreds of projects, thousands of notes) it is the simplest thing that is certainly the same in every store; a `CONTAINS` query per word would scan the same documents and need its own Cosmos-only test.
+- **Rejected options:** per-word Cosmos `CONTAINS` queries with an intersection in memory (more code, same scan, store-specific results); a search index now (more to run for a few thousand notes); searching Money so Editors can find "$400" (a probe for Crew-hidden data, and Money search was not asked for).
 - **Status:** Decided

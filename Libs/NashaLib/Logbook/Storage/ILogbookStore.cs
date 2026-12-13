@@ -68,6 +68,22 @@ public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPh
     }
 }
 
+// Live projects, with their tasks and notes keyed by project id (a project with none has no key).
+public sealed record LogbookSearchData(
+    IReadOnlyList<Versioned<Project>> Projects,
+    IReadOnlyDictionary<string, IReadOnlyList<Versioned<ProjectTask>>> Tasks,
+    IReadOnlyDictionary<string, IReadOnlyList<SearchNote>> Notes)
+{
+    // What the match rule reads: no etags, and no Money beyond the notes' costs, which the rule never looks at.
+    public IReadOnlyList<SearchableProject> ToSearchable() =>
+    [
+        .. Projects.Select(project => new SearchableProject(
+            project.Value,
+            Tasks.TryGetValue(project.Value.Id, out IReadOnlyList<Versioned<ProjectTask>>? tasks) ? [.. tasks.Select(task => task.Value)] : [],
+            Notes.TryGetValue(project.Value.Id, out IReadOnlyList<SearchNote>? notes) ? notes : [])),
+    ];
+}
+
 public interface ILogbookStore
 {
     // Every project, by id. Used by tests and the one-off import; the pages use the paged and counted reads below.
@@ -92,6 +108,10 @@ public interface ILogbookStore
     // One read for many projects, without the notes' text; every id asked for is a key.
     Task<IReadOnlyDictionary<string, NoteTally>> TallyNotesAsync(
         string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken);
+
+    // Everything search reads in one go (decision #117): the live projects, every task, and each note's text, attachments and cost,
+    // for the vessel. Tasks and notes of a project being deleted are left out. The caller's match rule (LogbookSearch) decides what is used.
+    Task<LogbookSearchData> ReadSearchDataAsync(string vesselId, CancellationToken cancellationToken);
 
     // One entry per task that isn't Done and is due before the cutoff, whatever its project's status (the caller drops closed ones).
     Task<IReadOnlyList<string>> ListProjectIdsOfTasksDueBeforeAsync(

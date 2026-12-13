@@ -177,6 +177,15 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
                 string.Empty)),
             LogbookQueryKind.TasksDueBefore => matches.Select(stored => new StoredDocument(
                 new JsonObject { ["projectId"] = stored.Body["projectId"]?.DeepClone() }, string.Empty)),
+            LogbookQueryKind.NoteSearchRows => matches.Select(stored => new StoredDocument(
+                new JsonObject
+                {
+                    ["projectId"] = stored.Body["projectId"]?.DeepClone(),
+                    ["text"] = stored.Body["text"]?.DeepClone(),
+                    ["attachments"] = stored.Body["attachments"]?.DeepClone(),
+                    ["cost"] = stored.Body["cost"]?.DeepClone(),
+                },
+                string.Empty)),
             _ => matches.OrderBy(stored => IdOf(stored.Body), StringComparer.Ordinal),
         };
         return [.. ordered];
@@ -200,8 +209,8 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         string[] types = query.Kind switch
         {
             LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows or LogbookQueryKind.ProjectsByIds => [CosmosDocumentMapping.ProjectType],
-            LogbookQueryKind.Tasks or LogbookQueryKind.TasksOfProjects or LogbookQueryKind.TasksDueBefore => [CosmosDocumentMapping.TaskType],
-            LogbookQueryKind.Notes or LogbookQueryKind.NoteTallies => [CosmosDocumentMapping.NoteType],
+            LogbookQueryKind.Tasks or LogbookQueryKind.TasksOfProjects or LogbookQueryKind.TasksDueBefore or LogbookQueryKind.TasksOfVessel => [CosmosDocumentMapping.TaskType],
+            LogbookQueryKind.Notes or LogbookQueryKind.NoteTallies or LogbookQueryKind.NoteSearchRows => [CosmosDocumentMapping.NoteType],
             LogbookQueryKind.People => [CosmosDocumentMapping.PersonType],
             LogbookQueryKind.Children => [CosmosDocumentMapping.TaskType, CosmosDocumentMapping.NoteType],
             LogbookQueryKind.All => [],

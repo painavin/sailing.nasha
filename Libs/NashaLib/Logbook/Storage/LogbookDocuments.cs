@@ -57,6 +57,10 @@ internal enum LogbookQueryKind
     NoteTallies,
     // Only projectId, of every task that isn't Done and is due before Before.
     TasksDueBefore,
+    // Every task of the vessel, in no particular order (search, decision #117).
+    TasksOfVessel,
+    // Only projectId, text, attachments and cost, of every note of the vessel (search reads the text; nothing else uses this).
+    NoteSearchRows,
     // Every document in the partition, whatever its type (`logbook verify` reads it; nothing else should).
     All,
     // Track segments (type "segment") overlapping [From, Until), oldest start first.
