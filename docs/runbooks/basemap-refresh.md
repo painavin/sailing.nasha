@@ -1,6 +1,6 @@
 # Runbook: refreshing the basemap and the Natural Earth countries from the Azure portal
 
-> Status: **DRAFT** (2026-12-12: section 3b, the Natural Earth countries file, not yet run in production; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the Natural Earth countries file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
+> Status: **DRAFT** (2026-12-13: section 3c, the GeoNames world file, not yet run; 2026-12-12: section 3b, the Natural Earth countries file, run in production; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the Natural Earth countries file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
 
 ## 1. What this does and why
 
@@ -125,6 +125,32 @@ Nothing reads it yet: the lookup that uses it is not built, so this step changes
 4. A newer release gets a new dated name; keep the old file until the code names the new one. Delete an old one with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n countries-<old>.geojson`.
 
 The finer "map units" file gave the same answers on all 39 trial points and all 13 Stays, so it is not copied.
+
+## 3c. GeoNames, the whole world (place names)
+
+GeoNames (geonames.org, CC BY 4.0, so the site must credit it when it shows a name from it) is a gazetteer of about 12 million named places: islands and cays, bays, harbours, anchorages, marinas and towns, with coordinates and a country code.
+It is the recommended second source for place names beside our tiles (open item #90; [Trial 7](../plan/trials.md#trial-7-place-names-from-our-own-map-tiles)); Trial 8 measures how good it is for our 39 points.
+The whole-world file `allCountries.zip` is **422,598,535 bytes** (checked 2026-12-12; it is rebuilt daily, so the size changes) and holds one tab-separated text file of about 1.5 GB.
+It goes in the same private `basemap` container at the root, named like the tiles: `geonames-<yyyymmdd>.zip` (the date of the copy), stored as downloaded, so nothing is unpacked or changed on the way.
+Nothing reads it yet.
+The cruising countries alone (the US excepted) are about 2.8 MB zipped, but the whole-world file is simplest to keep: one copy, filtered by country code when the lookup is built.
+
+1. Check the file and its size:
+   ```
+   day=$(date -u +%Y%m%d)
+   curl -sIL "https://download.geonames.org/export/dump/allCountries.zip" | grep -i -E "^HTTP|content-length|last-modified"
+   ```
+   It should say 200 and a `content-length` of about 420 million.
+2. Copy it on Azure's side, with `az rest` for the same reason as step 3 of section 2 (nothing goes through the Cloud Shell disk):
+   ```
+   az account set --subscription sub-free
+   az rest --method put --url "https://svnashastorage.blob.core.windows.net/basemap/geonames-$day.zip" --resource "https://storage.azure.com/" --headers "x-ms-version=2023-11-03" "x-ms-copy-source=https://download.geonames.org/export/dump/allCountries.zip" "Content-Length=0"
+   ```
+3. Watch it until `status` is `success` and `bytes` equals the `content-length` from step 1 (about 420 MB, so a minute or two; run again if it says `pending`):
+   ```
+   az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "geonames-$day.zip" --query "{status:properties.copy.status,progress:properties.copy.progress,bytes:properties.contentLength}" -o json
+   ```
+4. A newer download gets a new dated name; keep the old file until the code names the new one, then delete it with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n geonames-<old>.zip`.
 
 ## 4. A smaller regional file instead
 
