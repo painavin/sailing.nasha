@@ -93,6 +93,7 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, ProcessRunn
         await output.WriteLineAsync(string.Create(number, $"  Nights on moorings: {stats.NightsOnMooring} ({stats.Sources[LifetimeCounters.NightsOnMooring]})"));
         await output.WriteLineAsync(string.Create(number, $"  Nights in marinas: {stats.NightsInMarina} ({stats.Sources[LifetimeCounters.NightsInMarina]})"));
         await output.WriteLineAsync(string.Create(number, $"  Nights on passage: {stats.NightsOnPassage} ({stats.Sources[LifetimeCounters.NightsOnPassage]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Days sailed: {stats.DaysSailed} ({stats.Sources[LifetimeCounters.DaysSailed]})"));
         await output.WriteLineAsync(string.Create(number, $"  Countries visited: {stats.CountriesVisited} ({stats.Sources[LifetimeCounters.CountriesVisited]})"));
         await output.WriteLineAsync(string.Create(
             number, $"  Counted from {stats.Since:yyyy-MM-dd'T'HH:mm:ss'Z'} (live, no delay); {run.LegsRead} stored leg(s) read."));

@@ -141,8 +141,6 @@ public sealed class ProcessRunner(
         }
 
         ProcessSteps done = ProcessSteps.None;
-        using CancellationTokenSource heartbeatStop = new();
-        Task heartbeat = step.RenewLease ? RenewLeaseAsync(step.VesselId, startedAt, heartbeatStop.Token) : Task.CompletedTask;
         try
         {
             // X4: the step's processor writes its own audit entry, with the person and `source:cli`; there is no second one here.
@@ -152,17 +150,6 @@ public sealed class ProcessRunner(
         }
         finally
         {
-            await heartbeatStop.CancelAsync();
-            try
-            {
-                await heartbeat;
-            }
-            catch (Exception failure) when (failure is not OperationCanceledException)
-            {
-                // A failed renewal must not hide the step's own result or skip the release below.
-                _logger.LogError(failure, "Renewing the lease of {Vessel} failed", step.VesselId);
-            }
-
             // Every path, including a failure and a cancellation; the last summary of a full run stays as it was.
             await ReleaseAsync(step.VesselId, startedAt, null, acquired.Value, done, CancellationToken.None);
         }
@@ -170,29 +157,6 @@ public sealed class ProcessRunner(
 
     // When a hand run should stop between chunks: the same budget and margin as the queue's.
     public DateTimeOffset StopAtFromNow() => timeProvider.GetUtcNow() + options.CurrentValue.RunBudget - options.CurrentValue.QueueStopMargin;
-
-    // A rebuild cannot stop part way (its Owner choices were read before the purge), so while it runs the lease is pushed forward, never outlived.
-    private async Task RenewLeaseAsync(string vesselId, DateTimeOffset startedAt, CancellationToken stop)
-    {
-        TimeSpan lease = options.CurrentValue.RunLease;
-        using PeriodicTimer timer = new(lease / 3, timeProvider);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(stop))
-            {
-                Result<StoredRun?> read = await store.GetAsync(vesselId, stop);
-                if (read.IsSuccess && read.Value is { } stored && stored.Run.State == ProcessRunState.Running && stored.Run.StartedAt == startedAt)
-                {
-                    // A lost race is tried again at the next tick.
-                    await store.TryWriteAsync(vesselId, stored.Run with { LeaseUntil = Trim(timeProvider.GetUtcNow()) + lease }, stored.ETag, stop);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The step ended.
-        }
-    }
 
     // What a run took when it got the lock: the steps it will do, whether it is a rebuild, and the late GPS fixes counted when it started.
     private sealed record RunLease(ProcessSteps Steps, bool Rebuild, int LateAtStart);

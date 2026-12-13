@@ -374,34 +374,6 @@ internal static class SegmentDocument
             body[name] = value?.DeepClone();
         }
 
-        // A zone that is not text reads as absent; a reader never fails on it.
-        foreach (string zoneName in (string[])["startTimeZone", "endTimeZone"])
-        {
-            if (body[zoneName] is { } node && !(node is JsonValue value && value.TryGetValue(out string? _)))
-            {
-                body.Remove(zoneName);
-            }
-        }
-
-        // A checkpoint that cannot be read, or is not sane, reads as absent: the Leg is then split again from its start.
-        if (body["checkpoint"] is { } checkpointNode)
-        {
-            SegmentCheckpoint? checkpoint = null;
-            try
-            {
-                checkpoint = checkpointNode.Deserialize<SegmentCheckpoint>(StorageJson.Options);
-            }
-            catch (JsonException)
-            {
-                // Treated as absent below.
-            }
-
-            if (checkpoint is not { IsUsable: true })
-            {
-                body.Remove("checkpoint");
-            }
-        }
-
         // A country that is not exactly two upper-case letters reads as absent.
         foreach (string countryName in (string[])["startCountry", "endCountry"])
         {

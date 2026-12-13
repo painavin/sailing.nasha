@@ -47,6 +47,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
         nightsOnMooring: 3,
         nightsInMarina: 12,
         nightsOnPassage: 7,
+        daysSailed: 40,
         countriesVisited: 0,
         since: '2025-01-01T00:00:00Z',
         sources: {
@@ -56,6 +57,7 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
           nightsOnMooring: 'stored-stays-1',
           nightsInMarina: 'stored-stays-1',
           nightsOnPassage: 'stored-legs-3',
+          daysSailed: 'stored-legs-4',
           countriesVisited: 'pending',
         },
       },
@@ -104,6 +106,7 @@ test('the Stats page shows the three night counters from the lifetime answer', a
         nightsOnMooring: 3,
         nightsInMarina: 12,
         nightsOnPassage: 7,
+        daysSailed: 40,
         countriesVisited: 0,
         since: '2025-01-01T00:00:00Z',
         sources: {
@@ -113,6 +116,7 @@ test('the Stats page shows the three night counters from the lifetime answer', a
           nightsOnMooring: 'stored-stays-1',
           nightsInMarina: 'stored-stays-1',
           nightsOnPassage: 'stored-legs-3',
+          daysSailed: 'stored-legs-4',
           countriesVisited: 'pending',
         },
       },

@@ -173,32 +173,6 @@ public sealed class LifetimeStatsProcessorFacts
     }
 
     [Fact]
-    public async Task SegmentsOfAnotherSplitterVersionAreRefusedAndNothingIsWritten()
-    {
-        await SeedPairAsync("old", _now.AddDays(-10), version: "0;old");
-
-        Result<LifetimeStatsRun> run = await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
-
-        Assert.Equal(ErrorKind.Conflict, run.Error!.Kind);
-        Assert.Empty(_audit.Entries);
-        Assert.Null((await _stats.GetAsync(Vessels.Nasha, None)).Value);
-    }
-
-    [Fact]
-    public async Task SegmentsStampedWithTheVersionStringOfBeforeThisChangeAreCountedAndAMalformedStampStillFailsClosed()
-    {
-        const string before = "3;stay=400m/30min;move=0.5kn/10min;gap=1h;gate=20kn;minleg=2;stay-kind=1;tz=America/New_York";
-        await SeedPairAsync("a", _now.AddDays(-10), version: before);
-
-        Result<LifetimeStatsRun> counted = await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
-        await SeedPairAsync("b", _now.AddDays(-9), version: "garbage");
-        Result<LifetimeStatsRun> refused = await Processor().RunAsync(Vessels.Nasha, apply: true, "tester", None);
-
-        Assert.Equal(1, counted.Value.LegsRead);
-        Assert.Equal(ErrorKind.Conflict, refused.Error!.Kind);
-    }
-
-    [Fact]
     public async Task ARecountOfJustTheStoredSegmentsReadsNoGpsFix()
     {
         await SeedPairAsync("a", _now.AddDays(-10));

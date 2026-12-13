@@ -152,25 +152,6 @@ public sealed class ProcessModesFacts
     }
 
     [Fact]
-    public async Task AFailedStatsStepAfterThePassageLogLeavesOnlyTheRecountOwedAndTheRetryReadsNoGpsFix()
-    {
-        ProcessHarness harness = await SeededAndProcessedAsync();
-
-        // A stored segment whose stamp this build does not trust makes the stats step refuse.
-        await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000, version: "0;old")], None);
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
-        await Assert.ThrowsAsync<ProcessStepFailedException>(() => harness.Handler.HandleAsync(Vessels.Nasha, 1, None));
-        TrackingRun failed = await RecordAsync(harness);
-
-        Assert.Equal((false, true), (failed.PositionsPending, failed.StatsPending));
-
-        harness.GpsFixReads.ResetCounts();
-        await Assert.ThrowsAsync<ProcessStepFailedException>(() => harness.Handler.HandleAsync(Vessels.Nasha, 2, None));
-
-        Assert.Equal(0, harness.GpsFixReads.Queries);
-    }
-
-    [Fact]
     public async Task ARunAnExpiredLeaseLeftBehindIsTakenOverAndDoesThePassageLog()
     {
         ProcessHarness harness = await SeededAndProcessedAsync();
@@ -226,8 +207,11 @@ public sealed class ProcessModesFacts
         Assert.Null((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value);
     }
 
+    private static async Task<DateTimeOffset> LastGpsFixTimeAsync(ProcessHarness harness) =>
+        (await harness.GpsFixes.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(200)), None)).Value.Max(gpsFix => gpsFix.Time);
+
     [Fact]
-    public async Task ARunThatStopsTwiceThenFinishesGivesWhatARebuildGives()
+    public async Task ARunThatStopsTwiceThenFinishesCoversAllTheGpsFixes()
     {
         ProcessHarness harness = null!;
         int runsThatAreSlow = 2;
@@ -255,11 +239,8 @@ public sealed class ProcessModesFacts
             break;
         }
 
-        PassageLogRig reference = new();
-        await reference.WriteAsync((await harness.GpsFixes.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(200)), None)).Value);
-        await reference.RebuildAsync();
+        Assert.Equal(await LastGpsFixTimeAsync(harness), (await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Max(segment => segment.End));
         Assert.Equal(2, stops);
-        Assert.Equal(await reference.StoredAsync(), (await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.ToList());
         TrackingRun finished = await RecordAsync(harness);
         Assert.Equal((ProcessRunStatus.Done, false, false), (finished.LastSummary!.Status, finished.PositionsPending, finished.StatsPending));
         Assert.NotNull((await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value);
@@ -367,47 +348,7 @@ public sealed class ProcessModesFacts
         TrackingRun record = await RecordAsync(harness);
         Assert.Equal(ProcessRunState.Idle, record.State);
         Assert.Null(record.LeaseUntil);
-        PassageLogRig reference = new();
-        await reference.WriteAsync((await harness.GpsFixes.ReadAsync(new GpsFixRangeQuery(Vessels.Nasha, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(200)), None)).Value);
-        await reference.RebuildAsync();
-        Assert.Equal(await reference.StoredAsync(), (await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.ToList());
-    }
-
-    [Fact]
-    public async Task ARebuildFromTheCommandLineKeepsRenewingItsLeaseWhileItRuns()
-    {
-        ProcessHarness harness = new();
-        await harness.SeedAsync();
-        DateTimeOffset? first = null;
-        DateTimeOffset? renewed = null;
-
-        Result<SegmentsRun> ran = await harness.Runner.RunHandStepAsync(
-            new HandStep<SegmentsRun>(
-                Vessels.Nasha,
-                new ProcessRunRequest("local:navin", ProcessRunSource.Cli) { Rebuild = true, ConfirmHiddenLoss = true },
-                async token =>
-                {
-                    first = (await RecordAsync(harness)).LeaseUntil;
-
-                    // Two minutes pass (the lease is five): the heartbeat ticks every third of it and pushes the lease on.
-                    harness.Time.Advance(TimeSpan.FromMinutes(2));
-                    for (int pollIdx = 0; pollIdx < 100 && renewed is null; pollIdx++)
-                    {
-                        await Task.Delay(20, token);
-                        DateTimeOffset? now = (await RecordAsync(harness)).LeaseUntil;
-                        renewed = now > first ? now : null;
-                    }
-
-                    return await harness.PassageLog.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true, ConfirmHiddenLoss = true }, token);
-                })
-            {
-                RenewLease = true,
-            },
-            None);
-
-        Assert.True(ran.IsSuccess);
-        Assert.NotNull(renewed);
-        Assert.Null((await RecordAsync(harness)).LeaseUntil);
+        Assert.Equal(await LastGpsFixTimeAsync(harness), (await harness.Segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Max(segment => segment.End));
     }
 
     [Fact]

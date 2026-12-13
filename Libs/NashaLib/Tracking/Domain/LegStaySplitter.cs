@@ -158,8 +158,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         string version = context.Version;
         List<(Segment Segment, int EndIdx)> built = context.Built;
         Drops drops = context.Drops;
-        bool[] settled = new bool[gpsFixes.Count];
-        bool[] moving = LabelMotion(gpsFixes, speeds, from, to, options, context.Resume is not null, settled);
+        bool[] moving = LabelMotion(gpsFixes, speeds, from, to, options, context.Resume is not null);
 
         // -1 is "leg" (moving, or stopped for too short a time to be a Stay); 0 and up are Stay numbers.
         int[] group = new int[gpsFixes.Count];
@@ -199,11 +198,11 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
             }
             else if (endIdx - startIdx >= options.MinLegGpsFixes || (context.Resume is not null && startIdx == from))
             {
-                // A Leg that runs to the end of the data keeps a checkpoint at its latest settled GPS fix: moving, no stop pending, and at least MovingSpan plus Gap behind the last one.
+                // A Leg that runs to the end of the data keeps a checkpoint at a moving GPS fix at least MovingSpan behind the last one (an optimisation, not an exactness guarantee).
                 MeasureExtras extras = new()
                 {
                     Resume = startIdx == from ? context.Resume : null,
-                    SnapshotAt = endIdx == to ? SettledIndex(gpsFixes, settled, startIdx, endIdx, options) : -1,
+                    SnapshotAt = endIdx == to ? SettledIndex(gpsFixes, moving, startIdx, endIdx, options) : -1,
                 };
                 Segment leg = Measure(vesselId, SegmentKind.Leg, gpsFixes, speeds, moving, startIdx, endIdx, options, zones, version, extras);
                 SegmentCheckpoint? checkpoint = extras.Snapshot ?? (endIdx == to ? extras.Resume?.Checkpoint : null);
@@ -219,13 +218,13 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         }
     }
 
-    // The latest GPS fix of the Leg run [from, to) that is final: labelled moving with no stop pending, with no gap after it, not the last one, and older than the last by MovingSpan plus Gap; -1 if none.
-    private static int SettledIndex(IReadOnlyList<GpsFix> gpsFixes, bool[] settled, int from, int to, SegmentOptions options)
+    // The latest moving GPS fix of the Leg run [from, to) that is older than the last by MovingSpan; -1 if none.
+    private static int SettledIndex(IReadOnlyList<GpsFix> gpsFixes, bool[] moving, int from, int to, SegmentOptions options)
     {
-        DateTimeOffset latest = gpsFixes[to - 1].Time - options.MovingSpan - options.Gap;
+        DateTimeOffset latest = gpsFixes[to - 1].Time - options.MovingSpan;
         for (int gpsFixIdx = to - 2; gpsFixIdx >= from; gpsFixIdx--)
         {
-            if (settled[gpsFixIdx] && gpsFixes[gpsFixIdx].Time <= latest && gpsFixes[gpsFixIdx + 1].Time - gpsFixes[gpsFixIdx].Time <= options.Gap)
+            if (moving[gpsFixIdx] && gpsFixes[gpsFixIdx].Time <= latest)
             {
                 return gpsFixIdx;
             }
@@ -256,8 +255,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
 
     // Hysteresis: a change of state counts only once the new state has lasted MovingMinutes, and then it counts from where it began.
     // Continuing: the GPS fix before `from` is the settled one of a checkpoint, so the state starts moving with no candidate and a gap is judged against it.
-    // Settled[i] is true when, after GPS fix i, the boat is moving with no stop pending.
-    private static bool[] LabelMotion(IReadOnlyList<GpsFix> gpsFixes, double[] speeds, int from, int to, SegmentOptions options, bool continuing, bool[] settled)
+    private static bool[] LabelMotion(IReadOnlyList<GpsFix> gpsFixes, double[] speeds, int from, int to, SegmentOptions options, bool continuing)
     {
         bool[] moving = new bool[gpsFixes.Count];
         double thresholdMps = options.MovingSpeedKn * PositionLogCleaner.MetresPerSecondPerKnot;
@@ -265,11 +263,6 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         int candidateIdx = -1;
         for (int gpsFixIdx = from; gpsFixIdx < to; gpsFixIdx++)
         {
-            if (gpsFixIdx > from)
-            {
-                settled[gpsFixIdx - 1] = isMoving && candidateIdx < 0;
-            }
-
             // Tracking was silent. Slower across the gap than MovingSpeedKn means the boat sat still (the GPS fixes either side are
             // stopped, wherever it drifted); otherwise it was underway untracked, so both sides are moving. Neither ends a segment.
             if ((gpsFixIdx > from || continuing) && gpsFixes[gpsFixIdx].Time - gpsFixes[gpsFixIdx - 1].Time > options.Gap)

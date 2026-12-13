@@ -4641,6 +4641,7 @@
           "nightsOnMooring",
           "nightsInMarina",
           "nightsOnPassage",
+          "daysSailed",
           "countriesVisited",
           "since",
           "sources"
@@ -4688,6 +4689,14 @@
             "format": "int32"
           },
           "nightsOnPassage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "daysSailed": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",

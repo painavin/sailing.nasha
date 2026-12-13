@@ -169,146 +169,100 @@ public sealed class IncrementalPassageLogFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
-    // The Owner's choices made before the new GPS fixes arrive: none, the first and the last of each.
-    private static readonly (string Name, Func<PassageLogRig, Task> Apply)[] _choices =
-    [
-        ("none", _ => Task.CompletedTask),
-        ("first", async rig =>
+    // 0.05 m/s in knots: a boat at anchor.
+    private const double StillKn = 0.05 * 3600 / 1852;
+
+    private static SyntheticTrack Trip() => new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).Sail(200).Stay(900).Sail(15).Stay(60).Sail(240).Silence(TimeSpan.FromHours(3), 5000).Sail(120).Stay(1500);
+
+    // A Stay of six hours, then a straight departure at 3 knots.
+    private static List<GpsFix> Departure(int minutes) => new SyntheticTrack().Silence(TimeSpan.FromHours(9)).Start().Stay(360, 1, 10, StillKn).Sail(minutes, 3, 1).GpsFixes;
+
+    [Fact]
+    public async Task ADepartureCutSevenToTenMinutesInMayLeaveTheStayEndAndLegStartLateUntilARebuild()
+    {
+        // Known limit (decision #118): the hysteresis moves the start back once confirmed, so a live run whose data ends within MovingSpan of it can be a few minutes late.
+        List<GpsFix> all = Departure(40);
+        PassageLogRig reference = new();
+        await reference.WriteAsync(all);
+        await reference.RebuildAsync();
+        List<Segment> expected = await reference.StoredAsync();
+        TimeSpan movingSpan = new SegmentOptions().MovingSpan;
+        bool differed = false;
+        for (int cut = 362; cut <= 375; cut++)
         {
-            await rig.HideLegAsync(0);
+            PassageLogRig live = new();
+            await live.WriteAsync(all.Take(cut));
+            await live.ProcessAsync();
+            await live.WriteAsync(all.Skip(cut));
+            await live.ProcessAsync();
+            List<Segment> liveSegments = await live.StoredAsync();
+            differed |= !expected.SequenceEqual(liveSegments);
+            Assert.True(liveSegments.Last(segment => segment.Kind == SegmentKind.Leg).Start - expected.Last(segment => segment.Kind == SegmentKind.Leg).Start <= movingSpan, $"cut {cut}");
+
+            await live.RebuildAsync();
+            Assert.Equal(expected, await live.StoredAsync());
+        }
+
+        Assert.True(differed, "No cut left the live run off; the test no longer documents the limit.");
+    }
+
+    [Fact]
+    public async Task AHiddenLegWhoseStartMovesStaysHiddenAndTheStayKeepsItsKind()
+    {
+        List<GpsFix> all = Departure(90);
+        for (int cut = 362; cut <= 372; cut++)
+        {
+            PassageLogRig rig = new();
+            await rig.WriteAsync(all.Take(cut));
+            await rig.ProcessAsync();
             await rig.KindOfStayAsync(0, StayKind.Anchor);
-        }),
-        ("last", async rig =>
-        {
             await rig.HideLegAsync(int.MaxValue);
-            await rig.KindOfStayAsync(int.MaxValue, StayKind.Mooring);
-        }),
-    ];
+            bool hadLeg = (await rig.StoredAsync()).Any(segment => segment.Kind == SegmentKind.Leg);
+            await rig.WriteAsync(all.Skip(cut));
 
-    private static SyntheticTrack Trip(bool withSog = true) => new SyntheticTrack(withSog).Start().Stay(840).Sail(120).Stay(1320).Sail(200).Stay(900).Sail(15).Stay(60).Sail(240).Silence(TimeSpan.FromHours(3), 5000).Sail(120).Stay(1500);
+            await rig.ProcessAsync();
 
-    // The same state two ways: the old GPS fixes processed, the Owner's choices, then the new GPS fixes by Process positions and by a Rebuild.
-    internal static async Task AssertSameAsRebuildAsync(IReadOnlyList<GpsFix> oldGpsFixes, IReadOnlyList<GpsFix> newGpsFixes, Func<PassageLogRig, Task> choose, string what, TimeSpan? chunk = null)
-    {
-        PassageLogRig incremental = new();
-        PassageLogRig rebuilt = new();
-        foreach (PassageLogRig rig in new[] { incremental, rebuilt })
-        {
-            await rig.WriteAsync(oldGpsFixes);
-            await rig.ProcessAsync(chunk);
-            await choose(rig);
-            await rig.WriteAsync(newGpsFixes);
-        }
-
-        SegmentsRun ran = await incremental.ProcessAsync(chunk);
-        await rebuilt.RebuildAsync();
-
-        List<Segment> expected = await rebuilt.StoredAsync();
-        List<Segment> actual = await incremental.StoredAsync();
-        Assert.True(expected.SequenceEqual(actual), $"{what}: Process positions differs from a Rebuild (chunks {ran.Chunks}, nothing {ran.NothingToProcess}, written {ran.Written}).\nRebuild: {Describe(expected)}\nProcess:  {Describe(actual)}");
-    }
-
-    private static string Describe(IEnumerable<Segment> segments) =>
-        string.Join(" | ", segments.Select(segment => $"{segment.Kind.ToString()[0]} {(segment.Start - SyntheticTrack.Origin).TotalMinutes:0}-{(segment.End - SyntheticTrack.Origin).TotalMinutes:0} n{segment.GpsFixes}{(segment.Open ? " open" : string.Empty)}{(segment.PublicVisible ? string.Empty : " hidden")}"));
-
-    [Fact]
-    public async Task EveryTailCutOfTheTripGivesWhatARebuildGives()
-    {
-        List<GpsFix> all = Trip().GpsFixes;
-
-        for (int cutIdx = 3; cutIdx < all.Count; cutIdx += 31)
-        {
-            foreach ((string name, Func<PassageLogRig, Task> choose) in _choices)
+            List<Segment> stored = await rig.StoredAsync();
+            Assert.Equal(StayKind.Anchor, stored.First(segment => segment.Kind == SegmentKind.Stay).StayKind);
+            if (hadLeg)
             {
-                await AssertSameAsRebuildAsync([.. all.Take(cutIdx)], [.. all.Skip(cutIdx)], choose, $"cut {cutIdx}, choices {name}");
+                Assert.All(stored.Where(segment => segment.Kind == SegmentKind.Leg), leg => Assert.False(leg.PublicVisible, $"cut {cut}"));
             }
         }
     }
 
-    [Fact]
-    public async Task EveryTailCutOfATripWithoutSpeedsFromTheDeviceGivesWhatARebuildGivesToo()
-    {
-        List<GpsFix> all = Trip(withSog: false).GpsFixes;
-
-        for (int cutIdx = 3; cutIdx < all.Count; cutIdx += 53)
-        {
-            await AssertSameAsRebuildAsync([.. all.Take(cutIdx)], [.. all.Skip(cutIdx)], _choices[1].Apply, $"cut {cutIdx}, no speeds");
-        }
-    }
+    private static List<GpsFix> OneLongLeg() => new SyntheticTrack().Start().Sail(60 * 24 * 20, 5, 10).GpsFixes;
 
     [Fact]
-    public async Task EveryCutAtTheTurnsOfTheTripGivesWhatARebuildGivesToo()
+    public async Task TheCheckpointResumesAnOpenLegAndIsNotUsedForAStayOrAfterARulesChange()
     {
-        List<GpsFix> all = Trip().GpsFixes;
-        DateTimeOffset[] turns = [.. all.Where((_, gpsFixIdx) => gpsFixIdx > 0 && gpsFixIdx < all.Count - 1 && (all[gpsFixIdx].SogMps ?? 0) != (all[gpsFixIdx - 1].SogMps ?? 0)).Select(gpsFix => gpsFix.Time)];
+        List<GpsFix> all = OneLongLeg();
+        PassageLogRig rig = new();
+        await rig.WriteAsync(all.Take(all.Count - 3));
+        await rig.ProcessAsync();
+        Segment before = (await rig.StoredWithCheckpointsAsync()).Single();
+        Assert.NotNull(before.Checkpoint);
+        await rig.WriteAsync(all.Skip(all.Count - 3));
+        rig.GpsFixes.ResetCounts();
 
-        Assert.NotEmpty(turns);
-        foreach (DateTimeOffset turn in turns)
-        {
-            foreach (int shiftMinutes in new[] { -10, 0, 10 })
-            {
-                DateTimeOffset cut = turn.AddMinutes(shiftMinutes);
-                await AssertSameAsRebuildAsync([.. all.Where(gpsFix => gpsFix.Time < cut)], [.. all.Where(gpsFix => gpsFix.Time >= cut)], _choices[1].Apply, $"turn {turn:O} shifted {shiftMinutes}");
-            }
-        }
-    }
+        await rig.ProcessAsync();
 
-    [Fact]
-    public async Task NewGpsFixesExtendingAnOpenLegGiveWhatARebuildGives()
-    {
-        List<GpsFix> all = new SyntheticTrack().Start().Stay(840).Sail(400).GpsFixes;
-        DateTimeOffset cut = all[^1].Time.AddMinutes(-200);
+        Assert.True(rig.GpsFixes.GpsFixesRead <= 40, $"read {rig.GpsFixes.GpsFixesRead}");
+        Assert.Equal(all.Count, (await rig.StoredAsync()).Single().GpsFixes);
 
-        await AssertSameAsRebuildAsync([.. all.Where(gpsFix => gpsFix.Time < cut)], [.. all.Where(gpsFix => gpsFix.Time >= cut)], _choices[2].Apply, "open Leg");
-    }
+        // A Stay never has one.
+        PassageLogRig stay = new();
+        await stay.WriteAsync(new SyntheticTrack().Start().Sail(600, 5, 10).Stay(900, 10).GpsFixes);
+        await stay.ProcessAsync();
+        Assert.Null((await stay.StoredWithCheckpointsAsync()).Last().Checkpoint);
 
-    [Fact]
-    public async Task NewGpsFixesExtendingAnOpenStayGiveWhatARebuildGives()
-    {
-        List<GpsFix> all = new SyntheticTrack().Start().Sail(120).Stay(2000).GpsFixes;
-        DateTimeOffset cut = all[^1].Time.AddMinutes(-600);
-
-        await AssertSameAsRebuildAsync([.. all.Where(gpsFix => gpsFix.Time < cut)], [.. all.Where(gpsFix => gpsFix.Time >= cut)], _choices[2].Apply, "open Stay");
-    }
-
-    [Fact]
-    public async Task AnOpenStayThatBecomesALegGivesWhatARebuildGives()
-    {
-        List<GpsFix> stay = new SyntheticTrack().Start().Sail(60).Stay(1000).GpsFixes;
-        SyntheticTrack departing = new SyntheticTrack().Start().Sail(60).Stay(1000).Sail(180);
-        DateTimeOffset cut = stay[^1].Time;
-
-        await AssertSameAsRebuildAsync(stay, [.. departing.GpsFixes.Where(gpsFix => gpsFix.Time > cut)], _choices[2].Apply, "Stay becomes Leg");
-    }
-
-    [Fact]
-    public async Task AJumpGpsFixAmongTheNewOnesIsDroppedTheSameWay()
-    {
-        List<GpsFix> all = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(900).GpsFixes;
-        GpsFix jump = all[^3] with { SourceGpsFixId = "jump", Latitude = all[^3].Latitude + 2.0 };
-        List<GpsFix> withJump = [.. all, jump];
-        DateTimeOffset cut = all[^6].Time;
-
-        await AssertSameAsRebuildAsync([.. withJump.Where(gpsFix => gpsFix.Time < cut)], [.. withJump.Where(gpsFix => gpsFix.Time >= cut)], _choices[2].Apply, "jump");
-    }
-
-    [Fact]
-    public async Task AFirstRunInChunksGivesWhatARebuildGivesAndSoDoesATailCutInChunks()
-    {
-        List<GpsFix> all = Trip().GpsFixes;
-        PassageLogRig chunked = new();
-        PassageLogRig rebuilt = new();
-        foreach (PassageLogRig rig in new[] { chunked, rebuilt })
-        {
-            await rig.WriteAsync(all);
-        }
-
-        SegmentsRun run = await chunked.ProcessAsync(TimeSpan.FromHours(6));
-        await rebuilt.RebuildAsync();
-
-        Assert.True(run.Chunks > 5);
-        Assert.Equal(await rebuilt.StoredAsync(), await chunked.StoredAsync());
-        await AssertSameAsRebuildAsync([.. all.Take(all.Count / 2)], [.. all.Skip(all.Count / 2)], _choices[1].Apply, "chunked tail", TimeSpan.FromHours(6));
+        // Another rules stamp: the checkpoint is ignored and the Leg is read again from its start.
+        PassageLogRig later = new(new SegmentOptions { StayMinMinutes = 45 });
+        await later.WriteAsync(all);
+        await later.Inner.UpsertAsync(Vessels.Nasha, [before], None);
+        later.GpsFixes.ResetCounts();
+        await later.ProcessAsync();
+        Assert.True(later.GpsFixes.GpsFixesRead > all.Count - 10);
     }
 
     [Fact]

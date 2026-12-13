@@ -34,10 +34,12 @@ public static class LifetimeCounters
 
     public const string NightsOnPassage = "nightsOnPassage";
 
+    public const string DaysSailed = "daysSailed";
+
     public const string CountriesVisited = "countriesVisited";
 
     public static readonly IReadOnlyList<string> All =
-        [MilesSailed, Passages, NightsAtAnchor, NightsOnMooring, NightsInMarina, NightsOnPassage, CountriesVisited];
+        [MilesSailed, Passages, NightsAtAnchor, NightsOnMooring, NightsInMarina, NightsOnPassage, DaysSailed, CountriesVisited];
 }
 
 // What a Sources entry can say: a detector's version, or that no detector exists yet (0 then means "not built", not "none").
@@ -52,6 +54,9 @@ public static class LifetimeSources
 
     // Nights on passage, counted from every stored Leg; stored-legs-2 stays the label of the miles and passages.
     public const string StoredLegs3 = "stored-legs-3";
+
+    // Days sailed (decision #119): the distinct local dates touched by every stored Leg.
+    public const string StoredLegs4 = "stored-legs-4";
 }
 
 // The numbers are live: ComputedAt is when we ran. Old stored records may still carry a ComputedThrough, which is ignored.
@@ -73,6 +78,9 @@ public sealed record LifetimeStats(
     // Local midnights inside every stored Leg (S3); a record stored before the counter existed reads 0 until the next recount.
     public int NightsOnPassage { get; init; }
 
+    // Distinct local dates on which any stored Leg was underway (decision #119); a record stored before the counter existed reads 0 until the next recount.
+    public int DaysSailed { get; init; }
+
     // Same numbers and sources, whatever the times: ComputedAt moves with the clock, so it is not a change in the result.
     public bool SameResultAs(LifetimeStats? other) =>
         other is not null
@@ -82,6 +90,7 @@ public sealed record LifetimeStats(
         && NightsOnMooring == other.NightsOnMooring
         && NightsInMarina == other.NightsInMarina
         && NightsOnPassage == other.NightsOnPassage
+        && DaysSailed == other.DaysSailed
         && CountriesVisited == other.CountriesVisited
         && Since == other.Since
         && DetectorVersion == other.DetectorVersion

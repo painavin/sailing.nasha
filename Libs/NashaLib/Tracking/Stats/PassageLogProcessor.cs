@@ -106,9 +106,6 @@ public sealed record SegmentsRun(
     // A checkpoint did not match the GPS fixes or the rules: nothing was written, and the caller starts again from the segment start.
     public bool ResumeRejected { get; init; }
 
-    // The segment before the restart and the first one rebuilt are both Legs, so one more segment back has to be rebuilt: nothing was written, and the caller starts again one segment earlier.
-    public bool RestartTooLate { get; init; }
-
     public int Chunks { get; init; }
 
     public OwnerChoiceLoss Loss => new(HiddenLost, HiddenStaysLost, StayKindsLost);
@@ -127,9 +124,6 @@ public sealed class RunProgress
 
 // Where an incremental run restarts: the start of the latest resolved stored segment, and the end of the one before it (a GPS fix a rebuild accepts too, so the cleaner and the speed of the first GPS fix match it).
 internal sealed record RestartPoint(DateTimeOffset RestartAt, DateTimeOffset ContextFrom);
-
-// What a re-plan changes about the restart: no checkpoint (it did not match), or one segment further back (a Stay that vanished joined two Legs).
-internal sealed record RestartChoice(bool UseCheckpoint, bool StepBack);
 
 // The GPS fixes of one stretch, the restart (null: from the start of the data), the stored segments just before it, and whether it reaches the end of the data.
 internal sealed record Chunk(RestartPoint? Restart, IReadOnlyList<GpsFix> GpsFixes, IReadOnlyList<Segment> Context, bool Final, DateTimeOffset End)
@@ -195,13 +189,12 @@ public sealed class PassageLogProcessor(
         SegmentsRun? total = null;
         Chunk? lastChunk = null;
         bool useCheckpoint = true;
-        bool stepBack = false;
         bool stopped = false;
         int chunks = 0;
         DateTimeOffset coveredUntil = DateTimeOffset.MinValue;
         while (days.Count > 0)
         {
-            Result<Chunk?> planned = await PlanChunkAsync(request, rules, days, perDay, coveredUntil, new RestartChoice(useCheckpoint, stepBack), cancellationToken);
+            Result<Chunk?> planned = await PlanChunkAsync(request, rules, days, perDay, coveredUntil, useCheckpoint, cancellationToken);
             if (planned.IsFailure)
             {
                 return planned.Error;
@@ -239,20 +232,6 @@ public sealed class PassageLogProcessor(
                 useCheckpoint = false;
                 continue;
             }
-
-            if (ran.Value.RestartTooLate)
-            {
-                // A stay that ended up not being one: the Leg before it and the Leg after it are one Leg, so the restart goes one segment back (nothing was written).
-                if (stepBack)
-                {
-                    return Error.Conflict("The passage log could not find a segment to restart at: run a Rebuild.");
-                }
-
-                stepBack = true;
-                continue;
-            }
-
-            stepBack = false;
 
             total = total is null ? ran.Value : Merge(total, ran.Value);
             chunks++;
@@ -302,7 +281,7 @@ public sealed class PassageLogProcessor(
 
     // The next chunk: the restart (the start of the latest resolved segment, with the end of the one before it as context) and the GPS fixes from there to the chunk end. Null when nothing is newer than the newest segment. The read ends where a Rebuild's does: the day after the last GPS fix.
     private async Task<Result<Chunk?>> PlanChunkAsync(
-        SegmentRunRequest request, SplitRules rules, List<DateTimeOffset> days, Dictionary<DateTimeOffset, int> perDay, DateTimeOffset coveredUntil, RestartChoice choice, CancellationToken cancellationToken)
+        SegmentRunRequest request, SplitRules rules, List<DateTimeOffset> days, Dictionary<DateTimeOffset, int> perDay, DateTimeOffset coveredUntil, bool useCheckpoint, CancellationToken cancellationToken)
     {
         string vesselId = request.VesselId;
         DateTimeOffset dataEnd = days[^1].AddDays(1);
@@ -313,7 +292,7 @@ public sealed class PassageLogProcessor(
         }
 
         Segment? newest = newestFound.Value;
-        Result<(RestartPoint? Restart, List<Segment> Context, Segment? Resume)> found = await FindRestartAsync(vesselId, newest, rules, choice, cancellationToken);
+        Result<(RestartPoint? Restart, List<Segment> Context, Segment? Resume)> found = await FindRestartAsync(vesselId, newest, rules, useCheckpoint, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
@@ -358,37 +337,13 @@ public sealed class PassageLogProcessor(
         }
     }
 
-    // The one place that says where an incremental run restarts: the start of the latest stored segment that began at least MovingSpan before the end of the stored data, with the end of the one before it as context.
-    // A boundary newer than that is provisional (the hysteresis backdates a move or a stop once it is confirmed), so it is rewritten; an older one is final. A Leg with a checkpoint built under these rules carries on from it instead.
+    // An incremental run restarts at the start of the newest stored segment, with the one before it as context. The newest segment may still be provisional (the hysteresis can move a stop or start back),
+    // so a live run may be a few minutes off near one until a Rebuild. An open Leg with a checkpoint built under these rules carries on from it instead.
     private async Task<Result<(RestartPoint? Restart, List<Segment> Context, Segment? Resume)>> FindRestartAsync(
-        string vesselId, Segment? newest, SplitRules rules, RestartChoice choice, CancellationToken cancellationToken)
+        string vesselId, Segment? newest, SplitRules rules, bool useCheckpoint, CancellationToken cancellationToken)
     {
-        if (newest is null)
+        if (newest is not { } anchor)
         {
-            return ((RestartPoint?)null, new List<Segment>(), (Segment?)null);
-        }
-
-        Result<Segment?> anchorFound = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, newest.End - rules.Segments.MovingSpan, inclusive: true, cancellationToken);
-        if (anchorFound.IsFailure)
-        {
-            return anchorFound.Error;
-        }
-
-        Segment? found = anchorFound.Value;
-        if (found is not null && choice.StepBack)
-        {
-            Result<Segment?> earlierFound = await SegmentLookup.LatestStartingAsync(segmentStore, vesselId, found.Start, inclusive: false, cancellationToken);
-            if (earlierFound.IsFailure)
-            {
-                return earlierFound.Error;
-            }
-
-            found = earlierFound.Value;
-        }
-
-        if (found is not { } anchor)
-        {
-            // Every stored boundary is still provisional: read from the first GPS fix, as a Rebuild does.
             return ((RestartPoint?)null, new List<Segment>(), (Segment?)null);
         }
 
@@ -399,7 +354,7 @@ public sealed class PassageLogProcessor(
         }
 
         List<Segment> context = beforeFound.Value is { } previous ? [previous] : [];
-        if (choice.UseCheckpoint && anchor is { Kind: SegmentKind.Leg, Checkpoint: { } checkpoint } && checkpoint.Rules == rules.SplitterVersion && checkpoint.Time >= anchor.Start && checkpoint.Time <= anchor.End)
+        if (useCheckpoint && anchor is { Kind: SegmentKind.Leg, Checkpoint: { } checkpoint } && checkpoint.Rules == rules.SplitterVersion && checkpoint.Time >= anchor.Start && checkpoint.Time <= anchor.End)
         {
             return (new RestartPoint(anchor.Start, checkpoint.Time), context, anchor);
         }
@@ -418,13 +373,6 @@ public sealed class PassageLogProcessor(
         if (split.ResumeRejected)
         {
             return new SegmentsRun(split, version, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { ResumeRejected = true };
-        }
-
-        if (restart is not null && chunk.Resume is null && chunk.Context.Count > 0 && chunk.Context[^1].Kind == SegmentKind.Leg
-            && !(split.Segments.Count > 0 && split.Segments[0].Kind == SegmentKind.Stay && split.Segments[0].Start == restart.RestartAt))
-        {
-            // The Leg before the restart has no Stay after it any more (a gap judged on the GPS fix before it), so the GPS fixes at the restart belong to that Leg, which has to be rebuilt too.
-            return new SegmentsRun(split, version, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { RestartTooLate = true };
         }
 
         if (!chunk.Final && split.Segments.Count > 0)

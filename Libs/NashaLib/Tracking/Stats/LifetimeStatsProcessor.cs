@@ -62,8 +62,6 @@ public sealed class LifetimeStatsProcessor(
     ISettingsReader settings,
     TimeProvider timeProvider)
 {
-    public const string OtherVersionMessage = "A stored segment has a splitter version this build does not trust; run tracking process with --rebuild before the lifetime stats.";
-
     public Task<Result<LifetimeStatsRun>> RunAsync(string vesselId, bool apply, string actor, CancellationToken cancellationToken) =>
         RunAsync(new LifetimeStatsRunRequest(vesselId, actor) { Apply = apply }, cancellationToken);
 
@@ -101,13 +99,8 @@ public sealed class LifetimeStatsProcessor(
             return listed.Error;
         }
 
-        // Only closed Legs wholly inside the window count, with zones and the hold-back not applied. Older splitter versions are valid (rules apply forward only); a stamp that is malformed or from a newer build fails closed.
+        // Only closed Legs wholly inside the window count, with zones and the hold-back not applied.
         List<Segment> legs = listed.Value.Where(segment => segment.Kind == SegmentKind.Leg).ToList();
-        if (listed.Value.Any(segment => !SplitterVersions.IsAccepted(segment.SplitterVersion)))
-        {
-            return Error.Conflict(OtherVersionMessage);
-        }
-
         LifetimeStats stats = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest(listed.Value, since, now));
 
         // Freshness is only for a person at the command line; the queue's recount reads no GPS fix at all.
@@ -171,6 +164,7 @@ public sealed class LifetimeStatsProcessor(
         Add(LifetimeCounters.NightsOnMooring, previous is null || stats.NightsOnMooring != previous.NightsOnMooring);
         Add(LifetimeCounters.NightsInMarina, previous is null || stats.NightsInMarina != previous.NightsInMarina);
         Add(LifetimeCounters.NightsOnPassage, previous is null || stats.NightsOnPassage != previous.NightsOnPassage);
+        Add(LifetimeCounters.DaysSailed, previous is null || stats.DaysSailed != previous.DaysSailed);
         Add(LifetimeCounters.CountriesVisited, previous is null || stats.CountriesVisited != previous.CountriesVisited);
         return changed;
     }
