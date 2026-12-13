@@ -11,7 +11,7 @@
   <Directory>/fonts/<font>/<range>.pbf and <Directory>/sprites/<name>. Existing files are skipped unless -Force.
   Prints counts only. See docs/guides/basemap.md.
 
-.PARAMETER Directory  Basemap folder. Default: ~/.nasha-data/basemap
+.PARAMETER Directory  Basemap folder. Default: <repo>/.nasha-data/basemap
 .PARAMETER BaseUrl    Assets host. Default: https://protomaps.github.io/basemaps-assets
 .PARAMETER Force      Download again even if the file exists.
 
@@ -20,7 +20,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Directory = (Join-Path $HOME '.nasha-data/basemap'),
+    [string]$Directory = (Join-Path (Split-Path -Parent $PSScriptRoot) '.nasha-data/basemap'),
     [string]$BaseUrl = 'https://protomaps.github.io/basemaps-assets',
     [switch]$Force
 )

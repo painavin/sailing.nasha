@@ -7,7 +7,7 @@ Runs NashaWeb locally on a SQLite file, and can seed it from the projects CSV.
 .DESCRIPTION
 Sets Nasha__Environment=Local and Nasha__Storage__Provider=Sqlite for this process only, builds the site if
 Webs/NashaSite/dist is missing or stale, then starts NashaWeb (default http://localhost:7180). The data lives in
-<repo>/.local/nasha.db, shared with NashaApp. Local never uses Cosmos or blob storage, so Nasha__Storage__CosmosEndpoint,
+<repo>/.nasha-data/localdb/nasha.db, shared with NashaApp. Local never uses Cosmos or blob storage, so Nasha__Storage__CosmosEndpoint,
 Nasha__Storage__BlobEndpoint and Nasha__Storage__SqlitePath are unset for the child processes (your shell is restored
 afterwards). The script refuses to run when Nasha__Environment is Test or Prod, and never passes --env prod.
 See docs/guides/dev-setup.md and docs/guides/import-projects.md.
@@ -27,7 +27,7 @@ Import, then exit without starting NashaWeb. Needs -Import.
 Passes --skip-flagged to --apply, leaving out projects the importer flags.
 
 .PARAMETER Reset
-Deletes .local/nasha.db, -wal and -shm (never anything outside .local), then carries on with the run. Stop NashaWeb first. Honours -WhatIf and -Confirm; -Force skips the question.
+Deletes .nasha-data/localdb/nasha.db, -wal and -shm (never anything outside .nasha-data/localdb), then carries on with the run. Stop NashaWeb first. Honours -WhatIf and -Confirm; -Force skips the question.
 
 .PARAMETER BuildSite
 Forces 'pnpm --dir Webs/NashaSite build' even when dist/ looks current.
@@ -43,11 +43,11 @@ Skips the Y/N and delete questions.
 Starts NashaWeb on the local SQLite file.
 
 .EXAMPLE
-./scripts/run-local.ps1 -Import "~/.nasha-data/logbook/amnesia-logs.csv"
+./scripts/run-local.ps1 -Import "./.nasha-data/logbook/amnesia-logs.csv"
 Dry-runs, asks, imports, then starts NashaWeb.
 
 .EXAMPLE
-./scripts/run-local.ps1 -Import "~/.nasha-data/logbook/amnesia-logs.csv" -AssignOwners -ImportOnly
+./scripts/run-local.ps1 -Import "./.nasha-data/logbook/amnesia-logs.csv" -AssignOwners -ImportOnly
 Backfills owners after signing in once as each dev user.
 
 .EXAMPLE
@@ -70,7 +70,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$localDir = Join-Path $repoRoot '.local'
+$localDir = Join-Path $repoRoot '.nasha-data/localdb'
 $siteDir = Join-Path $repoRoot 'Webs/NashaSite'
 $distDir = Join-Path $siteDir 'dist'
 
@@ -133,8 +133,8 @@ function Restore-Environment {
 function Invoke-Reset {
     $files = 'nasha.db', 'nasha.db-wal', 'nasha.db-shm' | ForEach-Object { Join-Path $localDir $_ } | Where-Object { Test-Path $_ }
     foreach ($file in $files) {
-        # Guard: only ever delete direct children of <repo>/.local.
-        if ((Split-Path -Parent ([IO.Path]::GetFullPath($file))) -ne [IO.Path]::GetFullPath($localDir)) { throw "Refusing to delete outside .local: $file" }
+        # Guard: only ever delete direct children of <repo>/.nasha-data/localdb.
+        if ((Split-Path -Parent ([IO.Path]::GetFullPath($file))) -ne [IO.Path]::GetFullPath($localDir)) { throw "Refusing to delete outside .nasha-data/localdb: $file" }
     }
     if (-not $files) { Write-Host 'No local database to delete.'; return }
     if ($Force) { $ConfirmPreference = 'None' }

@@ -13,8 +13,8 @@ It is **public map data only**: it holds no Nasha positions, and nothing Nasha r
 | Glyphs (fonts): Noto Sans Regular, Medium, Italic and Devanagari Regular v1, 256 ranges each | `fonts/<font>/<start>-<end>.pbf` | [`scripts/basemap-fetch-assets.ps1`](../../scripts/basemap-fetch-assets.ps1) (local development only) |
 | Sprites for the `light` and `dark` flavors, 1x and `@2x` | `sprites/light.json`, `light.png`, `light@2x.json`, `light@2x.png`, same for `dark` | the same download |
 
-They live in `~/.nasha-data/basemap` (outside the repo, never committed).
-The folder and file name are the `Nasha:Basemap` options ([`BasemapOptions`](../../Libs/NashaLib/Basemap/BasemapOptions.cs): `Directory`, default `~/.nasha-data/basemap`, `~` expanded; `File`, default `bvi-fll.pmtiles`), validated at startup.
+They live in `<repo root>/.nasha-data/basemap` (the private, git-ignored working folder, never committed; decision #121). A git worktree has its own `.nasha-data/`; point `Nasha__Basemap__Directory` and `Nasha__Countries__File` at the main checkout to share the files.
+The folder and file name are the `Nasha:Basemap` options ([`BasemapOptions`](../../Libs/NashaLib/Basemap/BasemapOptions.cs): `Directory`, default `.nasha-data/basemap` under the repository root, `~` expanded; `File`, default `bvi-fll.pmtiles`), validated at startup.
 Override with `Nasha__Basemap__Directory` and `Nasha__Basemap__File`.
 
 ## Refreshing
@@ -51,7 +51,7 @@ Tests: [`BasemapHostFacts`](../../Tests/NashaLib.Tests/Basemap/BasemapHostFacts.
 The same files, in the same relative paths, live in a **private blob container `basemap`** on `svnashastorage` (declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep), `publicAccess: None`).
 The site's map reads them straight from blob storage with a short-lived, read-only token; NashaWeb's `/basemap` routes are Local only.
 
-The container also holds one **non-map file**, `countries-<yyyymmdd>.geojson` (the Natural Earth country polygons). The map never reads it and the token does not need it: the passage-log run reads the newest one with the Function's managed identity to set the country of each Leg and Stay ([GPS fix processing §3.5](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal), decision [#120](../decisions/README.md#decision-120)). Locally it is the file `Nasha:Countries:File` (default `~/.nasha-data/basemap/countries.geojson`). How to upload it: [basemap runbook §3b](../runbooks/basemap-refresh.md).
+The container also holds one **non-map file**, `countries-<yyyymmdd>.geojson` (the Natural Earth country polygons). The map never reads it and the token does not need it: the passage-log run reads the newest one with the Function's managed identity to set the country of each Leg and Stay ([GPS fix processing §3.5](../architecture/gps-fix-processing.md#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal), decision [#120](../decisions/README.md#decision-120)). Locally it is the file `Nasha:Countries:File` (default `.nasha-data/basemap/countries.geojson` under the repository root). How to upload it: [basemap runbook §3b](../runbooks/basemap-refresh.md).
 
 | Blob | Same as local |
 | --- | --- |

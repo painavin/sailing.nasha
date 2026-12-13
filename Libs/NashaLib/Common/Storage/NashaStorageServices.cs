@@ -198,7 +198,7 @@ public static class NashaStorageServices
             ? new CosmosTestAlarmStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryTestAlarmStore());
 
-        // Decision #58: files under `.local/media` with Sqlite, else in memory; NashaWeb's Local-only route is the other half.
+        // Decision #58: files under `.nasha-data/localdb/media` with Sqlite, else in memory; NashaWeb's Local-only route is the other half.
         services.TryAddSingleton<LocalMediaStoreBase>(provider => IsSqlite(provider)
             ? new LocalMediaStore(
                 SqliteDatabase.ResolvePath(Options(provider).MediaPath, Environment.CurrentDirectory, AppContext.BaseDirectory),
@@ -208,7 +208,7 @@ public static class NashaStorageServices
         services.TryAddSingleton<IMediaStore>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
         services.TryAddSingleton<ILocalMediaEndpoint>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
 
-        // Decision #84: files under `.local/raw` with Sqlite, else in memory.
+        // Decision #84: files under `.nasha-data/localdb/raw` with Sqlite, else in memory.
         services.TryAddSingleton<IRawPayloadStore>(provider => IsSqlite(provider)
             ? new LocalRawPayloadStore(SqliteDatabase.ResolvePath(Options(provider).RawPath, Environment.CurrentDirectory, AppContext.BaseDirectory))
             : new InMemoryRawPayloadStore());

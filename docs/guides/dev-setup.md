@@ -105,13 +105,13 @@ NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run 
 
 **One command (PowerShell 7):**
 - [`scripts/run-local.ps1`](../../scripts/run-local.ps1) sets `Nasha__Environment=Local` and `Nasha__Storage__Provider=Sqlite` for that run only (your shell is restored afterwards), builds the site if `dist/` is stale, prints the sign-in URLs and the database path, and starts NashaWeb.
-- `./scripts/run-local.ps1` starts it; `-Import "~/.nasha-data/logbook/amnesia-logs.csv"` first imports the CSV (dry run, a Y/N question, then `--apply`; `-ImportOnly` stops there); `-AssignOwners` adds the owner backfill after you have signed in once as each dev user; `-Reset` deletes `.local/nasha.db*` (`-WhatIf` previews); `-BuildSite`, `-Port` and `-Force` do what they say.
+- `./scripts/run-local.ps1` starts it; `-Import "./.nasha-data/logbook/amnesia-logs.csv"` first imports the CSV (dry run, a Y/N question, then `--apply`; `-ImportOnly` stops there); `-AssignOwners` adds the owner backfill after you have signed in once as each dev user; `-Reset` deletes `.nasha-data/localdb/nasha.db*` (`-WhatIf` previews); `-BuildSite`, `-Port` and `-Force` do what they say.
 - It refuses to run when `Nasha__Environment` is Test or Prod, and unsets the Cosmos and blob endpoints for the run.
 - `Get-Help ./scripts/run-local.ps1 -Full` lists everything.
 
 VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
 
-**Basemap (map tiles, fonts, sprites):** NashaWeb serves them from `~/.nasha-data/basemap` at `/basemap/...`; get them with `scripts/basemap-extract.ps1` and `scripts/basemap-fetch-assets.ps1`, which are for local development only ([basemap guide](basemap.md)).
+**Basemap (map tiles, fonts, sprites):** NashaWeb serves them from `.nasha-data/basemap` (under the repository root) at `/basemap/...`; get them with `scripts/basemap-extract.ps1` and `scripts/basemap-fetch-assets.ps1`, which are for local development only ([basemap guide](basemap.md)).
 
 ### Local data in SQLite (decision #48)
 
@@ -119,7 +119,7 @@ By default Local is **in memory and starts empty**.
 To test with data that survives restarts and is shared by NashaWeb and NashaApp, set `Nasha__Storage__Provider=Sqlite` (Local only: Test and Prod refuse it at startup).
 The provider values and defaults are in [architecture §3.1](../architecture/architecture.md#31-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier).
 
-- **Where:** `.local/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open.
+- **Where:** `.nasha-data/localdb/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open.
   - Change it with `Nasha__Storage__SqlitePath` (relative paths are under the repo root).
 - **Run it:** the VS Code launch configuration **NashaWeb (SQLite)**, or the bash and PowerShell commands below.
 - **Seed it:** `NashaApp import projects <file.csv> --env local --apply` with the same setting writes the projects, notes and audit entries into that file, and NashaWeb shows them ([import guide](import-projects.md)).
@@ -136,7 +136,7 @@ The provider values and defaults are in [architecture §3.1](../architecture/arc
 ```bash
 Nasha__Environment=Local Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaWeb
 Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --env local --apply
-rm -f .local/nasha.db*       # wipe
+rm -f .nasha-data/localdb/nasha.db*       # wipe
 ```
 A database made before the GPS fix rename (2026-12-11) keeps an unused old `fixes` table and its old GPS fixes are not read: wipe it as above and reimport with `NashaApp tracking import-garmin --apply`.
 
@@ -148,7 +148,7 @@ $env:Nasha__Environment = "Local"
 $env:Nasha__Storage__Provider = "Sqlite"
 dotnet run --project Apps/NashaWeb
 dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --env local --apply
-Remove-Item .local/nasha.db* -ErrorAction SilentlyContinue   # wipe, with NashaWeb stopped
+Remove-Item .nasha-data/localdb/nasha.db* -ErrorAction SilentlyContinue   # wipe, with NashaWeb stopped
 
 # Production import ([import guide](import-projects.md)); the endpoints are your Cosmos and blob account endpoints
 $env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
@@ -160,7 +160,7 @@ Remove-Item Env:Nasha__Storage__Provider   # Prod uses Cosmos; a leftover Sqlite
 ### Photos and PDFs locally (decision #58)
 
 The upload flow runs without Azure: NashaWeb (Local only) answers the signed `/api/local-media/...` links the API hands out, the way a SAS link works in Azure.
-By default the files are in memory and vanish on restart; with `Nasha__Storage__Provider=Sqlite` they are files under `.local/media` (`Nasha__Storage__MediaPath`), next to the database.
+By default the files are in memory and vanish on restart; with `Nasha__Storage__Provider=Sqlite` they are files under `.nasha-data/localdb/media` (`Nasha__Storage__MediaPath`), next to the database.
 The links are signed fresh per process, so a link from before a restart no longer works.
 
 The numbers (link lifetimes, block size, limits) are in [architecture §3.2 and §8](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only).

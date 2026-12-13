@@ -261,7 +261,7 @@ Not yet checked: the licence of Geodesy, and the target frameworks of NetTopolog
 ### 3.6 Private display
 - [x] Map provider chosen (Q-9): MapLibre with PMTiles, private container with tokens, Florida and the Bahamas first
 - [ ] `TrackMap` interface and the MapLibre implementation (first iteration: the BVI to Fort Lauderdale passage on a basic map, local data only; a Crew-only view)
-- [ ] Basemap data: extract Florida and the Bahamas with the `pmtiles` CLI (`brew install pmtiles`) into `.local/basemap/`, glyphs and sprites beside it, served by NashaWeb with range requests
+- [ ] Basemap data: extract Florida and the Bahamas with the `pmtiles` CLI (`brew install pmtiles`) into `.nasha-data/basemap/`, glyphs and sprites beside it, served by NashaWeb with range requests
 - [ ] Basemap hosting: private `basemap` container (Bicep, Navin approves the deploy), token endpoint in NashaApi, upload from the dev box
 - [ ] Where we are page built to Prototype C (card names: Season, Privacy, Live, Passage, Map, Play)
   - The crew view now reads the stored segments (Legs as lines, every Stay as a marker with its radius, found-across-a-gap Stays dashed and approximate, no stay rows in the list).

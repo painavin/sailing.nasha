@@ -61,7 +61,7 @@ Unpicked legs are drawn at half opacity once one is picked.
 `basemapUrl` is a plain base (no query string; MapLibre appends `.json` and `.png` to the sprite URL) and `basemapToken` is the SAS query string from `GET /api/basemap/token`, empty locally.
 The same-origin NashaWeb routes (Local) are:
 
-- `GET {base}/{tilesFile}` (`tiles.pmtiles` locally) with Range requests (file `~/.nasha-data/basemap/bvi-fll.pmtiles`, zoom 15)
+- `GET {base}/{tilesFile}` (`tiles.pmtiles` locally) with Range requests (file `.nasha-data/basemap/bvi-fll.pmtiles`, zoom 15)
 - `GET {base}/fonts/{fontstack}/{range}.pbf`
 - `GET {base}/sprites/{light|dark}.json`, `.png` and the `@2x` pair
 

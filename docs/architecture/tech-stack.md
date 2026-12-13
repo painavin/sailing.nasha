@@ -295,7 +295,7 @@ Notes on the rows above:
 Notes on the rows above:
 
 - **Cosmos DB locally (#48):**
-  - Local uses a **local store**: in memory by default, or a **SQLite file** (`Microsoft.Data.Sqlite`, `.local/nasha.db`, gitignored) shared by NashaWeb and NashaApp, running the same store logic; Azurite for blobs.
+  - Local uses a **local store**: in memory by default, or a **SQLite file** (`Microsoft.Data.Sqlite`, `.nasha-data/localdb/nasha.db`, gitignored) shared by NashaWeb and NashaApp, running the same store logic; Azurite for blobs.
   - There's no test environment to borrow (decision #26), and NashaWeb must never use production data.
   - The Cosmos emulator isn't used: it needs Docker and isn't supported in the sandbox.
 

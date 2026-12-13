@@ -402,7 +402,7 @@ To fill in (Microsoft Learn and the PMTiles v3 specification): the header layout
 ### Method
 
 - Branch `agent/place-names-trial`, read-only, **never merged**. Nothing under `Libs/` or `Webs/` changes; the code lives in a trial folder that is deleted when the trial ends (prototypes are temporary).
-- Local runs read `~/.nasha-data/basemap/bvi-fll.pmtiles` from disk (a bounding box from the BVI to Florida via the Bahamas); production runs read `tiles.pmtiles` in `svnashastorage` with Navin's own sign-in (`az login`), run by Navin from a script the agent writes in `~/.nasha-data/`.
+- Local runs read `.nasha-data/basemap/bvi-fll.pmtiles` from disk (a bounding box from the BVI to Florida via the Bahamas); production runs read `tiles.pmtiles` in `svnashastorage` with Navin's own sign-in (`az login`), run by Navin from a script the agent writes in `~/.nasha-data/`.
 - Positions come from the stored segments through the existing read path. **Names and coordinates never go into the repo, a test, a doc or a report**: the agent writes them to a local file in `~/.nasha-data/` only, and reports counts and kinds.
 - Tests, if any, use a tiny synthetic PMTiles file built in the test with invented places.
 - No Azure change. No `--env prod` from the agent: Navin runs the production step.

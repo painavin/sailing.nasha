@@ -15,7 +15,7 @@ public sealed partial class GpsFixNamingFacts
 {
     private static readonly string[] _skipDirectories =
     [
-        ".git", "node_modules", "Build", "dist", ".local", ".astro", "bin", "obj", "test-results", "playwright-report", ".claude/worktrees", ".claude/progress", ".playwright-mcp", ".vscode",
+        ".git", "node_modules", "Build", "dist", ".nasha-data", ".astro", "bin", "obj", "test-results", "playwright-report", ".claude/worktrees", ".claude/progress", ".playwright-mcp", ".vscode",
     ];
 
     // Decisions are never edited and CLAUDE.md is Navin's; the lockfile holds hashes.

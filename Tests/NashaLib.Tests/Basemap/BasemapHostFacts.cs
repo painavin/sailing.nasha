@@ -26,6 +26,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Options;
 using NashaLib.Basemap;
 using NashaLib.Common;
+using NashaLib.Tracking;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -186,7 +187,7 @@ public sealed class BasemapHostFacts : IDisposable
 
     [Theory]
     [InlineData("", "x.pmtiles", false)]
-    [InlineData("~/.nasha-data/basemap", "x.pmtiles", true)]
+    [InlineData(".nasha-data/basemap", "x.pmtiles", true)]
     [InlineData("/abs/dir", "../x.pmtiles", false)]
     [InlineData("/abs/dir", "sub/x.pmtiles", false)]
     [InlineData("/abs/dir", "x.txt", false)]
@@ -199,12 +200,16 @@ public sealed class BasemapHostFacts : IDisposable
     }
 
     [Fact]
-    public void Options_default_to_the_data_folder_and_expand_the_tilde()
+    public void Options_default_to_the_data_folder_in_the_repository_and_expand_the_tilde()
     {
         BasemapOptions options = new();
+        string repoRoot = NashaDataFolder.FindRepositoryRoot()!;
 
         Assert.Equal("bvi-fll.pmtiles", options.File);
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nasha-data", "basemap"), options.ResolvedDirectory);
+        Assert.Equal(Path.Combine(repoRoot, ".nasha-data", "basemap"), options.ResolvedDirectory);
+        Assert.Equal(Path.Combine(repoRoot, ".nasha-data", "basemap", "countries.geojson"), new CountriesOptions().ResolvedFile);
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "maps"), new BasemapOptions { Directory = "~/maps" }.ResolvedDirectory);
+        Assert.Equal("/abs/dir", new BasemapOptions { Directory = "/abs/dir" }.ResolvedDirectory);
     }
 
     [Fact]

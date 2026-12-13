@@ -45,7 +45,7 @@ NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [
 - Slow steps print a progress line first (`Checking your Azure sign-in...`, `Reading the people list...`, then `Done.`).
   Getting the token and reading the people list each give up after 30 seconds with a message saying what to check (`az login`, the role assignments on the Cosmos account, the endpoints).
   Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`).
-  Local uses an empty in-memory store, so a Local run is a dry run in effect, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.local/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite-decision-48)).
+  Local uses an empty in-memory store, so a Local run is a dry run in effect, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.nasha-data/localdb/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite-decision-48)).
   `scripts/run-local.ps1 -Import <csv>` does the dry run, the question and the apply against that file for you ([dev-setup §3](dev-setup.md#nashaweb-built-site-and-api-in-one-process)).
 - The file path may start with `~` or use `$VAR` / `${VAR}` (an unset variable is left as typed); it is made absolute from the current directory (`CliPaths`), and "File not found" names the expanded path.
 - The CSV stays outside the repo and is never committed.

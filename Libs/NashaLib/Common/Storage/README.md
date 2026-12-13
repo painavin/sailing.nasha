@@ -12,7 +12,7 @@ Storage follows the feature folders (one folder per feature, see [code-layout](.
 | `Common/Storage/Cosmos/`, `Common/Storage/Sqlite/` | `CosmosClientSettings`, `CosmosWarmUp`, `SqliteDatabase` |
 | `Common/Audit/` | `IAuditLog` and its `Blob/`, `Sqlite/` and `InMemory/` implementations (cross-feature) |
 | `Logbook/Storage/` | `ILogbookStore`, `ILogbookDocuments` and its records (`LogbookDocuments.cs`), `LogbookStoreErrors`; `Cosmos/` (`CosmosLogbookContainer` over the Cosmos SDK, `CosmosLogbookStore` and `CosmosDocumentMapping`, generic over `ILogbookDocuments`, so the SQLite provider reuses them unchanged), `Sqlite/` (`SqliteLogbookDocuments`), `InMemory/` (`InMemoryLogbookStore`) |
-| `Logbook/Media/` | `IMediaStore` and `ILocalMediaEndpoint` (`IMediaStore.cs`), `MediaOptions`; `Blob/` (`BlobMediaStore`, user-delegation SAS), `Local/` (`LocalMediaStoreBase`, signed local links, Local only; `LocalMediaStore`, files under `.local/media`), `InMemory/` |
+| `Logbook/Media/` | `IMediaStore` and `ILocalMediaEndpoint` (`IMediaStore.cs`), `MediaOptions`; `Blob/` (`BlobMediaStore`, user-delegation SAS), `Local/` (`LocalMediaStoreBase`, signed local links, Local only; `LocalMediaStore`, files under `.nasha-data/localdb/media`), `InMemory/` |
 | `People/Storage/` | `IPeopleDirectory`; `Cosmos/` (`CosmosPeopleStore`), `InMemory/` (`InMemoryPeopleStore`) |
 | `Tracking/Storage/` | `IGpsFixStore`, `GpsFixDocument`; `Cosmos/`, `Sqlite/`, `InMemory/` GPS fix stores; `Raw/` (the raw payload store: `IRawPayloadStore`, `RawPayloadName`, base, and the InMemory, Local and Blob stores) |
 ## Logbook (decision #37)
