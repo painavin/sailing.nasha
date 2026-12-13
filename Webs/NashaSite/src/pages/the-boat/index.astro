@@ -4,8 +4,8 @@ import BoatIntro from '../../components/landing/BoatIntro.astro';
 import { boatSpecs, equipment, site } from '../../content/site';
 import { SAMPLE_DATA_LABEL } from '../../lib/boat-data';
 
-// F6: the specs, equipment (names and makes only) and refit history. Until Navin confirms the specs and the
-// equipment register exists (F4), they're placeholders in site.ts, so they carry the label whatever boatData says.
+// F6: the specs are real; equipment (names and makes only) stays a placeholder, with the sample chip,
+// until the equipment register exists (F4). Refit history is coming soon.
 const sampleLabel = SAMPLE_DATA_LABEL;
 const chip =
   'rounded-full border border-nasha-indigo px-3 py-1 text-sm font-medium text-nasha-indigo dark:border-nasha-pale-blue dark:text-nasha-pale-blue';
@@ -25,11 +25,8 @@ const soon =
         <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="specs-title">
           <table class="w-full border-collapse">
             <caption class="pb-3 text-left">
-              <span class="flex flex-wrap items-center justify-between gap-3">
-                <span id="specs-title" class="display text-[1.6rem]">
-                  Specifications
-                </span>
-                <span class={chip}>{sampleLabel}</span>
+              <span id="specs-title" class="display text-[1.6rem]">
+                Specifications
               </span>
             </caption>
             <tbody>

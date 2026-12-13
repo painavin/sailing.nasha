@@ -121,17 +121,19 @@ export interface Spec {
   value: string;
 }
 
-// PLACEHOLDER specs (F6), shown with "Sample data": length, beam and draft are the Lagoon 42's usual
-// published figures, written from memory and not checked. Navin to confirm all of them.
+// F6: real specs, imperial first with metric in brackets.
 export const boatSpecs: Spec[] = [
-  { name: 'Length overall', value: '12.8 m (42 ft)' },
-  { name: 'Beam', value: '7.7 m (25 ft)' },
-  { name: 'Draft', value: '1.25 m (4 ft 1 in)' },
-  { name: 'Mast clearance', value: 'To be measured' },
-  { name: 'Displacement', value: 'Sample: 12.5 t' },
-  { name: 'Sail area', value: 'Sample: main 60 m², genoa 39 m²' },
-  { name: 'Engines', value: 'Sample: 2 × 57 hp diesel' },
-  { name: 'Tanks', value: 'Sample: fuel 2 × 300 L, water 300 L' },
+  { name: 'Length overall', value: '42 ft (12.8 m)' },
+  { name: 'Beam', value: '25 ft 3 in (7.7 m)' },
+  { name: 'Draft', value: '4 ft 1 in (1.25 m)' },
+  { name: 'Mast clearance', value: '67 ft 7 in (20.6 m)' },
+  { name: 'Displacement', value: '26,700 lb (12.1 t)' },
+  { name: 'Sail area', value: 'Main 592 ft² (55 m²), self-tacking jib 377 ft² (35 m²), gennaker' },
+  { name: 'Engines', value: '2 × Yanmar 57 hp (4JH57), SD60 saildrives' },
+  { name: 'Fresh water tank', value: '79 US gal (300 L)' },
+  { name: 'Fuel capacity', value: '2 × 75 US gal tanks (2 × 284 L)' },
+  { name: 'Cabins', value: "3 (owner's version)" },
+  { name: 'Design', value: 'VPLP, interiors by Nauta Design' },
 ];
 
 // PLACEHOLDER equipment (F6): names and makes only, never serials, costs or where it is aboard.
