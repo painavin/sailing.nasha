@@ -290,6 +290,14 @@ export function createLogbookApi(
         }),
       ),
 
+    // Projects whose project, task and note text holds every word (P7); Crew, Editor and Owner.
+    search: (q: string) =>
+      settle(() =>
+        client.GET('/api/vessels/{vesselId}/logbook/search', {
+          params: { path: vessel, query: { q } },
+        }),
+      ),
+
     dashboard: () =>
       settle(() =>
         client.GET('/api/vessels/{vesselId}/logbook/dashboard', { params: { path: vessel } }),

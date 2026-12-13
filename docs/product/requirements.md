@@ -105,7 +105,7 @@ This website is:
 | P4 | **Maintenance log:** quick entries with date, equipment, engine hours, **parts used**, **vendor**, cost, note and photos. Lighter than a project. |
 | P5 | **Passage log:** built automatically from GPS fixes the boat sends every few seconds, with no input needed. Each passage records: <ul><li>departure and arrival, **named automatically** from the nearest place</li><li>track, distance and duration</li><li>**boat speed and wind speed, average and maximum**</li><li>engine hours per engine</li></ul> Editors can add notes and photos. On arrival, a **trip summary** is sent to whoever has subscribed (Pushover or email). |
 | P6 | **Ship's log:** manual entries such as weather, events and people aboard, shown alongside the automatic passage entries. |
-| P7 | **Search** across projects, tasks, logs, documents and notes. Results come only from areas the person's role can see (decision #36). |
+| P7 | **Search** across projects, tasks, logs, documents and notes. Results come only from areas the person's role can see (decision #36). Built so far: projects, tasks and notes, with a search box on `/logbook/` ([site design](../architecture/site-design.md)); logs and documents are not searched yet. |
 
 ## 7. Documents, photos and equipment
 
