@@ -287,7 +287,7 @@ This is the table of contents for every project document. **Add new documents he
 - Project rules for Claude Code written: [`.claude/CLAUDE.md`](../.claude/CLAUDE.md), adapted from paisa.
 - MCP connectors **working** (checked 2026-12-07): `microsoft-learn` and `playwright` in `.mcp.json`, and `azure` in local scope, read-only. VS Code launches Claude through `~/.local/bin/claude-vscode-wrapper`, which supports the latest extension.
 - Mac cleaned up: one Claude Code installation (Homebrew), the Xcode leftovers removed, and stale lines removed from `~/.zshrc`.
-- First commit pushed to `main` on 2026-12-07 (docs, CLAUDE.md, `.mcp.json`, `.claude/apple/`, `.gitignore`, `.nvmrc`, Shannon's PDF).
+- First commit pushed to `main` on 2026-12-07 (docs, CLAUDE.md, `.mcp.json`, `.gitignore`, `.nvmrc`, Shannon's PDF).
 - Execution plan drafted: [plan/plan.md](plan/plan.md) (DRAFT): phases 0–6, milestones M0–M6, what counts as done, and the Phase 0 task list. Order (decision #23): public face → accounts and publishing → **logbook** → boat link → stats and timelapse → alarms → crew and cameras, with placeholder boat data until live data arrives.
 
 **Next steps**

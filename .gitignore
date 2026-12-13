@@ -74,3 +74,12 @@ secrets/
 
 # Local SQLite store (decision #48)
 .local/
+
+# Private data and large files that must never be committed: tracks, local databases, map files, the private working folder
+.nasha-data/
+*.pmtiles
+*.db
+*.sqlite
+*.kml
+*.gpx
+*.geojson
