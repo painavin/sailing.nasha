@@ -36,27 +36,27 @@ export function statItems(stats?: LifetimeStats): readonly StatItem[] {
     },
     { label: 'Passages', value: value(stats?.passages) },
     {
-      label: 'Days sailed',
+      label: 'Sailed',
       value: value(stats?.daysSailed),
       unit: counted('day', stats?.daysSailed),
     },
     {
-      label: 'Nights underway',
+      label: 'Underway',
       value: value(stats?.nightsOnPassage),
       unit: counted('night', stats?.nightsOnPassage),
     },
     {
-      label: 'Nights at anchor',
+      label: 'At anchor',
       value: value(stats?.nightsAtAnchor),
       unit: counted('night', stats?.nightsAtAnchor),
     },
     {
-      label: 'Nights on a mooring',
+      label: 'On moorings',
       value: value(stats?.nightsOnMooring),
       unit: counted('night', stats?.nightsOnMooring),
     },
     {
-      label: 'Nights in a marina',
+      label: 'In marinas',
       value: value(stats?.nightsInMarina),
       unit: counted('night', stats?.nightsInMarina),
     },
