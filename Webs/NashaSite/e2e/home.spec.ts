@@ -67,14 +67,26 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
 
   const stats = page.getByRole('region', { name: 'Nasha by the numbers' });
   await expect(stats.getByText('Sample data', { exact: true })).toHaveCount(0);
-  await expect(stats.getByRole('term')).toHaveCount(6);
+  await expect(stats.getByRole('term')).toHaveCount(8);
   await expect(stats.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
   await expect(stats.locator('[data-stat-value]').first()).not.toHaveText('—');
   await expect(stats.locator('[data-stat-value]').nth(1)).toHaveText('7');
   // The three kinds of night are the stored counts, not a placeholder zero; only the countries are still pending.
-  await expect(stats.locator('[data-stat-value]').nth(2)).toHaveText('41');
-  await expect(stats.locator('[data-stat-value]').nth(3)).toHaveText('3');
-  await expect(stats.locator('[data-stat-value]').nth(4)).toHaveText('12');
+  await expect(stats.locator('[data-stat-value]').nth(2)).toHaveText('40');
+  await expect(stats.locator('[data-stat-value]').nth(3)).toHaveText('7');
+  await expect(stats.locator('[data-stat-value]').nth(4)).toHaveText('41');
+  await expect(stats.locator('[data-stat-value]').nth(5)).toHaveText('3');
+  await expect(stats.locator('[data-stat-value]').nth(6)).toHaveText('12');
+  await expect(stats.getByRole('term')).toHaveText([
+    'Miles sailed',
+    'Passages',
+    'Days sailed',
+    'Nights underway',
+    'Nights at anchor',
+    'Nights on a mooring',
+    'Nights in a marina',
+    'Countries visited',
+  ]);
   await expect(
     stats.getByRole('link', { name: 'All stats and the season timelapse' }),
   ).toHaveAttribute('href', '/stats/');
@@ -92,11 +104,13 @@ test('Stats labels the power placeholder as sample data, and the timelapse and l
   await expect(timelapse.getByText('Sample data', { exact: true })).toHaveCount(0);
   const lifetime = page.getByRole('region', { name: 'Lifetime' });
   await expect(lifetime.getByText('Sample data', { exact: true })).toHaveCount(0);
-  await expect(lifetime.getByRole('term')).toHaveCount(6);
+  await expect(lifetime.getByRole('term')).toHaveCount(8);
   await expect(lifetime.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
 });
 
-test('the Stats page shows the three night counters from the lifetime answer', async ({ page }) => {
+test('the Stats page shows the day and night counters from the lifetime answer', async ({
+  page,
+}) => {
   await page.route('**/api/stats/lifetime', (route) =>
     route.fulfill({
       json: {
@@ -126,12 +140,16 @@ test('the Stats page shows the three night counters from the lifetime answer', a
 
   const lifetime = page.getByRole('region', { name: 'Lifetime' });
   await expect(lifetime.locator('[data-stats-list]')).toHaveAttribute('aria-busy', 'false');
-  await expect(lifetime.locator('[data-stat-value]').nth(2)).toHaveText('41');
-  await expect(lifetime.locator('[data-stat-value]').nth(3)).toHaveText('3');
-  await expect(lifetime.locator('[data-stat-value]').nth(4)).toHaveText('12');
-  await expect(lifetime.getByText('At anchor')).toBeVisible();
-  await expect(lifetime.getByText('On moorings')).toBeVisible();
-  await expect(lifetime.getByText('In marinas')).toBeVisible();
+  await expect(lifetime.locator('[data-stat-value]').nth(2)).toHaveText('40');
+  await expect(lifetime.locator('[data-stat-value]').nth(3)).toHaveText('7');
+  await expect(lifetime.locator('[data-stat-value]').nth(4)).toHaveText('41');
+  await expect(lifetime.locator('[data-stat-value]').nth(5)).toHaveText('3');
+  await expect(lifetime.locator('[data-stat-value]').nth(6)).toHaveText('12');
+  await expect(lifetime.getByText('Days sailed')).toBeVisible();
+  await expect(lifetime.getByText('Nights underway')).toBeVisible();
+  await expect(lifetime.getByText('Nights at anchor')).toBeVisible();
+  await expect(lifetime.getByText('Nights on a mooring')).toBeVisible();
+  await expect(lifetime.getByText('Nights in a marina')).toBeVisible();
 });
 
 test('a failed stats call keeps the dashes and says so in plain words', async ({ page }) => {
@@ -141,6 +159,25 @@ test('a failed stats call keeps the dashes and says so in plain words', async ({
   const stats = page.getByRole('region', { name: 'Nasha by the numbers' });
   await expect(stats.getByRole('status')).toHaveText('The numbers could not be loaded.');
   await expect(stats.locator('[data-stat-value]').first()).toHaveText('—');
+});
+
+test('eight counters fit a phone without sideways scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/stats/');
+
+  const lifetime = page.getByRole('region', { name: 'Lifetime' });
+  await expect(lifetime.getByRole('term')).toHaveCount(8);
+  // Only the bar is measured: other parts of the page are not this test's business.
+  const overflow = await lifetime.evaluate((section) => {
+    const right = section.getBoundingClientRect().right;
+    return Math.max(
+      ...[...section.querySelectorAll('dt, dd')].map(
+        (cell) => cell.getBoundingClientRect().right - right,
+      ),
+      section.scrollWidth - section.clientWidth,
+    );
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
 });
 
 test('Home links into each of the other public tabs', async ({ page }) => {

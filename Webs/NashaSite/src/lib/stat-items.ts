@@ -18,12 +18,12 @@ const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }
 /** Shown until the numbers arrive, and kept if they never do. */
 export const NO_VALUE = '—';
 
-function nights(count: number | undefined): StatUnit {
-  const word = count === 1 ? 'night' : 'nights';
-  return { short: word, spoken: word };
+function counted(word: string, count: number | undefined): StatUnit {
+  const unit = count === 1 ? word : `${word}s`;
+  return { short: unit, spoken: unit };
 }
 
-// L9 order: distance first, then passages, the three kinds of night (S8), then countries.
+// L9 order: distance, passages, days sailed, then the four kinds of night (S8), then countries.
 // With no stats yet (loading, or the load failed) every value is the dash, so the built page never holds a number.
 export function statItems(stats?: LifetimeStats): readonly StatItem[] {
   const value = (count: number | undefined): string =>
@@ -36,19 +36,29 @@ export function statItems(stats?: LifetimeStats): readonly StatItem[] {
     },
     { label: 'Passages', value: value(stats?.passages) },
     {
-      label: 'At anchor',
+      label: 'Days sailed',
+      value: value(stats?.daysSailed),
+      unit: counted('day', stats?.daysSailed),
+    },
+    {
+      label: 'Nights underway',
+      value: value(stats?.nightsOnPassage),
+      unit: counted('night', stats?.nightsOnPassage),
+    },
+    {
+      label: 'Nights at anchor',
       value: value(stats?.nightsAtAnchor),
-      unit: nights(stats?.nightsAtAnchor),
+      unit: counted('night', stats?.nightsAtAnchor),
     },
     {
-      label: 'On moorings',
+      label: 'Nights on a mooring',
       value: value(stats?.nightsOnMooring),
-      unit: nights(stats?.nightsOnMooring),
+      unit: counted('night', stats?.nightsOnMooring),
     },
     {
-      label: 'In marinas',
+      label: 'Nights in a marina',
       value: value(stats?.nightsInMarina),
-      unit: nights(stats?.nightsInMarina),
+      unit: counted('night', stats?.nightsInMarina),
     },
     { label: 'Countries visited', value: value(stats?.countriesVisited) },
   ];

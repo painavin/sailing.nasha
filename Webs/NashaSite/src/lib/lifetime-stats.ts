@@ -7,6 +7,8 @@ import { settle, toNumber, type ApiResult } from '../components/logbook/data/log
 export interface LifetimeStats {
   readonly milesSailedNm: number;
   readonly passages: number;
+  readonly daysSailed: number;
+  readonly nightsOnPassage: number;
   readonly nightsAtAnchor: number;
   readonly nightsOnMooring: number;
   readonly nightsInMarina: number;
@@ -32,6 +34,8 @@ export async function fetchLifetimeStats(client: Client<paths>): Promise<ApiResu
     data: {
       milesSailedNm: toNumber(body.milesSailed),
       passages: toNumber(body.passages),
+      daysSailed: toNumber(body.daysSailed),
+      nightsOnPassage: toNumber(body.nightsOnPassage),
       nightsAtAnchor: toNumber(body.nightsAtAnchor),
       nightsOnMooring: toNumber(body.nightsOnMooring),
       nightsInMarina: toNumber(body.nightsInMarina),

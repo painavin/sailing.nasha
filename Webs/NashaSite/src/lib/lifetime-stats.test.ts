@@ -7,6 +7,8 @@ import { showFailure, showStats, type StatsRoot, type TextTarget } from './lifet
 const body = {
   milesSailed: 321.5,
   passages: 7,
+  nightsOnPassage: 0,
+  daysSailed: 0,
   nightsAtAnchor: 0,
   nightsOnMooring: 0,
   nightsInMarina: 0,
@@ -15,6 +17,8 @@ const body = {
   sources: {
     milesSailed: 'stored-legs-2',
     passages: 'stored-legs-2',
+    nightsOnPassage: 'stored-legs-3',
+    daysSailed: 'stored-legs-4',
     nightsAtAnchor: 'pending',
     nightsOnMooring: 'pending',
     nightsInMarina: 'pending',
@@ -43,6 +47,8 @@ describe('fetchLifetimeStats', () => {
       data: {
         milesSailedNm: 321.5,
         passages: 7,
+        daysSailed: 0,
+        nightsOnPassage: 0,
         nightsAtAnchor: 0,
         nightsOnMooring: 0,
         nightsInMarina: 0,
@@ -94,7 +100,7 @@ function target(): TextTarget {
 }
 
 function fakeRoot() {
-  const counters = Array.from({ length: 6 }, () => ({
+  const counters = Array.from({ length: 8 }, () => ({
     value: target(),
     unitShort: target(),
     unitSpoken: target(),
@@ -128,6 +134,8 @@ describe('the stats bar', () => {
       '0',
       '0',
       '0',
+      '0',
+      '0',
     ]);
     expect(counters[0]?.unitSpoken.textContent).toBe('nautical miles');
     expect(root.note.textContent).toBe(PENDING_NOTE);
@@ -141,6 +149,8 @@ describe('the stats bar', () => {
     showStats(root, {
       milesSailedNm: 1,
       passages: 2,
+      daysSailed: 2,
+      nightsOnPassage: 1,
       nightsAtAnchor: 1,
       nightsOnMooring: 3,
       nightsInMarina: 4,
@@ -159,6 +169,8 @@ describe('the stats bar', () => {
     expect(root.status.textContent).toBe(LIFETIME_FAILED);
     expect(LIFETIME_FAILED).toBe('The numbers could not be loaded.');
     expect(counters.map((counter) => counter.value.textContent)).toEqual([
+      '—',
+      '—',
       '—',
       '—',
       '—',

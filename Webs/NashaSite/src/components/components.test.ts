@@ -17,8 +17,8 @@ describe('StatsBar', () => {
 
     expect(html).not.toContain('Sample data');
     expect(html).toMatch(/<dl[\s>]/);
-    expect(html.match(/<dt[\s>]/g)).toHaveLength(6);
-    expect(html.match(/<span data-stat-value[^>]*>—<\/span>/g)).toHaveLength(6);
+    expect(html.match(/<dt[\s>]/g)).toHaveLength(8);
+    expect(html.match(/<span data-stat-value[^>]*>—<\/span>/g)).toHaveLength(8);
     expect(html).toContain('nautical miles');
     expect(html).toContain('nights');
   });

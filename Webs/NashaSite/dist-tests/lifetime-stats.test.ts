@@ -14,7 +14,7 @@ function statsSection(html: string): string {
 }
 
 describe('the lifetime stats bar in built pages', () => {
-  it.each(STATS_PAGES)('%s has the bar with six counters, all dashes and aria-busy', (path) => {
+  it.each(STATS_PAGES)('%s has the bar with eight counters, all dashes and aria-busy', (path) => {
     const page = pages.find((candidate) => servedPath(candidate.name) === path);
     const section = statsSection(page?.html ?? '');
 
@@ -22,7 +22,7 @@ describe('the lifetime stats bar in built pages', () => {
     const values = [...section.matchAll(/<span data-stat-value[^>]*>([^<]*)<\/span>/g)].map(
       (match) => match[1],
     );
-    expect(values).toEqual(['—', '—', '—', '—', '—', '—']);
+    expect(values).toEqual(Array.from({ length: 8 }, () => '—'));
     expect(section).toMatch(/<dl[^>]*aria-busy="true"/);
     expect(section).toMatch(/role="status"/);
   });
