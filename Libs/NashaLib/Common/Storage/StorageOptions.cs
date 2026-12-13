@@ -51,12 +51,15 @@ public sealed class StorageOptions
     // Raw payloads of position data, private and content-addressed (decision #84).
     public const string RawContainer = "raw";
 
-    public const string DefaultRawPath = ".local/raw";
+    public const string DefaultRawPath = LocalDbFolder + "/raw";
 
-    public const string DefaultMediaPath = ".local/media";
+    public const string DefaultMediaPath = LocalDbFolder + "/media";
 
     // Defaults and the Sqlite rule: architecture §3.1.
-    public const string DefaultSqlitePath = ".local/nasha.db";
+    public const string DefaultSqlitePath = LocalDbFolder + "/nasha.db";
+
+    // Decision #121: the private working folder, git-ignored.
+    private const string LocalDbFolder = NashaDataFolder.Name + "/" + NashaDataFolder.LocalDbName;
 
     // Unset means the environment's default (Local: Memory; Test and Prod: Cosmos). A string, so an unknown value is a validation failure.
     public string? Provider { get; set; }

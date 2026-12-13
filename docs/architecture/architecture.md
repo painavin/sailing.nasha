@@ -167,7 +167,7 @@ Containers group records **by owner on a sale** (X6): boat records go with the b
     - The site's own limits are in [site design §8](site-design.md).
 - **Storage provider** (`Nasha:Storage:Provider`, decision #48; `StorageOptions`, validated at startup): `Memory`, `Sqlite` or `Cosmos`.
   - **Defaults: Local `Memory`, Test and Prod `Cosmos`.**
-  - `Sqlite` (a local file, `Nasha:Storage:SqlitePath`, default `.local/nasha.db` under the repo root, gitignored, shared by NashaWeb and NashaApp) is accepted **only in Local**.
+  - `Sqlite` (a local file, `Nasha:Storage:SqlitePath`, default `.nasha-data/localdb/nasha.db` under the repo root, in the git-ignored `.nasha-data/` folder (decision #121), shared by NashaWeb and NashaApp) is accepted **only in Local**.
   - `Memory` and `Sqlite` in Test or Prod, `Cosmos` in Local, and any unknown value are refused at startup.
   - The SQLite services are registered only on the Local path of `NashaStorageServices`.
   - `SqliteLogbookDocuments` implements the same `ILogbookDocuments` seam as `CosmosLogbookContainer`, so `CosmosLogbookStore` and `CosmosPeopleStore` run unchanged (documents are rows keyed by vessel and id, with a random quoted-GUID ETag).
@@ -802,7 +802,7 @@ It is `null` for anyone who can't read the Money area (decision #36), like every
 
 **Storage per environment** (`Libs/NashaLib/Common/Storage/NashaStorageServices.cs`, registered by `AddNashaApi`):
 
-- Local uses `InMemoryLogbookStore`, `InMemoryAuditLog` and `InMemoryMediaStore` (with `Nasha:Storage:Provider=Sqlite`, `LocalMediaStore` keeps files under `.local/media`; `Nasha:Storage:MediaPath` moves them) (design rule 2: never production data) and creates no Azure client.
+- Local uses `InMemoryLogbookStore`, `InMemoryAuditLog` and `InMemoryMediaStore` (with `Nasha:Storage:Provider=Sqlite`, `LocalMediaStore` keeps files under `.nasha-data/localdb/media`; `Nasha:Storage:MediaPath` moves them) (design rule 2: never production data) and creates no Azure client.
 - Test and Prod use:
   - `CosmosLogbookStore` on the `logbook` container (partition `/vesselId`, document shape in §3.1; the ETag is Cosmos's `_etag`, so `If-Match` is checked by Cosmos itself),
   - `BlobAuditLog` on the write-once `audit` container,

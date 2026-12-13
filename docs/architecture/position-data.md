@@ -68,7 +68,7 @@ What that means in practice:
 - **A stored custom value for the old setting key is ignored**, so `MinLegGpsFixes` is at its default until it is set again.
 - **Stored Segments** are rebuilt with `NashaApp tracking process --apply --rebuild` (hidden passages are kept by Leg id and a confirmation is needed when some would be lost); the public passages follow at once because they are computed from the Segments. An applied rebuild removes every stored segment unread, so segments written under the old names go too.
 - **Old audit rows keep the old target value** (`fixes`): history, never migrated. Nothing reads the target type back.
-- **A local `.local/nasha.db` from before the rename** keeps an unused `fixes` table; it still opens, because the new table is created when missing. Delete the file and reimport (see [dev setup](../guides/dev-setup.md)).
+- **A local `.nasha-data/localdb/nasha.db` from before the rename** keeps an unused `fixes` table; it still opens, because the new table is created when missing. Delete the file and reimport (see [dev setup](../guides/dev-setup.md)).
 
 ## 3. Id, partition and the day
 
@@ -148,7 +148,7 @@ A bad GPS fix refuses its whole batch with a validation error.
 | Store | Where | Notes |
 |---|---|---|
 | `InMemoryGpsFixStore` | Local with `Provider=Memory`, tests | |
-| `SqliteGpsFixStore` | Local with `Provider=Sqlite` | A `gps_fixes` table in the same file as the logbook (`.local/nasha.db` by default); the existing tables are untouched. |
+| `SqliteGpsFixStore` | Local with `Provider=Sqlite` | A `gps_fixes` table in the same file as the logbook (`.nasha-data/localdb/nasha.db` by default); the existing tables are untouched. |
 | `CosmosGpsFixStore` | Test and Prod | Container `telemetry` in the `nasha` database (`StorageOptions.TelemetryContainer`). Never creates the container: `CheckReadyAsync` returns NotFound if it is missing. |
 
 They are registered in `NashaStorageServices` and follow `Nasha:Storage:Provider` like the logbook stores.
@@ -213,7 +213,7 @@ NashaApp tracking import-garmin --file <path> [--source inreach-1] [--vessel nas
 - `--since` must be a UTC time (`...Z`).
   - A file that is not well-formed KML is a validation error that never quotes the file.
 - **Run locally** against a copy of the database:
-  1. Set `Nasha__Storage__Provider=Sqlite Nasha__Storage__SqlitePath=<copy under .local>`.
+  1. Set `Nasha__Storage__Provider=Sqlite Nasha__Storage__SqlitePath=<copy under .nasha-data/localdb>`.
   2. Run `dotnet Build/bin/NashaApp/Debug/net11.0/NashaApp.dll tracking import-garmin --file <kml> --since 2025-01-01T00:00:00Z` (dry run).
   3. Then add `--apply`.
 
@@ -302,7 +302,7 @@ The name is `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`:
 | Store | Where |
 |---|---|
 | `InMemoryRawPayloadStore` | Local with `Provider=Memory`, tests |
-| `LocalRawPayloadStore` | Local with `Provider=Sqlite`: files under `.local/raw` (`Nasha:Storage:RawPath`), written through a temporary file, moved in without overwriting, marked read-only |
+| `LocalRawPayloadStore` | Local with `Provider=Sqlite`: files under `.nasha-data/localdb/raw` (`Nasha:Storage:RawPath`), written through a temporary file, moved in without overwriting, marked read-only |
 | `BlobRawPayloadStore` | Test and Prod: the private `raw` container of `svnashastorage` ([architecture §3.2](architecture.md)), created with `If-None-Match: *` so nothing is overwritten |
 
 **Immutability and retention are not settled.**

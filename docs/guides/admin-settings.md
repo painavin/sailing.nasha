@@ -306,7 +306,7 @@ NashaApp settings export [--file <path>] [--template] [--env local|prod]
 NashaApp settings import --file <path> [--apply] [--confirm] [--replace] [--env local|prod]
 ```
 
-- **export** writes the current effective values (the stored value, or the default when nothing is stored). `--template` writes the catalog defaults instead and reads no stored value. The default path is `~/.nasha-data/settings-<env>.json`. On prod it needs the typed `prod` **and** the owner sign-in check, like an apply, because the file holds real zones and emails (`settings list` still needs only the typed word). It refuses a path that resolves into the repository, following every link (a linked folder, a linked or dangling file).
+- **export** writes the current effective values (the stored value, or the default when nothing is stored). `--template` writes the catalog defaults instead and reads no stored value. The default path is `<repo root>/.nasha-data/settings-<env>.json`. On prod it needs the typed `prod` **and** the owner sign-in check, like an apply, because the file holds real zones and emails (`settings list` still needs only the typed word). It refuses a path that resolves into the repository, following every link (a linked folder, a linked or dangling file).
 - **import** is a **dry run unless `--apply`**: it prints a diff and writes nothing. On prod, the dry run and `--apply` both need the typed `prod` and the owner sign-in check. **Environment check:** the file's `exportedFrom` must match `--env`; if it differs the dry run prints a warning and `--apply` is refused unless `--confirm` is given. A file with no `exportedFrom` (the short form) is not checked. The audit actor is the owner's object id on prod and `local:<user>` elsewhere.
 
 ### The file
@@ -358,7 +358,7 @@ Dry run: nothing was written. Add --apply to save these changes. Changes marked 
 
 ### The file holds personal data
 
-An export holds real locations (privacy zones) and email addresses. The verbs **refuse to write or read a file inside the repository working tree** (a folder with `global.json` and `.git` above it), and say to keep it in `~/.nasha-data/`. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
+An export holds real locations (privacy zones) and email addresses. The verbs **refuse to write or read a file inside the repository working tree** (a folder with `global.json` and `.git` above it), and say to keep it in `.nasha-data/` at the repository root (git-ignored) or outside the repository. The one exception is a path under `<repo root>/.nasha-data/` whose real path is also there and which is not itself a link; `.nasha-data-x/`, `docs/`, a `..` climb, a link into or out of it, or a different letter case is still refused (decision #121). A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
 
 Writes are not locked against the process runner; the order above is the mitigation. Not done yet (open item 53): the short 0644 window on an existing export, a bounded read of special files, marking invitation emails sensitive, and one audit marker per import.
 

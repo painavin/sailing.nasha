@@ -35,7 +35,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 - (Navin, 2026-12-09): every agent, including a single agent working alone, runs in its own git worktree (`isolation: "worktree"`), never in the main tree.
 - Each agent works on its own branch `agent/<title>` (the title is the work it is assigned), commits there, and never touches `main` (Navin, 2026-12-11). The main session merges a branch into `main` only when Navin says so, runs the full checks, and keeps the worktree and branch until Navin says the stream is done. Pushing is a separate approval.
 - Because a worktree starts from the last pushed commit, the agent's first steps are to rename its branch to `agent/<title>` and `git merge --ff-only main` to pick up local commits.
-- Give each agent its own ports and `.local` database.
+- Give each agent its own ports and `.nasha-data/localdb` database.
 
 **What every agent's brief contains:**
 - The goal and requirement IDs.

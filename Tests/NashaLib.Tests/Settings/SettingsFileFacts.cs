@@ -818,7 +818,7 @@ public sealed class SettingsFileFacts
 
             Result import = await rig.ImportCommand.RunAsync(new SettingsImportRequest(Path.Combine(link, "global.json")), None);
             Assert.Equal(ErrorKind.Validation, import.Error!.Kind);
-            Assert.Contains("~/.nasha-data/", import.Error.Message, StringComparison.Ordinal);
+            Assert.Contains(".nasha-data/", import.Error.Message, StringComparison.Ordinal);
 
             // ".." after a link steps out of the link's target (the repository), not out of the link's folder.
             Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(link, "Libs", "..", "x.json")));
@@ -975,13 +975,13 @@ public sealed class SettingsFileFacts
 
         Result export = await rig.ExportCommand.RunAsync(inside, template: true, None);
         Assert.Equal(ErrorKind.Validation, export.Error!.Kind);
-        Assert.Contains("~/.nasha-data/", export.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(".nasha-data/", export.Error.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(inside));
 
         string readable = Path.Combine(repoRoot, "global.json");
         Result import = await rig.ImportCommand.RunAsync(new SettingsImportRequest(readable), None);
         Assert.Equal(ErrorKind.Validation, import.Error!.Kind);
-        Assert.Contains("~/.nasha-data/", import.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(".nasha-data/", import.Error.Message, StringComparison.Ordinal);
 
         Assert.False(SettingsFilePaths.IsInRepository(Path.Combine(Path.GetTempPath(), "outside.json")));
     }
@@ -1109,6 +1109,190 @@ public sealed class SettingsFileFacts
         {
             File.Delete(path);
         }
+    }
+
+    // ---- The one allowed folder inside the repository: <repo root>/.nasha-data/ (decision #121)
+
+    // A stand-in repository: global.json and a .git folder mark its root, as in the real one.
+    private static string FakeRepository()
+    {
+        string root = TempFolder();
+        File.WriteAllText(Path.Combine(root, "global.json"), "{}");
+        Directory.CreateDirectory(Path.Combine(root, ".git"));
+        Directory.CreateDirectory(Path.Combine(root, "docs"));
+        Directory.CreateDirectory(Path.Combine(root, NashaDataFolder.Name));
+        return root;
+    }
+
+    [Theory]
+    [InlineData(".nasha-data/settings-prod.json")]
+    [InlineData(".nasha-data/sub/folder/settings.json")]
+    [InlineData(".nasha-data/not-yet-created/settings.json")]
+    public void AFileUnderTheDataFolderIsAllowed(string relative)
+    {
+        string root = FakeRepository();
+        try
+        {
+            Assert.False(SettingsFilePaths.IsInRepository(Path.Combine(root, relative)));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("settings.json")]
+    [InlineData("global.json")]
+    [InlineData("docs/settings.json")]
+    [InlineData(".git/settings.json")]
+    [InlineData(".nasha-data-x/settings.json")]
+    [InlineData(".nasha-datax")]
+    [InlineData(".nasha-data")]
+    [InlineData(".Nasha-Data/settings.json")]
+    [InlineData(".nasha-data/../docs/settings.json")]
+    [InlineData(".nasha-data/../settings.json")]
+    [InlineData("docs/../settings.json")]
+    [InlineData("docs/.nasha-data/settings.json")]
+    public void EverythingElseInsideTheRepositoryIsStillRefused(string relative)
+    {
+        string root = FakeRepository();
+        try
+        {
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(root, relative)));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void AFolderNextToTheRepositoryNamedLikeTheDataFolderIsOutsideIt()
+    {
+        string root = FakeRepository();
+        try
+        {
+            Assert.False(SettingsFilePaths.IsInRepository(Path.Combine(Path.GetDirectoryName(root)!, NashaDataFolder.Name, "settings.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void LinksAreJudgedByTheirRealPathAndNoneCanReachTheRestOfTheRepository()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string root = FakeRepository();
+        string outside = TempFolder();
+        try
+        {
+            string data = Path.Combine(root, NashaDataFolder.Name);
+            string docs = Path.Combine(root, "docs");
+
+            // A link inside the data folder that leads to the docs folder, or to a file there.
+            Directory.CreateSymbolicLink(Path.Combine(data, "to-docs"), docs);
+            File.CreateSymbolicLink(Path.Combine(data, "to-file.json"), Path.Combine(docs, "x.json"));
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(data, "to-docs", "settings.json")));
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(data, "to-docs", "..", "settings.json")));
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(data, "to-file.json")));
+
+            // A link in docs or outside the repository that leads into the data folder is not the data folder by name: refused.
+            Directory.CreateSymbolicLink(Path.Combine(docs, "to-data"), data);
+            Directory.CreateSymbolicLink(Path.Combine(outside, "to-data"), data);
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(docs, "to-data", "settings.json")));
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(outside, "to-data", "settings.json")));
+
+            // A link inside the data folder that leaves the repository is refused too (fail closed).
+            Directory.CreateSymbolicLink(Path.Combine(data, "to-outside"), outside);
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(data, "to-outside", "settings.json")));
+
+            // A link inside the data folder to another place in the data folder stays allowed.
+            Directory.CreateDirectory(Path.Combine(data, "real"));
+            Directory.CreateSymbolicLink(Path.Combine(data, "alias"), Path.Combine(data, "real"));
+            Assert.False(SettingsFilePaths.IsInRepository(Path.Combine(data, "alias", "settings.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+            Directory.Delete(outside, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("docs")]
+    [InlineData("outside")]
+    public void ADataFolderThatIsItselfALinkIsRefused(string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string root = Path.Combine(TempFolder(), "repo");
+        Directory.CreateDirectory(Path.Combine(root, ".git"));
+        Directory.CreateDirectory(Path.Combine(root, "docs"));
+        File.WriteAllText(Path.Combine(root, "global.json"), "{}");
+        string outside = TempFolder();
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(root, NashaDataFolder.Name), target == "docs" ? Path.Combine(root, "docs") : outside);
+
+            Assert.True(SettingsFilePaths.IsInRepository(Path.Combine(root, NashaDataFolder.Name, "settings.json")));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(root)!, true);
+            Directory.Delete(outside, true);
+        }
+    }
+
+    [Fact]
+    public async Task AnExportAndAnImportInTheDataFolderWorkAndOtherPlacesInTheRepositoryStayRefused()
+    {
+        Rig rig = new();
+        string root = FakeRepository();
+        try
+        {
+            string allowed = Path.Combine(root, NashaDataFolder.Name, "settings-test.json");
+            string refused = Path.Combine(root, "docs", "settings-test.json");
+
+            Result export = await rig.ExportCommand.RunAsync(allowed, template: true, None);
+            Assert.True(export.IsSuccess, export.ToString());
+            Assert.True(File.Exists(allowed));
+
+            Result import = await rig.ImportCommand.RunAsync(new SettingsImportRequest(allowed), None);
+            Assert.True(import.IsSuccess, import.ToString());
+
+            Result refusedExport = await rig.ExportCommand.RunAsync(refused, template: true, None);
+            Assert.Equal(ErrorKind.Validation, refusedExport.Error!.Kind);
+            Assert.False(File.Exists(refused));
+            File.Copy(allowed, refused);
+            Result refusedImport = await rig.ImportCommand.RunAsync(new SettingsImportRequest(refused), None);
+            Assert.Equal(ErrorKind.Validation, refusedImport.Error!.Kind);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void TheDefaultExportPathIsInTheDataFolderOfTheRepositoryAndTheDataFolderIsGitIgnored()
+    {
+        string repoRoot = FindRepositoryRoot();
+        string? defaultPath = SettingsFilePaths.DefaultExportPath(NashaEnvironment.Prod);
+
+        Assert.Equal(Path.Combine(repoRoot, NashaDataFolder.Name, "settings-prod.json"), defaultPath);
+        Assert.False(SettingsFilePaths.IsInRepository(defaultPath!));
+        // The allowance is safe only because git ignores the folder.
+        Assert.Contains(File.ReadAllLines(Path.Combine(repoRoot, ".gitignore")), line => line.Trim() == NashaDataFolder.Name + "/");
     }
 
     private static string FindRepositoryRoot()

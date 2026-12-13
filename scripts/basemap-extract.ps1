@@ -5,7 +5,7 @@
   (docs/runbooks/basemap-refresh.md).
 
 .DESCRIPTION
-  Wraps `pmtiles extract` (brew install pmtiles). Writes to ~/.nasha-data/basemap, first under a temporary name and then
+  Wraps `pmtiles extract` (brew install pmtiles). Writes to <repo>/.nasha-data/basemap, first under a temporary name and then
   renames when finished, so a failed or interrupted run never leaves a half file under the real name. Refuses to overwrite
   an existing file without -Force. Prints sizes and counts only. See docs/guides/basemap.md.
 
@@ -38,7 +38,7 @@ if ($Bbox -notmatch '^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}$') { throw '-Bbox must be
 if (-not (Get-Command pmtiles -ErrorAction SilentlyContinue)) { throw 'pmtiles not found. Install it with: brew install pmtiles' }
 
 $source = "https://build.protomaps.com/$Day.pmtiles"
-$folder = Join-Path $HOME '.nasha-data/basemap'
+$folder = Join-Path (Split-Path -Parent $PSScriptRoot) '.nasha-data/basemap'
 $target = Join-Path $folder $Name
 $partial = "$target.partial"
 

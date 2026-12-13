@@ -204,9 +204,9 @@ public sealed class StorageProviderFacts : IDisposable
         string nested = System.IO.Directory.CreateDirectory(Path.Combine(root, "Apps", "NashaWeb")).FullName;
         File.WriteAllText(Path.Combine(root, "Nasha.sln"), string.Empty);
 
-        Assert.Equal(Path.Combine(root, ".local/nasha.db"), SqliteDatabase.ResolvePath(".local/nasha.db", nested, _file.Folder));
+        Assert.Equal(Path.Combine(root, ".nasha-data/localdb/nasha.db"), SqliteDatabase.ResolvePath(".nasha-data/localdb/nasha.db", nested, _file.Folder));
         Assert.Equal("/elsewhere/n.db", SqliteDatabase.ResolvePath("/elsewhere/n.db", nested, _file.Folder));
-        Assert.Throws<InvalidOperationException>(() => SqliteDatabase.ResolvePath(".local/nasha.db", _file.Folder, _file.Folder));
+        Assert.Throws<InvalidOperationException>(() => SqliteDatabase.ResolvePath(".nasha-data/localdb/nasha.db", _file.Folder, _file.Folder));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class StorageProviderFacts : IDisposable
         Assert.Equal(StorageProvider.Cosmos, StorageProviders.Resolve(null, NashaEnvironment.Prod));
         Assert.Equal(StorageProvider.Cosmos, StorageProviders.Resolve(null, null));
         Assert.Null(StorageProviders.Resolve("nope", NashaEnvironment.Local));
-        Assert.Equal(".local/nasha.db", StorageOptions.DefaultSqlitePath);
+        Assert.Equal(".nasha-data/localdb/nasha.db", StorageOptions.DefaultSqlitePath);
     }
 
     // The CLI end to end: the same settings NashaApp reads, a CSV on disk, and a store a new process opens afterwards.

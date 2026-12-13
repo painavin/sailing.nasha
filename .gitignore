@@ -72,10 +72,7 @@ secrets/
 # Agent progress files (docs/plan/parallel-work.md) live under .claude/progress/, ignored above
 .aider*
 
-# Local SQLite store (decision #48)
-.local/
-
-# Private data and large files that must never be committed: tracks, local databases, map files, the private working folder
+# Private data and large files that must never be committed: tracks, local databases (.nasha-data/localdb, decision #121), map files, the private working folder
 .nasha-data/
 *.pmtiles
 *.db

@@ -20,33 +20,25 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
+using NashaLib.Common;
+
 namespace NashaLib.Basemap;
 
 public sealed class BasemapOptions
 {
     public const string SectionName = "Nasha:Basemap";
 
-    public const string DefaultDirectory = "~/.nasha-data/basemap";
+    public const string DefaultDirectory = NashaDataFolder.BasemapRelative;
 
     public const string DefaultFile = "bvi-fll.pmtiles";
 
-    // A leading "~" is the user's home folder.
+    // Relative: under the repository root; a leading "~" is the home folder.
     public string Directory { get; set; } = DefaultDirectory;
 
     // A bare file name inside Directory.
     public string File { get; set; } = DefaultFile;
 
-    public string ResolvedDirectory => Path.GetFullPath(ExpandHome(Directory));
-
-    public static string ExpandHome(string path)
-    {
-        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal))
-        {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.Length > 2 ? path[2..] : "");
-        }
-
-        return path;
-    }
+    public string ResolvedDirectory => NashaDataFolder.Resolve(Directory);
 }
 
 public sealed class BasemapOptionsValidator : IValidateOptions<BasemapOptions>

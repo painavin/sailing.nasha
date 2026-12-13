@@ -6,7 +6,7 @@
  * Abstract
  *
  *      "settings export" and "settings import" (decision #101): a dry run unless --apply, no sensitive value printed, and no file
- *      read or written inside the repository. Prod needs the typed word and the owner sign-in, for reads too.
+ *      read or written inside the repository except in its .nasha-data/ folder (git-ignored). Prod needs the typed word and the owner sign-in, for reads too.
  *
  * Author
  *
@@ -40,7 +40,7 @@ internal static class SettingsFileCommands
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        Option<string?> file = new("--file") { Description = "Where to write it. Default: ~/.nasha-data/settings-<env>.json. Never inside the repository." };
+        Option<string?> file = new("--file") { Description = "Where to write it. Default: <repo>/.nasha-data/settings-<env>.json. Nowhere else inside the repository." };
         Option<bool> template = new("--template") { Description = "Write the catalog defaults instead of the current values." };
 
         Command export = new(ExportName, "Write every setting that can be changed to one JSON file (it holds personal data).") { file, template };
@@ -54,7 +54,7 @@ internal static class SettingsFileCommands
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        Option<string> file = new("--file") { Description = "The file to read, as written by settings export. Never inside the repository.", Required = true };
+        Option<string> file = new("--file") { Description = "The file to read, as written by settings export. Never inside the repository, except .nasha-data/.", Required = true };
         Option<bool> apply = new("--apply") { Description = "Save the changes. Without it nothing is written: it prints the diff." };
         Option<bool> confirm = new("--confirm") { Description = "Confirm the changes that need it (alarm settings, lowering the public delay, removing or shrinking a privacy zone, --replace, a file exported from another environment)." };
         Option<bool> replace = new("--replace") { Description = "Reset every setting that is not in the file to its default (needs --confirm). Alarm and privacy settings are never reset by being left out." };
@@ -82,11 +82,14 @@ internal sealed class SettingsImportRequest(string path)
 // The path rules shared by both verbs: personal data stays out of the working tree.
 internal static class SettingsFilePaths
 {
-    public static string DefaultExportPath(NashaEnvironment environment) =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nasha-data", $"settings-{environment.ToString().ToLowerInvariant()}.json");
+    // Null when no repository is found above the working folder or the app's folder.
+    public static string? DefaultExportPath(NashaEnvironment environment) =>
+        NashaDataFolder.FindRepositoryRoot() is { } root
+            ? Path.Combine(root, NashaDataFolder.Name, $"settings-{environment.ToString().ToLowerInvariant()}.json")
+            : null;
 
-    // True when the path, after following every link in it (a linked folder, a linked or dangling file), lies under the repository;
-    // a path that cannot be resolved counts as inside, so it fails closed.
+    // True when the path, after following every link in it (a linked folder, a linked or dangling file), lies under the repository,
+    // except under <repo root>/.nasha-data/ (git-ignored, decision #121); a path that cannot be resolved counts as inside, so it fails closed.
     public static bool IsInRepository(string path)
     {
         string full = Path.GetFullPath(path);
@@ -94,7 +97,8 @@ internal static class SettingsFilePaths
         {
             // The unnormalised path goes to RealPath: a ".." after a link means the link target's parent, not the link's.
             string absolute = Path.IsPathRooted(path) ? path : Path.Combine(Directory.GetCurrentDirectory(), path);
-            return InsideRepository(full) || InsideRepository(RealPath(absolute, 0));
+            string real = RealPath(absolute, 0);
+            return (InsideRepository(full) || InsideRepository(real)) && !IsInDataFolder(full, real);
         }
         catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
         {
@@ -137,20 +141,44 @@ internal static class SettingsFilePaths
         return current;
     }
 
-    public const string InRepositoryMessage = "That path is inside the repository. A settings file holds personal data: keep it in ~/.nasha-data/.";
+    public const string InRepositoryMessage = "That path is inside the repository. A settings file holds personal data: keep it in .nasha-data/ at the repository root, or outside the repository.";
 
-    private static bool InsideRepository(string full)
+    private static bool InsideRepository(string full) => RepositoryRootOf(full) is not null;
+
+    private static string? RepositoryRootOf(string full)
     {
         for (DirectoryInfo? directory = new FileInfo(full).Directory; directory is not null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "global.json")) && (Directory.Exists(Path.Combine(directory.FullName, ".git")) || File.Exists(Path.Combine(directory.FullName, ".git"))))
             {
-                return true;
+                return directory.FullName;
             }
         }
 
-        return false;
+        return null;
     }
+
+    // The one allowed spot: the typed path and its real path are both under that repository's .nasha-data/, which is not itself a link.
+    // A sibling like .nasha-data-x, a link out or in, or a ".." climb is judged as before; a case difference fails closed.
+    private static bool IsInDataFolder(string full, string real)
+    {
+        string? root = RepositoryRootOf(full);
+        if (root is null)
+        {
+            return false;
+        }
+
+        string realRoot = RealPath(root, 0);
+        string dataFolder = Path.Combine(root, NashaDataFolder.Name);
+        string realDataFolder = Path.Combine(realRoot, NashaDataFolder.Name);
+        return RepositoryRootOf(real) == realRoot
+            && IsUnder(full, dataFolder)
+            && IsUnder(real, realDataFolder)
+            && RealPath(dataFolder, 0) == realDataFolder;
+    }
+
+    private static bool IsUnder(string path, string folder) =>
+        path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 }
 
 internal sealed class SettingsExportCommand(
@@ -162,7 +190,13 @@ internal sealed class SettingsExportCommand(
 
     public async Task<Result> RunAsync(string? path, bool template, CancellationToken cancellationToken)
     {
-        string target = CliPaths.Expand(path ?? SettingsFilePaths.DefaultExportPath(nasha.Value.Environment));
+        string? chosen = path ?? SettingsFilePaths.DefaultExportPath(nasha.Value.Environment);
+        if (chosen is null)
+        {
+            return Error.Validation("Can't find the repository to place the default file in; pass --file.");
+        }
+
+        string target = CliPaths.Expand(chosen);
         if (SettingsFilePaths.IsInRepository(target))
         {
             return Error.Validation(SettingsFilePaths.InRepositoryMessage);
@@ -194,7 +228,7 @@ internal sealed class SettingsExportCommand(
 
         await console.Out.WriteLineAsync($"Wrote {target}: {exported.Value.Exported} settings ({(template ? "catalog defaults" : "current values")}).");
         await console.Out.WriteLineAsync($"Skipped {exported.Value.Skipped} rows that cannot be set here (facts, actions, links, coming soon, read-only).");
-        await console.Out.WriteLineAsync("The file holds personal data (locations, emails): keep it in ~/.nasha-data/.");
+        await console.Out.WriteLineAsync("The file holds personal data (locations, emails): keep it in .nasha-data/ or outside the repository.");
         return Result.Success();
     }
 }

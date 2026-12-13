@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Local media files (decision #58): one file per blob under a root folder (`.local/media`), laid out as the blob
+ *      Local media files (decision #58): one file per blob under a root folder (`.nasha-data/localdb/media`), laid out as the blob
  *      names are (`<vessel>/<note>/<attachment>`). Written through a temporary file, so a half-written upload is never read.
  *
  * Author

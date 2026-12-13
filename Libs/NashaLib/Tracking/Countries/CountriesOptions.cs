@@ -28,15 +28,15 @@ public sealed class CountriesOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":Countries";
 
-    public const string DefaultFile = "~/.nasha-data/basemap/countries.geojson";
+    public const string DefaultFile = NashaDataFolder.BasemapRelative + "/countries.geojson";
 
-    // Local hosts only; a leading "~" is the user's home folder.
+    // Local hosts only; relative: under the repository root.
     public string File { get; set; } = DefaultFile;
 
     // Azure: the private container that also holds the basemap tiles.
     public string ContainerName { get; set; } = "basemap";
 
-    public string ResolvedFile => Path.GetFullPath(BasemapOptions.ExpandHome(File));
+    public string ResolvedFile => NashaDataFolder.Resolve(File);
 }
 
 public sealed class CountriesOptionsValidator : IValidateOptions<CountriesOptions>
