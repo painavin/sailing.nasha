@@ -1,6 +1,6 @@
 # SV Nasha: architecture
 
-> Status: **DRAFT** (2026-12-11; §4 Lookout wording; 2026-12-10: §3.1 the `telemetry` container as declared, decision #82; §2 step 5, §3.2 note photos keep EXIF, decision #75; 2026-12-09: §4 Guest, Lookout and assignment required, decision #61; §2 step 5, §3.2 and §8 photos and PDFs on notes (the `media` container, upload and read links, capture data, 1000 attachments), decision #58; §8 a note's cost and the computed `money.spent`, decision #52; §9 outside monitoring; §3.1, §3.2 and §8 storage: the `logbook` container and the `audit` blob container as built; §3.1 and §4 updated for trial 2 and decision #35; §8 dates are `DateTimeOffset` in UTC; §8 project notes are a dated log, decision #40; §8 updated to match the built `LogbookApi` and NashaFn triggers, with prototype D's dashboard, per-field 400s, the boat time zone and people from sign-ins, decision #43; §8 the project list in sections with cursors and counts, decision #44; §8 sign-in logs may name the person, decision #47; §3.1 the Local SQLite store and provider setting, decision #48).
+> Status: **DRAFT** (2026-12-14: §4 platform facts and §5.1 boat token checks moved here from trials.md; earlier: 2026-12-11; §4 Lookout wording; 2026-12-10: §3.1 the `telemetry` container as declared, decision #82; §2 step 5, §3.2 note photos keep EXIF, decision #75; 2026-12-09: §4 Guest, Lookout and assignment required, decision #61; §2 step 5, §3.2 and §8 photos and PDFs on notes (the `media` container, upload and read links, capture data, 1000 attachments), decision #58; §8 a note's cost and the computed `money.spent`, decision #52; §9 outside monitoring; §3.1, §3.2 and §8 storage: the `logbook` container and the `audit` blob container as built; §3.1 and §4 updated for trial 2 and decision #35; §8 dates are `DateTimeOffset` in UTC; §8 project notes are a dated log, decision #40; §8 updated to match the built `LogbookApi` and NashaFn triggers, with prototype D's dashboard, per-field 400s, the boat time zone and people from sign-ins, decision #43; §8 the project list in sections with cursors and counts, decision #44; §8 sign-in logs may name the person, decision #47; §3.1 the Local SQLite store and provider setting, decision #48).
 > The *how it fits together* for everything in [requirements.md](../product/requirements.md). Technology choices are in [tech-stack.md](tech-stack.md); the order of work is in [plan.md](../plan/plan.md). This doc **owns the data model, the security model and the boat check-in contract**. Values marked *(trial n)* are settled by that trial and recorded here when it ends.
 
 ## 1. Components
@@ -80,7 +80,7 @@ Failure diagnostics (decision #73):
    NashaApi turns that header into a `NashaPrincipal` (user id + the Entra app roles Static Web Apps set at sign-in, §4), and **every operation checks visibility and role on the server** (A5).
    Direct calls to `svnasha-fn.azurewebsites.net` are refused (401) because of the link.
 3. **Boat check-in.** The gateway calls `https://www.sailingnasha.com/api/boat/checkin` every few seconds, the same linked route as the website, with an **Entra access token** in `Authorization: Bearer` (decision #32, §5).
-   **Trial 1** confirms that the Static Web Apps proxy passes the token through to `svnasha-fn` unchanged.
+   Whether the Static Web Apps proxy passes the token to `svnasha-fn` unchanged is still to be confirmed (§5.1).
    Requests are well under the proxy's 45 s limit.
 4. **Scheduled and long-running work** (NashaFn only):
    - the boat watchdog (N7)
@@ -261,7 +261,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
 
 - **Sign-in (decision #34):** Entra External ID (tenant `svnasha`) with an **email one-time code only, for everyone**: one Static Web Apps custom OpenID Connect provider, **`entra`**, and one app registration, `svnasha-web`.
   There is no second factor and no second sign-in; what someone may do depends only on their roles, checked on the server.
-  Trial 2's findings behind this are in [trials.md, Trial 2](../plan/trials.md#trial-2-sign-in-with-entra-external-id-through-static-web-apps-roles-from-entra-app-roles).
+  The platform facts behind this are in "Platform facts" below; how the tenant is set up is in the [users runbook §8](../runbooks/users.md#8-rebuilding-the-sign-in-tenant).
 - **Who may sign in:** self-service sign-up is turned off in the user flow except during an invitation (decision #59), so only people the Owner has created or invited can sign in (A2).
   - **Assignment required** on `svnasha-web` was ON until decision #61: someone without an assignment saw Entra's error page (AADSTS50105) and never got a session.
   - It is turned OFF with `Infra/entra/Set-AssignmentRequired.ps1`, **after the Guest code is deployed**, so a signed-in person with no role reaches the site as a **Guest** (the effective role, A8a) and the account page tells them so.
@@ -270,7 +270,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   - To invite someone:
     1. The Owner briefly turns sign-up on.
     2. The person signs up with their email and the code.
-    3. Then the Owner assigns their role and turns sign-up off again (creating people in the admin center makes email-with-password accounts; [trials, T2 results](../plan/trials.md#t2-results)).
+    3. Then the Owner assigns their role and turns sign-up off again (creating people in the admin center makes email-with-password accounts; [users runbook §1](../runbooks/users.md#1-why-sign-up-has-to-be-opened-to-add-someone)).
   - Entra's audit log records every assignment change (X4 for roles).
   - The logbook doesn't read the assignments (Graph app-only access needs a premium add-on, decision #43): it lists the people who have **signed in**, with the roles their token carried (§8).
   - Changing assignments from the portal would need a permission to write app role assignments and its own decision.
@@ -284,10 +284,29 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   - A signed-in principal with no app role holds `Guest` alone, derived there, never read from the header.
   - Static Web Apps documents that a `rolesSource` function can't be called from outside, and NashaWeb maps it only in Local.
 - **When changes take effect:** roles are fixed for the session, so an assignment or removal in Entra applies at the person's **next sign-in**.
-  - Static Web Apps doesn't document its session length; App Service authentication, which it follows, keeps a session for 8 hours (trial 2 measures it).
+  - Static Web Apps doesn't document its session length; App Service authentication, which it follows, keeps a session for 8 hours. The real length has not been measured (README, "Still open").
   - Blocking someone's account in Entra stops new sign-ins, but a session already open lasts until it ends.
   - **Never gate sensitive data on route rules alone**; the API is the access control.
-- **Identity key:** `login.nameClaimType: "http://schemas.microsoft.com/identity/claims/objectidentifier"` (App Service authentication maps `oid` to this long name, so the short name isn't found; confirmed by trial 2, which also showed the app roles arrive as short `roles` claims, one per role) makes `userDetails` the External ID object id.
+- **Platform facts (found while building the sign-in, Microsoft Learn 2026-12-07; the claim shape was seen live 2026-12-08):**
+  - A Static Web Apps custom OpenID Connect provider needs the Standard plan, **disables every preconfigured provider**, and takes the client id and secret as application-setting **names** (`ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` on `svnasha-swa`).
+    The callback is `https://www.sailingnasha.com/.auth/login/entra/callback`; the metadata URL is `https://svnasha.ciamlogin.com/e467d860-84b4-4c5f-8319-1ca3e6f20db2/v2.0/.well-known/openid-configuration` (the tenant id is public).
+  - The **roles function** (`auth.rolesSource: "/api/GetRoles"`, a preview feature) is POSTed `{identityProvider, userId, userDetails, claims[{typ,val}], accessToken}` after each sign-in and must answer `200 {"roles":[...]}`.
+    Once configured it can't be called from outside (`www` answers 404, the function app 401), and invitation roles are ignored.
+    Limits: 25 roles by invitation, unlimited this way; the config file allows 50 distinct roles and 20 KB.
+  - **The claims reach only the roles function and `/.auth/me`:** the `x-ms-client-principal` header sent to the API carries `identityProvider`, `userId`, `userDetails` and `userRoles`, so NashaApi can't read `amr` or any other claim per request.
+    `userId` is Static Web Apps' own id (different per app, new if a person is removed and re-added), so it is never our key.
+  - **Claim shape seen live** (the log of the roles function names claims, never values): the object id as `http://schemas.microsoft.com/identity/claims/objectidentifier`, the email as `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress`, `name`, `preferred_username`, and the app roles as short `roles` claims, one per role.
+    **One roles call per sign-in is the healthy signature**; many in a row is a sign-in loop (the cause and the remedy are in [site plumbing §3](site-plumbing.md)).
+  - **No email binding:** the roles function's body can't be verified on our side, so no email in it ever decides anything; only the app roles Entra issued for that sign-in count.
+  - **Route rules are fixed at sign-in:** `/admin*` (Owner) and `/account*` keep the roles from sign-in until sign-out, so pages behind them hold no private data.
+  - **If the roles function breaks,** sign-in still works but nobody has roles, in the route rules or the API.
+  - **Linked backend:** linking `svnasha-fn` adds the identity provider *Azure Static Web Apps (Linked)*, so direct calls are refused; see the [deploy runbook](../runbooks/deploy.md#4-routine-infrastructure-deploy), step 3.
+  - **Client secret:** `svnasha-web` has one 180-day secret (ends 2027-06-05; reminder 2027-05-06) in the `svnasha-swa` application setting `ENTRA_CLIENT_SECRET`.
+    A Key Vault reference (`@Microsoft.KeyVault(VaultName=svnasha-kv;SecretName=entra-client-secret)`) also works (Standard plan, the site's system identity, production only) and would let Key Vault's near-expiry event warn through `svnasha-alerts`; not done.
+  - **MFA limits (decision #34):** in an external tenant the email code can't also be the second factor, and Conditional Access targets apps, not groups, so a role can't select a policy.
+  - **Later options:** Microsoft personal accounts can be added to the user flow without changing our code.
+    Email codes only means whoever controls an Owner's mailbox controls the Owner role; server-side role checks and Entra's audit log are the protection.
+- **Identity key:** `login.nameClaimType: "http://schemas.microsoft.com/identity/claims/objectidentifier"` (App Service authentication maps `oid` to this long name, so the short name isn't found; confirmed by the live sign-in, which also showed the app roles arrive as short `roles` claims, one per role) makes `userDetails` the External ID object id.
   - **Object ids are the only key** (`Libs/NashaLib/Common/Domain/IdentityKey.cs`): an email-shaped identity is anonymous.
   - `/account` shows a person's **account id** (from `/api/me`), which the Owner can look up in the admin center.
   - Per-user answers (`/api/me`, `/api/GetRoles`, and everything under `/api/*` through `staticwebapp.config.json`) send `Cache-Control: no-store`.
@@ -329,7 +348,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   - Its development sign-in (`/.auth/login/dev?user=owner|editor|crew|lookout|public`, `Apps/NashaWeb/Helpers/DevSignIn.cs`) is registered **only for Local**.
   - It mimics `/.auth/me` and the header with sample users, each carrying its app role in a `roles` claim through the real roles function code.
   - An optional `name` sets the sample user's display name ([dev-setup](../guides/dev-setup.md)).
-- **Device credentials (decision #32):** each device is an Entra app registration **in the workforce tenant** (client credentials in an External ID tenant are a paid add-on, trial 2) with a certificate credential (private key on the device only) and the app role `Boat.CheckIn`.
+- **Device credentials (decision #32):** each device is an Entra app registration **in the workforce tenant** (client credentials in an External ID tenant are a paid add-on, billed per token) with a certificate credential (private key on the device only) and the app role `Boat.CheckIn`.
   - The device registry in `boat` lists each device's client id and status.
   - NashaApi validates every token with Microsoft.IdentityModel (`JsonWebTokenHandler` with the tenant's OpenID Connect metadata, `Libs/NashaApi/Common/Auth/BoatTokenValidator.cs`): issuer, audience, expiry, role, and a client id that's registered and not revoked.
   - Revoking = removing the credential in Entra and marking the device revoked.
@@ -395,6 +414,38 @@ JSON, UTF-8, gzip allowed.
 5. **What's recorded (T10):** deltas for paths not in the recorded list are discarded on arrival.
 6. **Cameras** (C1–C10) use the same device identity but their own endpoints, defined in Phase 6.
 
+### 5.1 How the boat's token is checked and renewed (decision #32)
+
+Each device is an Entra app registration with a certificate credential: the boat signs a JWT (`PS256`, `x5t#S256`; MSAL's `WithCertificate()` does it) and asks for a token for `svnasha-api`.
+Whether the Static Web Apps proxy passes `Authorization: Bearer` to `svnasha-fn` unchanged is **not documented and not yet confirmed** (the boat side isn't built); if it replaces it, the boat sends the same token in **`X-Boat-Authorization`**, which `BoatTrialApi` also reads.
+Requests are cut at 45 seconds ([apis-overview](https://learn.microsoft.com/azure/static-web-apps/apis-overview#api-constraints)).
+
+`Libs/NashaApi/Common/Auth/BoatTokenValidator.cs` uses Microsoft.IdentityModel (`JsonWebTokenHandler` and the OpenID Connect `ConfigurationManager`; NashaApi stays host-independent) and returns `Result<DeviceIdentity>`, Forbidden for every token fault:
+
+| Check | Rule |
+|---|---|
+| Header | `Bearer <token>`, scheme case-insensitive, at most `BoatTokenValidator.MaxHeaderLength` (16 KB) |
+| Signature | RS256, a key from the tenant's published signing keys, cached and refreshed when an unknown key ID turns up, so Entra's key rollover needs no deploy |
+| Issuer | exactly `https://login.microsoftonline.com/{tenant}/v2.0` (v2 tokens only) |
+| Audience | the `svnasha-api` client ID (a v2 token's `aud` is the client ID, not the App ID URI) |
+| Lifetime | `nbf` and `exp` against the injected `TimeProvider`, with `BoatTokenValidator.ClockSkew` (1 minute) |
+| App-only | no `scp` claim of any type (a user token is refused), and `idtyp` must be `app`: an optional access-token claim that `svnasha-api` requests in `Infra/entra/boatIdentity.bicep` |
+| Role | `roles` contains `Boat.CheckIn` |
+| Device | `azp` is in `Nasha:Boat:AllowedClientIds`; removing a client ID revokes that device on its next request |
+| Identity | `oid` (the device's service principal) is present |
+
+An Entra metadata outage **throws** (a 500, logged) instead of refusing the boat, so it is a visible fault, not a false "boat refused".
+Configuration is the `Nasha:Boat` section (`BoatAuthOptions`: `TenantId`, `Audience`, `AllowedClientIds`); malformed values stop the host at startup, and an empty section refuses every boat and logs an error on each attempt.
+Tests: `Tests/NashaLib.Tests/Boat/BoatTokenValidatorFacts.cs`, `BoatAuthOptionsFacts.cs`, `BoatTrialApiFacts.cs`.
+
+**Token lifetime and the boat's refresh rule (contract):** Entra tokens last a random 60 to 90 minutes and client credentials give no refresh token ([access tokens](https://learn.microsoft.com/entra/identity-platform/access-tokens#token-lifetime)).
+- The boat gets a token through MSAL (`AcquireTokenForClient`) before every check-in and lets MSAL's cache and `refresh_in` (about half the lifetime) renew it in the background; if Entra returns no `refresh_in`, renew once less than half the lifetime remains.
+- A token that fails to renew is still used until it expires, and a failed renewal is never reported as the server being down.
+- The watchdog (N7) allows at least one token lifetime plus the clock skew before it counts a refused boat as silent, and raises a separate "boat can't sign in" alarm when check-ins arrive but are refused.
+
+The registrations and settings are made as in [dev-setup §5b](../guides/dev-setup.md#5b-boat-sign-in-the-entra-registrations-and-settings).
+The Microsoft Graph Bicep extension (`microsoftgraph/v1.0:1.0.0`) supports applications, service principals, `appRoleAssignedTo` and certificate `keyCredentials` (not passwords) but has no `what-if`, so it lives in its own file, `Infra/entra/boatIdentity.bicep`, deployed by hand.
+
 ## 6. Environments and data separation
 
 | Environment | Where | Data |
@@ -406,15 +457,15 @@ A test environment can be added later without template changes (decision #26).
 
 ## 7. Decided by trials (update this doc when each ends)
 
+Trial numbers are the ones in [plan §0b](../plan/plan.md#0b-trials) (the same as [tech-stack §10](tech-stack.md#10-trials-to-run-first)). Only trials not yet closed are listed; closed ones are removed (their outcome is in the decision log and the docs they decided). See [plan/trials.md](../plan/trials.md).
+
 | Trial | Decides here |
 |---|---|
-| 1. OAuth tokens through the linked `/api` route | that the token reaches NashaApi intact (§2.3, §5) |
-| 2. External ID with Static Web Apps | the sign-in and roles-function details in §4 |
+| 1. OAuth tokens through the linked `/api` route (prepared, never run) | that the token reaches NashaApi intact (§2.3, §5.1) |
 | 3. HEIC on Flex | the photo pipeline in §2.5 |
 | 4. Cosmos search and telemetry volume | `nextCheckInSeconds`, the telemetry indexing and TTL in §3.1 |
 | 5. Rebuild on publish | how publishing a post rebuilds the static pages |
 | 6. Map tiles | where map tiles come from (Phase 4a) |
-| 7. Place names from our own map tiles | where the region, marina and cay names come from, and where they are stored (open items #6 and #70) |
 
 ## 8. Logbook API (P1–P3, decision #37)
 
@@ -582,7 +633,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - **Privacy:** names and the email are personal data.
     - The email is stored so the Owner can see who has signed in, but **no API response, audit entry or public page carries it** (`StoredEmailStaysPrivateFacts` sweeps the responses).
     - Logs may name the person (decision #47; values go through `UntrustedText.ForLog`), but never tokens, secrets, the raw body or the full claim set (`RecordingInRolesApiFacts`).
-  - `GetRoles` is reachable only by Static Web Apps (trials §2), which is what stops someone posting made-up sign-ins.
+  - `GetRoles` is reachable only by Static Web Apps (see §4 Platform facts), which is what stops someone posting made-up sign-ins.
   - A sign-in **carries the stored alarm channels over** into what it writes, and a change to them alone never makes a sign-in rewrite the record; the alert routes (`/api/alerts/*`, who may call them, the Pushover subscribe flow and the Owner's alert list) are in [alarm delivery](alarm-delivery.md).
   - A person editing their own display name is a later feature, as is a view of who has signed in.
   - **Former people (decision #63):**

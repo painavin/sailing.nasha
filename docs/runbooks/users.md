@@ -1,6 +1,6 @@
 # Runbook: managing the people of the website (`NashaApp users`)
 
-> Status: **DRAFT** (2026-12-09, emails unmasked by [decision #64](../decisions/README.md), Guest and Lookout by [decision #61](../decisions/README.md), where a Guest lands by [decision #65](../decisions/README.md); invite detached by [decision #59](../decisions/README.md)). Code: `Libs/NashaLib/People/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/People/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md) and #59. Sign-up and the invitation email have run live; `create` does not work (§4).
+> Status: **DRAFT** (2026-12-14: §8 rebuilding the sign-in tenant; earlier: 2026-12-09, emails unmasked by [decision #64](../decisions/README.md), Guest and Lookout by [decision #61](../decisions/README.md), where a Guest lands by [decision #65](../decisions/README.md); invite detached by [decision #59](../decisions/README.md)). Code: `Libs/NashaLib/People/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/People/` (Graph client, rules, invitation email). Why it is built this way: [decision #55](../decisions/README.md) and #59. Sign-up and the invitation email have run live; `create` does not work (§4).
 
 `NashaApp users <verb>` adds, lists, re-roles and removes the people of the website in the Microsoft Entra External ID tenant `svnasha`.
 Roles are the Entra app roles on `svnasha-web` ([architecture §4](../architecture/architecture.md#4-security-model), decision #35).
@@ -9,7 +9,7 @@ The verbs use **your own** Azure CLI sign-in; there is no app secret and no key.
 ## 1. Why sign-up has to be opened to add someone
 
 A person created in the admin center or through Graph is an **email-with-password** account and keeps asking for a password.
-A person who **signs up with an email and a code** becomes a *code account*, which is what we want ([trials, T2 results, "Inviting someone"](../plan/trials.md#t2-results)).
+A person who **signs up with an email and a code** becomes a *code account*, which is what we want (found when the first account was made, 2026-12-08).
 Code accounts are made only by the sign-up page, which exists only while sign-up is **on** in the user flow `svnasha-signin`.
 So an invitation is:
 
@@ -338,3 +338,78 @@ If they sign in again, they are current again.
 | "Azure Communication Services refused the email (HTTP 401/403)" | the sender role (§2.3) isn't assigned yet or hasn't taken effect |
 | "has not signed up yet" (from `finish`) | they have not completed sign-up; run `finish` again later, or `close-window --apply` to give up |
 | "Could not confirm that sign-up is closed" | run `users close-window --apply`, then `users status` |
+
+## 8. Rebuilding the sign-in tenant
+
+How the Entra External ID tenant `svnasha` was set up (2026-12-08), for rebuilding it or checking it. Why it is shaped this way: [architecture §4](../architecture/architecture.md#4-security-model), decisions #34 and #35.
+The role `lookout` was first created as `shorecontact` with the id below and renamed by `Infra/entra/Rename-ShoreContactRole.ps1` (decision #61), so a rebuild creates `lookout` directly.
+Run by the main session after Navin approves each change; nothing here is in Bicep (the Graph Bicep extension can't create client secrets and has no `what-if`, so we use `az rest`).
+`*.ciamlogin.com` is not on the Claude Code allowlist, but the sign-in happens in Navin's browser, so that doesn't matter.
+
+**What exists** (created or changed):
+
+| # | Where | What |
+|---|---|---|
+| 1 | `svnasha` tenant | app registration **`svnasha-web`** with four app roles (`owner`, `editor`, `crew`, `lookout`, users only): web redirect `https://www.sailingnasha.com/.auth/login/entra/callback`, logout `.../.auth/logout/entra/callback`, ID tokens on, Graph `openid profile email` with admin consent, optional ID-token claim `email`; its service principal (**Assignment required** was on until decision #61) |
+| 2 | `svnasha` tenant | one **client secret** on `svnasha-web`, 180 days (ends 2027-06-05) |
+| 3 | `svnasha` tenant | user flow **`svnasha-signin`**: email one-time code, **sign-up turned off**, collects email and display name; `svnasha-web` linked to it |
+| 4 | `svnasha-swa` | application settings **`ENTRA_CLIENT_ID`** and **`ENTRA_CLIENT_SECRET`** |
+| 5 | Navin's calendar | reminder on 2027-05-06 to rotate the secret |
+| 6 | `svnasha` tenant | Navin's account, made through a sign-up window (§1), assigned **Owner** on `svnasha-web` |
+
+**Commands:**
+
+1. **Sign in to the external tenant in a separate CLI profile**, so its session never mixes with `sub-free`.
+   Graph calls need Application Administrator and External ID User Flow Administrator (or Global Administrator).
+   If the Azure CLI's token lacks a Graph scope (403 on the user flow), do that step in the Entra admin center; the portal path is given.
+   ```sh
+   export AZURE_CONFIG_DIR="$HOME/.azure-svnasha"
+   az login --tenant e467d860-84b4-4c5f-8319-1ca3e6f20db2 --allow-no-subscriptions
+   ```
+2. **App registration** `svnasha-web` with its app roles (row 1). The three scope ids are Graph's public `openid`, `profile` and `email` permissions. The app role ids are fixed here so the doc and the tenant agree; they aren't secrets.
+   ```sh
+   app=$(az rest --method POST --url https://graph.microsoft.com/v1.0/applications --body '{
+     "displayName": "svnasha-web", "signInAudience": "AzureADMyOrg",
+     "web": { "redirectUris": ["https://www.sailingnasha.com/.auth/login/entra/callback"],
+              "logoutUrl": "https://www.sailingnasha.com/.auth/logout/entra/callback",
+              "implicitGrantSettings": { "enableIdTokenIssuance": true } },
+     "appRoles": [
+       { "id": "a346b43d-0c57-41db-9ee0-91efa8323c5b", "value": "owner", "displayName": "Owner", "description": "Manages users, roles and boat devices (A4).", "allowedMemberTypes": ["User"], "isEnabled": true },
+       { "id": "3cfa324c-4237-441c-9f7c-1235702d4788", "value": "editor", "displayName": "Editor", "description": "Creates and edits content and sends boat commands (A3).", "allowedMemberTypes": ["User"], "isEnabled": true },
+       { "id": "06dd8bfa-84e1-4cfc-b80c-3904a3848c0c", "value": "crew", "displayName": "Crew", "description": "Sees the exact live location and Crew content (A2).", "allowedMemberTypes": ["User"], "isEnabled": true },
+       { "id": "48f9434a-adb7-402c-933d-0ff7e3d2d33c", "value": "lookout", "displayName": "Lookout", "description": "Sees the emergency page, float plans and the position during passages (A8).", "allowedMemberTypes": ["User"], "isEnabled": true } ],
+     "requiredResourceAccess": [{ "resourceAppId": "00000003-0000-0000-c000-000000000000", "resourceAccess": [
+         { "id": "37f7f235-527c-4136-accd-4a02d197296e", "type": "Scope" },
+         { "id": "14dad69e-099b-42c9-810b-d002981feec1", "type": "Scope" },
+         { "id": "64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0", "type": "Scope" } ] }],
+     "optionalClaims": { "idToken": [{ "name": "email", "essential": false }] } }')
+   appObjectId=$(jq -r .id <<<"$app"); appId=$(jq -r .appId <<<"$app")
+   # Assignment required: only people assigned a role can sign in (A2).
+   sp=$(az rest --method POST --url https://graph.microsoft.com/v1.0/servicePrincipals \
+     --body "{\"appId\":\"$appId\",\"appRoleAssignmentRequired\":true}" --query id -o tsv)
+   graphSp=$(az rest --url "https://graph.microsoft.com/v1.0/servicePrincipals(appId='00000003-0000-0000-c000-000000000000')" --query id -o tsv)
+   # Admin consent, so nobody sees a consent prompt (required when assignment is required).
+   az rest --method POST --url https://graph.microsoft.com/v1.0/oauth2PermissionGrants --body "{
+     \"clientId\":\"$sp\",\"consentType\":\"AllPrincipals\",\"resourceId\":\"$graphSp\",\"scope\":\"openid profile email\"}"
+   ```
+3. **Client secret, straight into Static Web Apps, never printed or saved** (rows 2, 4, 5):
+   ```sh
+   secret=$(az rest --method POST --url "https://graph.microsoft.com/v1.0/applications/$appObjectId/addPassword" \
+     --body '{"passwordCredential":{"displayName":"svnasha-swa","endDateTime":"2027-06-05T00:00:00Z"}}' --query secretText -o tsv)
+   AZURE_CONFIG_DIR="$HOME/.azure" az staticwebapp appsettings set --name svnasha-swa --resource-group svnasha-rg \
+     --subscription sub-free --setting-names "ENTRA_CLIENT_ID=$appId" "ENTRA_CLIENT_SECRET=$secret" --output none
+   unset secret
+   ```
+   *Later (recommended):*
+   - Keep the secret in `svnasha-kv` with `--expires`.
+   - Give `svnasha-swa` a system identity with Key Vault Secrets User.
+   - Set the app setting to `@Microsoft.KeyVault(VaultName=svnasha-kv;SecretName=entra-client-secret)`, so Key Vault's near-expiry event can warn through `svnasha-alerts` (T9-style).
+
+   That is an Azure change for a later what-if.
+4. **User flow** `svnasha-signin`, sign-up off, and the app link (row 3).
+5. **The first Owner:** do not use *Users › New user* (§1). Turn sign-up on in `svnasha-signin`, sign up at `/account/` with the email and the code, turn sign-up off, then *Enterprise apps › svnasha-web › Users and groups › Add user/group*: the person, role **Owner**.
+6. **Push the code.** CI publishes the site (auth, routes and `rolesSource` in `staticwebapp.config.json`) and the API (`/api/GetRoles`, `/api/me`).
+7. **Sign in** at `https://www.sailingnasha.com/account/`; it should show Owner in both rows. Then `scripts/check.sh live` must pass ([deploy runbook](deploy.md#4-routine-infrastructure-deploy)).
+
+Admin-created users signing in with an email code is documented for external users but was never tried here; if it fails, switch sign-up on for one sign-in (the PATCH in step 4), then off again.
+A Global Administrator skips any assignment check, so test with a separate account, never with an admin one.

@@ -6,7 +6,7 @@
 #
 #   scripts/trial1-get-token-and-call.sh make-cert           # once: key + self-signed cert; prints the public cert for Bicep
 #   scripts/trial1-get-token-and-call.sh token               # gets an access token from Entra
-#   scripts/trial1-get-token-and-call.sh call                # token, then the trial calls (expected results in docs/plan/trials.md)
+#   scripts/trial1-get-token-and-call.sh call                # token, then the trial calls (what to expect: docs/guides/dev-setup.md section 5b)
 #   scripts/trial1-get-token-and-call.sh clean               # deletes $TRIAL_DIR
 #
 # token and call need NASHA_BOAT_TENANT_ID, NASHA_BOAT_API_CLIENT_ID and NASHA_BOAT_GATEWAY_CLIENT_ID
