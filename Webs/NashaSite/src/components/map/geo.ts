@@ -103,9 +103,9 @@ export function formatLegTime(iso: string, timeZone: string): string {
   }).format(instant);
 }
 
-// What a leg is called in the list and the popup.
+// What a leg is called in the list and the popup: its journey, else "Leg 2".
 export function legTitle(feature: TrackFeature): string {
-  return `Leg ${(feature.properties.legIdx + 1).toString()}`;
+  return feature.properties.title ?? `Leg ${(feature.properties.legIdx + 1).toString()}`;
 }
 
 // One line a screen reader can take in: "Leg 2, from … to …, 41 nm".

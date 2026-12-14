@@ -25,6 +25,7 @@ public enum PlaceKind
     Harbour,
     Bay,
     Island,
+    Point,
     Town,
     Region,
     Other,
@@ -69,6 +70,11 @@ public static class PlaceKinds
         ["H.RF"] = PlaceKind.Island,
         ["H.RFC"] = PlaceKind.Island,
         ["H.RFX"] = PlaceKind.Island,
+
+        // Point: points, capes and headlands (T.PT point, T.PTS points, T.CAPE cape); never the water codes H. and S.
+        ["T.PT"] = PlaceKind.Point,
+        ["T.PTS"] = PlaceKind.Point,
+        ["T.CAPE"] = PlaceKind.Point,
 
         // Region: first-level administrative areas.
         ["A.ADM1"] = PlaceKind.Region,

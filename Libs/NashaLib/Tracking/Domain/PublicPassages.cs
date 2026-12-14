@@ -29,4 +29,8 @@ public sealed record PublicStay(DateTimeOffset StartedAt, DateTimeOffset EndedAt
     public string? Place { get; init; }
 }
 
-public sealed record PublicPassage(DateTimeOffset StartedAt, DateTimeOffset EndedAt, double DistanceM, IReadOnlyList<PublicPoint> Points);
+public sealed record PublicPassage(DateTimeOffset StartedAt, DateTimeOffset EndedAt, double DistanceM, IReadOnlyList<PublicPoint> Points)
+{
+    // Open item #122: the Leg's journey from the places of the public Stays around it (LegTitles); null when neither end may be named. Never from a Stay the public cannot see.
+    public string? Title { get; init; }
+}

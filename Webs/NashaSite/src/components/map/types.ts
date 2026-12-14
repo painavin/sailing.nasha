@@ -21,6 +21,8 @@ export interface TrackProperties {
   // One ISO time per coordinate, for playback later.
   times: readonly string[];
   legIdx: number;
+  // The journey from the places of the Stays around the Leg ("X to Y", "From X"); absent when no end has a name. The public answer holds the names of public Stays only.
+  title?: string;
   // The leg's length in metres before it was simplified; absent when unknown.
   distanceM?: number;
   // The Owner's choice to hide this passage from the public (S5); sent to the Owner only, so absent for everyone else.

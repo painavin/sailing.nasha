@@ -34,6 +34,10 @@ describe('place kinds', () => {
   it('gives marinas, towns and other places their kinds', () => {
     expect(placeKindOf('S', 'MAR')).toBe('marina');
     expect(placeKindOf('P', 'PPL')).toBe('town');
+    expect(placeKindOf('T', 'PT')).toBe('point');
+    expect(placeKindOf('T', 'PTS')).toBe('point');
+    expect(placeKindOf('T', 'CAPE')).toBe('point');
+    expect(placeKindOf('H', 'PT')).toBe('other');
     expect(placeKindOf('P', 'PPLH')).toBe('other');
     expect(placeKindOf('S', 'HTL')).toBe('other');
   });
@@ -62,6 +66,11 @@ describe('kind filter', () => {
       'A.ADM1',
     ]);
     expect(filter).toHaveLength(2);
+  });
+
+  it('lists the point codes when points are shown', () => {
+    const filter = kindFilterExpression(new Set<PlaceKindWord>(['point']));
+    expect(JSON.stringify(filter)).toContain('T.CAPE');
   });
 
   it('adds the town and other tests only when those kinds are shown', () => {

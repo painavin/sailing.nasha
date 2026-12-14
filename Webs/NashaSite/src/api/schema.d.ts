@@ -1190,6 +1190,7 @@ export interface components {
             times: string[];
             /** Format: double */
             distanceNm: number | string;
+            title?: null | string;
         };
         PublicPassagesResponse: {
             type: string;

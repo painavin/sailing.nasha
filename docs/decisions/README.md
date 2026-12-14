@@ -118,6 +118,8 @@
 | 131 | 2026-12-14 | [The country of a segment is the country of the nearest GeoNames place within 3 km, else within 12 nautical miles, read by range from the GeoNames PMTiles file; countries visited counts the distinct stored countries.](#decision-131) | Decided |
 | 132 | 2026-12-14 | [The basemap and GeoNames files are chosen by the Owner from the dated files in the container; there is no fallback.](#decision-132) | Decided |
 | 133 | 2026-12-14 | [A Stay's country and place name are derived from the GeoNames file and stored on Stays only; the place is public with the Stay, the region text is computed from the last public GPS fix; the map layers (GeoNames places, Seamap seamarks) are display switches chosen by the Owner.](#decision-133) | Decided |
+| 134 | 2026-12-14 | [A Leg is titled from the places of the Stays around it, derived when read; the public title is built on the server from public Stays only.](#decision-134) | Decided |
+| 135 | 2026-12-14 | [Points and headlands are a place kind: `point` (T.PT, T.PTS, T.CAPE), ranked after island and before town, 3,000 m.](#decision-135) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2159,4 +2161,27 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 - **The region text.** `GET /api/public/site` gets a computed `region`: the region name (GeoNames `admin1`, a tile property added in the convert step), else the English country name (a committed table, `CountryNames`; `RegionInfo` depends on the host's ICU data), at the **last public GPS fix** taken from the public passages source, so it can never name a place the public cannot see. It is not stored. The record is the catalog-backed fields plus a named list of computed fields, pinned by a test. Showing it on the site is a later change. It needs the one independent location review (open item #118).
 - **Map layers.** The Owner chooses a Seamap file like the others ("Seamap file in use", `seamap-<yyyymmdd>.pmtiles`, no fallback; the local option is `LocalSeamapFile`), and four published display switches (GeoNames and Seamap, public and private map, off by default) say whether each layer is drawn. They hide and protect nothing: the map token already reads the whole container. The chart's sprites and fonts come from our container, never openwaters.io. The Default map view setting is removed (it had no reader).
 - **Rejected options:** a Leg start and end name (a privacy-zone leak); a stored region (it would have to be recomputed for every public rule change); `RegionInfo` for country names; an online geocoder (a third party would see positions); a crew route for the switches (they are not sensitive).
+- **Status:** Decided
+
+<a id="decision-134"></a>
+
+### 134. A Leg is titled from the places of the Stays around it, derived when read; the public title is built on the server from public Stays only.
+
+*2026-12-14*
+
+- **Decided (Navin, 2026-12-14, open item #122).** A Leg sits between two Stays. Its title is derived whenever it is read, never stored: "X to Y" (place of the Stay before, place of the Stay after), "From X" (an open Leg, or the Stay after has no usable name), "To Y" (the Stay before has none, or the first Leg of a history), "Round trip from X" (the same name at both ends), else "Leg N". A whitespace-only name counts as none. A Leg never guesses a destination.
+- **Public.** The public title is built by `PublicPassagesBuilder` and sent as `Title`, only from Stays the public may see (the same list that gives the public Stays: not hidden, not in a privacy zone, past the delay and the hold-back, not open, not the newest). A neighbour that is not public gives no name and the search never steps over it. A Leg that is public before its next Stay is gives "From X". A zero delay follows the existing rules. The Owner and crew titles use every Stay, built in the site from the segments answer.
+- **This narrows decision #133**, which rejected a Leg start and end name because a name taken from a Leg's own end could lie in a zone the public view trims. A name taken from a public Stay's record cannot, so no new leak path exists, and the leak test pins it.
+- **Rejected options:** a stored title or a new setting (derived instead; hand editing is open item #120 and will flow through); building the public title in the browser (the browser would hold names of Stays the public must not see).
+- **Status:** Decided
+
+<a id="decision-135"></a>
+
+### 135. Points and headlands are a place kind: `point` (T.PT, T.PTS, T.CAPE), ranked after island and before town, 3,000 m.
+
+*2026-12-14*
+
+- **Decided (Navin, 2026-12-14, open item #122 follow-up).** A new `PlaceKind.Point` maps the GeoNames codes T.PT (point), T.PTS (points) and T.CAPE (cape); no H. or S. code maps to it. In the order of decision #133 it ranks after island and before town, with the radius `PlaceNameRules.PointMetres` (3,000 m). The other radii and the town cut-off are unchanged. Reason: a Stay beside a headland had no name, because the nearest named features were an unmapped headland, a settlement just outside the small-town rule and an island outside its radius.
+- **Everywhere the table lives:** the C# `PlaceKinds`, the site's `place-kinds.ts` (a colour, a checkbox in the analyzer and the map filter), [place-index.md](../guides/place-index.md) and the settings reference.
+- **Rejected options:** loosening the small-town rule or the island radius (they would name neighbours); ranking a point above a bay or an island (those are larger, steadier names).
 - **Status:** Decided

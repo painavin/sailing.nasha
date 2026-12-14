@@ -3,6 +3,7 @@
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
+import { titleOf } from '../map/leg-title';
 import { placeOf, stayKindOf, stayLabel } from '../map/stay-kind';
 import type { StayPoint, TrackCollection, TrackFeature } from '../map/types';
 
@@ -36,6 +37,7 @@ export async function fetchPublicPassages(
       return;
     }
     const distanceNm = Number(feature.properties.distanceNm);
+    const title = titleOf(feature.properties.title);
     features.push({
       type: 'Feature',
       id: feature.id,
@@ -46,6 +48,7 @@ export async function fetchPublicPassages(
         times,
         // The list is oldest first: the order is the passage's number.
         legIdx: features.length,
+        ...(title === undefined ? {} : { title }),
         ...(Number.isFinite(distanceNm)
           ? { distanceM: distanceNm * METRES_PER_NAUTICAL_MILE }
           : {}),

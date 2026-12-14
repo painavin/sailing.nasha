@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [138 listed below](#constants-not-settings).
+Fixed constants that are not settings: [139 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -393,7 +393,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**138 constants.**
+**139 constants.**
 
 ### Privacy and public output
 
@@ -428,6 +428,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PlaceNameRules.HarbourMetres` | 1000 m | How far a harbour may be from a Stay's centre to name it |
 | `PlaceNameRules.IslandMetres` | 3000 m | How far an island may be from a Stay's centre to name it |
 | `PlaceNameRules.MarinaMetres` | 300 m | How far a marina may be from a Stay's centre to name it |
+| `PlaceNameRules.PointMetres` | 3000 m | How far a point or headland may be from a Stay's centre to name it |
 | `PlaceNameRules.SmallTownMetres` | 1000 m | How far a town below that population may be from a Stay's centre to name it |
 | `PlaceNameRules.TownMetres` | 5000 m | How far a town may be from a Stay's centre to name it |
 | `PlaceNameRules.TownMinPopulation` | 1000 | The population from which a town names a Stay at any distance within its radius |

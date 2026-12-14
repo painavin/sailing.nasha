@@ -11,6 +11,7 @@ import { MAP_SETUP_FAILED } from '../map/tracks-api';
 import { chosenOverlays } from '../map/map-overlays';
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
 import { usePublicSite } from '../../lib/public-site/use-public-site';
+import { legTitle } from '../map/geo';
 import { withKind } from '../map/stay-kind';
 import TrackMap from '../map/TrackMap';
 import type { Bounds, MapMarker, MapPadding, StayKind, StayPoint } from '../map/types';
@@ -375,11 +376,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
       </div>
       <div className={SLOT.play}>
         <PlayCard
-          title={
-            selectedLeg === null
-              ? 'No passage'
-              : `Leg ${(selectedLeg.properties.legIdx + 1).toString()}`
-          }
+          title={selectedLeg === null ? 'No passage' : legTitle(selectedLeg)}
           startMs={startMs}
           endMs={endMs}
           player={player}

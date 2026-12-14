@@ -51,7 +51,7 @@ public class PublicPassagesNoChangeFacts
         string json = JsonSerializer.Serialize(
             new
             {
-                result.Passages,
+                Passages = result.Passages.Select(passage => new { passage.StartedAt, passage.EndedAt, passage.DistanceM, passage.Points }),  // The title (open item #122) depends on the Stays by design; LegTitleFacts covers it.
                 result.LegsFound,
                 result.WithheldTooRecent,
                 result.WithheldLatest,
