@@ -157,7 +157,8 @@ Containers group records **by owner on a sale** (X6): boat records go with the b
     - The dashboard and project list also run their independent reads together instead of one after another (warm dashboard 2.1 s before).
   - Unhandled exceptions on HTTP functions are answered by `UnhandledFailure` (`Libs/NashaApi/Common/Diagnostics`, wired by `UnhandledFailureMiddleware` in NashaFn): logged as an error with the full exception, and the client gets a fixed 500 problem body with a trace id only; a request the caller abandoned is a logged 499.
   - **API timeouts (decision #70):** this doc owns the server's limits.
-    - `Webs/NashaFn/host.json` sets `functionTimeout` to **60 s** (Flex's default is 30 minutes; HTTP is capped at 230 s by the platform; on a timeout the host restarts the language worker, so this is a backstop, not a routine limit).
+    - `Webs/NashaFn/host.json` sets `functionTimeout` to **10 minutes** (decision #128, which supersedes the 60 s of #70; Flex's default is 30 minutes and it has no maximum; a fixed bound, under the 60 minute scale-in grace; on a timeout the host restarts the language worker, so this is a backstop, not a routine limit).
+    - The value is app-wide: the isolated worker has no per-function timeout (the WebJobs `[Timeout]` attribute is for the in-process model). HTTP functions are cut at 230 s by the load balancer whatever it says, so a stuck HTTP call is ended by the Cosmos limits below, by the client's own 20 s timeout and at worst by that 230 s; nothing in the Cosmos limits assumed 60 s (their worst case, about 20 s, is far under either).
     - `CosmosClientSettings` (`Libs/NashaLib/Common/Storage/Cosmos`) sets the Cosmos client's:
       - `RequestTimeout` to **10 s** (SDK default 6 s),
       - `MaxRetryAttemptsOnRateLimitedRequests` to **3** (default 9),

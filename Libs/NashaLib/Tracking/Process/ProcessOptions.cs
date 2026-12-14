@@ -33,18 +33,18 @@ public sealed class ProcessOptions
 
     public const int MaxDelayMinutes = 60;
 
-    public const int DefaultRunLeaseMinutes = 5;
+    public const int DefaultRunLeaseMinutes = 12;
 
     public const int MinRunLeaseMinutes = 1;
 
     public const int MaxRunLeaseMinutes = 60;
 
-    // The Functions timeout is 60 s (host.json), so the budget stays under it.
-    public const int DefaultRunBudgetSeconds = 45;
+    // The Functions timeout is 10 minutes (host.json), so the budget plus the stop margin stays under it.
+    public const int DefaultRunBudgetSeconds = 240;
 
     public const int MinRunBudgetSeconds = 15;
 
-    public const int MaxRunBudgetSeconds = 55;
+    public const int MaxRunBudgetSeconds = 540;
 
     // The processing loop stops this long before the budget, so the segments finished so far are written and the rest is queued.
     public const int DefaultQueueStopMarginSeconds = 10;
@@ -80,7 +80,8 @@ public sealed class ProcessOptionsValidator : IValidateOptions<ProcessOptions>
             ?? Check(options.RunLeaseMinutes, nameof(ProcessOptions.RunLeaseMinutes), ProcessOptions.MinRunLeaseMinutes, ProcessOptions.MaxRunLeaseMinutes, "minutes")
             ?? Check(options.RunBudgetSeconds, nameof(ProcessOptions.RunBudgetSeconds), ProcessOptions.MinRunBudgetSeconds, ProcessOptions.MaxRunBudgetSeconds, "seconds")
             ?? Check(options.QueueStopMarginSeconds, nameof(ProcessOptions.QueueStopMarginSeconds), ProcessOptions.MinQueueStopMarginSeconds, ProcessOptions.MaxQueueStopMarginSeconds, "seconds")
-            ?? (options.QueueStopMarginSeconds < options.RunBudgetSeconds ? null : $"{ProcessOptions.SectionName}:QueueStopMarginSeconds must be less than the run budget.");
+            ?? (options.QueueStopMarginSeconds < options.RunBudgetSeconds ? null : $"{ProcessOptions.SectionName}:QueueStopMarginSeconds must be less than the run budget.")
+            ?? (options.RunLeaseMinutes * 60 > options.RunBudgetSeconds + options.QueueStopMarginSeconds ? null : $"{ProcessOptions.SectionName}:RunLeaseMinutes must be longer than the run budget plus the stop margin, or another run could take the lock while this one is still working.");
         return failed is null ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failed);
     }
 
