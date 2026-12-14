@@ -200,6 +200,9 @@ importers:
       '@fontsource-variable/figtree':
         specifier: ^5.3.1
         version: 5.3.1
+      '@openwaters/seamap':
+        specifier: 0.3.2
+        version: 0.3.2
       '@protomaps/basemaps':
         specifier: 5.7.2
         version: 5.7.2
@@ -954,6 +957,10 @@ packages:
   '@maplibre/geojson-vt@7.0.1':
     resolution: {integrity: sha512-xq3+TiG4hZtx9lHjq/oZginEBtJLJTJqRVmEIhPDSznlkl231z/p4foorEqASpD233EHO9+GVnnu6GNA4Pl+YQ==}
 
+  '@maplibre/maplibre-gl-style-spec@26.11.0':
+    resolution: {integrity: sha512-MQMBqOkmVm7fLLun2l/bwOv9bURkvyEVISo/OYleb9/nsnfjQ6gs29isysARt5FK/k9RFM4SmH4eMTUQGlv0Pw==}
+    hasBin: true
+
   '@maplibre/maplibre-gl-style-spec@27.2.0':
     resolution: {integrity: sha512-TSBYnB2VuT2NLZ9OUYwBPt8y4msL4eO2ZKfa/+Fs9xGUOUBVfwmUH+lBAHUwAV1Xtx6GBk99C6RtP9owuhyPrg==}
     hasBin: true
@@ -980,6 +987,12 @@ packages:
 
   '@nodable/entities@3.1.0':
     resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
+
+  '@openwaters/seamap@0.3.2':
+    resolution: {integrity: sha512-+Mk2gkxabohfNTALmbisf8OkmuBcYA46zfENXJpXqL4REP9A8C4JMfeIbJx/KskaAqK5NXR8ZJIYXr0IANduaw==}
+
+  '@openwaters/seascape@0.4.0':
+    resolution: {integrity: sha512-LaSNysWxkPFrWDvmUpIBudXcrPh9l+4uMNM4rwlc2MFqwNRq2ks7rCymQaJNKwoPxAX644IZkuJnzhyHlPRguw==}
 
   '@oslojs/encoding@1.1.0':
     resolution: {integrity: sha512-70wQhgYmndg4GCPxPPxPGevRKqTIJ2Nh4OkiMWmDAVYsTQ+Ta7Sq+rPevXyXGdzr30/qZBnyOalCszoMxlyldQ==}
@@ -1363,6 +1376,9 @@ packages:
 
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
+
+  '@versatiles/style@5.13.1':
+    resolution: {integrity: sha512-Ojhtd5boWqsnLWUJLU4mnrmosaLbQf7H1QrCz4TPyQHadjwi6ebblV1THbmviyJLKP+AaodCY15NodyikG4gTQ==}
 
   '@vitejs/plugin-react@6.3.1':
     resolution: {integrity: sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw==}
@@ -3847,6 +3863,15 @@ snapshots:
     dependencies:
       kdbush: 4.1.0
 
+  '@maplibre/maplibre-gl-style-spec@26.11.0':
+    dependencies:
+      '@mapbox/jsonlint-lines-primitives': 2.0.3
+      '@mapbox/unitbezier': 1.0.0
+      json-stringify-pretty-compact: 4.0.0
+      minimist: 1.2.8
+      quickselect: 3.0.0
+      tinyqueue: 3.0.0
+
   '@maplibre/maplibre-gl-style-spec@27.2.0':
     dependencies:
       '@mapbox/jsonlint-lines-primitives': 2.0.3
@@ -3887,6 +3912,16 @@ snapshots:
     optional: true
 
   '@nodable/entities@3.1.0': {}
+
+  '@openwaters/seamap@0.3.2':
+    dependencies:
+      '@maplibre/maplibre-gl-style-spec': 26.11.0
+      '@openwaters/seascape': 0.4.0
+      '@versatiles/style': 5.13.1
+
+  '@openwaters/seascape@0.4.0':
+    dependencies:
+      '@maplibre/maplibre-gl-style-spec': 26.11.0
 
   '@oslojs/encoding@1.1.0': {}
 
@@ -4246,6 +4281,10 @@ snapshots:
       - supports-color
 
   '@ungap/structured-clone@1.4.0': {}
+
+  '@versatiles/style@5.13.1':
+    dependencies:
+      brace-expansion: 5.1.2
 
   '@vitejs/plugin-react@6.3.1(vite@8.4.1(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:

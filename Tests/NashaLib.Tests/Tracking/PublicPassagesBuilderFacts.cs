@@ -279,7 +279,7 @@ public class PublicPassagesBuilderFacts
         Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], Names(typeof(PublicPassage)));
         Assert.Equal(["Latitude", "Longitude", "Time"], Names(typeof(PublicPoint)));
         Assert.Equal(["Passages", "RulesOff", "Stays"], Names(typeof(PublicPassageSet)));
-        Assert.Equal(["EndedAt", "Kind", "Latitude", "Longitude", "StartedAt"], Names(typeof(PublicStay)));
+        Assert.Equal(["EndedAt", "Kind", "Latitude", "Longitude", "Place", "StartedAt"], Names(typeof(PublicStay)));
         Assert.Equal(["Anchor", "Marina", "Mooring"], Enum.GetNames<StayKind>().Order(StringComparer.Ordinal));
     }
 

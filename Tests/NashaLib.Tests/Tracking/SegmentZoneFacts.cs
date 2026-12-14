@@ -169,7 +169,7 @@ public sealed class SegmentZoneFacts
         LifetimeStatsCalculatorFacts.Seg(start, end, 0, SegmentKind.Stay, false) with
         {
             StayKind = StayKind.Anchor,
-            StayKindSource = StayKindSource.Default,
+            StayKindSource = ValueSource.Default,
             StartTimeZone = zone,
             EndTimeZone = zone,
             Centre = new GeoPoint(1.0, -30.0),

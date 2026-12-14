@@ -37,7 +37,7 @@ public sealed class RebuildWithAnotherZoneFacts
         SegmentsRun run = await rig.RebuildAsync();
 
         Segment after = (await rig.StoredAsync()).First(segment => segment.Id == stay.Id);
-        Assert.Equal((false, StayKind.Mooring, StayKindSource.Owner, "Europe/Paris"), (after.PublicVisible, after.StayKind, after.StayKindSource, after.StartTimeZone));
+        Assert.Equal((false, StayKind.Mooring, ValueSource.Owner, "Europe/Paris"), (after.PublicVisible, after.StayKind, after.StayKindSource, after.StartTimeZone));
         Assert.Equal((1, 1, 0, 0), (run.HiddenStaysKept, run.StayKindsKept, run.HiddenStaysLost, run.StayKindsLost));
     }
 
@@ -79,6 +79,6 @@ public sealed class RebuildWithAnotherZoneFacts
         List<Segment> after = [.. (await rig.StoredAsync()).Where(segment => segment.Kind == SegmentKind.Stay)];
         Assert.NotEmpty(after);
         Assert.NotEqual(before.Select(segment => segment.Id), after.Select(segment => segment.Id));
-        Assert.All(after, stay => Assert.Equal((false, StayKind.Anchor, StayKindSource.Owner), (stay.PublicVisible, stay.StayKind, stay.StayKindSource)));
+        Assert.All(after, stay => Assert.Equal((false, StayKind.Anchor, ValueSource.Owner), (stay.PublicVisible, stay.StayKind, stay.StayKindSource)));
     }
 }

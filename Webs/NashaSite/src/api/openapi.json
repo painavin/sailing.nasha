@@ -6309,12 +6309,32 @@
       "PublicSiteResponse": {
         "required": [
           "generalPlans",
+          "region",
+          "geoNamesPublic",
+          "geoNamesPrivate",
+          "seamapPublic",
+          "seamapPrivate",
           "version"
         ],
         "type": "object",
         "properties": {
           "generalPlans": {
             "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "geoNamesPublic": {
+            "type": "boolean"
+          },
+          "geoNamesPrivate": {
+            "type": "boolean"
+          },
+          "seamapPublic": {
+            "type": "boolean"
+          },
+          "seamapPrivate": {
+            "type": "boolean"
           },
           "version": {
             "type": "string"
@@ -6361,6 +6381,12 @@
               "string"
             ],
             "format": "double"
+          },
+          "place": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6711,6 +6737,18 @@
               "null",
               "string"
             ]
+          },
+          "place": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "placeSource": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7011,6 +7049,18 @@
                 "$ref": "#/components/schemas/SettingNoticeView"
               }
             ]
+          },
+          "companions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "companionLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7059,16 +7109,9 @@
             "$ref": "#/components/schemas/StayKind"
           },
           "source": {
-            "$ref": "#/components/schemas/StayKindSource"
+            "$ref": "#/components/schemas/ValueSource"
           }
         }
-      },
-      "StayKindSource": {
-        "enum": [
-          "Default",
-          "Detected",
-          "Owner"
-        ]
       },
       "SubscriberCheck": {
         "required": [
@@ -7576,6 +7619,13 @@
             "format": "int32"
           }
         }
+      },
+      "ValueSource": {
+        "enum": [
+          "Default",
+          "Detected",
+          "Owner"
+        ]
       }
     }
   },

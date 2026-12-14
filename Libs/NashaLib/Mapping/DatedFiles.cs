@@ -30,6 +30,8 @@ public static class DatedFiles
 
     public const string GeoNamesPrefix = "geonames-";
 
+    public const string SeamapPrefix = "seamap-";
+
     public const string Suffix = ".pmtiles";
 
     private static readonly TimeSpan _matchTimeout = TimeSpan.FromMilliseconds(200);

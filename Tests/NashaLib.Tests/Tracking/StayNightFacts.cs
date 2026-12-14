@@ -34,7 +34,7 @@ public sealed class StayNightFacts
     private static readonly DateTimeOffset _computedAt = new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static Segment StayOf(DateTimeOffset start, DateTimeOffset end, StayKind? kind = StayKind.Marina, bool open = false, bool visible = true) =>
-        LifetimeStatsCalculatorFacts.Seg(start, end, 0, SegmentKind.Stay, open) with { StayKind = kind, StayKindSource = kind is null ? null : StayKindSource.Default, PublicVisible = visible };
+        LifetimeStatsCalculatorFacts.Seg(start, end, 0, SegmentKind.Stay, open) with { StayKind = kind, StayKindSource = kind is null ? null : ValueSource.Default, PublicVisible = visible };
 
     private static LifetimeStats Calculate(string zone, params Segment[] segments) =>
         LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest([.. segments.Select(segment => segment with { StartTimeZone = zone, EndTimeZone = zone })], _since, _computedAt));

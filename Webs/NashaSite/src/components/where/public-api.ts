@@ -3,7 +3,7 @@
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
-import { stayKindOf, stayLabel } from '../map/stay-kind';
+import { placeOf, stayKindOf, stayLabel } from '../map/stay-kind';
 import type { StayPoint, TrackCollection, TrackFeature } from '../map/types';
 
 const METRES_PER_NAUTICAL_MILE = 1852;
@@ -58,12 +58,14 @@ export async function fetchPublicPassages(
     const lat = Number(stay.latitude);
     if (Number.isFinite(lon) && Number.isFinite(lat)) {
       const kind = stayKindOf(stay.kind);
+      const place = placeOf(stay.place);
       stays.push({
         id: stay.id,
         lon,
         lat,
         kind,
-        label: stayLabel(kind, false),
+        label: stayLabel(kind, false, place),
+        ...(place === undefined ? {} : { place }),
         startedAt: stay.startedAt,
         endedAt: stay.endedAt,
       });

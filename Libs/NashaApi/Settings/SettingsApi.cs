@@ -80,6 +80,12 @@ public sealed record SettingView(
 {
     // A plain line under the row for a run-time file choice: nothing to pick, nothing chosen, or the choice is gone.
     public SettingNoticeView? Notice { get; init; }
+
+    // Keys of the settings the page shows inside this row (for example the map switches under a file choice), not as rows of their own.
+    public IReadOnlyList<string> Companions { get; init; } = [];
+
+    // For a companion: the short word the page draws beside its switch inside the parent's row.
+    public string? CompanionLabel { get; init; }
 }
 
 public sealed record SettingNoticeView(string Text, bool Warning, bool Locked);
@@ -319,6 +325,8 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             definition.Keywords)
         {
             Notice = notice is null ? null : new SettingNoticeView(notice.Text, notice.Warning, notice.Locked),
+            Companions = definition.Companions,
+            CompanionLabel = definition.CompanionLabel,
         };
     }
 

@@ -90,12 +90,16 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
             if (document.Body[CosmosDocumentMapping.IdProperty]?.ToString() is { Length: > 0 } id)
             {
                 (DateTimeOffset? start, DateTimeOffset? end) = SegmentDocument.ReadSpan(document.Body);
-                (StayKind? kind, StayKindSource? source, bool unreadable) = SegmentDocument.ReadStayKind(document.Body);
+                (StayKind? kind, ValueSource? source, bool unreadable) = SegmentDocument.ReadStayKind(document.Body);
+                (string? place, ValueSource? placeSource, bool placeUnreadable) = SegmentDocument.ReadPlace(document.Body);
                 found.Add(new StoredLegVisibility(id, SegmentDocument.ReadPublicVisible(document.Body), start, end)
                 {
                     StayKind = kind,
                     StayKindSource = source,
                     StayKindUnreadable = unreadable,
+                    Place = place,
+                    PlaceSource = placeSource,
+                    PlaceUnreadable = placeUnreadable,
                 });
             }
         }
@@ -165,13 +169,13 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
                 return SegmentChecks.NoSuchStay;
             }
 
-            if (segment.StayKind == kind && segment.StayKindSource == StayKindSource.Owner)
+            if (segment.StayKind == kind && segment.StayKindSource == ValueSource.Owner)
             {
                 return false;
             }
 
             DocumentWrite written = await documents.ReplaceAsync(
-                vesselId, SegmentDocument.ToDocument(segment with { StayKind = kind, StayKindSource = StayKindSource.Owner }), stored.ETag, cancellationToken);
+                vesselId, SegmentDocument.ToDocument(segment with { StayKind = kind, StayKindSource = ValueSource.Owner }), stored.ETag, cancellationToken);
             if (written.Status is DocumentStatus.NotFound)
             {
                 return SegmentChecks.NoSuchStay;
@@ -313,13 +317,30 @@ internal static class SegmentDocument
     }
 
     // A Stay's kind and source for a rebuild, read tolerantly: absent is (null, null, false); a value that is none of the allowed ones is unreadable.
-    public static (StayKind? Kind, StayKindSource? Source, bool Unreadable) ReadStayKind(JsonObject document)
+    public static (StayKind? Kind, ValueSource? Source, bool Unreadable) ReadStayKind(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
 
         bool kindOk = TryReadEnum(document, "stayKind", out StayKind? kind);
-        bool sourceOk = TryReadEnum(document, "stayKindSource", out StayKindSource? source);
+        bool sourceOk = TryReadEnum(document, "stayKindSource", out ValueSource? source);
         return kindOk && sourceOk && (kind is null) == (source is null) ? (kind, source, false) : (null, null, true);
+    }
+
+    // A Stay's place and source for a rebuild, read tolerantly: absent is (null, null, false); a source with no name, or a value of another type, is unreadable.
+    public static (string? Place, ValueSource? Source, bool Unreadable) ReadPlace(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        bool sourceOk = TryReadEnum(document, "placeSource", out ValueSource? source);
+        bool nameOk = true;
+        string? name = null;
+        if (document.TryGetPropertyValue("place", out JsonNode? node) && node is not null)
+        {
+            nameOk = node is JsonValue json && json.TryGetValue(out name);
+        }
+
+        name = SegmentPlaces.OrNull(name);
+        return sourceOk && nameOk && (name is null) == (source is null) ? (name, source, false) : (null, null, true);
     }
 
     private static bool TryReadEnum<T>(JsonObject document, string name, out T? value)
@@ -375,12 +396,9 @@ internal static class SegmentDocument
         }
 
         // A country that is not exactly two upper-case letters reads as absent.
-        foreach (string countryName in (string[])["startCountry", "endCountry"])
+        if (body["country"] is { } code && !(code is JsonValue text && text.TryGetValue(out string? letters) && SegmentCountries.IsValid(letters)))
         {
-            if (body[countryName] is { } code && !(code is JsonValue text && text.TryGetValue(out string? letters) && SegmentCountries.IsValid(letters)))
-            {
-                body.Remove(countryName);
-            }
+            body.Remove("country");
         }
 
         Segment segment;
@@ -420,6 +438,11 @@ internal static class SegmentDocument
         if (!SegmentChecks.KindFieldsFit(segment))
         {
             throw new InvalidDataException($"In segment document {id} at stayKind or stayKindSource: not allowed here.");
+        }
+
+        if (!SegmentChecks.PlaceFieldsFit(segment))
+        {
+            throw new InvalidDataException($"In segment document {id} at place or placeSource: not allowed here.");
         }
 
         return SegmentChecks.ToStoredPrecision(segment);

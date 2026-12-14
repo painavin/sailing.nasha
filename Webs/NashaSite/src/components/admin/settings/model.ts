@@ -94,14 +94,39 @@ export function matchesQuery(
     .every((word) => haystack.includes(word));
 }
 
+// The word drawn beside a companion's switch: its short label ("Public"), else its full label.
+export function companionText(setting: SettingView): string {
+  return setting.companionLabel ?? setting.label;
+}
+
+// Settings the page shows inside another setting's row (SettingView.companions), not as rows of their own.
+export function companionKeys(settings: readonly SettingView[]): Set<string> {
+  return new Set(settings.flatMap((setting) => setting.companions ?? []));
+}
+
+// The rows the page lists: every setting except the companions, which sit inside their parent's row.
+export function listedRows(settings: readonly SettingView[]): SettingView[] {
+  const inside = companionKeys(settings);
+  return settings.filter((setting) => !inside.has(setting.key));
+}
+
 export function searchSettings(
   settings: readonly SettingView[],
   query: string,
   categories: readonly CategoryView[],
 ): SettingView[] {
-  return query.trim() === ''
-    ? []
-    : settings.filter((setting) => matchesQuery(setting, query, categories));
+  if (query.trim() === '') {
+    return [];
+  }
+  // A companion that matches finds its parent's row, because that is where it is shown.
+  return listedRows(settings).filter(
+    (setting) =>
+      matchesQuery(setting, query, categories) ||
+      (setting.companions ?? []).some((key) => {
+        const companion = settings.find((candidate) => candidate.key === key);
+        return companion !== undefined && matchesQuery(companion, query, categories);
+      }),
+  );
 }
 
 export function groupBy<T>(rows: readonly T[], key: (row: T) => string): [string, T[]][] {

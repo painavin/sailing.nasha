@@ -6,7 +6,8 @@
  * Abstract
  *
  *      GET /api/public/site: the stored settings the public site shows, for anyone. A fixed record, not a view of
- *      GET /api/settings: a field exists only for a catalog row that publishes and is wired. No parameter is read.
+ *      GET /api/settings: a field exists only for a catalog row that publishes and is wired, plus the named computed fields
+ *      (the region of the last public GPS fix). No parameter is read.
  *      Rules and how to add a value: docs/architecture/public-site-values.md.
  *
  * Author
@@ -16,6 +17,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -25,7 +27,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using NashaApi.Helpers;
 using NashaLib.Common;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Settings;
+using NashaLib.Tracking;
 
 
 namespace NashaApi.Apis;
@@ -36,19 +40,29 @@ public static class PublicSiteRoutes
 }
 
 // Version changes whenever any value does, so the browser can tell a change without conditional requests (a short hex hash of the values).
-public sealed record PublicSiteResponse(string GeneralPlans, string Version);
+// Region is computed (the public region text at the last public GPS fix), empty when there is none; the four switches are display switches only.
+public sealed record PublicSiteResponse(string GeneralPlans, string Region, bool GeoNamesPublic, bool GeoNamesPrivate, bool SeamapPublic, bool SeamapPrivate, string Version);
 
 public sealed class PublicSiteApi(
     ISettingsReader settings,
     IOptionsMonitor<SiteOptions> site,
     TimeProvider timeProvider,
-    IRateLimiter limiter)
+    IRateLimiter limiter,
+    IPublicPassageSource passages,
+    IRegionNames regions)
 {
     // Field name on the wire (camelCase) to the catalog key it publishes; PublicSiteApiFacts pins this to the catalog's publishes and wired rows.
     public static readonly IReadOnlyDictionary<string, string> FieldKeys = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["generalPlans"] = "Nasha:General:GeneralPlans",
+        ["geoNamesPublic"] = SettingKeys.BasemapGeoNamesPublic,
+        ["geoNamesPrivate"] = SettingKeys.BasemapGeoNamesPrivate,
+        ["seamapPublic"] = SettingKeys.BasemapSeamapPublic,
+        ["seamapPrivate"] = SettingKeys.BasemapSeamapPrivate,
     };
+
+    // The fields that are not a stored setting; PublicSiteApiFacts pins this list so nothing else joins unnoticed.
+    public static readonly IReadOnlyList<string> ComputedFields = ["region"];
 
     [FixedLimit(FixedLimitArea.Requests, "How long browsers and the edge may keep the public site values answer")]
     public const string CacheControl = "public, max-age=60";
@@ -100,7 +114,7 @@ public sealed class PublicSiteApi(
 
         // Throws when the settings never loaded or cannot be read: the host answers its fixed 500, never the catalog defaults.
         SettingsSnapshot snapshot = await settings.GetAsync(cancellationToken);
-        PublicSiteResponse response = ToResponse(snapshot);
+        PublicSiteResponse response = ToResponse(snapshot, await RegionAsync(cancellationToken));
 
         // A read that began before a Clear must not put its older answer back. Failures are never kept.
         if (generation == Interlocked.Read(ref _generation))
@@ -111,13 +125,31 @@ public sealed class PublicSiteApi(
         return response;
     }
 
-    // The catalog default is empty, so a text never saved and an empty saved text both answer empty.
-    private static PublicSiteResponse ToResponse(SettingsSnapshot snapshot)
+    // The region text at the last public GPS fix, taken from the same public passages the public map shows (after the delay, zones trimmed, hold-back applied), so it can
+    // never name a place the public cannot see. No public GPS fix, or no name, is empty. An unreadable public source throws: the host answers its fixed 500, never a guess.
+    private async Task<string> RegionAsync(CancellationToken cancellationToken)
     {
-        string key = FieldKeys["generalPlans"];
-        string generalPlans = snapshot.Get<string>(key) ?? string.Empty;
-        string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"generalPlans={generalPlans}")));
-        return new PublicSiteResponse(generalPlans, hash[..VersionLength]);
+        Result<PublicPassageSet> set = await passages.GetAsync(Vessels.Nasha, cancellationToken);
+        if (set.IsFailure)
+        {
+            throw new InvalidOperationException($"The public passages could not be read, so the public site answer is not given: {set.Error.Message}");
+        }
+
+        PublicPoint? last = set.Value.Passages.SelectMany(passage => passage.Points).MaxBy(point => point.Time);
+        return last is null ? string.Empty : SegmentPlaces.OrNull(await regions.RegionTextAtAsync(last.Latitude, last.Longitude, cancellationToken)) ?? string.Empty;
+    }
+
+    // The catalog default is empty, so a text never saved and an empty saved text both answer empty; a switch never saved is off.
+    private static PublicSiteResponse ToResponse(SettingsSnapshot snapshot, string region)
+    {
+        string generalPlans = snapshot.Get<string>(FieldKeys["generalPlans"]) ?? string.Empty;
+        bool geoNamesPublic = snapshot.Get<bool>(FieldKeys["geoNamesPublic"]);
+        bool geoNamesPrivate = snapshot.Get<bool>(FieldKeys["geoNamesPrivate"]);
+        bool seamapPublic = snapshot.Get<bool>(FieldKeys["seamapPublic"]);
+        bool seamapPrivate = snapshot.Get<bool>(FieldKeys["seamapPrivate"]);
+        string values = $"generalPlans={generalPlans}\nregion={region}\ngeoNamesPublic={geoNamesPublic}\ngeoNamesPrivate={geoNamesPrivate}\nseamapPublic={seamapPublic}\nseamapPrivate={seamapPrivate}";
+        string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(values)));
+        return new PublicSiteResponse(generalPlans, region, geoNamesPublic, geoNamesPrivate, seamapPublic, seamapPrivate, hash[..VersionLength]);
     }
 
     // Only a good answer is cacheable; a failure must be asked again.

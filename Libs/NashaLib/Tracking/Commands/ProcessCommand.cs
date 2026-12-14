@@ -101,6 +101,11 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
             await output.WriteLineAsync(string.Create(number, $"  Stays: {run.HiddenStaysKept} hidden and {run.StayKindsKept} kinds you set keep their setting; {run.HiddenStaysLost} hidden and {run.StayKindsLost} kinds you set have no matching stay after the run."));
         }
 
+        if (run.StayPlacesKept > 0 || run.StayPlacesLost > 0)
+        {
+            await output.WriteLineAsync(string.Create(number, $"  Stay place names you set: {run.StayPlacesKept} keep their setting, {run.StayPlacesLost} have no matching stay after the run."));
+        }
+
         if (run.Loss.Total > 0)
         {
             await output.WriteLineAsync(string.Create(number, $"  WARNING: {PassageLogProcessor.LossMessage(run.Loss)}"));

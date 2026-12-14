@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**116 settings:** 44 wired, 53 coming soon, 19 shown only (facts and links).
+**120 settings:** 49 wired, 52 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
@@ -15,7 +15,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 |---|---|---|
 | [General](#area-general) | 11 | 2 |
 | [Public and privacy](#area-public) | 18 | 3 |
-| [Map and tracking](#area-map) | 23 | 18 |
+| [Map and tracking](#area-map) | 27 | 23 |
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 8 | 6 |
 | [People and access](#area-people) | 6 | 0 |
@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [130 listed below](#constants-not-settings).
+Fixed constants that are not settings: [138 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -128,7 +128,11 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-basemap-tilesfile"></a>Basemap file in use | `Nasha:Basemap:TilesFile` | Value | (empty) | chosen at run time (source "basemap-tiles") | - | Wired | Owner | The dated map file the map loads. Pick one of the maptiles files in the basemap container. | BasemapApi | - | docs/guides/basemap.md; decision #88 |
 | <a id="nasha-places-geonamesfile"></a>GeoNames file in use | `Nasha:Places:GeoNamesFile` | Value | (empty) | chosen at run time (source "geonames-places") | - | Wired | Owner | The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container. | ChosenGeoNamesFile | - | docs/guides/place-index.md; decision #132 |
-| <a id="nasha-map-defaultview"></a>Default map view | `Nasha:Map:DefaultView` | Value | Chart | Chart, Satellite | - | Coming soon | Owner | Chart or satellite when someone opens the map. | none yet | provisional default | Q9 |
+| <a id="nasha-basemap-seamapfile"></a>Seamap file in use | `Nasha:Basemap:SeamapFile` | Value | (empty) | chosen at run time (source "seamap-tiles") | - | Wired | Owner | The dated Seamap seamark file (buoys, beacons, lights, hazards). Pick one of the seamap files in the basemap container. With none chosen the seamarks are simply not available. | BasemapApi | - | docs/guides/basemap.md; decision #133 |
+| <a id="nasha-basemap-geonamespublic"></a>Draw GeoNames places on the public map | `Nasha:Basemap:GeoNamesPublic` | Value | off | on or off | - | Wired | Owner | Draws place dots and names on the public map from zoom 11. A display switch only: it hides and protects nothing. It does nothing until a GeoNames file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/public-site-values.md; decision #133 |
+| <a id="nasha-basemap-geonamesprivate"></a>Draw GeoNames places on the private map | `Nasha:Basemap:GeoNamesPrivate` | Value | off | on or off | - | Wired | Owner | The same for the crew and Owner map. A display switch only. It does nothing until a GeoNames file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/public-site-values.md; decision #133 |
+| <a id="nasha-basemap-seamappublic"></a>Draw Seamap seamarks on the public map | `Nasha:Basemap:SeamapPublic` | Value | off | on or off | - | Wired | Owner | Draws buoys, beacons, lights and hazards on the public map. A display switch only: it hides and protects nothing. It does nothing until a Seamap file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/public-site-values.md; decision #133 |
+| <a id="nasha-basemap-seamapprivate"></a>Draw Seamap seamarks on the private map | `Nasha:Basemap:SeamapPrivate` | Value | off | on or off | - | Wired | Owner | The same for the crew and Owner map. A display switch only. It does nothing until a Seamap file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/public-site-values.md; decision #133 |
 
 ### Legs and stays
 
@@ -389,7 +393,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**130 constants.**
+**138 constants.**
 
 ### Privacy and public output
 
@@ -419,6 +423,14 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `GpsFixIngest.MaxRawPayloadBytes` | 67108864 bytes | Largest raw import file accepted; a larger one is refused (64 MiB) |
 | `GpsFixReads.Window` | 31 days | The span of GPS fixes read in one store query for the public passages and lifetime stats |
 | `PassageLogProcessor.ReadWindow` | 31 days | The span of GPS fixes read in one query when the segments are built |
+| `PlaceNameRules.AnchorageMetres` | 1000 m | How far an anchorage may be from a Stay's centre to name it |
+| `PlaceNameRules.BayMetres` | 3000 m | How far a bay may be from a Stay's centre to name it |
+| `PlaceNameRules.HarbourMetres` | 1000 m | How far a harbour may be from a Stay's centre to name it |
+| `PlaceNameRules.IslandMetres` | 3000 m | How far an island may be from a Stay's centre to name it |
+| `PlaceNameRules.MarinaMetres` | 300 m | How far a marina may be from a Stay's centre to name it |
+| `PlaceNameRules.SmallTownMetres` | 1000 m | How far a town below that population may be from a Stay's centre to name it |
+| `PlaceNameRules.TownMetres` | 5000 m | How far a town may be from a Stay's centre to name it |
+| `PlaceNameRules.TownMinPopulation` | 1000 | The population from which a town names a Stay at any distance within its radius |
 | `ProcessRequestHandler.MaxAttempts` | 3 attempts | Tries for one queued processing request (matches maxDequeueCount in host.json) |
 | `ProcessRequests.MergeAttempts` | 5 attempts | Tries to merge a processing request into the run record when it keeps changing |
 | `ProcessRunner.LockAttempts` | 3 attempts | Tries to take the run lock when the record keeps changing |

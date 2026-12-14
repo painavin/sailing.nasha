@@ -44,8 +44,8 @@ public sealed record PublicPassagesResponse(string Type, IReadOnlyList<PublicPas
     public IReadOnlyList<PublicStayResponse> Stays { get; init; } = [];
 }
 
-// Kind is Anchor, Mooring or Marina. Times are UTC to whole seconds, the position is rounded like a passage's points. Nothing else.
-public sealed record PublicStayResponse(string Id, string Kind, DateTimeOffset StartedAt, DateTimeOffset EndedAt, double Latitude, double Longitude);
+// Kind is Anchor, Mooring or Marina. Times are UTC to whole seconds, the position is rounded like a passage's points. Place is the GeoNames name at the Stay's centre (null when none). Nothing else.
+public sealed record PublicStayResponse(string Id, string Kind, DateTimeOffset StartedAt, DateTimeOffset EndedAt, double Latitude, double Longitude, string? Place = null);
 
 public sealed record PublicPassageFeatureResponse(string Type, string Id, PublicPassageGeometryResponse Geometry, PublicPassagePropertiesResponse Properties);
 
@@ -223,7 +223,8 @@ public sealed class PublicPassagesApi(
                     ToSeconds(stay.StartedAt),
                     ToSeconds(stay.EndedAt),
                     Math.Round(stay.Latitude, CoordinateDecimals),
-                    Math.Round(stay.Longitude, CoordinateDecimals))),
+                    Math.Round(stay.Longitude, CoordinateDecimals),
+                    stay.Place)),
             ],
         };
 

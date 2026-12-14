@@ -55,13 +55,10 @@ public static class LifetimeStatsCalculator
                 continue;
             }
 
-            // Decision #131: a country counts when a stored Leg starts or ends in it or a stored Stay is in it; none stored counts for nothing.
-            foreach (string? code in new[] { segment.StartCountry, segment.EndCountry })
+            // A country counts when a stored Stay is in it; a Leg has none, and none stored counts for nothing.
+            if (segment.Kind == SegmentKind.Stay && SegmentCountries.OrNull(segment.Country) is { } country)
             {
-                if (SegmentCountries.OrNull(code) is { } country)
-                {
-                    countries.Add(country);
-                }
+                countries.Add(country);
             }
 
             if (segment.Kind == SegmentKind.Leg)

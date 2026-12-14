@@ -36,9 +36,16 @@ public sealed record StoredLegVisibility(string Id, bool PublicVisible, DateTime
 {
     public StayKind? StayKind { get; init; }
 
-    public StayKindSource? StayKindSource { get; init; }
+    public ValueSource? StayKindSource { get; init; }
 
     public bool StayKindUnreadable { get; init; }
+
+    // The Stay's place name and who set it; an unreadable pair counts as an Owner's choice we cannot carry.
+    public string? Place { get; init; }
+
+    public ValueSource? PlaceSource { get; init; }
+
+    public bool PlaceUnreadable { get; init; }
 }
 
 public interface ISegmentStore
@@ -90,6 +97,11 @@ internal static class SegmentChecks
             {
                 return Error.Validation("A Stay needs both a kind and its source (or neither); a Leg has neither.");
             }
+
+            if (!PlaceFieldsFit(segment))
+            {
+                return Error.Validation("A Stay's place name needs its source and a Leg has neither.");
+            }
         }
 
         return null;
@@ -102,9 +114,14 @@ internal static class SegmentChecks
             && (segment.StayKind is not { } kind || Enum.IsDefined(kind))
             && (segment.StayKindSource is not { } source || Enum.IsDefined(source));
 
+    // A Leg has no place and no country; a Stay has a source only with a name, and a name without a source reads as Detected.
+    public static bool PlaceFieldsFit(Segment segment) => segment.Kind == SegmentKind.Leg
+        ? segment.Place is null && segment.PlaceSource is null && segment.Country is null
+        : segment.PlaceSource is null || (SegmentPlaces.OrNull(segment.Place) is not null && Enum.IsDefined(segment.PlaceSource.Value));
+
     // S5 and open item #75: the splitter owns neither the public flag nor an Owner's kind, so a stored segment keeps its own.
     // D1: the zones too are judged once, when the splitter first builds the segment; a stored zone this machine does not know counts as absent.
-    // A Leg's end zone and country follow its end: they are kept only while the stored end equals the new one, so an open Leg that crosses a border moves on with the boat.
+    // A Leg's end zone follows its end: it is kept only while the stored end equals the new one. A Stay's country is kept once stored (a Leg has none).
     public static Segment KeepOwnerChoices(Segment incoming, Segment stored)
     {
         bool endMoved = stored.Kind == SegmentKind.Leg && stored.End != incoming.End;
@@ -113,11 +130,26 @@ internal static class SegmentChecks
             PublicVisible = stored.PublicVisible,
             StartTimeZone = SegmentZones.Find(stored.StartTimeZone) is null ? incoming.StartTimeZone : stored.StartTimeZone,
             EndTimeZone = endMoved || SegmentZones.Find(stored.EndTimeZone) is null ? incoming.EndTimeZone : stored.EndTimeZone,
-            StartCountry = SegmentCountries.IsValid(stored.StartCountry) ? stored.StartCountry : SegmentCountries.OrNull(incoming.StartCountry),
-            EndCountry = !endMoved && SegmentCountries.IsValid(stored.EndCountry) ? stored.EndCountry : SegmentCountries.OrNull(incoming.EndCountry),
+            Country = stored.Kind == SegmentKind.Stay && SegmentCountries.IsValid(stored.Country) ? stored.Country : SegmentCountries.OrNull(incoming.Country),
         };
-        return stored.Kind == SegmentKind.Stay && stored.StayKindSource == StayKindSource.Owner
-            ? kept with { StayKind = stored.StayKind, StayKindSource = StayKindSource.Owner }
+        if (stored.Kind != SegmentKind.Stay)
+        {
+            return kept;
+        }
+
+        if (stored.StayKindSource == ValueSource.Owner)
+        {
+            kept = kept with { StayKind = stored.StayKind, StayKindSource = ValueSource.Owner };
+        }
+
+        // The place follows the kind: an Owner's value is never overwritten, else a stored name stays (an ordinary run keeps it; only a Rebuild derives it again).
+        if (stored.PlaceSource == ValueSource.Owner)
+        {
+            return kept with { Place = stored.Place, PlaceSource = ValueSource.Owner };
+        }
+
+        return incoming.PlaceSource != ValueSource.Owner && SegmentPlaces.OrNull(stored.Place) is { } name
+            ? kept with { Place = name, PlaceSource = stored.PlaceSource ?? ValueSource.Detected }
             : kept;
     }
 
@@ -134,10 +166,11 @@ internal static class SegmentChecks
     {
         Start = Trim(segment.Start),
         End = Trim(segment.End),
-        StartCountry = SegmentCountries.OrNull(segment.StartCountry),
-        EndCountry = SegmentCountries.OrNull(segment.EndCountry),
+        Country = segment.Kind == SegmentKind.Stay ? SegmentCountries.OrNull(segment.Country) : null,
+        Place = segment.Kind == SegmentKind.Stay ? SegmentPlaces.OrNull(segment.Place) : null,
+        PlaceSource = segment.Kind == SegmentKind.Stay && SegmentPlaces.OrNull(segment.Place) is not null ? segment.PlaceSource ?? ValueSource.Detected : null,
         StayKind = segment.Kind == SegmentKind.Stay ? segment.StayKind ?? StayKind.Marina : null,
-        StayKindSource = segment.Kind == SegmentKind.Stay ? segment.StayKindSource ?? StayKindSource.Default : null,
+        StayKindSource = segment.Kind == SegmentKind.Stay ? segment.StayKindSource ?? ValueSource.Default : null,
     };
 
     private static DateTimeOffset Trim(DateTimeOffset value) => StoredInstant.FromEpochMilliseconds(StoredInstant.ToEpochMilliseconds(value));

@@ -86,6 +86,7 @@ Check the result:
 - The same with `--prefix sprites/` should print 8.
 
 If a `curl` fails the file is missing and the count is short: re-run the loop (it overwrites).
+The Seamap chart's own sprite sheet is added to `sprites/` in section 3e.
 The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x uses; if Protomaps changes them, update `scripts/basemap-fetch-assets.ps1` (local development only) and this block together.
 
 ## 3c. GeoNames, the whole world (place names)
@@ -118,8 +119,8 @@ The cruising countries alone (the US excepted) are about 2.8 MB zipped, but the 
 
 This turns the GeoNames copy from section 3c into one PMTiles file that a reader can fetch by byte range (a lookup reads a few KB, not the whole world).
 The file is a vector tile file at **one zoom, 11** (tiles about 19 km wide), so a lookup around a point reads one to four tiles.
-Built on a Mac on 2026-12-14 from `allCountries.zip` with tippecanoe 2.79.0 it gave: **13,485,011 places** (the same as the zip), **507,041 tiles**, **417 MB**, the largest tile 145 KB gzipped, none over 1 MB, about 7 minutes.
-Nothing reads it yet, and nothing else changes: it is one new blob, `geonames-<yyyymmdd>.pmtiles`, in the `basemap` container.
+Built on a Mac on 2026-12-14 from `allCountries.zip` with tippecanoe 2.79.0 it gave: **13,485,011 places** (the same as the zip), **507,041 tiles**, **417 MB**, the largest tile 145 KB gzipped, none over 1 MB, about 7 minutes. With the `region` property (decision #133) the same build gave **431 MB** (430,811,145 bytes, 507,041 tiles) in about 4 minutes.
+It is one blob, `geonames-<yyyymmdd>.pmtiles`, in the `basemap` container. **A file built before `region` was added has no region: upload and choose the new one, then run a Rebuild** so the Stays get their country and place name (decision #133).
 The conversion runs on a Mac, not in Cloud Shell: tippecanoe is a C++ tool with no ready-made Linux download, Cloud Shell has no root, and its home holds only about 5 GB, less than the conversion needs (a 2.5 GB GeoJSON file plus several GB of tippecanoe temporary files).
 Only the finished 417 MB file goes up, so the "nothing through a dev box" rule of section 2 (written for the 130 GB basemap) does not apply.
 This is the by-hand route; a build started by a queue message is the later phase of open item #90 and replaces these steps.
@@ -141,11 +142,13 @@ Run these from the project root on the Mac, in a terminal where you are signed i
    ```
    az storage blob download --account-name svnashastorage --auth-mode login -c basemap -n "geonames-$day.zip" -f .nasha-data/geonames/allCountries.zip
    ```
-3. Convert it to newline-delimited GeoJSON, one place per line. The columns kept are the id, name, position, feature class and code, country code and population; the other GeoNames columns (ascii and alternate names, alternate country codes, admin codes, elevation, time zone, date) are left out on purpose.
+3. Convert it to newline-delimited GeoJSON, one place per line. The columns kept are the id, name, position, feature class and code, country code, **region** and population; the other GeoNames columns (ascii and alternate names, alternate country codes, elevation, time zone, date) are left out on purpose. **`region`** is the name of the place's first-level administrative area (GeoNames `admin1`, so a Florida place says Florida), or empty. The awk program (`.nasha-data/geonames/geonames-to-geojsonl.awk`, the same text as inside `.nasha-data/geonames-pmtiles.ps1`) reads the unzipped file **twice**: the first pass collects the names of the rows of class `A`, code `ADM1` by `<country>.<admin1 code>` (columns 9 and 11), the second writes each place with its region.
    ```
-   unzip -p .nasha-data/geonames/allCountries.zip allCountries.txt | awk -F'\t' '{n=$2; gsub(/\\/,"\\\\",n); gsub(/"/,"\\\"",n); p=($15==""?0:$15); printf "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[%s,%s]},\"properties\":{\"id\":%s,\"name\":\"%s\",\"class\":\"%s\",\"code\":\"%s\",\"country\":\"%s\",\"population\":%s}}\n",$6,$5,$1,n,$7,$8,$9,p}' > .nasha-data/geonames/allCountries.geojsonl
+   unzip -p .nasha-data/geonames/allCountries.zip allCountries.txt > .nasha-data/geonames/allCountries.txt
+   awk -f .nasha-data/geonames/geonames-to-geojsonl.awk .nasha-data/geonames/allCountries.txt .nasha-data/geonames/allCountries.txt > .nasha-data/geonames/allCountries.geojsonl
    wc -l .nasha-data/geonames/allCountries.geojsonl
    ```
+   The script `.nasha-data/geonames-pmtiles.ps1 -SkipUpload` does steps 3 to 5 for you. It stops before the upload if the file is over 600 MB.
    `wc -l` must say about 13.5 million lines (13,485,011 for the 2026-12-13 copy; the file grows by a few thousand a month). Coordinates are longitude then latitude, as GeoJSON requires. The extension `.geojsonl` is deliberate: the file is one Feature per line, not one JSON document.
 4. Build the tiles. Zoom 11 only, and nothing dropped (without the two `--no-` flags tippecanoe throws points away from crowded tiles):
    ```
@@ -159,11 +162,52 @@ Run these from the project root on the Mac, in a terminal where you are signed i
    az storage blob upload --account-name svnashastorage --auth-mode login --overwrite -f .nasha-data/geonames/allCountries.pmtiles -c basemap -n "geonames-$day.pmtiles"
    ```
    Then read it back: `az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "geonames-$day.pmtiles" --query "properties.contentLength"` must equal the local file size.
-7. **Choose it as Owner:** open Settings, Map and tracking, Basemap, pick the file in "GeoNames file in use" and save, then run a Rebuild so the stored countries come from it. With no file chosen, or a chosen one that is gone, the lookup gives no country and the row says so.
+7. **Choose it as Owner:** open Settings, Map and tracking, Basemap, pick the file in "GeoNames file in use" and save, then run a Rebuild so the stored countries and place names come from it. With no file chosen, or a chosen one that is gone, the lookups give nothing and the row says so. The same file draws the GeoNames places on the maps when the "Draw GeoNames places" switches in that group are on.
 8. A newer GeoNames copy gets a new dated name (section 3c, then these steps) and is chosen the same way; keep the old files until the setting no longer names them, then delete the old blob with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n geonames-<old>.pmtiles`. The local `allCountries.geojsonl` (2.5 GB) can be deleted once the upload is read back.
 
-Credit: GeoNames is CC BY 4.0, so any page that shows a name from this file must credit GeoNames.
+Credit: GeoNames is CC BY 4.0, so any page that shows a name from this file must credit GeoNames (the site footer and a map's attribution do).
 Positions in the tiles are rounded to about 5 m by the tile grid, and a tile carries a border of its neighbours' points, so a reader that merges tiles must drop repeats by `id`.
+
+## 3e. Seamap, the whole world (seamarks), copied by Azure
+
+Open Waters publishes the Seamap seamark tiles (buoys, beacons, lights, marinas, hazards) as a dated whole-planet archive, `https://tiles.openwaters.io/seamap/<yyyy-mm-dd>.pmtiles` (the 2026-12-07 build is about 30.6 GB, byte ranges supported).
+The licence is CC BY 4.0 on top of OpenStreetMap's ODbL: wherever it is shown, credit "© Open Waters: Seamap" and "© OpenStreetMap contributors".
+The site reads it only when the Owner chooses it in Settings (step 6) and switches a Seamap map switch on; this step only puts the file in the container under a dated name, like the others: `seamap-<yyyymmdd>.pmtiles`.
+
+Same method as section 2: Azure copies it by itself, nothing goes through the Cloud Shell disk, and the copy carries on if you close the session.
+In Cloud Shell (Bash):
+
+1. Pick the build and check that it exists and its size (the latest build day is in `https://tiles.openwaters.io/seamap/tiles.json`, in `description`):
+   ```
+   src=2026-12-07
+   name="seamap-${src//-/}.pmtiles"
+   curl -sIL -A "svnasha-runbook/1.0 (https://sailingnasha.com)" "https://tiles.openwaters.io/seamap/$src.pmtiles" | grep -i -E "^HTTP|content-length|accept-ranges"
+   ```
+   Expect `200` and a length of about 30 GB.
+2. Start the copy (it returns at once with no output):
+   ```
+   az account set --subscription sub-free
+   az rest --method put --url "https://svnashastorage.blob.core.windows.net/basemap/$name" --resource "https://storage.azure.com/" --headers "x-ms-version=2023-11-03" "x-ms-copy-source=https://tiles.openwaters.io/seamap/$src.pmtiles" "Content-Length=0"
+   ```
+3. Watch it (any time, from any Cloud Shell; `progress` is bytes copied over total bytes, and 30 GB takes a while):
+   ```
+   az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "$name" --query "properties.copy.{status:status,progress:progress,reason:statusDescription}" -o json
+   ```
+   `status` goes `pending` to `success`. `failed` or `aborted`: read `reason` and start again.
+4. Read it back: `az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "$name" --query "properties.contentLength"` must equal the length from step 1.
+5. A newer build gets a new dated name and the old blob is deleted once nothing uses it: `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n seamap-<old>.pmtiles`. Each file is 30 GB of storage, so keep one.
+6. **Choose it as Owner:** Settings, Map and tracking, Basemap, "Seamap file in use". With none chosen the seamarks are simply not available (the token answer has no `seamapFile`). Then switch on "Draw Seamap seamarks on the public map" and/or "on the private map".
+7. **The chart's sprite sheet (run this one on the Mac from the project root, not in Cloud Shell) goes beside the map's sprites, never from openwaters.io:** the four files `freenauticalchart.json`, `freenauticalchart.png`, `freenauticalchart@2x.json` and `freenauticalchart@2x.png` ship in the npm package `@openwaters/seamap` (`sprites/dist/`, version pinned in `Webs/NashaSite/package.json`; the layers and the sheet must always be the same version). After `pnpm install` in `Webs/NashaSite`:
+   ```
+   az storage blob upload-batch --account-name svnashastorage --auth-mode login -d basemap -s Webs/NashaSite/node_modules/@openwaters/seamap/sprites/dist --pattern "freenauticalchart*" --destination-path sprites --overwrite --content-cache-control "public, max-age=86400"
+   ```
+   `az storage blob list ... --prefix sprites/` then prints 12 (the 8 of section 3 and these 4).
+8. **Fonts:** the chart asks for Noto Sans Regular, Italic and Medium Italic. The container has Regular, Italic and Medium (section 3) but no Medium Italic, so the chart's hazard depths are drawn in Italic (`seamapFont` in `seamap-layers.ts`); nothing more needs uploading.
+
+Credit shown on a map while the layer is on: "© Open Waters: Seamap, © OpenStreetMap contributors".
+
+If Azure's copy fails with a 4xx from the source, the likely cause is Open Waters' rule that a request must carry a `User-Agent` naming the project (the copy service sends its own); the status description says so.
+The fallback is a regional file cut with `pmtiles extract` (the git-ignored script `.nasha-data/seamap-extract.ps1` does it locally, 78 MB for BVI to Florida) and uploaded as in section 4.
 
 ## 4. A smaller regional file instead
 

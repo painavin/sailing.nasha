@@ -11,7 +11,6 @@ import {
   NavigationControl,
   ScaleControl,
   type StyleSpecification,
-  type FilterSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // The worker is given explicitly (as the site does), also when there is no basemap and register-pmtiles is not called.
@@ -27,14 +26,9 @@ import {
   trailLines,
 } from './mapdata';
 import { prefersReducedMotion } from './playback';
-import { addSeamap, removeSeamap, seamapParts } from './seamap';
-import {
-  KIND_CHOICES,
-  KIND_COLOURS,
-  kindColourExpression,
-  kindFilterExpression,
-  type PlaceKindWord,
-} from './placekinds';
+import { addPlaces, removePlaces, type PlacesArchive } from '@site/components/map/place-layers';
+import { addSeamap, removeSeamap, seamapParts } from '@site/components/map/seamap-layers';
+import { KIND_CHOICES, KIND_COLOURS, type PlaceKindWord } from '@site/components/map/place-kinds';
 import { showZoom, type MapFocus } from './saved';
 import type { Paint } from './trace';
 import type { AttemptView } from './visible';
@@ -48,12 +42,6 @@ interface BasemapAnswer {
   geoNamesFile?: string | null;
   // The Seamap seamark tiles (Local only), or null/absent when the file is not there.
   seamapFile?: string | null;
-}
-
-// Where the GeoNames places file is read from; registered with the same token as the basemap.
-interface PlacesArchive {
-  base: string;
-  file: string;
 }
 
 function isBasemapAnswer(value: unknown): value is BasemapAnswer {
@@ -284,64 +272,6 @@ function addLayers(map: MapLibreMap, theme: MapTheme): void {
   });
 }
 
-const PLACES_SOURCE = 'geonames';
-// The tile file holds zoom 11 only (docs/guides/place-index.md); the dots show from there and the names from 13.
-const PLACES_MIN_ZOOM = 11;
-const PLACE_LABELS_MIN_ZOOM = 13;
-
-function placesOn(map: MapLibreMap, places: PlacesArchive, labels: boolean, theme: MapTheme): void {
-  if (map.getSource(PLACES_SOURCE)) {
-    return;
-  }
-  map.addSource(PLACES_SOURCE, { type: 'vector', url: `pmtiles://${places.base}/${places.file}` });
-  map.addLayer({
-    id: 'geonames-dots',
-    type: 'circle',
-    source: PLACES_SOURCE,
-    'source-layer': 'places',
-    minzoom: PLACES_MIN_ZOOM,
-    paint: {
-      'circle-radius': 4.5,
-      'circle-color': kindColourExpression() as unknown as string,
-      'circle-stroke-color': theme === 'dark' ? '#0b1118' : '#ffffff',
-      'circle-stroke-width': 1.5,
-    },
-  });
-  // Names need the basemap's glyphs; the plain background has none.
-  if (labels) {
-    map.addLayer({
-      id: 'geonames-labels',
-      type: 'symbol',
-      source: PLACES_SOURCE,
-      'source-layer': 'places',
-      minzoom: PLACE_LABELS_MIN_ZOOM,
-      layout: {
-        'text-field': ['get', 'name'],
-        'text-font': ['Noto Sans Regular'],
-        'text-size': 12,
-        'text-offset': [0, 0.9],
-        'text-anchor': 'top',
-      },
-      paint: {
-        'text-color': theme === 'dark' ? '#e6edf3' : '#1b2733',
-        'text-halo-color': theme === 'dark' ? '#0b1118' : '#ffffff',
-        'text-halo-width': 1.5,
-      },
-    });
-  }
-}
-
-function placesOff(map: MapLibreMap): void {
-  for (const id of ['geonames-labels', 'geonames-dots']) {
-    if (map.getLayer(id)) {
-      map.removeLayer(id);
-    }
-  }
-  if (map.getSource(PLACES_SOURCE)) {
-    map.removeSource(PLACES_SOURCE);
-  }
-}
-
 function setData(
   map: MapLibreMap,
   source: (typeof LAYER_SOURCES)[number],
@@ -478,22 +408,14 @@ export function MapView({
       return;
     }
     if (showPlaces && places) {
-      placesOn(map, places, basemap === true, theme);
-      const filter = kindFilterExpression(shownKinds) as FilterSpecification;
-      for (const id of ['geonames-labels', 'geonames-dots']) {
-        if (map.getLayer(id)) {
-          map.setFilter(id, filter);
-        }
-      }
-      if (map.getLayer('raw-line')) {
-        for (const id of ['geonames-labels', 'geonames-dots']) {
-          if (map.getLayer(id)) {
-            map.moveLayer(id, 'raw-line');
-          }
-        }
-      }
+      addPlaces(map, places, {
+        labels: basemap === true,
+        theme,
+        before: 'raw-line',
+        shown: shownKinds,
+      });
     } else {
-      placesOff(map);
+      removePlaces(map);
     }
   }, [ready, showPlaces, places, basemap, theme, shownKinds]);
 

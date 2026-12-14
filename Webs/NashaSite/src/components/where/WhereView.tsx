@@ -8,7 +8,9 @@ import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
 import { browserStorage, readRolesCache } from '../../lib/roles-cache';
 import { MAP_SETUP_FAILED } from '../map/tracks-api';
+import { chosenOverlays } from '../map/map-overlays';
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
+import { usePublicSite } from '../../lib/public-site/use-public-site';
 import { withKind } from '../map/stay-kind';
 import TrackMap from '../map/TrackMap';
 import type { Bounds, MapMarker, MapPadding, StayKind, StayPoint } from '../map/types';
@@ -160,6 +162,12 @@ export default function WhereView({ audience }: { audience: Audience }) {
   const player = usePlayer(startMs, endMs);
   const motion = motionAt(points, player.timeMs);
   const basemap = useRenewedBasemap(ready?.basemap ?? null);
+  // The Owner's display switches for this map: the crew and Owner map is the private one, the Where we are page of visitors the public one.
+  const overlays = chosenOverlays(
+    basemap,
+    usePublicSite().values,
+    audience === 'crew' ? 'private' : 'public',
+  );
   const timeZone = ready?.timeZone ?? 'UTC';
   const rulesOff = ready?.rulesOff === true;
   const newestMotion = useMemo(() => (ready === null ? null : liveMotion(ready)), [ready]);
@@ -253,6 +261,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
             basemapUrl={basemap.baseUrl}
             basemapToken={basemap.token}
             basemapTilesFile={basemap.tilesFile}
+            overlays={overlays}
             timeZone={timeZone}
             markers={markers}
             colorBy={colourBySpeed ? 'speed' : 'none'}

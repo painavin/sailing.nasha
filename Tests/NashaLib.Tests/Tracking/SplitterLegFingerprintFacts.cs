@@ -29,8 +29,9 @@ public sealed class SplitterLegFingerprintFacts
     private static string LegFingerprint(LegStaySplit split)
     {
         // The zones came later (open item #87); the fingerprint is of what a Leg was before them.
-        string json = JsonSerializer.Serialize(split.Segments.Where(segment => segment.Kind == SegmentKind.Leg).Select(segment => segment with { StartTimeZone = null, EndTimeZone = null, StartCountry = null, EndCountry = null, Checkpoint = null }).ToList())
-            .Replace(",\"StartTimeZone\":null,\"EndTimeZone\":null,\"StartCountry\":null,\"EndCountry\":null,\"Checkpoint\":null", string.Empty, StringComparison.Ordinal);
+        string json = JsonSerializer.Serialize(split.Segments.Where(segment => segment.Kind == SegmentKind.Leg).Select(segment => segment with { StartTimeZone = null, EndTimeZone = null, Country = null, Place = null, PlaceSource = null, Checkpoint = null }).ToList())
+            .Replace(",\"Place\":null,\"PlaceSource\":null", string.Empty, StringComparison.Ordinal)
+            .Replace(",\"StartTimeZone\":null,\"EndTimeZone\":null,\"Country\":null,\"Checkpoint\":null", string.Empty, StringComparison.Ordinal);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
     }
 

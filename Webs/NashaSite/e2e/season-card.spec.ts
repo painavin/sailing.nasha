@@ -97,6 +97,10 @@ test.describe('Where we are: the season card general plans', () => {
     const stored = await page.evaluate((key) => window.localStorage.getItem(key), KEY);
     expect((JSON.parse(stored ?? '{}') as { values: unknown }).values).toEqual({
       generalPlans: '',
+      geoNamesPublic: false,
+      geoNamesPrivate: false,
+      seamapPublic: false,
+      seamapPrivate: false,
     });
   });
 

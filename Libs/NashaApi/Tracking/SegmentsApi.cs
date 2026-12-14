@@ -180,7 +180,9 @@ public sealed class SegmentsApi(
         track,
         owner ? segment.PublicVisible : null,
         segment.Kind == SegmentKind.Stay ? (segment.StayKind ?? StayKind.Marina).ToString() : null,
-        segment.Kind == SegmentKind.Stay ? (segment.StayKindSource ?? StayKindSource.Default).ToString() : null);
+        segment.Kind == SegmentKind.Stay ? (segment.StayKindSource ?? ValueSource.Default).ToString() : null,
+        segment.Kind == SegmentKind.Stay ? segment.Place : null,
+        segment.Kind == SegmentKind.Stay && segment.Place is not null ? (segment.PlaceSource ?? ValueSource.Detected).ToString() : null);
 
     private static Result<(DateTimeOffset From, DateTimeOffset Until)> ParseQuery(SegmentsQuery query, DateTimeOffset now, SegmentOptions settings)
     {

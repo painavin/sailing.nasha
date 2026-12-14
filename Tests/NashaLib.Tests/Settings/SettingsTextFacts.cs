@@ -64,7 +64,7 @@ public sealed partial class SettingsTextFacts
     {
         InMemorySettingsStore store = new();
         FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
-        SettingsService service = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles(), new Tiles(SettingsCatalog.GeoNamesChoiceSource)], time);
+        SettingsService service = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles(), new Tiles(SettingsCatalog.GeoNamesChoiceSource), new Tiles(SettingsCatalog.SeamapChoiceSource)], time);
         SettingsApi api = new(service, new RoleGuard(), new People(), new ServiceIdentity("NashaWeb", "1.2.3+abcdef012345"), Options.Create(new NashaOptions { Environment = NashaEnvironment.Local }));
 
         SettingsResponse response = (await api.ListAsync(ApiHarness.SignedIn(Guid.NewGuid(), Role.Owner), CancellationToken.None)).Value;
@@ -94,7 +94,7 @@ public sealed partial class SettingsTextFacts
     {
         InMemorySettingsStore store = new();
         FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
-        SettingsService service = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles(), new Tiles(SettingsCatalog.GeoNamesChoiceSource)], time);
+        SettingsService service = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles(), new Tiles(SettingsCatalog.GeoNamesChoiceSource), new Tiles(SettingsCatalog.SeamapChoiceSource)], time);
         List<string> messages = new();
 
         // Validator messages for a bad value of every kind of setting, and for no value at all.
@@ -121,7 +121,7 @@ public sealed partial class SettingsTextFacts
 
         // Confirmation messages (alarms, zones, lowering the delay, the hold-back at 0) and the unknown-setting message.
         IReadOnlyList<SettingDefinition> wired = SettingsServiceFacts.WiredAlarmCatalog;
-        SettingsService confirming = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles(), new Tiles(SettingsCatalog.GeoNamesChoiceSource)], time, wired);
+        SettingsService confirming = new(store, new SettingsReader(store, time), new InMemoryAuditLog(), [], [new Tiles(), new Tiles(SettingsCatalog.GeoNamesChoiceSource), new Tiles(SettingsCatalog.SeamapChoiceSource)], time, wired);
         foreach ((string key, JsonNode value) in new (string, JsonNode)[] { (SettingKeys.AlertWindKnots, JsonValue.Create(40m)), (SettingKeys.PublicHoldBackNm, JsonValue.Create(0m)) })
         {
             Result<SettingState> asked = await confirming.SaveAsync(new SettingsEdit("o", _owner, key, "\"default\""), value, CancellationToken.None);

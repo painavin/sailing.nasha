@@ -103,7 +103,7 @@ public sealed class BasemapHostFacts : IDisposable
         await using WebApplication _ = app;
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/basemap/seamap.pmtiles")).StatusCode);
 
-        File.WriteAllBytes(Path.Combine(_dir, BasemapOptions.DefaultSeamapFile), _tiles);
+        File.WriteAllBytes(Path.Combine(_dir, BasemapOptions.DefaultLocalSeamapFile), _tiles);
         HttpRequestMessage request = new(HttpMethod.Get, "/basemap/seamap.pmtiles") { Headers = { Range = new RangeHeaderValue(10, 19) } };
         HttpResponseMessage response = await client.SendAsync(request);
 

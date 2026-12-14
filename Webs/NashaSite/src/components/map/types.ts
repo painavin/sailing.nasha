@@ -5,6 +5,8 @@
 // (anchorage and marina points) arrive with the detector. Everything on this map is exact position data:
 // Crew and up only, fetched after sign-in, never built into a page (S6).
 
+import type { MapOverlays } from './map-overlays';
+
 export type MapTheme = 'light' | 'dark';
 
 export type MapProviderName = 'maplibre';
@@ -41,10 +43,10 @@ export interface TrackCollection {
 export type StayKind = 'Anchor' | 'Mooring' | 'Marina';
 
 // Where the kind came from: the server's default, a detector, or the Owner's own choice.
-export type StayKindSource = 'Default' | 'Detected' | 'Owner';
+export type ValueSource = 'Default' | 'Detected' | 'Owner';
 
 // A place the boat stayed: the centre is the mean of its GPS fixes and RadiusM the largest distance from it (the public
-// answer has no radius). Approximate is a Stay found across a tracker gap, drawn dashed and hollow. No place name exists yet.
+// answer has no radius). Approximate is a Stay found across a tracker gap, drawn dashed and hollow.
 export interface StayPoint {
   id: string;
   lon: number;
@@ -52,7 +54,7 @@ export interface StayPoint {
   // The kind in words, for the marker's name, tooltip and popup ("Stay at anchor").
   label: string;
   kind: StayKind;
-  kindSource?: StayKindSource;
+  kindSource?: ValueSource;
   startedAt: string;
   endedAt: string;
   radiusM?: number;
@@ -61,6 +63,8 @@ export interface StayPoint {
   publicVisible?: boolean;
   // Nights spent there, counted in the boat's zone; absent where the page was not given enough to count them.
   nights?: number;
+  // The GeoNames place name at the Stay's centre, as the server sent it (the public answer carries it only for a Stay the public may see); absent when there is none.
+  place?: string;
 }
 
 // 'speed' colours the selected leg (every leg when none is selected) by speed over the ground, from the leg's own
@@ -101,6 +105,8 @@ export interface TrackingRequest {
 
 export interface TrackMapProps {
   tracks: TrackCollection;
+  // Extra layers the Owner switched on for this map (GeoNames places, Seamap seamarks); absent or null files draw nothing.
+  overlays?: MapOverlays;
   stays?: readonly StayPoint[];
   // Where to fit the view; defaults to the extent of the tracks.
   bounds?: Bounds;

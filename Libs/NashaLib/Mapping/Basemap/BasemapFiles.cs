@@ -60,7 +60,7 @@ public sealed partial class BasemapFiles(IOptions<BasemapOptions> options, IOpti
     // The Seamap seamark tiles for the Owner's analyzer map (Local only).
     public Result<BasemapFile> Seamap()
     {
-        string path = options.Value.ResolvedSeamapFile;
+        string path = options.Value.ResolvedLocalSeamapFile;
         return System.IO.File.Exists(path)
             ? new BasemapFile(path, "application/octet-stream")
             : Error.NotFound($"Seamap file not found. Looked in {path}. See {DocPath}.");

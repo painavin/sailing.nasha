@@ -38,7 +38,7 @@ public sealed class StayKindDetectorFacts
     {
         Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay);
 
-        Assert.Equal((StayKind.Marina, StayKindSource.Default), StayKindDetector.Guess(stay));
+        Assert.Equal((StayKind.Marina, ValueSource.Default), StayKindDetector.Guess(stay));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class StayKindStoredFacts
         Segment read = Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
         Result<SegmentWriteCounts> again = await Store.UpsertAsync(Vessels.Nasha, [stay], None);
 
-        Assert.Equal((StayKind.Marina, StayKindSource.Default), (read.StayKind!.Value, read.StayKindSource!.Value));
+        Assert.Equal((StayKind.Marina, ValueSource.Default), (read.StayKind!.Value, read.StayKindSource!.Value));
         Assert.Equal(new SegmentWriteCounts(0, 0, 1), again.Value);
     }
 
@@ -179,7 +179,7 @@ public sealed class StayKindStoredFacts
 
         StoredLegVisibility listed = Assert.Single((await Store.ListVisibilityAsync(Vessels.Nasha, None)).Value);
 
-        Assert.Equal((StayKind.Mooring, StayKindSource.Owner, false), (listed.StayKind!.Value, listed.StayKindSource!.Value, listed.StayKindUnreadable));
+        Assert.Equal((StayKind.Mooring, ValueSource.Owner, false), (listed.StayKind!.Value, listed.StayKindSource!.Value, listed.StayKindUnreadable));
     }
 }
 
@@ -231,13 +231,13 @@ public sealed class StayKindRebuildFacts
         List<Segment> first = await StaysAsync(store);
         await store.SetStayKindAsync(Vessels.Nasha, first[0].Id, StayKind.Anchor, None);
         // A detected kind (a future detector's guess) is not the Owner's: the next run replaces it with the current guess.
-        await store.UpsertAsync(Vessels.Nasha, [first[1] with { StayKind = StayKind.Mooring, StayKindSource = StayKindSource.Detected, DistanceM = 1 }], None);
+        await store.UpsertAsync(Vessels.Nasha, [first[1] with { StayKind = StayKind.Mooring, StayKindSource = ValueSource.Detected, DistanceM = 1 }], None);
 
         SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
 
         List<Segment> after = await StaysAsync(store);
-        Assert.Equal((StayKind.Anchor, StayKindSource.Owner), (after[0].StayKind!.Value, after[0].StayKindSource!.Value));
-        Assert.Equal((StayKind.Marina, StayKindSource.Default), (after[1].StayKind!.Value, after[1].StayKindSource!.Value));
+        Assert.Equal((StayKind.Anchor, ValueSource.Owner), (after[0].StayKind!.Value, after[0].StayKindSource!.Value));
+        Assert.Equal((StayKind.Marina, ValueSource.Default), (after[1].StayKind!.Value, after[1].StayKindSource!.Value));
         Assert.Equal((1, 0), (run.StayKindsKept, run.StayKindsLost));
     }
 
@@ -281,7 +281,7 @@ public sealed class StayKindRebuildFacts
 
         Segment moved = Assert.Single(await StaysAsync(store), segment => segment.Start == SyntheticTrack.Origin.AddHours(5));
         Assert.False(moved.PublicVisible);
-        Assert.Equal((StayKind.Mooring, StayKindSource.Owner), (moved.StayKind!.Value, moved.StayKindSource!.Value));
+        Assert.Equal((StayKind.Mooring, ValueSource.Owner), (moved.StayKind!.Value, moved.StayKindSource!.Value));
         Assert.Equal((1, 1), (run.HiddenStaysByOverlap, run.StayKindsByOverlap));
         Assert.Equal((1, 1), (run.HiddenStaysLost, run.StayKindsLost));
     }
@@ -300,7 +300,7 @@ public sealed class StayKindRebuildFacts
         await processor.RunAsync(Run(true), None);
 
         Segment merged = Assert.Single(await StaysAsync(store));
-        Assert.Equal((StayKind.Mooring, StayKindSource.Owner), (merged.StayKind!.Value, merged.StayKindSource!.Value));
+        Assert.Equal((StayKind.Mooring, ValueSource.Owner), (merged.StayKind!.Value, merged.StayKindSource!.Value));
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public sealed class StayKindRebuildFacts
         Assert.Equal(PassageLogProcessor.LossMessage(new OwnerChoiceLoss(0, 1, 2)), refused.Error.Message);
         Assert.Contains("1 hidden stay and 2 stay kinds you set would be lost", refused.Error.Message, StringComparison.Ordinal);
         Assert.True(confirmed.IsSuccess);
-        Assert.Equal((StayKind.Marina, StayKindSource.Default), (Assert.Single(await StaysAsync(store)).StayKind!.Value, Assert.Single(await StaysAsync(store)).StayKindSource!.Value));
+        Assert.Equal((StayKind.Marina, ValueSource.Default), (Assert.Single(await StaysAsync(store)).StayKind!.Value, Assert.Single(await StaysAsync(store)).StayKindSource!.Value));
     }
 
     [Fact]
@@ -419,10 +419,10 @@ public sealed class StayKindApiFacts
         Result<StayKindResponse> set = await Api.SetAsync(LogbookApiFixture.Owner, stay.Id, new StayKindRequest(StayKind.Anchor), None);
         Result<StayKindResponse> again = await Api.SetAsync(LogbookApiFixture.Owner, stay.Id, new StayKindRequest(StayKind.Anchor), None);
 
-        Assert.Equal(new StayKindResponse(StayKind.Anchor, StayKindSource.Owner), set.Value);
+        Assert.Equal(new StayKindResponse(StayKind.Anchor, ValueSource.Owner), set.Value);
         Assert.Equal(set.Value, again.Value);
         Segment stored = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Single(segment => segment.Kind == SegmentKind.Stay);
-        Assert.Equal((StayKind.Anchor, StayKindSource.Owner), (stored.StayKind!.Value, stored.StayKindSource!.Value));
+        Assert.Equal((StayKind.Anchor, ValueSource.Owner), (stored.StayKind!.Value, stored.StayKindSource!.Value));
         Assert.All(_audit.Entries, entry => Assert.Equal(AuditActions.TrackingStayKind, entry.Action));
         Assert.Equal(["kind", "kind"], _audit.Entries.Select(entry => Assert.Single(entry.ChangedFields)));
         Assert.DoesNotContain(stay.Id, string.Join('|', _audit.Entries.Select(entry => entry.TargetId)), StringComparison.Ordinal);

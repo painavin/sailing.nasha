@@ -16,6 +16,8 @@ export interface BasemapAccess {
   tilesFile: string;
   // The GeoNames place file chosen in Settings (the Owner's analyzer map only), read with the same token; null or absent when none is chosen.
   geoNamesFile?: string | null;
+  // The chosen Seamap seamark file (seamap-yyyymmdd.pmtiles; Local: seamap.pmtiles); null or absent when none is chosen.
+  seamapFile?: string | null;
 }
 
 // Ask again this long before expiry. The server hands out a fresh token once less than its renewal margin (15 minutes)

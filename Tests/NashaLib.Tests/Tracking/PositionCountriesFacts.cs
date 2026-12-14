@@ -1,4 +1,4 @@
-// The country of a segment (open items #88 and #90, decision #131): what the processor stores for a Stay and a Leg, and the rules an ordinary run and a Rebuild keep. Positions are made up.
+// The country and the place name of a Stay (decision #133, narrowing #131): what the processor stores for a Stay from its centre, none for a Leg, and the rules an ordinary run and a Rebuild keep. Positions are made up.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,9 +12,11 @@ using Xunit;
 
 namespace NashaLib.Tests;
 
-internal sealed class FakeCountries(Func<double, double, string?> rule) : IPositionCountries
+internal sealed class FakeCountries(Func<double, double, string?> rule, Func<double, double, string?>? placeRule = null) : IPositionCountries
 {
     public int Lookups { get; private set; }
+
+    public int PlaceLookups { get; private set; }
 
     public Task<string?> CountryAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
@@ -22,13 +24,19 @@ internal sealed class FakeCountries(Func<double, double, string?> rule) : IPosit
         return Task.FromResult(rule(latitude, longitude));
     }
 
-    public static FakeCountries Always(string? code) => new((_, _) => code);
+    public Task<string?> PlaceNameAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        PlaceLookups++;
+        return Task.FromResult(placeRule?.Invoke(latitude, longitude));
+    }
+
+    public static FakeCountries Always(string? code, string? place = null) => new((_, _) => code, (_, _) => place);
 }
 
 public sealed class PositionCountriesFacts
 {
     [Fact]
-    public async Task ALegGetsTheCountriesAtItsStartAndEndAndAStayAtItsCentre()
+    public async Task AStayGetsItsCountryAtItsCentreAndALegGetsNone()
     {
         // South of 1.08 degrees north is "AA", further north "BB"; the track sails north across it.
         FakeCountries byPlace = new((latitude, _) => latitude < 1.08 ? "AA" : "BB");
@@ -38,33 +46,36 @@ public sealed class PositionCountriesFacts
         await rig.ProcessAsync();
 
         List<Segment> stored = [.. await rig.StoredAsync()];
-        Segment leg = Assert.Single(stored, segment => segment.Kind == SegmentKind.Leg);
-        Assert.Equal(("AA", "BB"), (leg.StartCountry, leg.EndCountry));
-        Assert.Equal([("AA", "AA"), ("BB", "BB")], stored.Where(segment => segment.Kind == SegmentKind.Stay).Select(stay => (stay.StartCountry, stay.EndCountry)));
+        Assert.Null(Assert.Single(stored, segment => segment.Kind == SegmentKind.Leg).Country);
+        Assert.Equal(["AA", "BB"], stored.Where(segment => segment.Kind == SegmentKind.Stay).Select(stay => stay.Country));
     }
 
     [Fact]
-    public async Task AStayIsLookedUpAtItsCentreAndALegAtBothEnds()
+    public async Task AStayIsLookedUpAtItsCentreAndALegIsNeverLookedUp()
     {
         List<(double Latitude, double Longitude)> asked = [];
-        PassageLogRig rig = new(countries: new FakeCountries((latitude, longitude) =>
+        FakeCountries fake = new((latitude, longitude) =>
         {
             asked.Add((latitude, longitude));
             return "AA";
-        }));
+        });
+        PassageLogRig rig = new(countries: fake);
         await rig.WriteAsync(new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).GpsFixes);
 
         await rig.ProcessAsync();
 
         List<Segment> stored = [.. await rig.StoredAsync()];
-        foreach (Segment segment in stored)
+        List<Segment> stays = [.. stored.Where(segment => segment.Kind == SegmentKind.Stay)];
+        Assert.Equal(stays.Count, fake.Lookups);
+        Assert.Equal(stays.Count, fake.PlaceLookups);
+        foreach (Segment stay in stays)
         {
-            GeoPoint[] points = segment.Kind == SegmentKind.Stay ? [segment.Centre!] : [segment.StartPosition, segment.EndPosition];
-            foreach (GeoPoint point in points)
-            {
-                Assert.Contains((point.Latitude, point.Longitude), asked);
-            }
+            Assert.Contains((stay.Centre!.Latitude, stay.Centre.Longitude), asked);
         }
+
+        Segment leg = Assert.Single(stored, segment => segment.Kind == SegmentKind.Leg);
+        Assert.DoesNotContain((leg.StartPosition.Latitude, leg.StartPosition.Longitude), asked);
+        Assert.DoesNotContain((leg.EndPosition.Latitude, leg.EndPosition.Longitude), asked);
     }
 
     [Theory]
@@ -78,7 +89,7 @@ public sealed class PositionCountriesFacts
 
         await rig.ProcessAsync();
 
-        Assert.All(await rig.StoredAsync(), segment => Assert.Equal((null, null), (segment.StartCountry, segment.EndCountry)));
+        Assert.All(await rig.StoredAsync(), segment => Assert.Null(segment.Country));
     }
 
     [Fact]
@@ -98,54 +109,36 @@ public sealed class PositionCountriesFacts
         await rig.RebuildAsync();
         Segment rebuilt = Assert.Single(await rig.StoredAsync());
 
-        Assert.Equal(("AA", "AA"), (ordinary.StartCountry, ordinary.EndCountry));
-        Assert.Equal(("BB", "BB"), (rebuilt.StartCountry, rebuilt.EndCountry));
+        Assert.Equal("AA", ordinary.Country);
+        Assert.Equal("BB", rebuilt.Country);
     }
 
     [Fact]
-    public async Task ARebuildFillsTheCountriesOfSegmentsStoredWithNone()
+    public async Task ARebuildFillsTheCountryOfStaysStoredWithNone()
     {
         PassageLogRig rig = new();
         await rig.WriteAsync(new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).GpsFixes);
         await rig.ProcessAsync();
-        Assert.All(await rig.StoredAsync(), segment => Assert.Null(segment.StartCountry));
+        Assert.All(await rig.StoredAsync(), segment => Assert.Null(segment.Country));
         rig.UpgradeCountries(FakeCountries.Always("AA"));
 
         await rig.ProcessAsync();
-        Assert.All(await rig.StoredAsync(), segment => Assert.Null(segment.StartCountry));
+        Assert.All(await rig.StoredAsync(), segment => Assert.Null(segment.Country));
         await rig.RebuildAsync();
 
-        Assert.All(await rig.StoredAsync(), segment => Assert.Equal(("AA", "AA"), (segment.StartCountry, segment.EndCountry)));
+        List<Segment> stored = [.. await rig.StoredAsync()];
+        Assert.All(stored.Where(segment => segment.Kind == SegmentKind.Stay), stay => Assert.Equal("AA", stay.Country));
+        Assert.Null(Assert.Single(stored, segment => segment.Kind == SegmentKind.Leg).Country);
     }
 
     [Fact]
-    public async Task AnOpenLegsEndCountryMovesWithItsEndAndItsStartCountryStays()
-    {
-        FakeCountries byPlace = new((latitude, _) => latitude < 1.08 ? "AA" : "BB");
-        PassageLogRig rig = new(countries: byPlace);
-        SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(30);
-        await rig.WriteAsync(track.GpsFixes);
-        await rig.ProcessAsync();
-        Segment before = Assert.Single(await rig.StoredAsync(), segment => segment.Kind == SegmentKind.Leg);
-        int written = track.GpsFixes.Count;
-
-        track.Sail(120);
-        await rig.WriteAsync(track.GpsFixes.Skip(written));
-        await rig.ProcessAsync();
-
-        Segment after = Assert.Single(await rig.StoredAsync(), segment => segment.Kind == SegmentKind.Leg);
-        Assert.Equal(("AA", "AA"), (before.StartCountry, before.EndCountry));
-        Assert.Equal(("AA", "BB"), (after.StartCountry, after.EndCountry));
-    }
-
-    [Fact]
-    public async Task ALookupThatAnswersNullLeavesTheCountryNull()
+    public async Task ALookupThatAnswersNullLeavesTheCountryAndPlaceNull()
     {
         PassageLogRig rig = new(countries: FakeCountries.Always(null));
         await rig.WriteAsync(new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).GpsFixes);
 
         await rig.ProcessAsync();
 
-        Assert.All(await rig.StoredAsync(), segment => Assert.Equal((null, null), (segment.StartCountry, segment.EndCountry)));
+        Assert.All(await rig.StoredAsync(), segment => Assert.Equal((null, null, null), (segment.Country, segment.Place, segment.PlaceSource)));
     }
 }

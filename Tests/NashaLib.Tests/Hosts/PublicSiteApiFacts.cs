@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      GET /api/public/site: only the fixed record, pinned to the catalog's publishes and wired rows; fail closed when the
+ *      GET /api/public/site: only the fixed record, pinned to the catalog's publishes and wired rows plus the named computed fields; fail closed when the
  *      settings never loaded; an empty text is a real answer; anonymous on both hosts; rate limit; the kept answer
  *      clears on a settings change; errors are never cached.
  *
@@ -42,6 +42,7 @@ using NashaApi.Helpers;
 using NashaFn.Apis.Http;
 using NashaLib.Common;
 using NashaLib.Settings;
+using NashaLib.Tracking;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -86,8 +87,41 @@ public class PublicSiteApiFacts
         }
     }
 
-    private static PublicSiteApi Api(FakeSettings settings, FakeTimeProvider? clock = null) =>
-        new PublicSiteApi(settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), clock ?? new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)), TestRateLimiter.New()).WatchSettings();
+    // The public passages as the public may see them: a set the test chooses, or a failure.
+    internal sealed class FakePassages(PublicPassageSet? set = null, Error? failure = null) : IPublicPassageSource
+    {
+        public int Reads { get; private set; }
+
+        public PublicPassageSet? Set { get; set; } = set;
+
+        public Error? Failure { get; set; } = failure;
+
+        public Task<Result<PublicPassageSet>> GetAsync(string vesselId, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return Task.FromResult(Failure is { } error ? Result.Failure<PublicPassageSet>(error) : Result.Success(Set ?? PublicPassageSet.Empty(false)));
+        }
+    }
+
+    // The region text by latitude, so a test can see which public position it was asked about.
+    internal sealed class FakeRegions(Func<double, string?>? rule = null) : IRegionNames
+    {
+        public List<(double Latitude, double Longitude)> Asked { get; } = [];
+
+        public Task<string?> RegionAtAsync(double latitude, double longitude, CancellationToken cancellationToken) => RegionTextAtAsync(latitude, longitude, cancellationToken);
+
+        public Task<string?> RegionTextAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
+        {
+            Asked.Add((latitude, longitude));
+            return Task.FromResult(rule?.Invoke(latitude));
+        }
+    }
+
+    private static PublicPassageSet PassageAt(params (double Latitude, double Hours)[] points) =>
+        new([new PublicPassage(new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 5, 2, 0, 0, 0, TimeSpan.Zero), 1000, [.. points.Select(point => new PublicPoint(new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero).AddHours(point.Hours), point.Latitude, 20))])], false);
+
+    private static PublicSiteApi Api(FakeSettings settings, FakeTimeProvider? clock = null, IPublicPassageSource? passages = null, IRegionNames? regions = null) =>
+        new PublicSiteApi(settings, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), clock ?? new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)), TestRateLimiter.New(), passages ?? new FakePassages(), regions ?? new FakeRegions()).WatchSettings();
 
     [Fact]
     public void TheRecordIsPinnedToTheCatalogRowsThatPublishAndAreWired()
@@ -96,7 +130,23 @@ public class PublicSiteApiFacts
         string[] fields = typeof(PublicSiteResponse).GetProperties().Select(property => JsonNamingPolicy.CamelCase.ConvertName(property.Name)).Where(name => name != "version").Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal(catalogKeys, PublicSiteApi.FieldKeys.Values.Order(StringComparer.Ordinal));
-        Assert.Equal(PublicSiteApi.FieldKeys.Keys.Order(StringComparer.Ordinal), fields);
+        // The record is the catalog-backed fields plus the one named list of computed fields, so nothing else joins unnoticed.
+        Assert.Equal(["region"], PublicSiteApi.ComputedFields);
+        Assert.Equal(PublicSiteApi.FieldKeys.Keys.Concat(PublicSiteApi.ComputedFields).Order(StringComparer.Ordinal), fields);
+    }
+
+    [Fact]
+    public void TheFourMapSwitchesAreBooleanOffByDefaultInTheBasemapGroupAndPublishedAndWired()
+    {
+        string[] keys = [SettingKeys.BasemapGeoNamesPublic, SettingKeys.BasemapGeoNamesPrivate, SettingKeys.BasemapSeamapPublic, SettingKeys.BasemapSeamapPrivate];
+
+        foreach (string key in keys)
+        {
+            SettingDefinition row = SettingsCatalog.All.Single(setting => setting.Key == key);
+            Assert.Equal((SettingType.Bool, "Basemap", true, true, "PublicSiteApi"), (row.Type, row.Section, row.Publishes, row.Wired, row.Consumer));
+            Assert.False(row.Default!.GetValue<bool>());
+            Assert.Contains("display switch only", row.Help, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -107,8 +157,96 @@ public class PublicSiteApiFacts
 
         JsonObject json = JsonSerializer.SerializeToNode((await Api(settings).GetAsync("203.0.113.9", None)).Value, _web)!.AsObject();
 
-        Assert.Equal(["generalPlans", "version"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(Plans, (string?)json["generalPlans"]);
+        Assert.Equal(string.Empty, (string?)json["region"]);
+    }
+
+    [Fact]
+    public async Task EverySwitchIsOffUntilTheOwnerSavesItAndAMissingValueIsOff()
+    {
+        FakeSettings settings = new();
+        PublicSiteApi api = Api(settings);
+        Assert.Equal(new[] { false, false, false, false }, Switches((await api.GetAsync("203.0.113.9", None)).Value));
+
+        settings.Stored[SettingKeys.BasemapSeamapPublic] = JsonValue.Create(true);
+        api.Clear();
+
+        Assert.Equal(new[] { false, false, true, false }, Switches((await api.GetAsync("203.0.113.9", None)).Value));
+    }
+
+    private static bool[] Switches(PublicSiteResponse response) => [response.GeoNamesPublic, response.GeoNamesPrivate, response.SeamapPublic, response.SeamapPrivate];
+
+    [Fact]
+    public async Task TheVersionChangesWhenASwitchOrTheRegionDoes()
+    {
+        FakeSettings settings = new();
+        FakePassages passages = new(PassageAt((10, 0), (10.5, 1)));
+        string region = "First";
+        PublicSiteApi api = Api(settings, passages: passages, regions: new FakeRegions(_ => region));
+        string plain = (await api.GetAsync("203.0.113.9", None)).Value.Version;
+
+        settings.Stored[SettingKeys.BasemapGeoNamesPublic] = JsonValue.Create(true);
+        api.Clear();
+        string switched = (await api.GetAsync("203.0.113.9", None)).Value.Version;
+        region = "Second";
+        api.Clear();
+        string moved = (await api.GetAsync("203.0.113.9", None)).Value.Version;
+
+        Assert.Equal(3, new[] { plain, switched, moved }.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task TheRegionIsAskedAtTheLastPublicGpsFixAndNowhereElse()
+    {
+        FakeRegions regions = new(latitude => $"Region at {latitude}");
+        // The newest public point is the one at 10.5, though it is listed first.
+        FakePassages passages = new(PassageAt((10.5, 5), (10, 0), (10.2, 3)));
+
+        PublicSiteResponse response = (await Api(new FakeSettings(), passages: passages, regions: regions).GetAsync("203.0.113.9", None)).Value;
+
+        Assert.Equal("Region at 10.5", response.Region);
+        Assert.Equal([(10.5, 20.0)], regions.Asked);
+    }
+
+    [Fact]
+    public async Task NoPublicGpsFixOrNoNameGivesAnEmptyRegionAndNothingIsAsked()
+    {
+        FakeRegions regions = new(_ => null);
+
+        PublicSiteResponse none = (await Api(new FakeSettings(), regions: regions).GetAsync("203.0.113.9", None)).Value;
+        PublicSiteResponse unnamed = (await Api(new FakeSettings(), passages: new FakePassages(PassageAt((10, 0))), regions: regions).GetAsync("203.0.113.9", None)).Value;
+
+        Assert.Equal((string.Empty, string.Empty), (none.Region, unnamed.Region));
+        Assert.Single(regions.Asked);
+    }
+
+    [Fact]
+    public async Task APublicSourceThatCannotBeReadFailsTheWholeAnswerAndTheRegionIsNeverGuessed()
+    {
+        FakePassages passages = new(failure: Error.Validation("the store is down"));
+        PublicSiteApi api = Api(new FakeSettings(), passages: passages);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => api.GetAsync("203.0.113.9", None));
+        passages.Failure = null;
+
+        Assert.True((await api.GetAsync("203.0.113.9", None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task TheRegionRidesTheAnswersOwnCacheSoThePassagesAreReadOncePerWindow()
+    {
+        FakePassages passages = new(PassageAt((10, 0)));
+        FakeTimeProvider clock = new(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+        PublicSiteApi api = Api(new FakeSettings(), clock, passages, new FakeRegions(_ => "Somewhere"));
+
+        await api.GetAsync("203.0.113.9", None);
+        await api.GetAsync("203.0.113.9", None);
+        Assert.Equal(1, passages.Reads);
+
+        clock.Advance(PublicSiteApi.CacheLifetime + TimeSpan.FromSeconds(1));
+        await api.GetAsync("203.0.113.9", None);
+        Assert.Equal(2, passages.Reads);
     }
 
     [Fact]
@@ -239,7 +377,7 @@ public class PublicSiteApiFacts
         Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
         Assert.Equal("public, max-age=60", plain.Headers.CacheControl?.ToString());
         JsonObject body = (await plain.Content.ReadFromJsonAsync<JsonObject>())!;
-        Assert.Equal(["generalPlans", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(await plain.Content.ReadAsStringAsync(), await withQuery.Content.ReadAsStringAsync());
     }
 
@@ -280,7 +418,7 @@ public class PublicSiteApiFacts
     {
         DefaultHttpContext context = new();
         context.Response.Body = new MemoryStream();
-        PublicSiteApi api = new(new UnreadableSettings(), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), TimeProvider.System, TestRateLimiter.New());
+        PublicSiteApi api = new(new UnreadableSettings(), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), TimeProvider.System, TestRateLimiter.New(), new FakePassages(), new FakeRegions());
         Exception? thrown = null;
         try
         {
@@ -303,7 +441,7 @@ public class PublicSiteApiFacts
     }
 
     [Fact]
-    public async Task TheFunctionsHostWritesCamelCaseJsonWithExactlyTheTwoFields()
+    public async Task TheFunctionsHostWritesCamelCaseJsonWithExactlyTheFields()
     {
         FakeSettings settings = new();
         settings.Save(Plans);
@@ -316,7 +454,7 @@ public class PublicSiteApiFacts
 
         context.Response.Body.Position = 0;
         JsonObject body = JsonNode.Parse(await new StreamReader(context.Response.Body).ReadToEndAsync())!.AsObject();
-        Assert.Equal(["generalPlans", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(Plans, (string?)body["generalPlans"]);
     }
 

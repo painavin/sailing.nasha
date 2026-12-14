@@ -94,6 +94,13 @@ public sealed record SegmentsRun(
 
     public int StayKindsByOverlap { get; init; }
 
+    // The same for a place name an Owner set on a Stay (a stored one is carried like a kind).
+    public int StayPlacesKept { get; init; }
+
+    public int StayPlacesLost { get; init; }
+
+    public int StayPlacesByOverlap { get; init; }
+
     // The run stopped at its deadline with GPS fixes still unprocessed, or found nothing newer than the newest segment.
     public bool Stopped { get; init; }
 
@@ -107,13 +114,13 @@ public sealed record SegmentsRun(
 
     public int Chunks { get; init; }
 
-    public OwnerChoiceLoss Loss => new(HiddenLost, HiddenStaysLost, StayKindsLost);
+    public OwnerChoiceLoss Loss => new(HiddenLost, HiddenStaysLost, StayKindsLost, StayPlacesLost);
 }
 
 // What a rebuild would drop of the Owner's choices: hidden Legs, hidden Stays and Stay kinds whose id is gone. Counts only.
-public sealed record OwnerChoiceLoss(int Passages, int Stays, int Kinds)
+public sealed record OwnerChoiceLoss(int Passages, int Stays, int Kinds, int Places = 0)
 {
-    public int Total => Passages + Stays + Kinds;
+    public int Total => Passages + Stays + Kinds + Places;
 }
 
 public sealed class RunProgress
@@ -364,32 +371,32 @@ public sealed class PassageLogProcessor(
             : ((RestartPoint?)null, context, (Segment?)null);
     }
 
-    // S2: the splitter stays pure, so the country is set here, async: a Stay at its centre, a Leg at both ends. Coarse location, never public.
-    private async Task<LegStaySplit> WithCountriesAsync(LegStaySplit split, CancellationToken cancellationToken)
+    // S2: the splitter stays pure, so a Stay's country and place name are set here, async, from its centre. The country is coarse location, never public; the place is public only with the Stay.
+    // A Leg gets neither: its ends can lie inside a privacy zone the public view trims.
+    private async Task<LegStaySplit> WithLookupsAsync(LegStaySplit split, CancellationToken cancellationToken)
     {
         List<Segment> filled = new(split.Segments.Count);
         foreach (Segment segment in split.Segments)
         {
             if (segment.Kind == SegmentKind.Stay)
             {
-                string? stayCountry = await CountryAtAsync(segment.Centre ?? segment.StartPosition, cancellationToken);
-                filled.Add(segment with { StartCountry = stayCountry, EndCountry = stayCountry });
+                GeoPoint centre = segment.Centre ?? segment.StartPosition;
+                string? stayPlace = SegmentPlaces.OrNull(await countries.PlaceNameAtAsync(centre.Latitude, centre.Longitude, cancellationToken));
+                filled.Add(segment with
+                {
+                    Country = SegmentCountries.OrNull(await countries.CountryAtAsync(centre.Latitude, centre.Longitude, cancellationToken)),
+                    Place = stayPlace,
+                    PlaceSource = stayPlace is null ? null : ValueSource.Detected,
+                });
             }
             else
             {
-                filled.Add(segment with
-                {
-                    StartCountry = await CountryAtAsync(segment.StartPosition, cancellationToken),
-                    EndCountry = await CountryAtAsync(segment.EndPosition, cancellationToken),
-                });
+                filled.Add(segment);
             }
         }
 
         return split with { Segments = filled };
     }
-
-    private async Task<string?> CountryAtAsync(GeoPoint point, CancellationToken cancellationToken) =>
-        SegmentCountries.OrNull(await countries.CountryAtAsync(point.Latitude, point.Longitude, cancellationToken));
 
     private async Task<Result<SegmentsRun>> RunRangeAsync(SegmentRunRequest request, SplitRules rules, Chunk chunk, CancellationToken cancellationToken)
     {
@@ -401,7 +408,7 @@ public sealed class PassageLogProcessor(
             return new SegmentsRun(split, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { ResumeRejected = true };
         }
 
-        split = await WithCountriesAsync(split, cancellationToken);
+        split = await WithLookupsAsync(split, cancellationToken);
         if (!chunk.Final && split.Segments.Count > 0)
         {
             // More GPS fixes follow this chunk, so its last segment is not open yet; the next chunk restarts at or before it.
@@ -437,7 +444,7 @@ public sealed class PassageLogProcessor(
             HashSet<string> hiddenIds = legFlags.Where(item => !item.PublicVisible).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
             hiddenKept = hiddenIds.Count(newIds.Contains);
             hiddenLost = hiddenIds.Count - hiddenKept;
-            OwnerChoiceLoss loss = new(hiddenLost, stayChoices.HiddenLost, stayChoices.KindsLost);
+            OwnerChoiceLoss loss = new(hiddenLost, stayChoices.HiddenLost, stayChoices.KindsLost, stayChoices.PlacesLost);
             if (request.Apply && loss.Total > 0 && !request.ConfirmHiddenLoss)
             {
                 return Error.Validation("confirm", LossMessage(loss));
@@ -527,6 +534,9 @@ public sealed class PassageLogProcessor(
             StayKindsKept = stayChoices.KindsKept,
             StayKindsLost = stayChoices.KindsLost,
             StayKindsByOverlap = stayOutcome.KindsByOverlap,
+            StayPlacesKept = stayChoices.PlacesKept,
+            StayPlacesLost = stayChoices.PlacesLost,
+            StayPlacesByOverlap = stayOutcome.PlacesByOverlap,
             NoGpsFixes = chunk.GpsFixes.Count == 0,
         };
         if (!request.Apply)
@@ -597,6 +607,11 @@ public sealed class PassageLogProcessor(
             changed.Add("stayKind");
         }
 
+        if (stayOutcome.PlacesByOverlap > 0)
+        {
+            changed.Add("stayPlace");
+        }
+
         if (removed.Value + purgedCount > 0)
         {
             changed.Add("removed");
@@ -623,7 +638,7 @@ public sealed class PassageLogProcessor(
             parts.Add(HiddenLossMessage(loss.Passages));
         }
 
-        if (loss.Stays > 0 || loss.Kinds > 0)
+        if (loss.Stays > 0 || loss.Kinds > 0 || loss.Places > 0)
         {
             List<string> what = [];
             if (loss.Stays > 0)
@@ -634,6 +649,11 @@ public sealed class PassageLogProcessor(
             if (loss.Kinds > 0)
             {
                 what.Add(string.Create(CultureInfo.InvariantCulture, $"{loss.Kinds} stay {(loss.Kinds == 1 ? "kind" : "kinds")} you set"));
+            }
+
+            if (loss.Places > 0)
+            {
+                what.Add(string.Create(CultureInfo.InvariantCulture, $"{loss.Places} stay {(loss.Places == 1 ? "place name" : "place names")} you set"));
             }
 
             parts.Add($"{string.Join(" and ", what)} would be lost: no stay after this rebuild starts at the same time. A stay over the same time takes its place; check the stays afterwards and set again any that you want. Confirm to rebuild anyway.");
@@ -670,6 +690,9 @@ public sealed class PassageLogProcessor(
             StayKindsKept = first.StayKindsKept + second.StayKindsKept,
             StayKindsLost = first.StayKindsLost + second.StayKindsLost,
             StayKindsByOverlap = first.StayKindsByOverlap + second.StayKindsByOverlap,
+            StayPlacesKept = first.StayPlacesKept + second.StayPlacesKept,
+            StayPlacesLost = first.StayPlacesLost + second.StayPlacesLost,
+            StayPlacesByOverlap = first.StayPlacesByOverlap + second.StayPlacesByOverlap,
         };
     }
 

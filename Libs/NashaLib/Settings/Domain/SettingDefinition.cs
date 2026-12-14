@@ -113,6 +113,12 @@ public sealed record SettingDefinition(string Key, SettingCategory Category, str
     // Names an ISettingChoiceSource that lists the choices at run time (for example the dated basemap files).
     public string? ChoiceSource { get; init; }
 
+    // Keys of other settings the page shows inside this row, under its control, instead of as rows of their own (each is still a setting of its own, saved and published as before).
+    public IReadOnlyList<string> Companions { get; init; } = [];
+
+    // The short word drawn beside a companion's switch inside its parent's row (the row's own title and help say what it is); null shows the full label.
+    public string? CompanionLabel { get; init; }
+
     public int MaxLength { get; init; } = 500;
 
     public bool AllowEmpty { get; init; }
@@ -220,6 +226,17 @@ public static class SettingKeys
     public const string BasemapTilesFile = "Nasha:Basemap:TilesFile";
 
     public const string PlacesGeoNamesFile = "Nasha:Places:GeoNamesFile";
+
+    public const string BasemapSeamapFile = "Nasha:Basemap:SeamapFile";
+
+    // Display switches for the site's maps (decision #133): on only when the file is chosen; they hide nothing, the map token already covers the container.
+    public const string BasemapGeoNamesPublic = "Nasha:Basemap:GeoNamesPublic";
+
+    public const string BasemapGeoNamesPrivate = "Nasha:Basemap:GeoNamesPrivate";
+
+    public const string BasemapSeamapPublic = "Nasha:Basemap:SeamapPublic";
+
+    public const string BasemapSeamapPrivate = "Nasha:Basemap:SeamapPrivate";
 
     public const string AlertRecipients = "Nasha:Alerts:Recipients";
 

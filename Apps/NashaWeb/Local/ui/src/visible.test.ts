@@ -66,8 +66,6 @@ const segmentEvent = (kind: 'Leg' | 'Stay', firstIdx: number, lastIdx: number): 
   distanceM: 0,
   startTimeZone: null,
   endTimeZone: null,
-  startCountry: null,
-  endCountry: null,
 });
 const attemptEvent = (anchorIdx: number, lastIdx: number, over: Partial<StayAttemptEvent> = {}) =>
   ({

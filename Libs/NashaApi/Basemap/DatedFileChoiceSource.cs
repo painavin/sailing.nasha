@@ -58,6 +58,17 @@ public sealed class DatedFileKind
         MissingText = "The chosen basemap file is not in the container. The map is not set up until another is chosen.",
     };
 
+    public static DatedFileKind Seamap(string containerName) => new()
+    {
+        SourceName = SettingsCatalog.SeamapChoiceSource,
+        Prefix = DatedFiles.SeamapPrefix,
+        ContainerName = containerName,
+        Noun = "Seamap",
+        LocalText = "Local reads the file set in Nasha:Basemap:LocalSeamapFile.",
+        NotChosenText = "No Seamap file is chosen. The seamarks are not available until one is.",
+        MissingText = "The chosen Seamap file is not in the container. The seamarks are not available until another is chosen.",
+    };
+
     public static DatedFileKind GeoNames(string containerName) => new()
     {
         SourceName = SettingsCatalog.GeoNamesChoiceSource,

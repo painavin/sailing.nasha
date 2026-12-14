@@ -1,5 +1,5 @@
-// The Seamap seamark chart (@openwaters/seamap) on the analyzer map: its source, layers and sprite sheet, all served by
-// NashaWeb (Local only), so nothing is requested from the internet (docs/guides/splitter-analyzer.md).
+// The Seamap seamark chart (@openwaters/seamap): its source, layers and sprite sheet, all served by us (NashaWeb locally, the
+// basemap container in Azure), so a visitor's browser never asks openwaters.io (docs/guides/basemap.md).
 import { layers, sources, sprite } from '@openwaters/seamap';
 
 export const SEAMAP_SOURCE = 'seamap';
@@ -22,8 +22,11 @@ export const SERVED_FONTS: readonly string[] = [
 ];
 
 // The chart's draw order around the base map: areas under the land fill, symbols above everything of the base map.
+// SYMBOLS_BEFORE is the analyzer's first own layer; a site map passes its first overlay layer instead.
 export const AREAS_BEFORE = 'earth';
 export const SYMBOLS_BEFORE = 'raw-line';
+// The name of the sprite sheet under a sprite base (the package's sheet is freenauticalchart.{json,png}).
+export const SEAMAP_SPRITE_NAME = 'freenauticalchart';
 
 export interface SeamapParts {
   source: Record<string, unknown>;
@@ -32,7 +35,7 @@ export interface SeamapParts {
   sprite: { id: string; url: string };
 }
 
-// `base` is where NashaWeb serves the files ("/basemap"), `spriteBase` the folder holding the shipped sprite sheet.
+// `base` is where the files are served ("/basemap" or the container), `spriteBase` the folder holding the sprite sheet.
 export function seamapParts(base: string, file: string, spriteBase: string): SeamapParts {
   const { areas, symbols } = layers({ font: seamapFont });
   const source = sources({ url: `pmtiles://${base}/${file}` });
@@ -57,7 +60,11 @@ export interface SeamapTarget {
   getLayer(id: string): unknown;
 }
 
-export function addSeamap(map: SeamapTarget, parts: SeamapParts): void {
+export function addSeamap(
+  map: SeamapTarget,
+  parts: SeamapParts,
+  symbolsBefore: string = SYMBOLS_BEFORE,
+): void {
   if (map.getSource(SEAMAP_SOURCE)) {
     return;
   }
@@ -68,7 +75,7 @@ export function addSeamap(map: SeamapTarget, parts: SeamapParts): void {
     map.addLayer(layer as never, before(AREAS_BEFORE));
   }
   for (const layer of parts.symbols) {
-    map.addLayer(layer as never, before(SYMBOLS_BEFORE));
+    map.addLayer(layer as never, before(symbolsBefore));
   }
 }
 

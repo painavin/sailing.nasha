@@ -210,8 +210,6 @@ describe('when overlapping segments are decided', () => {
     distanceM: 0,
     startTimeZone: null,
     endTimeZone: null,
-    startCountry: null,
-    endCountry: null,
   });
   const attempt = {
     type: 'stayAttempt',

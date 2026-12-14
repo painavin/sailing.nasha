@@ -28,6 +28,7 @@ import {
   resolveBasemapUrl,
   selectionFilter,
   SPEED_SOURCE,
+  STAY_LAYERS,
   STAYS_SOURCE,
   toGeoJson,
   toStaysGeoJson,
@@ -39,6 +40,8 @@ import {
   type TrackGeoJson,
 } from './style';
 import { basemapTokenFor, DEFAULT_TILES_FILE, setBasemapToken } from './pmtiles-registry';
+import { applyOverlays } from './apply-overlays';
+import { NO_OVERLAYS } from './map-overlays';
 import { registerPmtiles } from './register-pmtiles';
 import type {
   Bounds,
@@ -171,6 +174,21 @@ function sourceOf(map: MapLibreMap, id: string): Source | null {
   return source !== undefined && 'setData' in source ? (source as unknown as Source) : null;
 }
 
+// The extra layers go under the stays and tracks, so the boat's own lines stay on top.
+function drawOverlays(map: MapLibreMap, props: TrackMapProps): void {
+  applyOverlays(
+    map,
+    {
+      overlays: props.overlays,
+      base: resolveBasemapUrl(props.basemapUrl, window.location.href),
+      token: props.basemapToken ?? '',
+      theme: props.theme,
+      before: STAY_LAYERS.fill,
+    },
+    registerPmtiles,
+  );
+}
+
 export default function MapLibreTrackMap(props: TrackMapProps) {
   const {
     tracks,
@@ -190,6 +208,7 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     padding,
     popups = true,
     fill = false,
+    overlays = NO_OVERLAYS,
   } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -268,6 +287,10 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
         latest.current.tracking?.onUserMove();
       }
     };
+    // A new style (the first, or a theme change) starts without the extra layers, so they are drawn again.
+    map.on('style.load', () => {
+      drawOverlays(map, latest.current);
+    });
     map.on('dragstart', userMoved);
     map.on('zoomstart', userMoved);
     map.on('movestart', userMoved);
@@ -328,6 +351,14 @@ export default function MapLibreTrackMap(props: TrackMapProps) {
     map.setStyle(buildStyle(theme, base, basemapTilesFile, styleOptionsOf(latest.current)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a theme or archive change restyles; the others update in place
   }, [theme, basemapTilesFile]);
+
+  // The GeoNames places and the Seamap seamarks, when the Owner has switched them on for this map and chosen their files.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map?.isStyleLoaded() === true) {
+      drawOverlays(map, latest.current);
+    }
+  }, [overlays.geoNames, overlays.seamap, basemapUrl, basemapToken]);
 
   // The tracks, the picked leg and the colouring, in place: data, the highlight filter, which layers show.
   useEffect(() => {

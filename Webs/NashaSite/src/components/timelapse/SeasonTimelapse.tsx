@@ -9,7 +9,9 @@ import { sharedBasemapAccess } from '../map/basemap-warm';
 import TrackMap from '../map/TrackMap';
 import { MAP_SETUP_FAILED } from '../map/tracks-api';
 import type { MapMarker, MapPadding } from '../map/types';
+import { chosenOverlays } from '../map/map-overlays';
 import { useRenewedBasemap } from '../map/use-renewed-basemap';
+import { usePublicSite } from '../../lib/public-site/use-public-site';
 import { FRAME, TITLED_CARD } from '../where/layout';
 import { LiveCard } from '../where/LiveCard';
 import { SelectField } from '../ui/SelectField';
@@ -115,6 +117,8 @@ function Voyage({ data, basemap: first }: VoyageProps) {
   // The public sees times in their own zone; the boat's zone is for crew only and never reaches the public answer.
   const zone = data.source === 'public' ? visitorTimeZone() : data.timeZone;
   const basemap = useRenewedBasemap(first);
+  // The season card sits on the public stats page, so it follows the public switches.
+  const overlays = chosenOverlays(basemap, usePublicSite().values, 'public');
   const timeline = useMemo(() => buildTimeline(data.tracks.features), [data.tracks]);
   const joins = useMemo(() => joinsOf(timeline), [timeline]);
   const player = usePlayer(0, timeline.totalMs);
@@ -173,6 +177,7 @@ function Voyage({ data, basemap: first }: VoyageProps) {
               basemapUrl={basemap.baseUrl}
               basemapToken={basemap.token}
               basemapTilesFile={basemap.tilesFile}
+              overlays={overlays}
               timeZone={zone}
               markers={markers}
               colorBy={colourBySpeed ? 'speed' : 'none'}

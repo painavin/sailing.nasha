@@ -28,6 +28,7 @@ MapLibre GL JS is the only implementation today.
 - `theme` (`light` or `dark`).
 - `basemapUrl`, optional `basemapToken`.
 - Optional `basemapTilesFile` (the token response's `tilesFile`; default `tiles.pmtiles`; a new name restyles the map).
+- Optional `overlays` (`MapOverlays`: the GeoNames places file and the Seamap seamark file to draw, each null for off; worked out by `chosenOverlays` from the Owner's display switches and the token answer, [basemap guide](basemap.md)). They are drawn under the Stays and tracks, with their credits in the attribution while on.
 - `timeZone` (the boat's, Q3).
 - Optional `provider` and `label`.
 
