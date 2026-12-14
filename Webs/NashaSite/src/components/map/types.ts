@@ -42,7 +42,7 @@ export interface TrackCollection {
 }
 
 // What kind of stop a Stay was. Marina is the server's default until the Owner or the detector says otherwise.
-export type StayKind = 'Anchor' | 'Mooring' | 'Marina';
+export type StayKind = 'Anchor' | 'Mooring' | 'Marina' | 'LaidUp';
 
 // Where the kind came from: the server's default, a detector, or the Owner's own choice.
 export type ValueSource = 'Default' | 'Detected' | 'Owner';

@@ -124,7 +124,7 @@ public class LifetimeStatsCalculatorFacts
         Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.Passages]);
         Assert.All(
             new[] { LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina },
-            counter => Assert.Equal("stored-stays-1", stats.Sources[counter]));
+            counter => Assert.Equal("stored-stays-2", stats.Sources[counter]));
         Assert.Equal(LifetimeSources.StoredCountries1, stats.Sources[LifetimeCounters.CountriesVisited]);
         Assert.Equal(LifetimeCounters.All.Count, stats.Sources.Count);
     }

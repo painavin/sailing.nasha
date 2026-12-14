@@ -111,7 +111,9 @@ function StayDetails({ stay, timeZone, eye }: { stay: StayPoint; timeZone: strin
   return (
     <>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-        {stay.nights !== undefined && <Detail label="Nights" value={stay.nights.toString()} />}
+        {stay.nights !== undefined && stay.kind !== 'LaidUp' && (
+          <Detail label="Nights" value={stay.nights.toString()} />
+        )}
         {duration !== '' && <Detail label="Duration" value={duration} />}
         <Detail label="Position" value={formatPosition(stay.lat, stay.lon)} wide />
       </dl>
@@ -130,7 +132,8 @@ export function staySummaryLine(stay: StayPoint, timeZone: string): string {
     STAY_KIND_LABEL[stay.kind],
     `${boatDay(stay.startedAt, timeZone)} → ${boatDay(stay.endedAt, timeZone)}`,
   ];
-  if (stay.nights !== undefined) {
+  // A Laid up Stay has no night count: a year in a marina is not a year of nights.
+  if (stay.nights !== undefined && stay.kind !== 'LaidUp') {
     parts.push(formatNights(stay.nights));
   }
   return parts.join(' · ');

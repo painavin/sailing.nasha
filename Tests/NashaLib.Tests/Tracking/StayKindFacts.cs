@@ -33,12 +33,61 @@ namespace NashaLib.Tests;
 
 public sealed class StayKindDetectorFacts
 {
-    [Fact]
-    public void TodayEveryStayIsAMarinaByDefault()
-    {
-        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay);
+    private static readonly DateTimeOffset _t0 = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-        Assert.Equal((StayKind.Marina, ValueSource.Default), StayKindDetector.Guess(stay));
+    // A Stay from noon on day 0 to noon the given number of days later: that many local midnights in UTC.
+    private static Segment StayOf(int nights, bool open = false) =>
+        SegmentStoreContract.Make(0, SegmentKind.Stay) with { Start = _t0, End = _t0.AddDays(nights), Open = open };
+
+    [Fact]
+    public void AShortStayIsAMarinaByDefault()
+    {
+        Assert.Equal((StayKind.Marina, ValueSource.Default), StayKindDetector.Guess(StayOf(3), new SegmentOptions(), TimeZoneInfo.Utc));
+    }
+
+    [Theory]
+    [InlineData(59, false)]
+    [InlineData(60, true)]
+    [InlineData(61, true)]
+    public void AStayIsLaidUpAtTheThresholdNightsAndNotBelow(int nights, bool laidUp)
+    {
+        (StayKind kind, ValueSource source) = StayKindDetector.Guess(StayOf(nights), new SegmentOptions(), TimeZoneInfo.Utc);
+
+        Assert.Equal(laidUp ? (StayKind.LaidUp, ValueSource.Detected) : (StayKind.Marina, ValueSource.Default), (kind, source));
+    }
+
+    [Fact]
+    public void TheThresholdComesFromTheOptions()
+    {
+        Assert.Equal(StayKind.LaidUp, StayKindDetector.Guess(StayOf(5), new SegmentOptions { LaidUpNights = 5 }, TimeZoneInfo.Utc).Kind);
+        Assert.Equal(StayKind.Marina, StayKindDetector.Guess(StayOf(5), new SegmentOptions { LaidUpNights = 6 }, TimeZoneInfo.Utc).Kind);
+        Assert.Equal(StayKind.Marina, StayKindDetector.Guess(StayOf(100), new SegmentOptions { LaidUpNights = 3_650 }, TimeZoneInfo.Utc).Kind);
+    }
+
+    [Fact]
+    public void AnOpenStayIsJudgedOnItsSpanSoFar()
+    {
+        Assert.Equal(StayKind.Marina, StayKindDetector.Guess(StayOf(59, open: true), new SegmentOptions(), TimeZoneInfo.Utc).Kind);
+        Assert.Equal(StayKind.LaidUp, StayKindDetector.Guess(StayOf(60, open: true), new SegmentOptions(), TimeZoneInfo.Utc).Kind);
+    }
+
+    [Fact]
+    public void NightsAreCountedInTheStaysOwnZone()
+    {
+        // Noon UTC to noon UTC 60 days later is 60 midnights in UTC; in a zone a day ahead the same span still has 60 (a whole number of days).
+        Assert.Equal(StayKind.LaidUp, StayKindDetector.Guess(StayOf(60), new SegmentOptions(), TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland")).Kind);
+        // A span ending just before the 60th midnight does not reach it.
+        Segment shortOfIt = StayOf(60) with { End = _t0.AddDays(59).AddHours(11) };
+        Assert.Equal(StayKind.Marina, StayKindDetector.Guess(shortOfIt, new SegmentOptions(), TimeZoneInfo.Utc).Kind);
+    }
+
+    [Fact]
+    public void OnlyTheDetectorsLaidUpHidesByDefault()
+    {
+        Assert.True(StayKindDetector.HidesByDefault(StayKind.LaidUp, ValueSource.Detected));
+        Assert.False(StayKindDetector.HidesByDefault(StayKind.LaidUp, ValueSource.Owner));
+        Assert.False(StayKindDetector.HidesByDefault(StayKind.Marina, ValueSource.Detected));
+        Assert.False(StayKindDetector.HidesByDefault(null, null));
     }
 
     [Fact]
@@ -49,7 +98,7 @@ public sealed class StayKindDetectorFacts
         LegStaySplit split = new LegStaySplitter(FakeZones.Always("UTC")).Split(Vessels.Nasha, track.GpsFixes, new SplitRules(new SegmentOptions(), "UTC"));
 
         Assert.Equal(2, split.Stays);
-        Assert.All(split.Segments.Where(segment => segment.Kind == SegmentKind.Stay), stay => Assert.Equal(StayKindDetector.Guess(stay), (stay.StayKind!.Value, stay.StayKindSource!.Value)));
+        Assert.All(split.Segments.Where(segment => segment.Kind == SegmentKind.Stay), stay => Assert.Equal(StayKindDetector.Guess(stay, new SegmentOptions(), TimeZoneInfo.Utc), (stay.StayKind!.Value, stay.StayKindSource!.Value)));
         Assert.All(split.Segments.Where(segment => segment.Kind == SegmentKind.Leg), leg => Assert.Null(leg.StayKind));
     }
 

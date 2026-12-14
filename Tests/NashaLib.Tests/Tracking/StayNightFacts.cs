@@ -134,7 +134,7 @@ public sealed class StayNightFacts
             StayOf(Utc(6, 20, 20), Utc(6, 21, 6), kind: null));
 
         Assert.Equal((4, 1, 3), (stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina));
-        Assert.Equal(LifetimeSources.StoredStays1, stats.Sources[LifetimeCounters.NightsAtAnchor]);
+        Assert.Equal(LifetimeSources.StoredStays2, stats.Sources[LifetimeCounters.NightsAtAnchor]);
         Assert.Equal(0, stats.CountriesVisited);
         Assert.Equal(LifetimeSources.StoredCountries1, stats.Sources[LifetimeCounters.CountriesVisited]);
     }

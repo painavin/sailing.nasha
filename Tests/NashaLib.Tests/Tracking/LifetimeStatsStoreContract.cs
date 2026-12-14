@@ -140,7 +140,7 @@ public sealed class LifetimeStatsDocumentFacts
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long)body["since"]!);
         Assert.IsType<JsonObject>(body["sources"]);
         Assert.Equal("stored-legs-2", (string?)body["sources"]!["passages"]);
-        Assert.Equal("stored-stays-1", (string?)body["sources"]!["nightsAtAnchor"]);
+        Assert.Equal("stored-stays-2", (string?)body["sources"]!["nightsAtAnchor"]);
         Assert.Equal("stored-countries-1", (string?)body["sources"]!["countriesVisited"]);
         Assert.Equal(1, documents.Count);
     }

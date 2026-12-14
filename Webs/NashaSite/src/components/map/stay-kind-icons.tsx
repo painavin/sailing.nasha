@@ -1,4 +1,4 @@
-// The three Stay kinds as small line icons, in the eye button's style (24 grid, 2 px round strokes, currentColor so they
+// The Stay kinds as small line icons, in the eye button's style (24 grid, 2 px round strokes, currentColor so they
 // follow the theme). Decorative: the words always sit beside or in the name of whatever shows one. Kept apart so the map
 // markers can use the same drawings later.
 import type { ReactNode } from 'react';
@@ -32,6 +32,16 @@ const PATHS: Record<StayKind, ReactNode> = {
       <path d="M16.5 11.5h5" />
       <path d="M17.5 11.5V21" />
       <path d="M20.5 11.5V21" />
+    </>
+  ),
+  // A boat laid up ashore: the hull on two stands over the ground line.
+  LaidUp: (
+    <>
+      <path d="M3 13h18l-3 4.5H6Z" />
+      <path d="M8 17.5V21" />
+      <path d="M16 17.5V21" />
+      <path d="M2 21h20" />
+      <path d="M12 13V5" />
     </>
   ),
 };

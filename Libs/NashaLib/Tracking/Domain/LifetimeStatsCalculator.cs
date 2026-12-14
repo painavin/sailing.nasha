@@ -90,6 +90,9 @@ public static class LifetimeStatsCalculator
                 case StayKind.Mooring:
                     onMooring += nights;
                     break;
+                case StayKind.LaidUp:
+                    // Open item #123: a long stay is a year in a marina, not a year of nights; it has no counter.
+                    break;
                 default:
                     inMarina += nights;
                     break;
@@ -105,7 +108,7 @@ public static class LifetimeStatsCalculator
                 LifetimeCounters.NightsOnPassage => LifetimeSources.StoredLegs3,
                 LifetimeCounters.DaysSailed => LifetimeSources.StoredLegs4,
                 LifetimeCounters.CountriesVisited => LifetimeSources.StoredCountries1,
-                LifetimeCounters.NightsAtAnchor or LifetimeCounters.NightsOnMooring or LifetimeCounters.NightsInMarina => LifetimeSources.StoredStays1,
+                LifetimeCounters.NightsAtAnchor or LifetimeCounters.NightsOnMooring or LifetimeCounters.NightsInMarina => LifetimeSources.StoredStays2,
                 _ => LifetimeSources.Pending,
             };
         }

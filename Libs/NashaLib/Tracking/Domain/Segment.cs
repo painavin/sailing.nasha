@@ -27,13 +27,14 @@ public enum SegmentKind
     Stay = 2,
 }
 
-// Open item #75: what a Stay is. Marina until the Owner (or, later, a detector) says otherwise.
+// Open item #75: what a Stay is. Marina until the Owner or the detector says otherwise; LaidUp is a long stay (open item #123).
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum StayKind
 {
     Anchor = 1,
     Mooring = 2,
     Marina = 3,
+    LaidUp = 4,
 }
 
 // Who set a value (the Stay kind, the Stay place): the splitter default, a detector or lookup, or the Owner. An Owner choice always beats a guess.
