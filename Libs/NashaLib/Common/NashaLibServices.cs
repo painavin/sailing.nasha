@@ -22,6 +22,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Logbook;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Settings;
 using NashaLib.Tracking;
 
@@ -88,17 +89,16 @@ public static class NashaLibServices
 
         // The two steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
         services.TryAddSingleton<IPositionZones>(GeoPositionZones.Instance);
-        // Decision #120: the country of a segment comes from the Natural Earth file, read only when the first segment is built.
-        services.AddOptions<CountriesOptions>()
-            .Bind(configuration.GetSection(CountriesOptions.SectionName))
+        // Decision #131: the country of a segment is the country of the nearest GeoNames place, read by range from the PMTiles file.
+        services.AddOptions<PlacesOptions>()
+            .Bind(configuration.GetSection(PlacesOptions.SectionName))
             .ValidateOnStart();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<CountriesOptions>, CountriesOptionsValidator>());
-        services.TryAddSingleton<ICountriesFile>(provider => provider.GetRequiredService<IOptions<NashaOptions>>().Value.Environment == NashaEnvironment.Local
-            ? new LocalCountriesFile(provider.GetRequiredService<IOptions<CountriesOptions>>().Value.ResolvedFile)
-            : new BlobCountriesFile(provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(provider.GetRequiredService<IOptions<CountriesOptions>>().Value.ContainerName)));
-        services.TryAddSingleton<IPositionCountries>(provider => new NaturalEarthCountries(
-            provider.GetRequiredService<ICountriesFile>(),
-            provider.GetService<Microsoft.Extensions.Logging.ILogger<NaturalEarthCountries>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<NaturalEarthCountries>.Instance));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<PlacesOptions>, PlacesOptionsValidator>());
+        services.TryAddSingleton<IPositionCountries>(provider => new GeoNamesCountries(
+            new PmTilesReader(provider.GetRequiredService<IOptions<NashaOptions>>().Value.Environment == NashaEnvironment.Local
+                ? new LocalRangeSource(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ResolvedFile)
+                : new BlobRangeSource(provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ContainerName))),
+            provider.GetService<Microsoft.Extensions.Logging.ILogger<GeoNamesCountries>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<GeoNamesCountries>.Instance));
         services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.TryAddSingleton<SplitRulesSource>();
         services.TryAddTransient<PassageLogProcessor>();

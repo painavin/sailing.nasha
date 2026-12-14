@@ -16,6 +16,8 @@
  */
 using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace NashaLib.Tracking;
 
@@ -43,15 +45,15 @@ public sealed class GeoPositionZones : IPositionZones
 
 public interface IPositionCountries
 {
-    // The ISO 3166-1 alpha-2 code of the country at the position (the nearest within 22.2 km at sea), or null when the lookup cannot say.
-    string? CountryAt(double latitude, double longitude);
+    // The ISO 3166-1 alpha-2 code of the country of the nearest GeoNames place (decision #131), or null when the lookup cannot say.
+    Task<string?> CountryAtAsync(double latitude, double longitude, CancellationToken cancellationToken);
 }
 
 public sealed class NoPositionCountries : IPositionCountries
 {
     public static NoPositionCountries Instance { get; } = new();
 
-    public string? CountryAt(double latitude, double longitude) => null;
+    public Task<string?> CountryAtAsync(double latitude, double longitude, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }
 
 public static class SegmentCountries
