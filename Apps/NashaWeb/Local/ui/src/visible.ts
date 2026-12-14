@@ -2,7 +2,7 @@
 // takes the built data away again. Nothing here looks at the stored (final) segments.
 import { segmentKey } from './saved';
 import { paintAt, type IndexedEvent, type Paint, type Trace } from './trace';
-import type { Segment, StayAttemptEvent } from './types';
+import type { Segment, SegmentKind, StayAttemptEvent } from './types';
 
 export interface AttemptView {
   event: StayAttemptEvent;
@@ -57,9 +57,10 @@ export function visibleAt(trace: Trace, segments: readonly Segment[], playhead: 
   };
 }
 
-// A stored segment's first and last GPS fix, found by time, for drawing it when asked for.
+// A stored segment's first and last GPS fix, found by time, for drawing it when asked for. A Stay's End can be the time of the
+// GPS fix after it (not a member), so a Stay is also cut at its own GPS fix count.
 export function storedRange(
-  stored: { start: string; end: string },
+  stored: { start: string; end: string; kind?: SegmentKind; gpsFixes?: number },
   times: readonly number[],
 ): { firstIdx: number; lastIdx: number } | null {
   const start = Date.parse(stored.start);
@@ -72,5 +73,10 @@ export function storedRange(
       break;
     }
   }
-  return firstIdx < 0 || lastIdx < firstIdx ? null : { firstIdx, lastIdx };
+  if (firstIdx < 0 || lastIdx < firstIdx) {
+    return null;
+  }
+  const members =
+    stored.kind === 'Stay' && stored.gpsFixes ? firstIdx + stored.gpsFixes - 1 : lastIdx;
+  return { firstIdx, lastIdx: Math.min(lastIdx, members) };
 }

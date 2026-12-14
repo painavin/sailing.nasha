@@ -211,3 +211,8 @@ td {
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
+
+.extended {
+  font-size: 11px;
+  opacity: 0.85;
+}

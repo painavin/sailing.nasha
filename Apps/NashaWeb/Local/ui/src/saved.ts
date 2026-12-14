@@ -36,7 +36,7 @@ export const LABEL_TEXT: Record<SavedLabel, string> = {
 export const segmentKey = (segment: Pick<Segment, 'kind' | 'firstIdx'>): string =>
   `${segment.kind}:${String(segment.firstIdx)}`;
 
-// The saved GPS fixes of one segment. A checkpoint belongs to the segment whose GPS fixes it falls among.
+// The saved GPS fixes of one segment. A checkpoint is an open Leg's: it belongs to a Leg whose GPS fixes it falls among, never to the Stay that shares a boundary.
 export function savedFor(segment: Segment, checkpointIdxs: readonly number[]): Saved[] {
   const saved: Saved[] = [];
   if (segment.firstIdx >= 0) {
@@ -45,7 +45,7 @@ export function savedFor(segment: Segment, checkpointIdxs: readonly number[]): S
   if (segment.lastIdx >= 0 && segment.lastIdx !== segment.firstIdx) {
     saved.push({ idx: segment.lastIdx, role: 'last' });
   }
-  for (const idx of checkpointIdxs) {
+  for (const idx of segment.kind === 'Leg' ? checkpointIdxs : []) {
     if (idx >= segment.firstIdx && (segment.lastIdx < 0 || idx <= segment.lastIdx)) {
       saved.push({ idx, role: 'checkpoint' });
     }

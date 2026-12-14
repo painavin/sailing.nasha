@@ -74,7 +74,7 @@ export function computeDecisions({ events, labelAt, backdates, attempts }: Input
       firstIdx: event.firstIdx,
       lastIdx: event.lastIdx,
     })),
-  ].sort((left, right) => left.firstIdx - right.firstIdx);
+  ].sort((left, right) => left.firstIdx - right.firstIdx || left.lastIdx - right.lastIdx);
 
   const timeOf = (idx: number): number => Date.parse(labelAt[idx]?.time ?? '');
   const movingConfirm = (idx: number): number | undefined =>

@@ -1,5 +1,6 @@
 // GeoJSON for the map layers, from the window's GPS fixes, the paint at the playhead and the segments. Pure.
 import { circleRing } from '@site/components/map/geo';
+import { sharedIdxs } from './overlap';
 import type { Paint } from './trace';
 import type { AttemptView } from './visible';
 import type { GpsFix, Segment } from './types';
@@ -82,6 +83,8 @@ export function segmentShapes(
 ): { lines: Line[]; ends: Shape[] } {
   const lines: Line[] = [];
   const ends: Shape[] = [];
+  // A GPS fix that ends one segment and starts the next gets two markers on the same spot: the start one is drawn larger and first, so both show.
+  const shared = sharedIdxs(segments);
   for (const segment of segments) {
     if (segment.firstIdx < 0 || segment.firstIdx > playhead) {
       continue;
@@ -96,7 +99,7 @@ export function segmentShapes(
     ends.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: point(first) },
-      properties: { kind: segment.kind, end: 'start' },
+      properties: { kind: segment.kind, end: 'start', shared: shared.has(segment.firstIdx) },
     });
     if (segment.kind === 'Stay' && segment.centre) {
       ends.push({
@@ -112,7 +115,7 @@ export function segmentShapes(
       ends.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: point(end) },
-        properties: { kind: segment.kind, end: 'end' },
+        properties: { kind: segment.kind, end: 'end', shared: shared.has(segment.lastIdx) },
       });
     }
   }

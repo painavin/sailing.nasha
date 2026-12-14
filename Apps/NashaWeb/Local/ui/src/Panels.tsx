@@ -10,6 +10,7 @@ import {
   gpsFixRange,
   idxSpan,
 } from './format';
+import { attemptExtension, endExtension, extensionText } from './overlap';
 import { TIMELINE_KINDS, newestFirst, type FixState, type IndexedEvent } from './trace';
 import type { Visible } from './visible';
 import type {
@@ -17,6 +18,7 @@ import type {
   ChangeKind,
   Counts,
   EventKind,
+  GpsFix,
   OverrideFields,
   PrefixAnswer,
   PrefixSummary,
@@ -84,15 +86,24 @@ interface StateProps {
   playhead: number;
   total: number;
   time: string;
+  gpsFixes: readonly GpsFix[];
 }
 
-function AttemptText({ attempt }: { attempt: StayAttemptEvent }) {
+function AttemptText({
+  attempt,
+  gpsFixes,
+}: {
+  attempt: StayAttemptEvent;
+  gpsFixes: readonly GpsFix[];
+}) {
+  const extension = attemptExtension(attempt, gpsFixes);
   return (
     <>
       anchor {gpsFixIdx(attempt.anchorIdx)}, to idx {attempt.lastIdx} ({attempt.count} GPS fixes)
       <br />
       duration {formatSeconds(attempt.durationSeconds)} against the Stay minimum{' '}
       {formatSeconds(attempt.stayMinSeconds)}
+      {extension ? `; it ${extensionText(extension)}` : ''}
       <br />
       diameter {formatMetres(attempt.diameterM)} against the setting{' '}
       {formatMetres(attempt.stayDiameterM)}
@@ -111,7 +122,7 @@ function AttemptText({ attempt }: { attempt: StayAttemptEvent }) {
 }
 
 // Only what the replay has produced up to the playhead; the rows say "none yet" until then.
-export function StatePanel({ state, visible, playhead, total, time }: StateProps) {
+export function StatePanel({ state, visible, playhead, total, time, gpsFixes }: StateProps) {
   const { label, lastBackdate } = state;
   const { testing, decided } = visible;
   return (
@@ -166,7 +177,7 @@ export function StatePanel({ state, visible, playhead, total, time }: StateProps
           <Row name="Stay candidate being tested">
             {testing ? (
               testing.complete ? (
-                <AttemptText attempt={testing.event} />
+                <AttemptText attempt={testing.event} gpsFixes={gpsFixes} />
               ) : (
                 `anchor ${gpsFixIdx(testing.event.anchorIdx)}, growing: ${playhead - testing.event.anchorIdx + 1} GPS fixes so far; the result comes when its last GPS fix is reached`
               )
@@ -175,7 +186,7 @@ export function StatePanel({ state, visible, playhead, total, time }: StateProps
             )}
           </Row>
           <Row name="Last Stay verdict">
-            {decided ? <AttemptText attempt={decided} /> : 'none yet'}
+            {decided ? <AttemptText attempt={decided} gpsFixes={gpsFixes} /> : 'none yet'}
           </Row>
         </tbody>
       </table>
@@ -183,7 +194,7 @@ export function StatePanel({ state, visible, playhead, total, time }: StateProps
   );
 }
 
-function describe(item: IndexedEvent): string {
+function describe(item: IndexedEvent, gpsFixes: readonly GpsFix[]): string {
   const { event } = item;
   switch (event.type) {
     case 'clean':
@@ -196,8 +207,10 @@ function describe(item: IndexedEvent): string {
       return `stopped run ${gpsFixRange(event.firstIdx, event.lastIdx)}`;
     case 'stayAttempt':
       return `Stay candidate from idx ${String(event.anchorIdx)}: ${event.verdict}`;
-    case 'segment':
-      return `${event.kind} built, ${gpsFixRange(event.firstIdx, event.lastIdx)}`;
+    case 'segment': {
+      const extension = endExtension(event, gpsFixes);
+      return `${event.kind} built, ${gpsFixRange(event.firstIdx, event.lastIdx)}${extension ? `, ${extensionText(extension)}` : ''}`;
+    }
     case 'legDropped':
       return `Leg dropped, ${event.count} GPS fixes (least ${event.minLegGpsFixes})`;
     case 'checkpoint':
@@ -207,7 +220,7 @@ function describe(item: IndexedEvent): string {
 
 interface TimelineProps {
   events: readonly IndexedEvent[];
-  times: readonly string[];
+  gpsFixes: readonly GpsFix[];
   playhead: number;
   kinds: ReadonlySet<EventKind>;
   keptToo: boolean;
@@ -222,7 +235,7 @@ const TIMELINE_ROWS = 200;
 // `events` are already only those up to the playhead; the later ones do not exist yet as far as the page is concerned.
 export function Timeline({
   events,
-  times,
+  gpsFixes,
   playhead,
   kinds,
   keptToo,
@@ -282,7 +295,8 @@ export function Timeline({
                 border: 0,
               }}
             >
-              {gpsFixIdx(item.idx)}, {formatTime(times[item.idx] ?? null)}: {describe(item)}
+              {gpsFixIdx(item.idx)}, {formatTime(gpsFixes[item.idx]?.time ?? null)}:{' '}
+              {describe(item, gpsFixes)}
             </button>
           </div>
         ))}
