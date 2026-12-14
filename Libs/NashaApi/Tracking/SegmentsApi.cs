@@ -175,7 +175,6 @@ public sealed class SegmentsApi(
         segment.GapCount,
         segment.GapSeconds,
         segment.Open,
-        segment.SplitterVersion,
         segment.Centre is null ? null : new SegmentPointResponse(segment.Centre.Latitude, segment.Centre.Longitude),
         segment.RadiusM,
         track,

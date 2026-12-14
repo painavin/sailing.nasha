@@ -26,7 +26,7 @@ public abstract class SegmentStoreContract
 
     internal abstract ISegmentStore CreateStore();
 
-    internal static Segment Make(int startHour, SegmentKind kind = SegmentKind.Leg, string version = "v1", string vessel = Vessels.Nasha, int hours = 2) =>
+    internal static Segment Make(int startHour, SegmentKind kind = SegmentKind.Leg, string vessel = Vessels.Nasha, int hours = 2) =>
         new(
             vessel,
             kind,
@@ -44,8 +44,7 @@ public abstract class SegmentStoreContract
             kind == SegmentKind.Leg ? 10.0 : null,
             1,
             4000,
-            false,
-            version)
+            false)
         {
             Centre = kind == SegmentKind.Stay ? new GeoPoint(1.05, -30.0) : null,
             RadiusM = kind == SegmentKind.Stay ? 40.0 : null,
@@ -156,14 +155,14 @@ public abstract class SegmentStoreContract
     }
 
     [Fact]
-    public async Task ANewSplitterVersionOverwritesBySameIdAndTheRestCanBeDeleted()
+    public async Task ASegmentWithTheSameIdOverwritesAndTheRestCanBeDeleted()
     {
-        await Store.UpsertAsync(Vessels.Nasha, [Make(0, version: "v1"), Make(3, version: "v1")], None);
+        await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3)], None);
 
-        await Store.UpsertAsync(Vessels.Nasha, [Make(0, version: "v2")], None);
+        await Store.UpsertAsync(Vessels.Nasha, [Make(0) with { DistanceM = 99 }], None);
         IReadOnlyList<Segment> listed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
 
-        Assert.Equal(["v2", "v1"], listed.Select(segment => segment.SplitterVersion));
+        Assert.Equal([99, 1234.5], listed.Select(segment => segment.DistanceM));
     }
 
     [Fact]

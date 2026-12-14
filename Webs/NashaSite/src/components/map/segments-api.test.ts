@@ -30,7 +30,6 @@ function segment(overrides: Partial<Segment>): Segment {
     gapCount: 0,
     gapSeconds: 0,
     open: false,
-    splitterVersion: 'sample',
     centre: null,
     radiusM: null,
     track: null,

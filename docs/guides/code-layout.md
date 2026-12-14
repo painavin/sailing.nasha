@@ -50,6 +50,7 @@ What `Common/` holds:
 - `Webs/NashaFn/Apis/Http`: `Logbook/` (with `Projects/`, `Tasks/`, `Notes/`, `Attachments/`), `People/`, `Boat/`, `Diagnostics/`.
   A function's name and route come from its `[Function]` and `HttpTrigger` attributes, never from its folder.
 - `Apps/NashaWeb/Apis`: `Logbook/` for the logbook and local-media routes.
+- `Apps/NashaWeb/Local`: the local-only splitter analyzer (routes under `/local/splitter`, Development on Local data, loopback only); never referenced by NashaFn or NashaApi ([guide](splitter-analyzer.md)).
 - `Tests/NashaLib.Tests`: `Logbook/` (including `Media/`, `Storage/`, `Commands/`), `Tracking/`, `People/`, `Boat/`, `Diagnostics/`, `Common/` (including `Cli/`, `Audit/`, `Storage/`, `Auth/`), `Hosts/` for tests that start NashaWeb or the Functions triggers, `Support/` for shared fakes.
 - `docs/`: a feature's doc is named for the feature (`position-data.md`, `runbooks/users.md`).
 - `Webs/NashaSite/src/components/logbook/` already splits by area.

@@ -28,7 +28,9 @@ public sealed class LegStaySplitterFacts
     private static void AssertInvariants(LegStaySplit split)
     {
         Assert.Equal(split.GpsFixesRead, split.Invalid + split.Duplicates + split.Outliers + split.Accepted);
-        Assert.Equal(split.Accepted, split.Segments.Sum(segment => segment.GpsFixes) + split.DroppedLegGpsFixes);
+        // A Leg shares its boundary GPS fix with the Stay beside it: that GPS fix is in two segments.
+        int shared = Enumerable.Range(1, Math.Max(0, split.Segments.Count - 1)).Count(segmentIdx => split.Segments[segmentIdx - 1].End == split.Segments[segmentIdx].Start);
+        Assert.Equal(split.Accepted, split.Segments.Sum(segment => segment.GpsFixes) - shared + split.DroppedLegGpsFixes);
         Assert.Equal(split.Segments.Count, split.Segments.Select(segment => segment.Id).Distinct(StringComparer.Ordinal).Count());
         for (int segmentIdx = 0; segmentIdx < split.Segments.Count; segmentIdx++)
         {
@@ -36,7 +38,8 @@ public sealed class LegStaySplitterFacts
             Assert.True(segment.Start <= segment.End);
             if (segmentIdx > 0)
             {
-                Assert.True(split.Segments[segmentIdx - 1].End < segment.Start, "segments overlap or are out of order");
+                Segment previous = split.Segments[segmentIdx - 1];
+                Assert.True(previous.End < segment.Start || (previous.End == segment.Start && previous.Kind != segment.Kind), "segments overlap or are out of order");
             }
         }
     }
@@ -69,11 +72,12 @@ public sealed class LegStaySplitterFacts
             Kinds(split));
         AssertInvariants(split);
 
-        // 3 hours at 5 knots is 15 nm; the leg's own GPS fixes miss the first step (a few percent).
+        // 3 hours at 5 knots is 15 nm; the leg runs from the Stay's last GPS fix to the next Stay's first (shared boundary GPS fixes).
         Assert.All(split.Segments.Where(segment => segment.Kind == SegmentKind.Leg), leg =>
         {
             Assert.InRange(leg.DistanceM / 1852, 13.5, 15.5);
-            Assert.True(Math.Min(leg.AvgCourseDegTrue!.Value, 360 - leg.AvgCourseDegTrue.Value) < 0.01);
+            // The arrival step ends at the Stay's first GPS fix, which sits 20 m east of its anchor point: 0.04 degrees of course.
+            Assert.True(Math.Min(leg.AvgCourseDegTrue!.Value, 360 - leg.AvgCourseDegTrue.Value) < 0.1);
             Assert.Equal(0, leg.GapCount);
         });
         Assert.All(split.Segments.Where(segment => segment.Kind == SegmentKind.Stay), stay =>
@@ -285,14 +289,80 @@ public sealed class LegStaySplitterFacts
     [Fact]
     public void AGapWithTheBoatStillAcrossMidnightIsAStayEvenWithNoStoppedGpsFixes()
     {
-        // The device was off at anchor: the GPS fix before and the GPS fix after are both underway, yet the boat sat still for 13 hours.
-        LegStaySplit split = Split(new SyntheticTrack().Start().Sail(60).Silence(TimeSpan.FromHours(13)).Ping(TimeSpan.FromMinutes(1), sogKn: 4).Sail(60));
+        // The device was off at anchor: the GPS fix before the gap was underway, the one after reports stopped, and the boat sat still for 13 hours.
+        // (The GPS fix after a gap is tested on its own speed; a fast one would start the Leg, see the tests below.)
+        LegStaySplit split = Split(new SyntheticTrack().Start().Sail(60).Silence(TimeSpan.FromHours(13)).Ping(TimeSpan.FromMinutes(1), sogKn: 0).Sail(60));
 
         Assert.Equal([SegmentKind.Leg, SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
         Segment stay = split.Segments[1];
         Assert.Equal((2, 1), (stay.GpsFixes, stay.GapCount));
         Assert.True(stay.End - stay.Start > TimeSpan.FromHours(13));
         AssertInvariants(split);
+    }
+
+    // Rules version 6: the GPS fix after a gap is tested on its own speed; the gap's average only decides the one before it and the state going in.
+    private static (List<GpsFix> GpsFixes, int PingIdx) StayGapThenPing(double? pingSogKn, bool withSog = true)
+    {
+        // A night at anchor from 12:00 (it spans midnight), 1 h 41 min of silence with the boat 100 m off, then one GPS fix, then 60 minutes of sailing.
+        SyntheticTrack track = new SyntheticTrack(withSog).Start().Stay(840).Silence(TimeSpan.FromMinutes(101), moveNorthM: 100);
+        int pingIdx = track.GpsFixes.Count;
+        track.Ping(TimeSpan.Zero, sogKn: pingSogKn).Sail(60);
+        return (track.GpsFixes, pingIdx);
+    }
+
+    [Fact]
+    public void AFastGpsFixAfterAGapStartsTheLegAtThatGpsFixAndTheStayEndsOneGpsFixEarlier()
+    {
+        (List<GpsFix> gpsFixes, int pingIdx) = StayGapThenPing(pingSogKn: 3.2);
+
+        LegStaySplit split = Split(gpsFixes);
+
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
+        Assert.Equal(gpsFixes[pingIdx - 1].Time, split.Segments[0].End);
+        Assert.Equal(gpsFixes[pingIdx].Time, split.Segments[1].Start);
+        Assert.Equal(pingIdx, split.Segments[0].GpsFixes);
+        AssertInvariants(split);
+    }
+
+    [Fact]
+    public void AStoppedGpsFixAfterAnUntrackedPassageStartsTheStayAtThatGpsFix()
+    {
+        // Underway for an hour, 3 hours untracked 20 km on (1.2 kn across the gap), then a GPS fix that reports stopped and a night at anchor.
+        SyntheticTrack track = new SyntheticTrack().Start().Sail(60).Silence(TimeSpan.FromHours(3), moveNorthM: 20_000);
+        int pingIdx = track.GpsFixes.Count;
+        track.Ping(TimeSpan.Zero, sogKn: 0).Stay(840);
+
+        LegStaySplit split = Split(track.GpsFixes);
+
+        Assert.Equal([SegmentKind.Leg, SegmentKind.Stay], Kinds(split));
+        Assert.Equal(track.GpsFixes[pingIdx - 1].Time, split.Segments[0].End);
+        Assert.Equal(track.GpsFixes[pingIdx].Time, split.Segments[1].Start);
+        AssertInvariants(split);
+    }
+
+    [Fact]
+    public void WithoutSpeedOverGroundTheGpsFixAfterAGapBehavesAsBefore()
+    {
+        // Derived speed across a gap is the gap's own average, so the GPS fix after it is judged as the gap was: still, so it stays in the Stay.
+        (List<GpsFix> gpsFixes, int pingIdx) = StayGapThenPing(pingSogKn: 3.2, withSog: false);
+
+        LegStaySplit split = Split(gpsFixes);
+
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
+        Assert.Equal(gpsFixes[pingIdx].Time, split.Segments[0].End);
+        Assert.Equal(pingIdx + 1, split.Segments[0].GpsFixes);
+    }
+
+    [Fact]
+    public void AGapWithTheBoatStillOnBothSidesIsOneStay()
+    {
+        (List<GpsFix> gpsFixes, int pingIdx) = StayGapThenPing(pingSogKn: 0);
+
+        LegStaySplit split = Split(gpsFixes);
+
+        Assert.Equal([SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
+        Assert.Equal((1, pingIdx + 1), (split.Segments[0].GapCount, split.Segments[0].GpsFixes));
+        Assert.Equal(gpsFixes[pingIdx].Time, split.Segments[0].End);
     }
 
     [Fact]
@@ -394,7 +464,7 @@ public sealed class LegStaySplitterFacts
     }
 
     [Fact]
-    public void TheSameGpsFixesGiveTheSameSegmentsAndANewVersionChangesTheVersionString()
+    public void TheSameGpsFixesGiveTheSameSegments()
     {
         SyntheticTrack track = Trip();
         LegStaySplit first = Split(track);
@@ -402,12 +472,6 @@ public sealed class LegStaySplitterFacts
 
         Assert.Equal(first.Segments, second.Segments);
         Assert.Equal(first.Segments.Select(segment => segment.Id), second.Segments.Select(segment => segment.Id));
-        SplitRules changed = new(new SegmentOptions { StayMinMinutes = 45 }, "UTC");
-        SplitRules otherZone = new(new SegmentOptions(), "Pacific/Auckland");
-        Assert.NotEqual(_defaults.SplitterVersion, changed.SplitterVersion);
-        Assert.All(first.Segments, segment => Assert.Equal(_defaults.SplitterVersion, segment.SplitterVersion));
-        Assert.StartsWith(LegStaySplitter.RulesVersion + ";", _defaults.SplitterVersion, StringComparison.Ordinal);
-        Assert.Equal(_defaults.SplitterVersion, otherZone.SplitterVersion);
     }
 
     [Fact]

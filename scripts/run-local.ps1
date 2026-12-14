@@ -35,6 +35,10 @@ Forces 'pnpm --dir Webs/NashaSite build' even when dist/ looks current.
 .PARAMETER Port
 The NashaWeb port, passed as ASPNETCORE_URLS (NashaWeb honours it; default 7180). The printed sign-in URLs follow it.
 
+.PARAMETER Analyzer
+Also builds the splitter analyzer page (pnpm install if needed, then pnpm build in Apps/NashaWeb/Local/ui), runs NashaWeb in Development
+(the analyzer's routes need it) and prints its address. The port defaults to 7183 here unless -Port is given. See docs/guides/splitter-analyzer.md.
+
 .PARAMETER Force
 Skips the Y/N and delete questions.
 
@@ -51,6 +55,10 @@ Dry-runs, asks, imports, then starts NashaWeb.
 Backfills owners after signing in once as each dev user.
 
 .EXAMPLE
+./scripts/run-local.ps1 -Analyzer
+Builds the analyzer page, starts NashaWeb on 7183 and prints http://localhost:7183/local/splitter/.
+
+.EXAMPLE
 ./scripts/run-local.ps1 -Reset -WhatIf
 Shows which database files would be deleted.
 #>
@@ -63,6 +71,7 @@ param(
     [switch]$Reset,
     [switch]$BuildSite,
     [ValidateRange(1024, 65535)][int]$Port = 7180,
+    [switch]$Analyzer,
     [switch]$Force
 )
 
@@ -73,6 +82,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $localDir = Join-Path $repoRoot '.nasha-data/localdb'
 $siteDir = Join-Path $repoRoot 'Webs/NashaSite'
 $distDir = Join-Path $siteDir 'dist'
+$analyzerUiDir = Join-Path $repoRoot 'Apps/NashaWeb/Local/ui'
+# The analyzer gets its own port so it never collides with a usual NashaWeb on 7180.
+if ($Analyzer -and -not $PSBoundParameters.ContainsKey('Port')) { $Port = 7183 }
 
 function Assert-Prerequisites {
     if (-not (Test-Path (Join-Path $repoRoot 'Apps/NashaWeb')) -or -not (Test-Path (Join-Path $repoRoot 'global.json'))) {
@@ -116,6 +128,7 @@ function Set-LocalEnvironment {
         Nasha__Storage__BlobEndpoint   = $null
         Nasha__Storage__SqlitePath     = $null
         ASPNETCORE_URLS                = "http://localhost:$Port"
+        ASPNETCORE_ENVIRONMENT         = $(if ($Analyzer) { 'Development' } else { $env:ASPNETCORE_ENVIRONMENT })
     }
     foreach ($name in $settings.Keys) {
         $script:savedEnv[$name] = [Environment]::GetEnvironmentVariable($name)
@@ -158,6 +171,14 @@ function Build-Site {
     if (-not (Test-Path (Join-Path $siteDir 'node_modules'))) { & pnpm --dir $siteDir install --frozen-lockfile; Assert-Exit 'pnpm install' }
     & pnpm --dir $siteDir build
     Assert-Exit 'pnpm build'
+}
+
+function Build-AnalyzerPage {
+    # The built page lands in Apps/NashaWeb/Local/page, which the dotnet build below copies next to the app.
+    Write-Host 'Building the analyzer page (pnpm build in Local/ui)...'
+    if (-not (Test-Path (Join-Path $analyzerUiDir 'node_modules'))) { & pnpm --dir $analyzerUiDir install --frozen-lockfile; Assert-Exit 'analyzer pnpm install' }
+    & pnpm --dir $analyzerUiDir build
+    Assert-Exit 'analyzer pnpm build'
 }
 
 function Assert-Exit([string]$What) {
@@ -204,7 +225,7 @@ NashaWeb (Local, SQLite)
                $site/.auth/login/dev?user=editor&name=Shannon
                $site/.auth/login/dev?user=crew
   Database:    $(Join-Path $localDir 'nasha.db')
-  Stop:        Ctrl+C
+$(if ($Analyzer) { "  Analyzer:    $site/local/splitter/`n" })  Stop:        Ctrl+C
 "@
 }
 
@@ -218,6 +239,7 @@ try {
     if ($Import) { Invoke-Import }
     if (-not $ImportOnly) {
         Build-Site
+        if ($Analyzer) { Build-AnalyzerPage }
         Write-Banner
         # Build with -m:1 first: MSBuild's worker-node socket hangs `dotnet run` inside the Claude sandbox (CLAUDE.md).
         & dotnet build (Join-Path $repoRoot 'Apps/NashaWeb') -m:1 --nologo -v:q

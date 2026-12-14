@@ -119,7 +119,6 @@ function legSegment(feature: ReturnType<typeof passage>, publicVisible?: boolean
     gapCount: 0,
     gapSeconds: 0,
     open: false,
-    splitterVersion: 'sample',
     centre: null,
     radiusM: null,
     track: { type: 'Feature', geometry: feature.geometry, times: feature.properties.times },

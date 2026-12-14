@@ -247,7 +247,7 @@ A failed run is not silent: the Process card's last summary says which step fail
 | CLI | `NashaApp tracking process` and `tracking stats` **with `--apply`** call `ProcessRunner.RunHandStepAsync`: the same lock and lease as a queue run, held for that one step, source Cli, **one audit entry**, the processor's own, naming the person (the actor) with the field `source:cli` (and `rebuild` for a rebuild) before its counts (`tracking.segments.compute` or `stats.lifetime.compute`; the runner writes none, so a failed append throws out of the step and the lock is released), the other steps not run, and the last summary left as it was. `tracking process` (without `--rebuild`) loops: when the run stops at its margin it takes the lock again and carries on from what is unprocessed until nothing is left, printing one line of counts per loop; a rebuild is one pass (no lease heartbeat). A live lease gives `ErrorKind.Busy` with the button's words and nothing is written; the lock is released after every loop, and on failure and cancellation. A dry run takes no lock and writes nothing | Same |
 
 - A caller can never ask the runner for a Rebuild with source Queue (it refuses); the queue gets one only from the run record, written by an Owner's confirmed press.
-- A step that keeps failing for a reason a person must fix (for example a stored segment whose splitter version this build does not trust, which needs `--rebuild`) ends in the poison queue by design.
+- A step that keeps failing for a reason a person must fix (for example a stored segment that cannot be read, which needs `--rebuild`) ends in the poison queue by design.
 - Timers and Durable workflows run only in NashaFn; there is no timer here at all.
 - Safety alarms never depend on this pipeline.
 
@@ -286,7 +286,7 @@ A Stay kind change asks for the stats recount alone (`RequestNowAsync`): the pas
   - **The button** is a queued run too, so a stopped Process run requeues the rest like any queue run; a Rebuild that fails or runs out of time is aborted instead, with the alert at once and the failure shown once on the card ([3.2](#32-the-run-service), decision [#125](../decisions/README.md#decision-125)). The card follows a press until nothing is queued or running.
   - **The CLI** starts again by itself: each loop takes and releases the lock, prints one line of counts and plain words, and the command exits only when nothing is left or a loop fails. A rebuild cannot stop part way (its Owner choices were read before the purge), so it is one pass: it reads only what Cosmos holds and takes seconds to a minute, and if it ever outlives the lease (`RunLease`), the lease setting is raised. There is no lease heartbeat.
 - **The run record** keeps `Requested`, `PressRequested`, `RebuildFailure`, `RebuildRequested`, `RebuildConfirmHidden`, `RequestedBy`, `PositionsPending` (new GPS fixes arrived or a run stopped part way), `StatsPending` (a recount is owed) and `LateGpsFixes`. A queue run does both steps when positions are pending (or it took over a crashed run's lease) and the stats alone otherwise; a failed or stopped step sets its flag again.
-- **Forward only** (decision #110): a changed threshold, stay-kind guess or zone applies to the segments a run builds from then on. No stored segment is marked stale or re-judged because of its version, and no rule-version field exists. The version stamp stays on every segment only so the checkpoint can tell that the rules changed; nothing refuses a segment for its stamp (decision #118).
+- **A rule change is applied by a Rebuild** (decision #127, which removed the version stamp of #110 and #118): no segment, checkpoint or API answer carries a rules version, nothing refuses or marks stale a stored segment because of the rules that built it, and a changed threshold, stay-kind guess, zone or splitter rule shows in the stored segments only after the next Rebuild (an ordinary run applies it to the segments it builds from then on).
 - **What a stats recount costs today** (the stats step stays a full recount of the stored segments by design): one list query of every stored segment of the vessel (26 documents in production when this was written, 13 Legs and 13 Stays), one read of the stored stats record, one upsert and one audit entry; no GPS fix. A run from the command line also reads the newest day of GPS fixes for its freshness line; the queue's run does not.
 
 ### 3.6 The checkpoint in an open Leg
@@ -310,10 +310,10 @@ flowchart TD
     closed -- no --> keep["The open Leg keeps one"]
 ```
 
-- **What it holds** (`SegmentCheckpoint`): the time and position of the settled GPS fix, the splitter version it was built under, and the additive totals through it: GPS fix count, distance, moving and stopped seconds, gap count and seconds, the maximum speed and the east and north sums behind the average course. The moving state does not need storing: a settled GPS fix is by definition one where the boat is moving with no stop pending.
+- **What it holds** (`SegmentCheckpoint`): the time and position of the settled GPS fix, and the additive totals through it: GPS fix count, distance, moving and stopped seconds, gap count and seconds, the maximum speed and the east and north sums behind the average course. The moving state does not need storing: a settled GPS fix is by definition one where the boat is moving with no stop pending.
 - **Settled** (`LegStaySplitter.SettledIndex`): the latest GPS fix of the Leg that is labelled moving and is older than the last by at least `MovingSpan`. A stop that was still pending behind it can later move it, which is the same few-minutes limit as the restart ([3.5](#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal)); a Rebuild corrects it.
 - **Carrying on:** the totals start from the stored ones and add in the same order a Rebuild does, the checkpoint's GPS fix serves as the cleaner's last accepted GPS fix and as the previous GPS fix for the first speed and the first gap test, and the moving state starts moving with nothing pending. If the next GPS fixes start a Stay, the Leg ends at the checkpoint and is built from it alone.
-- **When it is not used:** no checkpoint (a segment stored before this, a Stay; a Rebuild ignores stored ones and writes fresh ones for the Leg that ends the data); one built under other rules (a threshold or stay-kind change, or a rules version, detected by comparing the stored splitter version string, so the change applies forward only and the current Leg is judged afresh from its start); one whose GPS fix is not the first GPS fix read (the run starts again from the segment start, with nothing written). A malformed stored checkpoint is not handled (nothing writes one).
+- **When it is not used:** no checkpoint (a segment stored before this, a Stay; a Rebuild ignores stored ones and writes fresh ones for the Leg that ends the data); one whose GPS fix is not the first GPS fix read (the run starts again from the segment start, with nothing written). A malformed stored checkpoint is not handled (nothing writes one).
 - **A Stay is not checkpointed**: every new GPS fix of a Stay candidate is tested against every earlier one (the diameter), so carrying on needs the whole set, not a few sums. A long open Stay restarts at its own start.
 - **Safe to kill**: the checkpoint is a field of the segment's own document, so the segment and its checkpoint are written together; a run killed after its write leaves a state the next run carries on from or repairs (tested).
 - **Internal.** The checkpoint is in no API response, no public type, no log line, no audit entry and no run summary (tests pin the property lists). It is stored with the segment in the `logbook` container, which only the server reads.
@@ -330,14 +330,13 @@ Locally the same documents are in Sqlite (`CosmosXxxStore` over `SqliteLogbookDo
 |---|---|---|---|---|---|
 | GPS fix | `telemetry` container, partition `/vesselId` + `/day`; id `{source}:{sourceGpsFixId}`; `type: gpsFix` | The GPS fix and `rawRef` | `GpsFixIngest` through `IGpsFixStore` | Step 1, the public source, step 2 (newest only), `latest`, `SegmentsApi` (tracks) | Private |
 | Raw payload | blob `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz` | What a door received, gzip, never changed | `GpsFixIngest` | The archive job later | Private |
-| Segment | `logbook`; id `segment:{vessel}:{leg or stay}:{startMs}`; `type: segment` | Kind, start, end, positions, counts, distances, speeds and course (Leg only; null on a Stay), gap count and seconds, `Open`, `SplitterVersion`, **`startTimeZone` and `endTimeZone` (IANA ids, internal, absent on older documents) and `startCountry` and `endCountry` (ISO 3166-1 alpha-2, internal, set by the splitter, absent until a Rebuild fills them; [3.5 item 6](#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal) and decision [#120](../decisions/README.md#decision-120)), and an internal `checkpoint` on an open Leg ([3.6](#36-the-checkpoint-in-an-open-leg))**, centre and radius (Stay), **`PublicVisible` (S5, default true, on a Leg and on a Stay)**, **`stayKind` and `stayKindSource` (Stay only; Leg none)** | Step 1 (`CosmosSegmentStore`: upsert by id, an identical document is left alone, 3 write attempts; **an upsert never changes a stored flag or an Owner-set kind**); the toggle, the kind route and a rebuild's carry-over write the flag and the kind | Step 2, `SegmentsApi`, `PublicPassageSource`, `SegmentSetFingerprint` | Private (the public sees only the builder's output) |
+| Segment | `logbook`; id `segment:{vessel}:{leg or stay}:{startMs}`; `type: segment` | Kind, start, end, positions, counts, distances, speeds and course (Leg only; null on a Stay), gap count and seconds, `Open`, **`startTimeZone` and `endTimeZone` (IANA ids, internal, absent on older documents) and `startCountry` and `endCountry` (ISO 3166-1 alpha-2, internal, set by the splitter, absent until a Rebuild fills them; [3.5 item 6](#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal) and decision [#120](../decisions/README.md#decision-120)), and an internal `checkpoint` on an open Leg ([3.6](#36-the-checkpoint-in-an-open-leg))**, centre and radius (Stay), **`PublicVisible` (S5, default true, on a Leg and on a Stay)**, **`stayKind` and `stayKindSource` (Stay only; Leg none)** | Step 1 (`CosmosSegmentStore`: upsert by id, an identical document is left alone, 3 write attempts; **an upsert never changes a stored flag or an Owner-set kind**); the toggle, the kind route and a rebuild's carry-over write the flag and the kind | Step 2, `SegmentsApi`, `PublicPassageSource`, `SegmentSetFingerprint` | Private (the public sees only the builder's output) |
 | Lifetime stats | `logbook`; id `lifetime-stats:{vessel}`; `type: lifetime-stats` | Eight counters (miles, passages, the three nights by kind, the nights on passage, the days sailed and the countries visited), `Since`, `ComputedAt`, `DetectorVersion`, `Sources` (`stored-legs-2`, `stored-legs-3`, `stored-legs-4`, `stored-stays-1`, `stored-countries-1`) | Step 2 (`CosmosLifetimeStatsStore`) | `StatsApi` | Public |
 | Run record | `logbook`; id `tracking-run:{vessel}`; `type: tracking-run` | State, start and finish, lease end, actor, source, `Requested`, `RequestedAt`, `PositionsPending`, `StatsPending`, `LateGpsFixes` (a count), last summary | `ProcessRequests`, `ProcessRunner` (ETag writes) | `ProcessApi` (Owner; the late count only) | Private |
 | Audit entry | audit log | Action, actor, target, field names only | Every step and the ingest | Owner tooling | Private |
 
-Versions and stamps:
+Stamps:
 
-- **Splitter version** on every Segment: `{LegStaySplitter.RulesVersion};stay=...;move=...;gap=...;gate=...;minleg=...;stay-kind={StayKindDetector.Version}` (`SplitRules.SplitterVersion`): the rules number plus every segment threshold. **It is information only** (decision #110): it never makes a stored segment stale and never forces a rebuild. The boat time zone left it in rules version 4 (the zone is stored per segment, [5.3](#53-the-splitter-legstaysplitter)); a string of version 3 still ends in `tz=...` and stays valid.
 - There is no stamp and no stored public record any more ([section 6](#6-the-public-passages-computed-at-request-time)). A `public-passages` document written by an earlier version may still sit in the logbook container; nothing reads or writes it, and `logbook verify` still knows its type.
 - **Stats sources:** `stored-legs-2` (`LifetimeSources.StoredLegs2`) for miles and passages; `stored-legs-3` (`LifetimeSources.StoredLegs3`) for the nights on passage; `stored-legs-4` (`LifetimeSources.StoredLegs4`) for the days sailed; `stored-stays-1` (`LifetimeSources.StoredStays1`) for the three night counters at anchor, on a mooring and in a marina; `stored-countries-1` (`LifetimeSources.StoredCountries1`) for the countries visited. `pending` is only what the endpoint answers while no record is stored.
 - Audit actions: `tracking.segments.compute` (actor `segments`; the person on a hand run), `stats.lifetime.compute` (actor `owner:<oid>` on prod, `local:<user>` locally, or the run's actor), `tracking.process.run`, `.rebuild` (queue and button runs only; a hand run's one entry is the processor's, with `source:cli`; its actor is the person for both steps), `.takeover`, `.request.failed`, `tracking.passage.visibility` (field name `hidden` or `shown`, no id or time, for a Leg or a Stay), `tracking.stay.kind` (field name `kind`, no id, time or value), `telemetry.import`, `telemetry.ingest`. All carry field names or counts only.
@@ -373,22 +372,23 @@ All are [`SegmentOptions`](../../Libs/NashaLib/Tracking/SegmentOptions.cs) read 
 
 ### 5.3 The splitter (`LegStaySplitter`)
 
-Pure and clock-free ([`LegStaySplitter.cs`](../../Libs/NashaLib/Tracking/Domain/LegStaySplitter.cs), rules version `LegStaySplitter.RulesVersion`, now 5: the country comes from the position, open item #88 and decision #120; 4 was: the zone comes from the position, open item #87; 3 was: a Stay has no speeds, open item #75). A rules version applies forward only, so no rebuild is needed for it.
+Pure and clock-free ([`LegStaySplitter.cs`](../../Libs/NashaLib/Tracking/Domain/LegStaySplitter.cs), no rules version: a rule change is applied by a Rebuild, decision [#127](../decisions/README.md#decision-127)).
 **The tracker is often off**, so a Stay is about nights, not about how long the GPS fixes say the boat sat: **a Stay exists only if the boat spends a local midnight there.**
 
 1. **Clean** ([5.2](#52-cleaning-positionlogcleaner)).
 2. **Speed per GPS fix:** the GPS fix's SOG when present, else the distance to the previous GPS fix over the time (the first GPS fix uses the next one).
 3. **Motion labels** (`LabelMotion`) with hysteresis: a change of state counts only after the new state has lasted the moving-minutes setting, and then counts from where it began. A brief spike or dip splits nothing.
-4. **Gaps** (inside `LabelMotion`): when two consecutive accepted GPS fixes are further apart than the gap setting, the implied speed across the gap decides.
-   - At or below the moving speed: the boat sat still with the tracker off. Both GPS fixes are labelled stopped, the gap is part of one stop candidate, and no diameter check is made across it.
-   - Faster: the boat was underway untracked. Both GPS fixes are moving and the Leg stays whole.
+4. **Gaps** (inside `LabelMotion`): when two consecutive accepted GPS fixes are further apart than the gap setting, the implied speed across the gap decides **the GPS fix before the gap and the state going into the one after it**; the GPS fix after the gap is not forced and not skipped, it is tested like any other on its own speed (its SOG when present, else derived as in step 2, which across a gap is the same average, so data without SOG behaves as before). The hysteresis candidate is reset at the gap.
+   - At or below the moving speed: the boat sat still with the tracker off. The GPS fix before the gap is stopped and the state going in is stopped, so a stopped GPS fix after it joins the same stop candidate (no diameter check is made across the gap); a **fast** one (its own SOG above the moving speed) starts the moving candidate at that GPS fix, so the Leg starts there (backdated once it lasts the moving-minutes setting) and the Stay ends at the GPS fix before the gap.
+   - Faster: the boat was underway untracked. The GPS fix before the gap is moving and the state going in is moving, so a fast GPS fix after it carries on the Leg, and a **stopped** one (its own SOG) starts a stopped candidate at that GPS fix: the Stay starts there once it lasts the moving-minutes setting.
    - Either way a gap **never ends a segment**, no position is invented, the straight line across it is not counted as distance or course, and the gap goes into `gapCount` and `gapSeconds`.
 5. **Stay points** (`MarkStays`, Li et al. 2008 with a diameter, in each stopped stretch): from an anchor GPS fix the candidate grows while no two of its GPS fixes (within one unbroken stretch) are further apart than the diameter setting.
    A candidate is a **Stay** if it lasts at least the stay-minutes setting **and** spans a local midnight (`SpansLocalMidnight`).
    Everything else, including every stop without a midnight, stays part of a Leg.
 6. **Midnight and the zone:** the zone is where the candidate is, not one setting for the whole log (decision #112). A Stay candidate takes the zone at its **centre** (`CentreOf`) from `IPositionZones` (GeoTimeZone 7.0.0, an offline lookup of the IANA zone, [tech stack](tech-stack.md)); the midnight is a local 00:00 in that zone that lies in the closed span from the candidate's first GPS fix to its last, gap included. A stop whose last GPS fix is exactly 00:00 spent it. Daylight saving follows the zone's rules; a zone that skips its midnight starts its day at the first valid time. The zone is **stored once on the segment** when the splitter builds it: `Segment.StartTimeZone` and `EndTimeZone` (IANA ids, additive, nullable; a Leg takes the zones at its first and last position, a Stay the zone of its centre for both). The setting `Nasha:Logbook:BoatTimeZone` is used **only when the lookup cannot answer**. A zone id is coarse location, so it is internal: in no API response and never in the public answer. Beside the zones the segment has `StartCountry` and `EndCountry` (decision [#120](../decisions/README.md#decision-120); ISO 3166-1 alpha-2, for example `US`; a Stay: the same value for both), stored as `startCountry` and `endCountry`. **The splitter sets them the way it sets the zones** (a Leg at its first and last position, a Stay at its centre) from `IPositionCountries` (`Libs/NashaLib/Tracking/Countries/`): the Natural Earth 10 m country polygon that contains the point; if none (an anchorage is in the sea), the nearest polygon within `CountryPolygons.NearestKm` (22.2 km, 12 nautical miles); otherwise null (open ocean). Territories are their own country (Natural Earth lists Puerto Rico, the British Virgin Islands and Turks and Caicos separately); the code is `ISO_A2_EH`, or `ISO_A2` when that is `-99`. The file (`countries-<yyyymmdd>.geojson`, the newest in the private `basemap` container in Azure, `Nasha:Countries:File` on a local host) is parsed once per process, only when the first segment is built; if it cannot be read the answer is null, one warning is logged and the run goes on (the country stays empty until a Rebuild with the file in place). They follow the zones' rules: additive and absent on old documents, a value that is not exactly two upper-case letters reads as null, an ordinary run keeps a stored value and a Leg's end country moves with its end (`SegmentChecks.KeepOwnerChoices`), only a Rebuild derives them again (nothing derives them for an old segment), and they are in no API response and not in the public answer (a country is coarse location).
-7. **Min Leg GPS fixes:** a Leg of fewer than the `MinLegGpsFixes` setting is dropped and counted (`DroppedLegs`, `DroppedLegGpsFixes`).
-8. **Metrics** (`Measure`): start, end, first and last position, GPS fix count, distance along the path (gaps excluded), straight-line distance, moving and stopped seconds, average and maximum speed and average course (**Legs only: all three are null on a Stay**, where they were noise; `AvgSogMps` and `MaxSogMps` are nullable, a stored Stay that still holds numbers reads them until a rebuild), gap count and seconds. A Stay also has a centre (mean of unit vectors, so it works across the antimeridian) and the largest distance from it as its radius, and a **kind** (Anchor, Mooring or Marina) with its source: the splitter writes whatever `StayKindDetector.Guess` says, which today is Marina with source Default (open item #75, decision [#107](../decisions/README.md#decision-107)). The detector is the only place the guess is made; its `Version` is part of the splitter version string (`stay-kind=`), so a better guess is a new version and needs a rebuild. An Owner's choice (source Owner) is never overwritten by a run or a rebuild ([6.9](#69-hiding-a-passage-s5)).
+7. **Min Leg GPS fixes:** a Leg of fewer than the `MinLegGpsFixes` setting is dropped and counted (`DroppedLegs`, `DroppedLegGpsFixes`). The minimum is judged on the Leg's **own** GPS fixes, not counting the shared ones of step 7a.
+   - **7a. Shared boundary GPS fix (decision [#126](../decisions/README.md#decision-126)):** a Leg that follows a Stay starts **at the Stay's last GPS fix**, and a Leg that is followed by a Stay ends **at that Stay's first GPS fix**, so that one GPS fix is in two adjacent segments and the step between them is in the Leg (distance, time and map line). It is shared only when the two GPS fixes either side of the boundary are **not more than the gap setting apart**; across a longer gap nothing is shared (the boat may have sat still with the tracker off), and the Leg starts at its own first GPS fix. The first Leg of a window, a Leg after a dropped Leg and a Stay next to a dropped Leg share nothing. The Stay is never changed by it: its GPS fix count, centre, radius, first and last are exactly what `MarkStays` decided. The Leg's `GpsFixes` counts every GPS fix in its range, shared ones included; nothing sums it across segments.
+8. **Metrics** (`Measure`): start, end, first and last position, GPS fix count, distance along the path (gaps excluded; for a Leg it includes the departure step from the Stay's last GPS fix and the arrival step to the next Stay's first, and both count as moving time), straight-line distance, moving and stopped seconds, average and maximum speed and average course (**Legs only: all three are null on a Stay**, where they were noise; `AvgSogMps` and `MaxSogMps` are nullable, a stored Stay that still holds numbers reads them until a rebuild), gap count and seconds. A Stay also has a centre (mean of unit vectors, so it works across the antimeridian) and the largest distance from it as its radius, and a **kind** (Anchor, Mooring or Marina) with its source: the splitter writes whatever `StayKindDetector.Guess` says, which today is Marina with source Default (open item #75, decision [#107](../decisions/README.md#decision-107)). The detector is the only place the guess is made; its `Version` is part of the splitter version string (`stay-kind=`), so a better guess is a new version and needs a rebuild. An Owner's choice (source Owner) is never overwritten by a run or a rebuild ([6.9](#69-hiding-a-passage-s5)).
 9. **Open:** the last segment is marked `Open` when it ends at the last accepted GPS fix.
 
 The whole of `LegStaySplitter.Split`, from GPS fixes to Segments (the numbers are the steps above; the next diagram zooms in on the Stay decision):
@@ -398,7 +398,7 @@ flowchart TD
     input["GPS fixes of the run, with an optional checkpoint to resume an open Leg or a restart time"] --> clean["1. Clean: drop invalid, duplicate and outlier GPS fixes"]
     clean --> speed["2. Speed per GPS fix: its SOG when it has one, else distance over time"]
     speed --> resume{"Resuming an open Leg from its checkpoint?"}
-    resume -- yes --> trusted{"Is the checkpoint GPS fix the first accepted one, under the same rules version?"}
+    resume -- yes --> trusted{"Is the checkpoint GPS fix the first accepted one, "}
     trusted -- no --> refused["Refused: the caller splits that Leg again from its start"]
     trusted -- yes --> label
     resume -- no --> restart["Skip the GPS fixes before the restart time"] --> label
@@ -406,13 +406,13 @@ flowchart TD
     subgraph motion ["3 and 4. LabelMotion: every GPS fix is moving or stopped"]
         label["Take the GPS fixes in time order"] --> gap{"More than the gap setting since the previous GPS fix?"}
         gap -- yes --> gapspeed{"Implied speed across the gap above the moving speed?"}
-        gapspeed -- yes --> gapmoving["Both sides moving: underway untracked"]
-        gapspeed -- no --> gapstopped["Both sides stopped: sat still with the tracker off"]
+        gapspeed -- yes --> gapmoving["GPS fix before the gap and the state going in are moving: underway untracked"]
+        gapspeed -- no --> gapstopped["GPS fix before the gap and the state going in are stopped: sat still with the tracker off"]
         gap -- no --> hysteresis["Hysteresis: a change of state counts only after the new state lasted the moving-minutes setting, then counts from where it began"]
     end
 
-    gapmoving --> stretches
-    gapstopped --> stretches
+    gapmoving --> hysteresis
+    gapstopped --> hysteresis
     hysteresis --> stretches
     stretches["Each stopped stretch"] --> markstays["5 and 6. MarkStays: grow a candidate from an anchor GPS fix while all its GPS fixes are within the diameter setting"]
     markstays --> staytest{"At least the stay-minutes setting long, and spans a local midnight in the zone at its centre?"}
@@ -424,9 +424,9 @@ flowchart TD
     markstays --> groups["Cut the run into groups: each Stay, and everything else is a Leg"]
     groups --> kind{"Stay or Leg?"}
     kind -- Stay --> measureStay["8. Measure the Stay: centre and radius, no speeds, the kind guess, zone and country at the centre"]
-    kind -- Leg --> size{"7. At least the min Leg GPS fixes, or the resumed Leg?"}
+    kind -- Leg --> size{"7. At least the min Leg GPS fixes of its own, or the resumed Leg?"}
     size -- no --> dropped["Dropped and counted"]
-    size -- yes --> measureLeg["8. Measure the Leg: distance, speeds and course, zones and countries at its first and last position, a checkpoint when it runs to the end"]
+    size -- yes --> measureLeg["7a and 8. Reach back to the previous Stay's last GPS fix and on to the next Stay's first (no gap between), then measure the Leg: distance, speeds and course, zones and countries at its first and last position, a checkpoint when it runs to the end"]
     measureStay --> done
     measureLeg --> done
     done["9. Segments in order; the last is Open when it ends at the last accepted GPS fix"]
@@ -451,14 +451,98 @@ In words:
 - A candidate that is long enough but spans no local midnight in the boat's zone is also a pause.
 - Only a candidate that is long enough **and** spans a local midnight becomes a Stay.
 
-Every accepted GPS fix is in exactly one Segment, except the GPS fixes of dropped short Legs.
+**Trace hooks (developer tool).** `SplitRequest.Trace` is an optional `ISplitTrace` ([`SplitTrace.cs`](../../Libs/NashaLib/Tracking/Domain/SplitTrace.cs)), null in production. The cleaner, `LabelMotion`, `MarkStays` and the segment building then emit events (the cleaner's verdict per input GPS fix, a label step per accepted GPS fix with the hysteresis candidate and the backdate that relabels it, each Stay candidate with its diameter, duration and midnight test, the segments built, the Legs dropped and the checkpoint). The observer only watches: every emission is guarded by a null check, so with none set nothing extra is allocated, and `SplitTraceFacts` proves that `Split` returns the same segments with and without one over a sweep of tracks. It feeds the local-only [splitter analyzer](../guides/splitter-analyzer.md) and nothing else.
+
+**Unknown (a live state, never stored).** While a run is going, the state it is in is Unknown at the start of a window and right after a segment closes, until the data decides: movement that lasts the moving-minutes setting makes it a Leg, and a stop inside the Stay diameter that spans a local midnight (and lasts the stay-minutes setting) makes it a Stay. The GPS fixes collected while Unknown are given their label backdated when it resolves, which is exactly the hysteresis candidate and the backdate of step 3: the results do not change. A stop in the middle of a Leg does not make it Unknown. If it ends unresolved (the end of the data, or a gap) the existing rules apply: a Leg if it has enough GPS fixes, else dropped. Unknown is never a segment kind: stored and public kinds stay Leg and Stay. Say "Unknown", not "pending", for this state; the analyzer shows it in its own colour.
+
+**Motion labels with hysteresis (`LabelMotion`, steps 2 and 3).** Each GPS fix is fast (its speed is above the moving speed) or slow. A change of state needs a candidate that lasts the moving-minutes setting, and the new state then counts from the candidate's first GPS fix:
+
+```mermaid
+flowchart TD
+    unknown["Unknown: the start of a window, or right after a segment closes (a live state, never stored)"] --> first["The first GPS fix"]
+    first --> state{"State going in"}
+    state -- Stopped --> fast{"Is this GPS fix fast?"}
+    state -- Moving --> slow{"Is this GPS fix slow?"}
+    fast -- no --> clearA["No candidate: stay stopped"]
+    fast -- yes --> candA["Candidate = the first fast GPS fix of this run"]
+    candA --> longA{"Candidate lasted the moving-minutes setting?"}
+    longA -- no --> next["Next GPS fix"]
+    longA -- yes --> backA["Moving: every GPS fix from the candidate's first one is relabelled moving"]
+    slow -- no --> clearB["No candidate: stay moving"]
+    slow -- yes --> candB["Candidate = the first slow GPS fix of this run"]
+    candB --> longB{"Candidate lasted the moving-minutes setting?"}
+    longB -- no --> next
+    longB -- yes --> backB["Stopped: every GPS fix from the candidate's first one is relabelled stopped"]
+    clearA --> next
+    clearB --> next
+    backA --> next
+    backB --> next
+```
+
+Unknown ends when the labels first settle: movement that lasts the moving-minutes setting makes a Leg, and a stop that passes the Stay test of step 5 makes a Stay.
+
+**The gap rule (step 4).** A gap is two consecutive accepted GPS fixes further apart than the gap setting. It decides the GPS fix before it and the state going in, never the GPS fix after it, and never ends a segment:
+
+```mermaid
+flowchart TD
+    pair["Two consecutive accepted GPS fixes"] --> far{"Further apart than the gap setting?"}
+    far -- no --> normal["No gap: the normal test below"]
+    far -- yes --> avg{"Average speed across the gap above the moving speed?"}
+    avg -- no --> still["Sat still, tracker off: the GPS fix before the gap is stopped and the state going in is stopped"]
+    avg -- yes --> under["Under way untracked: the GPS fix before the gap is moving and the state going in is moving"]
+    still --> reset["The hysteresis candidate is reset"]
+    under --> reset
+    reset --> own["The GPS fix after the gap is judged on its own speed, its SOG when present, in the normal test"]
+    own --> normal
+    normal --> keep["The segment carries on: gapCount and gapSeconds grow, no distance or course across the gap"]
+```
+
+**The shared boundary rule (step 7a, decision [#126](../decisions/README.md#decision-126)).** A Leg reaches back to the Stay's last GPS fix and on to the next Stay's first, so the step between them is in the Leg. The test is made for each boundary:
+
+```mermaid
+flowchart TD
+    leg["A Leg of at least the minimum number of its own GPS fixes, next to a Stay"] --> side{"Which side?"}
+    side -- "Stay before it" --> a["The Stay's last GPS fix and the Leg's first own GPS fix"]
+    side -- "Stay after it" --> b["The Leg's last own GPS fix and the Stay's first GPS fix"]
+    a --> within{"Not more than the gap setting apart?"}
+    b --> within
+    within -- yes --> shared["Shared: the Leg starts or ends at the Stay's GPS fix, which is then in both segments"]
+    within -- no --> apart["Not shared: the Leg starts or ends at its own GPS fix"]
+```
+
+The Stay itself never changes. An example, with GPS fix indexes (the gap setting is 1 hour in these cases):
+
+| Case | Stay | Leg's own GPS fixes | Time from the Stay's last to the Leg's first own | Leg starts at | Why |
+|---|---|---|---|---|---|
+| Departure | idx 0 to 5 | idx 6 on | 5 minutes | idx 5 | Within the gap setting: shared |
+| Departure after a long gap, boat still | idx 0 to 5 | idx 6 on | 2 hours | idx 6 | A gap: not shared |
+| Under-way gap | idx 0 to 4 | idx 5 on (idx 5 is the GPS fix before the gap, relabelled moving) | 5 minutes | idx 4 | Within the gap setting: shared, so the Leg starts at the Stay's last GPS fix |
+| Arrival | idx 12 on | idx 6 to 11 | 5 minutes | ends at idx 12 | Within the gap setting: the Stay's first GPS fix is shared |
+
+A Leg of fewer own GPS fixes than the minimum is dropped (step 7) and its neighbouring Stays share nothing. The first Leg of a window has no Stay before it to share with.
+
+**What changes the result** (the values and ranges are only in the [settings reference](../guides/settings-reference.md)):
+
+| Tunable | What it does in the splitter | Settings reference |
+|---|---|---|
+| `MovingSpeedKn` | The speed above which a GPS fix is fast, and the line for a gap's average speed | [row](../guides/settings-reference.md#nasha-tracking-segments-movingspeedkn) |
+| `MovingMinutes` | How long a candidate must last before the state changes | [row](../guides/settings-reference.md#nasha-tracking-segments-movingminutes) |
+| `StayDiameterM` | The largest distance between any two GPS fixes of a Stay candidate | [row](../guides/settings-reference.md#nasha-tracking-segments-staydiameterm) |
+| `StayMinMinutes` | The least time a stop must last to be a Stay candidate | [row](../guides/settings-reference.md#nasha-tracking-segments-stayminminutes) |
+| `GapHours` | What a gap is, which also bounds the shared boundary GPS fix | [row](../guides/settings-reference.md#nasha-tracking-segments-gaphours) |
+| `MaxPlausibleSpeedKn` | The cleaner's speed gate (an outlier is dropped before the splitter sees it) | [row](../guides/settings-reference.md#nasha-tracking-segments-maxplausiblespeedkn) |
+| `MinLegGpsFixes` | The fewest own GPS fixes a Leg needs, or it is dropped | [row](../guides/settings-reference.md#nasha-tracking-segments-minleggpsfixes) |
+
+The fixed rules are not settings: a Stay must span a local midnight in the zone at its centre, a GPS fix's speed is its SOG when present and derived from the distance otherwise, and the shared boundary uses the gap setting. The Process timing settings (`Nasha:Tracking:Process:*`, the chunk span) change when and how a run is done, never what it produces.
+
+Every accepted GPS fix is in at least one Segment, except the GPS fixes of dropped short Legs; a boundary GPS fix between a Stay and a Leg is in both (step 7a; decision #126 supersedes the earlier "exactly one Segment" rule). No GPS fix is in one Segment twice.
 Distances are haversine on a sphere ([10](#10-constants-in-code)), within about 0.5% of the ellipsoid.
-Limits: a boat moving faster than the moving speed for the moving time is a Leg even if it circles in a small area; a night whose GPS fixes spread over more than the diameter splits into candidates that may each miss the midnight and so become pauses; the step between two Segments belongs to neither; a Leg with gaps reads short.
+Limits: a boat moving faster than the moving speed for the moving time is a Leg even if it circles in a small area; a night whose GPS fixes spread over more than the diameter splits into candidates that may each miss the midnight and so become pauses; the step between a Leg and a Stay is in the Leg, but a step across a gap longer than the gap setting is in neither; a Leg with gaps reads short.
 
 ### 5.4 Running it and the segment store
 
 - `PassageLogProcessor.RunAsync`: read, split, list stored Segments, plan created, updated and unchanged, then with `Apply`: upsert, remove stale, audit (`tracking.segments.compute`, field names `created`, `updated`, `removed`). It is the incremental run of [3.5](#35-the-two-ways-to-run-the-queue-budget-and-the-late-signal), or with `Rebuild` the one full-history run.
-- Segments that the GPS fixes no longer produce are removed on apply **whatever their splitter version** (a rule change is forward only, so a version never makes a segment stale; a run removes only within its own range, and only a Rebuild removes what a late GPS fix or a rule change would make stale).
+- Segments that the GPS fixes no longer produce are removed on apply (a segment has no rules version; a run removes only within its own range, and only a Rebuild removes what a late GPS fix or a rule change would make stale).
 - **An applied `Rebuild` first removes every stored segment of the vessel without reading it** (`ISegmentStore.DeleteAllAsync`), so a document in an old stored shape, which cannot be read, goes too; the run then writes the new ones, and a crash in between leaves a gap that the next run fills. **Before that purge, the rebuild reads each stored segment's id and public flag tolerantly** (`ISegmentStore.ListVisibilityAsync`: an old-shape document still lists, and a flag that is not a boolean reads as hidden) and carries the hidden ids (Legs and Stays) and the Owner-set Stay kinds over to the new segments with the same id ([6.9](#69-hiding-a-passage-s5)). **An ordinary run keeps the stored zones of a segment with an unchanged id**, as it keeps the Owner's choices (`SegmentChecks.KeepOwnerChoices`); a stored zone this machine does not know counts as absent. Only a rebuild derives a stored zone again. A Stay with another zone after a rebuild keeps its hidden flag and Owner kind by id; if the zone changes whether a Stay exists or where it starts, the overlap rule and the loss confirmation of any rebuild apply (`RebuildWithAnotherZoneFacts`).
 - `ISegmentStore`: `UpsertAsync` writes by id, leaves an identical document alone and **keeps the stored public flag and an Owner-set Stay kind**; `SetPublicVisibleAsync` and `SetStayKindAsync` are the only calls that change them (a Stay with no kind reads as Marina, Default; a stored kind or source that is none of the allowed values, or one of the two without the other, fails the read with `InvalidDataException`); `ListAsync` returns Segments overlapping a range, oldest first; `DeleteAsync` removes by id.
 - A corrupt document throws `InvalidDataException` naming the document and field.
@@ -604,7 +688,7 @@ Because it is computed from the stored Legs and the current settings, **every in
 - the Owner changing a Stay's kind (the kind is public; the route clears the answer on its host, [3.2](#32-the-run-service));
 - a changed delay, hold-back or zone (the settings reader refreshes within `SettingsReader.CacheLifetime`);
 - the newest GPS fix moving the hold-back reference (read at request time);
-- a rebuilt log or a splitter version this build does not trust (empty until the rebuild, with a fixed warning).
+- a rebuilt log (empty until the rebuild, with a fixed warning).
 
 What can lag is only the cache windows of [6.6](#66-the-anonymous-endpoint). A visitor can see a just-hidden passage or Stay, or a Stay's old kind, until the memory cache (`PublicPassagesApi.CacheLifetime`) and the browser or edge cache (`PublicPassagesApi.CacheControl`) have expired.
 
@@ -713,7 +797,7 @@ Open item #75, decision [#107](../decisions/README.md#decision-107). The public 
 
 **Where a Stay is stricter than a Leg** (it can only publish less, never more): rows 0 (a Stay starting before `Since` is withheld whole), 1 (the newest and an open Stay are withheld also with the rules off), 2 (an untrusted time is withheld in every mode), 6 (a Stay is dropped whole at a zone, with its own radius added, where a Leg is trimmed) and 7 (the same cap), plus a Stay of another splitter version being withheld one by one and a Stay whose centre or radius is not a real number being withheld whole. Row 4 differs in the other direction only in form: the hold-back is measured from the centre because the centre is all that is published. Decision [#107](../decisions/README.md#decision-107) records the choice.
 
-- **What leaves:** `PublicStay`: start, end, one position and the kind (Anchor, Mooring or Marina). No radius, no counts, no speeds, no splitter version, no flag, no stored id and no source. The API names them `stay-0`, `stay-1` ... by their place in the answer. The kind is public on purpose (decision #107).
+- **What leaves:** `PublicStay`: start, end, one position and the kind (Anchor, Mooring or Marina). No radius, no counts, no speeds, no flag, no stored id and no source. The API names them `stay-0`, `stay-1` ... by their place in the answer. The kind is public on purpose (decision #107).
 - **Never from a Stay:** it adds nothing to a Leg's references, so no Leg's output changes whatever Stays exist.
 - **Not built, by design:** the season timelapse stays Legs only.
 - **Fails closed like a Leg:** a Stay that cannot be read (a malformed `publicVisible`, a kind or source that is not allowed, one without a centre) makes the whole call an error; settings that never loaded throw before anything is read. Same cache, same rate limit, same `Cache-Control` as the passages.
@@ -828,8 +912,6 @@ Changing one needs a code change.
 | `PublicPassagesBuilder.StartToleranceM` | 20 m (doubled until it fits; stops past 1,000,000 m) | same | Simplification start |
 | `PublicPassagesBuilder.FutureTolerance` | 15 minutes | same | A GPS fix dated further ahead has no trusted time |
 | `PublicPassagesBuilder.OutputDecimals` (private) | 4 decimals (about 11 m) | same | Rounding of published positions |
-| `LegStaySplitter.RulesVersion` | `5` | `LegStaySplitter.cs` | Part of the splitter version (information only, decision #110) |
-| `StayKindDetector.Version` | `1` | `StayKindDetector.cs` | Part of the splitter version (`stay-kind=`); bumped with every change to the kind guess |
 | Earth radius | 6,371,008.8 m | `TrackSimplifier`, `ArcDistance` | One constant for every distance (haversine) |
 | `PositionLogCleaner.MetresPerSecondPerKnot` | 1852/3600 | `PositionLogCleaner.cs` | Unit |
 | `LifetimeStatsCalculator.MetresPerNauticalMile` | 1852 | `LifetimeStatsCalculator.cs` | Unit |
@@ -912,7 +994,7 @@ Limits, in plain words (L1 to L7 are named so other docs can point at them; they
 
 - Order when running by hand: step 1, step 2. A run that stops ("Stopped after step N") is finished by hand.
 - After a deploy that changes a rule: the public passages change at once; the miles are stale until the processing run (or step 2 by hand) runs.
-- **Deploying the zone-from-position release (rules version 4) needs no rebuild** in practice: the stored segments keep their version stamp and nothing refuses them for it (decision #118); a stored segment without zones is read with the zone derived from its position. **The country release (rules version 5) does need one Rebuild:** the countries are filled only by a Rebuild, and the Countries visited counter reads 0 until then (decision #120).
+- **Deploying a splitter rule change needs one Rebuild** (decision #127): the zones, countries and shared boundary GPS fixes are filled in only by a Rebuild; until then the stored segments are as they were, and a stored segment without zones is read with the zone derived from its position. The Countries visited counter reads 0 until a Rebuild fills the countries (decision #120).
 - A Stay kind that does not move the counters: look at the Process card's last summary first (a failed step names itself), then [processing stuck](../runbooks/processing-stuck.md).
 - Stuck, poisoned or a lost flag: [processing stuck](../runbooks/processing-stuck.md).
 - Where each command runs and how the queue differs locally: [section 3.3](#33-where-each-part-runs).

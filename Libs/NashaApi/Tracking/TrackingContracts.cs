@@ -69,7 +69,6 @@ public sealed record SegmentResponse(
     int GapCount,
     double GapSeconds,
     bool Open,
-    string SplitterVersion,
     SegmentPointResponse? Centre,
     double? RadiusM,
     SegmentTrackResponse? Track,

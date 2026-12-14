@@ -406,9 +406,9 @@ internal static class SegmentDocument
             throw new InvalidDataException($"In segment document {id} at {(segment.StartPosition is null ? "startPosition" : "endPosition")}: missing.");
         }
 
-        if (string.IsNullOrEmpty(segment.SplitterVersion) || segment.GpsFixes < 1 || segment.End < segment.Start)
+        if (segment.GpsFixes < 1 || segment.End < segment.Start)
         {
-            throw new InvalidDataException($"In segment document {id} at splitterVersion, gpsFixes, start or end: not a segment.");
+            throw new InvalidDataException($"In segment document {id} at gpsFixes, start or end: not a segment.");
         }
 
         if (segment.Id != id)

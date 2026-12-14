@@ -42,7 +42,6 @@ public sealed class PublicPassageSourceFacts
 
     private static CancellationToken None => CancellationToken.None;
 
-    private static readonly string _version = TestRules.DefaultVersion;
 
     private readonly InMemoryGpsFixStore _gpsFixes = new();
 
@@ -63,11 +62,11 @@ public sealed class PublicPassageSourceFacts
         new(Vessels.Nasha, "test", GpsFixSourceKind.Import, id, time, lat, lon, true);
 
     // Four GPS fixes an hour apart drifting north by 0.05 degrees, and the segment that covers them.
-    private async Task SeedLegAsync(string id, DateTimeOffset start, double lat, double lon, bool open = false, string? version = null, SegmentKind kind = SegmentKind.Leg)
+    private async Task SeedLegAsync(string id, DateTimeOffset start, double lat, double lon, bool open = false, SegmentKind kind = SegmentKind.Leg)
     {
         List<GpsFix> gpsFixes = Enumerable.Range(0, 4).Select(stepIdx => MakeGpsFix($"{id}{stepIdx}", start.AddHours(stepIdx), lat + stepIdx * 0.05, lon)).ToList();
         Assert.True((await _gpsFixes.WriteAsync(gpsFixes, None)).IsSuccess);
-        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000, kind, open) with { SplitterVersion = version ?? _version };
+        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000, kind, open);
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
     }
 
@@ -161,7 +160,7 @@ public sealed class PublicPassageSourceFacts
         await _gpsFixes.WriteAsync([MakeGpsFix("glitch", _now.AddHours(-1), 30, 60)], None);
         if (newest is { } kind)
         {
-            Segment segment = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-10), _now.AddDays(-9), 0, kind, open) with { SplitterVersion = _version, EndPosition = new GeoPoint(lat, 20) };
+            Segment segment = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-10), _now.AddDays(-9), 0, kind, open) with { EndPosition = new GeoPoint(lat, 20) };
             Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
         }
     }
@@ -500,11 +499,10 @@ public sealed class PublicPassageSourceFacts
 
     // ---- Stays (open item #75)
 
-    private async Task SeedStayAsync(DateTimeOffset start, double lat, double lon, StayKind kind = StayKind.Anchor, bool visible = true, string? version = null, double radiusM = 40)
+    private async Task SeedStayAsync(DateTimeOffset start, double lat, double lon, StayKind kind = StayKind.Anchor, bool visible = true, double radiusM = 40)
     {
         Segment stay = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(30), 0, SegmentKind.Stay) with
         {
-            SplitterVersion = version ?? _version,
             Centre = new GeoPoint(lat, lon),
             RadiusM = radiusM,
             StayKind = kind,
@@ -550,7 +548,7 @@ public sealed class PublicPassageSourceFacts
     {
         await SeedAsync();
 
-        Segment broken = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-17), _now.AddDays(-16), 0, SegmentKind.Stay) with { SplitterVersion = _version, Centre = null };
+        Segment broken = LifetimeStatsCalculatorFacts.Seg(_now.AddDays(-17), _now.AddDays(-16), 0, SegmentKind.Stay) with { Centre = null };
         await _segments.UpsertAsync(Vessels.Nasha, [broken], None);
         await Assert.ThrowsAsync<InvalidDataException>(() => Source().GetAsync(Vessels.Nasha, None));
     }

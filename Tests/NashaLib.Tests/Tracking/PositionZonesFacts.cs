@@ -125,13 +125,4 @@ public sealed class PositionZonesFacts
         Assert.Null(SegmentZones.Find("Not/AZone"));
         Assert.Equal("Asia/Tokyo", SegmentZones.StartZone(same with { StartTimeZone = null }, FakeZones.Always("Asia/Tokyo")).Id);
     }
-
-    [Fact]
-    public void TheDefaultSplitterVersionNamesNoZone()
-    {
-        string version = new SplitRules(new SegmentOptions(), "Asia/Tokyo").SplitterVersion;
-
-        Assert.DoesNotContain("tz=", version, StringComparison.Ordinal);
-        Assert.DoesNotContain("Asia", version, StringComparison.Ordinal);
-    }
 }

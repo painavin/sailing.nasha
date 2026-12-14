@@ -217,6 +217,32 @@ public sealed class IncrementalPassageLogFacts
     }
 
     [Fact]
+    public async Task AnIncrementalRunEqualsAFullRebuildWithAGapAtTheBoundary()
+    {
+        // A night at anchor, 1 h 41 min of silence, then a fast GPS fix and a departure (that GPS fix starts the Leg).
+        SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Silence(TimeSpan.FromMinutes(101), moveNorthM: 100);
+        int pingIdx = track.GpsFixes.Count;
+        List<GpsFix> all = track.Ping(TimeSpan.Zero, sogKn: 3.2).Sail(120).GpsFixes;
+        PassageLogRig reference = new();
+        await reference.WriteAsync(all);
+        await reference.RebuildAsync();
+        List<Segment> expected = await reference.StoredAsync();
+        Assert.Equal(all[pingIdx].Time, expected.First(segment => segment.Kind == SegmentKind.Leg).Start);
+
+        // Cut just before the gap, at the GPS fix after it, a few after, and well past the moving time.
+        foreach (int cut in new[] { pingIdx, pingIdx + 1, pingIdx + 4, pingIdx + 20 })
+        {
+            PassageLogRig live = new();
+            await live.WriteAsync(all.Take(cut));
+            await live.ProcessAsync();
+            await live.WriteAsync(all.Skip(cut));
+            await live.ProcessAsync();
+
+            Assert.Equal(expected, await live.StoredAsync());
+        }
+    }
+
+    [Fact]
     public async Task AHiddenLegWhoseStartMovesStaysHiddenAndTheStayKeepsItsKind()
     {
         List<GpsFix> all = Departure(90);
@@ -244,7 +270,7 @@ public sealed class IncrementalPassageLogFacts
     private static List<GpsFix> OneLongLeg() => new SyntheticTrack().Start().Sail(60 * 24 * 20, 5, 10).GpsFixes;
 
     [Fact]
-    public async Task TheCheckpointResumesAnOpenLegAndIsNotUsedForAStayOrAfterARulesChange()
+    public async Task TheCheckpointResumesAnOpenLegAndIsNotUsedForAStay()
     {
         List<GpsFix> all = OneLongLeg();
         PassageLogRig rig = new();
@@ -265,14 +291,6 @@ public sealed class IncrementalPassageLogFacts
         await stay.WriteAsync(new SyntheticTrack().Start().Sail(600, 5, 10).Stay(900, 10).GpsFixes);
         await stay.ProcessAsync();
         Assert.Null((await stay.StoredWithCheckpointsAsync()).Last().Checkpoint);
-
-        // Another rules stamp: the checkpoint is ignored and the Leg is read again from its start.
-        PassageLogRig later = new(new SegmentOptions { StayMinMinutes = 45 });
-        await later.WriteAsync(all);
-        await later.Inner.UpsertAsync(Vessels.Nasha, [before], None);
-        later.GpsFixes.ResetCounts();
-        await later.ProcessAsync();
-        Assert.True(later.GpsFixes.GpsFixesRead > all.Count - 10);
     }
 
     [Fact]
@@ -382,8 +400,6 @@ public sealed class IncrementalPassageLogFacts
         Segment firstSegment = first[0];
         Assert.Equal(firstSegment, (await later.StoredAsync())[0]);
         Assert.DoesNotContain(firstSegment.Id, later.Segments.Upserted);
-        Assert.Equal(firstSegment.SplitterVersion, (await later.StoredAsync())[0].SplitterVersion);
-        Assert.NotEqual(firstSegment.SplitterVersion, (await later.StoredAsync())[^1].SplitterVersion);
     }
 
     [Fact]

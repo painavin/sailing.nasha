@@ -100,18 +100,17 @@ public sealed class SettingsWiringFacts
     }
 
     [Fact]
-    public async Task AStoredBoatTimeZoneIsOnlyTheSplittersFallbackAndIsNotInItsVersion()
+    public async Task AStoredBoatTimeZoneIsOnlyTheSplittersFallbackAndChangesNoThreshold()
     {
         using SettingsProcess process = new();
         SplitRulesSource source = new(process.Monitor<SegmentOptions>(), process.Monitor<LogbookOptions>());
         Assert.Equal("America/New_York", source.Current.BoatTimeZone);
-        string before = source.Current.SplitterVersion;
+        SegmentOptions before = source.Current.Segments;
 
         await process.SaveAsync(Key(LogbookOptions.SectionName, "BoatTimeZone"), JsonValue.Create("Pacific/Auckland")!);
 
         Assert.Equal("Pacific/Auckland", source.Current.BoatTimeZone);
-        Assert.Equal(before, source.Current.SplitterVersion);
-        Assert.DoesNotContain("tz=", source.Current.SplitterVersion, StringComparison.Ordinal);
+        Assert.Equal(before.StayMinMinutes, source.Current.Segments.StayMinMinutes);
     }
 
     [Fact]

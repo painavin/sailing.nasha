@@ -221,11 +221,11 @@ public sealed class ProcessRunFacts
     }
 
     [Fact]
-    public async Task ARebuildFromTheQueueIsRefusedAndOneFromTheButtonReplacesTheOldVersion()
+    public async Task ARebuildFromTheQueueIsRefusedAndOneFromTheButtonReplacesTheOldSegments()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
-        await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000, version: "old")], None);
+        await harness.Segments.UpsertAsync(Vessels.Nasha, [SegmentStoreContract.Make(-5000)], None);
 
         Result<ProcessRunSummary> refused = await harness.Runner.RunAsync(Vessels.Nasha, new ProcessRunRequest("system", ProcessRunSource.Queue) { Rebuild = true }, None);
         ProcessRunSummary rebuilt = (await harness.Runner.RunAsync(Vessels.Nasha, new ProcessRunRequest("owner-1", ProcessRunSource.Button) { Rebuild = true }, None)).Value;

@@ -1,0 +1,213 @@
+/* One screen on a wide window: input, map and status across the top, the output as a band below, every card scrolling on its
+   own. Under 1100 px they stack in that order and the page scrolls. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #111111;
+  --border: #8884;
+  --highlight: #ffe9a8;
+  --alert: #b00020;
+}
+
+/* System follows the device; the Light and Dark buttons put a class on <html> that wins. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --bg: #14181d;
+    --fg: #e6e6e6;
+    --highlight: #5a4a12;
+    --alert: #ff6b81;
+  }
+}
+
+:root.dark {
+  color-scheme: dark;
+  --bg: #14181d;
+  --fg: #e6e6e6;
+  --highlight: #5a4a12;
+  --alert: #ff6b81;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+a {
+  color: inherit;
+}
+
+.u-legend {
+  color: var(--fg);
+}
+
+.app {
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+  padding: 8px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.problem p {
+  margin: 0;
+}
+
+.layout {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.card {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  padding: 8px;
+}
+
+.card h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.card p {
+  margin: 4px 0;
+}
+
+.map-box {
+  height: 420px;
+  width: 100%;
+}
+
+.raw-table {
+  height: 280px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.output {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1100px) {
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .layout {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: minmax(250px, 1fr) minmax(0, 3fr) minmax(340px, 1.4fr);
+    grid-template-rows: minmax(0, 5fr) minmax(0, 3fr);
+    grid-template-areas:
+      'input map status'
+      'output output output';
+  }
+  .input {
+    grid-area: input;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .map {
+    grid-area: map;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .status {
+    grid-area: status;
+  }
+  .output {
+    grid-area: output;
+    min-height: 0;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .input-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .raw-table {
+    flex: 1;
+    height: auto;
+    min-height: 60px;
+  }
+  .map-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .map-box {
+    flex: 1;
+    min-height: 120px;
+    height: auto;
+  }
+}
+
+th,
+td {
+  padding: 1px 8px 1px 0;
+  text-align: left;
+}
+
+.pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid #c2255c;
+  border-radius: 8px;
+  color: #c2255c;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.saved {
+  font-size: 13px;
+  padding: 2px 0 6px 12px;
+}
+
+.saved ul {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+
+/* The live-run block keeps its height from step to step, so nothing below it jumps. */
+.live {
+  min-height: 11em;
+  transition: opacity 0.1s;
+}
+
+.unknown-note {
+  min-height: 3em;
+}
+
+.table-head {
+  margin: 4px 0 0;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
