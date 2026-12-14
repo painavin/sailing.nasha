@@ -1,4 +1,4 @@
-// The reserved country fields of a Segment (open item #88): stored, tolerant to read, kept by an ordinary run, never set by anything yet and never public. Positions are made up.
+// The reserved country fields of a Segment (open item #88): stored, tolerant to read, kept by an ordinary run, set only by the processor and never public. Positions are made up.
 using System;
 using System.Collections.Generic;
 using System.Linq;

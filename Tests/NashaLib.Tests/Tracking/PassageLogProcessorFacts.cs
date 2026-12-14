@@ -34,6 +34,7 @@ public sealed class PassageLogProcessorFacts
         _gpsFixes,
         _segments,
         new LegStaySplitter(FakeZones.Always("UTC")),
+        NoPositionCountries.Instance,
         audit ?? _audit,
         TestRules.Source(options, "UTC"),
         new SettingsReader(new InMemorySettingsStore(), TimeProvider.System),

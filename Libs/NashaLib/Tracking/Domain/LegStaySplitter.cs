@@ -67,7 +67,7 @@ public interface ILegStaySplitter
     LegStaySplit Split(string vesselId, IReadOnlyList<GpsFix> gpsFixes, SplitRules rules) => Split(new SplitRequest(vesselId, gpsFixes, rules));
 }
 
-public sealed class LegStaySplitter(IPositionZones zones, IPositionCountries? countries = null) : ILegStaySplitter
+public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
 {
     public LegStaySplitter()
         : this(GeoPositionZones.Instance)
@@ -120,7 +120,7 @@ public sealed class LegStaySplitter(IPositionZones zones, IPositionCountries? co
             }
         }
 
-        ZoneSource zoneSource = new(zones, countries ?? NoPositionCountries.Instance, rules.BoatTimeZone);
+        ZoneSource zoneSource = new(zones, rules.BoatTimeZone);
         RunContext context = new(options, zoneSource, resume, built, drops) { Trace = request.Trace };
         SplitRun(vesselId, accepted, speeds, firstIdx, accepted.Count, context);
 
@@ -637,8 +637,6 @@ public sealed class LegStaySplitter(IPositionZones zones, IPositionCountries? co
             {
                 StartTimeZone = zones.IdAt(segment.StartPosition),
                 EndTimeZone = zones.IdAt(segment.EndPosition),
-                StartCountry = zones.CountryAt(segment.StartPosition),
-                EndCountry = zones.CountryAt(segment.EndPosition),
             };
         }
 
@@ -650,8 +648,7 @@ public sealed class LegStaySplitter(IPositionZones zones, IPositionCountries? co
             radius = Math.Max(radius, TrackSimplifier.DistanceMetres(centre.Latitude, centre.Longitude, gpsFixes[gpsFixIdx].Latitude, gpsFixes[gpsFixIdx].Longitude));
         }
 
-        string? stayCountry = zones.CountryAt(centre);
-        Segment stay = segment with { Centre = centre, RadiusM = radius, StartTimeZone = stayZone, EndTimeZone = stayZone, StartCountry = stayCountry, EndCountry = stayCountry };
+        Segment stay = segment with { Centre = centre, RadiusM = radius, StartTimeZone = stayZone, EndTimeZone = stayZone };
         (StayKind guessedKind, StayKindSource guessedSource) = StayKindDetector.Guess(stay);
         return stay with { StayKind = guessedKind, StayKindSource = guessedSource };
     }
@@ -689,11 +686,8 @@ public sealed class LegStaySplitter(IPositionZones zones, IPositionCountries? co
     }
 
     // The zone the lookup finds at a position, stored on the segment; null when it cannot say. The fallback is used for the midnight test only, never stored as if it had been found.
-    private sealed class ZoneSource(IPositionZones lookup, IPositionCountries countries, string fallbackId)
+    private sealed class ZoneSource(IPositionZones lookup, string fallbackId)
     {
-        // S2: a country is coarse location, stored on the segment and never in a public answer.
-        public string? CountryAt(GeoPoint point) => SegmentCountries.OrNull(countries.CountryAt(point.Latitude, point.Longitude));
-
         public string? IdAt(GeoPoint point) => lookup.ZoneIdAt(point.Latitude, point.Longitude) is { } id && SegmentZones.Find(id) is not null ? id : null;
 
         public TimeZoneInfo InfoAt(GeoPoint point) => SegmentZones.Find(IdAt(point)) ?? SegmentZones.Find(fallbackId) ?? TimeZoneInfo.Utc;

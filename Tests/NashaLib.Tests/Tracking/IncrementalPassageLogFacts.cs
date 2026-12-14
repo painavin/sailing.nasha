@@ -131,7 +131,8 @@ internal sealed class PassageLogRig
     private PassageLogProcessor ProcessorWith(IPositionZones zones, IPositionCountries? countries) => new(
         GpsFixes,
         Segments,
-        new LegStaySplitter(zones, countries),
+        new LegStaySplitter(zones),
+        countries ?? NoPositionCountries.Instance,
         new InMemoryAuditLog(),
         TestRules.Source(_options, _fallbackZone),
         new SettingsReader(new InMemorySettingsStore(), Time),
