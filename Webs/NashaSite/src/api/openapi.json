@@ -7083,7 +7083,8 @@
         "enum": [
           "Anchor",
           "Mooring",
-          "Marina"
+          "Marina",
+          "LaidUp"
         ]
       },
       "StayKindRequest": {

@@ -1015,6 +1015,7 @@ test.describe('Where we are: the Owner and a Stay', () => {
       'At anchor',
       'On a mooring',
       'In a marina✓',
+      'Laid up',
     ]);
     await expect(menu.getByRole('menuitemradio', { name: /In a marina/ })).toHaveAttribute(
       'aria-checked',
@@ -1053,9 +1054,9 @@ test.describe('Where we are: the Owner and a Stay', () => {
     await page.keyboard.press('Home');
     await expect(items.nth(0)).toBeFocused();
     await page.keyboard.press('End');
-    await expect(items.nth(2)).toBeFocused();
+    await expect(items.nth(3)).toBeFocused();
     await page.keyboard.press('ArrowUp');
-    await expect(items.nth(1)).toBeFocused();
+    await expect(items.nth(2)).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(stay.getByRole('menu')).toHaveCount(0);
     await expect(button).toBeFocused();

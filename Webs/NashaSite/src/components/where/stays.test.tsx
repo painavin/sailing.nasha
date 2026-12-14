@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { paths } from '../../api/schema';
 import { formatNights, nightsBetween } from '../map/geo';
 import { fitStay, STAY_FIT_MAX_ZOOM, stayBounds } from '../map/fit';
-import { stayKindOf, stayLabel, withKind } from '../map/stay-kind';
+import { STAY_KIND_LABEL, STAY_KINDS, stayKindOf, stayLabel, withKind } from '../map/stay-kind';
 import type { TrackFeature } from '../map/types';
 import { PassageCard, type StayKindControl } from './PassageCard';
 import { passageItems } from './passage-items';
@@ -99,6 +99,22 @@ describe('the Passages list in time order', () => {
     expect(open).toContain('Position');
   });
 
+  it('shows no night count for a Laid up Stay, in the card or the row line, and names its kind', () => {
+    const laid = sampleStay('stay-0', '2026-01-02T00:00:00Z', { nights: 400, kind: 'LaidUp' });
+    const html = renderToStaticMarkup(
+      <PassageCard
+        items={passageItems([], [laid])}
+        selectedId="stay-0"
+        onSelect={() => undefined}
+        timeZone="UTC"
+      />,
+    );
+
+    expect(html).toContain('Laid up');
+    expect(html).not.toMatch(/night/i);
+    expect(html).toContain('Duration');
+  });
+
   it('selects a Stay like a Leg: a second click puts it away', () => {
     const legs = [leg('leg-0', 0, '2026-01-01T00:00:00Z')];
     const stays = [sampleStay('stay-0', '2026-01-02T00:00:00Z')];
@@ -171,11 +187,11 @@ describe('the Owner kind choice on a Stay card', () => {
   });
 
   it('draws a different icon for each kind, decorative and in the current colour', () => {
-    const drawn = (['Anchor', 'Mooring', 'Marina'] as const).map((kind) =>
+    const drawn = (['Anchor', 'Mooring', 'Marina', 'LaidUp'] as const).map((kind) =>
       renderToStaticMarkup(<StayKindIcon kind={kind} />),
     );
 
-    expect(new Set(drawn).size).toBe(3);
+    expect(new Set(drawn).size).toBe(4);
     for (const html of drawn) {
       expect(html).toContain('aria-hidden="true"');
       expect(html).toContain('stroke="currentColor"');
@@ -248,6 +264,10 @@ describe('Stay kind words and nights', () => {
     expect(stayKindOf('Mooring')).toBe('Mooring');
     expect(stayKindOf('nonsense')).toBe('Marina');
     expect(stayKindOf(null)).toBe('Marina');
+    expect(stayKindOf('LaidUp')).toBe('LaidUp');
+    expect(stayLabel('LaidUp', false)).toBe('Stay laid up');
+    expect(STAY_KINDS).toEqual(['Anchor', 'Mooring', 'Marina', 'LaidUp']);
+    expect(STAY_KIND_LABEL.LaidUp).toBe('Laid up');
     expect(stayLabel('Anchor', false)).toBe('Stay at anchor');
     expect(stayLabel('Mooring', true)).toBe(
       'Stay on a mooring · tracker off, position approximate',

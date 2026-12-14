@@ -649,8 +649,8 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         }
 
         Segment stay = segment with { Centre = centre, RadiusM = radius, StartTimeZone = stayZone, EndTimeZone = stayZone };
-        (StayKind guessedKind, ValueSource guessedSource) = StayKindDetector.Guess(stay);
-        return stay with { StayKind = guessedKind, StayKindSource = guessedSource };
+        (StayKind guessedKind, ValueSource guessedSource) = StayKindDetector.Guess(stay, options, zones.InfoAt(centre));
+        return stay with { StayKind = guessedKind, StayKindSource = guessedSource, PublicVisible = !StayKindDetector.HidesByDefault(guessedKind, guessedSource) };
     }
 
     private static SegmentCheckpoint Snapshot(

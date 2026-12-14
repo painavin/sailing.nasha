@@ -22,7 +22,7 @@ public sealed class SettingsCatalogFacts
 {
     private static readonly string[] _categorySlugs = ["general", "public", "map", "projects", "media", "people", "alerts", "advanced", "about"];
 
-    private static readonly string[] _segmentKeys = [.. new[] { "GapHours", "StayDiameterM", "StayMinMinutes", "MovingSpeedKn", "MovingMinutes", "MaxPlausibleSpeedKn", "MinLegGpsFixes", "ApiRangeDays", "ApiMaxRangeDays", "ApiMaxSegments" }.Select(name => SegmentOptions.SectionName + ":" + name)];
+    private static readonly string[] _segmentKeys = [.. new[] { "GapHours", "StayDiameterM", "StayMinMinutes", "MovingSpeedKn", "MovingMinutes", "MaxPlausibleSpeedKn", "MinLegGpsFixes", "LaidUpNights", "ApiRangeDays", "ApiMaxRangeDays", "ApiMaxSegments" }.Select(name => SegmentOptions.SectionName + ":" + name)];
 
     [Fact]
     public void EveryCategoryHasSettingsAndKeysAreUnique()
@@ -96,6 +96,7 @@ public sealed class SettingsCatalogFacts
         [ProcessOptions.SectionName + ":RunBudgetSeconds"] = typeof(ProcessRunner),
         [ProcessOptions.SectionName + ":QueueStopMarginSeconds"] = typeof(ProcessRunner),
         [SegmentOptions.SectionName + ":MinLegGpsFixes"] = typeof(PassageLogProcessor),
+        [SegmentOptions.SectionName + ":LaidUpNights"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":ApiRangeDays"] = typeof(SegmentsApi),
         [SegmentOptions.SectionName + ":ApiMaxRangeDays"] = typeof(SegmentsApi),
         [SegmentOptions.SectionName + ":ApiMaxSegments"] = typeof(SegmentsApi),
@@ -255,6 +256,7 @@ public sealed class SettingsCatalogFacts
             [ProcessOptions.SectionName + ":RunBudgetSeconds"] = processing.RunBudgetSeconds,
             [ProcessOptions.SectionName + ":QueueStopMarginSeconds"] = processing.QueueStopMarginSeconds,
             [SegmentOptions.SectionName + ":MinLegGpsFixes"] = segments.MinLegGpsFixes,
+            [SegmentOptions.SectionName + ":LaidUpNights"] = segments.LaidUpNights,
             [SegmentOptions.SectionName + ":ApiRangeDays"] = segments.ApiRangeDays,
             [SegmentOptions.SectionName + ":ApiMaxRangeDays"] = segments.ApiMaxRangeDays,
             [SegmentOptions.SectionName + ":ApiMaxSegments"] = segments.ApiMaxSegments,

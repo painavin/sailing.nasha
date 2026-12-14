@@ -9,7 +9,7 @@ The **position log** is a vessel's stored GPS fixes in time order.
 The **passage log** is the pipeline that turns it into Segments (and, later, Passages).
 A **Segment** is a **Leg** (underway) or a **Stay** (stopped); the glossary is in [GPS fix processing §1](../architecture/gps-fix-processing.md#1-purpose-and-glossary).
 This guide covers D0 (the structure) and D1 (the motion and stay logic).
-Later stages are named in the plan but **not built**: `IStayClassifier` (stay kinds and place names, D2), `IPassageBuilder` (D3), `IConditionsSource` (D4), countries.
+The one detection built is `StayKindDetector` (a Stay of `LaidUpNights` or more is Laid up). Later stages are named in the plan but **not built**: `IStayClassifier` (anchor, mooring and marina detection, D2), `IPassageBuilder` (D3), `IConditionsSource` (D4), countries.
 
 The public passages and the lifetime miles read the stored Leg segments; there is no second splitter ([GPS fix processing §6](../architecture/gps-fix-processing.md#6-the-public-passages-computed-at-request-time)).
 

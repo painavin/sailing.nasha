@@ -120,6 +120,7 @@
 | 133 | 2026-12-14 | [A Stay's country and place name are derived from the GeoNames file and stored on Stays only; the place is public with the Stay, the region text is computed from the last public GPS fix; the map layers (GeoNames places, Seamap seamarks) are display switches chosen by the Owner.](#decision-133) | Decided |
 | 134 | 2026-12-14 | [A Leg is titled from the places of the Stays around it, derived when read; the public title is built on the server from public Stays only.](#decision-134) | Decided |
 | 135 | 2026-12-14 | [Points and headlands are a place kind: `point` (T.PT, T.PTS, T.CAPE), ranked after island and before town, 3,000 m.](#decision-135) | Decided |
+| 136 | 2026-12-14 | [A fourth Stay kind, Laid up, is detected from the Stay's nights, hidden until the Owner shows it, and counts in no night counter.](#decision-136) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2184,4 +2185,17 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 - **Decided (Navin, 2026-12-14, open item #122 follow-up).** A new `PlaceKind.Point` maps the GeoNames codes T.PT (point), T.PTS (points) and T.CAPE (cape); no H. or S. code maps to it. In the order of decision #133 it ranks after island and before town, with the radius `PlaceNameRules.PointMetres` (3,000 m). The other radii and the town cut-off are unchanged. Reason: a Stay beside a headland had no name, because the nearest named features were an unmapped headland, a settlement just outside the small-town rule and an island outside its radius.
 - **Everywhere the table lives:** the C# `PlaceKinds`, the site's `place-kinds.ts` (a colour, a checkbox in the analyzer and the map filter), [place-index.md](../guides/place-index.md) and the settings reference.
 - **Rejected options:** loosening the small-town rule or the island radius (they would name neighbours); ranking a point above a bay or an island (those are larger, steadier names).
+- **Status:** Decided
+
+<a id="decision-136"></a>
+
+### 136. A fourth Stay kind, Laid up, is detected from the Stay's nights, hidden until the Owner shows it, and counts in no night counter.
+
+*2026-12-14*
+
+- **Decided (Navin, 2026-12-14, open item #123).** A boat that sits in a marina for a year, tracker on or off, must not read "Stay, 400 nights" or add about 400 to the marina nights. `StayKind` gets `LaidUp` (stored and wire name `stayKind`, label "Laid up"). `StayKindDetector.Guess` returns (LaidUp, Detected) when the Stay's nights reach the setting `Nasha:Tracking:Segments:LaidUpNights` (default 60, 1 to 3,650, Owner editable), counted as the lifetime counters count them (local midnights in the Stay's own zone; an open Stay on its span so far); every other Stay is Marina (Default) as before. The threshold reaches the splitter through `SegmentOptions`, so the splitter stays pure. No other detection is built (open item #100 stays a later idea).
+- **Hidden by default.** A Stay the detector marks Laid up is created with `PublicVisible = false`; the Owner shows it with the eye. No new stored field: the detector always hides a Laid up (Detected) Stay, so a stored visible one can only be the Owner's show. A Rebuild carries that show by id, a normal run keeps the stored flag, a Stay that turns Laid up in a run is hidden at once (fail closed), a Rebuild that moves a Stay's start forgets the show (hidden), and "hidden wins" (by id and by overlap) is unchanged. An Owner-set kind is never overwritten, as before.
+- **Counters.** A Laid up Stay's nights count in none of the three night counters and there is no new counter; the nights' source id is `stored-stays-2`.
+- **Display.** The title stays the place name; the kind reads "laid up"; the row and card show its dates and no night count. A hidden Stay names no public Leg, so the public Leg beside it reads "From X"; the Owner and crew Leg titles still use it (decision #134).
+- **Rejected options:** a separate counter for laid up nights (not wanted); detecting by tracker gaps (the tracker may be on); a stored source for the visibility (the inference above is enough and fails closed).
 - **Status:** Decided

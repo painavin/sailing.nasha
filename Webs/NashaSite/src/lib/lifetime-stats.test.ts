@@ -67,9 +67,9 @@ describe('fetchLifetimeStats', () => {
       countriesVisited: 3,
       sources: {
         ...body.sources,
-        nightsAtAnchor: 'stored-stays-1',
-        nightsOnMooring: 'stored-stays-1',
-        nightsInMarina: 'stored-stays-1',
+        nightsAtAnchor: 'stored-stays-2',
+        nightsOnMooring: 'stored-stays-2',
+        nightsInMarina: 'stored-stays-2',
         countriesVisited: 'stored-countries-1',
       },
     };

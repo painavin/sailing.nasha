@@ -141,6 +141,11 @@ internal static class SegmentChecks
         {
             kept = kept with { StayKind = stored.StayKind, StayKindSource = ValueSource.Owner };
         }
+        else if (StayKindDetector.HidesByDefault(incoming.StayKind, incoming.StayKindSource) && !StayKindDetector.HidesByDefault(stored.StayKind, stored.StayKindSource))
+        {
+            // A Stay that has just turned Laid up is hidden (fail closed); one that already was keeps the Owner's show or hide.
+            kept = kept with { PublicVisible = false };
+        }
 
         // The place follows the kind: an Owner's value is never overwritten, else a stored name stays (an ordinary run keeps it; only a Rebuild derives it again).
         if (stored.PlaceSource == ValueSource.Owner)

@@ -1,13 +1,14 @@
-// The three kinds of Stay in words, and the one place a kind is read from the server's text.
+// The kinds of Stay in words, and the one place a kind is read from the server's text.
 import type { StayKind, ValueSource, StayPoint } from './types';
 
-export const STAY_KINDS: readonly StayKind[] = ['Anchor', 'Mooring', 'Marina'];
+export const STAY_KINDS: readonly StayKind[] = ['Anchor', 'Mooring', 'Marina', 'LaidUp'];
 
 // How each kind reads in a list, a radio group and a sentence ("Stay at anchor").
 export const STAY_KIND_LABEL: Record<StayKind, string> = {
   Anchor: 'At anchor',
   Mooring: 'On a mooring',
   Marina: 'In a marina',
+  LaidUp: 'Laid up',
 };
 
 export const DEFAULT_STAY_KIND: StayKind = 'Marina';

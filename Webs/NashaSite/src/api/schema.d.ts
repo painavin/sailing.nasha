@@ -1370,7 +1370,7 @@ export interface components {
             confirm: boolean;
         };
         /** @enum {unknown} */
-        StayKind: "Anchor" | "Mooring" | "Marina";
+        StayKind: "Anchor" | "Mooring" | "Marina" | "LaidUp";
         StayKindRequest: {
             kind: null | components["schemas"]["StayKind"];
         };

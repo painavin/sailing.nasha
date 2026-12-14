@@ -30,6 +30,9 @@ internal sealed class StayChoices
 {
     private readonly HashSet<string> _hiddenIds = new(StringComparer.Ordinal);
 
+    // A visible stored Laid up (Detected) Stay: the detector always hides one, so only the Owner can have shown it (open item #123).
+    private readonly HashSet<string> _shownIds = new(StringComparer.Ordinal);
+
     private readonly Dictionary<string, StayKind> _ownerKinds = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, string> _ownerPlaces = new(StringComparer.Ordinal);
@@ -69,6 +72,11 @@ internal sealed class StayChoices
                 choices._hiddenIds.Add(item.Id);
                 choices.Count(newIds.Contains(item.Id), hidden: true);
                 choices.AddHiddenSpan(item.Start, item.End);
+            }
+
+            if (item.PublicVisible && StayKindDetector.HidesByDefault(item.StayKind, item.StayKindSource))
+            {
+                choices._shownIds.Add(item.Id);
             }
 
             // A kind that cannot be read is an Owner's choice we cannot carry: counted as lost so the rebuild asks first.
@@ -189,6 +197,12 @@ internal sealed class StayChoices
             if (_ownerKinds.TryGetValue(stay.Id, out StayKind carried))
             {
                 stay = stay with { StayKind = carried, StayKindSource = ValueSource.Owner };
+            }
+
+            // The Owner's show beats the detector's default only; the hidden flag and the overlap rule below still win.
+            if (_shownIds.Contains(stay.Id) && StayKindDetector.HidesByDefault(stay.StayKind, stay.StayKindSource))
+            {
+                stay = stay with { PublicVisible = true };
             }
 
             if (_hiddenSpans.Any(span => Overlaps(stay, span.Start, span.End)))

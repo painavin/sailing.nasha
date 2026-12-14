@@ -13,7 +13,7 @@ The browser fetches it; no count is ever built into a static page (`dist-tests/l
 
 - A **stay** is a stretch where the boat stays in one place (anchored, on a mooring or in a marina).
 - A **night** is a local midnight, in the boat's time zone (Q3), inside a stay's closed span (a stay of three midnights is three nights; one that ends or starts exactly at 00:00 counts that midnight).
-  It is counted by the stay's kind (Anchor, Mooring or Marina; Marina until the Owner sets it): at anchor, on a mooring, in a marina. Every stored stay counts from `Since`, the open one, a hidden one and one inside a privacy zone included (`stored-stays-1`).
+  It is counted by the stay's kind (Anchor, Mooring, Marina or LaidUp; Marina until the Owner or the detector sets it): at anchor, on a mooring, in a marina. A **Laid up** stay (a boat left for a long time, decision #136) counts in none of the three and has no counter of its own. Every other stored stay counts from `Since`, the open one, a hidden one and one inside a privacy zone included (`stored-stays-2`).
 - A **night on passage** is a local midnight inside a Leg, counted for every stored Leg from `Since` (the open one and a hidden one too), in the zone stored on the Leg where it starts (`stored-legs-3`, decision #114). Through several zones it is approximate by at most one night per zone change, and the ship's clocks are not modelled.
 - **Days sailed** (`daysSailed`, `stored-legs-4`, decision #119) is the number of distinct local calendar dates on which any Leg was underway: for every stored Leg from `Since` (the open one and a hidden one too), every date from the date of its start to the date of its end inclusive, in the zone stored on the Leg (the same fallback as nights on passage), and the dates are counted once across all Legs (two Legs on one day count once; dates from different zones are compared as plain calendar dates). A one-night passage touches 2 dates and a 45-day passage 46. A record stored before the counter existed reads 0 until the next recount. The site shows it as the third counter, "Days sailed".
 - A **passage** is one Leg: a journey with no night in it, because a Stay needs a local midnight ([decision 91](../decisions/README.md#decision-91)), so a lunch stop does not split it (decision 99, [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
@@ -39,7 +39,7 @@ Interface `ILifetimeStatsStore` (`Tracking/Storage`): `InMemoryLifetimeStatsStor
 | `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `NightsOnPassage`, `CountriesVisited` | The counters |
 | `Since` | The start of the numbers: **whole UTC days only** (F1) |
 | `ComputedAt` | When the processor ran |
-| `DetectorVersion` | The miles source, `stored-legs-2` (the nights' source is `stored-stays-1`, in `Sources`) |
+| `DetectorVersion` | The miles source, `stored-legs-2` (the nights' source is `stored-stays-2`, in `Sources`) |
 | `Sources` | Per counter: the detector version that produced it, or `pending` (only while no record is stored) |
 
 **`pending` means no record is stored yet, so the 0 is "not counted yet", not "none".** The site shows the number as served and a quiet note while any counter is pending.
@@ -56,7 +56,7 @@ Good enough for a public headline.
 
 **Passages are counted over the same Legs** (`stored-legs-2`): one per Leg segment that starts at or after `Since`, the open one included, Stays never, with no delay, zones or hold-back.
 
-**Nights are counted over the stored Stays** (`stored-stays-1`, decision #108): see §2. Changing a stay's kind asks for a processing run, whose second step recounts them.
+**Nights are counted over the stored Stays** (`stored-stays-2`, decision #108): see §2. Changing a stay's kind asks for a processing run, whose second step recounts them.
 
 **Order.**
 The processing run builds the segments, then the stats ([GPS fix processing §3.2](../architecture/gps-fix-processing.md#32-the-run-service)). The stats step needs only the segments. The public passages are not a step: they are computed when asked.

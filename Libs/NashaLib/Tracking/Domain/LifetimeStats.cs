@@ -49,8 +49,8 @@ public static class LifetimeSources
 
     public const string StoredLegs2 = "stored-legs-2";
 
-    // Open item #75: the three night counters, counted from the stored Stays by kind.
-    public const string StoredStays1 = "stored-stays-1";
+    // Open item #75: the three night counters, counted from the stored Stays by kind; a Laid up Stay counts in none (open item #123).
+    public const string StoredStays2 = "stored-stays-2";
 
     // Nights on passage, counted from every stored Leg; stored-legs-2 stays the label of the miles and passages.
     public const string StoredLegs3 = "stored-legs-3";
