@@ -135,6 +135,7 @@ public sealed class PassageLogProcessor(
     IGpsFixStore gpsFixStore,
     ISegmentStore segmentStore,
     ILegStaySplitter splitter,
+    IPositionCountries countries,
     IAuditLog auditLog,
     SplitRulesSource rulesSource,
     ISettingsReader settings,
@@ -363,6 +364,33 @@ public sealed class PassageLogProcessor(
             : ((RestartPoint?)null, context, (Segment?)null);
     }
 
+    // S2: the splitter stays pure, so the country is set here, async: a Stay at its centre, a Leg at both ends. Coarse location, never public.
+    private async Task<LegStaySplit> WithCountriesAsync(LegStaySplit split, CancellationToken cancellationToken)
+    {
+        List<Segment> filled = new(split.Segments.Count);
+        foreach (Segment segment in split.Segments)
+        {
+            if (segment.Kind == SegmentKind.Stay)
+            {
+                string? stayCountry = await CountryAtAsync(segment.Centre ?? segment.StartPosition, cancellationToken);
+                filled.Add(segment with { StartCountry = stayCountry, EndCountry = stayCountry });
+            }
+            else
+            {
+                filled.Add(segment with
+                {
+                    StartCountry = await CountryAtAsync(segment.StartPosition, cancellationToken),
+                    EndCountry = await CountryAtAsync(segment.EndPosition, cancellationToken),
+                });
+            }
+        }
+
+        return split with { Segments = filled };
+    }
+
+    private async Task<string?> CountryAtAsync(GeoPoint point, CancellationToken cancellationToken) =>
+        SegmentCountries.OrNull(await countries.CountryAtAsync(point.Latitude, point.Longitude, cancellationToken));
+
     private async Task<Result<SegmentsRun>> RunRangeAsync(SegmentRunRequest request, SplitRules rules, Chunk chunk, CancellationToken cancellationToken)
     {
         string vesselId = request.VesselId;
@@ -373,6 +401,7 @@ public sealed class PassageLogProcessor(
             return new SegmentsRun(split, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { ResumeRejected = true };
         }
 
+        split = await WithCountriesAsync(split, cancellationToken);
         if (!chunk.Final && split.Segments.Count > 0)
         {
             // More GPS fixes follow this chunk, so its last segment is not open yet; the next chunk restarts at or before it.

@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 11 | 5 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [128 listed below](#constants-not-settings).
+Fixed constants that are not settings: [130 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -389,7 +389,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**128 constants.**
+**130 constants.**
 
 ### Privacy and public output
 
@@ -412,6 +412,8 @@ These limits are **fixed in the code and are not settings**: the settings page d
 
 | Constant | Value | What it does |
 |---|---|---|
+| `GeoNamesCountries.FarMetres` | 22224 m | How far the nearest GeoNames place with a country may be, second try (12 nautical miles); farther is open ocean |
+| `GeoNamesCountries.NearMetres` | 3000 m | How far the nearest GeoNames place with a country may be, first try, for the country of a segment |
 | `GpsFix.MaxFutureSkew` | 1 day | A GPS fix dated further ahead of the clock than this is rejected at ingest |
 | `GpsFixIngest.ChunkSize` | 2000 GPS fixes | GPS fixes written to the store in one call |
 | `GpsFixIngest.MaxRawPayloadBytes` | 67108864 bytes | Largest raw import file accepted; a larger one is refused (64 MiB) |
