@@ -18,7 +18,12 @@ export function liveKindOf(
     return 'Unknown';
   }
   const lastClosed = closed.at(-1);
-  if (lastClosed && open.firstIdx <= lastClosed.lastIdx) {
+  // A Leg that starts at the closed Stay's last GPS fix shares it, so on that GPS fix only the same kind is the closed one.
+  if (
+    lastClosed &&
+    (open.firstIdx < lastClosed.lastIdx ||
+      (open.firstIdx === lastClosed.lastIdx && open.kind === lastClosed.kind))
+  ) {
     return 'Unknown';
   }
   return open.kind === 'Leg' && open.movingSeconds < movingSpanSeconds ? 'Unknown' : open.kind;

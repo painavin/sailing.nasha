@@ -474,6 +474,7 @@ export function App() {
                 playhead={playhead}
                 total={answer.gpsFixes.length}
                 time={gpsFix.time}
+                gpsFixes={answer.gpsFixes}
               />
               <Chart
                 title="Speed against time (kn), with the moving threshold, up to the playhead"
@@ -609,7 +610,7 @@ export function App() {
             {ready ? (
               <Timeline
                 events={timeline}
-                times={answer.gpsFixes.map((item) => item.time)}
+                gpsFixes={answer.gpsFixes}
                 playhead={playhead}
                 kinds={kinds}
                 keptToo={keptToo}

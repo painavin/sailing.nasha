@@ -199,8 +199,27 @@ function addLayers(map: MapLibreMap, theme: MapTheme): void {
     id: 'ends',
     type: 'circle',
     source: 'ends',
+    // The larger start marker of a shared GPS fix is drawn first, under the end marker, so both rings show.
+    layout: {
+      'circle-sort-key': [
+        'case',
+        ['all', ['==', ['get', 'end'], 'start'], ['get', 'shared']],
+        0,
+        1,
+      ],
+    },
     paint: {
-      'circle-radius': ['match', ['get', 'end'], 'checkpoint', 7, 'centre', 6, 5],
+      'circle-radius': [
+        'match',
+        ['get', 'end'],
+        'checkpoint',
+        7,
+        'centre',
+        6,
+        'start',
+        ['case', ['get', 'shared'], 9, 5],
+        5,
+      ],
       'circle-color': [
         'match',
         ['get', 'end'],

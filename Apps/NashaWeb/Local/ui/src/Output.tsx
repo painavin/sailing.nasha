@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { formatMetres, formatSeconds, formatTime, gpsFixRange } from './format';
 import type { LiveKind } from './live';
+import { coverage, endExtension, extensionText } from './overlap';
 import { LABEL_TEXT, labelFor, localTime, savedFor, segmentKey } from './saved';
 import type { Visible } from './visible';
 import type { GpsFix, Segment, SegmentEvent } from './types';
@@ -56,6 +57,7 @@ function Row({
   // An open segment has no end saved yet: its last GPS fix so far is not a saved one.
   const saved = savedFor(segment, checkpoints).filter((item) => !(isOpen && item.role === 'last'));
   const counted = segment.gpsFixes - saved.filter((item) => item.role !== 'checkpoint').length;
+  const extension = isOpen ? null : endExtension(segment, gpsFixes);
   return (
     <>
       <tr>
@@ -69,7 +71,10 @@ function Row({
           {decidedAt === undefined ? '' : `, decided at idx ${String(decidedAt)}`}
         </td>
         <td>{formatTime(segment.start)}</td>
-        <td>{formatTime(segment.end)}</td>
+        <td>
+          {formatTime(segment.end)}
+          {extension ? <div className="extended">{extensionText(extension)}</div> : null}
+        </td>
         <td>{segment.gpsFixes}</td>
         <td>{formatMetres(segment.distanceM)}</td>
         <td>{formatSeconds(segment.movingSeconds)}</td>
@@ -112,6 +117,9 @@ function Row({
                       {gpsFix ? formatTime(gpsFix.time) : ''}
                       {local ? ` (local ${local})` : ''}: <strong>{label}</strong>,{' '}
                       {LABEL_TEXT[label]}
+                      {item.role === 'last' && extension
+                        ? `. The Stay's End time is later than this GPS fix: it ${extensionText(extension)}`
+                        : ''}
                     </li>
                   );
                 })}
@@ -188,6 +196,7 @@ export function SegmentsOutput({
       </tr>
     </thead>
   );
+  const covered = coverage(visible.segments);
   const remaining = unknown ? Math.max(0, unknown.spanSeconds - unknown.seconds) : 0;
   return (
     <div>
@@ -224,6 +233,15 @@ export function SegmentsOutput({
           </tbody>
         </table>
       )}
+      {covered.segments > 0 ? (
+        <p>
+          <small>
+            {covered.segments} segments hold {covered.distinct} GPS fixes: Legs {covered.legs},
+            Stays {covered.stays}, of which {covered.shared} are in a Leg and a Stay (counted once;
+            the rows add up to {covered.rowTotal}).
+          </small>
+        </p>
+      ) : null}
       <p>
         Legs dropped: {dropped.length}. Checkpoints: {checkpoints.length}.
       </p>
