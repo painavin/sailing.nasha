@@ -14,7 +14,9 @@
   </ItemGroup>
   <!-- The splitter analyzer's page, served from the output folder (Local only; never part of the site build) -->
   <ItemGroup>
-    <Content Include="Local\page\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The SDK already includes the built page's .json files (the chart's sprite index) as Content; Update gives them the copy rule -->
+    <Content Update="Local\page\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Local\page\**" CopyToOutputDirectory="PreserveNewest" Exclude="@(Content)" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NashaLib.Tests" />

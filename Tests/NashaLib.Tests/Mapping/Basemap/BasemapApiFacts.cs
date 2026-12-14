@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -42,6 +43,8 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaFn.Apis.Http;
 using NashaLib.Common;
+using NashaLib.Mapping.Basemap;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Settings;
 using Xunit;
 
@@ -127,20 +130,22 @@ public sealed class BasemapApiFacts
 
     private static (BasemapApi Api, FakeService Service, FixedTimeProvider Clock) Make(
         NashaEnvironment environment = NashaEnvironment.Prod, BasemapTokenOptions? tokenOptions = null, CapturingLogger<BasemapApi>? logger = null, ISettingsStore? settingsStore = null,
-        IOptionsMonitor<BasemapTokenOptions>? monitor = null, ISettingsReader? reader = null, string? chosen = DefaultChosen)
+        IOptionsMonitor<BasemapTokenOptions>? monitor = null, ISettingsReader? reader = null, string? chosen = DefaultChosen, string? chosenGeoNames = null, string? placesFile = null, string? seamapDirectory = null)
     {
         FakeService service = new();
         FixedTimeProvider clock = new(_start);
         if (reader is null && settingsStore is null)
         {
             settingsStore = new InMemorySettingsStore();
-            Choose(settingsStore, chosen).GetAwaiter().GetResult();
+            Choose(settingsStore, chosen, chosenGeoNames).GetAwaiter().GetResult();
         }
 
         BasemapApi api = new(
             new Lazy<BlobServiceClient>(service),
             monitor ?? new TestOptionsMonitor<BasemapTokenOptions>(tokenOptions ?? new BasemapTokenOptions()),
             Options.Create(new NashaOptions { Environment = environment }),
+            Options.Create(new PlacesOptions { File = placesFile ?? PlacesOptions.DefaultFile }),
+            Options.Create(new BasemapOptions { Directory = seamapDirectory ?? Path.Combine(Path.GetTempPath(), "nasha-no-seamap") }),
             reader ?? new SettingsReader(settingsStore ?? new InMemorySettingsStore(), clock),
             clock,
             TestRateLimiter.New(),
@@ -148,11 +153,11 @@ public sealed class BasemapApiFacts
         return (api, service, clock);
     }
 
-    internal static async Task Choose(ISettingsStore store, string? name)
+    internal static async Task Choose(ISettingsStore store, string? name, string? geoNames = null)
     {
         await store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("map"), body =>
         {
-            body["values"] = new JsonObject { [SettingKeys.BasemapTilesFile] = name };
+            body["values"] = new JsonObject { [SettingKeys.BasemapTilesFile] = name, [SettingKeys.PlacesGeoNamesFile] = geoNames };
             return Result.Success();
         }, CancellationToken.None);
     }
@@ -168,6 +173,32 @@ public sealed class BasemapApiFacts
 
         Assert.Equal("maptiles-20261209.pmtiles", result.Value.TilesFile);
         Assert.Equal(0, service.BlobClientRequests);
+    }
+
+    [Fact]
+    public async Task TheChosenGeoNamesFileIsAnsweredOnlyWhenItIsListedAndNamedRight()
+    {
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make(chosenGeoNames: "geonames-20261214.pmtiles");
+        service.Files = [DefaultChosen, "geonames-20261214.pmtiles"];
+        Assert.Equal("geonames-20261214.pmtiles", (await api.GetTokenAsync("a", CancellationToken.None)).Value.GeoNamesFile);
+
+        // Not in the container: no GeoNames file, but the map still works.
+        (BasemapApi? missing, FakeService _, FixedTimeProvider _) = Make(chosenGeoNames: "geonames-20261214.pmtiles");
+        Assert.Null((await missing.GetTokenAsync("a", CancellationToken.None)).Value.GeoNamesFile);
+
+        // A misnamed choice is never listed.
+        (BasemapApi? misnamed, FakeService? other, FixedTimeProvider _) = Make(chosenGeoNames: "maptiles-20261209.pmtiles");
+        Assert.Null((await misnamed.GetTokenAsync("a", CancellationToken.None)).Value.GeoNamesFile);
+        Assert.Equal(1, other.Listings);
+    }
+
+    [Fact]
+    public async Task WithNoGeoNamesChoiceTheAnswerHasNoGeoNamesFileAndNothingExtraIsListed()
+    {
+        (BasemapApi? api, FakeService? service, FixedTimeProvider _) = Make();
+
+        Assert.Null((await api.GetTokenAsync("a", CancellationToken.None)).Value.GeoNamesFile);
+        Assert.Equal(1, service.Listings);
     }
 
     [Fact]
@@ -427,6 +458,48 @@ public sealed class BasemapApiFacts
     }
 
     [Fact]
+    public async Task LocalNamesTheGeoNamesFileOnlyWhenTheConfiguredFileExists()
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"nasha-geonames-{Guid.NewGuid():N}.pmtiles");
+        await File.WriteAllBytesAsync(file, [0]);
+        try
+        {
+            (BasemapApi? present, FakeService _, FixedTimeProvider _) = Make(NashaEnvironment.Local, placesFile: file);
+            Assert.Equal(BasemapApi.LocalGeoNamesFile, (await present.GetTokenAsync(null, CancellationToken.None)).Value.GeoNamesFile);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        (BasemapApi? absent, FakeService _, FixedTimeProvider _) = Make(NashaEnvironment.Local, placesFile: file);
+        Assert.Null((await absent.GetTokenAsync(null, CancellationToken.None)).Value.GeoNamesFile);
+    }
+
+    [Fact]
+    public async Task LocalNamesTheSeamapFileOnlyWhenItIsInTheBasemapFolderAndAzureAnswersNull()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"nasha-seamap-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        await File.WriteAllBytesAsync(Path.Combine(directory, BasemapOptions.DefaultSeamapFile), [0]);
+        try
+        {
+            (BasemapApi? present, FakeService _, FixedTimeProvider _) = Make(NashaEnvironment.Local, seamapDirectory: directory);
+            Assert.Equal(BasemapApi.LocalSeamapFile, (await present.GetTokenAsync(null, CancellationToken.None)).Value.SeamapFile);
+
+            (BasemapApi? azure, FakeService _, FixedTimeProvider _) = Make(seamapDirectory: directory);
+            Assert.Null((await azure.GetTokenAsync("a", CancellationToken.None)).Value.SeamapFile);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        (BasemapApi? absent, FakeService _, FixedTimeProvider _) = Make(NashaEnvironment.Local);
+        Assert.Null((await absent.GetTokenAsync(null, CancellationToken.None)).Value.SeamapFile);
+    }
+
+    [Fact]
     public async Task TheLifetimeAndContainerComeFromOptions()
     {
         (BasemapApi? api, FakeService _, FixedTimeProvider _) = Make(tokenOptions: new BasemapTokenOptions { ContainerName = "maps", TokenLifetimeMinutes = 30, RenewalMarginMinutes = 5 });
@@ -546,7 +619,7 @@ public sealed class BasemapApiFacts
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal(["baseUrl", "expiresAt", "tilesFile", "token"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["baseUrl", "expiresAt", "geoNamesFile", "seamapFile", "tilesFile", "token"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal("/basemap", body.GetProperty("baseUrl").GetString());
         Assert.Equal(string.Empty, body.GetProperty("token").GetString());
     }

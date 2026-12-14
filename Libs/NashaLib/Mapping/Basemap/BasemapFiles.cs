@@ -20,12 +20,13 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
+using NashaLib.Mapping.GeoNames;
 
 namespace NashaLib.Mapping.Basemap;
 
 public sealed record BasemapFile(string PhysicalPath, string ContentType);
 
-public sealed partial class BasemapFiles(IOptions<BasemapOptions> options)
+public sealed partial class BasemapFiles(IOptions<BasemapOptions> options, IOptions<PlacesOptions> places)
 {
     public const string Prefix = "/basemap";
 
@@ -45,6 +46,24 @@ public sealed partial class BasemapFiles(IOptions<BasemapOptions> options)
     {
         BasemapOptions value = options.Value;
         return Existing(Path.Combine(value.ResolvedDirectory, value.File), "application/octet-stream");
+    }
+
+    // The GeoNames file the country lookup reads, served so the Owner's analyzer map can draw its places.
+    public Result<BasemapFile> GeoNames()
+    {
+        string path = places.Value.ResolvedFile;
+        return System.IO.File.Exists(path)
+            ? new BasemapFile(path, "application/octet-stream")
+            : Error.NotFound($"GeoNames file not found. Looked in {path}. See docs/guides/place-index.md.");
+    }
+
+    // The Seamap seamark tiles for the Owner's analyzer map (Local only).
+    public Result<BasemapFile> Seamap()
+    {
+        string path = options.Value.ResolvedSeamapFile;
+        return System.IO.File.Exists(path)
+            ? new BasemapFile(path, "application/octet-stream")
+            : Error.NotFound($"Seamap file not found. Looked in {path}. See {DocPath}.");
     }
 
     public Result<BasemapFile> Glyphs(string? fontStack, string? file)

@@ -14,6 +14,8 @@ export interface BasemapAccess {
   expiresAt: string;
   // The archive to read under baseUrl: "tiles.pmtiles" locally, the Owner's chosen "maptiles-20261209.pmtiles" in Azure.
   tilesFile: string;
+  // The GeoNames place file chosen in Settings (the Owner's analyzer map only), read with the same token; null or absent when none is chosen.
+  geoNamesFile?: string | null;
 }
 
 // Ask again this long before expiry. The server hands out a fresh token once less than its renewal margin (15 minutes)
