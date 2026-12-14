@@ -10,7 +10,7 @@ import {
   seamapFont,
   seamapParts,
   type SeamapTarget,
-} from './seamap';
+} from './seamap-layers';
 
 const parts = seamapParts(
   '/basemap',

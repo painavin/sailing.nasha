@@ -134,7 +134,7 @@ public sealed record StayAttemptEvent(
     StayVerdict Verdict,
     int NextAnchorIdx) : SplitTraceEvent;
 
-// A segment as built; the zone and country are the lookups made for it.
+// A segment as built; the zones are the lookups made for it.
 public sealed record SegmentBuiltEvent(
     SegmentKind Kind,
     int FirstIdx,
@@ -144,9 +144,7 @@ public sealed record SegmentBuiltEvent(
     int GpsFixes,
     double DistanceM,
     string? StartTimeZone,
-    string? EndTimeZone,
-    string? StartCountry,
-    string? EndCountry) : SplitTraceEvent;
+    string? EndTimeZone) : SplitTraceEvent;
 
 // A Leg of fewer than MinLegGpsFixes GPS fixes is not a segment.
 public sealed record LegDroppedEvent(int FirstIdx, int LastIdx, int Count, int MinLegGpsFixes) : SplitTraceEvent;

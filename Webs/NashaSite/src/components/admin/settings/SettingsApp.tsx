@@ -8,7 +8,9 @@ import {
   groupBy,
   isComingSoon,
   isEditable,
+  companionText,
   isStacked,
+  listedRows,
   navOrder,
   nextNavId,
   searchSettings,
@@ -39,6 +41,22 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const navId = (id: string) => `settings-nav-${id}`;
 const rowId = (key: string) => `settings-row-${key.replace(/[^A-Za-z0-9]/g, '-')}`;
 
+// A switch shown inside another setting's row: its own label, its own saved value and its own status line.
+function Companion({ setting, model }: { setting: SettingView; model: SettingsModel }) {
+  return (
+    <div className="w-full text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <span id={idOf(setting.key, 'label')}>{companionText(setting)}</span>
+        <Control setting={setting} model={model} />
+      </div>
+      <p id={idOf(setting.key, 'help')} className="sr-only">
+        {setting.help}
+      </p>
+      <StatusLine setting={setting} model={model} />
+    </div>
+  );
+}
+
 export function Row({
   setting,
   model,
@@ -55,6 +73,11 @@ export function Row({
   // A read-only fact is a label and a value on one line at every width, like a table row.
   const inlineFact = setting.kind === 'fact' && !stacked;
   const status = model.status[setting.key];
+  // Settings shown inside this row, under its control (a missing one is simply not drawn).
+  const companions = (setting.companions ?? []).flatMap((key) => {
+    const found = model.settings.find((candidate) => candidate.key === key);
+    return found === undefined ? [] : [found];
+  });
   const canReset = isEditable(setting) && !setting.isDefault && status?.state !== 'saving';
   return (
     <div
@@ -117,6 +140,13 @@ export function Row({
         }
       >
         <Control setting={setting} model={model} />
+        {companions.length > 0 ? (
+          <div className="mt-2 w-full space-y-2">
+            {companions.map((companion) => (
+              <Companion key={companion.key} setting={companion} model={model} />
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -354,7 +384,7 @@ export default function SettingsApp() {
     : page === 'home'
       ? 'Home'
       : (category?.label ?? '');
-  const rowsOf = (id: string) => model.settings.filter((row) => row.category === id);
+  const rowsOf = (id: string) => listedRows(model.settings).filter((row) => row.category === id);
 
   return (
     <div className="mx-auto max-w-6xl px-5 pt-4 pb-6 md:pb-4">

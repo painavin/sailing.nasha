@@ -32,7 +32,11 @@ public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Op
 
 // A stored Stay and what the rules need of it (open item #75): its span, centre, radius and the Owner's own flag (S5), with no default so a caller cannot forget it.
 public sealed record PublicStaySegment(
-    DateTimeOffset Start, DateTimeOffset End, bool Open, double Latitude, double Longitude, double RadiusM, StayKind Kind, bool PublicVisible);
+    DateTimeOffset Start, DateTimeOffset End, bool Open, double Latitude, double Longitude, double RadiusM, StayKind Kind, bool PublicVisible)
+{
+    // The stored place name; it leaves only through PublicStay, after every rule above has kept the Stay.
+    public string? Place { get; init; }
+}
 
 public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOnlyList<GpsFix> referenceGpsFixes, DateTimeOffset since, DateTimeOffset cutoff)
 {
@@ -284,7 +288,7 @@ public static class PublicPassagesBuilder
                 continue;
             }
 
-            stays.Add(new PublicStay(ToSeconds(stay.Start), ToSeconds(stay.End), Math.Round(stay.Latitude, OutputDecimals), Math.Round(stay.Longitude, OutputDecimals), stay.Kind));
+            stays.Add(new PublicStay(ToSeconds(stay.Start), ToSeconds(stay.End), Math.Round(stay.Latitude, OutputDecimals), Math.Round(stay.Longitude, OutputDecimals), stay.Kind) { Place = SegmentPlaces.OrNull(stay.Place) });
         }
 
         return [.. stays.Skip(Math.Max(0, stays.Count - MaxPassages))];

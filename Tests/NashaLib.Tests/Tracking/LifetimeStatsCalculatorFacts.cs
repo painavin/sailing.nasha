@@ -34,7 +34,7 @@ public class LifetimeStatsCalculatorFacts
             Centre = kind == SegmentKind.Stay ? new GeoPoint(0, 0) : null,
             RadiusM = kind == SegmentKind.Stay ? 50.0 : null,
             StayKind = kind == SegmentKind.Stay ? StayKind.Marina : null,
-            StayKindSource = kind == SegmentKind.Stay ? StayKindSource.Default : null,
+            StayKindSource = kind == SegmentKind.Stay ? ValueSource.Default : null,
         };
 
     private static LifetimeStats Calculate(params Segment[] segments) =>
@@ -129,18 +129,19 @@ public class LifetimeStatsCalculatorFacts
         Assert.Equal(LifetimeCounters.All.Count, stats.Sources.Count);
     }
 
-    private static Segment In(Segment segment, string? start, string? end = null) => segment with { StartCountry = start, EndCountry = end ?? start };
+    private static Segment In(Segment segment, string? country) => segment with { Country = country };
 
     [Fact]
-    public void CountriesAreTheDistinctStoredCountriesOverStaysAndLegEnds()
+    public void CountriesAreTheDistinctStoredCountriesOverTheStaysOnlyAndALegCountsNone()
     {
         LifetimeStats stats = Calculate(
-            In(Leg(_since.AddDays(1), 1852), "AA", "AB"),
+            In(Leg(_since.AddDays(1), 1852), "ZZ"),
             In(Seg(_since.AddDays(2), _since.AddDays(3), 0, SegmentKind.Stay), "AB"),
-            In(Leg(_since.AddDays(4), 1852), "AB", "AC"),
-            In(Seg(_since.AddDays(5), _since.AddDays(6), 0, SegmentKind.Stay), "AC"));
+            In(Leg(_since.AddDays(4), 1852), "AC"),
+            In(Seg(_since.AddDays(5), _since.AddDays(6), 0, SegmentKind.Stay), "AB"),
+            In(Seg(_since.AddDays(7), _since.AddDays(8), 0, SegmentKind.Stay), "AC"));
 
-        Assert.Equal(3, stats.CountriesVisited);
+        Assert.Equal(2, stats.CountriesVisited);
     }
 
     [Fact]
@@ -155,18 +156,20 @@ public class LifetimeStatsCalculatorFacts
     }
 
     [Fact]
-    public void TheOpenLegAndAHiddenSegmentCountTheirCountries()
+    public void AnOpenStayAndAHiddenStayCountTheirCountries()
     {
-        Segment open = In(Leg(_since.AddDays(1), 1852, open: true), "AA", "AB");
-        Segment hidden = In(Seg(_since.AddDays(2), _since.AddDays(3), 0, SegmentKind.Stay), "AC") with { PublicVisible = false };
+        Segment open = In(Seg(_since.AddDays(1), _since.AddDays(2), 0, SegmentKind.Stay, open: true), "AA");
+        Segment hidden = In(Seg(_since.AddDays(3), _since.AddDays(4), 0, SegmentKind.Stay), "AC") with { PublicVisible = false };
 
-        Assert.Equal(3, Calculate(open, hidden).CountriesVisited);
+        Assert.Equal(2, Calculate(open, hidden).CountriesVisited);
     }
 
     [Fact]
     public void ACountrySegmentBeforeTheStartDateIsNotCounted()
     {
-        LifetimeStats stats = Calculate(In(Leg(_since.AddDays(-2), 1852), "AA", "AB"), In(Leg(_since.AddDays(1), 1852), "AC"));
+        LifetimeStats stats = Calculate(
+            In(Seg(_since.AddDays(-3), _since.AddDays(-2), 0, SegmentKind.Stay), "AA"),
+            In(Seg(_since.AddDays(1), _since.AddDays(2), 0, SegmentKind.Stay), "AC"));
 
         Assert.Equal(1, stats.CountriesVisited);
     }

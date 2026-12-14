@@ -50,7 +50,7 @@ public sealed record SegmentTrackResponse(string Type, TrackGeometryResponse Geo
 
 // Distances are nautical miles, speeds knots, times UTC. Centre and RadiusM (metres) are on a Stay only; Track and the speeds on a Leg only.
 // Open means its end still moves as GPS fixes arrive. Private data: exact positions (S6). PublicVisible is the Owner's S5 choice stored on
-// the Leg or Stay, sent to the Owner only (the Stay's is added by open item #75). StayKind and StayKindSource are on a Stay only. For a Leg: false means the Owner hid it from the public; true does not mean the public can see it (the delay, hold-back and zones still apply).
+// the Leg or Stay, sent to the Owner only (the Stay's is added by open item #75). StayKind, StayKindSource, Place and PlaceSource are on a Stay only (the place and its source go to the Owner and Editor with the rest of this answer; the public sees the place only on a public Stay). For a Leg: false means the Owner hid it from the public; true does not mean the public can see it (the delay, hold-back and zones still apply).
 public sealed record SegmentResponse(
     string Id,
     string Kind,
@@ -74,6 +74,8 @@ public sealed record SegmentResponse(
     SegmentTrackResponse? Track,
     bool? PublicVisible = null,
     string? StayKind = null,
-    string? StayKindSource = null);
+    string? StayKindSource = null,
+    string? Place = null,
+    string? PlaceSource = null);
 
 public sealed record SegmentListResponse(IReadOnlyList<SegmentResponse> Segments);

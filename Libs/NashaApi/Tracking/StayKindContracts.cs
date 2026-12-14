@@ -38,4 +38,4 @@ public static class StayKindRoutes
 public sealed record StayKindRequest(StayKind? Kind);
 
 // Source is Owner after a successful save.
-public sealed record StayKindResponse(StayKind Kind, StayKindSource Source);
+public sealed record StayKindResponse(StayKind Kind, ValueSource Source);

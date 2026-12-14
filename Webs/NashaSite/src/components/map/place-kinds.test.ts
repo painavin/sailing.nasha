@@ -8,7 +8,7 @@ import {
   kindFilterExpression,
   placeKindOf,
   type PlaceKindWord,
-} from './placekinds';
+} from './place-kinds';
 
 const csharp = readFileSync(
   new URL('../../../../../Libs/NashaLib/Mapping/GeoNames/Domain/PlaceKind.cs', import.meta.url),

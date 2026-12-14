@@ -19,6 +19,18 @@ internal sealed record FakePlace(long Id, double Latitude, double Longitude, str
 
     // Written as a string property instead of a number.
     public bool IdAsText { get; init; }
+
+    public string Name { get; init; } = "Fake";
+
+    // Written only when set, so a place with neither reads as "other".
+    public string? FeatureClass { get; init; }
+
+    public string? FeatureCode { get; init; }
+
+    public long Population { get; init; }
+
+    // The first-level area name; null writes no property at all.
+    public string? Region { get; init; }
 }
 
 internal sealed class CountingRangeSource(byte[] data) : IRangeSource
@@ -122,7 +134,7 @@ internal static class TinyPmTiles
     public static byte[] EncodeTile(int tileX, int tileY, IEnumerable<FakePlace> places, string layer = "places")
     {
         List<FakePlace> list = [.. places];
-        string[] keys = ["id", "name", "class", "code", "country", "population"];
+        string[] keys = ["id", "name", "class", "code", "country", "population", "region"];
         List<byte[]> values = [];
         int ValueIndex(byte[] encoded)
         {
@@ -140,8 +152,24 @@ internal static class TinyPmTiles
         foreach (FakePlace place in list)
         {
             List<ulong> tags = [0, (ulong)ValueIndex(place.IdAsText ? Field(1, Text(place.Id.ToString())) : [.. Varint(4 << 3 | 0), .. Varint((ulong)place.Id)])];
-            tags.AddRange([1, (ulong)ValueIndex(Field(1, Text("Fake")))]);
+            tags.AddRange([1, (ulong)ValueIndex(Field(1, Text(place.Name)))]);
             tags.AddRange([4, (ulong)ValueIndex(Field(1, Text(place.Country ?? string.Empty)))]);
+            if (place.FeatureClass is not null)
+            {
+                tags.AddRange([2, (ulong)ValueIndex(Field(1, Text(place.FeatureClass)))]);
+            }
+
+            if (place.FeatureCode is not null)
+            {
+                tags.AddRange([3, (ulong)ValueIndex(Field(1, Text(place.FeatureCode)))]);
+            }
+
+            tags.AddRange([5, (ulong)ValueIndex([.. Varint(4 << 3 | 0), .. Varint((ulong)place.Population)])]);
+            if (place.Region is not null)
+            {
+                tags.AddRange([6, (ulong)ValueIndex(Field(1, Text(place.Region)))]);
+            }
+
             double world = 1 << Zoom;
             long x = (long)Math.Round((((place.Longitude + 180) / 360 * world) - tileX) * 4096);
             long y = (long)Math.Round((((1 - (Math.Asinh(Math.Tan(place.Latitude * Math.PI / 180)) / Math.PI)) / 2 * world) - tileY) * 4096);

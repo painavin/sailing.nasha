@@ -103,6 +103,7 @@ public static class NashaLibServices
             provider.GetRequiredService<IPmTilesProvider>(),
             provider.GetService<Microsoft.Extensions.Logging.ILogger<GeoNamesCountries>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<GeoNamesCountries>.Instance));
         services.TryAddSingleton<IPositionCountries>(provider => provider.GetRequiredService<GeoNamesCountries>());
+        services.TryAddSingleton<IRegionNames>(provider => provider.GetRequiredService<GeoNamesCountries>());
         services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.TryAddSingleton<SplitRulesSource>();
         services.TryAddTransient<PassageLogProcessor>();

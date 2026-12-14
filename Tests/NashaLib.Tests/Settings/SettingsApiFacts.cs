@@ -35,7 +35,7 @@ public sealed class SettingsApiFacts
         FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
         InMemorySettingsStore store = new();
         SettingsReader reader = new(store, time);
-        SettingsService service = new(store, reader, _audit, [], [new FakeTiles(), new FakeTiles(SettingsCatalog.GeoNamesChoiceSource)], time);
+        SettingsService service = new(store, reader, _audit, [], [new FakeTiles(), new FakeTiles(SettingsCatalog.GeoNamesChoiceSource), new FakeTiles(SettingsCatalog.SeamapChoiceSource)], time);
         _api = new SettingsApi(
             service,
             new RoleGuard(),

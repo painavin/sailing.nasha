@@ -1,4 +1,4 @@
-// The reserved country fields of a Segment (open item #88): stored, tolerant to read, kept by an ordinary run, set only by the processor and never public. Positions are made up.
+// The country of a Stay (decision #133, narrowing #131): stored on Stays only, tolerant to read, kept by an ordinary run, set only by the processor and never public. A Leg has none. Positions are made up.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,29 +26,31 @@ public sealed class SegmentCountryFacts
 
     [Theory]
     [MemberData(nameof(Stores))]
-    internal async Task TheTwoCountriesRoundTripThroughEveryStore(ISegmentStore store)
+    internal async Task AStaysCountryRoundTripsThroughEveryStoreAndALegIsRefusedOne(ISegmentStore store)
     {
-        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay) with { StartCountry = "US", EndCountry = "US" };
-        Segment leg = SegmentStoreContract.Make(5) with { StartCountry = "US", EndCountry = "CA" };
+        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay) with { Country = "US" };
+        Segment leg = SegmentStoreContract.Make(5);
 
         await store.UpsertAsync(Vessels.Nasha, [stay, leg], None);
+        Result<SegmentWriteCounts> withCountry = await store.UpsertAsync(Vessels.Nasha, [leg with { Country = "CA" }], None);
 
         IReadOnlyList<Segment> stored = (await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
-        Assert.Equal([("US", "US"), ("US", "CA")], stored.Select(segment => (segment.StartCountry, segment.EndCountry)));
+        Assert.Equal(new string?[] { "US", null }, stored.Select(segment => segment.Country));
+        Assert.Equal(ErrorKind.Validation, withCountry.Error!.Kind);
     }
 
     [Theory]
     [MemberData(nameof(Stores))]
-    internal async Task AnOrdinaryUpsertKeepsAStoredCountryAndAFreshSegmentHasNone(ISegmentStore store)
+    internal async Task AnOrdinaryUpsertKeepsAStoredStayCountryAndAFreshSegmentHasNone(ISegmentStore store)
     {
-        Segment leg = SegmentStoreContract.Make(5);
-        await store.UpsertAsync(Vessels.Nasha, [leg with { StartCountry = "US", EndCountry = "CA" }], None);
+        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay);
+        await store.UpsertAsync(Vessels.Nasha, [stay with { Country = "US" }], None);
 
-        await store.UpsertAsync(Vessels.Nasha, [leg with { Open = true }], None);
+        await store.UpsertAsync(Vessels.Nasha, [stay with { Open = true, Country = "CA" }], None);
 
         Segment after = Assert.Single((await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
-        Assert.Equal((true, "US", "CA"), (after.Open, after.StartCountry, after.EndCountry));
-        Assert.Null(SegmentStoreContract.Make(5).StartCountry);
+        Assert.Equal((true, "US"), (after.Open, after.Country));
+        Assert.Null(SegmentStoreContract.Make(0, SegmentKind.Stay).Country);
     }
 
     [Theory]
@@ -60,53 +62,50 @@ public sealed class SegmentCountryFacts
     [InlineData("É1")]
     public void AMalformedCodeReadsAsNullAndNeverFailsTheRead(string code)
     {
-        JsonObject document = SegmentDocument.ToDocument(SegmentStoreContract.Make(5) with { StartCountry = "US" });
-        document["startCountry"] = code;
-        document["endCountry"] = 7;
+        JsonObject document = SegmentDocument.ToDocument(SegmentStoreContract.Make(0, SegmentKind.Stay) with { Country = "US" });
+        document["country"] = code;
 
         Segment read = SegmentDocument.FromDocument(Vessels.Nasha, document);
 
-        Assert.Null(read.StartCountry);
-        Assert.Null(read.EndCountry);
-        Assert.Null(SegmentChecks.ToStoredPrecision(SegmentStoreContract.Make(5) with { StartCountry = code }).StartCountry);
+        Assert.Null(read.Country);
+        Assert.Null(SegmentChecks.ToStoredPrecision(SegmentStoreContract.Make(0, SegmentKind.Stay) with { Country = code }).Country);
     }
 
     [Fact]
     public void ADocumentWithNoCountryReadsNullAndAValidOneIsKept()
     {
-        JsonObject document = SegmentDocument.ToDocument(SegmentStoreContract.Make(5));
-        document.Remove("startCountry");
-        document.Remove("endCountry");
+        JsonObject document = SegmentDocument.ToDocument(SegmentStoreContract.Make(0, SegmentKind.Stay));
+        document.Remove("country");
 
         Segment none = SegmentDocument.FromDocument(Vessels.Nasha, document);
-        document["startCountry"] = "NZ";
+        document["country"] = "NZ";
         Segment some = SegmentDocument.FromDocument(Vessels.Nasha, document);
 
-        Assert.Equal((null, null), (none.StartCountry, none.EndCountry));
-        Assert.Equal(("NZ", null), (some.StartCountry, some.EndCountry));
+        Assert.Null(none.Country);
+        Assert.Equal("NZ", some.Country);
     }
 
     [Fact]
-    public async Task AnOrdinaryFullAndIncrementalRunKeepTheStoredCountryAndOnlyARebuildClearsIt()
+    public async Task AnOrdinaryFullAndIncrementalRunKeepTheStoredStayCountryAndOnlyARebuildClearsIt()
     {
         List<GpsFix> all = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).GpsFixes;
         PassageLogRig rig = new();
         await rig.WriteAsync(all.Take(all.Count - 10));
         await rig.ProcessAsync();
-        foreach (Segment segment in await rig.StoredAsync())
+        foreach (Segment stay in (await rig.StoredAsync()).Where(segment => segment.Kind == SegmentKind.Stay))
         {
-            await rig.Inner.UpsertAsync(Vessels.Nasha, [segment with { StartCountry = "US", EndCountry = "US" }], None);
+            await rig.Inner.UpsertAsync(Vessels.Nasha, [stay with { Country = "US" }], None);
         }
 
         await rig.WriteAsync(all.Skip(all.Count - 10));
         await rig.ProcessAsync();
         await rig.ProcessAsync();
 
-        Assert.All(await rig.StoredAsync(), segment => Assert.Equal(("US", "US"), (segment.StartCountry, segment.EndCountry)));
+        Assert.All((await rig.StoredAsync()).Where(segment => segment.Kind == SegmentKind.Stay), stay => Assert.Equal("US", stay.Country));
 
         await rig.RebuildAsync();
 
-        Assert.All(await rig.StoredAsync(), segment => Assert.Equal((null, null), (segment.StartCountry, segment.EndCountry)));
+        Assert.All(await rig.StoredAsync(), segment => Assert.Null(segment.Country));
     }
 
     [Fact]
@@ -117,7 +116,19 @@ public sealed class SegmentCountryFacts
 
         await rig.ProcessAsync();
 
-        Assert.All(await rig.StoredAsync(), segment => Assert.Equal((null, null), (segment.StartCountry, segment.EndCountry)));
+        Assert.All(await rig.StoredAsync(), segment => Assert.Null(segment.Country));
+    }
+
+    [Fact]
+    public void NoSegmentHasAStartOrEndCountryOrPlaceAndOnlyAStayCarriesACountryOrPlace()
+    {
+        string[] names = [.. typeof(Segment).GetProperties().Select(property => property.Name)];
+
+        Assert.DoesNotContain(names, name => name is "StartCountry" or "EndCountry" or "StartPlace" or "EndPlace");
+        Assert.Contains("Country", names);
+        Assert.Contains("Place", names);
+        Assert.Contains("PlaceSource", names);
+        Assert.DoesNotContain(typeof(SegmentBuiltEvent).GetProperties(), property => property.Name.Contains("Country", StringComparison.Ordinal));
     }
 
     [Fact]

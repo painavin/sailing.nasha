@@ -32,7 +32,7 @@ public sealed class BasemapOptions
 
     public const string DefaultFile = "bvi-fll.pmtiles";
 
-    public const string DefaultSeamapFile = "seamap-bvi-fll.pmtiles";
+    public const string DefaultLocalSeamapFile = "seamap-bvi-fll.pmtiles";
 
     // Relative: under the repository root; a leading "~" is the home folder.
     public string Directory { get; set; } = DefaultDirectory;
@@ -41,11 +41,11 @@ public sealed class BasemapOptions
     public string File { get; set; } = DefaultFile;
 
     // Local analyzer only: the Seamap seamark tiles, a bare file name inside Directory.
-    public string SeamapFile { get; set; } = DefaultSeamapFile;
+    public string LocalSeamapFile { get; set; } = DefaultLocalSeamapFile;
 
     public string ResolvedDirectory => NashaDataFolder.Resolve(Directory);
 
-    public string ResolvedSeamapFile => Path.Combine(ResolvedDirectory, SeamapFile);
+    public string ResolvedLocalSeamapFile => Path.Combine(ResolvedDirectory, LocalSeamapFile);
 }
 
 public sealed class BasemapOptionsValidator : IValidateOptions<BasemapOptions>
@@ -64,11 +64,11 @@ public sealed class BasemapOptionsValidator : IValidateOptions<BasemapOptions>
             return ValidateOptionsResult.Fail($"{BasemapOptions.SectionName}:File must be a bare file name ending in .pmtiles.");
         }
 
-        if (string.IsNullOrWhiteSpace(options.SeamapFile)
-            || options.SeamapFile != Path.GetFileName(options.SeamapFile)
-            || !options.SeamapFile.EndsWith(".pmtiles", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(options.LocalSeamapFile)
+            || options.LocalSeamapFile != Path.GetFileName(options.LocalSeamapFile)
+            || !options.LocalSeamapFile.EndsWith(".pmtiles", StringComparison.OrdinalIgnoreCase))
         {
-            return ValidateOptionsResult.Fail($"{BasemapOptions.SectionName}:SeamapFile must be a bare file name ending in .pmtiles.");
+            return ValidateOptionsResult.Fail($"{BasemapOptions.SectionName}:LocalSeamapFile must be a bare file name ending in .pmtiles.");
         }
 
         return ValidateOptionsResult.Success;

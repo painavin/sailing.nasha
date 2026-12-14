@@ -410,38 +410,156 @@ public sealed class PublicPassageSourceFacts
         Assert.Empty(none.Passages);
     }
 
+    // Open item #102: the leak test. Segments carry a made-up time zone, country, place and place source; the answers are serialised and the property sets pinned,
+    // so a new public field (a `Tz`, a `Region` on a passage or a Stay) fails here until it is added on purpose, with its rule.
     [Fact]
-    public async Task AZoneOrACountryStoredOnASegmentNeverReachesThePublicAnswer()
+    public async Task ThePublicAnswersCarryNoZoneCountryOrPlaceSourceAndTheirPropertySetsArePinned()
     {
         await SeedAsync();
-        await SeedStayAsync(_now.AddDays(-19), 5, -25);
-        await SeedStayAsync(_now.AddDays(-15), 6, -20);
+        await SeedStayAsync(_now.AddDays(-19), 5, -25, name: "Public Cove");
+        await SeedStayAsync(_now.AddDays(-15), 6, -20, name: "Another Cove");
+        await SeedStayAsync(_now.AddDays(-12), 7, -15, visible: false, name: "Hidden Cove");
         foreach (Segment stored in (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value)
         {
             await _segments.DeleteAsync(Vessels.Nasha, [stored.Id], None);
-            await _segments.UpsertAsync(Vessels.Nasha, [stored with { StartTimeZone = "Europe/Paris", EndTimeZone = "Europe/Paris", StartCountry = "FR", EndCountry = "FR" }], None);
+            Segment marked = stored with { StartTimeZone = "Pacific/Tahiti", EndTimeZone = "Pacific/Tahiti" };
+            Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [stored.Kind == SegmentKind.Stay ? marked with { Country = "QQ" } : marked], None)).IsSuccess);
         }
+
+        PublicPassageSource source = Source();
+        PublicPassageSet run = (await source.GetAsync(Vessels.Nasha, None)).Value;
+        PublicPassagesResponse answer = (await new PublicPassagesApi(source, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), _time, TestRateLimiter.New()).GetAsync("203.0.113.9", None)).Value;
+        PublicSiteResponse site = (await new PublicSiteApi(new SettingsReader(new InMemorySettingsStore(), _time), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), _time, TestRateLimiter.New(), source, new PublicSiteApiFacts.FakeRegions(_ => "Made-up Region")).GetAsync("203.0.113.9", None)).Value;
+
+        string[] json = [System.Text.Json.JsonSerializer.Serialize(run), System.Text.Json.JsonSerializer.Serialize(answer), System.Text.Json.JsonSerializer.Serialize(site)];
+        Assert.NotEmpty(run.Passages);
+        Assert.NotEmpty(run.Stays);
+        foreach (string text in json)
+        {
+            Assert.DoesNotContain("Zone", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Tahiti", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Country", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("QQ", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("PlaceSource", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Hidden Cove", text, StringComparison.Ordinal);
+        }
+
+        // A public Stay carries its name; the hidden one and every Leg carry none.
+        Assert.Contains("Public Cove", json[0], StringComparison.Ordinal);
+        Assert.Contains("Public Cove", json[1], StringComparison.Ordinal);
+        Assert.Equal(["Public Cove", "Another Cove"], run.Stays.Select(stay => stay.Place));
+        Assert.Equal(["Public Cove", "Another Cove"], answer.Stays.Select(stay => stay.Place));
+
+        // The sets, exactly: a new property here is a new thing the public can see.
+        Assert.Equal(["Passages", "RulesOff", "Stays"], PropertiesOf<PublicPassageSet>());
+        Assert.Equal(["EndedAt", "Kind", "Latitude", "Longitude", "Place", "StartedAt"], PropertiesOf<PublicStay>());
+        Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], PropertiesOf<PublicPassage>());
+        Assert.Equal(["Latitude", "Longitude", "Time"], PropertiesOf<PublicPoint>());
+        Assert.Equal(["EndedAt", "Id", "Kind", "Latitude", "Longitude", "Place", "StartedAt"], PropertiesOf<PublicStayResponse>());
+        Assert.Equal(["Features", "PrivacyRulesOff", "Stays", "Type"], PropertiesOf<PublicPassagesResponse>());
+        Assert.Equal(["Geometry", "Id", "Properties", "Type"], PropertiesOf<PublicPassageFeatureResponse>());
+        Assert.Equal(["Coordinates", "Type"], PropertiesOf<PublicPassageGeometryResponse>());
+        Assert.Equal(["DistanceNm", "EndedAt", "StartedAt", "Times"], PropertiesOf<PublicPassagePropertiesResponse>());
+        Assert.Equal(["GeneralPlans", "GeoNamesPrivate", "GeoNamesPublic", "Region", "SeamapPrivate", "SeamapPublic", "Version"], PropertiesOf<PublicSiteResponse>());
+        Assert.DoesNotContain(
+            typeof(PublicPassageSet).Assembly.GetTypes().Concat(typeof(PublicPassagesApi).Assembly.GetTypes()).Where(type => type.Name.StartsWith("Public", StringComparison.Ordinal)).SelectMany(type => type.GetProperties()),
+            property => property.Name.Contains("TimeZone", StringComparison.Ordinal) || property.Name.Contains("Country", StringComparison.Ordinal) || property.Name.Contains("PlaceSource", StringComparison.Ordinal));
+    }
+
+    private static string[] PropertiesOf<T>() => [.. typeof(T).GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal)];
+
+    // Decision #133: a Stay's place name is public exactly when the Stay is: the same record, so the delay, the hold-back, a zone, the hidden flag and a zero delay act on it as on the position.
+    [Fact]
+    public async Task AStayCarriesItsNameOnlyWhenTheStayIsPublicAndALegNeverDoes()
+    {
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 5, -25, name: "Public Cove");
+        await SeedStayAsync(_now.AddDays(-18), 6, -20, visible: false, name: "Hidden Cove");
+        await SeedStayAsync(_now.AddDays(-17), 40, 40, name: "Zone Cove");
+        await SeedStayAsync(_now.AddHours(-3), 8, -10, name: "Recent Cove");
 
         PublicPassageSet run = (await Source().GetAsync(Vessels.Nasha, None)).Value;
 
-        string json = System.Text.Json.JsonSerializer.Serialize(run);
-        Assert.NotEmpty(run.Passages);
-        Assert.NotEmpty(run.Stays);
-        Assert.DoesNotContain("Zone", json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Europe", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("Paris", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("Country", json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("\"FR\"", json, StringComparison.Ordinal);
-        Assert.DoesNotContain(typeof(PublicPassageSet).Assembly.GetTypes().Where(type => type.Name.StartsWith("Public", StringComparison.Ordinal)).SelectMany(type => type.GetProperties()), property => property.Name.Contains("TimeZone", StringComparison.Ordinal));
+        // The Stay inside the zone, the hidden one and the one inside the delay are withheld whole, name and all; the newest Stay is the one the boat is at.
+        Assert.Equal(["Public Cove"], run.Stays.Select(stay => stay.Place));
+        Assert.DoesNotContain(run.Passages.SelectMany(passage => passage.Points), point => double.IsNaN(point.Latitude));
+        Assert.DoesNotContain(typeof(PublicPassage).GetProperties(), property => property.Name.Contains("Place", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TheFieldsOfTheAnswerAndOfAPublicStayAreExactlyTheseAndOfAPassageFeature()
+    public async Task AZeroDelayFollowsTheExistingRuleForTheNameToo()
     {
-        // A new field here is a new thing the public can see: it has to be added on purpose, with its rule, never by a side effect.
-        Assert.Equal(["Passages", "RulesOff", "Stays"], typeof(PublicPassageSet).GetProperties().Select(property => property.Name).Order());
-        Assert.Equal(["EndedAt", "Kind", "Latitude", "Longitude", "StartedAt"], typeof(PublicStay).GetProperties().Select(property => property.Name).Order());
-        Assert.Equal(["Geometry", "Id", "Properties", "Type"], typeof(NashaApi.Apis.PublicPassageFeatureResponse).GetProperties().Select(property => property.Name).Order());
+        await SeedAsync();
+        await SeedStayAsync(_now.AddDays(-19), 5, -25, name: "Public Cove");
+        await SeedStayAsync(_now.AddDays(-18), 6, -20, visible: false, name: "Hidden Cove");
+        await SeedStayAsync(_now.AddDays(-14), 7, -15, name: "Newest Cove");
+
+        PublicPassageSet off = (await Source(new PublicTrackingOptions { DelayMinutes = 0 }).GetAsync(Vessels.Nasha, None)).Value;
+
+        // Rules off: the hidden flag still holds and the newest Stay (where the boat is) is still withheld.
+        Assert.True(off.RulesOff);
+        Assert.Equal(["Public Cove"], off.Stays.Select(stay => stay.Place));
+    }
+
+    // Decision #133, the public region text: asked only at a point the public passages show.
+    private async Task<(List<(double Latitude, double Longitude)> Asked, PublicPassageSet Set, PublicSiteResponse Site)> RegionAsync(PublicTrackingOptions? options = null)
+    {
+        PublicPassageSource source = Source(options);
+        PublicSiteApiFacts.FakeRegions regions = new(_ => "Made-up Region");
+        PublicSiteApi api = new(new SettingsReader(new InMemorySettingsStore(), _time), new TestOptionsMonitor<SiteOptions>(new SiteOptions()), _time, TestRateLimiter.New(), source, regions);
+        PublicSiteResponse site = (await api.GetAsync("203.0.113.9", None)).Value;
+        return (regions.Asked, (await source.GetAsync(Vessels.Nasha, None)).Value, site);
+    }
+
+    [Fact]
+    public async Task TheRegionIsAskedAtTheLastPublicGpsFixOnlyAndNeverAtAPositionTheRulesWithhold()
+    {
+        await SeedAsync();
+
+        (List<(double Latitude, double Longitude)> asked, PublicPassageSet set, PublicSiteResponse site) = await RegionAsync();
+
+        PublicPoint last = set.Passages.SelectMany(passage => passage.Points).MaxBy(point => point.Time)!;
+        Assert.Equal([(last.Latitude, last.Longitude)], asked);
+        Assert.Equal("Made-up Region", site.Region);
+        // The newest leg and the GPS fixes near the boat are not public, so the answer is never asked about them.
+        Assert.DoesNotContain(asked, point => point.Longitude >= -24);
+    }
+
+    [Fact]
+    public async Task AGpsFixInsideAPrivacyZoneInsideTheDelayOrInsideTheHoldBackNeverGivesARegion()
+    {
+        // Zone: every leg lies inside a zone around it.
+        await SeedAsync();
+        PublicTrackingOptions zoned = new() { PrivacyZones = [new PrivacyZoneOptions { Name = "Sample zone", Lat = 0.0, Lon = -28, RadiusNm = 400 }] };
+        (List<(double Latitude, double Longitude)> zoneAsked, PublicPassageSet zoneSet, PublicSiteResponse zoneSite) = await RegionAsync(zoned);
+        Assert.Empty(zoneSet.Passages);
+        Assert.Empty(zoneAsked);
+        Assert.Equal(string.Empty, zoneSite.Region);
+
+        // Delay: a month's delay holds everything back.
+        (List<(double Latitude, double Longitude)> delayAsked, _, PublicSiteResponse delaySite) = await RegionAsync(new PublicTrackingOptions { DelayMinutes = 60 * 24 * 30 });
+        Assert.Empty(delayAsked);
+        Assert.Equal(string.Empty, delaySite.Region);
+    }
+
+    [Fact]
+    public async Task AGpsFixInsideTheHoldBackNeverGivesARegionAndAZeroDelayFollowsTheExistingRule()
+    {
+        // The boat is back next to where the first leg ended: that leg is withheld, so it can never name a region.
+        await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
+        await _gpsFixes.WriteAsync([MakeGpsFix("near1", _now.AddHours(-2), 0.16, -30), MakeGpsFix("near2", _now.AddHours(-1), 0.16, -29.99)], None);
+
+        (List<(double Latitude, double Longitude)> asked, PublicPassageSet set, PublicSiteResponse site) = await RegionAsync();
+
+        Assert.Empty(set.Passages);
+        Assert.Empty(asked);
+        Assert.Equal(string.Empty, site.Region);
+
+        // Rules off: the answer is whatever the passages show, and the region is asked at exactly that point.
+        (List<(double Latitude, double Longitude)> offAsked, PublicPassageSet offSet, _) = await RegionAsync(new PublicTrackingOptions { DelayMinutes = 0 });
+        Assert.True(offSet.RulesOff);
+        PublicPoint? last = offSet.Passages.SelectMany(passage => passage.Points).MaxBy(point => point.Time);
+        Assert.Equal(last is null ? [] : [(last.Latitude, last.Longitude)], offAsked);
     }
 
     [Fact]
@@ -499,16 +617,18 @@ public sealed class PublicPassageSourceFacts
 
     // ---- Stays (open item #75)
 
-    private async Task SeedStayAsync(DateTimeOffset start, double lat, double lon, StayKind kind = StayKind.Anchor, bool visible = true, double radiusM = 40)
+    private async Task SeedStayAsync(DateTimeOffset start, double lat, double lon, StayKind kind = StayKind.Anchor, bool visible = true, double radiusM = 40, string? name = null)
     {
         Segment stay = LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(30), 0, SegmentKind.Stay) with
         {
             Centre = new GeoPoint(lat, lon),
             RadiusM = radiusM,
             StayKind = kind,
-            StayKindSource = StayKindSource.Owner,
+            StayKindSource = ValueSource.Owner,
             PublicVisible = visible,
             EndPosition = new GeoPoint(lat, lon),
+            Place = name,
+            PlaceSource = name is null ? null : ValueSource.Detected,
         };
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [stay], None)).IsSuccess);
     }

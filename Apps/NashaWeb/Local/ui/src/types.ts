@@ -141,8 +141,6 @@ export interface SegmentEvent {
   distanceM: number;
   startTimeZone: string | null;
   endTimeZone: string | null;
-  startCountry: string | null;
-  endCountry: string | null;
 }
 
 export interface LegDroppedEvent {

@@ -103,6 +103,10 @@ public static class NashaApiServices
             DatedFileKind.GeoNames(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ContainerName),
             provider.GetRequiredService<Lazy<BlobServiceClient>>(),
             provider.GetRequiredService<IOptions<NashaOptions>>()));
+        services.AddSingleton<NashaLib.Settings.ISettingChoiceSource>(provider => new DatedFileChoiceSource(
+            DatedFileKind.Seamap(provider.GetRequiredService<IOptions<BasemapTokenOptions>>().Value.ContainerName),
+            provider.GetRequiredService<Lazy<BlobServiceClient>>(),
+            provider.GetRequiredService<IOptions<NashaOptions>>()));
         services.AddHostedService<SettingsRefreshService>();
 
         services.AddOptions<BasemapTokenOptions>()

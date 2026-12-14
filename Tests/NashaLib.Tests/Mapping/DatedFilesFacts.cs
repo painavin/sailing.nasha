@@ -149,6 +149,47 @@ public sealed class DatedFilesFacts
         Assert.Equal("The dated map file the map loads. Pick one of the maptiles files in the basemap container.", all[basemap].Help);
     }
 
+    [Theory]
+    [InlineData("seamap-20261214.pmtiles", true)]
+    [InlineData("seamap-20261214.zip", false)]
+    [InlineData("seamap-2026121.pmtiles", false)]
+    [InlineData("seamap-bvi-fll.pmtiles", false)]
+    [InlineData("geonames-20261214.pmtiles", false)]
+    public void TheSeamapFileNameIsExactlySeamapAndEightDigitsWithThePmtilesSuffix(string name, bool expected) =>
+        Assert.Equal(expected, DatedFiles.IsMatch(name, DatedFiles.SeamapPrefix));
+
+    [Fact]
+    public async Task TheSeamapChoiceListsOnlyDatedSeamapFilesNewestFirstAndSaysWhatIsWrongInPlainWords()
+    {
+        FakeService service = new(["seamap-20261101.pmtiles", "seamap-20261214.pmtiles", "seamap-latest.pmtiles", "geonames-20261214.pmtiles", "seamap-20261214.pmtiles.bak"]);
+        DatedFileChoiceSource seamap = Source(DatedFileKind.Seamap("basemap"), service);
+
+        Assert.Equal(["seamap-20261214.pmtiles", "seamap-20261101.pmtiles"], await seamap.ListAsync(CancellationToken.None));
+        Assert.Equal(SettingsCatalog.SeamapChoiceSource, seamap.Name);
+        Assert.Equal(new SettingNotice("No Seamap files in the basemap container yet. Copy one in first (runbook: basemap refresh).", Warning: false, Locked: true), await seamap.NoticeAsync(string.Empty, [], CancellationToken.None));
+        Assert.Equal("No Seamap file is chosen. The seamarks are not available until one is.", (await seamap.NoticeAsync(null, ["seamap-20261214.pmtiles"], CancellationToken.None))!.Text);
+        SettingNotice? gone = await seamap.NoticeAsync("seamap-20261101.pmtiles", ["seamap-20261214.pmtiles"], CancellationToken.None);
+        Assert.True(gone!.Warning);
+        Assert.StartsWith("The chosen Seamap file is not in the container.", gone.Text, StringComparison.Ordinal);
+        Assert.Null(await seamap.NoticeAsync("seamap-20261214.pmtiles", ["seamap-20261214.pmtiles"], CancellationToken.None));
+        Assert.Equal(new SettingNotice("Local reads the file set in Nasha:Basemap:LocalSeamapFile.", Warning: false, Locked: true), await Source(DatedFileKind.Seamap("basemap"), service, NashaEnvironment.Local).NoticeAsync(null, [], CancellationToken.None));
+    }
+
+    [Fact]
+    public void TheSeamapRowFollowsTheGeoNamesRowThenTheFourSwitchesAndDefaultMapViewIsGone()
+    {
+        List<SettingDefinition> all = [.. SettingsCatalog.All];
+        int geoNames = all.FindIndex(setting => setting.Key == SettingKeys.PlacesGeoNamesFile);
+
+        Assert.Equal((SettingKeys.BasemapSeamapFile, "Seamap file in use", SettingType.Choice, SettingsCatalog.SeamapChoiceSource, "Basemap"), (all[geoNames + 1].Key, all[geoNames + 1].Label, all[geoNames + 1].Type, all[geoNames + 1].ChoiceSource, all[geoNames + 1].Section));
+        Assert.Equal(DatedFiles.PatternFor(DatedFiles.SeamapPrefix), all[geoNames + 1].Pattern);
+        Assert.Equal(
+            [SettingKeys.BasemapGeoNamesPublic, SettingKeys.BasemapGeoNamesPrivate, SettingKeys.BasemapSeamapPublic, SettingKeys.BasemapSeamapPrivate],
+            all.Skip(geoNames + 2).Take(4).Select(setting => setting.Key));
+        Assert.DoesNotContain(all, setting => setting.Key == "Nasha:Map:DefaultView" || setting.Label == "Default map view");
+        Assert.True(all[geoNames + 1].Wired);
+    }
+
     private static async Task<ISettingsReader> ReaderWithAsync(string? chosen)
     {
         InMemorySettingsStore store = new();

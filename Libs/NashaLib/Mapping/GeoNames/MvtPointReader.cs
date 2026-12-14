@@ -21,7 +21,19 @@ using System.Text;
 
 namespace NashaLib.Mapping.GeoNames;
 
-public sealed record GeoNamesPoint(long Id, double Latitude, double Longitude, string? Country);
+public sealed record GeoNamesPoint(long Id, double Latitude, double Longitude, string? Country)
+{
+    public string? Name { get; init; }
+
+    public string? FeatureClass { get; init; }
+
+    public string? FeatureCode { get; init; }
+
+    public long Population { get; init; }
+
+    // The first-level administrative area name (admin1), or null when the place has none.
+    public string? Region { get; init; }
+}
 
 public static class MvtPointReader
 {
@@ -168,6 +180,11 @@ public static class MvtPointReader
 
         long? id = featureId;
         string? country = null;
+        string? placeName = null;
+        string? featureClass = null;
+        string? featureCode = null;
+        string? region = null;
+        long population = 0;
         while (!tags.AtEnd)
         {
             ulong key = tags.Varint();
@@ -184,6 +201,21 @@ public static class MvtPointReader
                     break;
                 case "country":
                     country = values[(int)value] as string;
+                    break;
+                case "name":
+                    placeName = values[(int)value] as string;
+                    break;
+                case "class":
+                    featureClass = values[(int)value] as string;
+                    break;
+                case "code":
+                    featureCode = values[(int)value] as string;
+                    break;
+                case "region":
+                    region = values[(int)value] as string;
+                    break;
+                case "population":
+                    population = AsNumber(values[(int)value]) ?? 0;
                     break;
             }
         }
@@ -202,7 +234,14 @@ public static class MvtPointReader
                 y += Zigzag(geometry.Varint());
                 if (kind == 1)
                 {
-                    points.Add(ToPoint(pointId, country, x, y, extent, zoom, tileX, tileY));
+                    points.Add(ToPoint(pointId, country, x, y, extent, zoom, tileX, tileY) with
+                    {
+                        Name = placeName,
+                        FeatureClass = featureClass,
+                        FeatureCode = featureCode,
+                        Population = population,
+                        Region = string.IsNullOrEmpty(region) ? null : region,
+                    });
                 }
             }
         }

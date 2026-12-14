@@ -36,9 +36,9 @@ public enum StayKind
     Marina = 3,
 }
 
-// Who set the kind: the splitter's default, a detector's guess, or the Owner. An Owner's choice always beats a guess.
+// Who set a value (the Stay kind, the Stay place): the splitter default, a detector or lookup, or the Owner. An Owner choice always beats a guess.
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum StayKindSource
+public enum ValueSource
 {
     Default = 1,
     Detected = 2,
@@ -95,7 +95,12 @@ public sealed record Segment(
     // Stay-only (null on a Leg). A stored Stay with neither field reads as Marina, Default.
     public StayKind? StayKind { get; init; }
 
-    public StayKindSource? StayKindSource { get; init; }
+    public ValueSource? StayKindSource { get; init; }
+
+    // Stay-only (a Leg has none): the GeoNames place name at the Stay's centre and who set it, like the kind. Both null or both set; public exactly when the Stay is.
+    public string? Place { get; init; }
+
+    public ValueSource? PlaceSource { get; init; }
 
     // S5: the Owner's choice, stored on the Leg or the Stay (each has its own). False keeps it out of every public record, rules off included.
     public bool PublicVisible { get; init; } = true;
@@ -106,10 +111,8 @@ public sealed record Segment(
 
     public string? EndTimeZone { get; init; }
 
-    // Reserved for the country (open item #88): ISO 3166-1 alpha-2, always null until a lookup fills it. Stored, kept by an ordinary run, internal like the zones.
-    public string? StartCountry { get; init; }
-
-    public string? EndCountry { get; init; }
+    // Stay-only (a Leg has none): ISO 3166-1 alpha-2 of the nearest GeoNames place to the Stay's centre. Kept by an ordinary run, internal like the zones, never in a public answer.
+    public string? Country { get; init; }
 
     // Only on a Leg that ends at the end of the data (the open one, or the last of a chunk); a closed segment has none.
     public SegmentCheckpoint? Checkpoint { get; init; }

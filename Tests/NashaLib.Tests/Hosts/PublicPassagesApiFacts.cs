@@ -152,7 +152,7 @@ public class PublicPassagesApiFacts
 
         Assert.Equal(["features", "privacyRulesOff", "stays", "type"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
         JsonObject stay = json["stays"]![0]!.AsObject();
-        Assert.Equal(["endedAt", "id", "kind", "latitude", "longitude", "startedAt"], stay.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["endedAt", "id", "kind", "latitude", "longitude", "place", "startedAt"], stay.Select(property => property.Key).Order(StringComparer.Ordinal));
         JsonObject feature = json["features"]![0]!.AsObject();
         Assert.Equal(["geometry", "id", "properties", "type"], feature.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(["coordinates", "type"], feature["geometry"]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));

@@ -15,8 +15,13 @@ export const PUBLIC_SITE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const GENERAL_PLANS_MAX = 280;
 const VERSION_MAX = 64;
 
+// The four map switches are display switches only (docs/architecture/public-site-values.md): off unless the server says true.
 export interface PublicSiteValues {
   readonly generalPlans: string;
+  readonly geoNamesPublic: boolean;
+  readonly geoNamesPrivate: boolean;
+  readonly seamapPublic: boolean;
+  readonly seamapPrivate: boolean;
 }
 
 // What a page draws: known is false until a server answer has been seen (then show nothing and keep the space).
@@ -25,8 +30,14 @@ export interface PublicSiteSnapshot {
   readonly values: PublicSiteValues;
 }
 
-// Neutral by design: no plans text at all, never the old sample sentence.
-export const FALLBACK: PublicSiteValues = { generalPlans: '' };
+// Neutral by design: no plans text at all, never the old sample sentence, and every map layer off.
+export const FALLBACK: PublicSiteValues = {
+  generalPlans: '',
+  geoNamesPublic: false,
+  geoNamesPrivate: false,
+  seamapPublic: false,
+  seamapPrivate: false,
+};
 const UNKNOWN: PublicSiteSnapshot = { known: false, values: FALLBACK };
 
 export interface PublicSiteAnswer {
@@ -78,7 +89,27 @@ export function parseAnswer(value: unknown): PublicSiteAnswer | null {
   ) {
     return null;
   }
-  return { version, values: { generalPlans } };
+  // The answer's computed region is not used yet, so it is not read; a switch that is missing or not a boolean is off.
+  return {
+    version,
+    values: {
+      generalPlans,
+      geoNamesPublic: value.geoNamesPublic === true,
+      geoNamesPrivate: value.geoNamesPrivate === true,
+      seamapPublic: value.seamapPublic === true,
+      seamapPrivate: value.seamapPrivate === true,
+    },
+  };
+}
+
+function sameValues(a: PublicSiteValues, b: PublicSiteValues): boolean {
+  return (
+    a.generalPlans === b.generalPlans &&
+    a.geoNamesPublic === b.geoNamesPublic &&
+    a.geoNamesPrivate === b.geoNamesPrivate &&
+    a.seamapPublic === b.seamapPublic &&
+    a.seamapPrivate === b.seamapPrivate
+  );
 }
 
 export function parseStored(raw: string | null, now: number = Date.now()): StoredEntry | null {
@@ -128,9 +159,8 @@ export function createPublicSiteStore(options: PublicSiteStoreOptions): PublicSi
   const adopt = (next: StoredEntry | null): boolean => {
     entry = next;
     // The snapshot object changes only with the text, so useSyncExternalStore does not re-render for a refetch of the same answer.
-    const nextText = next?.values.generalPlans;
     const changed =
-      next === null ? snapshot.known : !snapshot.known || snapshot.values.generalPlans !== nextText;
+      next === null ? snapshot.known : !snapshot.known || !sameValues(snapshot.values, next.values);
     if (changed) {
       snapshot = next === null ? UNKNOWN : { known: true, values: next.values };
     }

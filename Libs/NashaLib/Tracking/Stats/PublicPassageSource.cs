@@ -124,7 +124,7 @@ public sealed partial class PublicPassageSource(
 
     private static PublicStaySegment ToPublicStay(Segment stay) =>
         stay.Centre is { } centre && stay.RadiusM is { } radius
-            ? new PublicStaySegment(stay.Start, stay.End, stay.Open, centre.Latitude, centre.Longitude, radius, stay.StayKind ?? StayKind.Marina, stay.PublicVisible)
+            ? new PublicStaySegment(stay.Start, stay.End, stay.Open, centre.Latitude, centre.Longitude, radius, stay.StayKind ?? StayKind.Marina, stay.PublicVisible) { Place = stay.Place }
             : throw new InvalidDataException("A stored Stay has no centre or radius.");
 
     // One read of the GPS fixes spanning the Legs, cleaned as the splitter cleaned them, then each Leg's own stretch of it.

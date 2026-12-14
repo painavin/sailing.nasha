@@ -3,6 +3,7 @@ import { sampleCategories, sampleSetting, sampleSettingList } from './fixtures';
 import {
   asListItems,
   asZones,
+  companionText,
   dateToInstant,
   display,
   groupBy,
@@ -10,6 +11,7 @@ import {
   isComingSoon,
   isEditable,
   isStacked,
+  listedRows,
   matchesQuery,
   navOrder,
   nextNavId,
@@ -18,6 +20,45 @@ import {
   zoneRisk,
   type Zone,
 } from './model';
+
+describe('companion settings shown inside another row', () => {
+  const file = sampleSetting({
+    key: 'T:File',
+    category: 'map',
+    label: 'Some file in use',
+    companions: ['T:Public', 'T:Private'],
+  });
+  const publicSwitch = sampleSetting({
+    key: 'T:Public',
+    category: 'map',
+    label: 'Draw them on the public map',
+    type: 'bool',
+  });
+  const privateSwitch = sampleSetting({
+    key: 'T:Private',
+    category: 'map',
+    label: 'Draw them on the private map',
+    type: 'bool',
+  });
+  const all = [file, publicSwitch, privateSwitch];
+
+  it('lists the parent and leaves the companions out as rows', () => {
+    expect(listedRows(all).map((row) => row.key)).toEqual(['T:File']);
+    expect(listedRows([publicSwitch]).map((row) => row.key)).toEqual(['T:Public']);
+  });
+
+  it('draws the short label beside the switch and the full label when there is none', () => {
+    expect(companionText({ ...publicSwitch, companionLabel: 'Public' })).toBe('Public');
+    expect(companionText(privateSwitch)).toBe('Draw them on the private map');
+  });
+
+  it('finds the parent row when only a companion matches the search', () => {
+    expect(searchSettings(all, 'private map', sampleCategories).map((row) => row.key)).toEqual([
+      'T:File',
+    ]);
+    expect(searchSettings(all, '', sampleCategories)).toEqual([]);
+  });
+});
 
 function pick(key: string) {
   const found = sampleSettingList.find((row) => row.key === key);

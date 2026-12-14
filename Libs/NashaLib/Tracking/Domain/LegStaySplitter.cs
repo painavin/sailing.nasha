@@ -544,7 +544,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
     {
         trace?.Emit(new SegmentBuiltEvent(
             segment.Kind, firstIdx, lastIdx, segment.Start, segment.End, segment.GpsFixes, segment.DistanceM,
-            segment.StartTimeZone, segment.EndTimeZone, segment.StartCountry, segment.EndCountry));
+            segment.StartTimeZone, segment.EndTimeZone));
     }
 
     private static Segment Measure(
@@ -649,7 +649,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         }
 
         Segment stay = segment with { Centre = centre, RadiusM = radius, StartTimeZone = stayZone, EndTimeZone = stayZone };
-        (StayKind guessedKind, StayKindSource guessedSource) = StayKindDetector.Guess(stay);
+        (StayKind guessedKind, ValueSource guessedSource) = StayKindDetector.Guess(stay);
         return stay with { StayKind = guessedKind, StayKindSource = guessedSource };
     }
 

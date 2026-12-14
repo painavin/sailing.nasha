@@ -47,6 +47,18 @@ public interface IPositionCountries
 {
     // The ISO 3166-1 alpha-2 code of the country of the nearest GeoNames place (decision #131), or null when the lookup cannot say.
     Task<string?> CountryAtAsync(double latitude, double longitude, CancellationToken cancellationToken);
+
+    // The name of the most useful GeoNames place near a Stay's centre (a marina, an anchorage, a bay, a town), or null; trimmed and capped by the caller.
+    Task<string?> PlaceNameAtAsync(double latitude, double longitude, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+}
+
+public interface IRegionNames
+{
+    // The first-level area name (admin1) of the nearest GeoNames place that has one, or null; the caller falls back to the country name.
+    Task<string?> RegionAtAsync(double latitude, double longitude, CancellationToken cancellationToken);
+
+    // The public region text: the region name, else the country's English name, else null.
+    Task<string?> RegionTextAtAsync(double latitude, double longitude, CancellationToken cancellationToken);
 }
 
 public sealed class NoPositionCountries : IPositionCountries
@@ -54,6 +66,19 @@ public sealed class NoPositionCountries : IPositionCountries
     public static NoPositionCountries Instance { get; } = new();
 
     public Task<string?> CountryAtAsync(double latitude, double longitude, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+}
+
+public static class SegmentPlaces
+{
+    // A place name shown on a Stay; longer ones are cut so a bad file cannot fill a document.
+    public const int MaxLength = 120;
+
+    // Trimmed, at most MaxLength characters; an empty string reads as absent.
+    public static string? OrNull(string? name)
+    {
+        string? trimmed = name?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed.Length <= MaxLength ? trimmed : trimmed[..MaxLength].TrimEnd();
+    }
 }
 
 public static class SegmentCountries

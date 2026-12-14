@@ -10,13 +10,26 @@ import {
   parseAnswer,
   parseStored,
   type PublicSiteAnswer,
+  type PublicSiteValues,
   type PublicSiteStoreOptions,
 } from './store';
 
 const NOW = 1_800_000_000_000;
 
+// Every switch off, as the fallback and a server that says nothing about them.
+function values(text: string, over: Partial<PublicSiteValues> = {}): PublicSiteValues {
+  return {
+    generalPlans: text,
+    geoNamesPublic: false,
+    geoNamesPrivate: false,
+    seamapPublic: false,
+    seamapPrivate: false,
+    ...over,
+  };
+}
+
 function answer(text: string, version = 'aaaa1111'): PublicSiteAnswer {
-  return { version, values: { generalPlans: text } };
+  return { version, values: values(text) };
 }
 
 function stored(text: string, fetchedAt = NOW, version = 'aaaa1111'): string {
@@ -126,21 +139,58 @@ describe('parseAnswer', () => {
     expect(parseAnswer({ generalPlans: '', version: '' })).toBeNull();
     expect(parseAnswer({ generalPlans: '', version: 'v' })).toEqual({
       version: 'v',
-      values: { generalPlans: '' },
+      values: values(''),
     });
+  });
+
+  it('tolerates the computed region and ignores it', () => {
+    expect(parseAnswer({ generalPlans: '', region: 'Somewhere', version: 'v' })).toEqual({
+      version: 'v',
+      values: values(''),
+    });
+  });
+
+  it('reads the four map switches as booleans and treats anything else as off', () => {
+    expect(
+      parseAnswer({
+        generalPlans: '',
+        version: 'v',
+        geoNamesPublic: true,
+        geoNamesPrivate: 'yes',
+        seamapPublic: 1,
+        seamapPrivate: true,
+      })?.values,
+    ).toEqual(values('', { geoNamesPublic: true, seamapPrivate: true }));
+    expect(parseAnswer({ generalPlans: '', version: 'v' })?.values).toEqual(FALLBACK);
+  });
+});
+
+describe('a changed map switch', () => {
+  it('reaches the snapshot and is notified even when the plans text is the same', async () => {
+    const flipped = { version: 'v2', values: values('same', { seamapPublic: true }) };
+    const { store, clock } = setup(stored('same'), () => Promise.resolve(flipped));
+    const listener = vi.fn();
+    store.subscribe(listener);
+    clock.now += PUBLIC_SITE_MIN_REFRESH_MS + 1;
+
+    await store.refresh();
+
+    expect(store.getSnapshot().values.seamapPublic).toBe(true);
+    expect(listener).toHaveBeenCalled();
   });
 });
 
 describe('the public site store', () => {
-  it('has the neutral fallback: no plans text', () => {
+  it('has the neutral fallback: no plans text and every map layer off', () => {
     expect(FALLBACK.generalPlans).toBe('');
+    expect(FALLBACK).toEqual(values(''));
     expect(setup().store.getSnapshot()).toEqual({ known: false, values: FALLBACK });
   });
 
   it('shows the cached text at once', () => {
     expect(setup(stored('cached text')).store.getSnapshot()).toEqual({
       known: true,
-      values: { generalPlans: 'cached text' },
+      values: values('cached text'),
     });
   });
 
@@ -155,7 +205,7 @@ describe('the public site store', () => {
   it('caches an empty server text as empty and shows nothing', async () => {
     const { store, data } = setup(undefined, () => Promise.resolve(answer('')));
     await store.refresh();
-    expect(store.getSnapshot()).toEqual({ known: true, values: { generalPlans: '' } });
+    expect(store.getSnapshot()).toEqual({ known: true, values: values('') });
     expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.values.generalPlans).toBe('');
   });
 

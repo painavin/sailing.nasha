@@ -3,7 +3,9 @@
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
 ## Current status and next steps
-*Last updated 2026-12-13. Update this section at the end of each working session.*
+*Last updated 2026-12-14. Update this section at the end of each working session.*
+
+**Place names and map layers (decision #133, branch `agent/place-names`, not merged):** a Stay stores its country, place name and the place's source (Stays only; a Leg has none); the place is public with the Stay; `GET /api/public/site` has a computed `region` and four display switches for drawing the GeoNames places and the Seamap seamarks on the public and private maps; Settings has "Seamap file in use" and no longer "Default map view" ([place index](guides/place-index.md), [basemap](guides/basemap.md), [public site values](architecture/public-site-values.md)). The new `geonames-<yyyymmdd>.pmtiles` (with `region`) and a `seamap-<yyyymmdd>.pmtiles` must be uploaded and chosen in Settings, then a Rebuild fills the names; the old file has no region.
 
 **What is built today (2026-12-11; merged, not all deployed; the Owner still has to review and deploy):**
 - **Processing run:** two steps, the passage log (Legs and Stays) and the lifetime stats, run by the queue handler (the Process and Rebuild buttons queue a request and answer 202, decision #125; the CLI runs its own steps) under one lock ([GPS fix processing §3](architecture/gps-fix-processing.md#3-the-pipeline-end-to-end)). The stats read only the stored Segments ([§7](architecture/gps-fix-processing.md#7-step-2-the-lifetime-stats), [lifetime stats](guides/lifetime-stats.md)). The stored stats keep the old figure until the next stats run after a deploy.

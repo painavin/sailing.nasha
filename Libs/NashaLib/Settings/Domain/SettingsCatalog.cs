@@ -35,6 +35,8 @@ public static class SettingsCatalog
 
     public const string GeoNamesChoiceSource = "geonames-places";
 
+    public const string SeamapChoiceSource = "seamap-tiles";
+
     private const SettingCategory General = SettingCategory.General;
 
     private const SettingCategory Privacy = SettingCategory.PublicAndPrivacy;
@@ -83,6 +85,10 @@ public static class SettingsCatalog
         LogbookOptions.SectionName + ":LatestNotes",
         SiteOptions.SectionName + ":PublicRateLimitPerMinute",
         "Nasha:General:GeneralPlans",
+        SettingKeys.BasemapGeoNamesPublic,
+        SettingKeys.BasemapGeoNamesPrivate,
+        SettingKeys.BasemapSeamapPublic,
+        SettingKeys.BasemapSeamapPrivate,
         SettingKeys.AlertRecipients,
         SettingKeys.AlertEscalateMinutes,
         "Nasha:Alerts:SendTest",
@@ -98,6 +104,11 @@ public static class SettingsCatalog
         [SettingKeys.StatsSince] = "LifetimeStatsProcessor",
         [SettingKeys.BasemapTilesFile] = "BasemapApi",
         [SettingKeys.PlacesGeoNamesFile] = "ChosenGeoNamesFile",
+        [SettingKeys.BasemapSeamapFile] = "BasemapApi",
+        [SettingKeys.BasemapGeoNamesPublic] = "PublicSiteApi",
+        [SettingKeys.BasemapGeoNamesPrivate] = "PublicSiteApi",
+        [SettingKeys.BasemapSeamapPublic] = "PublicSiteApi",
+        [SettingKeys.BasemapSeamapPrivate] = "PublicSiteApi",
         [SegmentOptions.SectionName + ":GapHours"] = "PassageLogProcessor",
         [SegmentOptions.SectionName + ":StayDiameterM"] = "PassageLogProcessor",
         [SegmentOptions.SectionName + ":StayMinMinutes"] = "PassageLogProcessor",
@@ -188,8 +199,12 @@ public static class SettingsCatalog
 
         // ---- Map and tracking
         Make(SettingKeys.BasemapTilesFile, Map, "Basemap", "Basemap file in use", "The dated map file the map loads. Pick one of the maptiles files in the basemap container.", SettingType.Choice, JsonValue.Create(string.Empty), "docs/guides/basemap.md; decision #88", false, true, false, ["pmtiles", "maptiles", "protomaps"]) with { Choices = [string.Empty], ChoiceSource = BasemapTilesChoiceSource, Pattern = DatedFiles.PatternFor(DatedFiles.MapTilesPrefix), PatternMessage = "A map file is named maptiles-yyyymmdd.pmtiles." },
-        Make(SettingKeys.PlacesGeoNamesFile, Map, "Basemap", "GeoNames file in use", "The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container.", SettingType.Choice, JsonValue.Create(string.Empty), "docs/guides/place-index.md; decision #132", false, true, false, ["pmtiles", "geonames", "places", "country"]) with { Choices = [string.Empty], ChoiceSource = GeoNamesChoiceSource, Pattern = DatedFiles.PatternFor(DatedFiles.GeoNamesPrefix), PatternMessage = "A GeoNames file is named geonames-yyyymmdd.pmtiles." },
-        Choice("Nasha:Map:DefaultView", Map, "Basemap", "Default map view", "Chart or satellite when someone opens the map.", ["Chart", "Satellite"], "Chart", "Q9"),
+        Make(SettingKeys.PlacesGeoNamesFile, Map, "Basemap", "GeoNames file in use", "The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container.", SettingType.Choice, JsonValue.Create(string.Empty), "docs/guides/place-index.md; decision #132", false, true, false, ["pmtiles", "geonames", "places", "country"]) with { Choices = [string.Empty], ChoiceSource = GeoNamesChoiceSource, Pattern = DatedFiles.PatternFor(DatedFiles.GeoNamesPrefix), PatternMessage = "A GeoNames file is named geonames-yyyymmdd.pmtiles.", Companions = [SettingKeys.BasemapGeoNamesPublic, SettingKeys.BasemapGeoNamesPrivate] },
+        Make(SettingKeys.BasemapSeamapFile, Map, "Basemap", "Seamap file in use", "The dated Seamap seamark file (buoys, beacons, lights, hazards). Pick one of the seamap files in the basemap container. With none chosen the seamarks are simply not available.", SettingType.Choice, JsonValue.Create(string.Empty), "docs/guides/basemap.md; decision #133", false, true, false, ["pmtiles", "seamap", "seamarks", "chart"]) with { Choices = [string.Empty], ChoiceSource = SeamapChoiceSource, Pattern = DatedFiles.PatternFor(DatedFiles.SeamapPrefix), PatternMessage = "A Seamap file is named seamap-yyyymmdd.pmtiles.", Companions = [SettingKeys.BasemapSeamapPublic, SettingKeys.BasemapSeamapPrivate] },
+        MapSwitch(SettingKeys.BasemapGeoNamesPublic, "Public", "Draw GeoNames places on the public map", "Draws place dots and names on the public map from zoom 11. A display switch only: it hides and protects nothing. It does nothing until a GeoNames file is chosen above."),
+        MapSwitch(SettingKeys.BasemapGeoNamesPrivate, "Private", "Draw GeoNames places on the private map", "The same for the crew and Owner map. A display switch only. It does nothing until a GeoNames file is chosen above."),
+        MapSwitch(SettingKeys.BasemapSeamapPublic, "Public", "Draw Seamap seamarks on the public map", "Draws buoys, beacons, lights and hazards on the public map. A display switch only: it hides and protects nothing. It does nothing until a Seamap file is chosen above."),
+        MapSwitch(SettingKeys.BasemapSeamapPrivate, "Private", "Draw Seamap seamarks on the private map", "The same for the crew and Owner map. A display switch only. It does nothing until a Seamap file is chosen above."),
         Num(SegmentOptions.SectionName + ":GapHours", Map, "Legs and stays", "Gap between GPS fixes", "A silence longer than this between two GPS fixes counts as a gap; a gap never ends a leg or stay by itself. Fractions are allowed. The average speed across a gap says whether the boat sat still (the GPS fix before it is stopped) or was under way untracked (it is moving); the GPS fix after the gap is judged on its own speed, and a stay's time runs to it after a sat-still gap. A leg shares its first or last GPS fix with the neighbouring stay only when no gap lies between them. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", (decimal)SegmentOptions.DefaultGapHours, "hours", (decimal)SegmentOptions.MinGapHours, (decimal)SegmentOptions.MaxGapHours, "D1; SegmentOptions.GapHours", provisional: false, wired: true),
         Num(SegmentOptions.SectionName + ":StayDiameterM", Map, "Legs and stays", "Stay diameter", "Twice the anchor scope plus margin for GPS error. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", (decimal)SegmentOptions.DefaultStayDiameterM, "metres", (decimal)SegmentOptions.MinStayDiameterM, (decimal)SegmentOptions.MaxStayDiameterM, "D1; SegmentOptions.StayDiameterM", provisional: false, wired: true),
         Duration(SegmentOptions.SectionName + ":StayMinMinutes", Map, "Legs and stays", "Shortest stay", "The least time a stop must last to be a stay candidate. It is a stay only if it also spans a midnight in the boat time zone; otherwise it is a pause inside the leg. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", SegmentOptions.DefaultStayMinMinutes, "minutes", SegmentOptions.MinStayMinutes, SegmentOptions.MaxStayMinutes, "D1; SegmentOptions.StayMinMinutes", provisional: false, wired: true),
@@ -312,6 +327,10 @@ public static class SettingsCatalog
 
     private static SettingDefinition Bool(string key, SettingCategory cat, string section, string label, string help, bool value, string source, bool provisional = true) =>
         Make(key, cat, section, label, help, SettingType.Bool, JsonValue.Create(value), source, provisional, false, false, null);
+
+    // Off by default; published to the public site answer as a display switch (docs/architecture/public-site-values.md).
+    private static SettingDefinition MapSwitch(string key, string companionLabel, string label, string help) =>
+        Make(key, Map, "Basemap", label, help, SettingType.Bool, JsonValue.Create(false), "docs/architecture/public-site-values.md; decision #133", false, true, true, ["map", "places", "seamarks"]) with { CompanionLabel = companionLabel };
 
     private static SettingDefinition Int(string key, SettingCategory cat, string section, string label, string help, int value, string unit, int min, int max, string source, bool provisional = true) =>
         Make(key, cat, section, label, help, SettingType.Int, JsonValue.Create(value), source, provisional, false, false, null) with { Unit = unit, Min = min, Max = max };

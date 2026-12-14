@@ -19,10 +19,10 @@ namespace NashaLib.Tracking;
 
 public static class StayKindDetector
 {
-    public static (StayKind Kind, StayKindSource Source) Guess(Segment stay)
+    public static (StayKind Kind, ValueSource Source) Guess(Segment stay)
     {
         ArgumentNullException.ThrowIfNull(stay);
 
-        return (StayKind.Marina, StayKindSource.Default);
+        return (StayKind.Marina, ValueSource.Default);
     }
 }

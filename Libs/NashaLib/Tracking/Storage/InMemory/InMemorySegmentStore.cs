@@ -102,6 +102,8 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                 {
                     StayKind = entry.Value.StayKind,
                     StayKindSource = entry.Value.StayKindSource,
+                    Place = entry.Value.Place,
+                    PlaceSource = entry.Value.PlaceSource,
                 })
                 .OrderBy(item => item.Id, StringComparer.Ordinal)];
             return Task.FromResult(Result.Success(found));
@@ -148,12 +150,12 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                 return Task.FromResult<Result<bool>>(SegmentChecks.NoSuchStay);
             }
 
-            if (stored.StayKind == kind && stored.StayKindSource == StayKindSource.Owner)
+            if (stored.StayKind == kind && stored.StayKindSource == ValueSource.Owner)
             {
                 return Task.FromResult(Result.Success(false));
             }
 
-            _segments[(vesselId, segmentId)] = stored with { StayKind = kind, StayKindSource = StayKindSource.Owner };
+            _segments[(vesselId, segmentId)] = stored with { StayKind = kind, StayKindSource = ValueSource.Owner };
             return Task.FromResult(Result.Success(true));
         }
     }

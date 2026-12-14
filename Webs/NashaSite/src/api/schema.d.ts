@@ -1199,6 +1199,11 @@ export interface components {
         };
         PublicSiteResponse: {
             generalPlans: string;
+            region: string;
+            geoNamesPublic: boolean;
+            geoNamesPrivate: boolean;
+            seamapPublic: boolean;
+            seamapPrivate: boolean;
             version: string;
         };
         PublicStayResponse: {
@@ -1212,6 +1217,7 @@ export interface components {
             latitude: number | string;
             /** Format: double */
             longitude: number | string;
+            place?: null | string;
         };
         PushoverRedirectResponse: {
             url: string;
@@ -1289,6 +1295,8 @@ export interface components {
             publicVisible?: null | boolean;
             stayKind?: null | string;
             stayKindSource?: null | string;
+            place?: null | string;
+            placeSource?: null | string;
         };
         SegmentTrackResponse: {
             type: string;
@@ -1353,6 +1361,8 @@ export interface components {
             confirmation: string;
             keywords: string[];
             notice?: null | components["schemas"]["SettingNoticeView"];
+            companions?: string[];
+            companionLabel?: null | string;
         };
         StartTestAlarmRequest: {
             /** @default false */
@@ -1365,10 +1375,8 @@ export interface components {
         };
         StayKindResponse: {
             kind: components["schemas"]["StayKind"];
-            source: components["schemas"]["StayKindSource"];
+            source: components["schemas"]["ValueSource"];
         };
-        /** @enum {unknown} */
-        StayKindSource: "Default" | "Detected" | "Owner";
         SubscriberCheck: {
             personId: string;
             name: string;
@@ -1480,6 +1488,8 @@ export interface components {
             /** Format: int32 */
             blockSizeBytes: number | string;
         };
+        /** @enum {unknown} */
+        ValueSource: "Default" | "Detected" | "Owner";
     };
     responses: never;
     parameters: never;

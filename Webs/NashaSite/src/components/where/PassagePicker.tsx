@@ -18,7 +18,10 @@ export function passageOptions(
     .slice()
     .reverse()
     .map((item) => {
-      const name = item.type === 'leg' ? legTitle(item.feature) : stayLabel(item.stay.kind, false);
+      const name =
+        item.type === 'leg'
+          ? legTitle(item.feature)
+          : stayLabel(item.stay.kind, false, item.stay.place);
       return { value: item.id, label: `${name} · ${boatDay(item.startedAt, timeZone)}` };
     });
   return selectedId === null

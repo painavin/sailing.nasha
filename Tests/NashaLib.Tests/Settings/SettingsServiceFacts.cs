@@ -40,7 +40,7 @@ public sealed class SettingsServiceFacts
     public SettingsServiceFacts()
     {
         _reader = new SettingsReader(_store, _time);
-        _service = new SettingsService(_store, _reader, _audit, [], [new FakeTilesSource(SettingsCatalog.BasemapTilesChoiceSource, ["maptiles-20261209.pmtiles", "maptiles-20261101.pmtiles"]), new FakeTilesSource(SettingsCatalog.GeoNamesChoiceSource, ["geonames-20261214.pmtiles", "geonames-20261101.pmtiles"])], _time, WiredAlarmCatalog);
+        _service = new SettingsService(_store, _reader, _audit, [], [new FakeTilesSource(SettingsCatalog.BasemapTilesChoiceSource, ["maptiles-20261209.pmtiles", "maptiles-20261101.pmtiles"]), new FakeTilesSource(SettingsCatalog.GeoNamesChoiceSource, ["geonames-20261214.pmtiles", "geonames-20261101.pmtiles"]), new FakeTilesSource(SettingsCatalog.SeamapChoiceSource, ["seamap-20261214.pmtiles", "seamap-20261101.pmtiles"])], _time, WiredAlarmCatalog);
     }
 
     // The alarm rows are Coming soon in the real catalog until something reads them; these facts test their confirm and audit path

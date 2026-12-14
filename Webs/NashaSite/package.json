@@ -27,6 +27,7 @@
     "@azure/storage-blob": "^12.34.0",
     "@fontsource-variable/bodoni-moda": "^5.3.1",
     "@fontsource-variable/figtree": "^5.3.1",
+    "@openwaters/seamap": "0.3.2",
     "@protomaps/basemaps": "5.7.2",
     "astro": "^7.4.14",
     "exifr": "^7.1.3",

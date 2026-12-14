@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -29,7 +30,7 @@ using NashaLib.Tracking;
 
 namespace NashaLib.Mapping.GeoNames;
 
-public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoNamesCountries> logger) : IPositionCountries
+public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoNamesCountries> logger) : IPositionCountries, IRegionNames
 {
     // The country comes from a place on land or a harbour, so an anchorage is a few km from one; the wider step is the territorial sea.
     [FixedLimit(FixedLimitArea.Processing, "How far the nearest GeoNames place with a country may be, first try, for the country of a segment", "m")]
@@ -68,7 +69,50 @@ public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoName
         try
         {
             PmTilesReader reader = await ReaderAsync(cancellationToken);
-            return await NearestAsync(reader, latitude, longitude, NearMetres, cancellationToken) ?? await NearestAsync(reader, latitude, longitude, FarMetres, cancellationToken);
+            return await NearestAsync(reader, latitude, longitude, place => SegmentCountries.IsValid(place.Country), place => place.Country, cancellationToken);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            Warn(exception);
+            return null;
+        }
+    }
+
+    // The first-level area name of the nearest place that has one, with the country rule's two radii; null when none (the caller falls back to the country name).
+    public async Task<string?> RegionAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        if (!GeoDistance.IsPoint(latitude, longitude) || Math.Abs(latitude) > MaxLatitude)
+        {
+            return null;
+        }
+
+        try
+        {
+            PmTilesReader reader = await ReaderAsync(cancellationToken);
+            return SegmentPlaces.OrNull(await NearestAsync(reader, latitude, longitude, place => SegmentPlaces.OrNull(place.Region) is not null, place => place.Region, cancellationToken));
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            Warn(exception);
+            return null;
+        }
+    }
+
+    public async Task<string?> RegionTextAtAsync(double latitude, double longitude, CancellationToken cancellationToken) =>
+        await RegionAtAsync(latitude, longitude, cancellationToken) ?? CountryNames.NameOf(await CountryAtAsync(latitude, longitude, cancellationToken));
+
+    // The name of the most useful place near a Stay's centre by kind priority and radius (PlaceNameRules); null in open water or when the file cannot be read.
+    public async Task<string?> PlaceNameAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        if (!GeoDistance.IsPoint(latitude, longitude) || Math.Abs(latitude) > MaxLatitude)
+        {
+            return null;
+        }
+
+        try
+        {
+            PmTilesReader reader = await ReaderAsync(cancellationToken);
+            return PlaceNameRules.Choose(await PointsWithinAsync(reader, latitude, longitude, PlaceNameRules.SearchMetres, cancellationToken));
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -118,7 +162,22 @@ public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoName
         return reader;
     }
 
-    private async Task<string?> NearestAsync(PmTilesReader reader, double latitude, double longitude, double radiusMetres, CancellationToken cancellationToken)
+    private async Task<string?> NearestAsync(
+        PmTilesReader reader, double latitude, double longitude, Func<GeoNamesPoint, bool> accept, Func<GeoNamesPoint, string?> value, CancellationToken cancellationToken)
+    {
+        foreach (double radius in (double[])[NearMetres, FarMetres])
+        {
+            List<(GeoNamesPoint Place, double Metres)> within = await PointsWithinAsync(reader, latitude, longitude, radius, cancellationToken);
+            foreach ((GeoNamesPoint place, double _) in within.Where(item => accept(item.Place)).OrderBy(item => item.Metres).ThenBy(item => item.Place.Id))
+            {
+                return value(place);
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<List<(GeoNamesPoint Place, double Metres)>> PointsWithinAsync(PmTilesReader reader, double latitude, double longitude, double radiusMetres, CancellationToken cancellationToken)
     {
         double latitudeSpan = radiusMetres / GeoDistance.EarthRadiusMetres * 180 / Math.PI;
         double longitudeSpan = Math.Min(180, latitudeSpan / Math.Max(Math.Cos(latitude * Math.PI / 180), 0.01));
@@ -133,9 +192,7 @@ public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoName
         }
 
         HashSet<long> seen = [];
-        string? country = null;
-        double best = double.MaxValue;
-        long bestId = 0;
+        List<(GeoNamesPoint Place, double Metres)> found = [];
         for (int unwrappedX = westX; unwrappedX <= eastX; unwrappedX++)
         {
             int tileX = ((unwrappedX % tiles) + tiles) % tiles;
@@ -149,17 +206,15 @@ public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoName
                     }
 
                     double metres = GeoDistance.HaversineMetres(latitude, longitude, place.Latitude, place.Longitude);
-                    if (metres <= radiusMetres && (metres < best || (metres == best && place.Id < bestId)))
+                    if (metres <= radiusMetres)
                     {
-                        best = metres;
-                        bestId = place.Id;
-                        country = place.Country;
+                        found.Add((place, metres));
                     }
                 }
             }
         }
 
-        return country;
+        return found;
     }
 
     private static double TileX(double longitude, int tiles) => (longitude + 180) / 360 * tiles;
@@ -171,7 +226,7 @@ public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoName
         return Math.Clamp((int)Math.Floor(y), 0, tiles - 1);
     }
 
-    // Only the places that name a country are kept; the others cannot answer the question.
+    // Every place of the tile is kept: the country, the region and the name lookups each pick what they need.
     private async Task<GeoNamesPoint[]> TileAsync(PmTilesReader reader, int tileX, int tileY, CancellationToken cancellationToken)
     {
         long key = ((long)tileX << 32) | (uint)tileY;
@@ -186,7 +241,7 @@ public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoName
         byte[]? bytes = await reader.GetTileAsync(Zoom, tileX, tileY, cancellationToken);
         GeoNamesPoint[] places = bytes is null
             ? []
-            : [.. MvtPointReader.Read(bytes, Layer, Zoom, tileX, tileY).FindAll(place => SegmentCountries.IsValid(place.Country))];
+            : [.. MvtPointReader.Read(bytes, Layer, Zoom, tileX, tileY)];
         lock (_tilesLock)
         {
             if (_tiles.TryAdd(key, places))

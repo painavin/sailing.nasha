@@ -46,7 +46,7 @@ With the rules off, "live" is only as fresh as the cache windows ([GPS fix proce
 
 ## Stays (open item #75, decisions #107 and #108)
 
-Each stored Stay has a **kind**: Anchor, Mooring or Marina (Marina until the Owner says otherwise; `StayKindDetector` is where a better guess will live, and the Owner's choice always beats a guess).
+A public Stay also carries the **place name** found at its centre in the GeoNames file (`Place`, null when none; decision #133). It is a field of the same record, so every rule below acts on it as on the position, and no Leg ever carries a name. Each stored Stay has a **kind**: Anchor, Mooring or Marina (Marina until the Owner says otherwise; `StayKindDetector` is where a better guess will live, and the Owner's choice always beats a guess).
 The public answer's `stays` list holds the Stays that pass **the same rules as the passages, in the same order** ([GPS fix processing §6.10](../architecture/gps-fix-processing.md#610-stays-in-the-public-answer)): the delay, the newest and open Stay never, the hold-back from the Stay's centre, the Owner's eye, privacy zones (with the margin and the Stay's own radius) and the rules-off mode.
 Nothing about those rules changed. A public Stay is a start, an end, one rounded position and the kind; nothing else.
 **A Stay has its own eye: hiding a Leg does not hide the Stay at either end of it**, and hiding a Stay does not hide a Leg.

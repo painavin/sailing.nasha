@@ -3,7 +3,7 @@
 // visitor lacks is decided by the data (no flag, no eye; no radius, no ring) and by the calls the page hands in, never here.
 import { useId, useReducer, type ReactNode } from 'react';
 import { formatLegTime, formatNights, formatStayDuration, legTitle } from '../map/geo';
-import { STAY_KIND_LABEL } from '../map/stay-kind';
+import { STAY_KIND_LABEL, stayTitle } from '../map/stay-kind';
 import type { StayKind, StayPoint, TrackFeature } from '../map/types';
 import { FRAME } from './layout';
 import type { PassageItem } from './passage-items';
@@ -212,7 +212,7 @@ export function PassageCard({
                   >
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="font-semibold">
-                        {item.type === 'leg' ? legTitle(item.feature) : 'Stay'}
+                        {item.type === 'leg' ? legTitle(item.feature) : stayTitle(item.stay)}
                       </span>
                       <span className="text-sm text-ink-muted tabular-nums">
                         {boatDay(item.startedAt, timeZone)}

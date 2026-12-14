@@ -21,13 +21,20 @@ using System.Linq;
 namespace NashaLib.Tracking;
 
 internal sealed record StayChoiceOutcome(
-    IReadOnlyList<Segment> Segments, int HiddenByOverlap, int KindsByOverlap, IReadOnlyList<string> ForceHidden);
+    IReadOnlyList<Segment> Segments, int HiddenByOverlap, int KindsByOverlap, IReadOnlyList<string> ForceHidden)
+{
+    public int PlacesByOverlap { get; init; }
+}
 
 internal sealed class StayChoices
 {
     private readonly HashSet<string> _hiddenIds = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, StayKind> _ownerKinds = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, string> _ownerPlaces = new(StringComparer.Ordinal);
+
+    private readonly List<(DateTimeOffset Start, DateTimeOffset End, string Name)> _ownerPlaceSpans = [];
 
     private readonly List<(DateTimeOffset Start, DateTimeOffset End)> _hiddenSpans = [];
 
@@ -42,6 +49,11 @@ internal sealed class StayChoices
     public int KindsKept { get; private set; }
 
     public int KindsLost { get; private set; }
+
+    // The same for a place name the Owner set (none can be set yet, but a stored one is carried exactly like a kind).
+    public int PlacesKept { get; private set; }
+
+    public int PlacesLost { get; private set; }
 
     // A rebuild: the stored documents are read tolerantly (they are purged next), so a flag or kind is carried by id and by span.
     public static StayChoices FromRebuild(IReadOnlyList<StoredLegVisibility> stored, HashSet<string> newIds)
@@ -64,13 +76,30 @@ internal sealed class StayChoices
             {
                 choices.KindsLost++;
             }
-            else if (item is { StayKindSource: StayKindSource.Owner, StayKind: { } kind })
+            else if (item is { StayKindSource: ValueSource.Owner, StayKind: { } kind })
             {
                 choices._ownerKinds[item.Id] = kind;
                 choices.Count(newIds.Contains(item.Id), hidden: false);
                 if (item.Start is { } start && item.End is { } end)
                 {
                     choices._ownerSpans.Add((start, end, kind));
+                }
+            }
+        }
+
+        foreach (StoredLegVisibility item in stored.Where(item => Segment.KindOfId(item.Id) == SegmentKind.Stay))
+        {
+            if (item.PlaceUnreadable)
+            {
+                choices.PlacesLost++;
+            }
+            else if (item is { PlaceSource: ValueSource.Owner, Place: { } name })
+            {
+                choices._ownerPlaces[item.Id] = name;
+                choices.CountPlace(newIds.Contains(item.Id));
+                if (item.Start is { } start && item.End is { } end)
+                {
+                    choices._ownerPlaceSpans.Add((start, end, name));
                 }
             }
         }
@@ -94,10 +123,16 @@ internal sealed class StayChoices
                 choices.Count(!gone, hidden: true);
             }
 
-            if (stay is { StayKindSource: StayKindSource.Owner, StayKind: { } kind })
+            if (stay is { StayKindSource: ValueSource.Owner, StayKind: { } kind })
             {
                 choices._ownerSpans.Add((stay.Start, stay.End, kind));
                 choices.Count(!gone, hidden: false);
+            }
+
+            if (stay is { PlaceSource: ValueSource.Owner, Place: { } name })
+            {
+                choices._ownerPlaceSpans.Add((stay.Start, stay.End, name));
+                choices.CountPlace(!gone);
             }
         }
 
@@ -116,9 +151,14 @@ internal sealed class StayChoices
                 _hiddenSpans.Add((stay.Start, stay.End));
             }
 
-            if (stay is { StayKindSource: StayKindSource.Owner, StayKind: { } kind })
+            if (stay is { StayKindSource: ValueSource.Owner, StayKind: { } kind })
             {
                 _ownerSpans.Add((stay.Start, stay.End, kind));
+            }
+
+            if (stay is { PlaceSource: ValueSource.Owner, Place: { } name })
+            {
+                _ownerPlaceSpans.Add((stay.Start, stay.End, name));
             }
         }
     }
@@ -130,7 +170,7 @@ internal sealed class StayChoices
 
         List<Segment> result = new(segments.Count);
         List<string> forceHidden = [];
-        int hiddenByOverlap = 0, kindsByOverlap = 0;
+        int hiddenByOverlap = 0, kindsByOverlap = 0, placesByOverlap = 0;
         foreach (Segment segment in segments)
         {
             if (segment.Kind != SegmentKind.Stay)
@@ -148,7 +188,7 @@ internal sealed class StayChoices
 
             if (_ownerKinds.TryGetValue(stay.Id, out StayKind carried))
             {
-                stay = stay with { StayKind = carried, StayKindSource = StayKindSource.Owner };
+                stay = stay with { StayKind = carried, StayKindSource = ValueSource.Owner };
             }
 
             if (_hiddenSpans.Any(span => Overlaps(stay, span.Start, span.End)))
@@ -165,16 +205,26 @@ internal sealed class StayChoices
                 stay = stay with { PublicVisible = false };
             }
 
-            if (stay.StayKindSource != StayKindSource.Owner && existing?.StayKindSource != StayKindSource.Owner && BestOverlap(stay) is { } inherited)
+            if (stay.StayKindSource != ValueSource.Owner && existing?.StayKindSource != ValueSource.Owner && BestOverlap(stay) is { } inherited)
             {
                 kindsByOverlap++;
-                stay = stay with { StayKind = inherited, StayKindSource = StayKindSource.Owner };
+                stay = stay with { StayKind = inherited, StayKindSource = ValueSource.Owner };
+            }
+
+            if (_ownerPlaces.TryGetValue(stay.Id, out string? carriedPlace))
+            {
+                stay = stay with { Place = carriedPlace, PlaceSource = ValueSource.Owner };
+            }
+            else if (stay.PlaceSource != ValueSource.Owner && existing?.PlaceSource != ValueSource.Owner && BestPlaceOverlap(stay) is { } inheritedPlace)
+            {
+                placesByOverlap++;
+                stay = stay with { Place = inheritedPlace, PlaceSource = ValueSource.Owner };
             }
 
             result.Add(stay);
         }
 
-        return new StayChoiceOutcome(result, hiddenByOverlap, kindsByOverlap, forceHidden);
+        return new StayChoiceOutcome(result, hiddenByOverlap, kindsByOverlap, forceHidden) { PlacesByOverlap = placesByOverlap };
     }
 
     private StayKind? BestOverlap(Segment stay)
@@ -199,6 +249,28 @@ internal sealed class StayChoices
         return best?.Kind;
     }
 
+    private string? BestPlaceOverlap(Segment stay)
+    {
+        string? best = null;
+        TimeSpan bestLength = TimeSpan.Zero;
+        foreach ((DateTimeOffset start, DateTimeOffset end, string name) in _ownerPlaceSpans.OrderBy(span => span.Start))
+        {
+            if (!Overlaps(stay, start, end))
+            {
+                continue;
+            }
+
+            TimeSpan length = (stay.End < end ? stay.End : end) - (stay.Start > start ? stay.Start : start);
+            if (best is null || length > bestLength)
+            {
+                best = name;
+                bestLength = length;
+            }
+        }
+
+        return best;
+    }
+
     private static bool Overlaps(Segment stay, DateTimeOffset start, DateTimeOffset end) => stay.Start < end && start < stay.End;
 
     private void AddHiddenSpan(DateTimeOffset? start, DateTimeOffset? end)
@@ -206,6 +278,18 @@ internal sealed class StayChoices
         if (start is { } from && end is { } until)
         {
             _hiddenSpans.Add((from, until));
+        }
+    }
+
+    private void CountPlace(bool kept)
+    {
+        if (kept)
+        {
+            PlacesKept++;
+        }
+        else
+        {
+            PlacesLost++;
         }
     }
 

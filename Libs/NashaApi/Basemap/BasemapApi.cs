@@ -66,7 +66,7 @@ public sealed class BasemapApi(
     // Local only: the host serves the configured GeoNames file under this name when it exists.
     public const string LocalGeoNamesFile = "geonames.pmtiles";
 
-    // Local only: the Seamap seamark tiles for the analyzer map; Azure answers null for now.
+    // Local only: the host serves the configured Seamap file under this name when it exists. Azure answers the Owner's chosen seamap-<yyyymmdd>.pmtiles.
     public const string LocalSeamapFile = "seamap.pmtiles";
 
     // How long the list of map files in the container is trusted, so a deleted file shows within this plus one token renewal.
@@ -95,7 +95,7 @@ public sealed class BasemapApi(
         DateTimeOffset now = timeProvider.GetUtcNow();
         if (nasha.Value.Environment == NashaEnvironment.Local)
         {
-            return new BasemapTokenResponse(LocalBaseUrl, string.Empty, now + settings.TokenLifetime, DefaultTilesFile, File.Exists(places.Value.ResolvedFile) ? LocalGeoNamesFile : null, File.Exists(basemapFiles.Value.ResolvedSeamapFile) ? LocalSeamapFile : null);
+            return new BasemapTokenResponse(LocalBaseUrl, string.Empty, now + settings.TokenLifetime, DefaultTilesFile, File.Exists(places.Value.ResolvedFile) ? LocalGeoNamesFile : null, File.Exists(basemapFiles.Value.ResolvedLocalSeamapFile) ? LocalSeamapFile : null);
         }
 
         if (!limiter.TryAcquire(RateLimitPolicies.Basemap, callerAddress, settings.RateLimitPerMinute, now))
@@ -111,10 +111,11 @@ public sealed class BasemapApi(
         }
 
         string tilesFile = chosen.Value;
-        string? geoNamesFile = await ChosenGeoNamesAsync(settings, now, cancellationToken);
+        string? geoNamesFile = await ChosenOptionalAsync(SettingKeys.PlacesGeoNamesFile, DatedFiles.GeoNamesPrefix, settings, now, cancellationToken);
+        string? seamapFile = await ChosenOptionalAsync(SettingKeys.BasemapSeamapFile, DatedFiles.SeamapPrefix, settings, now, cancellationToken);
         if (_cached is { } fresh && fresh.ExpiresAt - now >= settings.RenewalMargin)
         {
-            return fresh with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile };
+            return fresh with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile, SeamapFile = seamapFile };
         }
 
         await _renewGate.WaitAsync(cancellationToken);
@@ -123,12 +124,12 @@ public sealed class BasemapApi(
             now = timeProvider.GetUtcNow();
             if (_cached is { } renewed && renewed.ExpiresAt - now >= settings.RenewalMargin)
             {
-                return renewed with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile };
+                return renewed with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile, SeamapFile = seamapFile };
             }
 
             // A failure here (no Blob Delegator role, Entra down) is infrastructure: it throws, and the host answers 500.
             _cached = await SignAsync(settings, now, cancellationToken);
-            return _cached with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile };
+            return _cached with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile, SeamapFile = seamapFile };
         }
         finally
         {
@@ -200,13 +201,13 @@ public sealed class BasemapApi(
         return Error.NotFound(problem);
     }
 
-    // The GeoNames file the country lookup uses, for the Owner's analyzer map; null when none is chosen, it is misnamed or it is not in the container.
-    private async Task<string?> ChosenGeoNamesAsync(BasemapTokenOptions settings, DateTimeOffset now, CancellationToken cancellationToken)
+    // A chosen file the map does not need (GeoNames, Seamap): null when none is chosen, it is misnamed or it is not in the container; the map is not affected.
+    private async Task<string?> ChosenOptionalAsync(string key, string prefix, BasemapTokenOptions settings, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        string? chosen = (await ownerSettings.GetAsync(cancellationToken)).Get<string>(SettingKeys.PlacesGeoNamesFile);
+        string? chosen = (await ownerSettings.GetAsync(cancellationToken)).Get<string>(key);
         return !string.IsNullOrEmpty(chosen)
-            && DatedFiles.IsMatch(chosen, DatedFiles.GeoNamesPrefix)
-            && (await ListedAsync(settings, DatedFiles.GeoNamesPrefix, now, cancellationToken)).Contains(chosen, StringComparer.Ordinal)
+            && DatedFiles.IsMatch(chosen, prefix)
+            && (await ListedAsync(settings, prefix, now, cancellationToken)).Contains(chosen, StringComparer.Ordinal)
             ? chosen
             : null;
     }

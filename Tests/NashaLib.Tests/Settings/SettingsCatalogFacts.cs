@@ -44,6 +44,32 @@ public sealed class SettingsCatalogFacts
         }
     }
 
+    // A companion is a setting the page shows inside another row: it must exist, be a switch in the same section, and have one parent only.
+    [Fact]
+    public void EveryCompanionIsABooleanSettingOfItsOwnInTheSameSectionWithOneParent()
+    {
+        List<SettingDefinition> all = [.. SettingsCatalog.All];
+        string[] companions = [.. all.SelectMany(setting => setting.Companions)];
+
+        Assert.Equal(companions.Length, companions.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            [SettingKeys.BasemapGeoNamesPublic, SettingKeys.BasemapGeoNamesPrivate, SettingKeys.BasemapSeamapPublic, SettingKeys.BasemapSeamapPrivate],
+            companions);
+        foreach (SettingDefinition parent in all.Where(setting => setting.Companions.Count > 0))
+        {
+            foreach (string key in parent.Companions)
+            {
+                SettingDefinition companion = all.Single(setting => setting.Key == key);
+                Assert.Equal((SettingType.Bool, parent.Section, parent.Category), (companion.Type, companion.Section, companion.Category));
+                Assert.Empty(companion.Companions);
+                Assert.False(string.IsNullOrWhiteSpace(companion.CompanionLabel));
+            }
+        }
+
+        Assert.Equal([SettingKeys.BasemapGeoNamesPublic, SettingKeys.BasemapGeoNamesPrivate], all.Single(setting => setting.Key == SettingKeys.PlacesGeoNamesFile).Companions);
+        Assert.Equal([SettingKeys.BasemapSeamapPublic, SettingKeys.BasemapSeamapPrivate], all.Single(setting => setting.Key == SettingKeys.BasemapSeamapFile).Companions);
+    }
+
     // A wired setting is one something reads. Add a key here, with its consumer, in the same change that wires it: a new wired
     // key with no entry fails, so a row can never look live while nothing reads it (review of decision #88, finding 3).
     private static readonly Dictionary<string, Type> _consumers = new(StringComparer.Ordinal)
@@ -54,6 +80,11 @@ public sealed class SettingsCatalogFacts
         [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
         [SettingKeys.BasemapTilesFile] = typeof(BasemapApi),
         [SettingKeys.PlacesGeoNamesFile] = typeof(ChosenGeoNamesFile),
+        [SettingKeys.BasemapSeamapFile] = typeof(BasemapApi),
+        [SettingKeys.BasemapGeoNamesPublic] = typeof(PublicSiteApi),
+        [SettingKeys.BasemapGeoNamesPrivate] = typeof(PublicSiteApi),
+        [SettingKeys.BasemapSeamapPublic] = typeof(PublicSiteApi),
+        [SettingKeys.BasemapSeamapPrivate] = typeof(PublicSiteApi),
         [SegmentOptions.SectionName + ":GapHours"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":StayDiameterM"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":StayMinMinutes"] = typeof(PassageLogProcessor),

@@ -4,7 +4,7 @@
 import type { Client } from 'openapi-fetch';
 import type { paths, components } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
-import { stayKindOf, stayKindSourceOf, stayLabel } from './stay-kind';
+import { placeOf, stayKindOf, stayKindSourceOf, stayLabel } from './stay-kind';
 import type { StayPoint, TrackCollection, TrackFeature } from './types';
 
 type Segment = components['schemas']['SegmentResponse'];
@@ -74,13 +74,15 @@ function stayOf(segment: Segment): StayPoint | null {
   const approximate = (finite(segment.gapCount) ?? 0) > 0;
   const kind = stayKindOf(segment.stayKind);
   const kindSource = stayKindSourceOf(segment.stayKindSource);
+  const place = placeOf(segment.place);
   return {
     id: segment.id,
     lon,
     lat,
-    label: stayLabel(kind, approximate),
+    label: stayLabel(kind, approximate, place),
     kind,
     ...(kindSource === undefined ? {} : { kindSource }),
+    ...(place === undefined ? {} : { place }),
     startedAt: segment.start,
     endedAt: segment.end,
     ...(radiusM === null ? {} : { radiusM }),
