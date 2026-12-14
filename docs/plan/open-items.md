@@ -131,6 +131,20 @@
 - Any page that shows a GeoNames name must show the CC BY 4.0 credit from the manifest.
 - The index builder keeps no settings key (paths are constants and verb options); no `IOptions` section was added.
 
+### 112. Country from GeoNames PMTiles: leftovers (from #90, agent report, 2026-12-14)
+
+- Built on branch `agent/geonames-countries` (commits `0113aee` and `9659631`, decision #131, 47 files +1,979 -510 including the geonames-index content; an agent is merging main to settle conflicts). Natural Earth is removed; `IPositionCountries` is now async and the processor, not the splitter, fills the country. Real-file check on made-up points: country right for all nine (VI, VG, US, BS, AI, FJ, null in open ocean), 21 range reads and 136 KB in total, 14 ms cold.
+- **Independent location-privacy review before deploy** (a stored coarse-location field). **Waits on:** Navin (arrange the reviewer).
+- `SegmentBuiltEvent` (`SplitTrace.cs`) still carries `StartCountry` and `EndCountry`, now always null; removing them touches the analyzer types in `Apps/NashaWeb/Local/ui/src/types.ts` and its tests. **Waits on:** Navin (go).
+- A failed read warns once per process and later lookups retry, so a transient blob error stores a null country for that segment until a Rebuild. Accepted? **Waits on:** Navin.
+- Not exercised: `BlobRangeSource` (no Azure). Confirm the Function app identity has Storage Blob Data Reader on `basemap`. The `geonames-<yyyymmdd>.pmtiles` blob must be uploaded first (runbook 3d); a Rebuild then fills the countries; Countries visited reads 0 until then.
+- Place names on segments stay out of scope (a new stored field and the CC BY credit).
+
+### 113. Settings: the two map file settings, warm-up and the unit text under the number (Navin, 2026-12-14)
+
+- "Basemap file in use" lists only `maptiles-<yyyymmdd>.pmtiles`, a new "GeoNames file in use" lists only `geonames-<yyyymmdd>.pmtiles` (both from the `basemap` container, no fallback: `current.json` and the `tiles.pmtiles` default in Azure are removed); the "Refresh basemap" setting is removed; the host-start warm-up stays for both files; the unit text moves under the number in every settings control. With no valid choice the map shows a plain "not set up" note and the country lookup answers nothing; the Owner's row shows a warning. Navin has already renamed the blobs.
+- **In progress:** the agent on `agent/geonames-countries` (brief `.nasha-data/docs/brief-settings-map-files.md`, launched 2026-12-14; part A then part B as separate commits; server on 7185 for Navin to inspect). Navin merges that branch into main.
+
 ## Closed
 
 | # | Item | Closed |

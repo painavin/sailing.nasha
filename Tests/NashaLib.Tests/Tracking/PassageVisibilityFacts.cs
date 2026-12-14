@@ -173,7 +173,7 @@ public sealed class PassageVisibilityProcessingFacts
     private readonly InMemoryAuditLog _audit = new();
 
     private PassageLogProcessor Processor(SegmentOptions? options = null, ISegmentStore? store = null) => new(
-        _gpsFixes, store ?? _segments, new LegStaySplitter(FakeZones.Always("UTC")), _audit, TestRules.Source(options, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
+        _gpsFixes, store ?? _segments, new LegStaySplitter(FakeZones.Always("UTC")), NoPositionCountries.Instance, _audit, TestRules.Source(options, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
 
     private static SegmentRunRequest Apply(bool rebuild = false, bool confirm = false) =>
         new(Vessels.Nasha) { Apply = true, Rebuild = rebuild, ConfirmHiddenLoss = confirm };
@@ -433,7 +433,7 @@ public sealed class PassageVisibilityOverlapFacts
     {
         ISegmentStore store = cosmos ? new CosmosSegmentStore(new FakeLogbookDocuments()) : new InMemorySegmentStore();
         await _gpsFixes.WriteAsync([new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, "g1", SyntheticTrack.Origin, 10, 20, true)], None);
-        return (store, new PassageLogProcessor(_gpsFixes, store, _splitter, new InMemoryAuditLog(), TestRules.Source(null, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System));
+        return (store, new PassageLogProcessor(_gpsFixes, store, _splitter, NoPositionCountries.Instance, new InMemoryAuditLog(), TestRules.Source(null, "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System));
     }
 
     private static async Task<List<Segment>> LegsAsync(ISegmentStore store) =>

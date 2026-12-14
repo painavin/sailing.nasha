@@ -54,7 +54,7 @@ public sealed class GpsFixRenameFacts : IDisposable
 
         InMemorySegmentStore segments = new();
         PassageLogProcessor processor = new(
-            store, segments, new LegStaySplitter(FakeZones.Always("UTC")), new InMemoryAuditLog(),
+            store, segments, new LegStaySplitter(FakeZones.Always("UTC")), NoPositionCountries.Instance, new InMemoryAuditLog(),
             TestRules.Source(zone: "UTC"), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System), TimeProvider.System);
         SegmentsRun run = (await processor.RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None)).Value;
 

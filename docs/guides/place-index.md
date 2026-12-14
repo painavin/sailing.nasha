@@ -1,9 +1,9 @@
 # Place index: the GeoNames source, kinds and row rules
 
-> Status: **DRAFT** (2026-12-14; the index format is under trial). Open item #90, decision [#130](../decisions/README.md#decision-130). Code: [`Libs/NashaLib/Mapping/GeoNames/Domain/`](../../Libs/NashaLib/Mapping/GeoNames/Domain/).
+> Status: **DRAFT** (2026-12-14; the country lookup is built, place names are not). Open items #90 and #111, decisions [#130](../decisions/README.md#decision-130) and [#131](../decisions/README.md#decision-131). Code: [`Libs/NashaLib/Mapping/GeoNames/`](../../Libs/NashaLib/Mapping/GeoNames/) and its `Domain/` folder.
 
-A segment's country and place name will come from the GeoNames `allCountries` dump (about 13.5 million places) instead of Natural Earth.
-This guide covers what is built: reading the source rows, the place kinds and the distance function.
+A segment's country comes from the GeoNames `allCountries` dump (about 13.5 million places), and its place name will; Natural Earth is gone (decision #131).
+This guide covers what is built: reading the source rows, the place kinds, the distance function and the country lookup over the PMTiles file.
 Every row is kept; the kinds are only a label, so a reader can choose any GeoNames class and code.
 
 ## Source and licence
@@ -43,6 +43,20 @@ There is no GeoNames "cay" code; cays are islets, islands or rocks. Moorings (H.
 
 A throwaway streaming build over the whole 2026-12-13 file read 13,485,011 rows, 2 malformed, in 18.8 s, at about 450 MB resident. By kind: marina 1,790, anchorage 1,525, harbour 6,252, bay 133,086, island 243,227, town 5,173,600, region 3,865, other 7,921,664.
 
-## Index format (under trial)
+## Index format and the country lookup
 
-The format is not decided. The trial is a PMTiles file at zoom 11 built with tippecanoe: 507,041 tiles, 417 MB, none over 1 MB. A later decision records the choice; Natural Earth is removed when the splitter switches over.
+The index is a PMTiles v3 file of vector tiles (MVT), **zoom 11 only**, layer `places`, built from `allCountries.zip` with tippecanoe: 13,485,011 places in 507,041 tiles, 417 MB, gzip for directories and tiles, the largest tile 145 KB gzipped. Each feature is a Point with `id`, `name`, `class`, `code`, `country` (ISO 3166-1 alpha-2, empty for places GeoNames gives no country, mostly undersea) and `population`. A tile carries a border of its neighbours' points, so the same place can be in two tiles (the lookup dedupes by `id`). The file is built outside the code and uploaded as `geonames-<yyyymmdd>.pmtiles` ([runbook section 3d](../runbooks/basemap-refresh.md)); locally it is `.nasha-data/geonames/allCountries.pmtiles` (`Nasha:Places:File`).
+
+**Reading.** [`IRangeSource`](../../Libs/NashaLib/Mapping/GeoNames/RangeSource.cs) reads `length` bytes at `offset` (`LocalRangeSource` for a file; `BlobRangeSource` for the newest `geonames-*.pmtiles` in the `basemap` container, with the host's managed identity and the same `BlobServiceClient` as the basemap). [`PmTilesReader`](../../Libs/NashaLib/Mapping/GeoNames/PmTilesReader.cs) reads the 127-byte header and the root directory in one 16 KiB read, leaf directories on demand (Hilbert tile id, varints, gzip) and then one tile; the header and directories are kept for the life of the process and the file is never read whole. [`MvtPointReader`](../../Libs/NashaLib/Mapping/GeoNames/MvtPointReader.cs) decodes the points of one layer. Both are our own, about 300 lines together: of the NuGet candidates (see below) none read a private blob by range with the host's identity, and the one MVT decoder that is maintained brings NetTopologySuite and protobuf-net 2.4.0 for one layer.
+
+| Candidate | Version, licence, last release | Why not used |
+| --- | --- | --- |
+| `PMTiles.NET` | 0.1.2, MIT, 2024-12-21, 2.4 thousand downloads, one maintainer | No authenticated range source for a private blob, no cache bound, no async cancellation; its README says "not fully tested". Its tile bytes matched our reader in Trial 7. |
+| `NetTopologySuite.IO.VectorTiles.Mapbox` | 1.1.0, MIT, 2024-08-14, 433 thousand downloads, NTS team | Pulls NetTopologySuite, `NetTopologySuite.IO.VectorTiles` and protobuf-net 2.4.0, and builds a geometry object for every place, to read one point layer. |
+| `VexTile.Mapbox.VectorTile.*` | 1.0.6, 12 thousand downloads | Several packages for a rendering stack; unneeded. |
+
+**The lookup** ([`GeoNamesCountries`](../../Libs/NashaLib/Mapping/GeoNames/GeoNamesCountries.cs), `IPositionCountries.CountryAtAsync`): the country of the **nearest place that has a country**, within `NearMetres`, else within `FarMetres` (12 nautical miles), else null (open ocean); the two radii are fixed limits in code ([settings reference](settings-reference.md)). Places with an empty country are skipped, duplicates by `id` dropped, distance is `GeoDistance.HaversineMetres`. Only the tiles the circle touches are read (Web Mercator tile x and y at zoom 11, longitude wrapped at the antimeridian; a latitude beyond the Web Mercator limit has no tile and gives null); the far step reads only when the near one found nothing. Decoded tiles are kept in a first-in first-out cache of 64. Because the nearest place within the near radius is also the nearest within the far one, the two steps give the same answer as one search at the far radius; the near step only avoids reading the outer tiles. If the file or a tile cannot be read the answer is null, one warning is logged per process and the run goes on.
+
+**A style check without real coordinates.** Run a Rebuild locally, then count: how many of the 13 Stays and the Leg ends get a country, how many stay empty, and whether any country differs from what you expect for a known marina; the counter should still read the number of distinct codes. Never copy a coordinate or a stored country into a doc, test or commit.
+
+**What the segment stores.** `StartCountry` and `EndCountry`, set by `PassageLogProcessor` after the split (a Stay at its centre, a Leg at both ends); see [GPS fix processing §5.3 item 6](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter). Names are not stored yet.

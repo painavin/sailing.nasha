@@ -98,7 +98,7 @@ internal sealed class ProcessHarness
         SplitRulesSource segmentOptions = TestRules.Source(zone: "UTC");
         TestOptionsMonitor<LifetimeStatsOptions> stats = new(new LifetimeStatsOptions());
         SettingsReader settings = new(new InMemorySettingsStore(), Time);
-        PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(FakeZones.Always("UTC")), Audit, segmentOptions, settings, Time) { ChunkSpan = chunkSpan ?? PassageLogProcessor.ReadWindow };
+        PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(FakeZones.Always("UTC")), NoPositionCountries.Instance, Audit, segmentOptions, settings, Time) { ChunkSpan = chunkSpan ?? PassageLogProcessor.ReadWindow };
         LifetimeStats = new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, settings, Time);
         Runner = new ProcessRunner(
             RunStore,

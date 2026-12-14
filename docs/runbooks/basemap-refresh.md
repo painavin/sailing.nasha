@@ -1,6 +1,6 @@
-# Runbook: refreshing the basemap and the Natural Earth countries from the Azure portal
+# Runbook: refreshing the basemap and the GeoNames files from the Azure portal
 
-> Status: **DRAFT** (2026-12-14: section 3d, the GeoNames PMTiles file: built with tippecanoe on a Mac and measured, then uploaded; the upload not yet run; 2026-12-13: section 3c, the GeoNames world file, not yet run; 2026-12-12: section 3b, the Natural Earth countries file, run in production; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the Natural Earth countries file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
+> Status: **DRAFT** (2026-12-14: section 3d, the GeoNames PMTiles file: built with tippecanoe on a Mac and measured, then uploaded; the upload not yet run; 2026-12-13: section 3c, the GeoNames world file, not yet run; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the GeoNames file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
 
 ## 1. What this does and why
 
@@ -98,33 +98,6 @@ Check the result:
 
 If a `curl` fails the file is missing and the count is short: re-run the loop (it overwrites).
 The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x uses; if Protomaps changes them, update `scripts/basemap-fetch-assets.ps1` (local development only) and this block together.
-
-## 3b. Natural Earth countries (the country of a segment)
-
-The country of a Stay or a Leg end comes from Natural Earth country polygons with the nearest-polygon-within-22-km rule (open item #88; [Trial 7](../plan/trials.md#trial-7-place-names-from-our-own-map-tiles)), not from the tiles, which hold no country shapes.
-The file is public domain, one GeoJSON of 13,287,234 bytes (release v5.1.2, the 1:10 m "Admin 0 - Countries" layer, 258 polygons), so the copy takes seconds.
-It goes in the same private `basemap` container at the root, named like the tiles: `countries-<yyyymmdd>.geojson` (the date of the copy; the release, v5.1.2, is written here, not in the name).
-Nothing reads it yet: the lookup that uses it is not built, so this step changes no behaviour.
-
-1. Check the pinned release exists (v5.1.2, the file the trial measured, same size):
-   ```
-   ver=5.1.2
-   day=$(date -u +%Y%m%d)
-   curl -sI "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v$ver/geojson/ne_10m_admin_0_countries.geojson" | grep -i -E "^HTTP|content-length"
-   ```
-   It should say 200 and `content-length: 13287234`.
-2. Copy it on Azure's side, with `az rest` for the same reason as step 3 of section 2:
-   ```
-   az account set --subscription sub-free
-   az rest --method put --url "https://svnashastorage.blob.core.windows.net/basemap/countries-$day.geojson" --resource "https://storage.azure.com/" --headers "x-ms-version=2023-11-03" "x-ms-copy-source=https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v$ver/geojson/ne_10m_admin_0_countries.geojson" "Content-Length=0"
-   ```
-3. Check it (expect `success` and 13287234):
-   ```
-   az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "countries-$day.geojson" --query "{status:properties.copy.status,bytes:properties.contentLength}" -o json
-   ```
-4. A newer release gets a new dated name; keep the old file until the code names the new one. Delete an old one with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n countries-<old>.geojson`.
-
-The finer "map units" file gave the same answers on all 39 trial points and all 13 Stays, so it is not copied.
 
 ## 3c. GeoNames, the whole world (place names)
 

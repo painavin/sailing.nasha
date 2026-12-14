@@ -26,6 +26,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
 using NashaLib.Mapping.Basemap;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Tracking;
 using Xunit;
 
@@ -207,7 +208,7 @@ public sealed class BasemapHostFacts : IDisposable
 
         Assert.Equal("bvi-fll.pmtiles", options.File);
         Assert.Equal(Path.Combine(repoRoot, ".nasha-data", "basemap"), options.ResolvedDirectory);
-        Assert.Equal(Path.Combine(repoRoot, ".nasha-data", "basemap", "countries.geojson"), new CountriesOptions().ResolvedFile);
+        Assert.Equal(Path.Combine(repoRoot, ".nasha-data", "geonames", "allCountries.pmtiles"), new PlacesOptions().ResolvedFile);
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "maps"), new BasemapOptions { Directory = "~/maps" }.ResolvedDirectory);
         Assert.Equal("/abs/dir", new BasemapOptions { Directory = "/abs/dir" }.ResolvedDirectory);
     }
