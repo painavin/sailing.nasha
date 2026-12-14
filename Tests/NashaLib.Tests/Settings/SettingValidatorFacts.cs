@@ -74,8 +74,8 @@ public sealed class SettingValidatorFacts
     public void AChoiceMustBeOneOfTheChoicesIncludingRunTimeOnes()
     {
         SettingDefinition tiles = Of(SettingKeys.BasemapTilesFile);
-        Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("tiles-20261209.pmtiles"), ["tiles-20261209.pmtiles"]).IsSuccess);
-        Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("../secrets.pmtiles"), ["tiles-20261209.pmtiles"]).IsFailure);
+        Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("maptiles-20261209.pmtiles"), ["maptiles-20261209.pmtiles"]).IsSuccess);
+        Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("../secrets.pmtiles"), ["maptiles-20261209.pmtiles"]).IsFailure);
         Assert.True(SettingValidator.Validate(tiles, JsonValue.Create(string.Empty), []).IsSuccess);
         Assert.True(SettingValidator.Validate(Of("Nasha:General:DefaultTheme"), JsonValue.Create("Purple")).IsFailure);
     }
@@ -133,7 +133,6 @@ public sealed class SettingValidatorFacts
     public void AFactAnActionAndALinkCannotBeValidatedForSaving()
     {
         Assert.True(SettingValidator.Validate(Of("Nasha:About:Version"), JsonValue.Create("1")).IsFailure);
-        Assert.True(SettingValidator.Validate(Of("Nasha:Basemap:Refresh"), JsonValue.Create("1")).IsFailure);
     }
 
     private static JsonObject Zone(string name, double lat, double lon, decimal? radius = 25m)

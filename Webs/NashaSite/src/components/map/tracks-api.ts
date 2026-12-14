@@ -36,4 +36,4 @@ export function failureMessage(failure: ApiFailure): string {
   }
 }
 
-export const MAP_SETUP_FAILED = 'The map could not be set up. Try again in a moment.';
+export const MAP_SETUP_FAILED = 'The map is not set up yet.';

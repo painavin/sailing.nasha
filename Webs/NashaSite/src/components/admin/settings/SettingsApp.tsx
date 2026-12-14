@@ -1,7 +1,7 @@
 // The Owner's settings page (decision #88, built to Prototype C): A's sidebar and search, a Home entry, independent pane
 // scrolling on desktop and an iOS-style drill-in list with a sticky Back on a phone. Docs: docs/guides/admin-settings.md.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Control, ComingSoon, Switch, StatusLine, idOf } from './controls';
+import { Control, ComingSoon, NoticeLine, Switch, StatusLine, idOf } from './controls';
 import { Icon } from './icons';
 import {
   GROUPS,
@@ -39,7 +39,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const navId = (id: string) => `settings-nav-${id}`;
 const rowId = (key: string) => `settings-row-${key.replace(/[^A-Za-z0-9]/g, '-')}`;
 
-function Row({
+export function Row({
   setting,
   model,
   flash,
@@ -52,6 +52,8 @@ function Row({
   const inlineOnPhone =
     ['bool', 'text'].includes(setting.type) && !stacked && setting.kind !== 'value';
   const wideToggle = setting.type === 'bool';
+  // A read-only fact is a label and a value on one line at every width, like a table row.
+  const inlineFact = setting.kind === 'fact' && !stacked;
   const status = model.status[setting.key];
   const canReset = isEditable(setting) && !setting.isDefault && status?.state !== 'saving';
   return (
@@ -61,9 +63,11 @@ function Row({
       className={`px-4 py-3 outline-none ${flash ? 'bg-nasha-mist text-nasha-navy ring-3 ring-accent ring-inset' : ''} ${
         stacked
           ? 'flex flex-col gap-3'
-          : `flex gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6 ${
-              wideToggle || inlineOnPhone ? 'flex-row items-center justify-between' : 'flex-col'
-            }`
+          : inlineFact
+            ? 'flex flex-row items-start justify-between gap-3 sm:gap-6'
+            : `flex gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6 ${
+                wideToggle || inlineOnPhone ? 'flex-row items-center justify-between' : 'flex-col'
+              }`
       }`}
     >
       <div className="min-w-0 flex-1">
@@ -89,6 +93,7 @@ function Row({
         >
           {setting.help}
         </p>
+        <NoticeLine setting={setting} />
         <StatusLine setting={setting} model={model} />
         {canReset ? (
           <button
@@ -102,7 +107,15 @@ function Row({
           </button>
         ) : null}
       </div>
-      <div className={stacked ? 'w-full' : 'shrink-0 sm:pt-0.5'}>
+      <div
+        className={
+          stacked
+            ? 'w-full'
+            : inlineFact
+              ? 'max-w-[60%] min-w-0 pt-0.5 text-right'
+              : 'shrink-0 sm:pt-0.5'
+        }
+      >
         <Control setting={setting} model={model} />
       </div>
     </div>

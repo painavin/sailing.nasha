@@ -40,7 +40,7 @@ public sealed class SettingsServiceFacts
     public SettingsServiceFacts()
     {
         _reader = new SettingsReader(_store, _time);
-        _service = new SettingsService(_store, _reader, _audit, [], [new FakeTilesSource(["tiles-20261209.pmtiles", "tiles-20261101.pmtiles"])], _time, WiredAlarmCatalog);
+        _service = new SettingsService(_store, _reader, _audit, [], [new FakeTilesSource(SettingsCatalog.BasemapTilesChoiceSource, ["maptiles-20261209.pmtiles", "maptiles-20261101.pmtiles"]), new FakeTilesSource(SettingsCatalog.GeoNamesChoiceSource, ["geonames-20261214.pmtiles", "geonames-20261101.pmtiles"])], _time, WiredAlarmCatalog);
     }
 
     // The alarm rows are Coming soon in the real catalog until something reads them; these facts test their confirm and audit path
@@ -298,9 +298,34 @@ public sealed class SettingsServiceFacts
     public async Task ABasemapFileMustBeOneOfTheFilesListedAtRunTime()
     {
         string etag = await ETagAsync(SettingKeys.BasemapTilesFile);
-        Assert.True((await _service.SaveAsync(Edit(SettingKeys.BasemapTilesFile, etag), JsonValue.Create("tiles-20261209.pmtiles"), CancellationToken.None)).IsSuccess);
-        Assert.Equal(ErrorKind.Validation, (await _service.SaveAsync(Edit(SettingKeys.BasemapTilesFile, await ETagAsync(SettingKeys.BasemapTilesFile)), JsonValue.Create("tiles-19990101.pmtiles"), CancellationToken.None)).Error!.Kind);
-        Assert.Contains("tiles-20261101.pmtiles", await _service.ChoicesAsync(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.BasemapTilesFile), CancellationToken.None));
+        Assert.True((await _service.SaveAsync(Edit(SettingKeys.BasemapTilesFile, etag), JsonValue.Create("maptiles-20261209.pmtiles"), CancellationToken.None)).IsSuccess);
+        Assert.Equal(ErrorKind.Validation, (await _service.SaveAsync(Edit(SettingKeys.BasemapTilesFile, await ETagAsync(SettingKeys.BasemapTilesFile)), JsonValue.Create("maptiles-19990101.pmtiles"), CancellationToken.None)).Error!.Kind);
+        Assert.Contains("maptiles-20261101.pmtiles", await _service.ChoicesAsync(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.BasemapTilesFile), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("tiles-20261209.pmtiles")]
+    [InlineData("maptiles-2026120.pmtiles")]
+    [InlineData("geonames-20261214.pmtiles")]
+    [InlineData("maptiles-20261209.pmtiles ")]
+    public async Task ABasemapNameThatIsNotAMaptilesFileIsRefusedWithAPlainMessageEvenIfListed(string name)
+    {
+        SettingsService listing = new(_store, _reader, _audit, [], [new FakeTilesSource(SettingsCatalog.BasemapTilesChoiceSource, [name])], _time, WiredAlarmCatalog);
+        string etag = (await listing.GetAsync(_owner, SettingKeys.BasemapTilesFile, CancellationToken.None)).Value.ETag;
+
+        Result<SettingState> result = await listing.SaveAsync(Edit(SettingKeys.BasemapTilesFile, etag), JsonValue.Create(name), CancellationToken.None);
+
+        Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
+        Assert.Equal("A map file is named maptiles-yyyymmdd.pmtiles.", result.Error.Message);
+    }
+
+    [Fact]
+    public async Task TheGeoNamesFileIsChosenFromTheListedGeonamesFilesAndRefusesAnythingElse()
+    {
+        string etag = await ETagAsync(SettingKeys.PlacesGeoNamesFile);
+        Assert.True((await _service.SaveAsync(Edit(SettingKeys.PlacesGeoNamesFile, etag), JsonValue.Create("geonames-20261214.pmtiles"), CancellationToken.None)).IsSuccess);
+        Assert.Equal(ErrorKind.Validation, (await _service.SaveAsync(Edit(SettingKeys.PlacesGeoNamesFile, await ETagAsync(SettingKeys.PlacesGeoNamesFile)), JsonValue.Create("maptiles-20261209.pmtiles"), CancellationToken.None)).Error!.Kind);
+        Assert.Equal(["", "geonames-20261214.pmtiles", "geonames-20261101.pmtiles"], await _service.ChoicesAsync(SettingsCatalog.All.Single(setting => setting.Key == SettingKeys.PlacesGeoNamesFile), CancellationToken.None));
     }
 
     [Fact]
@@ -434,9 +459,9 @@ public sealed class SettingsServiceFacts
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class FakeTilesSource(string[] files) : ISettingChoiceSource
+    private sealed class FakeTilesSource(string name, string[] files) : ISettingChoiceSource
     {
-        public string Name => SettingsCatalog.BasemapTilesChoiceSource;
+        public string Name => name;
 
         public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(files);
     }

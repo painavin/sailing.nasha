@@ -129,7 +129,7 @@ export const sampleSettingList: SettingView[] = [
     default: 25,
     min: 0,
     max: 500,
-    unit: 'nm',
+    unit: 'nautical miles',
     confirmation: 'onzero',
   }),
   sampleSetting({

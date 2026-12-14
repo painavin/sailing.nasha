@@ -67,7 +67,7 @@ The same-origin NashaWeb routes (Local) are:
 
 How the map gets its basemap:
 
-- There is no build-time basemap setting: the page's crew island calls `/api/basemap/token` before it creates the map (`fetchBasemapAccess` in `basemap-access.ts`) and again 10 minutes before `expiresAt`, and passes `baseUrl`, `token` and `tilesFile` down (the archive URL is `baseUrl/tilesFile`, so a dated copy named by `current.json` is read without a deploy: [basemap guide](basemap.md#dated-tile-files)).
+- There is no build-time basemap setting: the page's crew island calls `/api/basemap/token` before it creates the map (`fetchBasemapAccess` in `basemap-access.ts`) and again 10 minutes before `expiresAt`, and passes `baseUrl`, `token` and `tilesFile` down (the archive URL is `baseUrl/tilesFile`, so the dated file the Owner chose is read without a deploy: [basemap guide](basemap.md#dated-map-files)); with no valid choice the call answers 404 and the page shows "The map is not set up yet.".
 - For crew the token request, a preconnect to the blob host and the PMTiles header read start earlier than the island, from `startEarlyBasemap` in `basemap-warm.ts`, and the island reuses that in-flight request and the same archive from `pmtiles-registry.ts` ([warming](basemap.md#warming-the-first-map-load)).
 - `MapLibreTrackMap` adds the token with `transformRequest` to glyph and sprite requests whose URL starts with the base, and to PMTiles range requests through `TokenisedSource` (the `pmtiles://` protocol does not go through `transformRequest`).
 - A changed `basemapToken` prop takes effect on the next request with no new map.

@@ -94,11 +94,15 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(PlacesOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<PlacesOptions>, PlacesOptionsValidator>());
-        services.TryAddSingleton<IPositionCountries>(provider => new GeoNamesCountries(
-            new PmTilesReader(provider.GetRequiredService<IOptions<NashaOptions>>().Value.Environment == NashaEnvironment.Local
-                ? new LocalRangeSource(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ResolvedFile)
-                : new BlobRangeSource(provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ContainerName))),
+        services.TryAddSingleton<IPmTilesProvider>(provider => provider.GetRequiredService<IOptions<NashaOptions>>().Value.Environment == NashaEnvironment.Local
+            ? new FixedPmTilesProvider(new PmTilesReader(new LocalRangeSource(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ResolvedFile)))
+            : new ChosenGeoNamesFile(
+                provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ContainerName),
+                provider.GetRequiredService<ISettingsReader>()));
+        services.TryAddSingleton(provider => new GeoNamesCountries(
+            provider.GetRequiredService<IPmTilesProvider>(),
             provider.GetService<Microsoft.Extensions.Logging.ILogger<GeoNamesCountries>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<GeoNamesCountries>.Instance));
+        services.TryAddSingleton<IPositionCountries>(provider => provider.GetRequiredService<GeoNamesCountries>());
         services.TryAddSingleton<ILegStaySplitter, LegStaySplitter>();
         services.TryAddSingleton<SplitRulesSource>();
         services.TryAddTransient<PassageLogProcessor>();

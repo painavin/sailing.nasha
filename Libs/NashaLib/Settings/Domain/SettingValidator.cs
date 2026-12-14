@@ -137,6 +137,11 @@ public static class SettingValidator
                 : Error.Validation($"\"{definition.Label}\" must be picked from the list of time zones.");
         }
 
+        if (choice.Length > 0 && definition.Pattern is { } pattern && !Regex.IsMatch(choice, pattern, RegexOptions.CultureInvariant, _patternTimeout))
+        {
+            return Error.Validation(definition.PatternMessage ?? $"\"{definition.Label}\" isn't in the expected form.");
+        }
+
         IReadOnlyList<string> allowed = dynamicChoices is null ? definition.Choices ?? [] : [.. (definition.Choices ?? []), .. dynamicChoices];
         return allowed.Contains(choice, StringComparer.Ordinal)
             ? Result.Success<JsonNode?>(JsonValue.Create(choice))

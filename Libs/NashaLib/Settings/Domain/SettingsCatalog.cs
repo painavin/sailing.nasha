@@ -22,6 +22,7 @@ using System.Text.Json.Nodes;
 
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Mapping;
 using NashaLib.Notify;
 using NashaLib.Tracking;
 
@@ -31,6 +32,8 @@ namespace NashaLib.Settings;
 public static class SettingsCatalog
 {
     public const string BasemapTilesChoiceSource = "basemap-tiles";
+
+    public const string GeoNamesChoiceSource = "geonames-places";
 
     private const SettingCategory General = SettingCategory.General;
 
@@ -94,6 +97,7 @@ public static class SettingsCatalog
         [SettingKeys.PublicPrivacyZones] = "PublicPassageSource",
         [SettingKeys.StatsSince] = "LifetimeStatsProcessor",
         [SettingKeys.BasemapTilesFile] = "BasemapApi",
+        [SettingKeys.PlacesGeoNamesFile] = "ChosenGeoNamesFile",
         [SegmentOptions.SectionName + ":GapHours"] = "PassageLogProcessor",
         [SegmentOptions.SectionName + ":StayDiameterM"] = "PassageLogProcessor",
         [SegmentOptions.SectionName + ":StayMinMinutes"] = "PassageLogProcessor",
@@ -164,7 +168,7 @@ public static class SettingsCatalog
 
         // ---- Public and privacy
         Clock(SettingKeys.PublicDelayMinutes, Privacy, "When places become public", "Public delay after departure", "How long after we leave before an exact anchorage and track can show. 00:00 switches the public privacy rules off: everyone sees every passage, including the one in progress, and privacy zones and the hold-back are ignored.", PublicTrackingOptions.DefaultDelayMinutes, PublicTrackingOptions.MaxDelayMinutes, "S3; PublicTrackingOptions.DelayMinutes", keywords: ["location", "exact", "anchorage", "delay", "privacy"]) with { Confirmation = SettingConfirmation.OnDecrease },
-        Num(SettingKeys.PublicHoldBackNm, Privacy, "When places become public", "Keep clear of the boat's current position", "A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public.", 25m, "nm", 0m, 500m, "S4; the public passages builder", provisional: false, wired: true) with { Confirmation = SettingConfirmation.OnZero },
+        Num(SettingKeys.PublicHoldBackNm, Privacy, "When places become public", "Keep clear of the boat's current position", "A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public.", 25m, "nautical miles", 0m, 500m, "S4; the public passages builder", provisional: false, wired: true) with { Confirmation = SettingConfirmation.OnZero },
         Zones(),
         Toggles("Nasha:Public:PassageVisibility", Privacy, "Passages", "Public passages", "Every past passage is public by default. Switch one off to hide it.", "S3"),
         Bool("Nasha:Public:AisReminder", Privacy, "Reminders", "AIS reminder", "Remind me that while AIS transmits, her exact position is public on ship-tracking sites.", true, "S11"),
@@ -183,8 +187,8 @@ public static class SettingsCatalog
         Bool("Nasha:Cameras:YouTubeLive", Privacy, "Cameras", "Public streams on YouTube Live", "Embedded with no cookies. Crew and Private streams never go there.", false, "C10"),
 
         // ---- Map and tracking
-        Make(SettingKeys.BasemapTilesFile, Map, "Basemap", "Basemap file in use", "The dated tile file the map loads. Empty uses current.json in the basemap container, kept as a fallback for one release.", SettingType.Choice, JsonValue.Create(string.Empty), "docs/guides/basemap.md; decision #88", false, true, false, ["pmtiles", "tiles", "protomaps"]) with { Choices = [string.Empty], ChoiceSource = BasemapTilesChoiceSource },
-        Action("Nasha:Basemap:Refresh", Map, "Basemap", "Refresh basemap", "Download newer map data and make a new dated file.", "Refresh basemap", "docs/runbooks/basemap-refresh.md"),
+        Make(SettingKeys.BasemapTilesFile, Map, "Basemap", "Basemap file in use", "The dated map file the map loads. Pick one of the maptiles files in the basemap container.", SettingType.Choice, JsonValue.Create(string.Empty), "docs/guides/basemap.md; decision #88", false, true, false, ["pmtiles", "maptiles", "protomaps"]) with { Choices = [string.Empty], ChoiceSource = BasemapTilesChoiceSource, Pattern = DatedFiles.PatternFor(DatedFiles.MapTilesPrefix), PatternMessage = "A map file is named maptiles-yyyymmdd.pmtiles." },
+        Make(SettingKeys.PlacesGeoNamesFile, Map, "Basemap", "GeoNames file in use", "The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container.", SettingType.Choice, JsonValue.Create(string.Empty), "docs/guides/place-index.md; decision #132", false, true, false, ["pmtiles", "geonames", "places", "country"]) with { Choices = [string.Empty], ChoiceSource = GeoNamesChoiceSource, Pattern = DatedFiles.PatternFor(DatedFiles.GeoNamesPrefix), PatternMessage = "A GeoNames file is named geonames-yyyymmdd.pmtiles." },
         Choice("Nasha:Map:DefaultView", Map, "Basemap", "Default map view", "Chart or satellite when someone opens the map.", ["Chart", "Satellite"], "Chart", "Q9"),
         Num(SegmentOptions.SectionName + ":GapHours", Map, "Legs and stays", "Gap between GPS fixes", "A silence longer than this between two GPS fixes counts as a gap; a gap never ends a leg or stay by itself. Fractions are allowed. The average speed across a gap says whether the boat sat still (the GPS fix before it is stopped) or was under way untracked (it is moving); the GPS fix after the gap is judged on its own speed, and a stay's time runs to it after a sat-still gap. A leg shares its first or last GPS fix with the neighbouring stay only when no gap lies between them. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", (decimal)SegmentOptions.DefaultGapHours, "hours", (decimal)SegmentOptions.MinGapHours, (decimal)SegmentOptions.MaxGapHours, "D1; SegmentOptions.GapHours", provisional: false, wired: true),
         Num(SegmentOptions.SectionName + ":StayDiameterM", Map, "Legs and stays", "Stay diameter", "Twice the anchor scope plus margin for GPS error. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", (decimal)SegmentOptions.DefaultStayDiameterM, "metres", (decimal)SegmentOptions.MinStayDiameterM, (decimal)SegmentOptions.MaxStayDiameterM, "D1; SegmentOptions.StayDiameterM", provisional: false, wired: true),

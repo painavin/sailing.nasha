@@ -159,7 +159,7 @@ public sealed partial class SettingsReferenceFacts
     public void ADefaultIsShownTheWayTheCatalogHoldsIt()
     {
         string text = Rendered();
-        Assert.Contains("| 25 nm |", text, StringComparison.Ordinal);
+        Assert.Contains("| 25 nautical miles |", text, StringComparison.Ordinal);
         Assert.Contains("| on |", text, StringComparison.Ordinal);
         Assert.Contains("| off |", text, StringComparison.Ordinal);
         Assert.Contains("| 30 days |", text, StringComparison.Ordinal);

@@ -75,6 +75,9 @@ public sealed class PmTilesReader(IRangeSource source)
         return first + hilbert;
     }
 
+    // Reads the header and the root directory now (kept for the process), so a first lookup does not pay for them.
+    public async Task PrepareAsync(CancellationToken cancellationToken) => _ = await OpenAsync(cancellationToken);
+
     // The uncompressed tile, or null when the archive has none there.
     public async Task<byte[]?> GetTileAsync(int zoom, int x, int y, CancellationToken cancellationToken)
     {

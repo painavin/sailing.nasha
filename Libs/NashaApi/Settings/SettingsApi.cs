@@ -76,7 +76,13 @@ public sealed record SettingView(
     bool Provisional,
     bool Publishes,
     string Confirmation,
-    IReadOnlyList<string> Keywords);
+    IReadOnlyList<string> Keywords)
+{
+    // A plain line under the row for a run-time file choice: nothing to pick, nothing chosen, or the choice is gone.
+    public SettingNoticeView? Notice { get; init; }
+}
+
+public sealed record SettingNoticeView(string Text, bool Warning, bool Locked);
 
 public sealed record SettingsResponse(IReadOnlyList<SettingCategoryView> Categories, IReadOnlyList<SettingView> Settings);
 
@@ -271,6 +277,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
         SettingDefinition definition = state.Definition;
         IReadOnlyList<string>? choices = definition.Type == SettingType.Choice && definition.ChoiceList is null ? await service.ChoicesAsync(definition, cancellationToken) : null;
         JsonNode? value = state.Value;
+        SettingNotice? notice = choices is null ? null : await service.NoticeAsync(definition, value, choices, cancellationToken);
         if (definition.Category == SettingCategory.About)
         {
             value = AboutFact(definition.Key) is { } fact ? JsonValue.Create(fact) : value;
@@ -309,7 +316,10 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             definition.Provisional,
             definition.Publishes,
             definition.Confirmation.ToString().ToLowerInvariant(),
-            definition.Keywords);
+            definition.Keywords)
+        {
+            Notice = notice is null ? null : new SettingNoticeView(notice.Text, notice.Warning, notice.Locked),
+        };
     }
 
     private string? AboutFact(string key) => key switch
