@@ -1,6 +1,6 @@
 # Runbook: refreshing the basemap and the Natural Earth countries from the Azure portal
 
-> Status: **DRAFT** (2026-12-13: section 3c, the GeoNames world file, not yet run; 2026-12-12: section 3b, the Natural Earth countries file, run in production; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the Natural Earth countries file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
+> Status: **DRAFT** (2026-12-14: section 3d, the GeoNames PMTiles file: built with tippecanoe on a Mac and measured, then uploaded; the upload not yet run; 2026-12-13: section 3c, the GeoNames world file, not yet run; 2026-12-12: section 3b, the Natural Earth countries file, run in production; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the Natural Earth countries file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
 
 ## 1. What this does and why
 
@@ -151,6 +151,56 @@ The cruising countries alone (the US excepted) are about 2.8 MB zipped, but the 
    az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "geonames-$day.zip" --query "{status:properties.copy.status,progress:properties.copy.progress,bytes:properties.contentLength}" -o json
    ```
 4. A newer download gets a new dated name; keep the old file until the code names the new one, then delete it with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n geonames-<old>.zip`.
+
+## 3d. GeoNames as a PMTiles file (converted on a Mac, uploaded)
+
+This turns the GeoNames copy from section 3c into one PMTiles file that a reader can fetch by byte range (a lookup reads a few KB, not the whole world).
+The file is a vector tile file at **one zoom, 11** (tiles about 19 km wide), so a lookup around a point reads one to four tiles.
+Built on a Mac on 2026-12-14 from `allCountries.zip` with tippecanoe 2.79.0 it gave: **13,485,011 places** (the same as the zip), **507,041 tiles**, **417 MB**, the largest tile 145 KB gzipped, none over 1 MB, about 7 minutes.
+Nothing reads it yet, and nothing else changes: it is one new blob, `geonames-<yyyymmdd>.pmtiles`, in the `basemap` container.
+The conversion runs on a Mac, not in Cloud Shell: tippecanoe is a C++ tool with no ready-made Linux download, Cloud Shell has no root, and its home holds only about 5 GB, less than the conversion needs (a 2.5 GB GeoJSON file plus several GB of tippecanoe temporary files).
+Only the finished 417 MB file goes up, so the "nothing through a dev box" rule of section 2 (written for the 130 GB basemap) does not apply.
+This is the by-hand route; a build started by a queue message is the later phase of open item #90 and replaces these steps.
+
+Run these from the project root on the Mac, in a terminal where you are signed in with `az login`.
+
+1. Install tippecanoe once (**2.17 or later** is needed, the first version that writes `.pmtiles`; the build above used 2.79.0):
+   ```
+   brew install tippecanoe
+   tippecanoe --version
+   ```
+2. Get the zip, either straight from GeoNames or the copy in the container (section 3c). The date is the copy's date in `yyyymmdd`:
+   ```
+   day=<yyyymmdd>
+   mkdir -p .nasha-data/geonames
+   curl -L -C - -o .nasha-data/geonames/allCountries.zip https://download.geonames.org/export/dump/allCountries.zip
+   ```
+   or, for exactly the copy in the container:
+   ```
+   az storage blob download --account-name svnashastorage --auth-mode login -c basemap -n "geonames-$day.zip" -f .nasha-data/geonames/allCountries.zip
+   ```
+3. Convert it to newline-delimited GeoJSON, one place per line. The columns kept are the id, name, position, feature class and code, country code and population; the other GeoNames columns (ascii and alternate names, alternate country codes, admin codes, elevation, time zone, date) are left out on purpose.
+   ```
+   unzip -p .nasha-data/geonames/allCountries.zip allCountries.txt | awk -F'\t' '{n=$2; gsub(/\\/,"\\\\",n); gsub(/"/,"\\\"",n); p=($15==""?0:$15); printf "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[%s,%s]},\"properties\":{\"id\":%s,\"name\":\"%s\",\"class\":\"%s\",\"code\":\"%s\",\"country\":\"%s\",\"population\":%s}}\n",$6,$5,$1,n,$7,$8,$9,p}' > .nasha-data/geonames/allCountries.geojsonl
+   wc -l .nasha-data/geonames/allCountries.geojsonl
+   ```
+   `wc -l` must say about 13.5 million lines (13,485,011 for the 2026-12-13 copy; the file grows by a few thousand a month). Coordinates are longitude then latitude, as GeoJSON requires. The extension `.geojsonl` is deliberate: the file is one Feature per line, not one JSON document.
+4. Build the tiles. Zoom 11 only, and nothing dropped (without the two `--no-` flags tippecanoe throws points away from crowded tiles):
+   ```
+   tippecanoe -o .nasha-data/geonames/allCountries.pmtiles -l places -Z11 -z11 --no-feature-limit --no-tile-size-limit --read-parallel --force .nasha-data/geonames/allCountries.geojsonl
+   ```
+   About 7 minutes. The `.nasha-data` folder is git-ignored, so none of these files can reach the repository.
+5. Check it before uploading. `ls -l` should show about 420 MB. `pmtiles show .nasha-data/geonames/allCountries.pmtiles` (the CLI is in `brew install pmtiles`; section 2, step 2 has the Linux download) should say tile type `mvt`, min zoom 11, max zoom 11, about 507,000 tiles. Without the CLI, `tippecanoe-decode .nasha-data/geonames/allCountries.pmtiles 11 656 917 | head -c 600` should print the places around the British Virgin Islands (tile 11/656/917).
+6. Upload it, under the date of the GeoNames copy it was built from:
+   ```
+   az account set --subscription sub-free
+   az storage blob upload --account-name svnashastorage --auth-mode login --overwrite -f .nasha-data/geonames/allCountries.pmtiles -c basemap -n "geonames-$day.pmtiles"
+   ```
+   Then read it back: `az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "geonames-$day.pmtiles" --query "properties.contentLength"` must equal the local file size.
+7. A newer GeoNames copy gets a new dated name (section 3c, then these steps); keep the old files until the code names the new one, then delete the old blob with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n geonames-<old>.pmtiles`. The local `allCountries.geojsonl` (2.5 GB) can be deleted once the upload is read back.
+
+Credit: GeoNames is CC BY 4.0, so any page that shows a name from this file must credit GeoNames.
+Positions in the tiles are rounded to about 5 m by the tile grid, and a tile carries a border of its neighbours' points, so a reader that merges tiles must drop repeats by `id`.
 
 ## 4. A smaller regional file instead
 
