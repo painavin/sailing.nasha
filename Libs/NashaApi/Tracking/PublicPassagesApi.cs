@@ -53,11 +53,13 @@ public sealed record PublicPassageFeatureResponse(string Type, string Id, Public
 public sealed record PublicPassageGeometryResponse(string Type, IReadOnlyList<double[]> Coordinates);
 
 // Times holds one UTC time per coordinate (whole seconds). DistanceNm is the leg's length to 0.1 nautical mile.
+// Title is the journey ("X to Y", "From X") built only from the places of Stays the public may see; null when no end may be named.
 public sealed record PublicPassagePropertiesResponse(
     DateTimeOffset StartedAt,
     DateTimeOffset EndedAt,
     IReadOnlyList<DateTimeOffset> Times,
-    double DistanceNm);
+    double DistanceNm,
+    string? Title = null);
 
 // The toggle clears the answer kept in memory on its own host, so a hide shows up there at once; other hosts catch up within the cache windows.
 public interface IPublicAnswerCache
@@ -211,7 +213,8 @@ public sealed class PublicPassagesApi(
                     ToSeconds(passage.StartedAt),
                     ToSeconds(passage.EndedAt),
                     [.. passage.Points.Select(point => ToSeconds(point.Time))],
-                    Math.Round(passage.DistanceM / 1852, 1))))],
+                    Math.Round(passage.DistanceM / 1852, 1),
+                    passage.Title)))],
             set.RulesOff)
         {
             // Open item #75: ids are positions in this answer, never the stored id.

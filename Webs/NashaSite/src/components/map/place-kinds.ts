@@ -1,7 +1,7 @@
 // The kind of a GeoNames place, ported from PlaceKinds in Libs/NashaLib/Mapping/GeoNames/Domain/PlaceKind.cs; the test
 // place-kinds.test.ts reads that file and fails when the two tables differ.
 export type PlaceKindWord =
-  'marina' | 'anchorage' | 'harbour' | 'bay' | 'island' | 'town' | 'region' | 'other';
+  'marina' | 'anchorage' | 'harbour' | 'bay' | 'island' | 'point' | 'town' | 'region' | 'other';
 
 // Keys are "<class>.<code>", as in the C# table.
 export const KIND_BY_CODE: Readonly<Record<string, PlaceKindWord>> = {
@@ -29,6 +29,9 @@ export const KIND_BY_CODE: Readonly<Record<string, PlaceKindWord>> = {
   'H.RF': 'island',
   'H.RFC': 'island',
   'H.RFX': 'island',
+  'T.PT': 'point',
+  'T.PTS': 'point',
+  'T.CAPE': 'point',
   'A.ADM1': 'region',
 };
 
@@ -50,6 +53,7 @@ export const KIND_COLOURS: Readonly<Record<PlaceKindWord, string>> = {
   harbour: '#5f3dc4',
   bay: '#1098ad',
   island: '#2b8a3e',
+  point: '#c2255c',
   town: '#e8590c',
   region: '#868e96',
   other: '#495057',
@@ -82,6 +86,7 @@ export const KIND_CHOICES: readonly PlaceKindWord[] = [
   'harbour',
   'bay',
   'island',
+  'point',
   'town',
   'other',
 ];

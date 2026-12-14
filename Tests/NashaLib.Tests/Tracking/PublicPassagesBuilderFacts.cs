@@ -276,7 +276,7 @@ public class PublicPassagesBuilderFacts
     [Fact]
     public void ThePublicTypesCarryExactlyTheAllowedFields()
     {
-        Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], Names(typeof(PublicPassage)));
+        Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt", "Title"], Names(typeof(PublicPassage)));
         Assert.Equal(["Latitude", "Longitude", "Time"], Names(typeof(PublicPoint)));
         Assert.Equal(["Passages", "RulesOff", "Stays"], Names(typeof(PublicPassageSet)));
         Assert.Equal(["EndedAt", "Kind", "Latitude", "Longitude", "Place", "StartedAt"], Names(typeof(PublicStay)));
@@ -551,6 +551,6 @@ public class PublicPassagesBuilderFacts
 
         using JsonDocument document = JsonDocument.Parse(json);
         Assert.All(document.RootElement.EnumerateArray(), element =>
-            Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], element.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)));
+            Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt", "Title"], element.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)));
     }
 }

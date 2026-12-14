@@ -41,6 +41,10 @@ public static class PlaceNameRules
     [FixedLimit(FixedLimitArea.Processing, "How far an island may be from a Stay's centre to name it", "m")]
     public const double IslandMetres = 3_000;
 
+    // A headland's point is its tip, and a Stay may lie in the lee or the bay beside it.
+    [FixedLimit(FixedLimitArea.Processing, "How far a point or headland may be from a Stay's centre to name it", "m")]
+    public const double PointMetres = 3_000;
+
     // A town is the last resort, so it may be farther than the water features, but not so far that it names a neighbour.
     [FixedLimit(FixedLimitArea.Processing, "How far a town may be from a Stay's centre to name it", "m")]
     public const double TownMetres = 5_000;
@@ -57,7 +61,7 @@ public static class PlaceNameRules
 
     // The first kind in this order that has a place within its radius wins.
     public static IReadOnlyList<PlaceKind> Priority { get; } =
-        [PlaceKind.Marina, PlaceKind.Anchorage, PlaceKind.Harbour, PlaceKind.Bay, PlaceKind.Island, PlaceKind.Town];
+        [PlaceKind.Marina, PlaceKind.Anchorage, PlaceKind.Harbour, PlaceKind.Bay, PlaceKind.Island, PlaceKind.Point, PlaceKind.Town];
 
     public static double RadiusOf(PlaceKind kind) => kind switch
     {
@@ -66,6 +70,7 @@ public static class PlaceNameRules
         PlaceKind.Harbour => HarbourMetres,
         PlaceKind.Bay => BayMetres,
         PlaceKind.Island => IslandMetres,
+        PlaceKind.Point => PointMetres,
         PlaceKind.Town => TownMetres,
         _ => 0,
     };

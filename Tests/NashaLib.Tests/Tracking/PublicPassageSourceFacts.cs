@@ -453,13 +453,13 @@ public sealed class PublicPassageSourceFacts
         // The sets, exactly: a new property here is a new thing the public can see.
         Assert.Equal(["Passages", "RulesOff", "Stays"], PropertiesOf<PublicPassageSet>());
         Assert.Equal(["EndedAt", "Kind", "Latitude", "Longitude", "Place", "StartedAt"], PropertiesOf<PublicStay>());
-        Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt"], PropertiesOf<PublicPassage>());
+        Assert.Equal(["DistanceM", "EndedAt", "Points", "StartedAt", "Title"], PropertiesOf<PublicPassage>());
         Assert.Equal(["Latitude", "Longitude", "Time"], PropertiesOf<PublicPoint>());
         Assert.Equal(["EndedAt", "Id", "Kind", "Latitude", "Longitude", "Place", "StartedAt"], PropertiesOf<PublicStayResponse>());
         Assert.Equal(["Features", "PrivacyRulesOff", "Stays", "Type"], PropertiesOf<PublicPassagesResponse>());
         Assert.Equal(["Geometry", "Id", "Properties", "Type"], PropertiesOf<PublicPassageFeatureResponse>());
         Assert.Equal(["Coordinates", "Type"], PropertiesOf<PublicPassageGeometryResponse>());
-        Assert.Equal(["DistanceNm", "EndedAt", "StartedAt", "Times"], PropertiesOf<PublicPassagePropertiesResponse>());
+        Assert.Equal(["DistanceNm", "EndedAt", "StartedAt", "Times", "Title"], PropertiesOf<PublicPassagePropertiesResponse>());
         Assert.Equal(["GeneralPlans", "GeoNamesPrivate", "GeoNamesPublic", "Region", "SeamapPrivate", "SeamapPublic", "Version"], PropertiesOf<PublicSiteResponse>());
         Assert.DoesNotContain(
             typeof(PublicPassageSet).Assembly.GetTypes().Concat(typeof(PublicPassagesApi).Assembly.GetTypes()).Where(type => type.Name.StartsWith("Public", StringComparison.Ordinal)).SelectMany(type => type.GetProperties()),
@@ -484,6 +484,36 @@ public sealed class PublicPassageSourceFacts
         Assert.Equal(["Public Cove"], run.Stays.Select(stay => stay.Place));
         Assert.DoesNotContain(run.Passages.SelectMany(passage => passage.Points), point => double.IsNaN(point.Latitude));
         Assert.DoesNotContain(typeof(PublicPassage).GetProperties(), property => property.Name.Contains("Place", StringComparison.Ordinal));
+    }
+
+    // Open item #122: the public Leg title is built from public Stays only, in the source and in the serialised answer.
+    [Fact]
+    public async Task APublicLegTitleNeverCarriesTheNameOfAStayThePublicCannotSee()
+    {
+        await SeedLegAsync("a", _now.AddDays(-30), 0, -30);
+        await SeedStayAsync(_now.AddDays(-29), 5, -25, name: "Public Cove");
+        await SeedLegAsync("b", _now.AddDays(-27), 0, -20);
+        await SeedStayAsync(_now.AddDays(-26), 6, -20, visible: false, name: "Hidden Cove");
+        await SeedLegAsync("c", _now.AddDays(-24), 0, -10);
+        await SeedStayAsync(_now.AddDays(-23), 40, 40, name: "Zone Cove");
+        await SeedLegAsync("d", _now.AddDays(-21), 0, 0);
+        await SeedStayAsync(_now.AddHours(-3), 8, -10, name: "Recent Cove");
+        await SeedLegAsync("e", _now.AddDays(-10), 20, 20);
+
+        PublicPassageSource source = Source();
+        PublicPassageSet run = (await source.GetAsync(Vessels.Nasha, None)).Value;
+        PublicPassagesResponse answer = (await new PublicPassagesApi(source, new TestOptionsMonitor<SiteOptions>(new SiteOptions()), _time, TestRateLimiter.New()).GetAsync("203.0.113.9", None)).Value;
+
+        // Leg b ends at the hidden Stay and Legs c and d sit between withheld Stays: no name leaks, and a Leg never reaches past a neighbour for one.
+        Assert.Equal(["To Public Cove", "From Public Cove", null, null], run.Passages.Select(passage => passage.Title));
+        foreach (string text in new[] { System.Text.Json.JsonSerializer.Serialize(run), System.Text.Json.JsonSerializer.Serialize(answer) })
+        {
+            Assert.DoesNotContain("Hidden Cove", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Zone Cove", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Recent Cove", text, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(run.Passages.Select(passage => passage.Title), answer.Features.Select(feature => feature.Properties.Title));
     }
 
     [Fact]

@@ -183,7 +183,7 @@ public static class PublicPassagesBuilder
             }
         }
 
-        List<List<GpsFix>> candidates = new();
+        List<LegLine> candidates = new();
         int tooRecent = 0, latestLeg = 0, nearLatest = 0, hiddenByOwner = 0;
         foreach (LegLine item in real)
         {
@@ -197,7 +197,7 @@ public static class PublicPassagesBuilder
                 }
                 else
                 {
-                    candidates.Add(item.Line);
+                    candidates.Add(item);
                 }
             }
             else if (ReferenceEquals(item, latest) || item.Leg.Open)
@@ -218,7 +218,7 @@ public static class PublicPassagesBuilder
             }
             else
             {
-                candidates.Add(item.Line);
+                candidates.Add(item);
             }
         }
 
@@ -226,19 +226,21 @@ public static class PublicPassagesBuilder
         List<PublicPassage> passages = new();
         ZoneTrimCounts counts = new();
         int jumpSplits = 0;
-        foreach (List<GpsFix> candidate in candidates)
+        List<PublicStaySegment> publicStays = PublicStaySegments(request, references, holdBackM, trusted, zones);
+        foreach (LegLine candidate in candidates)
         {
-            foreach (IReadOnlyList<GpsFix> leg in SplitImplausible(candidate, ref jumpSplits))
+            string? title = LegTitles.Compose(NeighbourPlace(request, candidate.Leg, publicStays, before: true), NeighbourPlace(request, candidate.Leg, publicStays, before: false));
+            foreach (IReadOnlyList<GpsFix> leg in SplitImplausible(candidate.Line, ref jumpSplits))
             {
                 foreach (List<GpsFix> piece in ZoneTrimmer.Trim(leg, zones, counts))
                 {
-                    passages.AddRange(ToPassages(piece, zones, counts));
+                    passages.AddRange(ToPassages(piece, zones, counts).Select(passage => passage with { Title = title }));
                 }
             }
         }
 
         int droppedOldest = Math.Max(0, passages.Count - MaxPassages);
-        List<PublicStay> stays = BuildStays(request, references, holdBackM, trusted, zones);
+        List<PublicStay> stays = BuildStays(publicStays);
         return new PublicPassagesResult(
             [.. passages.Skip(droppedOldest)], legs.Count, tooRecent, latestLeg, nearLatest, droppedShort, droppedOldest, counts.Removed, counts.Dropped)
         {
@@ -252,7 +254,8 @@ public static class PublicPassagesBuilder
 
     // Open item #75: a Stay goes through the Leg rules in the Leg order, using the same reference list, NearAny, zones and rounding. The Stay the boat is at
     // (the one that ends last), an open Stay and a Stay with an untrusted time are withheld in every mode. A Stay is a circle: the zone test adds its radius.
-    private static List<PublicStay> BuildStays(
+    // The one place that decides which Stays are public: the Stays and the Leg titles both come from this list (open item #122).
+    private static List<PublicStaySegment> PublicStaySegments(
         PublicPassagesRequest request, List<GpsFix> references, double holdBackM, DateTimeOffset trusted, IReadOnlyList<PrivacyZoneArea> zones)
     {
         // A Stay whose centre or radius is not a real number cannot be placed, so it is withheld whole (fail closed); one starting before the start date is withheld whole too.
@@ -260,7 +263,7 @@ public static class PublicPassagesBuilder
             .Where(stay => stay.Start >= request.Since && stay.End >= stay.Start && IsSane(stay.Latitude, stay.Longitude) && double.IsFinite(stay.RadiusM) && stay.RadiusM >= 0)
             .ToList();
         PublicStaySegment? latest = real.Where(stay => stay.End <= trusted).MaxBy(stay => stay.End);
-        List<PublicStay> stays = new();
+        List<PublicStaySegment> kept = new();
         foreach (PublicStaySegment stay in real.OrderBy(stay => stay.Start))
         {
             if (ReferenceEquals(stay, latest) || stay.Open || stay.End > trusted)
@@ -288,10 +291,33 @@ public static class PublicPassagesBuilder
                 continue;
             }
 
-            stays.Add(new PublicStay(ToSeconds(stay.Start), ToSeconds(stay.End), Math.Round(stay.Latitude, OutputDecimals), Math.Round(stay.Longitude, OutputDecimals), stay.Kind) { Place = SegmentPlaces.OrNull(stay.Place) });
+            kept.Add(stay);
         }
 
+        return kept;
+    }
+
+    private static List<PublicStay> BuildStays(List<PublicStaySegment> kept)
+    {
+        List<PublicStay> stays = kept
+            .Select(stay => new PublicStay(ToSeconds(stay.Start), ToSeconds(stay.End), Math.Round(stay.Latitude, OutputDecimals), Math.Round(stay.Longitude, OutputDecimals), stay.Kind) { Place = SegmentPlaces.OrNull(stay.Place) })
+            .ToList();
         return [.. stays.Skip(Math.Max(0, stays.Count - MaxPassages))];
+    }
+
+    // Open item #122: the place of the segment right before (or after) the Leg, only when that segment is a Stay the public may see. Any other neighbour
+    // (a hidden, zoned, held-back or open Stay, or another Leg) gives no name, and the search never steps over it to a Stay further away.
+    private static string? NeighbourPlace(PublicPassagesRequest request, PublicLeg leg, List<PublicStaySegment> publicStays, bool before)
+    {
+        DateTimeOffset legStart = leg.Start;
+        IEnumerable<(DateTimeOffset Start, PublicStaySegment? Stay)> others = request.Legs
+            .Where(other => !ReferenceEquals(other, leg))
+            .Select(other => (other.Start, (PublicStaySegment?)null))
+            .Concat(request.Stays.Select(stay => (stay.Start, (PublicStaySegment?)stay)));
+        (DateTimeOffset Start, PublicStaySegment? Stay) neighbour = before
+            ? others.Where(other => other.Start < legStart).OrderByDescending(other => other.Start).FirstOrDefault()
+            : others.Where(other => other.Start > legStart).OrderBy(other => other.Start).FirstOrDefault();
+        return neighbour.Stay is { } stay && publicStays.Any(kept => ReferenceEquals(kept, stay)) ? SegmentPlaces.OrNull(stay.Place) : null;
     }
 
     private static bool IsSane(GpsFix gpsFix) => IsSane(gpsFix.Latitude, gpsFix.Longitude);

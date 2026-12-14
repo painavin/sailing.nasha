@@ -29,6 +29,7 @@ The mapping is one table in code, [`PlaceKinds`](../../Libs/NashaLib/Mapping/Geo
 | `harbour` | H.HBR, H.HBRX |
 | `bay` | H.BAY, H.BAYS, H.BGHT, H.COVE, H.GULF, H.INLT |
 | `island` | T.ISL, T.ISLS, T.ISLET, T.ISLF, T.ISLM, T.ISLT, T.ISLX, T.ATOL, T.RK, T.RKS (rocks), H.RF, H.RFC, H.RFX (reefs) |
+| `point` | T.PT (point), T.PTS (points), T.CAPE (cape): points and headlands; never an H. or S. code |
 | `town` | every class P code except PPLH (historical), PPLQ (abandoned) and PPLW (destroyed) |
 | `region` | A.ADM1 |
 | `other` | everything else, for example T.HLL, S.CSTL, H.MOOR, H.DCK |
@@ -61,7 +62,7 @@ The index is a PMTiles v3 file of vector tiles (MVT), **zoom 11 only**, layer `p
 
 **The region.** `RegionAtAsync` gives the `region` of the nearest place that has a non-empty one, with the country rule's two radii (`NearMetres`, then `FarMetres`); none gives null. `RegionTextAtAsync` is the public region text: the region name, else the English country name (`CountryNames`, a committed table of about 250 rows, because .NET's `RegionInfo` depends on the host's ICU data and the Functions host may run in invariant mode), else null.
 
-**The place name.** `PlaceNameAtAsync` names a Stay from its centre: the **first kind in this order that has a place within its radius wins**, and its nearest place gives the name: marina, anchorage, harbour, bay, island, town ([`PlaceNameRules`](../../Libs/NashaLib/Mapping/GeoNames/PlaceNameRules.cs); the kinds are `PlaceKinds`). A town counts when its population is at least `TownMinPopulation`, or when it lies within `SmallTownMetres` (class P includes hamlets). A place with a blank name is skipped, and nothing in any radius gives null (open water). The radii are fixed limits in code, like the country radii, and are listed in the [settings reference](settings-reference.md) (they are tuned from the real file, not by the Owner).
+**The place name.** `PlaceNameAtAsync` names a Stay from its centre: the **first kind in this order that has a place within its radius wins**, and its nearest place gives the name: marina, anchorage, harbour, bay, island, point, town ([`PlaceNameRules`](../../Libs/NashaLib/Mapping/GeoNames/PlaceNameRules.cs); the kinds are `PlaceKinds`). A town counts when its population is at least `TownMinPopulation`, or when it lies within `SmallTownMetres` (class P includes hamlets). A place with a blank name is skipped, and nothing in any radius gives null (open water). The radii are fixed limits in code, like the country radii, and are listed in the [settings reference](settings-reference.md) (they are tuned from the real file, not by the Owner).
 
 **A style check without real coordinates.** Run a Rebuild locally, then count: how many of the 13 Stays and the Leg ends get a country, how many stay empty, and whether any country differs from what you expect for a known marina; the counter should still read the number of distinct codes. Never copy a coordinate or a stored country into a doc, test or commit.
 

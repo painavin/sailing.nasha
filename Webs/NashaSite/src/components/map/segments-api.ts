@@ -4,6 +4,7 @@
 import type { Client } from 'openapi-fetch';
 import type { paths, components } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
+import { composeLegTitle } from './leg-title';
 import { placeOf, stayKindOf, stayKindSourceOf, stayLabel } from './stay-kind';
 import type { StayPoint, TrackCollection, TrackFeature } from './types';
 
@@ -30,7 +31,7 @@ function finite(value: number | string | null | undefined): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
-function legOf(segment: Segment, legIdx: number): TrackFeature | null {
+function legOf(segment: Segment, legIdx: number, title: string | undefined): TrackFeature | null {
   const coordinates: [number, number][] = [];
   const times: string[] = [];
   segment.track?.geometry.coordinates.forEach((pair, pointIdx) => {
@@ -55,6 +56,7 @@ function legOf(segment: Segment, legIdx: number): TrackFeature | null {
       endedAt: segment.end,
       times,
       legIdx,
+      ...(title === undefined ? {} : { title }),
       ...(distanceNm === null ? {} : { distanceM: distanceNm * METRES_PER_NAUTICAL_MILE }),
       ...(typeof segment.publicVisible === 'boolean'
         ? { publicVisible: segment.publicVisible }
@@ -91,15 +93,25 @@ function stayOf(segment: Segment): StayPoint | null {
   };
 }
 
+// The place of the segment right next to a Leg when that is a Stay; a Leg or no neighbour gives none, and nothing is skipped over.
+function neighbourPlace(segment: Segment | undefined): string | undefined {
+  return segment?.kind === 'Stay' ? placeOf(segment.place) : undefined;
+}
+
 export function toSegmentView(response: components['schemas']['SegmentListResponse']): SegmentView {
   const ordered = [...response.segments].sort(
     (first, second) => Date.parse(first.start) - Date.parse(second.start),
   );
   const features: TrackFeature[] = [];
   const stays: StayPoint[] = [];
-  for (const segment of ordered) {
+  ordered.forEach((segment, segmentIdx) => {
     if (segment.kind === 'Leg') {
-      const leg = legOf(segment, features.length);
+      // Every Stay's place counts here (crew and Owner); the public answer is titled on the server from public Stays only.
+      const title = composeLegTitle(
+        neighbourPlace(ordered[segmentIdx - 1]),
+        neighbourPlace(ordered[segmentIdx + 1]),
+      );
+      const leg = legOf(segment, features.length, title);
       if (leg !== null) {
         features.push(leg);
       }
@@ -109,7 +121,7 @@ export function toSegmentView(response: components['schemas']['SegmentListRespon
         stays.push(stay);
       }
     }
-  }
+  });
   return { tracks: { type: 'FeatureCollection', features }, stays };
 }
 
