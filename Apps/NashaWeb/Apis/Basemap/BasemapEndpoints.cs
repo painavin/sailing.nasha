@@ -15,16 +15,13 @@
  */
 using System;
 using System.IO;
-
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Net.Http.Headers;
-
 using NashaApi.Helpers;
-
-using NashaLib.Basemap;
 using NashaLib.Common;
+using NashaLib.Mapping.Basemap;
 
 namespace NashaWeb.Apis;
 

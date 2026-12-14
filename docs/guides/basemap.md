@@ -14,7 +14,7 @@ It is **public map data only**: it holds no Nasha positions, and nothing Nasha r
 | Sprites for the `light` and `dark` flavors, 1x and `@2x` | `sprites/light.json`, `light.png`, `light@2x.json`, `light@2x.png`, same for `dark` | the same download |
 
 They live in `<repo root>/.nasha-data/basemap` (the private, git-ignored working folder, never committed; decision #121). A git worktree has its own `.nasha-data/`; point `Nasha__Basemap__Directory` and `Nasha__Countries__File` at the main checkout to share the files.
-The folder and file name are the `Nasha:Basemap` options ([`BasemapOptions`](../../Libs/NashaLib/Basemap/BasemapOptions.cs): `Directory`, default `.nasha-data/basemap` under the repository root, `~` expanded; `File`, default `bvi-fll.pmtiles`), validated at startup.
+The folder and file name are the `Nasha:Basemap` options ([`BasemapOptions`](../../Libs/NashaLib/Mapping/Basemap/BasemapOptions.cs): `Directory`, default `.nasha-data/basemap` under the repository root, `~` expanded; `File`, default `bvi-fll.pmtiles`), validated at startup.
 Override with `Nasha__Basemap__Directory` and `Nasha__Basemap__File`.
 
 ## Refreshing
@@ -34,7 +34,7 @@ Both hosts must be reachable from the shell you run them in.
 
 ## URL contract (same origin, served by NashaWeb)
 
-Code: [`BasemapEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapEndpoints.cs) maps the routes and [`BasemapFiles`](../../Libs/NashaLib/Basemap/BasemapFiles.cs) decides which file a request may reach.
+Code: [`BasemapEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapEndpoints.cs) maps the routes and [`BasemapFiles`](../../Libs/NashaLib/Mapping/Basemap/BasemapFiles.cs) decides which file a request may reach.
 
 | Route | Answer |
 | --- | --- |
@@ -44,7 +44,7 @@ Code: [`BasemapEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapEndpoints.cs)
 
 Nothing else under `/basemap` exists: no directory listing, and a name that does not match its pattern (lower-case sprite name with an optional `@2x` and a `.json` or `.png`; a font stack of letters, digits, spaces, hyphens and commas; a numeric glyph range) is a 404 before the disk is touched.
 Traversal (`..`, encoded `%2F`, `%5C`, absolute paths) fails the patterns, and the resolved path must also stay inside the folder.
-Tests: [`BasemapHostFacts`](../../Tests/NashaLib.Tests/Basemap/BasemapHostFacts.cs).
+Tests: [`BasemapHostFacts`](../../Tests/NashaLib.Tests/Mapping/Basemap/BasemapHostFacts.cs).
 
 ## In Azure (production)
 
