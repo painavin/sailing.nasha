@@ -13,7 +13,9 @@
  *
  */
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,18 +32,22 @@ using NashaApi.Helpers;
 
 using NashaLib.Common;
 using NashaLib.Mapping;
+using NashaLib.Mapping.Basemap;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Settings;
 
 
 namespace NashaApi.Apis;
 
-public sealed record BasemapTokenResponse(string BaseUrl, string Token, DateTimeOffset ExpiresAt, string TilesFile);
+public sealed record BasemapTokenResponse(string BaseUrl, string Token, DateTimeOffset ExpiresAt, string TilesFile, string? GeoNamesFile = null, string? SeamapFile = null);
 
 // Anonymous on purpose (the public Map card needs it). The token only keeps the raw blob URL from being hot-linked casually.
 public sealed class BasemapApi(
     Lazy<BlobServiceClient> lazyService,
     IOptionsMonitor<BasemapTokenOptions> options,
     IOptions<NashaOptions> nasha,
+    IOptions<PlacesOptions> places,
+    IOptions<BasemapOptions> basemapFiles,
     ISettingsReader ownerSettings,
     TimeProvider timeProvider,
     IRateLimiter limiter,
@@ -57,6 +63,12 @@ public sealed class BasemapApi(
     // Local only: the host serves this file from the local folder. Azure has no default; the Owner chooses a maptiles file.
     public const string DefaultTilesFile = "tiles.pmtiles";
 
+    // Local only: the host serves the configured GeoNames file under this name when it exists.
+    public const string LocalGeoNamesFile = "geonames.pmtiles";
+
+    // Local only: the Seamap seamark tiles for the analyzer map; Azure answers null for now.
+    public const string LocalSeamapFile = "seamap.pmtiles";
+
     // How long the list of map files in the container is trusted, so a deleted file shows within this plus one token renewal.
     [FixedLimit(FixedLimitArea.Requests, "How long the list of map files in the container is cached")]
     public static readonly TimeSpan ListingCacheLifetime = TimeSpan.FromMinutes(5);
@@ -71,9 +83,9 @@ public sealed class BasemapApi(
 
     private BasemapTokenResponse? _cached;
 
-    private IReadOnlyList<string>? _listed;
+    private readonly ConcurrentDictionary<string, Listing> _listings = new(StringComparer.Ordinal);
 
-    private DateTimeOffset _listedAt;
+    private sealed record Listing(IReadOnlyList<string> Files, DateTimeOffset At);
 
     private DateTimeOffset _warnedAt;
 
@@ -83,7 +95,7 @@ public sealed class BasemapApi(
         DateTimeOffset now = timeProvider.GetUtcNow();
         if (nasha.Value.Environment == NashaEnvironment.Local)
         {
-            return new BasemapTokenResponse(LocalBaseUrl, string.Empty, now + settings.TokenLifetime, DefaultTilesFile);
+            return new BasemapTokenResponse(LocalBaseUrl, string.Empty, now + settings.TokenLifetime, DefaultTilesFile, File.Exists(places.Value.ResolvedFile) ? LocalGeoNamesFile : null, File.Exists(basemapFiles.Value.ResolvedSeamapFile) ? LocalSeamapFile : null);
         }
 
         if (!limiter.TryAcquire(RateLimitPolicies.Basemap, callerAddress, settings.RateLimitPerMinute, now))
@@ -99,9 +111,10 @@ public sealed class BasemapApi(
         }
 
         string tilesFile = chosen.Value;
+        string? geoNamesFile = await ChosenGeoNamesAsync(settings, now, cancellationToken);
         if (_cached is { } fresh && fresh.ExpiresAt - now >= settings.RenewalMargin)
         {
-            return fresh with { TilesFile = tilesFile };
+            return fresh with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile };
         }
 
         await _renewGate.WaitAsync(cancellationToken);
@@ -110,12 +123,12 @@ public sealed class BasemapApi(
             now = timeProvider.GetUtcNow();
             if (_cached is { } renewed && renewed.ExpiresAt - now >= settings.RenewalMargin)
             {
-                return renewed with { TilesFile = tilesFile };
+                return renewed with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile };
             }
 
             // A failure here (no Blob Delegator role, Entra down) is infrastructure: it throws, and the host answers 500.
             _cached = await SignAsync(settings, now, cancellationToken);
-            return _cached with { TilesFile = tilesFile };
+            return _cached with { TilesFile = tilesFile, GeoNamesFile = geoNamesFile };
         }
         finally
         {
@@ -167,7 +180,7 @@ public sealed class BasemapApi(
         {
             problem = "The chosen basemap file name is not maptiles-yyyymmdd.pmtiles.";
         }
-        else if (!(await ListedAsync(settings, now, cancellationToken)).Contains(chosen, StringComparer.Ordinal))
+        else if (!(await ListedAsync(settings, DatedFiles.MapTilesPrefix, now, cancellationToken)).Contains(chosen, StringComparer.Ordinal))
         {
             problem = "The chosen basemap file is not in the container.";
         }
@@ -187,26 +200,37 @@ public sealed class BasemapApi(
         return Error.NotFound(problem);
     }
 
-    private async Task<IReadOnlyList<string>> ListedAsync(BasemapTokenOptions settings, DateTimeOffset now, CancellationToken cancellationToken)
+    // The GeoNames file the country lookup uses, for the Owner's analyzer map; null when none is chosen, it is misnamed or it is not in the container.
+    private async Task<string?> ChosenGeoNamesAsync(BasemapTokenOptions settings, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (_listed is { } known && IsListingFresh(now))
+        string? chosen = (await ownerSettings.GetAsync(cancellationToken)).Get<string>(SettingKeys.PlacesGeoNamesFile);
+        return !string.IsNullOrEmpty(chosen)
+            && DatedFiles.IsMatch(chosen, DatedFiles.GeoNamesPrefix)
+            && (await ListedAsync(settings, DatedFiles.GeoNamesPrefix, now, cancellationToken)).Contains(chosen, StringComparer.Ordinal)
+            ? chosen
+            : null;
+    }
+
+    private async Task<IReadOnlyList<string>> ListedAsync(BasemapTokenOptions settings, string prefix, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (_listings.TryGetValue(prefix, out Listing? known) && IsListingFresh(known, now))
         {
-            return known;
+            return known.Files;
         }
 
         await _listGate.WaitAsync(cancellationToken);
         try
         {
             now = timeProvider.GetUtcNow();
-            if (_listed is { } raced && IsListingFresh(now))
+            if (_listings.TryGetValue(prefix, out Listing? raced) && IsListingFresh(raced, now))
             {
-                return raced;
+                return raced.Files;
             }
 
             // A listing failure is infrastructure: it throws, and the host answers 500.
-            _listed = await DatedFiles.ListAsync(lazyService.Value.GetBlobContainerClient(settings.ContainerName), DatedFiles.MapTilesPrefix, cancellationToken);
-            _listedAt = now;
-            return _listed;
+            Listing listed = new(await DatedFiles.ListAsync(lazyService.Value.GetBlobContainerClient(settings.ContainerName), prefix, cancellationToken), now);
+            _listings[prefix] = listed;
+            return listed.Files;
         }
         finally
         {
@@ -215,5 +239,5 @@ public sealed class BasemapApi(
     }
 
     // A clock jump backwards counts as stale, so a bad clock can't pin an old answer.
-    private bool IsListingFresh(DateTimeOffset now) => now >= _listedAt && now - _listedAt < ListingCacheLifetime;
+    private static bool IsListingFresh(Listing listing, DateTimeOffset now) => now >= listing.At && now - listing.At < ListingCacheLifetime;
 }

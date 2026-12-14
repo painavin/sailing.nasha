@@ -757,6 +757,8 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             tilesFile: string;
+            geoNamesFile?: null | string;
+            seamapFile?: null | string;
         };
         ClientLogRequest: {
             event?: null | string;

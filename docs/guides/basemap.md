@@ -62,7 +62,7 @@ The container also holds the **non-map GeoNames files**: `geonames-<yyyymmdd>.pm
 ### The token flow
 
 1. The Map card (public) and the crew track panel call **`GET /api/basemap/token`**, anonymous, before creating the map ([`BasemapApi`](../../Libs/NashaApi/Basemap/BasemapApi.cs); hosts: [`BasemapTokenEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapTokenEndpoints.cs), [`GetBasemapToken`](../../Webs/NashaFn/Apis/Http/Basemap/GetBasemapToken.cs)).
-   The answer is `{ baseUrl, token, expiresAt, tilesFile }`, `no-store`; `tilesFile` is the archive to read under `baseUrl` (see [Dated map files](#dated-map-files)).
+   The answer is `{ baseUrl, token, expiresAt, tilesFile, geoNamesFile, seamapFile }`, `no-store`; `tilesFile` is the archive to read under `baseUrl` (see [Dated map files](#dated-map-files)), and `geoNamesFile` is the second archive (see [The GeoNames file](#the-geonames-file-the-second-archive)).
 2. In Azure, `svnasha-fn` signs a **container-scoped, read-only (`sp=r`), https-only user-delegation SAS** with its managed identity (`DefaultAzureCredential`, no account key; shared keys are off).
    It has no list, write, create or delete permission, and no IP, blob or response-header overrides.
    The start time is 5 minutes in the past for clock skew.
@@ -72,7 +72,7 @@ The container also holds the **non-map GeoNames files**: `geonames-<yyyymmdd>.pm
 4. In the browser, [`MapLibreTrackMap`](../../Webs/NashaSite/src/components/map/MapLibreTrackMap.tsx) adds the token with MapLibre's `transformRequest` to glyph and sprite requests under `baseUrl` (MapLibre appends `.json` and `.png` to the sprite URL, so the token can't ride on the base URL), and [`TokenisedSource`](../../Webs/NashaSite/src/components/map/basemap-access.ts) adds it to the PMTiles range requests.
    The `pmtiles://` protocol bypasses `transformRequest`, which is why tiles use their own source; its key is the plain URL (`baseUrl/tilesFile`), so the library's header cache survives a renewal.
    The archives live in [`pmtiles-registry.ts`](../../Webs/NashaSite/src/components/map/pmtiles-registry.ts), shared by the early warm-up and the map.
-5. **Local** (`Nasha:Environment=Local`) answers `{ baseUrl: "/basemap", token: "", expiresAt: <now + lifetime>, tilesFile: "tiles.pmtiles" }` and touches no Azure client or blob, so development is unchanged.
+5. **Local** (`Nasha:Environment=Local`) answers `{ baseUrl: "/basemap", token: "", expiresAt: <now + lifetime>, tilesFile: "tiles.pmtiles", geoNamesFile: "geonames.pmtiles" or null, seamapFile: "seamap.pmtiles" or null }` and touches no Azure client or blob, so development is unchanged.
 
 Options (`Nasha:Basemap:`, [`BasemapTokenOptions`](../../Libs/NashaApi/Basemap/BasemapTokenOptions.cs), validated at startup; this section owns the values):
 
@@ -96,6 +96,18 @@ The Owner holds `Storage Blob Data Contributor` on the `basemap` container only,
 
 **CORS.** The account's one blob CORS rule (shared with the media uploads) already allows GET and HEAD from `https://www.sailingnasha.com` and `https://sailingnasha.com`, allows the `range`, `if-match` and `if-none-match` request headers and exposes `Content-Range`, `Accept-Ranges`, `Content-Length` and `ETag`, which is what PMTiles range reads need.
 The CSP already allows `connect-src` and `img-src` for `https://svnashastorage.blob.core.windows.net`.
+
+### The GeoNames file (the second archive)
+
+The token answer also names the GeoNames place file the country lookup uses, so the Owner's analyzer page can draw its places ([splitter analyzer](splitter-analyzer.md)). Nothing public reads it.
+- **Azure:** `geoNamesFile` is the Owner's choice in Settings (`Nasha:Places:GeoNamesFile`, the same one `ChosenGeoNamesFile` reads), and only when the name matches `geonames-<yyyymmdd>.pmtiles` and the file is in the container (the same cached listing rule as the map file, kept per prefix). Otherwise it is null and the page says no file is chosen; the map is not affected.
+- **Local:** `geoNamesFile` is `geonames.pmtiles` when the configured `Nasha:Places:File` exists, and NashaWeb serves that file at `/basemap/geonames.pmtiles` with byte ranges ([`BasemapEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapEndpoints.cs)); null when the file is missing.
+- **The token needs no change:** it is a read-only SAS on the whole `basemap` container, so it already reads `geonames-*.pmtiles` and no permission or role changes. The browser registers the file with the same registry ([`pmtiles-registry.ts`](../../Webs/NashaSite/src/components/map/pmtiles-registry.ts)), keyed by its own URL and sharing the base's token, so a renewal serves both archives.
+
+### The Seamap seamark file (Local only)
+
+The Owner's analyzer map can also draw the Open Waters Seamap seamarks (buoys, beacons, lights, hazards). `seamapFile` is `seamap.pmtiles` when `Nasha:Basemap:SeamapFile` (default `seamap-bvi-fll.pmtiles`, a vector PMTiles with the layers land, light, sea_area and seamark, made by `.nasha-data/seamap-extract.ps1`) exists in the basemap folder, else null. NashaWeb serves it at `/basemap/seamap.pmtiles` with byte ranges, beside the map and GeoNames files.
+**Azure answers null for now**: nothing is uploaded or chosen there, and no public page uses it.
 
 ### Dated map files
 

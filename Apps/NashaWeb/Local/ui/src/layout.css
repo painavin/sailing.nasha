@@ -94,6 +94,24 @@ a {
   width: 100%;
 }
 
+.places-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.places-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+
 .raw-table {
   height: 280px;
   overflow: auto;

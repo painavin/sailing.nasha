@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Net.Http.Headers;
+using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Mapping.Basemap;
@@ -41,6 +42,10 @@ public static class BasemapEndpoints
         // MapGet alone would not answer HEAD.
         group.MapMethods("/tiles.pmtiles", _headAndGet, (BasemapFiles files, HttpContext http) =>
             Serve(files.Tiles(), http, TilesCacheControl)).ExcludeFromDescription();
+        group.MapMethods("/" + BasemapApi.LocalGeoNamesFile, _headAndGet, (BasemapFiles files, HttpContext http) =>
+            Serve(files.GeoNames(), http, TilesCacheControl)).ExcludeFromDescription();
+        group.MapMethods("/" + BasemapApi.LocalSeamapFile, _headAndGet, (BasemapFiles files, HttpContext http) =>
+            Serve(files.Seamap(), http, TilesCacheControl)).ExcludeFromDescription();
         group.MapMethods("/fonts/{fontStack}/{file}", _headAndGet, (string fontStack, string file, BasemapFiles files, HttpContext http) =>
             Serve(files.Glyphs(fontStack, file), http, AssetCacheControl)).ExcludeFromDescription();
         group.MapMethods("/sprites/{name}", _headAndGet, (string name, BasemapFiles files, HttpContext http) =>

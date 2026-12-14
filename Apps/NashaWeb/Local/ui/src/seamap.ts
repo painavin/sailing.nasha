@@ -1,0 +1,86 @@
+// The Seamap seamark chart (@openwaters/seamap) on the analyzer map: its source, layers and sprite sheet, all served by
+// NashaWeb (Local only), so nothing is requested from the internet (docs/guides/splitter-analyzer.md).
+import { layers, sources, sprite } from '@openwaters/seamap';
+
+export const SEAMAP_SOURCE = 'seamap';
+export const SEAMAP_CREDIT = '© Open Waters: Seamap, © OpenStreetMap contributors';
+
+// Our basemap fonts folder has Noto Sans Regular, Italic and Medium but no Medium Italic (hazard depths), so those use Italic.
+const FONT_FALLBACK: Readonly<Record<string, string>> = {
+  'Noto Sans Medium Italic': 'Noto Sans Italic',
+};
+
+export function seamapFont(name: string): string {
+  return FONT_FALLBACK[name] ?? name;
+}
+
+// The fonts our basemap folder serves, which the mapped chart layers may use.
+export const SERVED_FONTS: readonly string[] = [
+  'Noto Sans Regular',
+  'Noto Sans Italic',
+  'Noto Sans Medium',
+];
+
+// The chart's draw order around the base map: areas under the land fill, symbols above everything of the base map.
+export const AREAS_BEFORE = 'earth';
+export const SYMBOLS_BEFORE = 'raw-line';
+
+export interface SeamapParts {
+  source: Record<string, unknown>;
+  areas: { id: string }[];
+  symbols: { id: string }[];
+  sprite: { id: string; url: string };
+}
+
+// `base` is where NashaWeb serves the files ("/basemap"), `spriteBase` the folder holding the shipped sprite sheet.
+export function seamapParts(base: string, file: string, spriteBase: string): SeamapParts {
+  const { areas, symbols } = layers({ font: seamapFont });
+  const source = sources({ url: `pmtiles://${base}/${file}` });
+  const vector = source[SEAMAP_SOURCE] as Record<string, unknown>;
+  return {
+    source: { ...vector, attribution: SEAMAP_CREDIT },
+    areas,
+    symbols,
+    sprite: sprite(spriteBase),
+  };
+}
+
+// The few MapLibre calls used, so the wiring can be tested with a recording fake.
+export interface SeamapTarget {
+  addSource(id: string, source: never): unknown;
+  addLayer(layer: never, beforeId?: string): unknown;
+  addSprite(id: string, url: string): unknown;
+  removeSprite(id: string): unknown;
+  removeLayer(id: string): unknown;
+  removeSource(id: string): unknown;
+  getSource(id: string): unknown;
+  getLayer(id: string): unknown;
+}
+
+export function addSeamap(map: SeamapTarget, parts: SeamapParts): void {
+  if (map.getSource(SEAMAP_SOURCE)) {
+    return;
+  }
+  map.addSprite(parts.sprite.id, parts.sprite.url);
+  map.addSource(SEAMAP_SOURCE, parts.source as never);
+  const before = (id: string): string | undefined => (map.getLayer(id) ? id : undefined);
+  for (const layer of parts.areas) {
+    map.addLayer(layer as never, before(AREAS_BEFORE));
+  }
+  for (const layer of parts.symbols) {
+    map.addLayer(layer as never, before(SYMBOLS_BEFORE));
+  }
+}
+
+export function removeSeamap(map: SeamapTarget, parts: SeamapParts): void {
+  if (!map.getSource(SEAMAP_SOURCE)) {
+    return;
+  }
+  for (const layer of [...parts.symbols, ...parts.areas]) {
+    if (map.getLayer(layer.id)) {
+      map.removeLayer(layer.id);
+    }
+  }
+  map.removeSource(SEAMAP_SOURCE);
+  map.removeSprite(parts.sprite.id);
+}

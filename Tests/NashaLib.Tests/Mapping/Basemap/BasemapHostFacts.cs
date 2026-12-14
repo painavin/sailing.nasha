@@ -51,10 +51,10 @@ public sealed class BasemapHostFacts : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private async Task<(WebApplication App, HttpClient Client)> StartAsync(string? directory = null)
+    private async Task<(WebApplication App, HttpClient Client)> StartAsync(string? directory = null, string? places = null)
     {
         Result<WebApplication> built = NashaWeb.Program.TryBuild(
-            ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site", $"--Nasha:Basemap:Directory={directory ?? _dir}", "--Nasha:Basemap:File=test.pmtiles"],
+            ["--Nasha:Environment=Local", "--Nasha:SiteRoot=/nonexistent-nasha-site", $"--Nasha:Basemap:Directory={directory ?? _dir}", "--Nasha:Basemap:File=test.pmtiles", $"--Nasha:Places:File={places ?? Path.Combine(_dir, "places.pmtiles")}"],
             builder => builder.WebHost.UseTestServer());
         Assert.True(built.IsSuccess, built.Error?.Message);
         await built.Value.StartAsync();
@@ -76,6 +76,39 @@ public sealed class BasemapHostFacts : IDisposable
         Assert.NotNull(response.Content.Headers.LastModified);
         Assert.Contains("max-age", response.Headers.CacheControl?.ToString());
         Assert.Equal(_tiles, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    // The Owner's analyzer map reads the GeoNames file by range from the same prefix.
+    [Fact]
+    public async Task The_geonames_file_is_served_by_range_and_a_missing_one_is_a_plain_404()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "places.pmtiles"), _tiles);
+        (WebApplication? app, HttpClient? client) = await StartAsync();
+        await using WebApplication _ = app;
+        HttpRequestMessage request = new(HttpMethod.Get, "/basemap/geonames.pmtiles") { Headers = { Range = new RangeHeaderValue(10, 19) } };
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
+        Assert.Equal(_tiles[10..20], await response.Content.ReadAsByteArrayAsync());
+
+        (WebApplication? other, HttpClient? otherClient) = await StartAsync(places: Path.Combine(_dir, "none.pmtiles"));
+        await using WebApplication _2 = other;
+        Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync("/basemap/geonames.pmtiles")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_seamap_file_is_served_by_range_and_a_missing_one_is_a_plain_404()
+    {
+        (WebApplication? app, HttpClient? client) = await StartAsync();
+        await using WebApplication _ = app;
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/basemap/seamap.pmtiles")).StatusCode);
+
+        File.WriteAllBytes(Path.Combine(_dir, BasemapOptions.DefaultSeamapFile), _tiles);
+        HttpRequestMessage request = new(HttpMethod.Get, "/basemap/seamap.pmtiles") { Headers = { Range = new RangeHeaderValue(10, 19) } };
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
+        Assert.Equal(_tiles[10..20], await response.Content.ReadAsByteArrayAsync());
     }
 
     [Fact]
@@ -216,7 +249,7 @@ public sealed class BasemapHostFacts : IDisposable
     [Fact]
     public void Resolver_rejects_a_font_stack_that_climbs_out()
     {
-        BasemapFiles files = new(Options.Create(new BasemapOptions { Directory = _dir }));
+        BasemapFiles files = new(Options.Create(new BasemapOptions { Directory = _dir }), Options.Create(new PlacesOptions()));
 
         Assert.True(files.Glyphs("..", "0-255.pbf").IsFailure);
         Assert.True(files.Glyphs("a/b", "0-255.pbf").IsFailure);

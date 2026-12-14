@@ -20,8 +20,8 @@ export function basemapTokenFor(base: string): string {
   return currentTokens.get(base) ?? '';
 }
 
-// The key is the plain URL (base plus file), so a renewed token never makes a second instance and a new dated
-// file is a new archive.
+// The key is the plain URL (base plus file), so a renewed token never makes a second instance, a new dated file is a
+// new archive, and the GeoNames file (same base, same token) is a second archive beside the map's.
 export function registerArchive(base: string, tilesFile: string, token: string): PMTiles {
   setBasemapToken(base, token);
   const url = `${base}/${tilesFile}`;

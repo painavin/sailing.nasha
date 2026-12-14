@@ -4339,6 +4339,18 @@
           },
           "tilesFile": {
             "type": "string"
+          },
+          "geoNamesFile": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seamapFile": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
