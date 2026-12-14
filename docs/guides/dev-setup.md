@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Status: **DRAFT** (2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
+> Status: **DRAFT** (2026-12-14: §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -100,7 +100,7 @@ NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run 
 - Add `&name=Navin` (`?user=owner&name=Navin`) to sign in as that sample user under your own display name: it reaches the roles function as the `name` claim, so the people list and the "Tasks for" switch show it; the role, object id and email stay the sample user's.
 - The name is 1 to 60 letters (any script), spaces, hyphens, apostrophes or full stops, anything else is a 400, and signing in without `name` restores the sample name.
 - `/.auth/logout` signs out (and honours a same-site `post_logout_redirect_uri`).
-- The real sign-in is [trial 2](../plan/trials.md#trial-2-sign-in-with-entra-external-id-through-static-web-apps-roles-from-entra-app-roles).
+- The real sign-in is described in [architecture §4](../architecture/architecture.md#4-security-model); how its tenant is set up is in the [users runbook §8](../runbooks/users.md#8-rebuilding-the-sign-in-tenant).
 - (`pnpm dev` forwards only `/api`, so sign in on port 7180.)
 
 **One command (PowerShell 7):**
@@ -488,9 +488,49 @@ az deployment sub what-if --subscription sub-free --location eastus2 --name svna
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
 ```
 
-Once the boat registrations exist ([trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api)), also export `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` before every deploy.
+Once the boat registrations exist ([§5b](#5b-boat-sign-in-the-entra-registrations-and-settings)), also export `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_DEVICE_CLIENT_IDS` before every deploy.
 Without them the deploy clears svnasha-fn's `Nasha__Boat__*` settings and every boat is refused; `what-if` doesn't show app settings, so it won't warn you.
 The same goes for `NASHA_DIRECTORY_TENANT_ID`, `NASHA_DIRECTORY_CLIENT_ID` and `NASHA_WEB_CLIENT_ID` (the logbook's people list, [deploy runbook §3](../runbooks/deploy.md#3-inputs-that-never-go-in-git)).
+
+## 5b. Boat sign-in: the Entra registrations and settings
+
+Decision #32; the checks the server makes and the boat's refresh rule are in [architecture §5.1](../architecture/architecture.md#51-how-the-boats-token-is-checked-and-renewed-decision-32). **Not yet done:** the registrations don't exist, and the boat side isn't built, so whether the Static Web Apps proxy passes `Authorization` unchanged is unconfirmed. Each Azure or Entra change needs Navin's approval first (his sign-in needs the Application Developer role or higher; `what-if` isn't available for Graph resources).
+
+1. **Throwaway credential:** `scripts/trial1-get-token-and-call.sh make-cert` makes a key and a 30-day self-signed certificate in `/private/tmp/claude-501/trial1/` (never in the repo) and prints the public certificate (base64 DER).
+2. **Registrations** (`svnasha-api`: v2 tokens, app role `Boat.CheckIn` for applications, assignment required; `svnasha-boat-gateway`: certificate credential; the role assignment). Outputs `tenantId`, `apiClientId`, `gatewayClientId`:
+   ```bash
+   az deployment group create -g svnasha-rg --name svnasha-boat-identity \
+     --template-file Infra/entra/boatIdentity.bicep \
+     --parameters gatewayCertificate="<output of step 1>"
+   ```
+   Fallback without the Graph extension (same result):
+   ```bash
+   API=$(az ad app create --display-name svnasha-api --sign-in-audience AzureADMyOrg \
+     --app-roles '[{"id":"<uuidgen>","value":"Boat.CheckIn","displayName":"Boat check-in","description":"A boat device may check in.","allowedMemberTypes":["Application"],"isEnabled":true}]' --query appId -o tsv)
+   az ad app update --id "$API" --set api.requestedAccessTokenVersion=2
+   API_SP=$(az ad sp create --id "$API" --query id -o tsv)
+   az ad sp update --id "$API_SP" --set appRoleAssignmentRequired=true
+   GW=$(az ad app create --display-name svnasha-boat-gateway --sign-in-audience AzureADMyOrg --query appId -o tsv)
+   az ad app credential reset --id "$GW" --cert @/private/tmp/claude-501/trial1/gateway.crt --append
+   GW_SP=$(az ad sp create --id "$GW" --query id -o tsv)
+   az rest -m POST -u "https://graph.microsoft.com/v1.0/servicePrincipals/$API_SP/appRoleAssignedTo" \
+     -b "{\"principalId\":\"$GW_SP\",\"resourceId\":\"$API_SP\",\"appRoleId\":\"<the same uuid>\"}"
+   ```
+3. **Point `svnasha-fn` at them** (`boatTenantId`, `boatApiClientId`, `boatDeviceClientIds` in `Infra/main.bicep` become `Nasha__Boat__*` settings, empty by default; they are IDs, not secrets):
+   ```bash
+   export NASHA_DNS_SUBSCRIPTION_ID=$(az account show --subscription sub-paid --query id -o tsv)
+   export NASHA_BOAT_TENANT_ID=<tenantId> NASHA_BOAT_API_CLIENT_ID=<apiClientId> NASHA_BOAT_DEVICE_CLIENT_IDS=<gatewayClientId>
+   az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
+     --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+   az deployment sub create  --subscription sub-free --location eastus2 --name svnasha-site \
+     --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+   az functionapp config appsettings list -g svnasha-rg -n svnasha-fn --query "[?starts_with(name,'Nasha__Boat')]"
+   ```
+   `what-if` can't show `siteConfig.appSettings`, so the last command is the check. **Every later deploy must export the same three variables**, or it clears them and every boat is refused (fail closed, logged as an error).
+4. **Try it:** `scripts/trial1-get-token-and-call.sh call` with `NASHA_BOAT_TENANT_ID`, `NASHA_BOAT_API_CLIENT_ID` and `NASHA_BOAT_GATEWAY_CLIENT_ID` exported. It gets a token (expect `expires_in` 3600 to 5400, `roles` = [`Boat.CheckIn`]) and calls `POST /api/boat/trial-echo` (`Libs/NashaApi/Boat/BoatTrialApi.cs`), which reads `Authorization` first, then `X-Boat-Authorization`, and answers 200 `{clientId, servicePrincipalId, expiresAt, tokenHeader}` or a bare 403. Expect:
+   - 200 with `tokenHeader: Authorization` if the proxy forwards it; 403 (the log, in Application Insights `traces` as `Boat token in ... refused`, shows a foreign `iss`) if it replaces it, then use `X-Boat-Authorization` (200 expected);
+   - no token or a tampered token: 403; straight to `svnasha-fn`: 401; `/api/health` through `www`: 200.
+5. **Clean up:** `scripts/trial1-get-token-and-call.sh clean`; deleting `svnasha-boat-gateway` revokes the throwaway credential.
 
 ## 6. Local secret scan
 

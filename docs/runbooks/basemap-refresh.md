@@ -1,6 +1,6 @@
 # Runbook: refreshing the basemap and the GeoNames files from the Azure portal
 
-> Status: **DRAFT** (2026-12-14: section 3d, the GeoNames PMTiles file: built with tippecanoe on a Mac and measured, then uploaded; the upload not yet run; 2026-12-13: section 3c, the GeoNames world file, not yet run; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the GeoNames file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
+> Status: **DRAFT** (2026-12-14: trial link; earlier: 2026-12-14: section 3d, the GeoNames PMTiles file: built with tippecanoe on a Mac and measured, then uploaded; the upload not yet run; 2026-12-13: section 3c, the GeoNames world file, not yet run; 2026-12-11; the world copy, the fonts and sprites upload counts and the same-account dated copy are verified in production; the setting is set to the dated file in the 2026-12-11 export, `current.json` is absent so the fallback is never used, 2026-12-12). How to put a new Protomaps basemap, and the GeoNames file that gives a segment its country, into the private `basemap` container without downloading them to a dev box. Background and the URL contract: [Basemap](../guides/basemap.md). Decision [#86](../decisions/README.md).
 
 ## 1. What this does and why
 
@@ -91,7 +91,7 @@ The font names and the `sprites/v4` path are the ones `@protomaps/basemaps` 5.x 
 ## 3c. GeoNames, the whole world (place names)
 
 GeoNames (geonames.org, CC BY 4.0, so the site must credit it when it shows a name from it) is a gazetteer of about 12 million named places: islands and cays, bays, harbours, anchorages, marinas and towns, with coordinates and a country code.
-It is the recommended second source for place names beside our tiles (open item #90; [Trial 7](../plan/trials.md#trial-7-place-names-from-our-own-map-tiles)); Trial 8 measures how good it is for our 39 points.
+It is the recommended second source for place names beside our tiles (open item #90; decisions #88, #131 and #132).
 The whole-world file `allCountries.zip` is **422,598,535 bytes** (checked 2026-12-12; it is rebuilt daily, so the size changes) and holds one tab-separated text file of about 1.5 GB.
 It goes in the same private `basemap` container at the root, named like the tiles: `geonames-<yyyymmdd>.zip` (the date of the copy), stored as downloaded, so nothing is unpacked or changed on the way.
 Nothing reads it yet.

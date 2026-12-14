@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Status: **DRAFT** (2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Status: **DRAFT** (2026-12-14: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](../guides/dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come from [decision #29](../decisions/README.md) and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -101,7 +101,7 @@ az deployment sub what-if --subscription sub-free --location eastus2 --name svna
 az deployment sub create --subscription sub-free --location eastus2 --name svnasha-site \
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
 
-# 3. Every time: production still refuses a forged identity (trial 2, tests 7 and 8).
+# 3. Every time: production still refuses a forged identity (tests 7 and 8 of the sign-in, [architecture §4](../architecture/architecture.md#4-security-model)).
 scripts/check.sh live
 ```
 
@@ -120,7 +120,9 @@ The options are listed in §9:
 Until one is chosen, nothing tells you if `svnasha-fn` stops after a deploy, and a stopped app can't alert about itself, so check `https://www.sailingnasha.com/api/health` by hand after every deploy (below).
 
 **Step 3 is not optional.** `scripts/check.sh live` runs [`scripts/check-live-auth.sh`](../../scripts/check-live-auth.sh): a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get **401**, and the same header sent through `www` must not come back as Owner.
-What keeps direct calls out is the *Azure Static Web Apps (Linked)* identity provider that linking added to the function app, and Microsoft doesn't document whether a redeploy can reset it ([trials.md, Trial 2 risks](../plan/trials.md#t2-risks-and-open-points)).
+What keeps direct calls out is the *Azure Static Web Apps (Linked)* identity provider that linking added to the function app's authentication settings: the function app then accepts only proxied traffic.
+Unlinking deliberately leaves that provider in place, and `az staticwebapp backends unlink --remove-backend-auth` removes it ([bring your own functions](https://learn.microsoft.com/azure/static-web-apps/functions-bring-your-own#unlink-an-azure-functions-app)); **never run the unlink with `--remove-backend-auth`.**
+Microsoft doesn't document whether a Bicep redeploy of the `Microsoft.Web/sites` resource can reset it, so we don't declare `authsettingsV2` ourselves (it could fight the link) and check after every deploy instead.
 If the check fails, stop: re-link the backend (§5.2) and re-run it before anything else is deployed.
 CI runs the same script after every API deploy.
 

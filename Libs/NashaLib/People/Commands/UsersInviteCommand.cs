@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "users invite": the proven way to add a person (trials, T2 results). Opens the sign-up window, emails the person a link
+ *      "users invite": the proven way to add a person (users runbook section 1). Opens the sign-up window, emails the person a link
  *      and returns; "users finish" gives the role and closes the window (decisions #55, #59). --wait keeps the old
  *      wait-assign-close behaviour, closing the window on every way out.
  *

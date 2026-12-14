@@ -143,7 +143,7 @@ This is the table of contents for every project document. **Add new documents he
 **Sign-in live (2026-12-08):**
 - Entra External ID tenant `svnasha`, email one-time code only (decision #34), roles as **Entra app roles** on `svnasha-web` (decision #35).
 - Navin is signed in as **Owner**.
-- Trial 2 results, the real claim shape and how to invite someone (a short sign-up window, not the admin center) are in [plan/trials.md, T2 results](plan/trials.md#t2-results).
+- The real claim shape is in [architecture §4](architecture/architecture.md#4-security-model) ("Platform facts"); how to invite someone (a short sign-up window, not the admin center) is in the [users runbook §1](runbooks/users.md#1-why-sign-up-has-to-be-opened-to-add-someone).
 - CI proves after every API publish that a forged identity is refused (`scripts/check-live-auth.sh`).
 - **Sign-in loop fixed (2026-12-08):** Static Web Apps sends `globalHeaders` on its own sign-in redirects, and the old `public, max-age=300` let the browser replay a 302 and loop sign-in until a 500.
 - The global `Cache-Control` is now `no-cache`, kept so by `swa-config.test.ts` and checked live by `scripts/check-live-auth.sh` ([site plumbing §3](architecture/site-plumbing.md)).
@@ -192,7 +192,7 @@ This is the table of contents for every project document. **Add new documents he
 
 **Trial 1 prepared, not run:**
 - Boat sign-in with Entra client credentials (decision #32).
-- Needs Navin's approval for `svnasha-api` (with the `idtyp` optional claim) and `svnasha-boat-gateway` in the workforce tenant, plus the three `Nasha__Boat__*` settings ([trials §1](plan/trials.md)).
+- Needs Navin's approval for `svnasha-api` (with the `idtyp` optional claim) and `svnasha-boat-gateway` in the workforce tenant, plus the three `Nasha__Boat__*` settings ([dev-setup §5b](guides/dev-setup.md#5b-boat-sign-in-the-entra-registrations-and-settings)).
 
 **Merging two sign-ins of one person (decision #62, 2026-12-09):**
 - `NashaApp logbook reassign-person --from --to [--include-authors] [--retire-from] [--apply]` moves projects' and tasks' `assignedTo` (and, with the flag, authorship) from the old object id to the new, retires the old person document and leaves updated times alone.
@@ -276,8 +276,8 @@ This is the table of contents for every project document. **Add new documents he
 - How to run, seed and wipe it, with PowerShell equivalents, and what it can't prove: [dev-setup §3](guides/dev-setup.md#local-data-in-sqlite-decision-48).
 
 **Still open with Navin:**
-- Trial 2 tests 3, 5, 8b and 9 (need a second test email).
-- Test 6 (session length, started 2026-12-08 13:40 UTC).
+- Sign-in tests 3, 5, 8b and 9 (a second test email and an unknown email) were never run; whether they are wanted is open item #115.
+- Test 6 (session length, started 2026-12-08 13:40 UTC; Static Web Apps' real length is still not measured).
 - The secret-rotation reminder for 2027-05-06.
 - Which other items from the standard-offerings review to adopt (backups as configuration, Astro blog tooling, geometry libraries, ACS suppression lists, Cosmos full-text search, App Insights page views, an availability-test alarm path).
 - The LICENSE.
@@ -376,7 +376,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Reading API timing](runbooks/api-timing.md) | DRAFT | `Server-Timing` header, the `ApiSlow`, `ApiColdStart` and `HostStart` log lines, Cosmos and Blob dependencies, and ready-to-paste KQL (slowest calls, p50/p95, cold starts, restarts, RU per call) |
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
 | [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
-| [Trials](plan/trials.md) | DRAFT | Trial questions, setup, the exact steps to run and the results. Trial 1 (boat sign-in with Entra client credentials through the site's `/api`, decision #32) and trial 2 (sign-in with an External ID email code, roles from Entra app roles, decisions #34 and #35) are prepared, not run |
+| [Trials](plan/trials.md) | DRAFT | Only the trials not yet closed: trial 1 (boat sign-in, prepared, never run) and the never-run leftovers; closed trials are removed |
 | [Admin settings](guides/admin-settings.md) | DRAFT | The guide to the settings system (defaults: the reference below; design choices and categories included): the catalog and the wired-key rule, adding a setting, the per-area Cosmos documents, the per-setting ETag save, audit entries, `ISettingsReader` and the IOptionsMonitor source, privacy zones, the Entra read-only rows, `GET/PUT/DELETE /api/settings` and `NashaApp settings` (list, get, set, reset, export and import of the whole set as one file, docs), the privacy zone dialog, the time zone menu, the people list, the `/admin/` page |
 | [Settings reference](guides/settings-reference.md) | DRAFT | **Generated** (`NashaApp settings docs`): every setting with its default, range, unit, wired or Coming soon, who may edit it, what reads it and its source; one anchor per key (`settings-reference.md#nasha-public-holdbacknm`). The only place a default is listed |
 | [Audience labels](plan/audience-labels.md) | DRAFT | Every place the site names the visitor's audience or role, with a proposal for each, for Navin to fill in before the labels are removed |

@@ -1,5 +1,5 @@
 // Entra app registrations for boat sign-in (decision #32, T3). Microsoft Graph resources only, no Azure ones.
-// Deployed by hand after Navin approves (what-if doesn't cover Graph resources); see docs/plan/trials.md, trial 1.
+// Deployed by hand after Navin approves (what-if doesn't cover Graph resources); see docs/guides/dev-setup.md section 5b.
 extension microsoftGraphV1
 
 @description('Prefix for the registrations\' unique names; a non-prod environment adds a suffix, as in main.bicep.')

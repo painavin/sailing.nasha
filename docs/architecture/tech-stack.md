@@ -1,6 +1,6 @@
 # SV Nasha: technology, tools and dev setup
 
-> Status: **DRAFT for review** (2026-12-11; §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Status: **DRAFT for review** (2026-12-14: §10 trials list; earlier: 2026-12-11; §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [requirements.md](../product/requirements.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -87,7 +87,7 @@ Examples of NashaApp verbs:
   - It mimics `/.auth/me` and the `x-ms-client-principal` header that Static Web Apps sends ([architecture §4](architecture.md#4-security-model)).
 - **Boat check-ins locally:**
   - The boat authenticates with an Entra access token (decision #32), checked by NashaApi's `BoatTokenValidator`, so the same check runs under NashaWeb and NashaFn.
-  - Local check-ins use a token for the same `svnasha-api` registration; see [trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api).
+  - Local check-ins use a token for the same `svnasha-api` registration; see [dev-setup §5b](../guides/dev-setup.md#5b-boat-sign-in-the-entra-registrations-and-settings).
 
 **Conventions carried over from paisa:**
 
@@ -175,7 +175,7 @@ Notes on the rows above:
 | Item | Choice | Status | Why |
 |---|---|---|---|
 | Compute | **Azure Functions, Flex Consumption**, **.NET 11 isolated worker**, with ASP.NET Core integration for HTTP. **Capped at 1 instance** per function group (decision #30): a few visitors a day plus the boat's check-ins. | Decided | HTTP API, boat check-ins, scheduled jobs, blob events. |
-| Boat authentication | **OAuth 2.0 client credentials against Entra ID** (decision #32, replacing mutual TLS). Boats call `https://www.sailingnasha.com/api/boat/...`. Details in the list below the table. | Trial 1 | Whether the token survives the Static Web Apps proxy, the Bicep for Entra, and token lifetime: [trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api). |
+| Boat authentication | **OAuth 2.0 client credentials against Entra ID** (decision #32, replacing mutual TLS). Boats call `https://www.sailingnasha.com/api/boat/...`. Details in the list below the table. | Trial 1 | Whether the token survives the Static Web Apps proxy, the Bicep for Entra, and token lifetime: [architecture §5.1](architecture.md#51-how-the-boats-token-is-checked-and-renewed-decision-32). |
 | Long-running workflows | **Durable Functions** (.NET isolated) for alarm escalation (wait for acknowledgement, otherwise alert the next person), float-plan deadlines, command expiry, and camera auto-off | Proposed | Flex supports Durable Functions with the Azure Storage or Durable Task Scheduler back ends. |
 | Validation and API contract | C# request and response records with **System.Text.Json** and validation. An **OpenAPI** document is generated at build time, and the TypeScript API client in `Webs/NashaSite/src/api/` is generated from it (for example with `openapi-typescript`). | Proposed | One contract for the front end, the boat's check-in (T2–T6), and later the AI connector (LP10). |
 | Azure SDKs | `Microsoft.Azure.Cosmos`, `Azure.Storage.Blobs` (user-delegation SAS: the media links and the basemap token), `Azure.Identity` (**managed identity, no keys in code**), `Azure.Communication.Email`, plus Key Vault references for secrets. **`Microsoft.Data.Sqlite`** for the Local-only SQLite store (#48; plain SQL, no EF) | Proposed | |
@@ -334,13 +334,10 @@ Notes on the rows above:
 
 A **trial** is a short experiment that proves a risky technical assumption before we build on it.
 (Older entries in the decision log call these "spikes".)
+Only trials not yet closed are listed; closed ones (decided and built) are removed, with their outcome in the decision log and the owning docs. [plan/trials.md](../plan/trials.md) holds them. **Numbering:** [plan §0b](../plan/plan.md#0b-trials) and [architecture §7](architecture.md#7-decided-by-trials-update-this-doc-when-each-ends).
 
-| # | Trial | What decides it |
-|---|---|---|
-| 1 | Boat sign-in with Entra client credentials through the site's `/api` (decision #32; replaced the mutual-TLS trial) | Whether the boat's token reaches our code through the Static Web Apps proxy, in `Authorization` or in `X-Boat-Authorization` ([trials §1](../plan/trials.md#trial-1-boat-sign-in-through-the-sites-api)) |
-| 2 | Static Web Apps (Standard) linked to Flex Functions, with Entra External ID: sign-in with an email code (decision #34), Entra app roles passed on by the roles function (decision #35) | The sign-in design |
-| 3 | Astro static build triggered on publish, with private content kept out of every build | The publishing model |
-| 4 | Map tiles: PMTiles on Blob compared with MapTiler and Azure Maps | The map provider, and its cost |
-| 5 | Magick.NET (including HEIC) on Flex Consumption Linux: works, package size, cold start | The image pipeline |
-| 6 | Cosmos DB free tier: full-text search, and how much telemetry it can take in | The search approach and how often the boat checks in |
-| 7 | Place names from our own map tiles (open items #6 and #70): can C# read the PMTiles by byte range, and what do the tiles name | Whether names come from our tiles, from tiles plus GeoNames, or are region only ([trials §7](../plan/trials.md#trial-7-place-names-from-our-own-map-tiles)) |
+1. **Boat sign-in with Entra client credentials through the site's `/api`** (decision #32): prepared, never run (the boat side isn't built). Held in [architecture §5.1](architecture.md#51-how-the-boats-token-is-checked-and-renewed-decision-32) and [dev-setup §5b](../guides/dev-setup.md#5b-boat-sign-in-the-entra-registrations-and-settings).
+3. **Magick.NET (including HEIC) on Flex Consumption Linux** (the image pipeline): not run; on hold since decision #58 moved note photos to the browser.
+4. **Cosmos DB free tier:** full-text search and telemetry volume (the search approach, how often the boat checks in): not run.
+5. **Astro static build triggered on publish,** with private content kept out of every build: not run.
+6. **Map tiles:** PMTiles on Blob compared with MapTiler and Azure Maps: not run as a trial; the PMTiles basemap is built ([basemap guide](../guides/basemap.md)).
