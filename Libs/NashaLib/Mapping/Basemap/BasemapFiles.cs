@@ -21,7 +21,7 @@ using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
 
-namespace NashaLib.Basemap;
+namespace NashaLib.Mapping.Basemap;
 
 public sealed record BasemapFile(string PhysicalPath, string ContentType);
 
