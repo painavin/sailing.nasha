@@ -38,7 +38,7 @@ public sealed class SplitterLegFingerprintFacts
     [Fact]
     public void TheLegsOfTheMadeUpTrackAreWhatTheyWereBeforeAStayLostItsSpeeds()
     {
-        // Rules version 7 moved each Leg's start and end to the neighbouring Stay's boundary GPS fix, so the hash was recorded again then.
+        // Each Leg starts and ends at the neighbouring Stay's boundary GPS fix.
         SyntheticTrack track = new SyntheticTrack().Start().Stay(840).Sail(120).Stay(1320).Sail(200).Stay(900);
 
         LegStaySplit split = new LegStaySplitter(FakeZones.Always("UTC")).Split(Vessels.Nasha, track.GpsFixes, new SplitRules(new SegmentOptions(), "UTC"));

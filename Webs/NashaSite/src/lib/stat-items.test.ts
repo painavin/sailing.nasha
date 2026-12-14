@@ -11,7 +11,6 @@ const stats: LifetimeStats = {
   nightsOnMooring: 1,
   nightsInMarina: 0,
   countriesVisited: 6,
-  pending: [],
 };
 
 describe('statItems', () => {

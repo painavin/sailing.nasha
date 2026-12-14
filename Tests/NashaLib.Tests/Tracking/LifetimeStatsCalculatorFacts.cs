@@ -63,8 +63,7 @@ public class LifetimeStatsCalculatorFacts
     {
         LifetimeStats stats = Calculate();
 
-        Assert.Equal((_since, _computedAt, LifetimeStatsCalculator.DetectorVersion), (stats.Since, stats.ComputedAt, stats.DetectorVersion));
-        Assert.Equal("stored-legs-2", stats.DetectorVersion);
+        Assert.Equal((_since, _computedAt), (stats.Since, stats.ComputedAt));
     }
 
     [Fact]
@@ -119,14 +118,7 @@ public class LifetimeStatsCalculatorFacts
         LifetimeStats stats = Calculate(Leg(_since.AddDays(1), 1852));
 
         Assert.Equal([0, 0, 0, 1, 0], [stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina, stats.NightsOnPassage, stats.CountriesVisited]);
-        Assert.Equal("stored-legs-3", stats.Sources[LifetimeCounters.NightsOnPassage]);
-        Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.MilesSailed]);
-        Assert.Equal("stored-legs-2", stats.Sources[LifetimeCounters.Passages]);
-        Assert.All(
-            new[] { LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina },
-            counter => Assert.Equal("stored-stays-2", stats.Sources[counter]));
-        Assert.Equal(LifetimeSources.StoredCountries1, stats.Sources[LifetimeCounters.CountriesVisited]);
-        Assert.Equal(LifetimeCounters.All.Count, stats.Sources.Count);
+        Assert.Equal(1, stats.Passages);
     }
 
     private static Segment In(Segment segment, string? country) => segment with { Country = country };
@@ -182,7 +174,6 @@ public class LifetimeStatsCalculatorFacts
         Assert.True(stats.SameResultAs(stats with { ComputedAt = _computedAt.AddHours(1) }));
         Assert.False(stats.SameResultAs(stats with { MilesSailedNm = stats.MilesSailedNm + 0.1 }));
         Assert.False(stats.SameResultAs(stats with { Passages = stats.Passages + 1 }));
-        Assert.False(stats.SameResultAs(stats with { Sources = new Dictionary<string, string>(stats.Sources) { [LifetimeCounters.Passages] = "x" } }));
         Assert.False(stats.SameResultAs(null));
     }
 

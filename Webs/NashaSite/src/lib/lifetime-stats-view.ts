@@ -1,7 +1,7 @@
 // Fills the stats bar in the browser (StatsBar.astro). The markup is built with dashes; this swaps in the numbers,
 // or says in plain words that they could not be loaded and leaves the dashes.
 import { createApiClient } from '../api/client';
-import { fetchLifetimeStats, LIFETIME_FAILED, PENDING_NOTE } from './lifetime-stats';
+import { fetchLifetimeStats, LIFETIME_FAILED } from './lifetime-stats';
 import { statItems } from './stat-items';
 import type { LifetimeStats } from './lifetime-stats';
 
@@ -19,8 +19,6 @@ export interface StatsRoot {
   }[];
   /** The live region: filled only when the load fails. */
   readonly status: TextTarget;
-  /** A quiet note (not live) for counters still pending. */
-  readonly note: TextTarget;
   setBusy(busy: boolean): void;
 }
 
@@ -39,14 +37,12 @@ export function showStats(root: StatsRoot, stats: LifetimeStats): void {
       counter.unitSpoken.textContent = item.unit.spoken;
     }
   });
-  root.note.textContent = stats.pending.length > 0 ? PENDING_NOTE : '';
   root.status.textContent = '';
   root.setBusy(false);
 }
 
 export function showFailure(root: StatsRoot): void {
   root.status.textContent = LIFETIME_FAILED;
-  root.note.textContent = '';
   root.setBusy(false);
 }
 
@@ -69,7 +65,6 @@ function rootOf(element: Element): StatsRoot {
       };
     }),
     status: find('[data-stats-status]'),
-    note: find('[data-stats-note]'),
     setBusy: (busy) => {
       find('[data-stats-list]').setAttribute('aria-busy', String(busy));
     },

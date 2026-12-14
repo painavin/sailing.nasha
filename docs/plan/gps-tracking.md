@@ -65,7 +65,7 @@ In words:
 - **Dedupe:** the document `id` is `{source}:{sourceGpsFixId}` inside the partition `/vesselId` + `/day` (the UTC day **of the GPS fix, never of receipt**), so a repeated GPS fix is a conflict that is ignored.
 - **Dates in the database are UTC epoch milliseconds** (a rule being built, see §3.0); the API stays ISO.
 - **Raw payloads are always kept** (immutable blob), so any parser can be re-run.
-- **Derived data is rebuildable** from the archive and carries the detector's version.
+- **Derived data is rebuildable** from the archive.
 - **Public and private are two outputs**, never one filter over the other; public records live in their own place (see §2).
 - **The GPS fix store sits behind an interface**, so Cosmos could be replaced by a time-series database for many boats without touching ingest, the detector or the privacy layer.
 
@@ -92,7 +92,7 @@ In words:
 | Merging Signal K position, speed and course into one GPS fix | **Open** | They arrive as separate paths with slightly different timestamps. |
 | Which container holds source events and message texts | **Open** | Permanent, private; message text is never public. |
 | Vocabulary: a **Passage** is a whole journey (for example BVI to Fort Lauderdale); it is made of **Segments**; a Segment is a **Leg** (underway) or a **Stay** (anchor, mooring, marina or other) | **Proposed** (2026-12-10) | Raw GPS fixes in, Segments out of the detector, Passages grouped from Segments. |
-| Derived data is **versioned and rebuildable** from the GPS fixes; everything a person edits (names, grouping, stay kind, people aboard, photos) is kept apart and survives a rebuild | **Proposed** | A new detector version never destroys an edit. |
+| Derived data is **rebuildable** from the GPS fixes; everything a person edits (names, grouping, stay kind, people aboard, photos) is kept apart and survives a rebuild | **Proposed** | A new detector never destroys an edit. |
 | Where derived data lives: Segments and Passages as records in the `logbook` container (`type` segment, passage); simplified tracks as blobs in a new private container | **Proposed** | The blob container name and the public-track location are still to choose. |
 | Libraries: NetTopologySuite (geometry, simplification, spatial index), NetTopologySuite.IO.GPX, GeoTimeZone; our own small stay-point detector; Open-Meteo for wind and waves first | **Proposed** | Details and checks in §3.3a. |
 | First iteration: run the real pipeline with an **empty detector** (D0) and show the track on a map | **Proposed** | The structure comes first, the clever parts are added on top. |
@@ -154,7 +154,7 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 
 **What is built is described, rule by rule, in [GPS fix processing](../architecture/gps-fix-processing.md); this plan keeps the ladder and what is not built.**
 
-**The idea.** Raw GPS fixes go through a fixed pipeline, and every later feature is a new stage or a new detector version added on top, never a rewrite.
+**The idea.** Raw GPS fixes go through a fixed pipeline, and every later feature is a new stage or a new detector added on top, never a rewrite.
 
 ```mermaid
 flowchart LR
@@ -180,7 +180,7 @@ In words: raw GPS fixes are cleaned of outliers, labelled moving or stopped (wit
 - Later: wind (speed minimum, average and maximum, direction, true wind angle), waves (height, period, direction), engine hours, solar, battery; people aboard; photos.
 
 **Derived records** are small:
-- A Segment record (kind, optional stay kind, times, places, the metrics above, the detector version, a reference to its simplified track).
+- A Segment record (kind, optional stay kind, times, places, the metrics above, a reference to its simplified track).
 - A Passage record (its Segments in order, the roll-ups, name, people, notes).
 - A conditions record per Segment (source and version, so a measured value and a reanalysis value can sit side by side).
 
@@ -192,7 +192,7 @@ In words: raw GPS fixes are cleaned of outliers, labelled moving or stopped (wit
   - `NashaApp tracking process` (dry run by default, `--apply`, `--rebuild`).
   - `GET /api/tracking/segments` (private roles only) with each Leg's track as GeoJSON.
   - **Not built from the original wording:** the simplified track blob, and the site showing Segments on a map.
-  - Tests: the same GPS fixes give the same Segments, a rerun changes nothing, a new splitter version replaces the old output cleanly.
+  - Tests: the same GPS fixes give the same Segments, a rerun changes nothing, a Rebuild replaces the old output cleanly.
 - [x] **D1 Motion and stays** (built 2026-12-10).
   - Moving versus stopped from speed with hysteresis.
   - An outlier gate for GPS jumps (a gate, not a filter).

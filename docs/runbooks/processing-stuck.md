@@ -11,7 +11,7 @@
 | An alert "svnasha-process-poison-alert" | A request failed all its attempts and sits in `process-requests-poison` | Section 2 |
 | The last summary says "Stopped after step N" | The time budget ran out | Run the rest by hand (section 4) |
 | The last summary says "Skipped: no privacy zone is set" | No zone in the settings, so nothing is published | Add a zone in the settings; this is by design |
-| The public page is empty | The public passages are computed at request time ([why](../architecture/gps-fix-processing.md#65-what-changes-the-answer-and-when)): no privacy zone is saved with the rules on, segments of another splitter version are stored (run `tracking process --apply --rebuild`), or the delay and the newest Leg hold everything back. Nothing is stored, so there is nothing to refresh | Check the zone setting, then the rebuild |
+| The public page is empty | The public passages are computed at request time ([why](../architecture/gps-fix-processing.md#65-what-changes-the-answer-and-when)): no privacy zone is saved with the rules on, segments were built under older rules (run `tracking process --apply --rebuild`), or the delay and the newest Leg hold everything back. Nothing is stored, so there is nothing to refresh | Check the zone setting, then the rebuild |
 
 ## 2. A poisoned request
 

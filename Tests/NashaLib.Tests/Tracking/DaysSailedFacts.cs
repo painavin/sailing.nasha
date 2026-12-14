@@ -57,15 +57,4 @@ public sealed class DaysSailedFacts
         Assert.Equal(1, Days(LegOf(Utc(5, 10, 20), Utc(5, 10, 21), "Asia/Tokyo"), LegOf(Utc(5, 11, 2), Utc(5, 11, 3), "UTC")));
         Assert.Equal(2, Days(LegOf(Utc(5, 10, 20), Utc(5, 10, 21), "Asia/Tokyo"), LegOf(Utc(5, 10, 2), Utc(5, 10, 3), "UTC")));
     }
-
-    [Fact]
-    public void AnOldRecordWithoutTheFieldReadsZeroAndTheResultDiffersSoTheNextRecountWritesIt()
-    {
-        LifetimeStats current = LifetimeStatsCalculator.Calculate(new LifetimeStatsRequest([LegOf(Utc(5, 10, 2), Utc(5, 10, 5))], _since, _computedAt));
-        LifetimeStats old = current with { DaysSailed = 0 };
-
-        Assert.Equal(0, old.DaysSailed);
-        Assert.False(current.SameResultAs(old));
-        Assert.Equal("stored-legs-4", current.Sources[LifetimeCounters.DaysSailed]);
-    }
 }

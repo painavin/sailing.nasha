@@ -119,7 +119,6 @@ public sealed class LifetimeStatsProcessorFacts
         Assert.True(first.Changed);
         Assert.False(second.Changed);
         Assert.Equal(first.Stats.MilesSailedNm, second.Stats.MilesSailedNm);
-        Assert.Equal(first.Stats.Sources, second.Stats.Sources);
         Assert.Equal(first.Stats.ComputedAt.AddMinutes(5), second.Stats.ComputedAt);
         Assert.Empty(_audit.Entries.Last().ChangedFields);
     }
@@ -297,10 +296,10 @@ public sealed class LifetimeStatsProcessorFacts
 
         string output = _console.OutWriter.ToString();
         Assert.True(result.IsSuccess);
-        Assert.Contains("Miles sailed: 0.5 nm (stored-legs-2)", output, StringComparison.Ordinal);
-        Assert.Contains("Passages: 1 (stored-legs-2)", output, StringComparison.Ordinal);
-        Assert.Contains("Nights at anchor: 0 (stored-stays-2)", output, StringComparison.Ordinal);
-        Assert.Contains("Countries visited: 0 (stored-countries-1)", output, StringComparison.Ordinal);
+        Assert.Contains("Miles sailed: 0.5 nm", output, StringComparison.Ordinal);
+        Assert.Contains("Passages: 1", output, StringComparison.Ordinal);
+        Assert.Contains("Nights at anchor: 0", output, StringComparison.Ordinal);
+        Assert.Contains("Countries visited: 0", output, StringComparison.Ordinal);
         Assert.Contains("(live, no delay); 1 stored leg(s) read.", output, StringComparison.Ordinal);
         Assert.Contains("Record: lifetime-stats:nasha", output, StringComparison.Ordinal);
         Assert.Contains("the record was written with new numbers", output, StringComparison.Ordinal);

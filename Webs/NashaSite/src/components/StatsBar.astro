@@ -46,10 +46,9 @@ const items = statItems();
       </div>
     ))}
   </dl>
-  {/* One line is always reserved, so a failure or a note never moves the page. Only the status is a live region. */}
+  {/* One line is always reserved, so a failure never moves the page. Only the status is a live region. */}
   <div class="mt-4 min-h-6 text-sm">
     <p role="status" aria-live="polite" data-stats-status></p>
-    <p data-stats-note></p>
   </div>
   <slot />
 </section>

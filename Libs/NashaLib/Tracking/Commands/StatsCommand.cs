@@ -87,14 +87,14 @@ internal sealed class StatsCommand(LifetimeStatsProcessor processor, ProcessRunn
         CultureInfo number = CultureInfo.InvariantCulture;
         TextWriter output = console.Out;
         await output.WriteLineAsync(apply ? "Lifetime stats" : "Dry run: lifetime stats");
-        await output.WriteLineAsync(string.Create(number, $"  Miles sailed: {stats.MilesSailedNm:0.0} nm ({stats.Sources[LifetimeCounters.MilesSailed]})"));
-        await output.WriteLineAsync(string.Create(number, $"  Passages: {stats.Passages} ({stats.Sources[LifetimeCounters.Passages]})"));
-        await output.WriteLineAsync(string.Create(number, $"  Nights at anchor: {stats.NightsAtAnchor} ({stats.Sources[LifetimeCounters.NightsAtAnchor]})"));
-        await output.WriteLineAsync(string.Create(number, $"  Nights on moorings: {stats.NightsOnMooring} ({stats.Sources[LifetimeCounters.NightsOnMooring]})"));
-        await output.WriteLineAsync(string.Create(number, $"  Nights in marinas: {stats.NightsInMarina} ({stats.Sources[LifetimeCounters.NightsInMarina]})"));
-        await output.WriteLineAsync(string.Create(number, $"  Nights on passage: {stats.NightsOnPassage} ({stats.Sources[LifetimeCounters.NightsOnPassage]})"));
-        await output.WriteLineAsync(string.Create(number, $"  Days sailed: {stats.DaysSailed} ({stats.Sources[LifetimeCounters.DaysSailed]})"));
-        await output.WriteLineAsync(string.Create(number, $"  Countries visited: {stats.CountriesVisited} ({stats.Sources[LifetimeCounters.CountriesVisited]})"));
+        await output.WriteLineAsync(string.Create(number, $"  Miles sailed: {stats.MilesSailedNm:0.0} nm"));
+        await output.WriteLineAsync(string.Create(number, $"  Passages: {stats.Passages}"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights at anchor: {stats.NightsAtAnchor}"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights on moorings: {stats.NightsOnMooring}"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights in marinas: {stats.NightsInMarina}"));
+        await output.WriteLineAsync(string.Create(number, $"  Nights on passage: {stats.NightsOnPassage}"));
+        await output.WriteLineAsync(string.Create(number, $"  Days sailed: {stats.DaysSailed}"));
+        await output.WriteLineAsync(string.Create(number, $"  Countries visited: {stats.CountriesVisited}"));
         await output.WriteLineAsync(string.Create(
             number, $"  Counted from {stats.Since:yyyy-MM-dd'T'HH:mm:ss'Z'} (live, no delay); {run.LegsRead} stored leg(s) read."));
         foreach (string line in run.Freshness.Lines())

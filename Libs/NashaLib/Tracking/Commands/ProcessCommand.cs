@@ -7,7 +7,7 @@
  *
  *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and Stays (D0, D1). A dry run unless --apply; prints
  *      counts and durations only, never a position, a place or a GPS fix time. --rebuild first removes every stored segment
- *      and works them all out again (a rule change applies forward only), and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot (S5); --apply accepts that.
+ *      and works them all out again, and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot (S5); --apply accepts that.
  *
  * Author
  *
@@ -39,7 +39,7 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
 
         Option<string> vessel = new("--vessel") { Description = "The vessel id.", DefaultValueFactory = _ => Vessels.Nasha };
         Option<bool> apply = new("--apply") { Description = "Store the segments, in loops that each stop a margin before the run budget and start again until nothing is left. Without it nothing is written." };
-        Option<bool> rebuild = new("--rebuild") { Description = "Remove every stored segment first and derive them all again, including their time zones (a threshold change applies forward only; this is the one way to re-judge the old ones)." };
+        Option<bool> rebuild = new("--rebuild") { Description = "Remove every stored segment first and derive them all again, including their time zones (the one way to apply a changed rule to the stored ones)." };
         Command verb = new(VerbName, "Process the GPS fixes not yet processed into legs and stays, looping until nothing is left (dry run unless --apply). Use --rebuild to work out everything again.")
         {
             vessel,

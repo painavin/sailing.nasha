@@ -258,8 +258,6 @@ public sealed class LaidUpCounterFacts
 
         Assert.Equal((3, 2, 4), (stats.NightsAtAnchor, stats.NightsOnMooring, stats.NightsInMarina));
         Assert.Equal(0, stats.NightsOnPassage);
-        Assert.All(new[] { LifetimeCounters.NightsAtAnchor, LifetimeCounters.NightsOnMooring, LifetimeCounters.NightsInMarina }, counter => Assert.Equal(LifetimeSources.StoredStays2, stats.Sources[counter]));
-        Assert.Equal("stored-stays-2", LifetimeSources.StoredStays2);
     }
 
     [Fact]

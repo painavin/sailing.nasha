@@ -53,7 +53,7 @@ public class StatsApiFacts
     private static readonly DateTimeOffset _since = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static readonly string[] _publicFields =
-        ["milesSailed", "passages", "nightsAtAnchor", "nightsOnMooring", "nightsInMarina", "nightsOnPassage", "daysSailed", "countriesVisited", "since", "sources"];
+        ["milesSailed", "passages", "nightsAtAnchor", "nightsOnMooring", "nightsInMarina", "nightsOnPassage", "daysSailed", "countriesVisited", "since"];
 
     private static CancellationToken None => CancellationToken.None;
 
@@ -85,16 +85,10 @@ public class StatsApiFacts
 
         Assert.Equal((321.5, 4, 5, 6, 7, 3), (response.MilesSailed, response.Passages, response.NightsAtAnchor, response.NightsOnMooring, response.NightsInMarina, response.CountriesVisited));
         Assert.Equal(_since, response.Since);
-        Assert.Equal("stored-legs-2", response.Sources["milesSailed"]);
-        Assert.Equal("stored-legs-2", response.Sources["passages"]);
-        Assert.All(
-            new[] { "nightsAtAnchor", "nightsOnMooring", "nightsInMarina" },
-            counter => Assert.Equal("stored-stays-2", response.Sources[counter]));
-        Assert.Equal("stored-countries-1", response.Sources["countriesVisited"]);
     }
 
     [Fact]
-    public async Task WithNoRecordItIsAllZerosAllPendingNeverAnError()
+    public async Task WithNoRecordItIsAllZerosNeverAnError()
     {
         Result<LifetimeStatsResponse> result = await GetAsync(Api(new InMemoryLifetimeStatsStore()));
 
@@ -102,8 +96,6 @@ public class StatsApiFacts
         LifetimeStatsResponse response = result.Value;
         Assert.Equal(0, response.MilesSailed + response.Passages + response.NightsAtAnchor + response.NightsOnMooring + response.NightsInMarina + response.NightsOnPassage + response.DaysSailed + response.CountriesVisited);
         Assert.Equal(_since, response.Since);
-        Assert.Equal(8, response.Sources.Count);
-        Assert.All(response.Sources.Values, source => Assert.Equal("pending", source));
     }
 
     [Fact]
@@ -118,7 +110,17 @@ public class StatsApiFacts
         Assert.DoesNotContain("latitude", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("longitude", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("computedAt", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("sources", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("version", text, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(typeof(LifetimeStatsResponse).GetProperties().Length, _publicFields.Length);
+    }
+
+    [Fact]
+    public void NeitherTheAnswerNorTheStoredRecordCarriesAVersionOrASource()
+    {
+        string[] names = [.. typeof(LifetimeStatsResponse).GetProperties().Concat(typeof(LifetimeStats).GetProperties()).Select(property => property.Name)];
+
+        Assert.DoesNotContain(names, name => name.Contains("Version", StringComparison.Ordinal) || name.Contains("Source", StringComparison.Ordinal));
     }
 
     [Fact]

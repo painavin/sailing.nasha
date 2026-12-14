@@ -34,7 +34,7 @@ public sealed record LegStaySplit(
     int DroppedLegs,
     int DroppedLegGpsFixes)
 {
-    // The checkpoint asked to resume from does not match the GPS fixes (or the rules): nothing was split, the caller starts the Leg again from its start.
+    // The checkpoint asked to resume from does not match the GPS fixes: nothing was split, the caller starts the Leg again from its start.
     public bool ResumeRejected { get; init; }
 
     public int Legs => Segments.Count(segment => segment.Kind == SegmentKind.Leg);
@@ -95,7 +95,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         ResumeInfo? resume = null;
         if (request.Resume is { Checkpoint: { } checkpoint } resumeLeg)
         {
-            // The checkpoint's own GPS fix must be the first accepted one, under the same rules; otherwise it is not trusted.
+            // The checkpoint's own GPS fix must be the first accepted one; otherwise it is not trusted.
             if (accepted.Count == 0 || accepted[0].Time != checkpoint.Time || accepted[0].Latitude != checkpoint.Latitude || accepted[0].Longitude != checkpoint.Longitude)
             {
                 return new LegStaySplit([], gpsFixes.Count, 0, 0, 0, 0, 0, 0, 0) { ResumeRejected = true };

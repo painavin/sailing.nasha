@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Everything the leg and stay splitter reads: the thresholds (SegmentOptions) and the Stay kind guess
- *      (StayKindDetector). The version names them for information; a change applies forward only. BoatTimeZone is only the
+ *      (StayKindDetector). BoatTimeZone is only the
  *      fallback when no zone is found from a position.
  *
  * Author

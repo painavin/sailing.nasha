@@ -4718,8 +4718,7 @@
           "nightsOnPassage",
           "daysSailed",
           "countriesVisited",
-          "since",
-          "sources"
+          "since"
         ],
         "type": "object",
         "properties": {
@@ -4790,12 +4789,6 @@
           "since": {
             "type": "string",
             "format": "date-time"
-          },
-          "sources": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
           }
         }
       },

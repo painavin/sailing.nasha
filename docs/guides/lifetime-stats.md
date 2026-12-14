@@ -13,12 +13,12 @@ The browser fetches it; no count is ever built into a static page (`dist-tests/l
 
 - A **stay** is a stretch where the boat stays in one place (anchored, on a mooring or in a marina).
 - A **night** is a local midnight, in the boat's time zone (Q3), inside a stay's closed span (a stay of three midnights is three nights; one that ends or starts exactly at 00:00 counts that midnight).
-  It is counted by the stay's kind (Anchor, Mooring, Marina or LaidUp; Marina until the Owner or the detector sets it): at anchor, on a mooring, in a marina. A **Laid up** stay (a boat left for a long time, decision #136) counts in none of the three and has no counter of its own. Every other stored stay counts from `Since`, the open one, a hidden one and one inside a privacy zone included (`stored-stays-2`).
-- A **night on passage** is a local midnight inside a Leg, counted for every stored Leg from `Since` (the open one and a hidden one too), in the zone stored on the Leg where it starts (`stored-legs-3`, decision #114). Through several zones it is approximate by at most one night per zone change, and the ship's clocks are not modelled.
-- **Days sailed** (`daysSailed`, `stored-legs-4`, decision #119) is the number of distinct local calendar dates on which any Leg was underway: for every stored Leg from `Since` (the open one and a hidden one too), every date from the date of its start to the date of its end inclusive, in the zone stored on the Leg (the same fallback as nights on passage), and the dates are counted once across all Legs (two Legs on one day count once; dates from different zones are compared as plain calendar dates). A one-night passage touches 2 dates and a 45-day passage 46. A record stored before the counter existed reads 0 until the next recount. The site shows it as the third counter, "Days sailed".
+  It is counted by the stay's kind (Anchor, Mooring, Marina or LaidUp; Marina until the Owner or the detector sets it): at anchor, on a mooring, in a marina. A **Laid up** stay (a boat left for a long time, decision #136) counts in none of the three and has no counter of its own. Every other stored stay counts from `Since`, the open one, a hidden one and one inside a privacy zone included.
+- A **night on passage** is a local midnight inside a Leg, counted for every stored Leg from `Since` (the open one and a hidden one too), in the zone stored on the Leg where it starts (decision #114). Through several zones it is approximate by at most one night per zone change, and the ship's clocks are not modelled.
+- **Days sailed** (`daysSailed`, decision #119) is the number of distinct local calendar dates on which any Leg was underway: for every stored Leg from `Since` (the open one and a hidden one too), every date from the date of its start to the date of its end inclusive, in the zone stored on the Leg (the same fallback as nights on passage), and the dates are counted once across all Legs (two Legs on one day count once; dates from different zones are compared as plain calendar dates). A one-night passage touches 2 dates and a 45-day passage 46. The site shows it as the third counter, "Days sailed".
 - A **passage** is one Leg: a journey with no night in it, because a Stay needs a local midnight ([decision 91](../decisions/README.md#decision-91)), so a lunch stop does not split it (decision 99, [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
   A whole voyage made of several Legs and Stays is several passages.
-- **Countries visited** (`countriesVisited`, `stored-countries-1`, decision #131) is the number of distinct countries stored on the **Stays** from `Since` (decision #133; a Stay's country is that of its centre, an open or hidden Stay counts too). A Leg has no country, so a country the boat only sailed through adds nothing, because a counted country must be where a Stay is. A territory is its own country (Puerto Rico, the British Virgin Islands and Turks and Caicos each count once). A Stay with no stored country counts for nothing until a Rebuild fills it (the counter reads 0 until the production Rebuild has run); the country of a segment is that of the nearest GeoNames place (decision #131), as described in [GPS fix processing §5.3 item 6](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter); the counter itself is unchanged and reads only the stored codes.
+- **Countries visited** (`countriesVisited`, decision #131) is the number of distinct countries stored on the **Stays** from `Since` (decision #133; a Stay's country is that of its centre, an open or hidden Stay counts too). A Leg has no country, so a country the boat only sailed through adds nothing, because a counted country must be where a Stay is. A territory is its own country (Puerto Rico, the British Virgin Islands and Turks and Caicos each count once). A Stay with no stored country counts for nothing until a Rebuild fills it (the counter reads 0 until the production Rebuild has run); the country of a segment is that of the nearest GeoNames place (decision #131), as described in [GPS fix processing §5.3 item 6](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter); the counter itself is unchanged and reads only the stored codes.
 
 ## 3. Options
 
@@ -39,30 +39,26 @@ Interface `ILifetimeStatsStore` (`Tracking/Storage`): `InMemoryLifetimeStatsStor
 | `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `NightsOnPassage`, `CountriesVisited` | The counters |
 | `Since` | The start of the numbers: **whole UTC days only** (F1) |
 | `ComputedAt` | When the processor ran |
-| `DetectorVersion` | The miles source, `stored-legs-2` (the nights' source is `stored-stays-2`, in `Sources`) |
-| `Sources` | Per counter: the detector version that produced it, or `pending` (only while no record is stored) |
 
-**`pending` means no record is stored yet, so the 0 is "not counted yet", not "none".** The site shows the number as served and a quiet note while any counter is pending.
-When a detector lands it only has to fill its number and change its `Sources` entry.
+No record is stored until the first recount; the endpoint then answers zeros.
 
 ## 5. Miles sailed, passages and nights (the measured counters)
 
-**The miles are the sum of the stored closed Legs in the stats window** (`stored-legs-2`), read from the segments only; the public passages play no part ([GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
+**The miles are the sum of the stored closed Legs in the stats window**, read from the segments only; the public passages play no part ([GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
 Distance sailed inside a privacy zone or on a Leg the hold-back withholds **is** counted: the number is the true total and says nothing about where.
 
 **Accuracy we accept:** a straight line between GPS fixes cuts corners, so with sparse GPS fixes the miles read low, never high; haversine is within about 0.5% of the ellipsoid.
 Expect a few percent low on a winding coastal track.
 Good enough for a public headline.
 
-**Passages are counted over the same Legs** (`stored-legs-2`): one per Leg segment that starts at or after `Since`, the open one included, Stays never, with no delay, zones or hold-back.
+**Passages are counted over the same Legs**: one per Leg segment that starts at or after `Since`, the open one included, Stays never, with no delay, zones or hold-back.
 
-**Nights are counted over the stored Stays** (`stored-stays-2`, decision #108): see §2. Changing a stay's kind asks for a processing run, whose second step recounts them.
+**Nights are counted over the stored Stays** (decision #108): see §2. Changing a stay's kind asks for a processing run, whose second step recounts them.
 
 **Order.**
 The processing run builds the segments, then the stats ([GPS fix processing §3.2](../architecture/gps-fix-processing.md#32-the-run-service)). The stats step needs only the segments. The public passages are not a step: they are computed when asked.
 Run alone, `tracking stats` reads the segments as last stored; if new GPS fixes have not been processed yet, the miles do not include them.
 It also prints `Segments last built through <time>` and a warning when the newest GPS fix is later, so a run on old segments is visible.
-After the deploy that introduced this rule the old stored stats still hold the old figure and the old source string until the next stats step runs.
 
 ## 6. Running it
 
@@ -80,9 +76,9 @@ After the deploy that introduced this rule the old stored stats still hold the o
 ## 7. The endpoint
 
 `GET /api/stats/lifetime`, anonymous, in `NashaApi` (`StatsApi`), mapped in NashaWeb and NashaFn.
-Returns `milesSailed` (nm), the five counts, `since` and `sources`; ISO dates; success-only public cache (the Static Web Apps config carries the same rule ahead of its `/api/*` no-store).
+Returns `milesSailed` (nm), the counts, `since`; ISO dates; success-only public cache (the Static Web Apps config carries the same rule ahead of its `/api/*` no-store).
 **No computed-at time is served** (nothing on the site reads one; F1).
-No record yet gives zeros, all `pending`.
+No record yet gives zeros.
 It reads only the stored record: no GPS fixes, positions, GPS fix times or current stay.
 The protections (query string never read, the shared rate limit) and the cache value are in [GPS fix processing §7.3](../architecture/gps-fix-processing.md#73-the-record-and-the-endpoint) and [§10](../architecture/gps-fix-processing.md#10-constants-in-code) (F6, F8).
 A reviewer should check that nothing is added to `LifetimeStatsResponse` that could narrow a position or a recent stay, and that the delay is a deliberate Owner setting (S3; 0 switches the rules off and asks for a confirmation).
