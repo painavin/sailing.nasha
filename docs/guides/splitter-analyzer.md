@@ -53,6 +53,7 @@ The stored (final) segments are never drawn unless asked for.
 
 - a Stay ended by movement: the confirmedAtIdx of the backdate that covers the first GPS fix after it (idx 11 above);
 - a Stay ended by a gap whose average speed says the boat was underway: the first GPS fix after the gap, where the gap is seen (the GPS fix before the gap is then already moving);
+- a Stay ended by a sat-still gap and a fast GPS fix after it: the Stay's time (the attempt's duration and local last time) runs to that GPS fix, which is not a member and starts the Leg (decision #129);
 - a Stay ended by the diameter breaking: the GPS fix that broke it (`brokenByIdx`);
 - a Leg (or a dropped Leg) followed by a Stay: when that Stay is known to be one: the stop is confirmed, it has lasted the Stay minimum and it has spanned a local midnight, whichever comes last, worked out from the GPS fix times and the Stay candidate's zone;
 - the last segment of the window, whether Stay or Leg, is never decided: it stays open, and the live-run block shows what is known. A Leg that is only a Leg once its first movement is confirmed shows as Unknown until then.

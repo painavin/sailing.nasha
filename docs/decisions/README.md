@@ -131,6 +131,7 @@
 | 125 | 2026-12-13 | [A button press sends its own message at once; a failed Rebuild is aborted (no retry, alert at once) and shown once to the Owner, then acknowledged.](#decision-125) | Decided; supersedes the "flag stays set after a failure" and "one message" lines of [#124](#decision-124) |
 | 126 | 2026-12-13 | [A Leg starts at the previous Stay's last GPS fix and ends at the next Stay's first: the boundary GPS fix is in two segments (splitter rules version 7).](#decision-126) | Decided; supersedes the "exactly one Segment" sentence of [GPS fix processing §5.3](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter) |
 | 127 | 2026-12-13 | [There is no splitter version: no rules version, threshold string, stay-kind version, segment stamp or checkpoint version check; a rule change is applied by a Rebuild.](#decision-127) | Decided; supersedes the version-stamp parts of [#110](#decision-110) and [#118](#decision-118) and the "rules version 7" line of [#126](#decision-126) |
+| 129 | 2026-12-13 | [A sat-still gap belongs to the Stay: the Stay's time runs to the first GPS fix after the gap, which starts the Leg and is not a member.](#decision-129) | Decided; refines the gap rule of [#126](#decision-126) |
 | 124 | 2026-12-13 | [The Process positions and Rebuild buttons queue the work and answer 202; the queue handler is the only caller of `ProcessRunner` except the command line.](#decision-124) | Decided; supersedes the "button runs it in the request" line of [#108](#decision-108) and [#113](#decision-113) |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
@@ -2375,4 +2376,12 @@ Navin's decision of 2026-12-12 (open item #88, the outcome of [Trial 7](../plan/
 - **Process settings follow.** The run budget range is 15 to 540 seconds, default 240; the run lease default is 12 minutes; start-up validation refuses a lease that is not longer than the budget plus the stop margin. The values are owned by the [settings reference](../guides/settings-reference.md).
 - **Not changed.** The chunk and requeue design, `maxDequeueCount` 3, the Rebuild (still one pass that cannot stop part way; chunking it is the rest of #108).
 - **Supersedes** the 60 s function timeout part (point 2) of [#70](#decision-70) and the "Functions timeout 60 s" line of the budget text; the Cosmos limits of #70 stay; old bodies are unchanged.
+- **Status:** Decided
+
+<a id="decision-129"></a>
+
+### 129. A sat-still gap belongs to the Stay: the Stay's time runs to the first GPS fix after the gap.
+- **Decided (Navin, 2026-12-13): "make the fix".** Since the gap fix of [#126](#decision-126)/[#127](#decision-127) era the GPS fix after a gap is judged on its own speed, so a tracker that sends one arrival report and one departure report with hours of silence between left a one-GPS-fix stop with no duration: the Stay test failed and three real Stays vanished (their Legs merged).
+- **Rule.** When a stopped stretch ends at a gap longer than the gap setting whose average speed is not above the moving speed, the Stay candidate lasts until the first GPS fix after the gap (the usual "leaving time" of stay point detection). That time is used for the stay-minutes test, the midnight test and the Stay's `End`. The GPS fix is **not a member** (it keeps being judged on its own speed and starts the Leg), so members, count, centre, radius and `EndPosition` are unchanged, and nothing is shared at that boundary. Under-way gaps, diameter breaks, ordinary movement and the end of the data are unchanged.
+- **Applied** by the next Rebuild (no version, [#127](#decision-127)).
 - **Status:** Decided

@@ -230,7 +230,7 @@ public sealed class IncrementalPassageLogFacts
         Assert.Equal(all[pingIdx].Time, expected.First(segment => segment.Kind == SegmentKind.Leg).Start);
 
         // Cut just before the gap, at the GPS fix after it, a few after, and well past the moving time.
-        foreach (int cut in new[] { pingIdx, pingIdx + 1, pingIdx + 4, pingIdx + 20 })
+        foreach (int cut in new[] { pingIdx - 1, pingIdx, pingIdx + 1, pingIdx + 4, pingIdx + 20 })
         {
             PassageLogRig live = new();
             await live.WriteAsync(all.Take(cut));
