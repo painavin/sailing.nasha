@@ -301,7 +301,7 @@ public sealed class LegStaySplitterFacts
         AssertInvariants(split);
     }
 
-    // Rules version 6: the GPS fix after a gap is tested on its own speed; the gap's average only decides the one before it and the state going in.
+    // The GPS fix after a gap is tested on its own speed; the gap's average only decides the one before it and the state going in.
     private static (List<GpsFix> GpsFixes, int PingIdx) StayGapThenPing(double? pingSogKn, bool withSog = true)
     {
         // A night at anchor from 12:00 (it spans midnight), 1 h 41 min of silence with the boat 100 m off, then one GPS fix, then 60 minutes of sailing.

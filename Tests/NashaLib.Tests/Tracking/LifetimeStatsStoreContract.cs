@@ -61,9 +61,8 @@ public abstract class LifetimeStatsStoreContract
         LifetimeStats read = (await Store.GetAsync(Vessels.Nasha, None)).Value!;
 
         Assert.Equal(
-            (12.3, 3, 4, 5, 6, 7, stats.Since, stats.ComputedAt, "stored-legs-2"),
-            (read.MilesSailedNm, read.Passages, read.NightsAtAnchor, read.NightsOnMooring, read.NightsInMarina, read.CountriesVisited, read.Since, read.ComputedAt, read.DetectorVersion));
-        Assert.Equal(stats.Sources.OrderBy(source => source.Key), read.Sources.OrderBy(source => source.Key));
+            (12.3, 3, 4, 5, 6, 7, stats.Since, stats.ComputedAt),
+            (read.MilesSailedNm, read.Passages, read.NightsAtAnchor, read.NightsOnMooring, read.NightsInMarina, read.CountriesVisited, read.Since, read.ComputedAt));
     }
 
     [Fact]
@@ -138,10 +137,8 @@ public sealed class LifetimeStatsDocumentFacts
 
         Assert.Equal(("lifetime-stats", Vessels.Nasha), ((string?)body["type"], (string?)body["vesselId"]));
         Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long)body["since"]!);
-        Assert.IsType<JsonObject>(body["sources"]);
-        Assert.Equal("stored-legs-2", (string?)body["sources"]!["passages"]);
-        Assert.Equal("stored-stays-2", (string?)body["sources"]!["nightsAtAnchor"]);
-        Assert.Equal("stored-countries-1", (string?)body["sources"]!["countriesVisited"]);
+        Assert.False(body.ContainsKey("sources"));
+        Assert.False(body.ContainsKey("detectorVersion"));
         Assert.Equal(1, documents.Count);
     }
 

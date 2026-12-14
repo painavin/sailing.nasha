@@ -856,9 +856,6 @@ export interface components {
             countriesVisited: number | string;
             /** Format: date-time */
             since: string;
-            sources: {
-                [key: string]: string;
-            };
         };
         LogbookAssigneeResponse: {
             key: string;

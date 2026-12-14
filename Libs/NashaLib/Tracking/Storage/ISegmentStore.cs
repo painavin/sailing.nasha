@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The derived Legs and Stays of a vessel (D0), one document each. Upsert writes by deterministic id and leaves an
- *      identical document alone, so a rerun with the same splitter version changes nothing. Upsert never changes the Owner's
+ *      identical document alone, so a rerun over the same GPS fixes changes nothing. Upsert never changes the Owner's
  *      public flag (S5) or an Owner-set Stay kind of a stored segment; only SetPublicVisibleAsync and SetStayKindAsync do. Segments are private data.
  *
  * Author

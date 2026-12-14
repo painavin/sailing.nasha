@@ -8,7 +8,7 @@
  *      Runs the leg and stay splitter and stores the Legs and Stays (D0, D1). Two ways: Process positions handles what is unprocessed (any
  *      GPS fix newer than the newest segment), in chunks, restarting at the latest resolved segment (MovingSpan behind the stored data); Rebuild reads every GPS fix. The same result as a
  *      Rebuild, whichever way. A dry run unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes
- *      change nothing. A rule change is applied by a Rebuild; no segment carries a rules version. The Owner's
+ *      change nothing. A rule change is applied by a Rebuild. The Owner's
  *      public flag of a Leg or Stay (S5) and the Owner's Stay kind (open item #75) survive a run and a rebuild by id (StayChoices); a hidden Leg whose id is gone becomes visible by default,
  *      so an apply that would do that needs ConfirmHiddenLoss.
  *      Output and audit carry counts, never a position. The CLI verb and, later, a timer call this.
@@ -109,7 +109,7 @@ public sealed record SegmentsRun(
     // There is not a single stored GPS fix to process.
     public bool NoGpsFixes { get; init; }
 
-    // A checkpoint did not match the GPS fixes or the rules: nothing was written, and the caller starts again from the segment start.
+    // A checkpoint did not match the GPS fixes: nothing was written, and the caller starts again from the segment start.
     public bool ResumeRejected { get; init; }
 
     public int Chunks { get; init; }
@@ -345,7 +345,7 @@ public sealed class PassageLogProcessor(
     }
 
     // An incremental run restarts at the start of the newest stored segment, with the one before it as context. The newest segment may still be provisional (the hysteresis can move a stop or start back),
-    // so a live run may be a few minutes off near one until a Rebuild. An open Leg with a checkpoint built under these rules carries on from it instead.
+    // so a live run may be a few minutes off near one until a Rebuild. An open Leg with a checkpoint carries on from it instead.
     private async Task<Result<(RestartPoint? Restart, List<Segment> Context, Segment? Resume)>> FindRestartAsync(
         string vesselId, Segment? newest, SplitRules rules, bool useCheckpoint, CancellationToken cancellationToken)
     {

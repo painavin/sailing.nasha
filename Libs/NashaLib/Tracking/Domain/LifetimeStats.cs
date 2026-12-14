@@ -19,7 +19,7 @@ using System.Linq;
 
 namespace NashaLib.Tracking;
 
-// The keys of LifetimeStats.Sources; the same names are the JSON fields of the public response.
+// The names of the counters; the same names are the JSON fields of the public response.
 public static class LifetimeCounters
 {
     public const string MilesSailed = "milesSailed";
@@ -42,27 +42,7 @@ public static class LifetimeCounters
         [MilesSailed, Passages, NightsAtAnchor, NightsOnMooring, NightsInMarina, NightsOnPassage, DaysSailed, CountriesVisited];
 }
 
-// What a Sources entry can say: a detector's version, or that no recount has been stored yet (0 then means "not counted", not "none").
-public static class LifetimeSources
-{
-    public const string Pending = "pending";
-
-    public const string StoredLegs2 = "stored-legs-2";
-
-    // Open item #75: the three night counters, counted from the stored Stays by kind; a Laid up Stay counts in none (open item #123).
-    public const string StoredStays2 = "stored-stays-2";
-
-    // Nights on passage, counted from every stored Leg; stored-legs-2 stays the label of the miles and passages.
-    public const string StoredLegs3 = "stored-legs-3";
-
-    // Days sailed (decision #119): the distinct local dates touched by every stored Leg.
-    public const string StoredLegs4 = "stored-legs-4";
-
-    // Countries visited (decision #131): the distinct stored countries of every Stay and of every Leg's start and end.
-    public const string StoredCountries1 = "stored-countries-1";
-}
-
-// The numbers are live: ComputedAt is when we ran. Old stored records may still carry a ComputedThrough, which is ignored.
+// The numbers are live: ComputedAt is when we ran.
 public sealed record LifetimeStats(
     double MilesSailedNm,
     int Passages,
@@ -71,9 +51,7 @@ public sealed record LifetimeStats(
     int NightsInMarina,
     int CountriesVisited,
     DateTimeOffset Since,
-    DateTimeOffset ComputedAt,
-    string DetectorVersion,
-    IReadOnlyDictionary<string, string> Sources)
+    DateTimeOffset ComputedAt)
 {
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "lifetime-stats";
@@ -84,7 +62,7 @@ public sealed record LifetimeStats(
     // Distinct local dates on which any stored Leg was underway (decision #119); a record stored before the counter existed reads 0 until the next recount.
     public int DaysSailed { get; init; }
 
-    // Same numbers and sources, whatever the times: ComputedAt moves with the clock, so it is not a change in the result.
+    // Same numbers, whatever the times: ComputedAt moves with the clock, so it is not a change in the result.
     public bool SameResultAs(LifetimeStats? other) =>
         other is not null
         && MilesSailedNm == other.MilesSailedNm
@@ -95,8 +73,5 @@ public sealed record LifetimeStats(
         && NightsOnPassage == other.NightsOnPassage
         && DaysSailed == other.DaysSailed
         && CountriesVisited == other.CountriesVisited
-        && Since == other.Since
-        && DetectorVersion == other.DetectorVersion
-        && Sources.Count == other.Sources.Count
-        && Sources.All(source => other.Sources.TryGetValue(source.Key, out string? value) && value == source.Value);
+        && Since == other.Since;
 }

@@ -93,6 +93,5 @@ public sealed class NightsOnPassageFacts
 
         Assert.Equal(2, (await store.GetAsync(Vessels.Nasha, None)).Value!.NightsOnPassage);
         Assert.Equal(8, LifetimeCounters.All.Count);
-        Assert.Equal("stored-legs-3", stats.Sources[LifetimeCounters.NightsOnPassage]);
     }
 }

@@ -38,7 +38,7 @@ public static class StatsRoutes
     public const string Lifetime = "stats/lifetime";
 }
 
-// Miles are nautical miles. Sources says what produced each counter ("pending" means no recount has been stored yet, so 0 is not a measurement).
+// Miles are nautical miles. Before the first recount is stored every counter reads 0.
 // No computed-at time on purpose: the site never reads one. The miles are live (decision #98).
 public sealed record LifetimeStatsResponse(
     double MilesSailed,
@@ -49,8 +49,7 @@ public sealed record LifetimeStatsResponse(
     int NightsOnPassage,
     int DaysSailed,
     int CountriesVisited,
-    DateTimeOffset Since,
-    IReadOnlyDictionary<string, string> Sources);
+    DateTimeOffset Since);
 
 public sealed class StatsApi(
     ILifetimeStatsStore store,
@@ -95,8 +94,7 @@ public sealed class StatsApi(
             stats.NightsOnPassage,
             stats.DaysSailed,
             stats.CountriesVisited,
-            stats.Since.ToUniversalTime(),
-            new Dictionary<string, string>(stats.Sources, StringComparer.Ordinal));
+            stats.Since.ToUniversalTime());
     }
 
     private LifetimeStatsResponse Pending() => new(
@@ -108,8 +106,7 @@ public sealed class StatsApi(
         0,
         0,
         0,
-        options.CurrentValue.Since.ToUniversalTime(),
-        LifetimeCounters.All.ToDictionary(counter => counter, _ => LifetimeSources.Pending, StringComparer.Ordinal));
+        options.CurrentValue.Since.ToUniversalTime());
 
     // Only a good answer is cacheable; a failure must be asked again.
     public static void MarkPublicCache(HttpResponse response)

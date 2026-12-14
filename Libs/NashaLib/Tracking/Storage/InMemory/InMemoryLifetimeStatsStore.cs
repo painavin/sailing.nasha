@@ -39,7 +39,7 @@ internal sealed class InMemoryLifetimeStatsStore : ILifetimeStatsStore
 
         lock (_gate)
         {
-            return Task.FromResult(Result.Success<LifetimeStats?>(_stats.TryGetValue(vesselId, out LifetimeStats? stored) ? LifetimeStatsChecks.Copy(stored) : null));
+            return Task.FromResult(Result.Success<LifetimeStats?>(_stats.TryGetValue(vesselId, out LifetimeStats? stored) ? stored : null));
         }
     }
 
@@ -55,7 +55,7 @@ internal sealed class InMemoryLifetimeStatsStore : ILifetimeStatsStore
         lock (_gate)
         {
             // Millisecond precision, as the persistent stores keep, so every store answers alike.
-            _stats[vesselId] = LifetimeStatsChecks.Copy(LifetimeStatsChecks.ToStoredPrecision(stats));
+            _stats[vesselId] = LifetimeStatsChecks.ToStoredPrecision(stats);
         }
 
         return Task.FromResult(Result.Success());
@@ -66,9 +66,6 @@ internal static class LifetimeStatsChecks
 {
     public static Error? CheckVessel(string vesselId) =>
         Vessels.IsKnown(vesselId) ? null : Error.NotFound("There is no such vessel.");
-
-    public static LifetimeStats Copy(LifetimeStats stats) =>
-        stats with { Sources = new Dictionary<string, string>(stats.Sources.ToDictionary(), StringComparer.Ordinal) };
 
     // Stored dates are epoch milliseconds (decision #83).
     public static LifetimeStats ToStoredPrecision(LifetimeStats stats) => stats with

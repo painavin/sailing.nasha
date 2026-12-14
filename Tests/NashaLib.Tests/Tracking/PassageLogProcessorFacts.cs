@@ -112,7 +112,7 @@ public sealed class PassageLogProcessorFacts
         await Processor().RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
         SegmentOptions changed = new() { MinLegGpsFixes = 30 };
 
-        // Rules apply forward only: with nothing newer to process, the stored segments are left as they were and are not refused.
+        // A run processes only what is new: with nothing newer, the stored segments are left as they were.
         Result<SegmentsRun> ordinary = await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true }, None);
         IReadOnlyList<Segment> stored = (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
 

@@ -112,7 +112,6 @@
 | 123 | 2026-12-13 | [The CLI has no second confirmation: `--apply` alone confirms, and there is no `--confirm`, `--replace` or `--yes`.](#decision-123) | Decided |
 | 125 | 2026-12-13 | [The Process positions and Rebuild buttons queue the work and answer 202; a press sends its own message at once; a failed Rebuild is aborted (no retry, alert at once) and shown once to the Owner, then acknowledged.](#decision-125) | Decided |
 | 126 | 2026-12-13 | [A Leg starts at the previous Stay's last GPS fix and ends at the next Stay's first: the boundary GPS fix is in two segments (splitter rules version 7).](#decision-126) | Decided |
-| 127 | 2026-12-13 | [There is no splitter version: a rule change applies to the segments a run builds from then on, and a Rebuild applies it to everything.](#decision-127) | Decided |
 | 128 | 2026-12-13 | [The Functions timeout is 10 minutes, and one Process run may use up to 9.](#decision-128) | Decided |
 | 129 | 2026-12-13 | [A sat-still gap belongs to the Stay: the Stay's time runs to the first GPS fix after the gap.](#decision-129) | Decided |
 | 131 | 2026-12-14 | [The country of a segment is the country of the nearest GeoNames place within 3 km, else within 12 nautical miles, read by range from the GeoNames PMTiles file; countries visited counts the distinct stored countries.](#decision-131) | Decided |
@@ -121,6 +120,7 @@
 | 134 | 2026-12-14 | [A Leg is titled from the places of the Stays around it, derived when read; the public title is built on the server from public Stays only.](#decision-134) | Decided |
 | 135 | 2026-12-14 | [Points and headlands are a place kind: `point` (T.PT, T.PTS, T.CAPE), ranked after island and before town, 3,000 m.](#decision-135) | Decided |
 | 136 | 2026-12-14 | [A fourth Stay kind, Laid up, is detected from the Stay's nights, hidden until the Owner shows it, and counts in no night counter.](#decision-136) | Decided |
+| 137 | 2026-12-14 | [No rule, detector, formula or source version is tracked anywhere; after a change that destabilises derived data a Rebuild is always run.](#decision-137) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2083,21 +2083,6 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 
 - **Status:** Decided
 
-<a id="decision-127"></a>
-
-### 127. There is no splitter version: a rule change applies to the segments a run builds from then on, and a Rebuild applies it to everything.
-
-*2026-12-13*
-
-- **Decided (Navin, 2026-12-13): "there should be no reason to track the rules version anywhere in the code."** Nothing tells which rules built a segment: there is no `RulesVersion`, `SplitRules.SplitterVersion`, `SegmentOptions.ThresholdVersion`, `StayKindDetector.Version`, `Segment.SplitterVersion`, `SegmentCheckpoint.Rules` or version check in `ISegmentStore`, `CosmosSegmentStore`, `PassageLogProcessor` or the splitter, and the API's `SegmentResponse` and the CLI carry no splitter version.
-- **Forward only.** A changed threshold, a changed Stay kind guess or a new rule applies to the segments a run builds from then on. No stored segment is marked stale or re-judged. Only the Owner re-derives: `--rebuild` (and the Rebuild button) re-splits everything with the current rules; the shared boundary GPS fix of decision #126 and the gap rule of decision #129 arrive that way.
-- **The guards** (`PublicPassageSource` for Legs and Stays, `LifetimeStatsProcessor`) read segments with no version check; no privacy rule (delay, zones, hold-back, the newest and open exclusions, the Owner's eye) depends on one.
-- **A checkpoint** that does not match the GPS fixes is refused (`ResumeRejected`); that is a data check, not a version check. An open Leg's checkpoint is used whenever its time and position fit the first accepted GPS fix.
-- **Why:** Pre-production, the data is rebuilt after every rule change, and a changed setting that re-judged all history, or a rebuild needed after every deploy before the public answer filled again, were costs with no use.
-- **Rejected options:** a rule-version field on each segment to mark which rules judged it (more state, and nothing reads it); an all-or-nothing version guard (it left the public answer empty after a deploy).
-
-- **Status:** Decided
-
 <a id="decision-128"></a>
 
 ### 128. The Functions timeout is 10 minutes, and one Process run may use up to 9.
@@ -2198,4 +2183,16 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 - **Counters.** A Laid up Stay's nights count in none of the three night counters and there is no new counter; the nights' source id is `stored-stays-2`.
 - **Display.** The title stays the place name; the kind reads "laid up"; the row and card show its dates and no night count. A hidden Stay names no public Leg, so the public Leg beside it reads "From X"; the Owner and crew Leg titles still use it (decision #134).
 - **Rejected options:** a separate counter for laid up nights (not wanted); detecting by tracker gaps (the tracker may be on); a stored source for the visibility (the inference above is enough and fails closed).
+- **Status:** Decided
+
+<a id="decision-137"></a>
+
+### 137. No rule, detector, formula or source version is tracked anywhere; after a change that destabilises derived data a Rebuild is always run.
+
+*2026-12-14*
+
+- **Decided (Navin, 2026-12-14).** Rebuild is cheap right now and never drives a decision. We track no rule, detector, formula or source version on any segment, stored record or API answer, and nothing checks for old or newer data: a stored record says what it holds, not which rules or formula produced it.
+- **What a change asks for.** After any change that destabilises derived data (the rules, the thresholds, the Stay kinds, a formula, or the source of a derived number) a Rebuild is always run. An ordinary run builds only what is new from the current rules; only a Rebuild re-derives everything.
+- **Why:** Pre-production, the data is rebuilt after every major decision, and a version stamp has no reader: nothing refuses, marks or branches on it, so it only adds state to keep in step.
+- **Rejected options:** a rule-version field on each record (more state, and nothing reads it); an all-or-nothing version guard (it left the public answer empty until a Rebuild ran); a stale marker per segment (it needs a reader and a way to clear it, for data a Rebuild replaces anyway).
 - **Status:** Decided

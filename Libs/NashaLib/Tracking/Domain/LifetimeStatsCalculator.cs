@@ -35,8 +35,6 @@ public sealed class LifetimeStatsRequest(IReadOnlyList<Segment> segments, DateTi
 
 public static class LifetimeStatsCalculator
 {
-    public const string DetectorVersion = LifetimeSources.StoredLegs2;
-
     public const double MetresPerNauticalMile = 1852;
 
     public static LifetimeStats Calculate(LifetimeStatsRequest request)
@@ -99,20 +97,6 @@ public static class LifetimeStatsCalculator
             }
         }
 
-        Dictionary<string, string> sources = new(StringComparer.Ordinal);
-        foreach (string counter in LifetimeCounters.All)
-        {
-            sources[counter] = counter switch
-            {
-                LifetimeCounters.MilesSailed or LifetimeCounters.Passages => LifetimeSources.StoredLegs2,
-                LifetimeCounters.NightsOnPassage => LifetimeSources.StoredLegs3,
-                LifetimeCounters.DaysSailed => LifetimeSources.StoredLegs4,
-                LifetimeCounters.CountriesVisited => LifetimeSources.StoredCountries1,
-                LifetimeCounters.NightsAtAnchor or LifetimeCounters.NightsOnMooring or LifetimeCounters.NightsInMarina => LifetimeSources.StoredStays2,
-                _ => LifetimeSources.Pending,
-            };
-        }
-
         return new LifetimeStats(
             Math.Round(metres / MetresPerNauticalMile, 1),
             passages,
@@ -121,9 +105,7 @@ public static class LifetimeStatsCalculator
             NightsInMarina: inMarina,
             CountriesVisited: countries.Count,
             request.Since,
-            request.ComputedAt,
-            DetectorVersion,
-            sources)
+            request.ComputedAt)
         {
             NightsOnPassage = onPassage,
             DaysSailed = daysSailed.Count,
