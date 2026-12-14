@@ -189,7 +189,7 @@ Delete this section and the verb once it has been run in production.
 ## Retiring the Testing status and renaming InProgress to Active (decision #54)
 
 Projects used to be stored as `InProgress` or `Testing`; both are now `Active`.
-Production was migrated on 2026-12-09 and the compatibility window was removed (decision #56): the stores now refuse a stored `InProgress` or `Testing`, so run this on any **local database or restore** that predates the rename, **before** using it.
+Production was migrated on 2026-12-09 and the compatibility window was removed (decision #54): the stores now refuse a stored `InProgress` or `Testing`, so run this on any **local database or restore** that predates the rename, **before** using it.
 It works on the raw documents with its own two retired names.
 Code: `Libs/NashaLib/Logbook/Commands/MigrateStatusesCommand.cs`.
 

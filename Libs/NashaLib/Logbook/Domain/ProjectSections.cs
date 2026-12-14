@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      How the projects page splits and pages the project list (decision #44): the five sections, the filter and
+ *      How the projects page splits and pages the project list (decision #46): the five sections, the filter and
  *      order each one (and each dashboard panel) uses, and the pure keyset paging both stores share.
  *      Section sizes and limits live in LogbookOptions; the rules are in architecture §8.
  *
@@ -21,7 +21,7 @@ using System.Text.Json.Serialization;
 
 namespace NashaLib.Logbook;
 
-// Every project is in exactly one section, so the page never shows one twice and the counts add up (decision #44).
+// Every project is in exactly one section, so the page never shows one twice and the counts add up (decision #46).
 [JsonConverter(typeof(JsonStringEnumConverter<ProjectSection>))]
 public enum ProjectSection
 {

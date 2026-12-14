@@ -92,7 +92,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     }
 
     // The total is a COUNT, so it stays cheap and exact; ordering needs the matching rows' sort fields (no documents, no
-    // composite index), and only the page's documents are then read (architecture §8, decision #44).
+    // composite index), and only the page's documents are then read (architecture §8, decision #46).
     public async Task<ProjectPage> QueryProjectsAsync(string vesselId, ProjectPageRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);

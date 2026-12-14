@@ -334,7 +334,7 @@ The `/logbook/` page shows:
 
 - Seven count tiles (Active, Planned, Blocked, High priority, Overdue tasks, Completed, Cancelled), each a toggle that filters the list.
 - The **Tasks for** switch (Everyone plus the settings' assignees).
-- **All projects**, one sortable list (open projects by default; no Show select, decision #53), loading more as you scroll or on **Load more** (decision #46).
+- **All projects**, one sortable list (open projects by default; no Show select), loading more as you scroll or on **Load more** (decision #46).
 - **Search box (P7, decision #117):** in the **All projects** card header, centred between the title and **New project** (its own full-width row on a phone). It is a labelled `role="search"` form in `LogbookSearch.tsx`, with the state in `use-logbook-search.ts` and the wording in `data/search.ts`.
   - **When it runs:** on Enter or the Search button, not as the person types, so a slow typist does not meet the 20-a-minute limit ([architecture §8, Search](architecture.md#search-p7-decision-117)). An empty box sends nothing; Escape or **Clear search** returns to the normal list and keeps the focus in the box.
   - **Scope:** the search runs within the selected tile: with **Active** selected it covers only the Active projects, and with no tile it covers all projects. The server's answer (all matches, ceiling 500) is narrowed in the browser to the ids of the tile's own view, read through the same `projects?view=` list the tile uses (`viewMemberIds`, `narrow` in `data/search.ts`), so no server change was needed. The ids are read once per tile per search; choosing or deselecting a tile re-applies the same words without searching again. The tiles stay visible and usable while a search shows, and **Clear search** keeps the selected tile.
@@ -455,7 +455,7 @@ The server enforces both anyway; hiding them is not the access control.
 The forms check the same rules before sending (title, the Blocked reason, date order, lengths, amounts); the limits are owned by [architecture §8](architecture.md#8-logbook-api-p1p3-decision-37) and copied into `LIMITS` in `forms.ts`.
 
 **The one list (decisions #41 and #46).**
-Prototype D's list, as approved: count tiles above it, **Sort** in its header (the Show select was removed by decision #53: the tiles cover it), and the page's **Tasks for** switch.
+Prototype D's list, as approved: count tiles above it, **Sort** in its header (the Show select was removed by decision #46: the tiles cover it), and the page's **Tasks for** switch.
 
 - A tile (`aria-pressed`) filters the list to its set and a second click clears it.
 - The note above the list says what is applied ("Showing 87 · Completed") and offers **Clear panel filter** and **Show everyone**.
@@ -486,7 +486,7 @@ Prototype D's list, as approved: count tiles above it, **Sort** in its header (t
 `who` (an assignee key), `tile` (a count tile; none is the open projects), `sort` and `dir` are kept in the query string (`?who=<key>&tile=blocked&sort=due`), only where they differ from the default, so Back, reload and a shared link show the same list.
 
 - Unknown values fall back to the default.
-- The retired `show=` (decision #53) is read, never written:
+- The retired `show=` (decision #46) is read, never written:
   - `Planned`, `Blocked`, `Complete` and `Cancelled` open the same-named tile.
   - `InProgress` and `Testing` the Active tile.
   - `open`, `all` or anything else the default.

@@ -106,7 +106,7 @@ public class CosmosDocumentMappingFacts
         Assert.Throws<InvalidDataException>(() => CosmosDocumentMapping.ToNote(task));
     }
 
-    // Decision #81: a stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
+    // Decision #83: a stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
     [Fact]
     public void DatesAreEpochMillisecondsSoTheyOrderAsNumbers()
     {

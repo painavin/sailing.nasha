@@ -1,6 +1,6 @@
 # Runbook: storing dates as epoch milliseconds (`logbook migrate-dates`)
 
-> Status: **DRAFT** (2026-12-10). Why: [decision #81](../decisions/README.md), and [decision #83](../decisions/README.md) (readers accept epoch milliseconds only; this verb is the repair tool). Code: `Libs/NashaLib/Logbook/Commands/MigrateDatesCommand.cs` (the verb and `DateMigrationRules`), `Libs/NashaLib/Common/Storage/StoredInstant.cs` and `StorageJson.cs` (how a date is written and read). Tried on a copy of the local SQLite file; **not run on production**.
+> Status: **DRAFT** (2026-12-10). Why: [decision #83](../decisions/README.md#decision-83) (stored dates are epoch milliseconds and readers accept nothing else; this verb is the repair tool). Code: `Libs/NashaLib/Logbook/Commands/MigrateDatesCommand.cs` (the verb and `DateMigrationRules`), `Libs/NashaLib/Common/Storage/StoredInstant.cs` and `StorageJson.cs` (how a date is written and read). Tried on a copy of the local SQLite file; **not run on production**.
 
 ## 1. What it does
 
@@ -33,7 +33,7 @@ The API, the generated client and the site are unchanged: they still send and re
 - **Each document is replaced with its own ETag** through the normal replace path, so nothing overwrites a concurrent edit, and the stamp's values are not changed (only their form).
 - **Audit:** one entry per vessel per run, action `logbook.dates.migrate`, fields `documents:<n>` and `values:<n>`, no content.
 - **Precision:** ticks below one millisecond are dropped when a date is rewritten (the old text carried 7 digits).
-  Nothing in the app depended on them ([decision #81](../decisions/README.md)).
+  Nothing in the app depended on them ([decision #83](../decisions/README.md)).
 - **The audit blobs are not rewritten** (they are write-once); nothing in the app reads them back.
   A line holding ISO text is refused if it is ever deserialised (decision #83).
 
@@ -41,7 +41,7 @@ The API, the generated client and the site are unchanged: they still send and re
 
 There is no `--to-iso` verb: a stored number cannot be told from a date by looking at it (costs, coordinates and sizes are numbers too), so a safe reverse would need a hand-kept list of date field names.
 A converted store is read by all current code, so a problem is fixed forward.
-Going back to code from before decision #81 would fail reading a converted document, so if that is ever needed, restore the documents from a Cosmos backup or write a name-based reverse run first; ask before doing either.
+Going back to code from before decision #83 would fail reading a converted document, so if that is ever needed, restore the documents from a Cosmos backup or write a name-based reverse run first; ask before doing either.
 
 ## 5. Checking the result
 

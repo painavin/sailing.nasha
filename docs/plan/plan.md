@@ -87,7 +87,7 @@ Goal: the paisa layout ([tech-stack §2](../architecture/tech-stack.md#2-reposit
 
 ### 0b. Trials
 
-The trials not yet closed are listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #24, #28 and #29), with no separate `-spike` copies. Closed trials are removed from [trials.md](trials.md) (outcomes are in the decision log), and anything that changes a choice gets a decision-log entry.
+The trials not yet closed are listed in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first). Each runs on the real resources in `svnasha-rg` (decisions #29 and #28), with no separate `-spike` copies. Closed trials are removed from [trials.md](trials.md) (outcomes are in the decision log), and anything that changes a choice gets a decision-log entry.
 
 | Order | Trial | Needed before | Answers open question |
 |---|---|---|---|

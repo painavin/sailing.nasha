@@ -40,7 +40,7 @@ public enum ProjectView
     // Open projects with a task past its due date; not a store filter.
     Overdue = 7,
 
-    // A single status that is a tile (decision #53). 8 and 9 were the retired InProgress and Testing views (decision #54).
+    // A single status that is a tile (decision #46). 8 and 9 were the retired InProgress and Testing views (decision #54).
     Cancelled = 10,
 }
 

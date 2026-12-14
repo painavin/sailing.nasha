@@ -20,7 +20,7 @@ export function loadLastRun(): Promise<ApiResult<ProcessLast>> {
   return settle(() => api.GET('/api/tracking/process/last'));
 }
 
-// Queues the work and answers at once; the run itself happens in the background (decision #124).
+// Queues the work and answers at once; the run itself happens in the background (decision #125).
 export async function requestProcessing(
   rebuild: boolean,
   confirm: boolean,

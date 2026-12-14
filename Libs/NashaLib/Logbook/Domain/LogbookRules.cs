@@ -36,7 +36,7 @@ public enum DashboardPanel
     // Every project, newest update first: a list, not a count.
     RecentlyUpdated = 6,
 
-    // A count only (decision #53): the Cancelled tile; the closed projects are listed by the Cancelled view.
+    // A count only (decision #46): the Cancelled tile; the closed projects are listed by the Cancelled view.
     Cancelled = 7,
 }
 

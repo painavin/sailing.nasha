@@ -8,7 +8,7 @@
  *      Works out the lifetime counters (L9, S3). Miles sailed and passages are measured today, both from the stored Leg segments,
  *      the open one included, that start at or after the owner's start date: the miles are their summed distance and a passage is
  *      one Leg (decision 99). The nights are the local midnights inside each stored Stay, by kind (decision 108). No delay, zones or hold-back.
- *      Countries are the distinct stored countries of the Stays and of the Leg starts and ends (decision 120). Pure.
+ *      Countries are the distinct stored countries of the Stays and of the Leg starts and ends (decision #131). Pure.
  *
  * Author
  *
@@ -55,7 +55,7 @@ public static class LifetimeStatsCalculator
                 continue;
             }
 
-            // Decision #120: a country counts when a stored Leg starts or ends in it or a stored Stay is in it; none stored counts for nothing.
+            // Decision #131: a country counts when a stored Leg starts or ends in it or a stored Stay is in it; none stored counts for nothing.
             foreach (string? code in new[] { segment.StartCountry, segment.EndCountry })
             {
                 if (SegmentCountries.OrNull(code) is { } country)

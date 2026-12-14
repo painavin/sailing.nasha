@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The projects page's sections, cursors and "load more" through LogbookApi (decision #44), and the dashboard's
+ *      The projects page's sections, cursors and "load more" through LogbookApi (decision #46), and the dashboard's
  *      counts: sizes, order, accurate totals, bad queries, forged cursors and the Crew money filter.
  *
  * Author
@@ -337,7 +337,7 @@ public class LogbookSectionFacts
         Assert.Equal((1, 1), (editor.PhotoCount, editor.DocumentCount));
     }
 
-    // ---- Dashboard counts (decision #44) ----
+    // ---- Dashboard counts (decision #46) ----
 
     [Fact]
     public async Task DashboardTotalsAreAccurateBeyondThePanelSizeAndMatchTheSections()

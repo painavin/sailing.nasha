@@ -323,7 +323,7 @@ public class CosmosLogbookStoreFacts
         Assert.Equal((string?)raw["_etag"], created.ETag);
     }
 
-    // Decision #44: the cost of a page doesn't grow with the number of projects shown.
+    // Decision #46: the cost of a page doesn't grow with the number of projects shown.
     [Fact]
     public async Task ManyProjectsTasksAndNoteTalliesAreOneQueryEach()
     {

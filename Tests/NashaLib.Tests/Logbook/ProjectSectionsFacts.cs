@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The pure rules of the projects page (decision #44): which section a project is in, the keyset paging both
+ *      The pure rules of the projects page (decision #46): which section a project is in, the keyset paging both
  *      stores share, the options' sizes, and the start of the boat's day the overdue count filters on.
  *
  * Author

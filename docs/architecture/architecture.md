@@ -1,6 +1,6 @@
 # SV Nasha: architecture
 
-> Status: **DRAFT** (2026-12-14: §4 platform facts and §5.1 boat token checks moved here from trials.md; earlier: 2026-12-11; §4 Lookout wording; 2026-12-10: §3.1 the `telemetry` container as declared, decision #82; §2 step 5, §3.2 note photos keep EXIF, decision #75; 2026-12-09: §4 Guest, Lookout and assignment required, decision #61; §2 step 5, §3.2 and §8 photos and PDFs on notes (the `media` container, upload and read links, capture data, 1000 attachments), decision #58; §8 a note's cost and the computed `money.spent`, decision #52; §9 outside monitoring; §3.1, §3.2 and §8 storage: the `logbook` container and the `audit` blob container as built; §3.1 and §4 updated for trial 2 and decision #35; §8 dates are `DateTimeOffset` in UTC; §8 project notes are a dated log, decision #40; §8 updated to match the built `LogbookApi` and NashaFn triggers, with prototype D's dashboard, per-field 400s, the boat time zone and people from sign-ins, decision #43; §8 the project list in sections with cursors and counts, decision #44; §8 sign-in logs may name the person, decision #47; §3.1 the Local SQLite store and provider setting, decision #48).
+> Status: **DRAFT** (2026-12-14: §4 platform facts and §5.1 boat token checks moved here from trials.md; earlier: 2026-12-11; §4 Lookout wording; 2026-12-10: §3.1 the `telemetry` container as declared, decision #82; §2 step 5, §3.2 note photos keep EXIF, decision #75; 2026-12-09: §4 Guest, Lookout and assignment required, decision #61; §2 step 5, §3.2 and §8 photos and PDFs on notes (the `media` container, upload and read links, capture data, 1000 attachments), decision #58; §8 a note's cost and the computed `money.spent`, decision #52; §9 outside monitoring; §3.1, §3.2 and §8 storage: the `logbook` container and the `audit` blob container as built; §3.1 and §4 updated for trial 2 and decision #35; §8 dates are `DateTimeOffset` in UTC; §8 project notes are a dated log, decision #40; §8 updated to match the built `LogbookApi` and NashaFn triggers, with prototype D's dashboard, per-field 400s, the boat time zone and people from sign-ins, decision #43; §8 the project list in sections with cursors and counts, decision #46; §8 sign-in logs may name the person, decision #47; §3.1 the Local SQLite store and provider setting, decision #48).
 > The *how it fits together* for everything in [requirements.md](../product/requirements.md). Technology choices are in [tech-stack.md](tech-stack.md); the order of work is in [plan.md](../plan/plan.md). This doc **owns the data model, the security model and the boat check-in contract**. Values marked *(trial n)* are settled by that trial and recorded here when it ends.
 
 ## 1. Components
@@ -137,13 +137,13 @@ Containers group records **by owner on a sale** (X6): boat records go with the b
     - `id` is `project:{projectId}`, `task:{projectId}:{taskId}` or `note:{projectId}:{noteId}` (so task and note ids only need to be unique within their project, as in memory).
     - `type` is `project`, `task` or `note`.
     - The record's own id is `projectId`, `taskId` or `noteId`.
-  - Every date is written as UTC epoch milliseconds, a JSON integer (`1796740200000`, decision #81), so comparing and ordering is numeric.
+  - Every date is written as UTC epoch milliseconds, a JSON integer (`1796740200000`, decision #83), so comparing and ordering is numeric.
   - Reads accept only that form: the earlier fixed-width ISO text (`2026-12-08T14:30:00.0000000Z`) is an error naming the document and field, fixed by `logbook migrate-dates` (decision #83, [runbook](../runbooks/migrate-dates.md)).
   - Ticks below a millisecond are dropped.
   - SQLite keeps the same number as text in `updated_at` and the audit `at` column.
   - Record ids may not contain `/ \ ? #` (Cosmos), `:` (the separator) or spaces, and are at most 100 characters; the API's ids (`LogbookIds.NewId`) always fit.
   - **Money** (`budget`, `actualCost`) is stored as a JSON number, which Cosmos keeps as a double, so a value keeps about 15 significant digits: exact for any boat budget in cents, but not for arbitrary `decimal` precision.
-- **No index change for the sectioned and view project lists (decisions #44 and #46):**
+- **No index change for the sectioned and view project lists (decision #46):**
   - Its queries filter on `status`, `priority`, `projectId` and `dueDate`, which the default `/*` index covers, and none orders by more than one property, so the composite index above stays the only one.
   - Per-partition `COUNT` and `IN (...)` queries (parameters only) serve the totals and the shown projects' tasks and notes.
 - **Clients** (`Libs/NashaLib/Common/Storage/NashaStorageServices.cs`):
@@ -514,7 +514,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | POST | `alerts/test` | Owner | Body `{confirm: true}` (the role is checked before the body is read; the body is capped): sends the test alarm to everyone on the alert list and answers the running test; no confirm 400; one already running 409; inside the cool-down 429; nobody with a working Pushover subscription 400. [Alarm delivery](alarm-delivery.md) |
 | GET | `alerts/test` | Owner | The running test (advanced first, reading Pushover's receipts) or the last one, and older results: names, states, times and words only, never a key, an email or a receipt; `no-store` |
 | GET | `settings/people` | Editor, Owner | Query `role`, `q`, `take` (1 to 50), `after`: the counts for every role and a page of names (no email, id or time) for the settings page's people list; `no-store`. [Admin settings guide, people list](../guides/admin-settings.md#the-people-list-summary-groups-search-paging) |
-| GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor` (decision #46); `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below, decision #44), or one with `?section=` |
+| GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor` (decision #46); `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below, decision #46), or one with `?section=` |
 | POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
 | GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project, its tasks, its newest notes (`latestNotes`) and `notesTotal` |
 | PUT | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | the updated project |
@@ -600,7 +600,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - If the append fails, `LogbookApi` logs it at Error (action and target only) and rethrows, so the host answers 500: an edit that can't be audited never looks successful.
   - The write itself has already been stored and is not rolled back.
   - The append runs on its own timeout (the audit append timeout in the limits table), not the request's cancellation token, so a caller who disconnects after the write can't leave it unaudited.
-- **Dates:** every date is a `DateTimeOffset` (OpenAPI `format: date-time`, ISO on the wire), stored in UTC as epoch milliseconds, read as nothing else (Q3, decisions #81 and #83; the storage mapping converts both ways).
+- **Dates:** every date is a `DateTimeOffset` (OpenAPI `format: date-time`, ISO on the wire), stored in UTC as epoch milliseconds, read as nothing else (Q3, decision #83; the storage mapping converts both ways).
   - The API converts what it receives with `ToUniversalTime()`, and the site shows it in the **boat's** local time zone (Q3), which changes as she cruises, so a date reads the same for everyone.
   - `createdAt` is set by the server when the project is entered and never changes; `startDate`, `completedDate` and the optional `dueDate` are set by the editor.
   - `completedDate` and `dueDate` can't be before `startDate` when both are set, compared as instants.
@@ -704,10 +704,10 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - **Files are not sent with the note:** `ProjectNoteRequest.attachments` with anything in it is a 400 on `attachments` ("Add a photo or a PDF with the note's upload route, after the note exists; links can be sent here."; an empty list is none), and photos and PDFs go through the upload routes above.
 - **Project statuses (decision #54):** `Planned`, `Active`, `Blocked`, `Complete`, `Cancelled`, stored and sent as names (the enum's numbers are never stored; 3, the retired `Testing`, is left unused).
   - `Active` was `InProgress` and `Testing` was retired: testing is a task, and the project's creator completes it when the testing task is done.
-  - The compatibility window is gone (decision #56): the stores read a stored status strictly, so a document still holding `InProgress`, `Testing` or any unknown name fails loudly on read, and a status filter matches exactly the names it lists.
+  - The compatibility window is gone (decision #54): the stores read a stored status strictly, so a document still holding `InProgress`, `Testing` or any unknown name fails loudly on read, and a status filter matches exactly the names it lists.
   - The API accepts only the five names (`status` or `view=InProgress|Testing` is a 400).
   - Run `NashaApp logbook verify` (check 1 reports retired and unknown names) and, for a local database or a restore that predates the rename, `NashaApp logbook migrate-statuses` ([import guide](../guides/import-projects.md)), which rewrites the raw documents.
-- **The project list in sections (decision #44; the site uses the views below, decision #46).**
+- **The project list in sections (decision #46; the site uses the views below).**
   - `GET projects` without `view` still returns five sections, and `?section=` pages one.
   - Every project is in exactly one, so the page never shows one twice and the totals add up to the project count.
   - `ProjectSections` (`Libs/NashaLib/Logbook/Domain/ProjectSections.cs`) owns the rules and the response lists them in this order:
@@ -731,7 +731,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - and the photo and document counts over the `Ready` attachments the caller may see (a receipt isn't counted for Crew, a Pending upload isn't counted).
 
   A response is `{ sections: [{ section, items, total, nextCursor }] }`; with `?section=` it holds that section only.
-- **The single-pane views (decision #46).** The landing page shows one list, so `?view=` names the set a count tile picks (or the default `Open`; the site no longer uses `All`, which stays in the API, decision #53; the `InProgress` and `Testing` views are gone, decision #54, so those names are a 400).
+- **The single-pane views (decision #46).** The landing page shows one list, so `?view=` names the set a count tile picks (or the default `Open`; the site no longer uses `All`, which stays in the API, decision #46; the `InProgress` and `Testing` views are gone, decision #54, so those names are a 400).
   - A view is a **filter**: unlike the sections, a project can be in several (a Blocked High project is in Blocked and High priority, as the approved tile was).
   - `ProjectViews` (`Libs/NashaLib/Logbook/Domain/ProjectViews.cs`) owns the filter and order of each; the tile views use the dashboard panels' filters (`ProjectSections.FilterOf(DashboardPanel)`), so a tile's `total` and its list's `total` are the same `COUNT` by construction, and a test checks every tile.
 
@@ -778,7 +778,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - A response then makes **one** query for the tasks of every project shown and **one** for their note counts and attachment kinds (a projection without the note text).
   - That replaces the old 1 + 2N reads.
   - The row read grows with the size of the section, about 100 bytes a project, so it is cheap at this boat's scale; if a section ever reaches many thousands, replace it with keyset paging on a composite index (`ORDER BY` update, id) in `Infra/modules/cosmos.bicep`.
-  - Counters stored on the project were rejected: a task or note write and the counter write are two requests, so they could disagree, where a query is always right (decision #44).
+  - Counters stored on the project were rejected: a task or note write and the counter write are two requests, so they could disagree, where a query is always right (decision #46).
 
 <a id="search-p7-decision-117"></a>
 
@@ -814,7 +814,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | `Completed` | status `Complete` | latest completion first (`completedDate`, else `updatedAt`) |
 | `OverdueTasks` | open projects with at least one overdue task: not `Done`, with a due day before today on the boat's calendar (due today isn't overdue) | priority, then latest update |
 | `RecentlyUpdated` | every project: a list, not a count | latest update first |
-| `Cancelled` | status `Cancelled`; a **count only** (`Projects` is empty, the panel is read with `Limit` 0), and Cancelled projects stay out of every other panel, the overdue count and the money totals (decision #53) | none |
+| `Cancelled` | status `Cancelled`; a **count only** (`Projects` is empty, the panel is read with `Limit` 0), and Cancelled projects stay out of every other panel, the overdue count and the money totals (decision #46) | none |
 
 `overdueTaskCount` counts the overdue tasks themselves (the tile reads "N overdue tasks in M projects").
 

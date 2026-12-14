@@ -136,7 +136,7 @@ export type TileId = (typeof TILE_IDS)[number];
 export interface ListState {
   // An assignee key from settings, or null for everyone. It narrows the projects already loaded (decision #46).
   who: string | null;
-  // The count tile that picks the list; null is the default, open projects (decision #53).
+  // The count tile that picks the list; null is the default, open projects (decision #46).
   tile: TileId | null;
   // Null keeps the server's order; a key sorts the loaded projects.
   sort: SortKey | null;
@@ -185,7 +185,7 @@ function isOneOf<T extends string>(values: readonly T[], value: string | null): 
   return value !== null && (values as readonly string[]).includes(value);
 }
 
-// Links written before decision #53 carried `show=<status>`; each maps to the tile that holds that status.
+// Links written before decision #46 carried `show=<status>`; each maps to the tile that holds that status.
 // `show=open`, `show=all` and anything else is the default list.
 const OLD_SHOW_TILES: Readonly<Record<string, TileId>> = {
   Planned: 'planned',

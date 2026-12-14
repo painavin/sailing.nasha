@@ -236,7 +236,7 @@ public sealed partial class LogbookApi(
     private static List<string> Present(string?[] fields) => [.. fields.OfType<string>()];
 
     // Decision #36: money is null for anyone who can't read the Money area, whatever is stored.
-    // The dashboard reads no directory (decision #44), so with no `people` a project carries its owner's key and no name.
+    // The dashboard reads no directory (decision #46), so with no `people` a project carries its owner's key and no name.
     // Decision #52: `spent` is the sum of the notes' costs (null: none, or Crew); nothing stored stands in for it.
     private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney, LogbookPeople? people, decimal? spent)
     {

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The System.Text.Json settings for what the stores write (Cosmos documents, audit lines): camelCase, the
- *      contract's string enums, and every date as UTC epoch milliseconds (Q3, decisions #81 and #83).
+ *      contract's string enums, and every date as UTC epoch milliseconds (Q3, decision #83).
  *
  * Author
  *

@@ -340,7 +340,7 @@ describe('list state in the URL', () => {
     expect(parseView('?show=bogus&tile=bogus')).toEqual({ tile: null });
   });
 
-  // Links and saved list-returns written before decision #53 carry show=<status>.
+  // Links and saved list-returns written before decision #46 carry show=<status>.
   it.each([
     ['?show=Planned', 'planned'],
     ['?show=Blocked', 'blocked'],

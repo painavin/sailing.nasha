@@ -109,7 +109,7 @@ public class LogbookHostFacts
         }
     }
 
-    // Decision #44: NashaWeb passes the query string on, so load more works end to end.
+    // Decision #46: NashaWeb passes the query string on, so load more works end to end.
     [Fact]
     public async Task TheProjectListPagesByQueryStringAndRefusesBadOnesAsProblemDetails()
     {

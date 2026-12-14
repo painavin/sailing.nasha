@@ -1,6 +1,6 @@
 # SV Nasha — Requirements
 
-> Status: **DRAFT for review**, collected 2026-12-06 (S3, S4, S9 reworded 2026-12-11 to match the code, decision #106)
+> Status: **DRAFT for review**, collected 2026-12-06 (S3, S4, S9 reworded 2026-12-11 to match the code, decision #98)
 > (A8 and A8a updated 2026-12-09, decision #61;
 > P1 updated 2026-12-09, decisions #40 and #57;
 > S7 and F7 updated 2026-12-09, decision #58;
@@ -209,7 +209,7 @@ This website is:
 |---|---|
 | Q1 | Hosted entirely on **Microsoft Azure**. The target is **about $10–35 a month**. |
 | Q2 | **Decided stack:** see the table after this section. |
-| Q3 | **All times are stored in UTC** and shown in the boat's local time zone, which changes as the boat cruises. Stored dates are epoch milliseconds (decision #81); the API sends ISO. |
+| Q3 | **All times are stored in UTC** and shown in the boat's local time zone, which changes as the boat cruises. Stored dates are epoch milliseconds (decision #83); the API sends ISO. |
 | Q4 | **Dropped** (Navin, 2026-12-11): units are no longer each user's choice. The site shows one fixed set. The ID stays so it is not reused. |
 | Q5 | **Admin screens:** invite users, change roles, register and revoke boat devices, manage privacy zones. |
 | Q6 | **Monitoring of the site itself:** a status page, alerts on server errors, rate limits on public pages. |
