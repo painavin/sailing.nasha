@@ -92,7 +92,7 @@ public interface ILogbookStore
     // Every project matching the filter, by id; a bound on the filter is the caller's to keep (the dashboard asks only for open ones).
     Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken);
 
-    // One page of the filter's projects in the order given (decision #44), with an accurate total from a count, not from the page.
+    // One page of the filter's projects in the order given (decision #46), with an accurate total from a count, not from the page.
     Task<ProjectPage> QueryProjectsAsync(string vesselId, ProjectPageRequest request, CancellationToken cancellationToken);
 
     Task<int> CountProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken);

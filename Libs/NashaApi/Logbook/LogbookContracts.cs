@@ -134,7 +134,7 @@ public sealed record ProjectListItemResponse(
     int PhotoCount,
     int DocumentCount);
 
-// One section of the projects page (decision #44). Total counts every project in the section; Items holds a page of them.
+// One section of the projects page (decision #46). Total counts every project in the section; Items holds a page of them.
 // NextCursor is opaque: send it back as `cursor` with `section` for the next page, or null when there is none.
 public sealed record ProjectSectionResponse(
     ProjectSection Section,

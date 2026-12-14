@@ -125,7 +125,7 @@ public abstract class ReassignPersonContract
 
     private static string Stamp(JsonObject body, string field) => (string)body["stamp"]![field]!;
 
-    // Dates are stored as epoch milliseconds (decision #81).
+    // Dates are stored as epoch milliseconds (decision #83).
     private static DateTimeOffset StampInstant(JsonObject body, string field) => DateTimeOffset.FromUnixTimeMilliseconds((long)body["stamp"]![field]!);
 
     private string Output => _console.OutWriter.ToString();

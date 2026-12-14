@@ -598,7 +598,7 @@ export function sampleDashboard(
           (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
         ),
       ),
-      // A count only, as the server sends it (decision #53).
+      // A count only, as the server sends it (decision #46).
       {
         ...panel(
           'Cancelled',

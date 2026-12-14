@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The logbook settings and the dashboard counts (decision #44), part of LogbookApi.
+ *      The logbook settings and the dashboard counts (decision #46), part of LogbookApi.
  *
  * Author
  *
@@ -69,7 +69,7 @@ public sealed partial class LogbookApi
     private async Task<LogbookPeople> PeopleAsync(CancellationToken cancellationToken) =>
         LogbookPeople.From(await directory.ListAsync(cancellationToken), Settings);
 
-    // Every number comes from a count and every panel from one paged read, never from listing the projects (decision #44).
+    // Every number comes from a count and every panel from one paged read, never from listing the projects (decision #46).
     public async Task<Result<DashboardResponse>> GetDashboardAsync(
         NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
     {

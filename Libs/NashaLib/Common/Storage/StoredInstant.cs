@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      How a stored date is written and read (decision #83, which replaced #81's dual read): UTC epoch milliseconds only.
+ *      How a stored date is written and read (decision #83): UTC epoch milliseconds only.
  *      Sub-millisecond ticks are dropped on write. The old fixed-width ISO text is recognised only to be refused with a
  *      message naming the document, and by `logbook migrate-dates`, which converts it.
  *
@@ -23,7 +23,7 @@ namespace NashaLib.Common;
 
 internal static class StoredInstant
 {
-    // The text the stores wrote before decision #81; the migration recognises exactly this and nothing looser.
+    // The text the stores wrote before decision #83; the migration recognises exactly this and nothing looser.
     public const string IsoFormat = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
 
     public static long ToEpochMilliseconds(DateTimeOffset value) => value.ToUnixTimeMilliseconds();

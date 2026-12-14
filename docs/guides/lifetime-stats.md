@@ -18,7 +18,7 @@ The browser fetches it; no count is ever built into a static page (`dist-tests/l
 - **Days sailed** (`daysSailed`, `stored-legs-4`, decision #119) is the number of distinct local calendar dates on which any Leg was underway: for every stored Leg from `Since` (the open one and a hidden one too), every date from the date of its start to the date of its end inclusive, in the zone stored on the Leg (the same fallback as nights on passage), and the dates are counted once across all Legs (two Legs on one day count once; dates from different zones are compared as plain calendar dates). A one-night passage touches 2 dates and a 45-day passage 46. A record stored before the counter existed reads 0 until the next recount. The site shows it as the third counter, "Days sailed".
 - A **passage** is one Leg: a journey with no night in it, because a Stay needs a local midnight ([decision 91](../decisions/README.md#decision-91)), so a lunch stop does not split it (decision 99, [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted)).
   A whole voyage made of several Legs and Stays is several passages.
-- **Countries visited** (`countriesVisited`, `stored-countries-1`, decision #120) is the number of distinct countries stored on the segments from `Since`: a Stay's country, and the start and end country of every Leg (the open Leg and a hidden segment too). A country the boat only sailed through adds nothing, because a counted country must be where a segment starts or ends. A territory is its own country (Puerto Rico, the British Virgin Islands and Turks and Caicos each count once). A segment with no stored country counts for nothing until a Rebuild fills it; the country of a segment is that of the nearest GeoNames place (decision #131), as described in [GPS fix processing §5.3 item 6](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter); the counter itself is unchanged and reads only the stored codes.
+- **Countries visited** (`countriesVisited`, `stored-countries-1`, decision #131) is the number of distinct countries stored on the segments from `Since`: a Stay's country, and the start and end country of every Leg (the open Leg and a hidden segment too). A country the boat only sailed through adds nothing, because a counted country must be where a segment starts or ends. A territory is its own country (Puerto Rico, the British Virgin Islands and Turks and Caicos each count once). A segment with no stored country counts for nothing until a Rebuild fills it; the country of a segment is that of the nearest GeoNames place (decision #131), as described in [GPS fix processing §5.3 item 6](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter); the counter itself is unchanged and reads only the stored codes.
 
 ## 3. Options
 
@@ -37,7 +37,7 @@ Interface `ILifetimeStatsStore` (`Tracking/Storage`): `InMemoryLifetimeStatsStor
 | Field | Meaning |
 |---|---|
 | `MilesSailedNm`, `Passages`, `NightsAtAnchor`, `NightsOnMooring`, `NightsInMarina`, `NightsOnPassage`, `CountriesVisited` | The counters |
-| `Since` | The start of the numbers: **whole UTC days only** (F1, decision #89) |
+| `Since` | The start of the numbers: **whole UTC days only** (F1) |
 | `ComputedAt` | When the processor ran |
 | `DetectorVersion` | The miles source, `stored-legs-2` (the nights' source is `stored-stays-1`, in `Sources`) |
 | `Sources` | Per counter: the detector version that produced it, or `pending` (only while no record is stored) |
@@ -89,13 +89,12 @@ A reviewer should check that nothing is added to `LifetimeStatsResponse` that co
 
 ## 7a. Rule for future detectors (stays in progress)
 
-Decision #89 corrects #87: the delay cuts GPS fixes by age, which does not hide a stay in progress.
-**Any count that includes a stay in progress must cut at the last point outside the current stay**, not at now minus the delay.
-The country counter does **not** apply it: by Navin's answer of 2026-12-12 it counts the open Leg and the current Stay too, so the count rises as soon as the boat's current segment is in a new country (a coarse live fact, shown as a number only; the country itself is never served). (The night counters count every stored Stay, the open one included, as decision #108 says: a night counts when its midnight has passed, which no delay hides.)
+The stats are live (decision #98): no count is cut by the delay or by the current stay, so a count that includes a stay in progress (the night counters, the passages) shows that stay as it stands.
+The country counter follows the same rule: by Navin's answer of 2026-12-12 it counts the open Leg and the current Stay too, so the count rises as soon as the boat's current segment is in a new country (a coarse live fact, shown as a number only; the country itself is never served). (The night counters count every stored Stay, the open one included, as decision #108 says: a night counts when its midnight has passed, which no delay hides.)
 
 ## 8. Later
 
-- Every counter is built (nights decision #108, countries decision #120): [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted).
+- Every counter is built (nights decision #108, countries decision #131): [GPS fix processing §7.1](../architecture/gps-fix-processing.md#71-what-is-counted).
 - Manual overrides and editing of stays: not built; corrections will come as an edit on the stays that the detectors then count from.
 - The queued run after new GPS fixes and the admin page for the delay are built ([passage log §9](passage-log.md#9-processing-new-positions-d8), [admin settings](admin-settings.md)).
 

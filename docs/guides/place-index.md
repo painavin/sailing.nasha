@@ -1,6 +1,6 @@
 # Place index: the GeoNames source, kinds and row rules
 
-> Status: **DRAFT** (2026-12-14; the country lookup is built, place names are not). Open items #90 and #111, decisions [#130](../decisions/README.md#decision-130) and [#131](../decisions/README.md#decision-131). Code: [`Libs/NashaLib/Mapping/GeoNames/`](../../Libs/NashaLib/Mapping/GeoNames/) and its `Domain/` folder.
+> Status: **DRAFT** (2026-12-14; the country lookup is built, place names are not). Open items #90 and #111, decision [#131](../decisions/README.md#decision-131). Code: [`Libs/NashaLib/Mapping/GeoNames/`](../../Libs/NashaLib/Mapping/GeoNames/) and its `Domain/` folder.
 
 A segment's country comes from the GeoNames `allCountries` dump (about 13.5 million places), and its place name will; Natural Earth is gone (decision #131).
 This guide covers what is built: reading the source rows, the place kinds, the distance function and the country lookup over the PMTiles file.

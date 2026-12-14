@@ -320,7 +320,7 @@ public class LogbookFnTriggerFacts
         Assert.Empty(fixture.Audit.Entries);
     }
 
-    // Decision #44: the trigger passes section, cursor and limit on, and a bad one is the same 400 problem NashaWeb sends.
+    // Decision #46: the trigger passes section, cursor and limit on, and a bad one is the same 400 problem NashaWeb sends.
     [Fact]
     public async Task ListProjectsReadsTheSectionCursorAndLimitFromTheQueryString()
     {

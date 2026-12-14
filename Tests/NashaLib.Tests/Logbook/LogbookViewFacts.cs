@@ -185,7 +185,7 @@ public class LogbookViewFacts
         Assert.Equal(new[] { ProjectStatus.Blocked, ProjectStatus.Active, ProjectStatus.Planned }.Order(), high.Items.Select(item => item.Project.Status).Distinct().Order());
         Assert.Equal([late.Id], (await PaneAsync(fixture, "overdue")).Items.Select(item => item.Project.Id));
 
-        // Decision #53: the Cancelled tile is the 6 Cancelled projects, a count with no list on the dashboard.
+        // Decision #46: the Cancelled tile is the 6 Cancelled projects, a count with no list on the dashboard.
         DashboardPanelResponse cancelled = dashboard.Panels.Single(entry => entry.Panel == DashboardPanel.Cancelled);
         Assert.Equal((6, 0), (cancelled.Total, cancelled.Projects.Count));
         ProjectPaneResponse cancelledPane = await PaneAsync(fixture, "cancelled");

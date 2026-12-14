@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The Process positions buttons (D8): Owner only, checked first on every call. A press checks, records the request on the
- *      run record, queues one message and answers 202 at once; the queue handler is the only caller of ProcessRunner (decision #124).
+ *      run record, queues one message and answers 202 at once; the queue handler is the only caller of ProcessRunner (decision #125).
  *      Answers are plain words with counts only: never a position, a zone or a time inside the log. A rebuild needs an explicit
  *      confirm, and a second one when it would make hidden passages visible again (S5); both are checked before anything is queued.
  *

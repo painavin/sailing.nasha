@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "NashaApp logbook migrate-dates" (decision #81): rewrites every stored date that is still fixed-width ISO text as UTC epoch
+ *      "NashaApp logbook migrate-dates" (decision #83): rewrites every stored date that is still fixed-width ISO text as UTC epoch
  *      milliseconds. A dry run unless --apply; idempotent, so a failed or partial run is finished by running it again.
  *      Works on the raw documents, so fields added later are covered; see docs/runbooks/migrate-dates.md.
  *

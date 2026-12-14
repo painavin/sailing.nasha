@@ -57,7 +57,7 @@ public sealed class LogbookOptions
     // An IANA time zone id.
     public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
 
-    // The projects page's section sizes (decision #44; the values are owned by architecture §8).
+    // The projects page's section sizes (decision #46; the values are owned by architecture §8).
     public int PlannedPageSize { get; set; } = DefaultPageSize;
 
     public int CompletedPageSize { get; set; } = DefaultPageSize;

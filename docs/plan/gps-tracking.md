@@ -78,7 +78,7 @@ In words:
 | Deterministic document `id` for dedupe (no unique-key policy) | **Proposed** | Unique-key policies can't change after creation, so we avoid them. |
 | Trimmed index on `telemetry` (time and source only) | **Proposed** | Roughly halves storage and write cost; measure first. |
 | Public tracks stored separately from private data | **Proposed** | The main leak guard. |
-| Dates stored as UTC epoch milliseconds, API unchanged | **Decided** (Navin, 2026-12-10), **in progress** | Decision #81 comes with the change. Telemetry follows the same rule. |
+| Dates stored as UTC epoch milliseconds, API unchanged | **Decided** (Navin, 2026-12-10), **in progress** | Decision #83 comes with the change. Telemetry follows the same rule. |
 | Anchor watch on the boat, server shows state and runs an independent check that also alerts phones | **Decided**, details open | Decision #80 (written, not yet committed). Open: what the boat sends, the check's rules, whether it alerts at all. |
 | Order change: parts of Phase 4 before Phase 4a/4b proper | **To record** | Needs a decision entry (supersedes part of decision #23). |
 | Map provider (Q-9): **MapLibre GL JS** with the basemap as **PMTiles** (OpenStreetMap data, Protomaps build) in a **private** blob container, read with short-lived read-only tokens from NashaApi (user-delegation SAS, rate-limited) | **Decided** (Navin, 2026-12-10); decision #86 | First region: Florida and the Bahamas. Public read was rejected: anyone could hotlink the file and we would pay the egress. |
@@ -105,7 +105,7 @@ Tick order is a guide, not a rule. A layer can start before the one before it is
 - [x] Garmin MapShare feed reachable, full history downloaded and kept **outside the repo** (`~/.nasha-data/inreach/`, 7,612 timed GPS fixes, 2018 to 2025, a README beside it; the MapShare password is not stored) (2026-12-10)
 - [x] Formats surveyed; the Garmin KML fields understood (2026-12-10)
 - [x] Storage sizing for 10 years at 10-second GPS fixes (2026-12-10; the estimate for Cosmos's per-GPS-fix overhead still needs measuring)
-- [x] Epoch-millisecond date rule built, migration command, docs (decision #81; production and local data migrated 2026-12-10; the audit log was reset; dual-read removal is in progress, decision #83)
+- [x] Epoch-millisecond date rule built, migration command, docs (decision #83; production and local data migrated 2026-12-10; the audit log was reset; readers accept epoch milliseconds only)
 - [ ] Decisions in §2 confirmed or changed, then recorded
 - [x] `GpsFix` record and the GPS fix store interface
   - Files: `Libs/NashaLib/Tracking/Domain/GpsFix.cs`, `Libs/NashaLib/Tracking/Storage/IGpsFixStore.cs`; InMemory, Sqlite and Cosmos stores.
@@ -223,7 +223,7 @@ In words: raw GPS fixes are cleaned of outliers, labelled moving or stopped (wit
 - [ ] **D7 Public projection.** See §3.7: a separately computed, delayed, region-only output; never a filter over the private data.
 - [ ] **D8 Incremental processing.**
   - The **trigger is built (2026-12-10, [passage log §9](../guides/passage-log.md#9-processing-new-positions-d8))**: no timer; new GPS fixes request one queued run per vessel after a delay setting, which runs the passage log and the lifetime stats in order (the public passages are computed when asked, decision #103).
-  - **Built since (open item #86, decision #111):** a run from new GPS fixes restarts at a stored segment and reads only from there; the button, the CLI and `--rebuild` still read everything. **Not built:** splitter state per vessel with an etag.
+  - **Built since (open item #86, decision #118):** a run from new GPS fixes restarts at a stored segment and reads only from there; the button, the CLI and `--rebuild` still read everything. **Not built:** splitter state per vessel with an etag.
 
 ### 3.3a Libraries investigated (2026-12-10)
 

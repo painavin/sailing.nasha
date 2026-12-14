@@ -58,7 +58,7 @@ public static class LifetimeSources
     // Days sailed (decision #119): the distinct local dates touched by every stored Leg.
     public const string StoredLegs4 = "stored-legs-4";
 
-    // Countries visited (decision #120): the distinct stored countries of every Stay and of every Leg's start and end.
+    // Countries visited (decision #131): the distinct stored countries of every Stay and of every Leg's start and end.
     public const string StoredCountries1 = "stored-countries-1";
 }
 

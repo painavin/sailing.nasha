@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Decisions #81 and #83: stored dates are UTC epoch milliseconds and only that form is read; ISO text is refused naming the document. The converter, the readers of stored
+ *      Decision #83: stored dates are UTC epoch milliseconds and only that form is read; ISO text is refused naming the document. The converter, the readers of stored
  *      text, the SQLite columns, verify, and "logbook migrate-dates" on every document store.
  *
  * Author
@@ -432,7 +432,7 @@ public abstract class MigrateDatesContract
 
     private static string Iso(int day) => StoredInstant.ToIso(_then.AddDays(day));
 
-    // Raw documents as the build before decision #81 stored them: every date as ISO text.
+    // Raw documents as the build before decision #83 stored them: every date as ISO text.
     private async Task SeedLegacyAsync(int projects = 3)
     {
         for (int projectIdx = 0; projectIdx < projects; projectIdx++)

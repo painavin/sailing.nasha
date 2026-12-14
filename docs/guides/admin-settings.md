@@ -357,7 +357,7 @@ Dry run: nothing was written. Add --apply to save these changes. Lines marked "l
 
 ### The file holds personal data
 
-An export holds real locations (privacy zones) and email addresses. The verbs accept any `--file` path (decision #122); the default is `<repo root>/.nasha-data/` (git-ignored), and the export says to keep the file there or outside the repository. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
+An export holds real locations (privacy zones) and email addresses. The verbs accept any `--file` path (decision #101); the default is `<repo root>/.nasha-data/` (git-ignored), and the export says to keep the file there or outside the repository. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
 
 Writes are not locked against the process runner; the order above is the mitigation. Not done yet (open item 53): the short 0644 window on an existing export, a bounded read of special files, marking invitation emails sensitive, and one audit marker per import.
 
