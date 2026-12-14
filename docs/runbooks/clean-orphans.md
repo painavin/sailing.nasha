@@ -8,7 +8,7 @@ A private blob in the `media` container (`<vessel>/<noteId>/<fileId>`, [architec
 Deleting a project or note removes its data first and its files second, so files are left behind:
 
 - when the file delete fails (it is only logged);
-- when the app is stopped in between (a deploy, the 60 s function timeout);
+- when the app is stopped in between (a deploy, the function timeout);
 - or when the note list could not be read before the project went.
 
 Nothing else finds them: `logbook clean-pending` handles only stale `Pending` uploads, and `logbook verify` reads documents, not blobs.

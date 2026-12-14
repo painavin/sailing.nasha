@@ -1,6 +1,7 @@
 // The processing run (D8): the lock and lease, the two steps in order, the budget, the audit-first rule, the request flag and the queue handler.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 using NashaLib.Common;
@@ -595,11 +597,11 @@ public sealed class ProcessHandlerFacts
 public sealed class ProcessOptionsFacts
 {
     [Fact]
-    public void TheDefaultsAreFiveMinutesFiveMinutesAndFortyFiveSeconds()
+    public void TheDefaultsAreFiveMinutesTwelveMinutesAndTwoHundredFortySeconds()
     {
         ProcessOptions options = new();
 
-        Assert.Equal((5, 5, 45), (options.DelayMinutes, options.RunLeaseMinutes, options.RunBudgetSeconds));
+        Assert.Equal((5, 12, 240), (options.DelayMinutes, options.RunLeaseMinutes, options.RunBudgetSeconds));
         Assert.True(new ProcessOptionsValidator().Validate(null, options).Succeeded);
     }
 
@@ -617,14 +619,51 @@ public sealed class ProcessOptionsFacts
     [InlineData("QueueStopMarginSeconds", 1, true)]
     [InlineData("QueueStopMarginSeconds", 30, true)]
     [InlineData("QueueStopMarginSeconds", 31, false)]
-    [InlineData("RunBudgetSeconds", 55, true)]
-    [InlineData("RunBudgetSeconds", 56, false)]
+    [InlineData("RunBudgetSeconds", 540, true)]
+    [InlineData("RunBudgetSeconds", 541, false)]
     public void EachSettingIsValidatedAtItsEdges(string field, int value, bool valid)
     {
         ProcessOptions options = new();
         typeof(ProcessOptions).GetProperty(field)!.SetValue(options, value);
 
         Assert.Equal(valid, new ProcessOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(1, 15, 10, true)]
+    [InlineData(12, 540, 30, true)]
+    [InlineData(10, 540, 30, true)]
+    [InlineData(9, 540, 30, false)]
+    [InlineData(1, 50, 10, false)]
+    [InlineData(1, 49, 10, true)]
+    [InlineData(1, 60, 1, false)]
+    public void TheLeaseMustOutlastTheBudgetPlusTheMargin(int leaseMinutes, int budgetSeconds, int marginSeconds, bool valid)
+    {
+        ProcessOptions options = new() { RunLeaseMinutes = leaseMinutes, RunBudgetSeconds = budgetSeconds, QueueStopMarginSeconds = marginSeconds };
+
+        ValidateOptionsResult result = new ProcessOptionsValidator().Validate(null, options);
+
+        Assert.Equal(valid, result.Succeeded);
+        if (!valid)
+        {
+            Assert.Contains("RunLeaseMinutes", result.FailureMessage, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheLargestBudgetPlusMarginFitsInsideTheFunctionTimeout()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Webs", "NashaFn", "host.json")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        using JsonDocument host = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "Webs", "NashaFn", "host.json")));
+        TimeSpan timeout = TimeSpan.Parse(host.RootElement.GetProperty("functionTimeout").GetString()!, CultureInfo.InvariantCulture);
+
+        Assert.True(TimeSpan.FromSeconds(ProcessOptions.MaxRunBudgetSeconds + ProcessOptions.MinQueueStopMarginSeconds) < timeout);
     }
 }
 

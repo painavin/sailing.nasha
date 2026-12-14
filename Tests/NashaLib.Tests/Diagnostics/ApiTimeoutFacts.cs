@@ -48,7 +48,7 @@ public class ApiTimeoutFacts
         // One stuck attempt, plus the rate-limit wait, must still end before the host's own timeout.
         TimeSpan worstCase = CosmosClientSettings.RequestTimeout + CosmosClientSettings.MaxRetryWaitTimeOnRateLimitedRequests;
         Assert.True(worstCase < FunctionTimeout());
-        Assert.True(FunctionTimeout() < TimeSpan.FromSeconds(230), "230 s is the platform's HTTP ceiling.");
+        Assert.True(FunctionTimeout() > TimeSpan.Zero && FunctionTimeout() < TimeSpan.FromMinutes(60), "A fixed bound, under the 60 minute scale-in grace; HTTP is cut at 230 s by the platform whatever this is.");
     }
 
     [Fact]

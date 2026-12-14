@@ -2367,3 +2367,12 @@ Navin's decision of 2026-12-12 (open item #88, the outcome of [Trial 7](../plan/
 - **Kept.** A checkpoint that does not match the GPS fixes is still refused (`ResumeRejected`); that is a data check, not a version check.
 - **Supersedes** the version-stamp parts of [#110](#decision-110) (the stamp stays on every segment as information) and [#118](#decision-118) (the checkpoint is ignored for another rules version), and the line of [#126](#decision-126) that bumps the rules version to 7: there is no version to bump, and the shared boundary GPS fix of #126 is applied by the next Rebuild. Old bodies are unchanged.
 - **Status:** Decided
+
+<a id="decision-128"></a>
+
+### 128. The Functions timeout is 10 minutes, and one Process run may use up to 9.
+- **Decided (Navin, 2026-12-13, open item #108 option (a): "lets start by increasing our function timeout").** `Webs/NashaFn/host.json` `functionTimeout` goes from 60 s to `00:10:00`: a fixed bound (never -1), well under the 60 minute scale-in grace, with room for a Rebuild. It is app-wide because the isolated worker has no per-function timeout; HTTP functions are still cut at 230 s by the load balancer.
+- **Process settings follow.** The run budget range is 15 to 540 seconds, default 240; the run lease default is 12 minutes; start-up validation refuses a lease that is not longer than the budget plus the stop margin. The values are owned by the [settings reference](../guides/settings-reference.md).
+- **Not changed.** The chunk and requeue design, `maxDequeueCount` 3, the Rebuild (still one pass that cannot stop part way; chunking it is the rest of #108).
+- **Supersedes** the 60 s function timeout part (point 2) of [#70](#decision-70) and the "Functions timeout 60 s" line of the budget text; the Cosmos limits of #70 stay; old bodies are unchanged.
+- **Status:** Decided

@@ -116,7 +116,7 @@ This is the table of contents for every project document. **Add new documents he
     - Two earlier 15-16 s events were the host's "Timed out waiting for the function start call" (2026-12-08).
 - **Built:**
   - Client read timeout 20 s with one retry, a "Still waiting for the server…" status after 4 s, Try again on failure, cancel on leaving ([site design §8](architecture/site-design.md)).
-  - `functionTimeout` 60 s and explicit Cosmos limits ([architecture §3.1](architecture/architecture.md)).
+  - `functionTimeout` (10 minutes since decision #128) and explicit Cosmos limits ([architecture §3.1](architecture/architecture.md)).
 - **Infra, not changed (Navin's call):**
   - Instance memory 512 MB is not shown to be too small (no kills).
   - An always-ready instance would remove the idle-stop cold start (150 s) for a per-hour baseline charge against the $150 credit, which #28 and #69 ruled out, and would not remove the deploy-time restarts.
