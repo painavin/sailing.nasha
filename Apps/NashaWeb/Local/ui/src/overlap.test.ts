@@ -129,7 +129,7 @@ describe('a shared GPS fix against an extended Stay end', () => {
 
 describe('the stored segments of a window', () => {
   it('stop a Stay at its own GPS track, though its End is the time of the next GPS fix', () => {
-    const times = gpsFixes(8).map((fix) => Date.parse(fix.time));
+    const times = gpsFixes(8).map((gpsFix) => Date.parse(gpsFix.time));
     const extended = { kind: 'Stay' as const, start: at(0), end: at(6), gpsFixes: 6 };
 
     expect(storedRange(extended, times)).toEqual({ firstIdx: 0, lastIdx: 5 });
@@ -140,7 +140,7 @@ describe('the stored segments of a window', () => {
   });
 
   it('keeps a Stay cut by the window edge at the window edge', () => {
-    const times = gpsFixes(4).map((fix) => Date.parse(fix.time));
+    const times = gpsFixes(4).map((gpsFix) => Date.parse(gpsFix.time));
 
     expect(storedRange({ kind: 'Stay', start: at(-5), end: at(20), gpsFixes: 40 }, times)).toEqual({
       firstIdx: 0,
