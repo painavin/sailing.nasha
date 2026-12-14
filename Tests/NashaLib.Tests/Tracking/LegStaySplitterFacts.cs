@@ -28,8 +28,9 @@ public sealed class LegStaySplitterFacts
     private static void AssertInvariants(LegStaySplit split)
     {
         Assert.Equal(split.GpsFixesRead, split.Invalid + split.Duplicates + split.Outliers + split.Accepted);
-        // A Leg shares its boundary GPS fix with the Stay beside it: that GPS fix is in two segments.
-        int shared = Enumerable.Range(1, Math.Max(0, split.Segments.Count - 1)).Count(segmentIdx => split.Segments[segmentIdx - 1].End == split.Segments[segmentIdx].Start);
+        // A Leg shares its boundary GPS fix with the Stay beside it: that GPS fix is in two segments. A Stay that ends at the first GPS fix after a sat-still gap does not contain it.
+        int shared = Enumerable.Range(1, Math.Max(0, split.Segments.Count - 1)).Count(segmentIdx =>
+            split.Segments[segmentIdx - 1].End == split.Segments[segmentIdx].Start && split.Segments[segmentIdx - 1].EndPosition == split.Segments[segmentIdx].StartPosition);
         Assert.Equal(split.Accepted, split.Segments.Sum(segment => segment.GpsFixes) - shared + split.DroppedLegGpsFixes);
         Assert.Equal(split.Segments.Count, split.Segments.Select(segment => segment.Id).Distinct(StringComparer.Ordinal).Count());
         for (int segmentIdx = 0; segmentIdx < split.Segments.Count; segmentIdx++)
@@ -311,16 +312,18 @@ public sealed class LegStaySplitterFacts
     }
 
     [Fact]
-    public void AFastGpsFixAfterAGapStartsTheLegAtThatGpsFixAndTheStayEndsOneGpsFixEarlier()
+    public void AFastGpsFixAfterAGapStartsTheLegAtThatGpsFixAndTheStaysTimeRunsToIt()
     {
         (List<GpsFix> gpsFixes, int pingIdx) = StayGapThenPing(pingSogKn: 3.2);
 
         LegStaySplit split = Split(gpsFixes);
 
         Assert.Equal([SegmentKind.Stay, SegmentKind.Leg], Kinds(split));
-        Assert.Equal(gpsFixes[pingIdx - 1].Time, split.Segments[0].End);
+        // The Stay's time runs to the first GPS fix after the sat-still gap; that GPS fix is not a member.
+        Assert.Equal(gpsFixes[pingIdx].Time, split.Segments[0].End);
         Assert.Equal(gpsFixes[pingIdx].Time, split.Segments[1].Start);
         Assert.Equal(pingIdx, split.Segments[0].GpsFixes);
+        Assert.Equal(new GeoPoint(gpsFixes[pingIdx - 1].Latitude, gpsFixes[pingIdx - 1].Longitude), split.Segments[0].EndPosition);
         AssertInvariants(split);
     }
 
@@ -514,7 +517,8 @@ public sealed class LegStaySplitterFacts
                         break;
                     case 2:
                         track.Silence(TimeSpan.FromMinutes(random.Next(30, 1100)), random.Next(2) * random.Next(0, 90_000));
-                        track.Ping(TimeSpan.FromMinutes(5));
+                        // Each ping is its own few metres off, so no GPS fix shares a position with another and AssertInvariants can tell a shared boundary from a Stay's end time.
+                        track.Ping(TimeSpan.FromMinutes(5), offNorthM: stepIdx + 1);
                         break;
                     default:
                         track.Stay(random.Next(1, 200) * 5);

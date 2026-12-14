@@ -101,7 +101,8 @@ public sealed class SharedBoundaryFacts
 
         Assert.Equal([SegmentKind.Stay, SegmentKind.Leg], split.Segments.Select(segment => segment.Kind));
         Assert.Equal(track.GpsFixes[pingIdx].Time, split.Segments[1].Start);
-        Assert.True(split.Segments[0].End < split.Segments[1].Start);
+        Assert.Equal(pingIdx, split.Segments[0].GpsFixes);
+        Assert.NotEqual(split.Segments[0].EndPosition, split.Segments[1].StartPosition);
         Assert.Equal(track.GpsFixes.Count, split.Segments.Sum(segment => segment.GpsFixes));
     }
 
