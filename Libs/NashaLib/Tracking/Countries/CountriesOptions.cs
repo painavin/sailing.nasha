@@ -16,11 +16,9 @@
 using System;
 using System.IO;
 using System.Linq;
-
 using Microsoft.Extensions.Options;
-
-using NashaLib.Basemap;
 using NashaLib.Common;
+using NashaLib.Mapping.Basemap;
 
 namespace NashaLib.Tracking;
 

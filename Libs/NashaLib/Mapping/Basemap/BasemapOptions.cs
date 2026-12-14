@@ -22,7 +22,7 @@ using Microsoft.Extensions.Options;
 
 using NashaLib.Common;
 
-namespace NashaLib.Basemap;
+namespace NashaLib.Mapping.Basemap;
 
 public sealed class BasemapOptions
 {
