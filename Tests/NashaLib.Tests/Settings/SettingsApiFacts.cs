@@ -35,7 +35,7 @@ public sealed class SettingsApiFacts
         FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
         InMemorySettingsStore store = new();
         SettingsReader reader = new(store, time);
-        SettingsService service = new(store, reader, _audit, [], [new FakeTiles()], time);
+        SettingsService service = new(store, reader, _audit, [], [new FakeTiles(), new FakeTiles(SettingsCatalog.GeoNamesChoiceSource)], time);
         _api = new SettingsApi(
             service,
             new RoleGuard(),
@@ -238,11 +238,11 @@ public sealed class SettingsApiFacts
         Assert.DoesNotContain(references, name => name.StartsWith("Microsoft.Azure.Functions", StringComparison.Ordinal));
     }
 
-    private sealed class FakeTiles : ISettingChoiceSource
+    private sealed class FakeTiles(string name = SettingsCatalog.BasemapTilesChoiceSource) : ISettingChoiceSource
     {
-        public string Name => SettingsCatalog.BasemapTilesChoiceSource;
+        public string Name => name;
 
-        public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(["tiles-20261209.pmtiles"]);
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(["maptiles-20261209.pmtiles"]);
     }
 
     private sealed class FakePeople : IPeopleDirectory

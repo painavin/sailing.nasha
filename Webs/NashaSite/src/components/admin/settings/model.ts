@@ -50,7 +50,7 @@ export function isStacked(setting: SettingView): boolean {
     setting.type === 'clockduration' ||
     (setting.kind === 'action' && setting.key === PROCESS_KEY && setting.wired) ||
     (setting.kind === 'action' && setting.key === TEST_ALARM_KEY && setting.wired) ||
-    (setting.type === 'text' && toNumber(setting.maxLength) > 120)
+    (setting.type === 'text' && setting.kind !== 'fact' && toNumber(setting.maxLength) > 120)
   );
 }
 

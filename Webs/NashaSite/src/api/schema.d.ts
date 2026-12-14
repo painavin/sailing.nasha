@@ -1310,6 +1310,11 @@ export interface components {
             kind: string;
             summary: string;
         };
+        SettingNoticeView: {
+            text: string;
+            warning: boolean;
+            locked: boolean;
+        };
         SettingsResponse: {
             categories: components["schemas"]["SettingCategoryView"][];
             settings: components["schemas"]["SettingView"][];
@@ -1345,6 +1350,7 @@ export interface components {
             publishes: boolean;
             confirmation: string;
             keywords: string[];
+            notice?: null | components["schemas"]["SettingNoticeView"];
         };
         StartTestAlarmRequest: {
             /** @default false */

@@ -40,7 +40,13 @@ public interface ISettingChoiceSource
     string Name { get; }
 
     Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken);
+
+    // A plain line under the row when nothing valid is chosen or nothing can be; null when all is well.
+    Task<SettingNotice?> NoticeAsync(string? chosen, IReadOnlyList<string> listed, CancellationToken cancellationToken) => Task.FromResult<SettingNotice?>(null);
 }
+
+// Locked: the control is disabled (nothing to pick); Warning: the row shows a warning badge, otherwise the line is only information.
+public sealed record SettingNotice(string Text, bool Warning, bool Locked);
 
 public sealed class SettingsService(
     ISettingsStore store,
@@ -90,6 +96,16 @@ public sealed class SettingsService(
         }
 
         return choices;
+    }
+
+    // The notice of a run-time choice setting, from the files listed now (null for any other setting).
+    public async Task<SettingNotice?> NoticeAsync(SettingDefinition definition, JsonNode? value, IReadOnlyList<string> listed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+
+        ISettingChoiceSource? source = definition.ChoiceSource is { } name ? choiceSources.FirstOrDefault(candidate => candidate.Name == name) : null;
+        string? chosen = value is JsonValue text && text.TryGetValue(out string? letters) ? letters : null;
+        return source is null ? null : await source.NoticeAsync(chosen, [.. listed.Where(choice => choice.Length > 0)], cancellationToken);
     }
 
     public Task<Result<SettingState>> SaveAsync(SettingsEdit edit, JsonNode? value, CancellationToken cancellationToken) =>

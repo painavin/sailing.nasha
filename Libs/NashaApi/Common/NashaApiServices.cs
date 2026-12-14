@@ -31,6 +31,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Notify;
 using NashaLib.Settings;
 using NashaLib.Tracking;
@@ -94,7 +95,14 @@ public static class NashaApiServices
             provider.GetRequiredService<IOptionsMonitor<ProcessOptions>>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<ProcessRequests>>())));
-        services.AddSingleton<NashaLib.Settings.ISettingChoiceSource, BasemapTilesChoiceSource>();
+        services.AddSingleton<NashaLib.Settings.ISettingChoiceSource>(provider => new DatedFileChoiceSource(
+            DatedFileKind.MapTiles(provider.GetRequiredService<IOptions<BasemapTokenOptions>>().Value.ContainerName),
+            provider.GetRequiredService<Lazy<BlobServiceClient>>(),
+            provider.GetRequiredService<IOptions<NashaOptions>>()));
+        services.AddSingleton<NashaLib.Settings.ISettingChoiceSource>(provider => new DatedFileChoiceSource(
+            DatedFileKind.GeoNames(provider.GetRequiredService<IOptions<PlacesOptions>>().Value.ContainerName),
+            provider.GetRequiredService<Lazy<BlobServiceClient>>(),
+            provider.GetRequiredService<IOptions<NashaOptions>>()));
         services.AddHostedService<SettingsRefreshService>();
 
         services.AddOptions<BasemapTokenOptions>()
@@ -105,6 +113,7 @@ public static class NashaApiServices
         services.AddSettingsBackedOptions<BasemapTokenOptions>(BasemapTokenOptions.SectionName);
         services.AddSingleton<BasemapApi>();
         services.AddHostedService<BasemapWarmUpService>();
+        services.AddHostedService<GeoNamesWarmUpService>();
         services.AddSingleton<ClientLogApi>();
 
         // Request timing and the host-start line (decision #71).

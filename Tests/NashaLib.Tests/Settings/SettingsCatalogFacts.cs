@@ -8,6 +8,7 @@ using NashaApi.Apis;
 
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Notify;
 using NashaLib.Settings;
 using NashaLib.Tracking;
@@ -52,6 +53,7 @@ public sealed class SettingsCatalogFacts
         [SettingKeys.PublicPrivacyZones] = typeof(PublicPassageSource),
         [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
         [SettingKeys.BasemapTilesFile] = typeof(BasemapApi),
+        [SettingKeys.PlacesGeoNamesFile] = typeof(ChosenGeoNamesFile),
         [SegmentOptions.SectionName + ":GapHours"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":StayDiameterM"] = typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":StayMinMinutes"] = typeof(PassageLogProcessor),

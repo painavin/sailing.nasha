@@ -143,7 +143,16 @@
 ### 113. Settings: the two map file settings, warm-up and the unit text under the number (Navin, 2026-12-14)
 
 - "Basemap file in use" lists only `maptiles-<yyyymmdd>.pmtiles`, a new "GeoNames file in use" lists only `geonames-<yyyymmdd>.pmtiles` (both from the `basemap` container, no fallback: `current.json` and the `tiles.pmtiles` default in Azure are removed); the "Refresh basemap" setting is removed; the host-start warm-up stays for both files; the unit text moves under the number in every settings control. With no valid choice the map shows a plain "not set up" note and the country lookup answers nothing; the Owner's row shows a warning. Navin has already renamed the blobs.
-- **In progress:** the agent on `agent/geonames-countries` (brief `.nasha-data/docs/brief-settings-map-files.md`, launched 2026-12-14; part A then part B as separate commits; server on 7185 for Navin to inspect). Navin merges that branch into main.
+- **Built, waiting for Navin's inspection:** branch `agent/geonames-countries`, commit `a103a3e` (one commit, parts A and B together; decision #132). Server at http://localhost:7185. Ran: build 0 warnings, format clean, 5,482 .NET tests passed, site check, lint, format, `pnpm test` (1,127), build, dist-tests (338), api types check; **not run:** Playwright and `pnpm test:e2e`, `scripts/check.sh`, anything in Azure. Not staged.
+
+### 114. Settings map files: leftovers (from #113, agent report, 2026-12-14)
+
+- The Rebuild confirm sentence for an empty or missing GeoNames choice is not built: the agent did not find where the settings page writes the Rebuild confirmation text. **Waits on:** Navin (where the Rebuild confirmation lives, or a go to search).
+- "No map files in the basemap container yet. Copy one in first (runbook: basemap refresh)." is plain text: the page has no runbook link for such notes yet. Make it a real link.
+- The map's failure note now reads "The map is not set up yet." for every token failure (the old "could not be set up" state), so there is no "try again" wording.
+- `pnpm test:e2e` in full is needed before any push (no e2e spec was edited; none was run).
+- `SegmentBuiltEvent` still carries `StartCountry` and `EndCountry`, always null (see #112).
+- Navin: after deploy pick the map file and the GeoNames file in Settings; the Function app identity needs list and read on `basemap`.
 
 ## Closed
 

@@ -45,6 +45,27 @@ export function ComingSoon() {
   );
 }
 
+// The line under a run-time file choice: information, or a warning when nothing valid is chosen.
+export function NoticeLine({ setting }: { setting: SettingView }) {
+  const notice = setting.notice;
+  if (!notice) {
+    return null;
+  }
+  return (
+    <p
+      id={idOf(setting.key, 'notice')}
+      className={
+        notice.warning
+          ? 'mt-1 rounded-md border border-amber-700 bg-amber-50 p-2 text-sm text-amber-950 dark:border-amber-300 dark:bg-amber-950/40 dark:text-amber-100'
+          : 'mt-1 text-sm text-ink-muted'
+      }
+    >
+      {notice.warning ? <span className="sr-only">Warning: </span> : null}
+      {notice.text}
+    </p>
+  );
+}
+
 export function Switch(props: {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -190,73 +211,88 @@ function StepperCtl({ setting, model }: CtlProps) {
   };
   const edge =
     'inline-flex size-8 items-center justify-center rounded-md border border-ink-muted/60 bg-surface text-ink hover:bg-page disabled:cursor-not-allowed disabled:opacity-60';
+  const unitId = idOf(setting.key, 'unit');
+  const describedBy = [
+    idOf(setting.key, 'help'),
+    setting.unit ? unitId : '',
+    hasProblem(status) ? idOf(setting.key, 'status') : '',
+  ]
+    .filter((id) => id !== '')
+    .join(' ');
+  // The unit sits under the number so the minus, number and plus keep one line on a phone.
   return (
-    <div className="inline-flex items-center gap-1.5">
-      <button
-        type="button"
-        className={edge}
-        disabled={!editable || (min !== null && parse(draft) <= min)}
-        onClick={() => {
-          bump(-1);
-        }}
-        aria-label={`Decrease ${setting.label}`}
-      >
-        <Icon name="minus" size={16} />
-      </button>
-      <input
-        id={idOf(setting.key, 'input')}
-        type="text"
-        inputMode={isWhole ? 'numeric' : 'decimal'}
-        aria-labelledby={idOf(setting.key, 'label')}
-        aria-describedby={
-          hasProblem(status)
-            ? `${idOf(setting.key, 'help')} ${idOf(setting.key, 'status')}`
-            : idOf(setting.key, 'help')
-        }
-        aria-invalid={hasProblem(status) || undefined}
-        disabled={!editable}
-        value={draft}
-        onChange={(event) => {
-          setDraft(event.target.value);
-        }}
-        onBlur={() => {
-          if (draft !== String(value)) {
-            commit(draft);
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.currentTarget.blur();
-          }
-          if (event.key === 'Escape') {
-            setDraft(String(value));
-            model.clear(setting.key);
-          }
-        }}
-        className={`${field} w-24 text-center tabular-nums`}
-      />
-      <button
-        type="button"
-        className={edge}
-        disabled={!editable || (max !== null && parse(draft) >= max)}
-        onClick={() => {
-          bump(1);
-        }}
-        aria-label={`Increase ${setting.label}`}
-      >
-        <Icon name="plus" size={16} />
-      </button>
-      {setting.unit ? <span className="text-sm text-ink-muted">{setting.unit}</span> : null}
+    <div className="inline-flex flex-col items-center gap-1" data-stepper>
+      <div className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          className={edge}
+          disabled={!editable || (min !== null && parse(draft) <= min)}
+          onClick={() => {
+            bump(-1);
+          }}
+          aria-label={`Decrease ${setting.label}`}
+        >
+          <Icon name="minus" size={16} />
+        </button>
+        <input
+          id={idOf(setting.key, 'input')}
+          type="text"
+          inputMode={isWhole ? 'numeric' : 'decimal'}
+          aria-labelledby={idOf(setting.key, 'label')}
+          aria-describedby={describedBy}
+          aria-invalid={hasProblem(status) || undefined}
+          disabled={!editable}
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value);
+          }}
+          onBlur={() => {
+            if (draft !== String(value)) {
+              commit(draft);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.currentTarget.blur();
+            }
+            if (event.key === 'Escape') {
+              setDraft(String(value));
+              model.clear(setting.key);
+            }
+          }}
+          className={`${field} w-24 text-center tabular-nums`}
+        />
+        <button
+          type="button"
+          className={edge}
+          disabled={!editable || (max !== null && parse(draft) >= max)}
+          onClick={() => {
+            bump(1);
+          }}
+          aria-label={`Increase ${setting.label}`}
+        >
+          <Icon name="plus" size={16} />
+        </button>
+      </div>
+      {setting.unit ? (
+        <span id={unitId} className="text-center text-sm text-ink-muted">
+          {setting.unit}
+        </span>
+      ) : null}
     </div>
   );
 }
 
-const CHOICE_NONE = 'Use current.json (the fallback)';
+const CHOICE_NONE = 'Not chosen';
 
 function ChoiceCtl({ setting, model }: CtlProps) {
   const value = typeof setting.value === 'string' ? setting.value : '';
   const choices = setting.choices ?? [];
-  const editable = isEditable(setting);
+  // A run-time list with nothing in it is a control with nothing to pick, so it is shown but disabled.
+  const editable = isEditable(setting) && setting.notice?.locked !== true;
+  const describedBy = [idOf(setting.key, 'help'), setting.notice ? idOf(setting.key, 'notice') : '']
+    .filter((id) => id !== '')
+    .join(' ');
   const label = (choice: string) => (choice === '' ? CHOICE_NONE : choice);
   // A short fixed list reads best as a segmented control; a long or run-time list is a menu.
   if (
@@ -297,7 +333,7 @@ function ChoiceCtl({ setting, model }: CtlProps) {
     <select
       id={idOf(setting.key, 'input')}
       aria-labelledby={idOf(setting.key, 'label')}
-      aria-describedby={idOf(setting.key, 'help')}
+      aria-describedby={describedBy}
       disabled={!editable}
       value={value}
       onChange={(event) => {
@@ -496,7 +532,7 @@ export function Control({ setting, model }: CtlProps): ReactNode {
       return <RoleListCtl {...props} />;
     }
     return (
-      <span className="flex flex-wrap items-center gap-3 text-sm font-semibold text-ink">
+      <span className="flex flex-wrap items-center justify-end gap-3 text-right text-sm font-semibold text-ink tabular-nums">
         {typeof setting.value === 'string' || typeof setting.value === 'number'
           ? String(setting.value)
           : ''}

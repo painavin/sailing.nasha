@@ -22,7 +22,7 @@ public sealed class GeoNamesCountriesFacts
 
     private const double Lon = 1.0;
 
-    private static GeoNamesCountries Lookup(IRangeSource source, FakeLogger<GeoNamesCountries>? log = null) => new(new PmTilesReader(source), log ?? new FakeLogger<GeoNamesCountries>());
+    private static GeoNamesCountries Lookup(IRangeSource source, FakeLogger<GeoNamesCountries>? log = null) => new(new FixedPmTilesProvider(new PmTilesReader(source)), log ?? new FakeLogger<GeoNamesCountries>());
 
     private static GeoNamesCountries Lookup(IEnumerable<FakePlace> places, bool leaves = false) => Lookup(new CountingRangeSource(TinyPmTiles.Build(places, leaves)));
 

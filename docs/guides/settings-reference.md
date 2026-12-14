@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**116 settings:** 43 wired, 54 coming soon, 19 shown only (facts and links).
+**116 settings:** 44 wired, 53 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
@@ -15,7 +15,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 |---|---|---|
 | [General](#area-general) | 11 | 2 |
 | [Public and privacy](#area-public) | 18 | 3 |
-| [Map and tracking](#area-map) | 23 | 17 |
+| [Map and tracking](#area-map) | 23 | 18 |
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 8 | 6 |
 | [People and access](#area-people) | 6 | 0 |
@@ -75,7 +75,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-public-delayminutes"></a>Public delay after departure | `Nasha:Public:DelayMinutes` | Value | 24:00 (1440 minutes) | 00:00 to 72:00 | minutes | Wired | Owner | How long after we leave before an exact anchorage and track can show. 00:00 switches the public privacy rules off: everyone sees every passage, including the one in progress, and privacy zones and the hold-back are ignored. | PublicPassageSource | confirm lowering | S3; PublicTrackingOptions.DelayMinutes |
-| <a id="nasha-public-holdbacknm"></a>Keep clear of the boat's current position | `Nasha:Public:HoldBackNm` | Value | 25 nm | 0 to 500 | nm | Wired | Owner | A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public. | PublicPassageSource | confirm setting to 0 | S4; the public passages builder |
+| <a id="nasha-public-holdbacknm"></a>Keep clear of the boat's current position | `Nasha:Public:HoldBackNm` | Value | 25 nautical miles | 0 to 500 | nautical miles | Wired | Owner | A past passage is held back if any part of it comes within this distance of where the boat is now, or was in the period before it became public. | PublicPassageSource | confirm setting to 0 | S4; the public passages builder |
 
 ### Privacy zones
 
@@ -126,8 +126,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-basemap-tilesfile"></a>Basemap file in use | `Nasha:Basemap:TilesFile` | Value | (empty) | chosen at run time (source "basemap-tiles") | - | Wired | Owner | The dated tile file the map loads. Empty uses current.json in the basemap container, kept as a fallback for one release. | BasemapApi | - | docs/guides/basemap.md; decision #88 |
-| <a id="nasha-basemap-refresh"></a>Refresh basemap | `Nasha:Basemap:Refresh` | Action | Refresh basemap | 1 to 500 characters | - | Coming soon | Owner | Download newer map data and make a new dated file. | none yet | - | docs/runbooks/basemap-refresh.md |
+| <a id="nasha-basemap-tilesfile"></a>Basemap file in use | `Nasha:Basemap:TilesFile` | Value | (empty) | chosen at run time (source "basemap-tiles") | - | Wired | Owner | The dated map file the map loads. Pick one of the maptiles files in the basemap container. | BasemapApi | - | docs/guides/basemap.md; decision #88 |
+| <a id="nasha-places-geonamesfile"></a>GeoNames file in use | `Nasha:Places:GeoNamesFile` | Value | (empty) | chosen at run time (source "geonames-places") | - | Wired | Owner | The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container. | ChosenGeoNamesFile | - | docs/guides/place-index.md; decision #132 |
 | <a id="nasha-map-defaultview"></a>Default map view | `Nasha:Map:DefaultView` | Value | Chart | Chart, Satellite | - | Coming soon | Owner | Chart or satellite when someone opens the map. | none yet | provisional default | Q9 |
 
 ### Legs and stays
@@ -437,7 +437,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `AlertsRoutes.MaxReturnBytes` | 1024 bytes | Largest body the Pushover return call accepts |
 | `AlertsRoutes.MaxTokenBytes` | 256 bytes | Largest body the Pushover token call accepts |
 | `ApiTiming.SlowThreshold` | 3 seconds | An API call slower than this is logged as slow |
-| `BasemapApi.TilesFileCacheLifetime` | 5 minutes | How long the map tiles file answer is cached |
+| `BasemapApi.ListingCacheLifetime` | 5 minutes | How long the list of map files in the container is cached |
 | `BoatTokenValidator.MaxHeaderLength` | 16384 characters | Longest authorization header a boat request may send |
 | `ClientLogApi.MaxRequestBytes` | 2048 bytes | Largest body the client log call accepts |
 | `ClientLogApi.PerCallerLimit` | 30 entries | Client log entries accepted from one caller per minute, per server instance |

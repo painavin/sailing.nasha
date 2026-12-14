@@ -183,7 +183,7 @@ Containers group records **by owner on a sale** (X6): boat records go with the b
 |---|---|---|
 | `app-package` | Flex deployment package | the Functions platform |
 | `media` | project-note photos (already shrunk and re-encoded by the browser; they carry the camera's EXIF, GPS included, by decision #75 — the server does not read it) and PDFs, one blob per file named `<vessel>/<note>/<attachment>` (decision #58; originals are not kept) | Private; read and written only through short-lived SAS links the API issues after its role checks |
-| `basemap` | the public map: `tiles.pmtiles` and dated copies, `current.json`, `fonts/`, `sprites/`, `geonames-<yyyymmdd>.pmtiles` (the GeoNames places, read by range for the country of a segment) and `geonames-<yyyymmdd>.zip` (the GeoNames world file; docs/guides/basemap.md, docs/runbooks/basemap-refresh.md). Public map data only (OpenStreetMap, GeoNames), no Nasha positions | Private; read by the browser with a short-lived read-only SAS from `GET /api/basemap/token`; written by the Owner from Azure Cloud Shell (`docs/runbooks/basemap-refresh.md`) (Storage Blob Data Contributor on this container) |
+| `basemap` | the public map: `maptiles-<yyyymmdd>.pmtiles` (the dated map files the Owner chooses between), `fonts/`, `sprites/`, `geonames-<yyyymmdd>.pmtiles` (the GeoNames places, read by range for the country of a segment) and `geonames-<yyyymmdd>.zip` (the GeoNames world file; docs/guides/basemap.md, docs/runbooks/basemap-refresh.md). Public map data only (OpenStreetMap, GeoNames), no Nasha positions | Private; read by the browser with a short-lived read-only SAS from `GET /api/basemap/token`; written by the Owner from Azure Cloud Shell (`docs/runbooks/basemap-refresh.md`) (Storage Blob Data Contributor on this container) |
 | `raw` | raw position payloads (decision #84): the KML, check-in body or poll response that GPS fixes came from, gzip, one blob per content hash named `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz`, written once and never overwritten. **No immutability policy yet** (retention is open in [the GPS plan](../plan/gps-tracking.md)). Declared in `Infra/modules/storage.bicep`; it exists in Azure once the infrastructure deploy in [the deploy runbook](../runbooks/deploy.md) has run | Private; written and read only through `IRawPayloadStore` ([position-data §9](position-data.md)) by `svnasha-fn` and the Owner's CLI |
 | `documents` | manuals, invoices, surveys (F1) | API with the Documents area role check |
 | `exports` | export packages and backups (X1, X5) | Owner only |
@@ -486,7 +486,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 - `basemap/token`:
   - It returns a container-scoped read-only user-delegation SAS for the private `basemap` container (about an hour, cached and renewed on the instance), or `/basemap` with an empty token in Local.
-  - `tilesFile` is the archive to read, named by the Owner's setting `Nasha:Basemap:TilesFile`, else by the fallback `current.json` in the container (default `tiles.pmtiles`; the `current.json` read is cached 5 minutes).
+  - `tilesFile` is the archive to read, the `maptiles-<yyyymmdd>.pmtiles` the Owner chose in `Nasha:Basemap:TilesFile`, checked against the container listing (cached 5 minutes); with none chosen, or one that is gone, the call is a 404 and there is no fallback (decision #132).
   - 429 when one address asks too often (best effort, per instance).
   - Details and what it protects: [basemap guide](../guides/basemap.md#in-azure-production).
 - `stats/lifetime`:

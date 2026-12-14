@@ -219,6 +219,8 @@ public static class SettingKeys
 
     public const string BasemapTilesFile = "Nasha:Basemap:TilesFile";
 
+    public const string PlacesGeoNamesFile = "Nasha:Places:GeoNamesFile";
+
     public const string AlertRecipients = "Nasha:Alerts:Recipients";
 
     public const string AlertPushoverSubscriptionUrl = "Nasha:Alerts:PushoverSubscriptionUrl";

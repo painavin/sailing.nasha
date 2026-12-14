@@ -51,7 +51,7 @@ Tests: [`BasemapHostFacts`](../../Tests/NashaLib.Tests/Mapping/Basemap/BasemapHo
 The same files, in the same relative paths, live in a **private blob container `basemap`** on `svnashastorage` (declared in [`Infra/modules/storage.bicep`](../../Infra/modules/storage.bicep), `publicAccess: None`).
 The site's map reads them straight from blob storage with a short-lived, read-only token; NashaWeb's `/basemap` routes are Local only.
 
-The container also holds the **non-map GeoNames files**: `geonames-<yyyymmdd>.pmtiles` (the places file the country lookup reads by byte range) and the source `geonames-<yyyymmdd>.zip`. The map never reads them and the token does not need them: the passage-log run reads the newest `geonames-*.pmtiles` with the Function's managed identity to set the country of each Leg and Stay ([place index](place-index.md), decision [#131](../decisions/README.md#decision-131)). Locally it is the file `Nasha:Places:File` (default `.nasha-data/geonames/allCountries.pmtiles` under the repository root). How to upload it: [basemap runbook §3d](../runbooks/basemap-refresh.md). There is no countries file any more.
+The container also holds the **non-map GeoNames files**: `geonames-<yyyymmdd>.pmtiles` (the places file the country lookup reads by byte range, the one the Owner chose) and the source `geonames-<yyyymmdd>.zip`. The map never reads them and the token does not need them: the passage-log run reads the chosen `geonames-<yyyymmdd>.pmtiles` with the Function's managed identity to set the country of each Leg and Stay ([place index](place-index.md), decision [#131](../decisions/README.md#decision-131)). Locally it is the file `Nasha:Places:File` (default `.nasha-data/geonames/allCountries.pmtiles` under the repository root). How to upload it: [basemap runbook §3d](../runbooks/basemap-refresh.md). There is no countries file any more.
 
 | Blob | Same as local |
 | --- | --- |
@@ -62,7 +62,7 @@ The container also holds the **non-map GeoNames files**: `geonames-<yyyymmdd>.pm
 ### The token flow
 
 1. The Map card (public) and the crew track panel call **`GET /api/basemap/token`**, anonymous, before creating the map ([`BasemapApi`](../../Libs/NashaApi/Basemap/BasemapApi.cs); hosts: [`BasemapTokenEndpoints`](../../Apps/NashaWeb/Apis/Basemap/BasemapTokenEndpoints.cs), [`GetBasemapToken`](../../Webs/NashaFn/Apis/Http/Basemap/GetBasemapToken.cs)).
-   The answer is `{ baseUrl, token, expiresAt, tilesFile }`, `no-store`; `tilesFile` is the archive to read under `baseUrl` (see [Dated tile files](#dated-tile-files)).
+   The answer is `{ baseUrl, token, expiresAt, tilesFile }`, `no-store`; `tilesFile` is the archive to read under `baseUrl` (see [Dated map files](#dated-map-files)).
 2. In Azure, `svnasha-fn` signs a **container-scoped, read-only (`sp=r`), https-only user-delegation SAS** with its managed identity (`DefaultAzureCredential`, no account key; shared keys are off).
    It has no list, write, create or delete permission, and no IP, blob or response-header overrides.
    The start time is 5 minutes in the past for clock skew.
@@ -97,37 +97,34 @@ The Owner holds `Storage Blob Data Contributor` on the `basemap` container only,
 **CORS.** The account's one blob CORS rule (shared with the media uploads) already allows GET and HEAD from `https://www.sailingnasha.com` and `https://sailingnasha.com`, allows the `range`, `if-match` and `if-none-match` request headers and exposes `Content-Range`, `Accept-Ranges`, `Content-Length` and `ETag`, which is what PMTiles range reads need.
 The CSP already allows `connect-src` and `img-src` for `https://svnashastorage.blob.core.windows.net`.
 
-### Dated tile files
+### Dated map files
 
 The map reads `tilesFile` from the token response, not a fixed name, so a newer build can go live (and an older one come back) without a deploy.
-Dated copies such as `tiles-20261209.pmtiles` sit in the `basemap` container next to `tiles.pmtiles`; the Owner's setting `Nasha:Basemap:TilesFile` says which one is live. A tiny blob **`current.json`** in the same container is the fallback while that setting is empty (kept for one release):
+The files are `maptiles-<yyyymmdd>.pmtiles` in the root of the `basemap` container (eight digits, not a checked calendar date; [`DatedFiles`](../../Libs/NashaLib/Mapping/DatedFiles.cs) holds the one pattern, shared with `geonames-<yyyymmdd>.pmtiles`).
+The Owner's setting `Nasha:Basemap:TilesFile` ("Basemap file in use") says which one is live. **There is no fallback** (decision #132): no `current.json`, no default file in Azure, no automatic choice, even when only one file exists.
 
-```json
-{"tiles":"tiles-20261209.pmtiles"}
-```
-
-- `tiles` must be a plain file name matching `^[A-Za-z0-9._-]+\.pmtiles$` with no `..` (no slash, no folder, no query).
-  It is read with the managed identity through the same blob client as the signing ([`BasemapApi`](../../Libs/NashaApi/Basemap/BasemapApi.cs)).
-- **The owner's choice wins (decision #88):** `Nasha:Basemap:TilesFile` in the settings store ([settings guide](admin-settings.md)), when set, names the file and `current.json` is not read; `current.json` stays as a fallback for one release, then goes.
-- **Absent `current.json`** (a 404) means `tiles.pmtiles`.
-  That is the only fallback.
-  A `current.json` that is present but invalid (not JSON, no `tiles`, a bad name) is **not** guessed around: the server logs an error and the token call fails with a 500, so the map fails loudly and the fault is fixed at the source.
-- The server caches its read of `current.json` for 5 minutes (`BasemapApi.TilesFileCacheLifetime`, on the injected clock; a clock jump backwards counts as stale).
+- The setting's list is exactly the files matching the pattern, newest first ([`DatedFileChoiceSource`](../../Libs/NashaApi/Basemap/DatedFileChoiceSource.cs)); a name that does not match is refused on save with a plain message, and the token call refuses a stored name that no longer matches.
+- **Nothing chosen, or the chosen file is not in the container:** the token call answers 404 with "No basemap file is chosen." or "The chosen basemap file is not in the container.", logs one warning per cache lifetime (not per request), and the map shows "The map is not set up yet." in its existing failure state. The Owner's row shows a warning in the same words.
+  An empty container shows a disabled menu with "No map files in the basemap container yet. Copy one in first (runbook: basemap refresh)." and nothing is saved.
+- **How the file is known to exist:** the server checks the chosen name against the container listing, cached for `BasemapApi.ListingCacheLifetime` (5 minutes, on the injected clock; a clock jump backwards counts as stale). No blob is ever read, only listed.
   The token itself is cached separately and not re-signed when only the file name changes.
-- **How long a switch takes:** the 5 minute server cache, plus the browser's side.
+- **How long a switch takes:** the listing cache, plus the browser's side.
   A new page load asks for the token at once and so sees it within 5 minutes.
   An open map asks again 10 minutes before its token expires, so it picks up a switch or rollback at its next renewal, at most about an hour plus the 5 minutes; when the answer names another file the map restyles onto it (a brief redraw) and the old file's cache is simply no longer used.
 - Each dated name is a different URL, so the day of `Cache-Control` on the blobs never serves a stale archive after a switch.
-- Local ignores all of this: it answers `tiles.pmtiles` and reads no blob.
+- **Local** is a different environment, not a fallback: it has no container, the list is empty, the row says "Local reads the file in the Nasha:Basemap folder", and the host serves `tiles.pmtiles` from that folder (`BasemapApi.DefaultTilesFile`).
 - Procedure: [basemap refresh runbook](../runbooks/basemap-refresh.md).
-  **Not verified against Azure:** the `current.json` read, the 404 fallback and the identity's permission to read it (the Functions identity holds `Storage Blob Data Owner` on the account, which covers it) are tested with a fake blob client only; check them on the first real switch.
+  **Not verified against Azure:** the container listing and the identity's permission to list it (the Functions identity holds `Storage Blob Data Owner` on the account, which covers it) are tested with a fake container only; check them on the first real choice.
+
+The GeoNames places file is chosen the same way (`Nasha:Places:GeoNamesFile`, "GeoNames file in use", `geonames-<yyyymmdd>.pmtiles`): see [place index](place-index.md).
 
 ### Warming the first map load
 
 Both halves exist so the first map does not pay for connection setup and first-call costs.
 
-- **Server, at host start** (Azure only; Local does nothing): [`BasemapWarmUpService`](../../Libs/NashaApi/Basemap/BasemapWarmUpService.cs) calls `BasemapApi.WarmUpAsync`, which signs the first container SAS (fetching the user-delegation key) and reads `current.json`, so the first `GET /api/basemap/token` is a cache hit.
-  It follows [`StorageWarmUpService`](../../Libs/NashaApi/Common/StorageWarmUpService.cs): it yields first, a failure (including a bad `current.json`) is logged as an error and never stops the host, and the first real call meets the same fault and fails loudly itself.
+- **Server, at host start** (Azure only; Local does nothing): [`BasemapWarmUpService`](../../Libs/NashaApi/Basemap/BasemapWarmUpService.cs) calls `BasemapApi.WarmUpAsync`, which reads the Owner's chosen file, checks it is in the container listing and signs the first container SAS (fetching the user-delegation key), so the first `GET /api/basemap/token` is a cache hit.
+  It follows [`StorageWarmUpService`](../../Libs/NashaApi/Common/StorageWarmUpService.cs): it yields first and never stops the host. No choice or a missing file is one warning in the log and the host carries on.
+- **Server, GeoNames** (Azure only): [`GeoNamesWarmUpService`](../../Libs/NashaApi/Basemap/GeoNamesWarmUpService.cs) reads the header and root directory of the chosen GeoNames file through the lookup's own reader, so the first Process or Rebuild is not cold. It runs in the background in every host that registers the lookup (`AddNashaApi`: NashaFn, which runs Process and Rebuild, and NashaWeb), catches the expected failures (no choice, blob missing, unreadable) with one log line and respects the cancellation token.
 - **Browser, crew only:** the early start is crew only.
   (A signed-out visitor now does load the basemap for the public passages map, but only once the page has fetched at least one public passage, and without a preconnect or an early header read.)
   There is no static `<link rel="preconnect">` in any page (a dist test checks).

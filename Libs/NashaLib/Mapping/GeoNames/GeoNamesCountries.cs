@@ -29,7 +29,7 @@ using NashaLib.Tracking;
 
 namespace NashaLib.Mapping.GeoNames;
 
-public sealed class GeoNamesCountries(PmTilesReader reader, ILogger<GeoNamesCountries> logger) : IPositionCountries
+public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoNamesCountries> logger) : IPositionCountries
 {
     // The country comes from a place on land or a harbour, so an anchorage is a few km from one; the wider step is the territorial sea.
     [FixedLimit(FixedLimitArea.Processing, "How far the nearest GeoNames place with a country may be, first try, for the country of a segment", "m")]
@@ -56,6 +56,8 @@ public sealed class GeoNamesCountries(PmTilesReader reader, ILogger<GeoNamesCoun
 
     private bool _warned;
 
+    private PmTilesReader? _reader;
+
     public async Task<string?> CountryAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         if (!GeoDistance.IsPoint(latitude, longitude) || Math.Abs(latitude) > MaxLatitude)
@@ -65,21 +67,58 @@ public sealed class GeoNamesCountries(PmTilesReader reader, ILogger<GeoNamesCoun
 
         try
         {
-            return await NearestAsync(latitude, longitude, NearMetres, cancellationToken) ?? await NearestAsync(latitude, longitude, FarMetres, cancellationToken);
+            PmTilesReader reader = await ReaderAsync(cancellationToken);
+            return await NearestAsync(reader, latitude, longitude, NearMetres, cancellationToken) ?? await NearestAsync(reader, latitude, longitude, FarMetres, cancellationToken);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or RequestFailedException or InvalidDataException)
+        catch (Exception exception) when (IsExpected(exception))
         {
-            if (!_warned)
-            {
-                _warned = true;
-                logger.LogWarning(exception, "The GeoNames places file cannot be read, so segments get no country until a Rebuild with the file in place.");
-            }
-
+            Warn(exception);
             return null;
         }
     }
 
-    private async Task<string?> NearestAsync(double latitude, double longitude, double radiusMetres, CancellationToken cancellationToken)
+    // Host start: the header and root directory of the chosen file, so the first run is not cold. Never throws for the expected failures.
+    public async Task WarmUpAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await (await ReaderAsync(cancellationToken)).PrepareAsync(cancellationToken);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            Warn(exception);
+        }
+    }
+
+    private static bool IsExpected(Exception exception) => exception is IOException or UnauthorizedAccessException or RequestFailedException or InvalidDataException;
+
+    private void Warn(Exception exception)
+    {
+        if (!_warned)
+        {
+            _warned = true;
+            logger.LogWarning(exception, "The GeoNames places file cannot be read, so segments get no country until one is chosen and a Rebuild runs.");
+        }
+    }
+
+    // A different file chosen since the last lookup drops the decoded tiles of the old one.
+    private async Task<PmTilesReader> ReaderAsync(CancellationToken cancellationToken)
+    {
+        PmTilesReader reader = await provider.GetAsync(cancellationToken);
+        lock (_tilesLock)
+        {
+            if (!ReferenceEquals(reader, _reader))
+            {
+                _reader = reader;
+                _tiles.Clear();
+                _order.Clear();
+            }
+        }
+
+        return reader;
+    }
+
+    private async Task<string?> NearestAsync(PmTilesReader reader, double latitude, double longitude, double radiusMetres, CancellationToken cancellationToken)
     {
         double latitudeSpan = radiusMetres / GeoDistance.EarthRadiusMetres * 180 / Math.PI;
         double longitudeSpan = Math.Min(180, latitudeSpan / Math.Max(Math.Cos(latitude * Math.PI / 180), 0.01));
@@ -102,7 +141,7 @@ public sealed class GeoNamesCountries(PmTilesReader reader, ILogger<GeoNamesCoun
             int tileX = ((unwrappedX % tiles) + tiles) % tiles;
             for (int tileY = northY; tileY <= southY; tileY++)
             {
-                foreach (GeoNamesPoint place in await TileAsync(tileX, tileY, cancellationToken))
+                foreach (GeoNamesPoint place in await TileAsync(reader, tileX, tileY, cancellationToken))
                 {
                     if (!seen.Add(place.Id))
                     {
@@ -133,7 +172,7 @@ public sealed class GeoNamesCountries(PmTilesReader reader, ILogger<GeoNamesCoun
     }
 
     // Only the places that name a country are kept; the others cannot answer the question.
-    private async Task<GeoNamesPoint[]> TileAsync(int tileX, int tileY, CancellationToken cancellationToken)
+    private async Task<GeoNamesPoint[]> TileAsync(PmTilesReader reader, int tileX, int tileY, CancellationToken cancellationToken)
     {
         long key = ((long)tileX << 32) | (uint)tileY;
         lock (_tilesLock)

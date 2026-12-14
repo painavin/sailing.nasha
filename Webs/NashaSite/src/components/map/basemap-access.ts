@@ -12,7 +12,7 @@ export interface BasemapAccess {
   token: string;
   // ISO time the token stops working.
   expiresAt: string;
-  // The archive to read under baseUrl: "tiles.pmtiles", or a dated copy such as "tiles-20261209.pmtiles".
+  // The archive to read under baseUrl: "tiles.pmtiles" locally, the Owner's chosen "maptiles-20261209.pmtiles" in Azure.
   tilesFile: string;
 }
 

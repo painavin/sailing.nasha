@@ -110,10 +110,10 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
   - A list with nothing left (no categories, every role off) is refused on save rather than meaning "the defaults".
   - A stored category list always keeps "Imported", so projects from the sheet import stay valid.
 - **Ranges.** The options validator and the catalog agree at both ends. A saved value that breaks a cross-check (a renewal margin at or above the token lifetime, a section page size above the largest page) is refused with the validator's message.
-- **Basemap file:** `BasemapApi` uses `Nasha:Basemap:TilesFile` when it is set.
-  - When it is empty it reads `current.json` in the basemap container as before.
-  - **`current.json` stays as a fallback for one release**, then goes.
-  - The choices are the dated `tiles-*.pmtiles` files in the container ([`BasemapTilesChoiceSource`](../../Libs/NashaApi/Basemap/BasemapTilesChoiceSource.cs)); Local lists none.
+- **Basemap file and GeoNames file** (decision #132): `BasemapApi` uses `Nasha:Basemap:TilesFile` and the country lookup uses `Nasha:Places:GeoNamesFile`; there is no fallback for either.
+  - The choices are the dated `maptiles-<yyyymmdd>.pmtiles` and `geonames-<yyyymmdd>.pmtiles` files in the container ([`DatedFileChoiceSource`](../../Libs/NashaApi/Basemap/DatedFileChoiceSource.cs)); Local lists none.
+  - The setting view carries a `notice` (text, warning, locked) that the page shows under the row: a disabled menu with a plain line when the container has no files, a warning when nothing is chosen or the chosen file is gone, and "Local reads ..." in Local.
+  - **Unit text** (minutes, hours and so on) sits under the number, centred under the number box, so the minus, number and plus stay on one line on a phone; the number box is described by it for a screen reader.
 
 ## 7. API
 
@@ -247,7 +247,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
   - On a phone, an iOS-style drill-in list with a sticky Back.
   - A's inset grouped rows. An edit conflict offers "Reload their version" or "Overwrite with mine".
 - **Display preferences are per browser**, not boat settings: they live in the browser, not the settings store.
-- **All settings live in one store**, including the basemap file name that used to sit only in `current.json` ([basemap guide](basemap.md); section 6).
+- **All settings live in one store**, including the basemap file name ([basemap guide](basemap.md); section 6).
 - **Roles and sign-up stay in Entra** (section 8).
 - **Secrets and Bicep values are never stored** in the settings store; the About category only shows read-only facts about the Azure setup.
 

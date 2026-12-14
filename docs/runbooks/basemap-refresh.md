@@ -4,7 +4,7 @@
 
 ## 1. What this does and why
 
-The map reads one PMTiles file from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`; the file name is the response's `tilesFile`, set by the Owner's setting `Nasha:Basemap:TilesFile`, else by the fallback `current.json`, else `tiles.pmtiles`: see [Dated tile files](../guides/basemap.md#dated-tile-files)).
+The map reads one PMTiles file from the private `basemap` container in `svnashastorage` (read with a short-lived token from `GET /api/basemap/token`; the file name is the response's `tilesFile`, the one the Owner chose in the setting `Nasha:Basemap:TilesFile`, with no fallback: see [Dated map files](../guides/basemap.md#dated-map-files)).
 Protomaps publishes a whole-world build every day at `https://build.protomaps.com/<yyyymmdd>.pmtiles`.
 **Azure Storage can copy that file into our container by itself**, on Azure's side, so nothing goes through a dev box or the Cloud Shell disk, and the copy carries on if you close the session.
 
@@ -29,47 +29,36 @@ The egress alert (`svnasha-egress-alert`) watches the reads.
    **Use `az rest`, not `az storage blob copy start`**: that command rejects a source that is not a blob in a container ("Invalid URL. Provide a blob_url with a valid blob and container name"), although the storage service itself accepts any URL that answers GET.
    ```
    az account set --subscription sub-free
-   az rest --method put --url "https://svnashastorage.blob.core.windows.net/basemap/tiles.pmtiles" --resource "https://storage.azure.com/" --headers "x-ms-version=2023-11-03" "x-ms-copy-source=https://build.protomaps.com/$day.pmtiles" "Content-Length=0"
+   az rest --method put --url "https://svnashastorage.blob.core.windows.net/basemap/maptiles-$day.pmtiles" --resource "https://storage.azure.com/" --headers "x-ms-version=2023-11-03" "x-ms-copy-source=https://build.protomaps.com/$day.pmtiles" "Content-Length=0"
    ```
    It returns at once with no output.
-   **Copy to a dated name** (the example above, with `tiles-$day.pmtiles` as the blob name instead of `tiles.pmtiles`) so the live file is never touched; step 6 switches to it.
-   **Not verified:** whether a copy over the live `tiles.pmtiles` leaves it serving while it is `pending`; the dated name avoids the question.
+   **Copy to the dated name** (the example above, with `maptiles-$day.pmtiles` as the blob name instead of `tiles.pmtiles`), so the file the map reads is never touched; section 2b chooses it.
 4. Watch it (any time, from any Cloud Shell):
    ```
-   az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n tiles.pmtiles --query "properties.copy.{status:status,progress:progress}" -o json
+   az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "maptiles-$day.pmtiles" --query "properties.copy.{status:status,progress:progress}" -o json
    ```
    `progress` is bytes copied over total bytes; `status` goes `pending` to `success`.
    `failed` or `aborted`: read `properties.copy.statusDescription` and start again.
    To get a rate, read `progress` twice a minute apart.
 5. Check the map: open `/where-we-are/` signed in as crew; the basemap should draw with labels.
 
-## 2b. Keep dated copies and switch with the Owner's setting
+## 2b. Keep dated copies and choose one in Settings
 
-The map reads the file named by the Owner's setting **`Nasha:Basemap:TilesFile`** ("Basemap file in use", Map and tracking, section Basemap; [contract](../guides/basemap.md#dated-tile-files)).
-- The setting lists the dated `.pmtiles` files in the container; when it is set, it wins.
-- **`current.json` is only a fallback** for one release: it is read only while the setting is empty, and absent means `tiles.pmtiles`.
-- You no longer write `current.json` to switch files.
+The map reads the file the Owner chose in **`Nasha:Basemap:TilesFile`** ("Basemap file in use", Map and tracking, section Basemap; [contract](../guides/basemap.md#dated-map-files)).
+- The setting lists exactly the blobs named `maptiles-<yyyymmdd>.pmtiles` (eight digits, at the container root), newest first. Nothing else in the container is offered.
+- There is **no fallback**: no `current.json` and no default file. With nothing chosen, or a chosen file that is gone, the map shows "The map is not set up yet." and the setting row says why.
+- Choosing is the Owner's act, even when only one file exists.
 
-**Not verified in Azure yet:** this whole section has been exercised only against a fake blob client in tests; do the first switch while watching the map.
+**Not verified in Azure yet:** this whole section has been exercised only against a fake blob client in tests; do the first choice while watching the map.
 
-1. **First time only, if the live file is still plain `tiles.pmtiles`:** keep it as a dated copy with a same-account copy, so the setting has a dated file to name:
-   ```
-   az storage blob copy start --auth-mode login --account-name svnashastorage --destination-container basemap --destination-blob tiles-20261209.pmtiles --source-container basemap --source-blob tiles.pmtiles
-   ```
-   Check `properties.copy.status` is `success` as in step 4 above (use the new name).
-   **Verified 2026-12-10:** the same-account copy of the 130.7 GiB blob returned `success` at once with the full byte count, so it takes seconds, not hours.
-   With the setting empty and no `current.json` the map still reads `tiles.pmtiles`, so nothing changes yet.
-2. **Copy the new build to its dated name** with the `az rest` command in step 3 (`.../basemap/tiles-$day.pmtiles`), and wait for `success`.
-3. **Choose the file as Owner:** open Settings, Map and tracking, Basemap, pick the new dated file in "Basemap file in use" and save.
+1. **Copy the new build to its dated name** with the `az rest` command in section 2 step 3 (`.../basemap/maptiles-$day.pmtiles`), and wait for `success`.
+2. **Choose the file as Owner:** open Settings, Map and tracking, Basemap, pick the new dated file in "Basemap file in use" and save.
    The save is immediate and needs no deploy.
-4. **Check the map.** A fresh page load shows the new file at once; open maps switch at their next token renewal (about an hour at most).
+3. **Check the map.** A fresh page load shows the new file within about 5 minutes (the server caches the container listing); open maps switch at their next token renewal (about an hour at most).
    Check `/where-we-are/` signed in as crew, and the browser's network tab for the new file name.
-5. **Keep the previous dated file** for rollback, and delete older ones later (`az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n tiles-<old>.pmtiles`); each file is large.
-   Only delete a file the setting (or the fallback `current.json`) no longer names.
-6. **Rollback** is choosing the previous dated file in the same setting (step 3); it takes effect on the same timing.
-   Emptying the setting hands the choice back to `current.json`, or to `tiles.pmtiles` if there is none.
-
-If a `current.json` still exists and the setting is empty, a wrong `current.json` makes the token call fail loudly (500) rather than fall back; fix or delete the blob.
+4. **Keep the previous dated file** for rollback, and delete older ones later (`az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n maptiles-<old>.pmtiles`); each file is large.
+   Only delete a file the setting no longer names: a chosen file that is deleted makes the map show "not set up" until another is chosen.
+5. **Rollback** is choosing the previous dated file in the same setting; it takes effect on the same timing.
 
 ## 3. Fonts and sprites (Cloud Shell, nothing from a dev box)
 
@@ -170,7 +159,8 @@ Run these from the project root on the Mac, in a terminal where you are signed i
    az storage blob upload --account-name svnashastorage --auth-mode login --overwrite -f .nasha-data/geonames/allCountries.pmtiles -c basemap -n "geonames-$day.pmtiles"
    ```
    Then read it back: `az storage blob show --account-name svnashastorage --auth-mode login -c basemap -n "geonames-$day.pmtiles" --query "properties.contentLength"` must equal the local file size.
-7. A newer GeoNames copy gets a new dated name (section 3c, then these steps); keep the old files until the code names the new one, then delete the old blob with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n geonames-<old>.pmtiles`. The local `allCountries.geojsonl` (2.5 GB) can be deleted once the upload is read back.
+7. **Choose it as Owner:** open Settings, Map and tracking, Basemap, pick the file in "GeoNames file in use" and save, then run a Rebuild so the stored countries come from it. With no file chosen, or a chosen one that is gone, the lookup gives no country and the row says so.
+8. A newer GeoNames copy gets a new dated name (section 3c, then these steps) and is chosen the same way; keep the old files until the setting no longer names them, then delete the old blob with `az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n geonames-<old>.pmtiles`. The local `allCountries.geojsonl` (2.5 GB) can be deleted once the upload is read back.
 
 Credit: GeoNames is CC BY 4.0, so any page that shows a name from this file must credit GeoNames.
 Positions in the tiles are rounded to about 5 m by the tile grid, and a tile carries a border of its neighbours' points, so a reader that merges tiles must drop repeats by `id`.
@@ -180,7 +170,7 @@ Positions in the tiles are rounded to about 5 m by the tile grid, and a tile car
 To serve one region instead of the world, in Cloud Shell:
 
 1. Run `pmtiles extract "https://build.protomaps.com/$day.pmtiles" region.pmtiles --bbox="west,south,east,north" --maxzoom=15` (use `--dry-run` first for the size; the BVI to Florida box `-81.5,17.5,-63.5,27.5` is 532 MB at zoom 15).
-2. Then `az storage blob upload --auth-mode login --overwrite -f region.pmtiles -c basemap -n tiles.pmtiles --account-name svnashastorage`.
+2. Then `az storage blob upload --auth-mode login --overwrite -f region.pmtiles -c basemap -n "maptiles-$day.pmtiles" --account-name svnashastorage`, then choose it as in section 2b.
 
 Cloud Shell's home holds about 5 GB, so this route is for regional files only.
 
@@ -191,10 +181,9 @@ Cloud Shell's home holds about 5 GB, so this route is for regional files only.
 | `az rest` says 403 | Your account lacks Storage Blob Data Contributor on the account or container; check it with `az role assignment list`. |
 | 400 about `x-ms-version` | Try an older version such as `2021-08-06`. |
 | `status` stays `pending` with no progress | Re-run step 4 after a few minutes; if it is still 0, cancel with `az storage blob copy cancel` and restart. |
-| Map fails with a 500 from the token call after writing `current.json` (setting empty) | The JSON is invalid or the name has a slash, `..` or no `.pmtiles` ending; the API log has the error. Rewrite it ([contract](../guides/basemap.md#dated-tile-files)). |
+| The map says "The map is not set up yet." | No `maptiles-<yyyymmdd>.pmtiles` is chosen in Settings, or the chosen one is not in the container (the Basemap row in Settings shows a warning saying which). Copy one in (section 2) and choose it (section 2b). |
 | Map is blank after a successful copy | Check the container CORS and the token endpoint ([Basemap](../guides/basemap.md#in-azure-production)). |
 
 ## 6. Later
 
-A **Refresh basemap** button on the admin page, running the same copy from NashaApi (managed identity, Owner only, audit entry), is tracked in [gps-tracking.md](../plan/gps-tracking.md) §3.9.
-Until then this runbook is the procedure.
+Nothing here is automated yet; this runbook is the procedure.

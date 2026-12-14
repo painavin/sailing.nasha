@@ -6790,6 +6790,25 @@
           }
         }
       },
+      "SettingNoticeView": {
+        "required": [
+          "text",
+          "warning",
+          "locked"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "warning": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          }
+        }
+      },
       "SettingsResponse": {
         "required": [
           "categories",
@@ -6970,6 +6989,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "notice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SettingNoticeView"
+              }
+            ]
           }
         }
       },

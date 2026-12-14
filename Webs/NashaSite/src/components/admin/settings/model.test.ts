@@ -62,6 +62,12 @@ describe('settings model', () => {
     expect(
       isStacked(sampleSetting({ key: 'a', category: 'general', label: 'A', maxLength: 40 })),
     ).toBe(false);
+    // A read-only fact keeps the catalog's default text size of 500 but reads on the label's line.
+    expect(
+      isStacked(
+        sampleSetting({ key: 'a', category: 'about', label: 'A', kind: 'fact', maxLength: 500 }),
+      ),
+    ).toBe(false);
   });
 
   it('finds a setting by any word of its label, help, section, category, unit or keywords', () => {
