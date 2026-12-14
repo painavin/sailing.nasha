@@ -81,7 +81,7 @@ internal sealed class UsersOpenWindowCommand(UsersSession session, INashaConsole
     {
         UsersConnectionOptions connection = new();
         Option<bool> apply = UsersCommands.ApplyOption();
-        Command verb = new("open-window", "Turn sign-up ON in the svnasha-signin user flow (dry run unless --apply).") { apply };
+        Command verb = new("open-window", "Turn sign-up ON so a person can sign up; give them a role with 'users assign' and then run 'users close-window' (dry run unless --apply).") { apply };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersOpenWindowCommand>(
             verb,
@@ -101,7 +101,7 @@ internal sealed class UsersCloseWindowCommand(UsersSession session, INashaConsol
     {
         UsersConnectionOptions connection = new();
         Option<bool> apply = UsersCommands.ApplyOption();
-        Command verb = new("close-window", "Turn sign-up OFF in the svnasha-signin user flow (dry run unless --apply).") { apply };
+        Command verb = new("close-window", "Turn sign-up OFF in the svnasha-signin user flow; do it as soon as the new person has their role (dry run unless --apply).") { apply };
         connection.AddTo(verb);
         cli.SetVerbAction<UsersCloseWindowCommand>(
             verb,

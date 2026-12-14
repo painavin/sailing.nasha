@@ -104,7 +104,7 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
   - Consumers that still take `IOptions<T>` keep the value from host start.
   - Done for `PublicTrackingOptions`, `LifetimeStatsOptions`, `SegmentOptions`, `ProcessOptions`, `LogbookOptions`, `MediaOptions`, `SiteOptions` and `BasemapTokenOptions`; their consumers take `IOptionsMonitor<T>`.
 - **Two kinds of consumer.** A request handler (`LogbookApi`, `BasemapApi`, `StatsApi`, the media stores) reads `CurrentValue` on every call, so a saved value reaches it within the 30 second cache (a save refreshes the process that saved at once).
-  - A command or processor (`CleanPendingCommand`, `OrphanScanner`, `ImportProjectsCommand`, `UsersInviteCommand`) is a short run with a reader that has loaded nothing, so it awaits `RefreshAsync` first and fails loudly if the store cannot be read.
+  - A command or processor (`CleanPendingCommand`, `OrphanScanner`, `ImportProjectsCommand`) is a short run with a reader that has loaded nothing, so it awaits `RefreshAsync` first and fails loudly if the store cannot be read.
   - A basemap token already cached keeps the lifetime it was signed with; the next one uses the new value.
 - **Name lists.** A stored list of names binds as plain strings; a toggle list (assignable roles) binds as the names switched on.
   - A list with nothing left (no categories, every role off) is refused on save rather than meaning "the defaults".

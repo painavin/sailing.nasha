@@ -30,8 +30,6 @@ public class UsersCliFacts
         cli.RootCommand.Parse(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     [Theory]
-    [InlineData("users invite --email a@b.co --role crew --apply", true)]
-    [InlineData("users invite --email a@b.co --role crew", false)]
     [InlineData("users open-window --apply", true)]
     [InlineData("users close-window", false)]
     [InlineData("users assign --email a@b.co --role crew --apply", true)]
@@ -62,7 +60,7 @@ public class UsersCliFacts
         Command users = cli.RootCommand.Subcommands.Single(command => command.Name == "users");
 
         Assert.Equal(
-            ["assign", "close-window", "create", "finish", "invite", "list", "open-window", "remove", "roles", "set-role", "status", "unassign"],
+            ["assign", "close-window", "create", "list", "open-window", "remove", "roles", "set-role", "status", "unassign"],
             users.Subcommands.Select(command => command.Name).Order(StringComparer.Ordinal));
         Assert.All(users.Subcommands, command => Assert.IsType<GuardedVerbAction>(command.Action));
     }

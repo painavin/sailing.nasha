@@ -5,8 +5,7 @@
  *
  * Abstract
  *
- *      Fakes for the users verbs: an in-memory tenant, a connector that returns it, a pause that moves a fake clock, and a
- *      mailer that records what it was asked to send. Nothing here touches the network.
+ *      Fakes for the users verbs: an in-memory tenant, a connector that returns it, and a pause that moves a fake clock. Nothing here touches the network.
  *
  * Author
  *
@@ -206,32 +205,6 @@ internal sealed class FakePause(FixedTimeProvider clock) : IPause
     }
 }
 
-internal sealed class FakeMailer : IInviteMailer
-{
-    public List<InviteEmail> Sent { get; } = [];
-
-    public Error? SendFailure { get; set; }
-
-    public Error? SettingsProblem { get; set; }
-
-    // Records what the directory had been told when the mail went out.
-    public Action? OnSend { get; set; }
-
-    public Result CheckSettings() => SettingsProblem is null ? Result.Success() : SettingsProblem;
-
-    public Task<Result> SendAsync(InviteEmail email, CancellationToken cancellationToken)
-    {
-        OnSend?.Invoke();
-        if (SendFailure is not null)
-        {
-            return Task.FromResult<Result>(SendFailure);
-        }
-
-        Sent.Add(email);
-        return Task.FromResult(Result.Success());
-    }
-}
-
 // Everything a verb needs, wired by hand around the fakes.
 internal sealed class FakePersonRetirer(FakeEntraDirectory directory) : IPersonRetirer
 {
@@ -271,8 +244,6 @@ internal sealed class UsersHarness
 
     public FakeEntraConnector Connector { get; }
 
-    public FakeMailer Mailer { get; } = new();
-
     public FakePersonRetirer Retirer { get; }
 
     public UsersSession Session { get; }
@@ -283,10 +254,6 @@ internal sealed class UsersHarness
 
     public string Errors => Console.ErrorWriter.ToString();
 
-    public UsersFinishCommand Finish() => new(Session, Console);
-
-    public UsersInviteCommand Invite() =>
-        new(Session, Console, Clock, Pause, Mailer, new TestOptionsMonitor<LogbookOptions>(new LogbookOptions()), new SettingsReader(new InMemorySettingsStore(), TimeProvider.System));
 }
 
 internal sealed class FixedGuids : IGuidSource

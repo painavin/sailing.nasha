@@ -143,7 +143,7 @@ This is the table of contents for every project document. **Add new documents he
 **Sign-in live (2026-12-08):**
 - Entra External ID tenant `svnasha`, email one-time code only (decision #34), roles as **Entra app roles** on `svnasha-web` (decision #35).
 - Navin is signed in as **Owner**.
-- The real claim shape is in [architecture §4](architecture/architecture.md#4-security-model) ("Platform facts"); how to invite someone (a short sign-up window, not the admin center) is in the [users runbook §1](runbooks/users.md#1-why-sign-up-has-to-be-opened-to-add-someone).
+- The real claim shape is in [architecture §4](architecture/architecture.md#4-security-model) ("Platform facts"); how to add someone (a short sign-up window, not the admin center) is in the [users runbook §1](runbooks/users.md#1-why-sign-up-has-to-be-opened-to-add-someone).
 - CI proves after every API publish that a forged identity is refused (`scripts/check-live-auth.sh`).
 - **Sign-in loop fixed (2026-12-08):** Static Web Apps sends `globalHeaders` on its own sign-in redirects, and the old `public, max-age=300` let the browser replay a 302 and loop sign-in until a 500.
 - The global `Cache-Control` is now `no-cache`, kept so by `swa-config.test.ts` and checked live by `scripts/check-live-auth.sh` ([site plumbing §3](architecture/site-plumbing.md)).
@@ -174,7 +174,7 @@ This is the table of contents for every project document. **Add new documents he
 - [Site design §7.3a](architecture/site-design.md#73a-the-account-page-for-a-guest), [users runbook](runbooks/users.md).
 
 **People (2026-12-09, not yet run live):**
-- `NashaApp users <verb>` manages the site's people in the svnasha tenant with your own Azure CLI login (invite with an emailed sign-up link, then `users finish` gives the role and closes sign-up, decision #59; roles, remove): [runbook](runbooks/users.md), decision #55.
+- `NashaApp users <verb>` manages the site's people in the svnasha tenant with your own Azure CLI login (add someone with `open-window`, `assign` and `close-window`, decision #55; roles, remove): [runbook](runbooks/users.md), decision #55.
 - Needs the one-time email sender role ([runbook §2.3](runbooks/users.md#23-the-email-sender-role-one-time-needs-navins-approval)).
 
 **Note attachments in the site (2026-12-09):**
@@ -368,7 +368,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Importing the old projects sheet](guides/import-projects.md) | DRAFT | `NashaApp import projects` and the `logbook` verbs (carry-over, migrate-statuses, reassign-person, verify): usage, dry run and `--apply`, idempotence, and the mapping from the sheet to projects and notes (one-off) |
 | [Processing stuck or poisoned](runbooks/processing-stuck.md) | DRAFT | A run that never finishes, a message in the poison queue, the lock and the requested flag, and running the two steps by hand |
 | [Deploying and publishing](runbooks/deploy.md) | DRAFT | Operating the Azure infrastructure: routine Bicep deploys with what-if, rebuilding from nothing (two-pass deploy, email verification, the bare domain), CI's OIDC identity, DNS ownership, rollback, Key Vault and Cosmos recovery, troubleshooting |
-| [Managing the people of the site](runbooks/users.md) | DRAFT | `NashaApp users`: status, list, invite (sign-up window plus invitation email), roles, remove, the experimental create; the two Azure CLI logins, the one-time email sender role, safety rules |
+| [Managing the people of the site](runbooks/users.md) | DRAFT | `NashaApp users`: status, list, open-window and close-window (how a person is added), roles, remove, the experimental create; the Azure CLI login, safety rules |
 | [Refreshing the basemap from the Azure portal](runbooks/basemap-refresh.md) | DRAFT | Copying a new Protomaps world build into the private `basemap` container with Cloud Shell and `az rest`, watching the copy, a regional alternative, and what to do when it fails |
 | [Storing dates as epoch milliseconds](runbooks/migrate-dates.md) | DRAFT | `NashaApp logbook migrate-dates`: what it converts, dry run, apply at a quiet time, resumable, rollback, restoring an older backup and checks (decision #83) |
 | [Removing orphan media files](runbooks/clean-orphans.md) | DRAFT | `NashaApp logbook clean-orphans`: what an orphan is, dry run and apply, the safety stops and the per-run cap, the audit entry, the line in `logbook verify` |

@@ -231,7 +231,7 @@ Sticky, with the same two rows at every width.
 
 Arrival is either of two markers, both read once per page load:
 
-- **the URL `?from=signin`**: the invitation email's sign-up link (`UserRules.SignUpUrl`) and the account page's own Sign in link return to `/account/?from=signin` (`SIGN_IN_ARRIVAL_PATH`);
+- **the URL `?from=signin`**: the sign-up link (`UserRules.SignUpUrl`) and the account page's own Sign in link return to `/account/?from=signin` (`SIGN_IN_ARRIVAL_PATH`);
 - **`sessionStorage["nasha.signin"]`** (the time, valid 15 minutes, `SIGN_IN_MARKER_TTL_MS`): the header's Sign in link still returns to the page it was clicked on, and sets this on click. It is removed as it is read, so only the first load after sign-in is affected.
 
 There is no redirect when:

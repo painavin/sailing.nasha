@@ -262,19 +262,19 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
 - **Sign-in (decision #34):** Entra External ID (tenant `svnasha`) with an **email one-time code only, for everyone**: one Static Web Apps custom OpenID Connect provider, **`entra`**, and one app registration, `svnasha-web`.
   There is no second factor and no second sign-in; what someone may do depends only on their roles, checked on the server.
   The platform facts behind this are in "Platform facts" below; how the tenant is set up is in the [users runbook §8](../runbooks/users.md#8-rebuilding-the-sign-in-tenant).
-- **Who may sign in:** self-service sign-up is turned off in the user flow except during an invitation (decision #59), so only people the Owner has created or invited can sign in (A2).
+- **Who may sign in:** self-service sign-up is turned off in the user flow except while the Owner has it open to add a person (decision #55), so only people the Owner has let sign up can sign in (A2).
   - **Assignment required** on `svnasha-web` was ON until decision #61: someone without an assignment saw Entra's error page (AADSTS50105) and never got a session.
   - It is turned OFF with `Infra/entra/Set-AssignmentRequired.ps1`, **after the Guest code is deployed**, so a signed-in person with no role reaches the site as a **Guest** (the effective role, A8a) and the account page tells them so.
   - Global Administrators skip any assignment check, so never test with one.
 - **Managing roles:** the Owner assigns, changes and removes roles in the Entra admin center (Enterprise apps → `svnasha-web` → Users and groups).
-  - To invite someone:
+  - To add someone (`users open-window`, `users assign`, `users close-window`):
     1. The Owner briefly turns sign-up on.
     2. The person signs up with their email and the code.
     3. Then the Owner assigns their role and turns sign-up off again (creating people in the admin center makes email-with-password accounts; [users runbook §1](../runbooks/users.md#1-why-sign-up-has-to-be-opened-to-add-someone)).
   - Entra's audit log records every assignment change (X4 for roles).
   - The logbook doesn't read the assignments (Graph app-only access needs a premium add-on, decision #43): it lists the people who have **signed in**, with the roles their token carried (§8).
   - Changing assignments from the portal would need a permission to write app role assignments and its own decision.
-  - **Update (decision #55):** `NashaApp users` now changes assignments and runs the invitation, using the Owner's own Azure CLI sign-in (no app permission, no secret) ([runbook](../runbooks/users.md)).
+  - **Update (decision #55):** `NashaApp users` now changes assignments and opens and closes sign-up, using the Owner's own Azure CLI sign-in (no app permission, no secret) ([runbook](../runbooks/users.md)).
   - **Crew dates (CR3) are not automatic:** the Owner removes the assignment when the trip ends.
 - **How roles reach the API:** at each sign-in Static Web Apps calls our roles function (`POST /api/GetRoles`, `Libs/NashaApi/People/RolesApi.cs`) with the sign-in's claims.
   - It passes on the `roles` claim, keeping only the four known names, exactly and case-sensitively, or `guest` when none is left (so a retired or unknown value such as `shorecontact` never counts).

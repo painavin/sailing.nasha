@@ -16,7 +16,7 @@ Inside a feature the sub-folders come from a small fixed vocabulary:
 | `Domain/` | Pure rules and records. No I/O, no clock, no storage. Safety-critical logic lives here. | `Logbook/Domain/ProjectViews.cs`, `Tracking/Domain/GpsFix.cs` |
 | `Storage/` | The store interface and its implementations, in sub-folders `Cosmos/`, `Sqlite/`, `InMemory/`, `Blob/`, `Local/` only when the feature has one. | `Logbook/Storage/ILogbookStore.cs`, `Logbook/Storage/Cosmos/CosmosLogbookStore.cs` |
 | `Sources/<Name>/` | Adapters for an outside system, one folder per system. | `Tracking/Sources/Garmin/GarminKmlParser.cs`, `People/Sources/Entra/GraphEntraDirectory.cs` |
-| `Commands/` | The NashaApp verbs of the feature. | `Logbook/Commands/VerifyCommand.cs`, `People/Commands/UsersInviteCommand.cs` |
+| `Commands/` | The NashaApp verbs of the feature. | `Logbook/Commands/VerifyCommand.cs`, `People/Commands/UsersWindowCommands.cs` |
 | other, only if needed | Named for what they hold. | `Tracking/Ingest/` (the ingest core), `Logbook/Media/` (photo and PDF stores), `People/Admin/`, `People/Mail/` |
 | `Common/` | Shared by more than one feature (what it holds is listed below the table). | `Common/Result.cs`, `Common/Audit/IAuditLog.cs` |
 

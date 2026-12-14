@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The Graph client over a fake HttpMessageHandler (paging, retry on 429 and 503, request shapes), the pure user rules,
- *      the invitation email, the per-profile credential and the sign-in checks. No test touches the network.
+ *      the per-profile credential and the sign-in checks. No test touches the network.
  *
  * Author
  *
@@ -26,7 +26,6 @@ using Azure.Core;
 using Microsoft.IdentityModel.JsonWebTokens;
 using NashaLib.Common;
 using NashaLib.People;
-using NashaLib.People.Sources.AzureEmail;
 using NashaLib.People.Sources.Entra;
 using Xunit;
 
@@ -239,47 +238,6 @@ public class UsersGraphFacts
         Assert.False(UserRules.TryDeriveUpnPattern("shannon.sample@outlook.com", "9f8e7d6c@svnasha.onmicrosoft.com", out _));
     }
 
-    private static InviteEmailRequest Request(string invitedBy = "Navin", string role = "crew") =>
-        new(role, invitedBy, new DateTimeOffset(2026, 12, 9, 20, 15, 0, TimeSpan.Zero), TimeZoneInfo.FindSystemTimeZoneById("America/New_York"));
-
-    [Fact]
-    public void TheEmailHasTheLinkTheRoleInWordsTheDeadlineAndTheSteps()
-    {
-        InviteEmail email = InviteEmailBuilder.Build("pat@example.org", Request());
-
-        Assert.Equal("You're invited to SV Nasha", email.Subject);
-        foreach (string body in new[] { email.PlainText, email.Html })
-        {
-            Assert.Contains("Navin", body);
-            Assert.Contains("Crew (can read the logbook and crew documents)", body);
-            Assert.Contains("15:15 boat time (America/New_York, UTC-05:00)", body);
-            Assert.Contains("ask Navin to invite you again", body);
-            Assert.Contains("no access yet", body);
-            Assert.DoesNotContain("pat@example.org", body);
-        }
-
-        Assert.Contains(UserRules.SignUpUrl, email.PlainText);
-        Assert.Contains("href=\"https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin\"", email.Html);
-        Assert.DoesNotContain("<img", email.Html, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("<script", email.Html, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void ValuesAreHtmlEscapedAndAnInviterThatLooksLikeAnAddressIsHidden()
-    {
-        InviteEmail hostile = InviteEmailBuilder.Build("pat@example.org", Request("<script>alert(\"x\")</script> & Co"));
-        Assert.DoesNotContain("<script>", hostile.Html);
-        Assert.Contains("&lt;script&gt;", hostile.Html);
-        Assert.Contains("&quot;", hostile.Html);
-
-        InviteEmail address = InviteEmailBuilder.Build("pat@example.org", Request("navin@example.com"));
-        Assert.DoesNotContain("navin@example.com", address.PlainText);
-        Assert.Contains("The SV Nasha owner", address.PlainText);
-
-        InviteEmail multiline = InviteEmailBuilder.Build("pat@example.org", Request("Navin\nBcc: someone"));
-        Assert.DoesNotContain("\nBcc", multiline.PlainText);
-    }
-
     private sealed class ProbeCredential : TokenCredential
     {
         public List<string?> Seen { get; } = [];
@@ -421,19 +379,5 @@ public class UsersGraphFacts
         {
             System.IO.Directory.Delete(folder);
         }
-    }
-
-    [Fact]
-    public void TheAcsMailerNamesEverySettingThatIsMissing()
-    {
-        AcsInviteMailer mailer = new(Microsoft.Extensions.Options.Options.Create(new EntraOptions()), new FixedCredential("t"));
-
-        Result result = mailer.CheckSettings();
-
-        Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
-        Assert.Contains("NASHA_ACS_ENDPOINT", result.Error!.Message);
-        Assert.Contains("NASHA_EMAIL_SENDER", result.Error!.Message);
-        Assert.Contains("az communication show -n svnasha-acs", result.Error!.Message);
-        Assert.Contains("--no-email", result.Error!.Message);
     }
 }

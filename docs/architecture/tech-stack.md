@@ -75,7 +75,7 @@ Examples of NashaApp verbs:
 - `export`/`backup` (X1, X5)
 - `import photos`
 - `site rebuild`
-- `users` (the site's people in Entra: invite, roles, remove; [runbook](../runbooks/users.md), decision #55)
+- `users` (the site's people in Entra: sign-up window, roles, remove; [runbook](../runbooks/users.md), decision #55)
 
 **Local development:**
 

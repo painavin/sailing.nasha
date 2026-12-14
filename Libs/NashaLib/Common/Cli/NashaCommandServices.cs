@@ -14,15 +14,12 @@
  */
 using System;
 
-using Azure.Identity;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 
 using NashaLib.Logbook;
 using NashaLib.People;
-using NashaLib.People.Sources.AzureEmail;
 using NashaLib.People.Sources.Entra;
 using NashaLib.Settings;
 using NashaLib.Tracking;
@@ -72,17 +69,12 @@ public static class NashaCommandServices
         services.TryAddSingleton<IPause, TimeProviderPause>();
         services.TryAddSingleton<IGuidSource, GuidSource>();
         services.TryAddSingleton<IEntraConnector, EntraConnector>();
-        services.TryAddSingleton<IInviteMailer>(provider => new AcsInviteMailer(
-            provider.GetRequiredService<IOptions<EntraOptions>>(),
-            new ProfileCredential(null, new AzureCliCredential())));
         services.AddTransient<UsersSession>();
         services.AddTransient<UsersStatusCommand>();
         services.AddTransient<UsersListCommand>();
         services.AddTransient<UsersRolesCommand>();
         services.AddTransient<UsersOpenWindowCommand>();
         services.AddTransient<UsersCloseWindowCommand>();
-        services.AddTransient<UsersInviteCommand>();
-        services.AddTransient<UsersFinishCommand>();
         services.AddTransient<UsersAssignCommand>();
         services.AddTransient<UsersUnassignCommand>();
         services.AddTransient<UsersSetRoleCommand>();
