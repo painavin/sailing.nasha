@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The informational alarm email (N2): Azure Communication Services in Azure (Entra sign-in, never a key), the same
- *      endpoint and sender as the invitation mailer (decision #55); memory in Local and in tests. An email cannot be
+ *      The informational alarm email (N2): Azure Communication Services in Azure (Entra sign-in, never a key);
+ *      memory in Local and in tests. An email cannot be
  *      acknowledged, so it never decides an alarm's outcome and its failure is reported, never hidden.
  *
  * Author
@@ -34,7 +34,7 @@ public sealed class AlertMailOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":AlertMail";
 
-    // The ACS resource's https endpoint (az communication show -n svnasha-acs ... --query hostName), as for the invitation email.
+    // The ACS resource's https endpoint (az communication show -n svnasha-acs ... --query hostName).
     public string? AcsEndpoint { get; set; }
 
     // The sender address on the verified domain.

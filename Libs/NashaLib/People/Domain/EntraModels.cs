@@ -59,19 +59,11 @@ public sealed class EntraOptions
 
     public const string ConfigDirKey = "NASHA_ENTRA_CONFIG_DIR";
 
-    public const string AcsEndpointKey = "NASHA_ACS_ENDPOINT";
-
-    public const string EmailSenderKey = "NASHA_EMAIL_SENDER";
-
     public const string DefaultConfigDir = "~/.azure-svnasha";
 
     public string? TenantId { get; set; }
 
     public string? ConfigDir { get; set; }
-
-    public string? AcsEndpoint { get; set; }
-
-    public string? EmailSender { get; set; }
 }
 
 // Graph or sign-in trouble the verbs turn into a Result; the message never holds a token.

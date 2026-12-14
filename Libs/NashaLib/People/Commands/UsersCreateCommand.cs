@@ -83,7 +83,7 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
         {
             return Task.FromResult<Result>(Error.Validation(
                 "users create is EXPERIMENTAL and unproven (it may make a password account that keeps asking for a password). "
-                + "Use 'users invite' instead, or pass --experimental to try it."));
+                + "Use the sign-up window instead (users open-window, see the users runbook), or pass --experimental to try it."));
         }
 
         Result<(string Email, string Role)> person = UsersCommands.ParsePerson(options.Email, options.Role);
@@ -158,7 +158,7 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
             await console.Out.WriteLineAsync("Now test it: open a private browser window, with sign-up OFF, at " + UserRules.AccountUrl);
             await console.Out.WriteLineAsync("  Success: it emails a code to that address.");
             await console.Out.WriteLineAsync("  Failure: it asks for a password, or says the account doesn't exist. Then clean up with:");
-            await console.Out.WriteLineAsync("  NashaApp users remove --email <that address> --apply, and use 'users invite' instead.");
+            await console.Out.WriteLineAsync("  NashaApp users remove --email <that address> --apply, and use the sign-up window instead (users open-window).");
             return Result.Success();
         });
     }
@@ -189,7 +189,7 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
         }
 
         return firstShape is null
-            ? Error.Validation("No code account exists in the tenant, so there is nothing safe to copy. Use 'users invite' for the first one.")
-            : Error.Validation($"A code account exists, but its sign-in name has a shape I can't copy (shape: {firstShape}). Use 'users invite'.");
+            ? Error.Validation("No code account exists in the tenant, so there is nothing safe to copy. Use the sign-up window (users open-window) for the first one.")
+            : Error.Validation($"A code account exists, but its sign-in name has a shape I can't copy (shape: {firstShape}). Use the sign-up window (users open-window).");
     }
 }

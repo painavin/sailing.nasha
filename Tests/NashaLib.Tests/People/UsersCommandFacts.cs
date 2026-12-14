@@ -48,7 +48,8 @@ public class UsersCommandFacts
 
         Assert.True(result.IsSuccess);
         Assert.Contains("WARNING: sign-up is ON", harness.Output);
-        Assert.Contains("close-window --apply", harness.Output);
+        Assert.Contains("close it with: NashaApp users close-window --apply", harness.Output);
+        Assert.DoesNotContain("users finish", harness.Output);
         Assert.Contains("owner        1", harness.Output);
         Assert.Contains("guest        1", harness.Output);
         Assert.Contains("Tenant: svnasha", harness.Output);
@@ -605,6 +606,7 @@ public class UsersCommandFacts
         Assert.True(result.IsSuccess);
         Assert.True(harness.Directory.SignUpAllowed);
         Assert.Contains("Sign-up is ON (checked by reading it back)", harness.Output);
+        Assert.Contains("Remember to close it again: NashaApp users close-window --apply", harness.Output);
     }
 
     [Fact]

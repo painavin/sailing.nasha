@@ -29,7 +29,7 @@ namespace NashaApp;
 
 internal static class Program
 {
-    // System.CommandLine turns Ctrl+C and SIGTERM into cancellation of the verb's token; the wait lets `users invite` close sign-up first.
+    // System.CommandLine turns Ctrl+C and SIGTERM into cancellation of the verb's token; the wait lets a verb in the middle of a write finish it.
     private static Task<int> Main(string[] args) =>
         new NashaCli(BuildServices).InvokeAsync(
             args, new InvocationConfiguration { ProcessTerminationTimeout = TimeSpan.FromSeconds(90) }, CancellationToken.None);
@@ -57,8 +57,6 @@ internal static class Program
             {
                 options.TenantId = configuration[EntraOptions.TenantIdKey];
                 options.ConfigDir = configuration[EntraOptions.ConfigDirKey];
-                options.AcsEndpoint = configuration[EntraOptions.AcsEndpointKey];
-                options.EmailSender = configuration[EntraOptions.EmailSenderKey];
             })
             .AddSingleton(ServiceIdentity.FromAssembly(typeof(Program).Assembly))
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });

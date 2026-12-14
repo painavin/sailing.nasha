@@ -57,12 +57,11 @@
 | 55 | 2026-12-09 | [People are managed by `NashaApp users`, not by a script: it uses the Owner's own `az` login and a thin typed Graph client.](#decision-55) | Accepted |
 | 57 | 2026-12-09 | [A project note can carry web links; they are https only, never fetched by the server, and YouTube plays only after a click.](#decision-57) | Accepted |
 | 58 | 2026-12-09 | [Photos and PDFs on project notes: the browser shrinks photos, the server stores only that file, the separate capture data (where and when a photo was taken) is for Owner and Editors only, and a note holds up to 1000 attachments.](#decision-58) | Accepted |
-| 59 | 2026-12-09 | [`users invite` is detached; `users finish` gives the role and closes sign-up; nothing closes the window automatically.](#decision-59) | Accepted |
 | 60 | 2026-12-09 | [Note attachments in the site: one Attach control, photos shrunk in the browser, one upload at a time, photo grid below the text, autolinked https addresses.](#decision-60) | Accepted |
 | 61 | 2026-12-09 | [Guest is the effective role of anyone signed in with no app role; the person ashore keeping an eye out for the boat holds the role `Lookout`; "assignment required" is turned off after the code is live.](#decision-61) | Accepted |
 | 62 | 2026-12-09 | [One human with two sign-in identities is merged by a command, `NashaApp logbook reassign-person`, not automatically.](#decision-62) | Accepted |
 | 63 | 2026-12-09 | [Retention and erasure of people: names and emails are kept so history stays correct; "former" marks who left; erasure is an explicit Owner command that keeps ids and assignments.](#decision-63) | Accepted |
-| 64 | 2026-12-09 | [`NashaApp` prints email addresses and display names in full; API responses, audit entries and the invitation email body stay email-free.](#decision-64) | Accepted |
+| 64 | 2026-12-09 | [`NashaApp` prints email addresses and display names in full; API responses and audit entries stay email-free.](#decision-64) | Accepted |
 | 65 | 2026-12-09 | [A signed-in Guest lands on the home page after sign-in; the account page stays reachable from the menu.](#decision-65) | Accepted |
 | 66 | 2026-12-09 | [`NashaApp users remove` also retires the person in the logbook, in the same run, after the Entra account is deleted.](#decision-66) | Accepted |
 | 67 | 2026-12-09 | [The CSP allows our own media container for uploads and previews.](#decision-67) | Accepted |
@@ -886,7 +885,7 @@ Where: [architecture §8](../architecture/architecture.md), [import guide](../gu
 
 ### 55. People are managed by `NashaApp users`, not by a script: it uses the Owner's own `az` login and a thin typed Graph client.
 
-*2026-12-09*
+*2026-12-14*
 
 1. **Where:** verbs in NashaApp (`Libs/NashaLib/People/Commands/Users*.cs`, logic in `Libs/NashaLib/People/`), because they are testable against a fake `IEntraDirectory`, use the same dry-run, `--apply` and guard pattern as `import projects`, and leave the roles themselves in Entra (decision #35: NashaApp stores nothing).
 2. **Credential:** Navin's own sign-in through `Azure.Identity`'s `AzureCliCredential` (Standard First), in a **separate profile folder** (`~/.azure-svnasha`, `AZURE_CONFIG_DIR`, set only while the token is fetched, under a lock, by `ProfileCredential`) so the svnasha tenant login never disturbs the `sub-free` login.
@@ -901,14 +900,15 @@ Where: [architecture §8](../architecture/architecture.md), [import guide](../gu
    - and a plain client keeps the retry rule (429 and 503, four tries, `Retry-After`), paging (`@odata.nextLink`) and JSON (System.Text.Json) in view and testable with a fake `HttpMessageHandler`.
 
    Users are listed in full and filtered here (a small tenant), which avoids Graph's advanced-query headers.
-4. **Invitation:** `users invite` opens sign-up on `svnasha-signin`, emails one link and returns; `users finish` gives the role and closes sign-up (decision #59). With `--wait` the invitation polls, assigns, and **closes sign-up on every exit** (success, timeout, error, Ctrl+C, with its own token and limit; `Program.cs` waits up to 90 seconds after Ctrl+C for it); an unconfirmable close is reported loudly.
-5. **Email:** sent through Azure Communication Services with `Azure.Communication.Email` and an Entra token from the default login (the existing custom role `SV Nasha email sender`, assigned once to Navin; no connection string or key), from `donotreply@sailingnasha.com`; the two profiles' tokens come from two `ProfileCredential`s in one process (a per-process `az` child per profile is not needed).
+4. **Adding a person:** sign-up on `svnasha-signin` is OFF and is opened only to add someone. `users open-window --apply` turns it ON and reads it back; the person signs up at the site (the Owner tells them the sign-up link; nothing is emailed); `users assign` (or `users set-role`) gives the role; `users close-window --apply` turns sign-up OFF and reads it back.
 
-   A send failure never stops the invitation: the link is printed to share by hand.
-6. `users create`, which tries to make a code-shaped account without the window, is **experimental** and unproven.
+   Nothing closes the window automatically, so forgetting is the risk and `users status` is the guard: it warns loudly while sign-up is ON and names `close-window`, and `open-window` reminds the Owner to close it again.
+5. **The window is the only proven way to make a code account:** an account made by `users create` is not found by the sign-in flow ("We couldn't find an account with this email address"), so `users create`, which tries to make a code-shaped account without the window, is **experimental** and unproven.
 
 Details: [users runbook](../runbooks/users.md).
 
+- **Why:** The person may take hours to sign up and the role can be given later, so nothing waits in a terminal; opening and closing sign-up are two plain verbs that each read the tenant back, nothing is emailed, and only the one tenant login is needed.
+- **Rejected options:** A timer in NashaFn that closes the window: it needs an app registration in the svnasha tenant, an Entra change that needs a security review; revisit if forgetting becomes a real problem. Closing the window automatically from `open-window` itself: it would close before the person signed up.
 - **Status:** Accepted
 
 <a id="decision-57"></a>
@@ -967,24 +967,6 @@ Where: [architecture §2, §3.2, §8](../architecture/architecture.md), [deploy 
 - **Rejected options:** Server processing and renditions, keeping originals, a 10-attachment limit
 - **Status:** Accepted
 
-<a id="decision-59"></a>
-
-### 59. `users invite` is detached; `users finish` gives the role and closes sign-up; nothing closes the window automatically.
-
-*2026-12-09*
-
-1. `invite --apply` opens sign-up, reads it back, sends the one email (deadline in boat time, default 30 minutes, 1 to 60) and **returns**, printing the `users finish` command to run; the wait, assign and close behaviour is behind `--wait` (it closes the window on success, timeout, error and Ctrl+C).
-2. `users finish --email --role [--keep-open] [--apply]` finds the person, gives the role (idempotent), closes sign-up and reads it back; for a person who has not signed up yet it changes nothing and says so.
-   Its last line is always the sign-up state, and `users status` warns when it is ON and names `finish` and `close-window`.
-3. **Live finding (2026-12-09):** an account made by `users create` is **not found** by the sign-in flow ("We couldn't find an account with this email address"), so the sign-up window is the only proven way to make a code account; `create` stays experimental.
-4. The window is closed only by `finish` or `close-window`, by a person, so forgetting is the risk; `status` is the guard.
-
-Details: [users runbook](../runbooks/users.md).
-
-- **Why:** Waiting in a terminal for up to 15 minutes is not how people sign up; the person may take hours, and the role can be given later
-- **Rejected options:** **A timer in NashaFn that closes the window:** it needs an app registration in the svnasha tenant, an Entra change that needs a security review; revisit if forgetting becomes a real problem. Closing automatically from `invite` itself: it would close before the person signed up
-- **Status:** Accepted
-
 <a id="decision-60"></a>
 
 ### 60. Note attachments in the site: one Attach control, photos shrunk in the browser, one upload at a time, photo grid below the text, autolinked https addresses.
@@ -1027,7 +1009,7 @@ Rejected: a separate Links section beside Attach; parallel uploads; uploading th
 
    An unknown or retired role value in a token (`shorecontact`, `admin`) is ignored, so a person holding only one is a Guest.
 
-   Every area check stays closed to Guest exactly as for an anonymous caller (`RoleRules.Satisfies` has no case for it); `NashaApp users` shows Guest instead of NO ROLE, counts them in `status`, lists Guest as implicit in `roles`, and refuses `guest` in `assign`, `set-role`, `invite`, `finish` and `create`.
+   Every area check stays closed to Guest exactly as for an anonymous caller (`RoleRules.Satisfies` has no case for it); `NashaApp users` shows Guest instead of NO ROLE, counts them in `status`, lists Guest as implicit in `roles`, and refuses `guest` in `assign`, `set-role` and `create`.
 
    In the people list a Guest is never written as a role.
 2. **Why not an Entra role that is assigned automatically.**
@@ -1040,7 +1022,7 @@ Rejected: a separate Links section beside Attach; parallel uploads; uploading th
    It is turned OFF with `Infra/entra/Set-AssignmentRequired.ps1` (dry run, `-Apply`; Navin runs it).
 
    **Deploy order: the code first, then the setting**, otherwise a role-less person could sign in before the Guest handling exists.
-   The sign-up window stays closed except during an invitation (decision #59), which is what keeps strangers out.
+   The sign-up window stays closed except while the Owner opens it to add a person (decision #55), which is what keeps strangers out.
 4. **The Lookout role.**
    The person ashore keeping an eye out for the boat holds **`Lookout`** (A8), one word (names considered: Watcher, Keeper); the app role value is `lookout`.
    `users` accepts `lookout`; the old `shorecontact` gets a clear "renamed to lookout" error, and it is not an app role value anywhere in the code.
@@ -1101,15 +1083,15 @@ Operator output shows emails in full and ids only as 8 characters.
 
 <a id="decision-64"></a>
 
-### 64. `NashaApp` prints email addresses and display names in full; API responses, audit entries and the invitation email body stay email-free.
+### 64. `NashaApp` prints email addresses and display names in full; API responses and audit entries stay email-free.
 
 *2026-12-09*
 
-1. Every verb of `users` (list, status, invite, finish, assign, unassign, set-role, remove, create, roles) and `logbook reassign-person` prints the person's whole email, in plan lines, confirmation prompts, summaries and dry-run text.
+1. Every verb of `users` (list, status, open-window, close-window, assign, unassign, set-role, remove, create, roles) and `logbook reassign-person` prints the person's whole email, in plan lines, confirmation prompts, summaries and dry-run text.
    `--show-email` on `users list` is accepted and does nothing.
 
    Object ids show only as short prefixes, the sign-in-name shape stays masked (`MaskUpnShape`), and `logbook verify` prints ids-prefix and counts only.
-2. **Never printed or stored elsewhere:** an email is in no API response (`StoredEmailStaysPrivateFacts`), no audit entry (`NoAuditEntryCarriesAnEmail`) and not in the body of the invitation email; logs keep the decision #47 rule (the sign-in line may carry the email; the CLI writes no logs).
+2. **Never printed or stored elsewhere:** an email is in no API response (`StoredEmailStaysPrivateFacts`), no audit entry (`NoAuditEntryCarriesAnEmail`); logs keep the decision #47 rule (the sign-in line may carry the email; the CLI writes no logs).
 
 Who can see what follows the area and role rules (decision #36).
 
@@ -1130,8 +1112,8 @@ Who can see what follows the area and role rules (decision #36).
    Arrival is the URL `/account/?from=signin` (the sign-up email link and the account page Sign in link) or a one-shot `sessionStorage` marker the header Sign in link sets on click (15 minutes), so a Guest who opens `/account/` from the menu still sees it (sign-out, email).
 3. **Why not server-side.**
    Static Web Apps has no hook between sign-in and the redirect target, and the role is only known after sign-in (`/api/me`); the redirect target is chosen before it, so the site decides on arrival.
-4. **Invitation email.**
-   The sign-up link target is `post_login_redirect_uri=/account/%3Ffrom%3Dsignin` (`UserRules.SignUpUrl`); links already sent land on `/account/`, where a Guest reads the "Thanks for signing up" message.
+4. **The sign-up link.**
+   The sign-up link target is `post_login_redirect_uri=/account/%3Ffrom%3Dsignin` (`UserRules.SignUpUrl`), so a new person lands on `/account/`, where a Guest reads the "Thanks for signing up" message.
 5. **Deep link to a private page** (`/logbook/`): a signed-in person without the role gets the `403` response override, a 302 to `/`; no route is opened, no rule names `guest`, and only `/account*` admits every signed-in person.
 6. The account menu shows a Guest the text line "Guest: private areas need a role from Navin."
 7. **`NashaApp users`:** `list` shows `guest` in Roles (not "Guest (no role)"), `status` counts `guest`; an identity with issuer `login.live.com` is a `microsoft` account (address from `mail`); the tenant administrator (issuer exactly `MicrosoftAccount`) shows `admin (tenant)` and is counted on its own `admin` line, not as a Guest.
