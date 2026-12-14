@@ -216,10 +216,10 @@ Navin approves each step.
 
 ### 4.3 Stays (open item #75, decisions #107 and #108): rebuild the passage log after the publish
 
-*Later releases need no rebuild for the public answer: from rules version 4 (open items #85 to #87, decisions #110 to #113) a changed splitter version never empties it (nothing refuses a segment for its stamp, decision #118). Run one Rebuild after the zones release anyway, to stamp a time zone on every stored segment (a segment without one is read with the zone derived from its position until then): `NashaApp tracking process --apply --rebuild --env prod`. After a Garmin import or any ingest, read the late GPS fix line: "N GPS fix(es) are older than the newest segment" means Process positions will not take them in; run the rebuild. Do the steps below only for a deploy from before the Stay work.*
+*Later releases need no rebuild for the public answer (nothing refuses a segment for how it was built, decisions #118 and #127); a splitter rule change shows in the stored segments after one Rebuild. Run one Rebuild after the zones release anyway, to stamp a time zone on every stored segment (a segment without one is read with the zone derived from its position until then): `NashaApp tracking process --apply --rebuild --env prod`. After a Garmin import or any ingest, read the late GPS fix line: "N GPS fix(es) are older than the newest segment" means Process positions will not take them in; run the rebuild. Do the steps below only for a deploy from before the Stay work.*
 
-The Stay work raises the splitter rules to version 3 and adds `stay-kind=1` to the version string ([gps-fix-processing §5.3](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter)), so every stored segment is of another version the moment the new code is live.
-**Until the rebuild runs, on a deploy from before the Stay work, the public answer and the stats are wrong, not refused** (the version guard is gone, decision #118).
+The Stay work changed the splitter rules ([gps-fix-processing §5.3](../architecture/gps-fix-processing.md#53-the-splitter-legstaysplitter)), so the stored segments are those of the old rules until a Rebuild.
+**Until the rebuild runs, on a deploy from before the Stay work, the public answer and the stats are wrong, not refused** (there is no version guard, decisions #118 and #127).
 Nothing else is lost: GPS fixes are untouched, and the rebuild carries over every hidden passage and every Owner-set kind.
 
 1. **Publish** by pushing to `main` (CI's `publish-fn` and `publish-site`).

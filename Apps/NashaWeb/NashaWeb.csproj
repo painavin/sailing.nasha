@@ -12,6 +12,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
+  <!-- The splitter analyzer's page, served from the output folder (Local only; never part of the site build) -->
+  <ItemGroup>
+    <Content Include="Local\page\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NashaLib.Tests" />
   </ItemGroup>

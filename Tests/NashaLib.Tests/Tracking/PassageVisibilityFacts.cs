@@ -423,8 +423,8 @@ public sealed class PassageVisibilityOverlapFacts
         public LegStaySplit Split(SplitRequest request)
         {
             SplitRules rules = request.Rules;
-            List<Segment> segments = [SegmentStoreContract.Make(0, SegmentKind.Stay, rules.SplitterVersion, hours: 1)];
-            segments.AddRange(Legs.Select(leg => SegmentStoreContract.Make(leg.Start, SegmentKind.Leg, rules.SplitterVersion, hours: leg.Hours)));
+            List<Segment> segments = [SegmentStoreContract.Make(0, SegmentKind.Stay, hours: 1)];
+            segments.AddRange(Legs.Select(leg => SegmentStoreContract.Make(leg.Start, SegmentKind.Leg, hours: leg.Hours)));
             return new LegStaySplit(segments, request.GpsFixes.Count, 0, 0, 0, request.GpsFixes.Count, 0, 0, 0);
         }
     }

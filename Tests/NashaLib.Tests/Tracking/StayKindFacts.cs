@@ -54,15 +54,6 @@ public sealed class StayKindDetectorFacts
     }
 
     [Fact]
-    public void TheDetectorVersionIsPartOfTheSplitterVersion()
-    {
-        SplitRules rules = new(new SegmentOptions(), "UTC");
-
-        Assert.EndsWith($";stay-kind={StayKindDetector.Version}", rules.SplitterVersion, StringComparison.Ordinal);
-        Assert.DoesNotContain("tz=", rules.SplitterVersion, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void TheGuessIsMadeInTheDetectorAndNowhereElse()
     {
         string root = AppContext.BaseDirectory;
@@ -210,8 +201,8 @@ public sealed class StayKindRebuildFacts
         public LegStaySplit Split(SplitRequest request)
         {
             SplitRules rules = request.Rules;
-            List<Segment> segments = [.. Stays.Select(stay => SegmentStoreContract.Make(stay.Start, SegmentKind.Stay, rules.SplitterVersion, hours: stay.Hours))];
-            segments.AddRange(Legs.Select(leg => SegmentStoreContract.Make(leg.Start, SegmentKind.Leg, rules.SplitterVersion, hours: leg.Hours)));
+            List<Segment> segments = [.. Stays.Select(stay => SegmentStoreContract.Make(stay.Start, SegmentKind.Stay, hours: stay.Hours))];
+            segments.AddRange(Legs.Select(leg => SegmentStoreContract.Make(leg.Start, SegmentKind.Leg, hours: leg.Hours)));
             return new LegStaySplit(segments, request.GpsFixes.Count, 0, 0, 0, request.GpsFixes.Count, 0, 0, 0);
         }
     }

@@ -8,7 +8,7 @@
  *      Runs the leg and stay splitter and stores the Legs and Stays (D0, D1). Two ways: Process positions handles what is unprocessed (any
  *      GPS fix newer than the newest segment), in chunks, restarting at the latest resolved segment (MovingSpan behind the stored data); Rebuild reads every GPS fix. The same result as a
  *      Rebuild, whichever way. A dry run unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes
- *      change nothing. A rule change applies forward only: no segment is stale because of its version; only Rebuild re-derives. The Owner's
+ *      change nothing. A rule change is applied by a Rebuild; no segment carries a rules version. The Owner's
  *      public flag of a Leg or Stay (S5) and the Owner's Stay kind (open item #75) survive a run and a rebuild by id (StayChoices); a hidden Leg whose id is gone becomes visible by default,
  *      so an apply that would do that needs ConfirmHiddenLoss.
  *      Output and audit carry counts, never a position. The CLI verb and, later, a timer call this.
@@ -63,7 +63,6 @@ public sealed class SegmentRunRequest(string vesselId)
 // Created, Updated and Unchanged are what the store did (apply) or would do (dry run); Removed is stale segments deleted or to delete.
 public sealed record SegmentsRun(
     LegStaySplit Split,
-    string SplitterVersion,
     SegmentWriteCounts Written,
     int Removed,
     bool Applied)
@@ -275,7 +274,7 @@ public sealed class PassageLogProcessor(
         }
 
         return total is null
-            ? new SegmentsRun(new LegStaySplit([], 0, 0, 0, 0, 0, 0, 0, 0), rules.SplitterVersion, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { NothingToProcess = true, NoGpsFixes = days.Count == 0, RecordId = $"{Segment.DocumentType}s:{vesselId}" }
+            ? new SegmentsRun(new LegStaySplit([], 0, 0, 0, 0, 0, 0, 0, 0), new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { NothingToProcess = true, NoGpsFixes = days.Count == 0, RecordId = $"{Segment.DocumentType}s:{vesselId}" }
             : total with { Stopped = stopped, Chunks = chunks };
     }
 
@@ -354,7 +353,7 @@ public sealed class PassageLogProcessor(
         }
 
         List<Segment> context = beforeFound.Value is { } previous ? [previous] : [];
-        if (useCheckpoint && anchor is { Kind: SegmentKind.Leg, Checkpoint: { } checkpoint } && checkpoint.Rules == rules.SplitterVersion && checkpoint.Time >= anchor.Start && checkpoint.Time <= anchor.End)
+        if (useCheckpoint && anchor is { Kind: SegmentKind.Leg, Checkpoint: { } checkpoint } && checkpoint.Time >= anchor.Start && checkpoint.Time <= anchor.End)
         {
             return (new RestartPoint(anchor.Start, checkpoint.Time), context, anchor);
         }
@@ -367,12 +366,11 @@ public sealed class PassageLogProcessor(
     private async Task<Result<SegmentsRun>> RunRangeAsync(SegmentRunRequest request, SplitRules rules, Chunk chunk, CancellationToken cancellationToken)
     {
         string vesselId = request.VesselId;
-        string version = rules.SplitterVersion;
         RestartPoint? restart = chunk.Restart;
         LegStaySplit split = splitter.Split(new SplitRequest(vesselId, chunk.GpsFixes, rules) { RestartAt = restart?.RestartAt, Resume = chunk.Resume });
         if (split.ResumeRejected)
         {
-            return new SegmentsRun(split, version, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { ResumeRejected = true };
+            return new SegmentsRun(split, new SegmentWriteCounts(0, 0, 0), 0, request.Apply) { ResumeRejected = true };
         }
 
         if (!chunk.Final && split.Segments.Count > 0)
@@ -433,7 +431,7 @@ public sealed class PassageLogProcessor(
             IReadOnlyList<Segment> stored = restart is null ? listed.Value : [.. listed.Value.Where(segment => segment.Start >= restart.RestartAt)];
             existingById = stored.ToDictionary(segment => segment.Id, StringComparer.Ordinal);
 
-            // Not produced now: the GPS fixes changed, so the derived segment goes (a rule change is forward only, so its version is not asked).
+            // Not produced now: the GPS fixes changed, so the derived segment goes (a rule change is applied by a Rebuild).
             List<Segment> toRemove = stored.Where(segment => !newIds.Contains(segment.Id)).ToList();
             removeIds = [.. toRemove.Select(segment => segment.Id)];
             storedCount = toRemove.Count;
@@ -486,7 +484,7 @@ public sealed class PassageLogProcessor(
         StayChoiceOutcome stayOutcome = stayChoices.Apply(toWrite, existingById);
         toWrite = stayOutcome.Segments;
         SegmentWriteCounts plan = Plan(toWrite, existingById);
-        SegmentsRun run = new(split, version, plan, storedCount, request.Apply)
+        SegmentsRun run = new(split, plan, storedCount, request.Apply)
         {
             RecordId = recordId,
             Longest = split.Segments.Count == 0 ? TimeSpan.Zero : split.Segments.Max(segment => segment.End - segment.Start),

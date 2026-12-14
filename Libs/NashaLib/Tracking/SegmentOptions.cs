@@ -114,11 +114,6 @@ public sealed class SegmentOptions
     public TimeSpan MovingSpan => TimeSpan.FromMinutes(MovingMinutes);
 
     public TimeSpan Gap => TimeSpan.FromHours(GapHours);
-
-    // Every threshold that changes results; SplitRules adds the zone and the rules' number.
-    public string ThresholdVersion => string.Create(
-        CultureInfo.InvariantCulture,
-        $"stay={StayDiameterM:G}m/{StayMinMinutes}min;move={MovingSpeedKn:G}kn/{MovingMinutes}min;gap={GapHours:G}h;gate={MaxPlausibleSpeedKn:G}kn;minleg={MinLegGpsFixes}");
 }
 
 public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>

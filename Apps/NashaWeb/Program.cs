@@ -25,6 +25,7 @@ using NashaLib.Basemap;
 using NashaLib.Common;
 using NashaWeb.Apis;
 using NashaWeb.Helpers;
+using NashaWeb.Local;
 
 namespace NashaWeb;
 
@@ -86,6 +87,14 @@ internal static class Program
 
         builder.Services.AddNashaOpenApi();
         builder.Services.AddNashaBasemap(builder.Configuration);
+
+        // The splitter analyzer exists only in Development on Local data (docs/guides/splitter-analyzer.md).
+        bool splitterAnalyzer = LocalSplitterEndpoints.IsEnabled(builder.Environment, isLocal);
+        if (splitterAnalyzer)
+        {
+            builder.Services.AddLocalSplitter();
+        }
+
         configure?.Invoke(builder);
 
         WebApplication app = builder.Build();
@@ -109,6 +118,10 @@ internal static class Program
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
         app.MapNashaApis(isLocal);
         app.MapBasemap();
+        if (splitterAnalyzer)
+        {
+            app.MapLocalSplitter();
+        }
 
         // /openapi/v1.json, Local only: the committed snapshot in Webs/NashaSite/src/api is what the site builds from.
         if (isLocal)

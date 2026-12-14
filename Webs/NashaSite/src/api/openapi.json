@@ -6541,7 +6541,6 @@
           "gapCount",
           "gapSeconds",
           "open",
-          "splitterVersion",
           "centre",
           "radiusM",
           "track"
@@ -6653,9 +6652,6 @@
           },
           "open": {
             "type": "boolean"
-          },
-          "splitterVersion": {
-            "type": "string"
           },
           "centre": {
             "oneOf": [

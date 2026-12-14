@@ -71,9 +71,9 @@ public sealed class LifetimeStatsProcessorFacts
         new(Vessels.Nasha, "test", GpsFixSourceKind.Import, id, time, metresNorth / MetresPerDegree, 0, true);
 
     // One stored segment of 1 km (0.5 nm) by default, ten minutes long, starting at start.
-    private async Task SeedPairAsync(string id, DateTimeOffset start, double distanceM = 1000, SegmentKind kind = SegmentKind.Leg, string? version = null, bool open = false)
+    private async Task SeedPairAsync(string id, DateTimeOffset start, double distanceM = 1000, SegmentKind kind = SegmentKind.Leg, bool open = false)
     {
-        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddMinutes(10), distanceM, kind, open) with { SplitterVersion = version ?? TestRules.DefaultVersion };
+        Segment segment = LifetimeStatsCalculatorFacts.Seg(start, start.AddMinutes(10), distanceM, kind, open);
         Assert.True((await _segments.UpsertAsync(Vessels.Nasha, [segment], None)).IsSuccess);
         Assert.NotEmpty(id);
     }

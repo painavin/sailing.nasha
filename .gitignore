@@ -80,3 +80,6 @@ secrets/
 *.kml
 *.gpx
 *.geojson
+
+# ---- Splitter analyzer page (local only): built by pnpm build in Apps/NashaWeb/Local/ui ----
+Apps/NashaWeb/Local/page/

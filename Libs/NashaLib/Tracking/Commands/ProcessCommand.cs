@@ -86,7 +86,6 @@ internal sealed class ProcessCommand(PassageLogProcessor processor, ProcessRunne
         CultureInfo number = CultureInfo.InvariantCulture;
         TextWriter output = console.Out;
         await output.WriteLineAsync(request.Apply ? "Segments" : "Dry run: segments");
-        await output.WriteLineAsync(string.Create(number, $"  Splitter version: {run.SplitterVersion}"));
         await output.WriteLineAsync(string.Create(number, $"  GPS fixes read: {split.GpsFixesRead} ({split.Accepted} accepted, {split.Outliers} dropped as outliers, {split.Invalid} invalid, {split.Duplicates} duplicate)"));
         await output.WriteLineAsync(string.Create(number, $"  Legs: {split.Legs}; Stays: {split.Stays}; gaps: {split.Gaps}"));
         await output.WriteLineAsync(string.Create(number, $"  Dropped legs of too few GPS fixes: {split.DroppedLegs} ({split.DroppedLegGpsFixes} GPS fix(es))"));

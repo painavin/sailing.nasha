@@ -1,6 +1,6 @@
 # SV Nasha: parallel work with agents
 
-> Status: **DRAFT for review** (2026-12-11).
+> Status: **DRAFT for review** (2026-12-13).
 > Goes with the [execution plan](plan.md), which owns the order of phases. This doc owns **how the work inside each phase is split between agents**, and the rules agents work by.
 
 ## 1. The rule
@@ -30,6 +30,12 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 - **Keep a worktree and its `agent/<title>` branch after its changes are merged into `main`**, so the agent can be resumed for follow-ups (Navin, 2026-12-10).
   - Merged branches are never pushed, so they are harmless.
   - Delete them (`git worktree remove <path>`, then `git branch -D <branch>`) only when Navin says that stream is done.
+
+**Inspecting the change (Navin, 2026-12-13).** When an agent has finished work that has something to look at (a page, a route, a tool), a local server runs on the agent's branch and its URL goes in the report, so Navin inspects it before anything is staged or merged into `main`.
+- The agent starts the server from its own worktree (after building what it serves, for example `pnpm build`), on the port its brief gave it, and puts the URL in its final report. If the agent cannot leave a server running after it finishes, the main session starts it from the agent's worktree and gives Navin the URL.
+- The server points at the main checkout's local database (`Nasha__Storage__SqlitePath` with the absolute path of `<repo>/.nasha-data/localdb/nasha.db`), because a worktree's own `.nasha-data/` is empty. Local data only, never `--env prod`.
+- After every further change on that branch the server is restarted (the old one stopped first), and the URL is given again. Staging or merging into `main` happens only when Navin says so.
+- Every brief for work with something to inspect says this, and names the port.
 
 **One worktree per agent, always**
 - (Navin, 2026-12-09): every agent, including a single agent working alone, runs in its own git worktree (`isolation: "worktree"`), never in the main tree.

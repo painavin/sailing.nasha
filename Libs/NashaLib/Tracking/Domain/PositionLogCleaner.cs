@@ -27,7 +27,10 @@ public static class PositionLogCleaner
     public const double MetresPerSecondPerKnot = 1852.0 / 3600.0;
 
     // Oldest first, equal times in id order (IGpsFixStore's order), so a caller's order never changes the answer.
-    public static CleanedGpsFixes Clean(IReadOnlyList<GpsFix> gpsFixes, SegmentOptions options)
+    public static CleanedGpsFixes Clean(IReadOnlyList<GpsFix> gpsFixes, SegmentOptions options) => Clean(gpsFixes, options, null);
+
+    // trace only observes: the verdicts are the same with or without it.
+    public static CleanedGpsFixes Clean(IReadOnlyList<GpsFix> gpsFixes, SegmentOptions options, ISplitTrace? trace)
     {
         ArgumentNullException.ThrowIfNull(gpsFixes);
         ArgumentNullException.ThrowIfNull(options);
@@ -43,28 +46,39 @@ public static class PositionLogCleaner
         HashSet<string> seenIds = new(StringComparer.Ordinal);
         int invalid = 0, duplicates = 0, outliers = 0;
         double gateMps = options.MaxPlausibleSpeedKn * MetresPerSecondPerKnot;
-        foreach (GpsFix gpsFix in ordered)
+        for (int orderedIdx = 0; orderedIdx < ordered.Count; orderedIdx++)
         {
+            GpsFix gpsFix = ordered[orderedIdx];
             if (!gpsFix.Valid)
             {
                 invalid++;
+                trace?.Emit(new CleanVerdictEvent(orderedIdx, gpsFix.Id, gpsFix.Time, CleanVerdict.Invalid, "Marked invalid by the source", null, null, gateMps));
                 continue;
             }
 
             GpsFix? last = accepted.Count > 0 ? accepted[^1] : null;
-            if (!seenIds.Add(gpsFix.Id) || last is not null && gpsFix.Time == last.Time)
+            bool idSeen = !seenIds.Add(gpsFix.Id);
+            if (idSeen || last is not null && gpsFix.Time == last.Time)
             {
                 duplicates++;
+                trace?.Emit(new CleanVerdictEvent(
+                    orderedIdx, gpsFix.Id, gpsFix.Time, CleanVerdict.Duplicate, idSeen ? "Same id as an earlier GPS fix" : "Same time as the last accepted GPS fix", null, null, gateMps));
                 continue;
             }
 
-            if (last is not null && gpsFix.Time - last.Time <= options.Gap
-                && TrackSimplifier.DistanceMetres(last, gpsFix) / (gpsFix.Time - last.Time).TotalSeconds > gateMps)
+            double? impliedMps = null;
+            if (last is not null && gpsFix.Time - last.Time <= options.Gap)
             {
-                outliers++;
-                continue;
+                impliedMps = TrackSimplifier.DistanceMetres(last, gpsFix) / (gpsFix.Time - last.Time).TotalSeconds;
+                if (impliedMps > gateMps)
+                {
+                    outliers++;
+                    trace?.Emit(new CleanVerdictEvent(orderedIdx, gpsFix.Id, gpsFix.Time, CleanVerdict.Outlier, "Implied speed above the plausible speed", null, impliedMps, gateMps));
+                    continue;
+                }
             }
 
+            trace?.Emit(new CleanVerdictEvent(orderedIdx, gpsFix.Id, gpsFix.Time, CleanVerdict.Kept, null, accepted.Count, impliedMps, gateMps));
             accepted.Add(gpsFix);
         }
 

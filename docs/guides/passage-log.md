@@ -42,11 +42,11 @@ A Segment holds:
 - Kind, start and end (UTC, epoch ms in storage), start and end position.
 - `GPS fixes` (how many), distance along the path and straight-line distance (metres), moving and stopped seconds.
 - Average and maximum speed over ground (m/s in storage, knots in the API) and the average course (Legs only).
-- Gap count and seconds, the open flag and `SplitterVersion`.
+- Gap count and seconds, and the open flag.
 - A Stay also has its centre and radius.
 
 Nothing about photos, people or places.
-The splitter version string and what makes a version change: [GPS fix processing §4](../architecture/gps-fix-processing.md#4-stored-records).
+A rule change is applied by a Rebuild; there is no rules version ([GPS fix processing §4](../architecture/gps-fix-processing.md#4-stored-records)).
 
 ## 5. Storage (`ISegmentStore`)
 

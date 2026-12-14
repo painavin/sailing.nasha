@@ -117,12 +117,10 @@ public sealed class PassageLogProcessorFacts
 
         Assert.True(ordinary.IsSuccess);
         Assert.Equal(3, stored.Count);
-        Assert.All(stored, segment => Assert.Equal(TestRules.DefaultVersion, segment.SplitterVersion));
 
         SegmentsRun rebuilt = (await Processor(changed).RunAsync(new SegmentRunRequest(Vessels.Nasha) { Apply = true, Rebuild = true }, None)).Value;
 
         Assert.Equal(rebuilt.Split.Segments.Count, (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Count);
-        Assert.All((await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value, segment => Assert.Equal(new SplitRules(changed, "UTC").SplitterVersion, segment.SplitterVersion));
     }
 
     [Fact]

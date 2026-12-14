@@ -64,7 +64,6 @@ public class PublicPassagesApiFacts
 
     private static readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
 
-    private static readonly string _version = TestRules.DefaultVersion;
 
     // What the source hands over: one passage with unrounded values, so the API's rounding is what the tests see.
     private static PublicPassageSet OneSet(bool rulesOff = false) => new(
@@ -532,7 +531,7 @@ public class PublicPassagesApiFacts
                 gpsFixes.Add(new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, $"e{++idx}", start.AddHours(stepIdx), lat, lon + stepIdx * lonStep, true));
             }
 
-            segments.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(count - 1), 10_000) with { SplitterVersion = _version });
+            segments.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(count - 1), 10_000));
         }
 
         // Public: a leg that crosses the zone (its in-zone GPS fixes are 12.3456 north, around lon -40.1111).
@@ -586,7 +585,7 @@ public class PublicPassagesApiFacts
                 gpsFixes.Add(new GpsFix(Vessels.Nasha, "sample", GpsFixSourceKind.Import, $"h{legIdx}{stepIdx}", start.AddHours(stepIdx), 10 + stepIdx * 0.05, 20 + legIdx * 3, true));
             }
 
-            segments.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000) with { SplitterVersion = _version });
+            segments.Add(LifetimeStatsCalculatorFacts.Seg(start, start.AddHours(3), 10_000));
         }
 
         await gpsFixStore.WriteAsync(gpsFixes, None);

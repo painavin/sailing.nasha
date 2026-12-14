@@ -48,9 +48,8 @@ public enum StayKindSource
 public sealed record GeoPoint(double Latitude, double Longitude);
 
 // INTERNAL cache of the running totals of an open Leg up to a settled GPS fix (Time, Latitude, Longitude), so a run reads only the GPS fixes after it. Never in an API response, a public
-// type, a log or an audit entry. Rules is the splitter version it was built under: another one means the checkpoint is ignored and the Leg is split again from its start.
+// type, a log or an audit entry.
 public sealed record SegmentCheckpoint(
-    string Rules,
     DateTimeOffset Time,
     double Latitude,
     double Longitude,
@@ -84,8 +83,7 @@ public sealed record Segment(
     double? AvgCourseDegTrue,
     int GapCount,
     double GapSeconds,
-    bool Open,
-    string SplitterVersion)
+    bool Open)
 {
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "segment";

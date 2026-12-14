@@ -1280,7 +1280,6 @@ export interface components {
             /** Format: double */
             gapSeconds: number | string;
             open: boolean;
-            splitterVersion: string;
             centre: null | components["schemas"]["SegmentPointResponse"];
             /** Format: double */
             radiusM: null | number | string;
