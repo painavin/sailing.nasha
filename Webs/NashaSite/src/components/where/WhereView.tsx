@@ -19,7 +19,7 @@ import { CREW_CARDS_ATTRIBUTE, FRAME, PUBLIC_CARDS_ATTRIBUTE, SLOT, TITLED_CARD 
 import { LiveCard } from './LiveCard';
 import { LoadOlder } from './LoadOlder';
 import { MapErrorBoundary } from './MapErrorBoundary';
-import { legSummaryLine, PassageCard, staySummaryLine, type StayKindControl } from './PassageCard';
+import { PassageCard, type StayKindControl } from './PassageCard';
 import { passageItems } from './passage-items';
 import { PassagePicker } from './PassagePicker';
 import { requestVisibility } from './passage-visibility';
@@ -243,7 +243,6 @@ export default function WhereView({ audience }: { audience: Audience }) {
           : NO_PASSAGES;
 
   const headingText = audience === 'public' && !rulesOff ? 'Past passages' : 'Passages';
-  const selectedItem = items.find((item) => item.id === selectedId);
   const mapFrame = (
     <div className={FRAME.map}>
       {ready !== null && basemap !== null && (
@@ -330,31 +329,25 @@ export default function WhereView({ audience }: { audience: Audience }) {
               <h2 id={cardHeadingId} className={TITLED_CARD.title}>
                 {headingText}
               </h2>
-              {ready !== null && items.length > 0 && (
-                <PassagePicker
-                  label="Passage"
-                  items={items}
-                  selectedId={selectedId}
-                  onSelect={(id) => {
-                    setPick(id);
-                  }}
-                  timeZone={timeZone}
-                />
-              )}
             </div>
-            {selectedItem !== undefined && (
-              <p className={TITLED_CARD.facts}>
-                {selectedItem.type === 'leg'
-                  ? legSummaryLine(selectedItem.feature, timeZone)
-                  : staySummaryLine(selectedItem.stay, timeZone)}
-              </p>
+            {ready !== null && items.length > 0 && (
+              <PassagePicker
+                items={items}
+                selectedId={selectedId}
+                onSelect={(id) => {
+                  // As a second click on the open row in the list: null puts it away (selection.ts).
+                  setPick(id);
+                }}
+                timeZone={timeZone}
+                listLabel={`${headingText} list`}
+                footer={<LoadOlder older={ready.older} />}
+              />
             )}
             {ready !== null && items.length === 0 && message !== null && (
               <p role="status" className="mt-3 text-sm text-ink-muted">
                 {message}
               </p>
             )}
-            <LoadOlder older={ready?.older} />
             <div className="mt-4">{mapFrame}</div>
           </section>
         ) : (

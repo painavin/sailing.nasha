@@ -14,7 +14,7 @@ import { useRenewedBasemap } from '../map/use-renewed-basemap';
 import { usePublicSite } from '../../lib/public-site/use-public-site';
 import { FRAME, TITLED_CARD } from '../where/layout';
 import { LiveCard } from '../where/LiveCard';
-import { SelectField } from '../ui/SelectField';
+import { AccordionPicker } from '../ui/AccordionPicker';
 import { MapErrorBoundary } from '../where/MapErrorBoundary';
 import { PlayCard } from '../where/PlayCard';
 import { PlayRibbon } from '../where/PlayRibbon';
@@ -272,15 +272,16 @@ export default function SeasonTimelapse() {
           Season timelapse
         </h2>
         {year !== null && (
-          <SelectField
+          <AccordionPicker
             label="Year"
-            value={year.toString()}
-            options={years.map((option) => ({
-              value: option.toString(),
-              label: option.toString(),
-            }))}
-            onChange={(value) => {
-              setChosenYear(Number(value));
+            listLabel="Years"
+            className="w-full sm:max-w-48"
+            items={years.map((option) => ({ id: option.toString(), label: option.toString() }))}
+            selectedId={year.toString()}
+            onSelect={(id) => {
+              if (id !== null) {
+                setChosenYear(Number(id));
+              }
             }}
           />
         )}
