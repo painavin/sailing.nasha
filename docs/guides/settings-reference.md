@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**121 settings:** 50 wired, 52 coming soon, 19 shown only (facts and links).
+**120 settings:** 49 wired, 52 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
@@ -15,7 +15,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 |---|---|---|
 | [General](#area-general) | 11 | 2 |
 | [Public and privacy](#area-public) | 18 | 3 |
-| [Map and tracking](#area-map) | 28 | 24 |
+| [Map and tracking](#area-map) | 27 | 23 |
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 8 | 6 |
 | [People and access](#area-people) | 6 | 0 |
@@ -146,9 +146,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-tracking-segments-maxplausiblespeedkn"></a>Speed gate | `Nasha:Tracking:Segments:MaxPlausibleSpeedKn` | Value | 20 knots | 5 to 100 | knots | Wired | Owner | A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | D1; SegmentOptions.MaxPlausibleSpeedKn |
 | <a id="nasha-tracking-segments-minleggpsfixes"></a>Fewest GPS fixes in a leg | `Nasha:Tracking:Segments:MinLegGpsFixes` | Value | 2 GPS fixes | 2 to 20 | GPS fixes | Wired | Owner | A leg with fewer GPS fixes is dropped and counted, not stored. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | D1; SegmentOptions.MinLegGpsFixes |
 | <a id="nasha-tracking-segments-laidupnights"></a>Nights for a Laid up stay | `Nasha:Tracking:Segments:LaidUpNights` | Value | 60 nights | 1 to 3650 | nights | Wired | Owner | A stay with this many nights or more is marked Laid up and hidden from the public until you show it; its nights count in no night counter. A change shows in the stored stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | open item #123; SegmentOptions.LaidUpNights |
-| <a id="nasha-tracking-segments-apirangedays"></a>Segments shown by default | `Nasha:Tracking:Segments:ApiRangeDays` | Value | 30 days | 1 to 3660 | days | Wired | Owner | How far back the segments list goes when no range is asked for. | SegmentsApi | - | D0; SegmentOptions.ApiRangeDays |
-| <a id="nasha-tracking-segments-apimaxrangedays"></a>Widest segments range | `Nasha:Tracking:Segments:ApiMaxRangeDays` | Value | 366 days | 1 to 3660 | days | Wired | Owner | The longest range one request for segments may ask for. | SegmentsApi | - | D0; SegmentOptions.ApiMaxRangeDays |
-| <a id="nasha-tracking-segments-apimaxsegments"></a>Most segments in one answer | `Nasha:Tracking:Segments:ApiMaxSegments` | Value | 2000 segments | 100 to 20000 | segments | Wired | Owner | Above this the request is refused and the range must be narrowed. | SegmentsApi | - | D0; SegmentOptions.ApiMaxSegments |
+| <a id="nasha-tracking-segments-apimaxrangedays"></a>Widest segments range | `Nasha:Tracking:Segments:ApiMaxRangeDays` | Value | 366 days | 1 to 3660 | days | Wired | Owner | The longest range one request for segments may ask for; a request with no range reads the whole log and is not held to it. | SegmentsApi | - | D0; SegmentOptions.ApiMaxRangeDays |
+| <a id="nasha-tracking-segments-apimaxsegments"></a>Most segments loaded in all | `Nasha:Tracking:Segments:ApiMaxSegments` | Value | 2000 segments | 100 to 20000 | segments | Wired | Owner | The most segments the Where we are page loads in all, a page at a time, newest first; older ones are then not shown. A range asked for above this is refused. | SegmentsApi | - | D0; SegmentOptions.ApiMaxSegments |
 
 ### Tracks
 

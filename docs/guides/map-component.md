@@ -15,7 +15,7 @@ MapLibre GL JS is the only implementation today.
 | `MapLibreTrackMap.tsx` | The MapLibre implementation: pmtiles protocol (registered once), track layers, selection, popup, fit to bounds, theme swap, reduced motion. |
 | `style.ts` | Pure: builds the MapLibre style (Protomaps layers for light or dark, glyphs, sprites, track layers). Tested without a browser. |
 | `TrackLegList.tsx` | The text alternative: one button per leg with start, end and distance; it also drives selection. |
-| `tracks-api.ts`, `use-renewed-basemap.ts` | The tracks call, the `?from=&until=` pass-through, failure messages; the hook that renews the basemap token. The page that uses them is [Where we are](where-we-are.md). |
+| `tracks-api.ts`, `use-renewed-basemap.ts` | Failure messages for the page's loads; the hook that renews the basemap token. The page that uses them is [Where we are](where-we-are.md). |
 | `ZonePickerMap.tsx`, `MapLibreZonePicker.tsx`, `zone-geo.ts`, `zone-style.ts`, `register-pmtiles.ts` | The privacy-zone picker (see below): the lazy island, the MapLibre map, the pure circle geometry and style, and the one-time pmtiles setup both maps share. |
 | `geo.ts`, `theme-watch.ts`, `map.css` | Extents, distance, bearing and per-step speed, time formatting, the API-to-map mapping; the theme observer; focus rings and contrast. |
 
@@ -100,7 +100,7 @@ Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`; the shared limits are constants o
 Guarded by `RoleGuard.RequireLocationAccess` (Crew, Lookout, Editor or Owner, A8, S6) plus the vessel's read role, `no-store`, nothing logged but the fact.
 `TrackingApi.GetLatestAsync` finds the newest day with `IGpsFixStore.CountAsync`, then reads that day (it tries a few of the newest days with GPS fixes, in case the newest hold only invalid ones; the count is in [GPS fix processing §10](../architecture/gps-fix-processing.md#10-constants-in-code)); there is no new store method.
 
-The page uses it for the Live card and to choose its default window.
+The page uses it for the Live card.
 Hosts: `TrackingEndpoints.cs`, `GetLatestGpsFix.cs`.
 
 ## Zone picker (Owner, settings page)

@@ -317,7 +317,6 @@ UTF-8 without a BOM, LF line endings, 2-space indentation, a trailing newline, w
 ```json
 {
   "format": "nasha-settings",
-  "version": 1,
   "exportedFrom": "local",
   "areas": {
     "public": {
@@ -335,7 +334,7 @@ UTF-8 without a BOM, LF line endings, 2-space indentation, a trailing newline, w
 }
 ```
 
-Import reads **only** `value`; `label`, `default`, `unit`, `range` and `exportedFrom` are for the reader. An entry written in the long form with no `value` is an error (it names the key, so it can never mean "absent"). A hand-written file may use the short form, `"Nasha:Public:DelayMinutes": 1440`. Anything unknown is an error, never skipped: a top-level property, area, section, key, a property inside an entry, a repeated key, a key under the wrong area or section. A `version` other than 1 is refused. The largest file import reads is the constant `SettingsFile.MaxImportBytes`, listed in the [reference](settings-reference.md).
+Import reads **only** `value`; `label`, `default`, `unit`, `range` and `exportedFrom` are for the reader. An entry written in the long form with no `value` is an error (it names the key, so it can never mean "absent"). A hand-written file may use the short form, `"Nasha:Public:DelayMinutes": 1440`. Anything unknown is an error, never skipped: a top-level property, area, section, key, a property inside an entry, a repeated key, a key under the wrong area or section. The largest file import reads is the constant `SettingsFile.MaxImportBytes`, listed in the [reference](settings-reference.md).
 
 ### What import does
 

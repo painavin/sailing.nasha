@@ -23,7 +23,7 @@ import { fitFeature, styleHasLayer, type FitTarget } from './fit';
 import { currentTheme } from './theme-watch';
 import { providerFromConfig } from './TrackMap';
 import { TrackLegList } from './TrackLegList';
-import { failureMessage, rangeFromSearch } from './tracks-api';
+import { failureMessage } from './tracks-api';
 import type { TrackCollection, TrackFeature } from './types';
 
 // Made-up positions in open ocean, labelled as sample data; never a real place.
@@ -185,16 +185,6 @@ describe('provider', () => {
   });
 });
 
-describe('the date range from the address', () => {
-  it('passes from and until through and ignores everything else', () => {
-    expect(
-      rangeFromSearch('?from=2026-01-01T00:00:00Z&until=2026-02-01T00:00:00Z&maxGapHours=3&x=1'),
-    ).toEqual({ from: '2026-01-01T00:00:00Z', until: '2026-02-01T00:00:00Z' });
-    expect(rangeFromSearch('')).toEqual({});
-    expect(rangeFromSearch('?from=')).toEqual({});
-  });
-});
-
 describe('failure messages', () => {
   const failure = (kind: Parameters<typeof failureMessage>[0]['kind']) => ({
     ok: false as const,
@@ -206,7 +196,7 @@ describe('failure messages', () => {
   it('say plainly what went wrong', () => {
     expect(failureMessage(failure('unauthorized'))).toContain('Sign in');
     expect(failureMessage(failure('forbidden'))).toContain('crew');
-    expect(failureMessage(failure('validation'))).toContain('date range');
+    expect(failureMessage(failure('validation'))).toContain('too large');
     expect(failureMessage(failure('failed'))).toContain('could not be loaded');
     expect(failureMessage({ ...failure('failed'), timedOut: true })).toContain('too long');
   });

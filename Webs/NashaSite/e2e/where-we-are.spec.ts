@@ -519,6 +519,43 @@ test.describe('Where we are: crew and public share one layout', () => {
     expect(asked).toContain('/api/tracking/segments');
   });
 
+  test('the crew list loads older passages by cursor on request, and says plainly when the page loads no more', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, [], []);
+    const cursors: (string | null)[] = [];
+    // Registered after the shared stub, so this answer is the one the page gets.
+    await page.route('**/api/tracking/segments**', (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor');
+      cursors.push(cursor);
+      return route.fulfill({
+        json:
+          cursor === null
+            ? {
+                segments: [legSegment(passage(1)), staySegment(1, 0)],
+                nextCursor: 'older-1',
+                capped: false,
+                legsOlder: 1,
+              }
+            : { segments: [legSegment(passage(0)), staySegment(0, 0)], capped: true, legsOlder: 0 },
+      });
+    });
+
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    await expect(passages.locator('li[data-passage]')).toHaveCount(2);
+    await passages.getByRole('button', { name: 'Load older passages' }).click();
+
+    await expect(passages.locator('li[data-passage]')).toHaveCount(4);
+    await expect(passages.getByText('Older passages are not shown.')).toBeVisible();
+    await expect(passages.getByRole('button', { name: 'Load older passages' })).toHaveCount(0);
+    expect(cursors).toEqual([null, 'older-1']);
+  });
+
   test('a Stay row is picked like a Leg: it highlights on the map, the map zooms to it, and a second click puts it away', async ({
     page,
   }) => {

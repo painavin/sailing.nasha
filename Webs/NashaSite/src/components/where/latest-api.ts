@@ -11,11 +11,6 @@ export interface LatestGpsFix {
   lat: number;
 }
 
-// The window the page opens on: the latest GPS fix back this many days.
-export const DEFAULT_WINDOW_DAYS = 30;
-// The server's `until` is exclusive, so the window runs a little past the newest GPS fix to include it.
-const UNTIL_MARGIN_MS = 60_000;
-
 export async function fetchLatest(client: Client<paths>): Promise<ApiResult<LatestGpsFix>> {
   const result = await settle(() => client.GET('/api/tracking/latest'));
   if (!result.ok) {
@@ -26,20 +21,4 @@ export async function fetchLatest(client: Client<paths>): Promise<ApiResult<Late
   return Number.isFinite(lat) && Number.isFinite(lon)
     ? { ok: true, data: { time: result.data.time, lon, lat } }
     : { ok: false, kind: 'failed', status: 200, problem: null };
-}
-
-// The explicit range if the address gave one, else the latest GPS fix back 30 days; with no GPS fix at all, the server's default.
-export function windowFor(
-  explicit: { from?: string; until?: string },
-  latest: LatestGpsFix | null,
-): { from?: string; until?: string } {
-  if (explicit.from !== undefined || explicit.until !== undefined || latest === null) {
-    return explicit;
-  }
-  const newest = Date.parse(latest.time);
-  return {
-    ...explicit,
-    from: new Date(newest - DEFAULT_WINDOW_DAYS * 86_400_000).toISOString(),
-    until: new Date(newest + UNTIL_MARGIN_MS).toISOString(),
-  };
 }

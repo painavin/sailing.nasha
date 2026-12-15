@@ -6,6 +6,7 @@ import { formatLegTime, formatNights, formatStayDuration, legTitle } from '../ma
 import { STAY_KIND_LABEL, stayTitle } from '../map/stay-kind';
 import type { StayKind, StayPoint, TrackFeature } from '../map/types';
 import { FRAME } from './layout';
+import { LoadOlder } from './LoadOlder';
 import type { PassageItem } from './passage-items';
 import {
   INITIAL_VISIBILITY,
@@ -21,6 +22,7 @@ import {
   legStats,
 } from './playback';
 import { StayKindButton } from './StayKindButton';
+import type { WhereData } from './where-data';
 import { VisibilityButton } from './VisibilityButton';
 
 // The Owner's choice of kind, with what the page knows of a save in flight or a failed one.
@@ -45,6 +47,8 @@ interface Props {
   onSetVisible?: (id: string, visible: boolean) => Promise<VisibilityOutcome>;
   // The Owner's kind call. Absent for everyone else: then a Stay's kind is plain text.
   stayKind?: StayKindControl;
+  // The crew's log comes a page at a time: the control for the next older page, or the note that the page loads no more.
+  older?: WhereData['older'];
 }
 
 const DETAIL_LABEL = 'text-xs font-semibold tracking-wide text-ink-muted uppercase';
@@ -149,6 +153,7 @@ export function PassageCard({
   messageRole = 'status',
   onSetVisible,
   stayKind,
+  older,
 }: Props) {
   const [visibility, dispatch] = useReducer(visibilityReducer, INITIAL_VISIBILITY);
   const toggle = (id: string, nowVisible: boolean) => {
@@ -266,6 +271,7 @@ export function PassageCard({
               );
             })}
         </ul>
+        <LoadOlder older={older} />
       </div>
     </section>
   );

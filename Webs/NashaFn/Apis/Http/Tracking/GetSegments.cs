@@ -38,6 +38,7 @@ public sealed class GetSegments(PrincipalReader reader, SegmentsApi segmentsApi)
             Vessel = request.Query["vessel"],
             From = request.Query["from"],
             Until = request.Query["until"],
+            Cursor = request.Query["cursor"],
         };
         return LogbookHttp.ToHttp(await segmentsApi.GetSegmentsAsync(principal, query, cancellationToken), principal);
     }

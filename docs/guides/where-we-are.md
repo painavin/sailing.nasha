@@ -1,6 +1,6 @@
 # Where we are
 
-> Status: **DRAFT** (2026-12-12). The page `/where-we-are/` (Prototype D, approved by Navin as is).
+> Status: **DRAFT** (2026-12-14). The page `/where-we-are/` (Prototype D, approved by Navin as is).
 > What is processed, stored and published, and who may see which data, is owned by [GPS fix processing](../architecture/gps-fix-processing.md); this page keeps the page's own behaviour.
 
 One page, one grid, two audiences.
@@ -76,10 +76,9 @@ Hiding is cosmetic; the API checks the role on every call (A5).
 
 1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel.
    The token request (and a preconnect to the blob host and the PMTiles header read) actually starts earlier, from a script on the page as soon as the crew cards are shown, and the island reuses it: [warming](basemap.md#warming-the-first-map-load).
-2. Window: the address's `?from=&until=` if given, else the latest GPS fix back 30 days (`windowFor`, `DEFAULT_WINDOW_DAYS` in `latest-api.ts`, the page's own constant and not the segments API's range setting).
-   With no GPS fix at all, the server's default.
-3. `GET /api/tracking/segments` for that window ([`segments-api.ts`](../../Webs/NashaSite/src/components/map/segments-api.ts), [passage log](passage-log.md)).
-   - **Legs** become the track lines, with each Leg's per-point times, distance and a leg number from their order.
+2. `GET /api/tracking/segments` with no range and no date window (none in the address either): the log **newest first, a page at a time** (`SegmentsApi.PageSize`), by a cursor ([`segments-api.ts`](../../Webs/NashaSite/src/components/map/segments-api.ts), [passage log](passage-log.md)).
+   - **Paging:** the page opens on the newest page. The Passages card ends in a **Load older passages** button (`LoadOlder.tsx`, a real button, also under the phone's picker) that asks for the next page by the cursor the last answer gave; while it loads the button is `aria-disabled` and a polite status says so; a failure says "Older passages could not be loaded. Try again in a moment." and leaves the button to try again. The total loaded stops at the Most segments loaded in all setting ([settings reference](settings-reference.md#nasha-tracking-segments-apimaxsegments)); the button is then replaced by "Older passages are not shown." The map fits, the list and the picker use what is loaded, and the newest Leg is still the one open on arrival. If one page cannot be built (more GPS fixes than the segments answer reads, [GPS fix processing §5.6](../architecture/gps-fix-processing.md#56-the-segments-api)) the page says "The log is too large to show at once."
+   - **Legs** become the track lines, with each Leg's per-point times and distance. A Leg's number is its place in the whole log (the answer says how many Legs are older than the page), so it does not change as older pages load. A Leg's title ("X to Y") reads the Stays on both sides; for the oldest Leg loaded, the answer carries the Stay just older than the page (`olderStay`, never listed or drawn), so the title is right before the older page is asked for.
    - **Stays** become markers: every Stay has a centre and a radius, so each is drawn as a marker with a ring of its radius, labelled with its kind ("Stay at anchor", "Stay on a mooring", "Stay in a marina") and its dates and duration (no place name exists yet). The kind comes from `stayKind` (an answer with none, or one the page does not know, reads as In a marina, the server's default).
    - A Stay found across a tracker gap (`gapCount` above 0) is drawn hollow with a dashed ring and labelled with its kind and "· tracker off, position approximate".
    - A Stay with no centre is not drawn.

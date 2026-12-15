@@ -17,6 +17,7 @@ import TrackMap from '../map/TrackMap';
 import type { Bounds, MapMarker, MapPadding, StayKind, StayPoint } from '../map/types';
 import { CREW_CARDS_ATTRIBUTE, FRAME, PUBLIC_CARDS_ATTRIBUTE, SLOT, TITLED_CARD } from './layout';
 import { LiveCard } from './LiveCard';
+import { LoadOlder } from './LoadOlder';
 import { MapErrorBoundary } from './MapErrorBoundary';
 import { legSummaryLine, PassageCard, staySummaryLine, type StayKindControl } from './PassageCard';
 import { passageItems } from './passage-items';
@@ -353,6 +354,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
                 {message}
               </p>
             )}
+            <LoadOlder older={ready?.older} />
             <div className="mt-4">{mapFrame}</div>
           </section>
         ) : (
@@ -372,6 +374,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
           messageRole={state.phase === 'failed' ? 'alert' : 'status'}
           onSetVisible={setVisible}
           stayKind={stayKind}
+          older={ready?.older}
         />
       </div>
       <div className={SLOT.play}>

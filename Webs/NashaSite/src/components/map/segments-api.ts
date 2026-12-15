@@ -9,13 +9,9 @@ import { placeOf, stayKindOf, stayKindSourceOf, stayLabel } from './stay-kind';
 import type { StayPoint, TrackCollection, TrackFeature } from './types';
 
 type Segment = components['schemas']['SegmentResponse'];
+type SegmentListResponse = components['schemas']['SegmentListResponse'];
 
 const METRES_PER_NAUTICAL_MILE = 1852;
-
-export interface SegmentRange {
-  from?: string;
-  until?: string;
-}
 
 export interface SegmentView {
   tracks: TrackCollection;
@@ -98,8 +94,10 @@ function neighbourPlace(segment: Segment | undefined): string | undefined {
   return segment?.kind === 'Stay' ? placeOf(segment.place) : undefined;
 }
 
-export function toSegmentView(response: components['schemas']['SegmentListResponse']): SegmentView {
-  const ordered = [...response.segments].sort(
+// Builds the view from loaded segments in any order. `before` is the Stay just older than the oldest loaded segment (never drawn,
+// only read for the title of the oldest Leg), and `legsOlder` the Legs older than those loaded, so a Leg keeps its number as pages arrive.
+function viewOf(segments: Segment[], before: Segment | null, legsOlder: number): SegmentView {
+  const ordered = [...segments].sort(
     (first, second) => Date.parse(first.start) - Date.parse(second.start),
   );
   const features: TrackFeature[] = [];
@@ -108,10 +106,10 @@ export function toSegmentView(response: components['schemas']['SegmentListRespon
     if (segment.kind === 'Leg') {
       // Every Stay's place counts here (crew and Owner); the public answer is titled on the server from public Stays only.
       const title = composeLegTitle(
-        neighbourPlace(ordered[segmentIdx - 1]),
+        neighbourPlace(segmentIdx === 0 ? (before ?? undefined) : ordered[segmentIdx - 1]),
         neighbourPlace(ordered[segmentIdx + 1]),
       );
-      const leg = legOf(segment, features.length, title);
+      const leg = legOf(segment, legsOlder + features.length, title);
       if (leg !== null) {
         features.push(leg);
       }
@@ -125,12 +123,50 @@ export function toSegmentView(response: components['schemas']['SegmentListRespon
   return { tracks: { type: 'FeatureCollection', features }, stays };
 }
 
-export async function fetchSegments(
-  client: Client<paths>,
-  range: SegmentRange,
-): Promise<ApiResult<SegmentView>> {
-  const result = await settle(() =>
-    client.GET('/api/tracking/segments', { params: { query: range } }),
+export function toSegmentView(
+  response: Pick<SegmentListResponse, 'segments'> &
+    Partial<Pick<SegmentListResponse, 'olderStay' | 'legsOlder'>>,
+): SegmentView {
+  return viewOf(response.segments, response.olderStay ?? null, finite(response.legsOlder) ?? 0);
+}
+
+// One answer of the whole-log call: a page of segments, where the next older page starts (none at the end of the log), and
+// whether the page stopped at the most segments the page may load.
+export interface SegmentPage {
+  response: SegmentListResponse;
+  nextCursor: string | null;
+  capped: boolean;
+}
+
+// The view of the pages loaded so far, newest page first; the oldest page says what lies before them.
+export function viewOfPages(pages: readonly SegmentPage[]): SegmentView {
+  const oldest = pages[pages.length - 1]?.response;
+  return viewOf(
+    pages.flatMap((page) => page.response.segments),
+    oldest?.olderStay ?? null,
+    finite(oldest?.legsOlder) ?? 0,
   );
-  return result.ok ? { ok: true, data: toSegmentView(result.data) } : result;
+}
+
+// No range asked: the log newest first, a page at a time; the cursor of the previous page asks for the next older one.
+export async function fetchSegmentPage(
+  client: Client<paths>,
+  cursor?: string,
+): Promise<ApiResult<SegmentPage>> {
+  const result = await settle(() =>
+    client.GET(
+      '/api/tracking/segments',
+      cursor === undefined ? {} : { params: { query: { cursor } } },
+    ),
+  );
+  return result.ok
+    ? {
+        ok: true,
+        data: {
+          response: result.data,
+          nextCursor: result.data.nextCursor ?? null,
+          capped: result.data.capped,
+        },
+      }
+    : result;
 }

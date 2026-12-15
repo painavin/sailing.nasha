@@ -37,9 +37,6 @@ public static class LifetimeCounters
     public const string DaysSailed = "daysSailed";
 
     public const string CountriesVisited = "countriesVisited";
-
-    public static readonly IReadOnlyList<string> All =
-        [MilesSailed, Passages, NightsAtAnchor, NightsOnMooring, NightsInMarina, NightsOnPassage, DaysSailed, CountriesVisited];
 }
 
 // The numbers are live: ComputedAt is when we ran.

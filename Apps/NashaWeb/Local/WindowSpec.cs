@@ -55,7 +55,6 @@ public sealed record ThresholdOverrides
             GapHours = GapHours ?? settings.GapHours,
             MaxPlausibleSpeedKn = settings.MaxPlausibleSpeedKn,
             MinLegGpsFixes = MinLegGpsFixes ?? settings.MinLegGpsFixes,
-            ApiRangeDays = settings.ApiRangeDays,
             ApiMaxRangeDays = settings.ApiMaxRangeDays,
             ApiMaxSegments = settings.ApiMaxSegments,
         };
