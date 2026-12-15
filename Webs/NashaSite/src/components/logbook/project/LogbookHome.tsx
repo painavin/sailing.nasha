@@ -267,6 +267,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   useLayoutEffect(() => {
     const storage = browserStorage();
     const view = viewOf(parseView(window.location.search));
+    // Before draw(): a drawn snapshot makes the fetch quiet, and a quiet fetch asks for the view shown.
+    shownView.current = view;
     const saved = parseListReturn(sessionStorage.getItem(LIST_RETURN_KEY));
     wanted.current = saved?.search === window.location.search ? saved.loaded : 0;
     const draw = () => {

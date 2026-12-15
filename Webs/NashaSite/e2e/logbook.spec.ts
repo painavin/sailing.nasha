@@ -729,7 +729,15 @@ test.describe('logbook remembers its list', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const before = calls.length;
 
+    // Back draws the 30 saved rows from the snapshot at once, so the rows alone do not say the request was
+    // made; wait for the list answer before counting.
+    const answered = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `${API}/projects` &&
+        response.request().method() === 'GET',
+    );
     await page.getByRole('link', { name: 'All projects' }).click();
+    await answered;
     await expect(rows(page)).toHaveCount(30);
 
     const listAsks = calls

@@ -95,16 +95,21 @@ test.describe('Where we are: the season card general plans', () => {
     await page.goto('/where-we-are/');
     await expect(planText(page)).toHaveCount(0);
     await expect(page.getByText('General plans', { exact: true })).toBeVisible();
-    const stored = await page.evaluate((key) => window.localStorage.getItem(key), KEY);
-    expect((JSON.parse(stored ?? '{}') as { values: unknown }).values).toEqual({
-      generalPlans: '',
-      cruisingRegion: '',
-      region: '',
-      geoNamesPublic: false,
-      geoNamesPrivate: false,
-      seamapPublic: false,
-      seamapPrivate: false,
-    });
+    // The text disappears before the store is written, so wait for the stored answer, not the text.
+    await expect
+      .poll(async () => {
+        const stored = await page.evaluate((key) => window.localStorage.getItem(key), KEY);
+        return (JSON.parse(stored ?? '{}') as { values?: unknown }).values;
+      })
+      .toEqual({
+        generalPlans: '',
+        cruisingRegion: '',
+        region: '',
+        geoNamesPublic: false,
+        geoNamesPrivate: false,
+        seamapPublic: false,
+        seamapPrivate: false,
+      });
   });
 
   test('the cruising region shows the Owner text verbatim, with the new caption', async ({
