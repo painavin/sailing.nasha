@@ -1,6 +1,6 @@
 // Canonical addresses, link previews and structured data for public pages (Q15, B1).
 
-// The bare domain redirects here, so every canonical URL and sitemap entry uses www.
+// svnasha.com serves the same pages (decision #140), so every canonical URL and sitemap entry uses this host, not the request host.
 export const SITE_URL = 'https://www.sailingnasha.com';
 export const SITE_NAME = 'SV Nasha';
 

@@ -1,12 +1,13 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
-> Status: **DRAFT** (2026-12-09).
+> Status: **DRAFT** (2026-12-15: second domain; earlier: 2026-12-09).
 > How the public site is found, previewed, cached and protected (Q15, Q16, Q17, B1). The front-end stack is in [tech-stack §3](tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
 
 - **Canonical host:** `https://www.sailingnasha.com`.
-  - The bare domain redirects to `www`.
+  - `svnasha.com` and `www.svnasha.com` serve the same pages from the same static web app, and `sailingnasha.com` serves them too: nothing redirects ([decision #140](../decisions/README.md#decision-140)).
+  - Every page's canonical link, `og:url` and the sitemap are built from this fixed address, never from the request host, so a page opened on `svnasha.com` still says `https://www.sailingnasha.com/...`.
   - The one copy of this value is `SITE_URL` in `src/lib/seo.ts`; `astro.config.mjs` imports it as `site`.
 - **Trailing slashes:**
   - Astro builds `privacy.astro` to `dist/privacy/index.html`.

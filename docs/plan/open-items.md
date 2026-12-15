@@ -80,6 +80,11 @@
 
 - Navin: remove the Boat time zone dropdown; derive the zone from the latest GPS fix, store it in the settings store and serve it from there. Being built on `agent/derived-time-zone` (the existing position-to-zone lookup; written by the process run and a Rebuild, only when it changes, audited by field name; every reader of `BoatTimeZone` reads the stored value; the public answers never carry it; the dropdown, its `choices/time-zones` route and generated client are removed; a new decision, expected #139). **Waits on:** the agent, then staging and Navin's go.
 
+### 131. svnasha.com shows the same content as sailingnasha.com (Navin, 2026-12-15)
+
+- **Deployed 2026-12-15 (Navin approved each stage):** `svnasha.com` and `www.svnasha.com` are custom domains of `svnasha-swa` (all four domains Ready), their DNS records are in the `svnasha.com` zone (`www` CNAME, apex `A` alias and validation `TXT`), and the storage CORS allows both hosts. No redirect; the canonical host stays `https://www.sailingnasha.com` (decision #140; runbook §5.4a; `extraDomainName` and `extraApexValidationToken` are in `main.prod.bicepparam`, the token is in `.gitleaks.toml`). The default domain is not set (the stage 7 of the agent's flow is not needed). Navin saw `www.svnasha.com` work; the bare `svnasha.com` is to be looked at in a browser.
+- **Sign-in on svnasha.com (Navin, 2026-12-15, to do):** support signing in through `svnasha.com` and `www.svnasha.com` as well. A manual step in the external tenant (the `svnasha-web` app registration, made by hand, `docs/runbooks/users.md`): add the web redirect URIs `https://svnasha.com/.auth/login/entra/callback` and `https://www.svnasha.com/.auth/login/entra/callback`; the single logout URL stays on the `www.sailingnasha.com` callback. Then check a sign-in on each host. **Waits on:** Navin (the redirect URIs), then Claude (the check).
+
 ## Closed
 
 | # | Item | Closed |

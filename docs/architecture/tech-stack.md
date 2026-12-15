@@ -213,13 +213,13 @@ Notes on the rows above:
 |---|---|---|---|
 | **Subscriptions** | **Every resource in `sub-free`** (Visual Studio/MSDN, with a spending limit): **one resource group for every SV Nasha resource: `svnasha-rg`** (decision #29). **Only the domain and its Azure DNS zone stay in `sub-paid`.** | Decided (2026-12-07) |
 | **Resource names** | **Decided by Navin (decision #29):** every name is `svnasha-<type>`, except storage, which can't have hyphens. The full list, and the `environment` parameter, are in the list below the table. | Decided |
-| DNS across subscriptions | The Bicep writes the records into the zone in `sub-paid` through modules scoped to that subscription (`dnsCname`, `dnsApexTxt`, `dnsApexAlias`, `emailDns`). They're applied by **Navin's own sign-in**, which has access to both subscriptions; the GitHub identity has no DNS rights, because CI never deploys Bicep (decision #26). | Decided (in place) |
+| DNS across subscriptions | The Bicep writes the records into the zone in `sub-paid` through modules scoped to that subscription (`dnsCname`, `dnsApexTxt`, `dnsApexAlias`, `emailDns`; the `svnasha.com` zone is in the same group and uses the first three). They're applied by **Navin's own sign-in**, which has access to both subscriptions; the GitHub identity has no DNS rights, because CI never deploys Bicep (decision #26). | Decided (in place) |
 | Cosmos DB free tier | Only **one free-tier account per subscription**, so it goes to **production**. If a test environment is added later, it uses a **serverless** account, billed per request at pennies a month. | Decided (production) |
 | Spending limit | The monthly credit is **$150**. Navin's usage over the last 4 years has been **about $30 a month or less**, and this project is estimated at about $10–35 a month, so there's plenty of headroom. If the credit ever runs out, Azure disables the resources and the alarms stop. As inexpensive safeguards: see the list below the table. | Decided (2026-12-07): keep the limit on |
 | Subscription for production | **Stays in `sub-free`** (decision #28). The project is in development and testing; Navin alone decides if and when anything moves to another subscription. | Settled |
 | Region | **East US 2** | Proposed | Close to where the boat is now. |
 | Infrastructure as code | **Bicep**, using **Azure Verified Modules** where they fit. Install with `az bicep install`. | Decided |
-| DNS | The existing **Azure DNS** zone for `sailingnasha.com`, with records managed in Bicep | Decided |
+| DNS | The existing **Azure DNS** zones for `sailingnasha.com` and `svnasha.com` (the second domain, same site, decision #140), with records managed in Bicep | Decided |
 
 Notes on the rows above:
 

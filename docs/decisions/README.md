@@ -123,6 +123,7 @@
 | 137 | 2026-12-14 | [No rule, detector, formula or source version is tracked anywhere; after a change that destabilises derived data a Rebuild is always run.](#decision-137) | Decided |
 | 138 | 2026-12-14 | [The cruising region is an Owner setting served by the public site answer; the Where we are heading uses the computed region of the last public GPS fix.](#decision-138) | Decided |
 | 139 | 2026-12-15 | [The boat time zone is derived from the last GPS fix a process run handled and stored by the system, not set by the Owner.](#decision-139) | Decided |
+| 140 | 2026-12-15 | [svnasha.com serves the same site from the same static web app, with no redirect; the canonical host stays www.sailingnasha.com.](#decision-140) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2221,4 +2222,17 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 - **Unchanged:** the splitter's per-segment zone (the zone stored on each Leg and Stay from its own position, [decision #112](#decision-112)) and the public UTC rule: no public answer carries the zone.
 - **Why:** the boat moves, so a zone typed in once is wrong after the first long passage, and nobody should have to remember to change it.
 - **Rejected options:** a lookup of the newest stored GPS fix on every read (a store read per request for a value that changes a few times a year); a lookup per GPS fix while processing (thousands of lookups for one answer); keeping the Owner's dropdown with the system value as a default (two writers for one value).
+- **Status:** Decided
+
+<a id="decision-140"></a>
+
+### 140. svnasha.com serves the same site from the same static web app, with no redirect; the canonical host stays www.sailingnasha.com.
+
+*2026-12-15*
+
+- **Decided (Navin, 2026-12-15).** `svnasha.com` and `www.svnasha.com` are custom domains of `svnasha-swa` (Standard allows five), with their records in the `svnasha.com` Azure DNS zone (`sub-paid` / `rg-sub-paid`), written by the existing modules from `main.bicep` ([deploy §5.4a](../runbooks/deploy.md#54a-the-second-domain-svnashacom)). They show the same pages and the same `/api` as `sailingnasha.com`; no domain redirects to another.
+- **Canonical host unchanged:** every canonical link, `og:url` and the sitemap are built from the fixed `SITE_URL` (`https://www.sailingnasha.com`), not from the request host, so search engines and link previews still treat `www.sailingnasha.com` as the one address ([site-plumbing §1](../architecture/site-plumbing.md#1-canonical-addresses)).
+- **Consequence:** Static Web Apps redirects every other domain to the app's *default* domain when one is set. The default (`www.sailingnasha.com`, deploy §5.4 step 6) must therefore be unset, which also ends the bare `sailingnasha.com` to `www` redirect: it serves the same pages too.
+- **Why:** both names are the boat's; visitors who type either get the site without a hop.
+- **Rejected options:** a redirect from `svnasha.com` to `www.sailingnasha.com` (not wanted); a second static web app (a second deploy target for the same content).
 - **Status:** Decided

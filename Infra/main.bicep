@@ -108,7 +108,10 @@ module storage 'modules/storage.bicep' = {
     tags: tags
     auditPolicyLocked: auditPolicyLocked
     ownerPrincipalId: ownerPrincipalId
-    mediaCorsOrigins: ['https://www.${dnsZoneName}', 'https://${dnsZoneName}']
+    mediaCorsOrigins: concat(
+      ['https://www.${dnsZoneName}', 'https://${dnsZoneName}'],
+      extraDomainLive ? ['https://www.${extraDomainName}', 'https://${extraDomainName}'] : []
+    )
     allowLocalhostCors: allowLocalhostMediaCors
     actionGroupId: alerts.?outputs.id ?? ''
     egressAlertName: 'svnasha-egress-alert${suffix}'
@@ -243,6 +246,73 @@ module apexAlias 'modules/dnsApexAlias.bicep' = if (apexLive) {
 
 output apexStage string = environment != 'prod' ? 'none' : (apexLive ? 'live' : 'register')
 // ---- end apex ----
+
+// ---- Second domain (decision #140): the same site and API on another domain, no redirect ----
+// Same modules as sailingnasha.com, in the second domain's own Azure DNS zone (same subscription and group as the first).
+// Stages (deploy.md §5.4a): 1) set extraDomainName (www CNAME, www domain, CORS); 2) registerExtraApex=true --no-wait;
+// 3) read the new token and set extraApexValidationToken; 4) deploy normally (TXT and apex A record).
+@description('A second domain served by the same static web app, empty for none (svnasha.com). Its DNS zone is in dnsResourceGroup; the canonical host stays www.sailingnasha.com.')
+param extraDomainName string = ''
+
+@description('Static Web Apps TXT validation token of the second apex: its own, not the first apex\'s. Empty until stage 2 has registered the domain. Public (it is published in DNS).')
+param extraApexValidationToken string = ''
+
+@description('Stage 2 of the second domain: register its apex on the static web app. Run as its own deployment (it waits for validation).')
+param registerExtraApex bool = false
+
+var extraDomainLive = isProd && !empty(extraDomainName)
+var extraApexLive = extraDomainLive && !empty(extraApexValidationToken)
+
+module extraWwwRecord 'modules/dnsCname.bicep' = if (extraDomainLive) {
+  name: 'dns-www-extra'
+  scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
+  params: {
+    zoneName: extraDomainName
+    recordName: 'www'
+    target: site.outputs.defaultHostname
+  }
+}
+
+module extraWwwDomain 'modules/staticSiteDomain.bicep' = if (extraDomainLive) {
+  name: 'site-domain-www-extra'
+  scope: rg
+  dependsOn: [extraWwwRecord]
+  params: {
+    siteName: site.outputs.name
+    domainName: 'www.${extraDomainName}'
+  }
+}
+
+module extraApexDomain 'modules/staticSiteApexDomain.bicep' = if (extraDomainLive && registerExtraApex && empty(extraApexValidationToken)) {
+  name: 'site-domain-apex-extra'
+  scope: rg
+  params: {
+    siteName: site.outputs.name
+    domainName: extraDomainName
+  }
+}
+
+// This zone has no other apex TXT value, so the token is the whole record set.
+module extraApexTxt 'modules/dnsApexTxt.bicep' = if (extraApexLive) {
+  name: 'dns-apex-txt-extra'
+  scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
+  params: {
+    zoneName: extraDomainName
+    values: [extraApexValidationToken]
+  }
+}
+
+module extraApexAlias 'modules/dnsApexAlias.bicep' = if (extraApexLive) {
+  name: 'dns-apex-a-extra'
+  scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
+  params: {
+    zoneName: extraDomainName
+    targetResourceId: resourceId(subscription().subscriptionId, rg.name, 'Microsoft.Web/staticSites', site.outputs.name)
+  }
+}
+
+output extraDomainStage string = !extraDomainLive ? 'none' : (extraApexLive ? 'live' : 'register')
+// ---- end second domain ----
 
 module githubIdentity 'modules/githubIdentity.bicep' = {
   name: 'github-identity'

@@ -22,7 +22,7 @@
 | What | Where |
 |---|---|
 | Every SV Nasha resource | Subscription `sub-free`, resource group `svnasha-rg`, East US 2 |
-| The `sailingnasha.com` DNS zone | Subscription `sub-paid`, resource group `rg-sub-paid` |
+| The `sailingnasha.com` and `svnasha.com` DNS zones | Subscription `sub-paid`, resource group `rg-sub-paid` |
 | Entry point | [`Infra/main.bicep`](../../Infra/main.bicep) (subscription scope; it creates `svnasha-rg` itself) |
 | Production parameters | [`Infra/main.prod.bicepparam`](../../Infra/main.prod.bicepparam) |
 | Modules | [`Infra/modules/`](../../Infra/modules/), one per resource or record set |
@@ -136,7 +136,7 @@ CI runs the same script after every API deploy.
 | `svnasha-cosmos/sqlDatabases/nasha`: `options.throughput` created (1000) | Azure doesn't return the database's shared throughput with the database; it's already 1000 (`az cosmosdb sql database throughput show -a svnasha-cosmos -g svnasha-rg --subscription sub-free -n nasha`). |
 | `svnasha-alerts` or `svnasha-budget` as Create | Their condition and properties depend on the `@secure` `alertEmail`, which what-if doesn't evaluate like a normal value. Check they exist (`az monitor action-group show -n svnasha-alerts -g svnasha-rg --subscription sub-free`, `az consumption budget list --subscription sub-free`); the deploy updates them in place. |
 
-Anything else, especially a **Delete**, a change to `apexValidationToken`, `linkedDomains` or a DNS record, or a new resource, is real: stop and check with Navin.
+Anything else, especially a **Delete**, a change to `apexValidationToken` or `extraApexValidationToken`, `linkedDomains` or a DNS record, or a new resource, is real: stop and check with Navin.
 
 **Locking the audit log** (Navin's call, one-way; [architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)).
 Azure then accepts only an *extend* of the policy, so a Bicep PUT of it fails.
@@ -334,6 +334,45 @@ The token only exists once that PUT has started, so it takes two deployments ([`
    curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://sailingnasha.com/
    ```
 
+### 5.4a The second domain (`svnasha.com`, decision #140)
+
+`svnasha.com` and `www.svnasha.com` serve the same site from `svnasha-swa`, with no redirect.
+Everything is off until `extraDomainName` is set (default empty), so a normal deploy changes nothing until Navin starts stage 1.
+The zone `svnasha.com` is in `rg-sub-paid` of `sub-paid`, beside the first one; the modules are the ones of §5.4 and §7 (`main.bicep`, the "Second domain" block).
+**Each domain has its own validation token** (`az staticwebapp hostname show --hostname svnasha.com` returns the token of that domain, generated when it is registered): the `sailingnasha.com` token in `main.prod.bicepparam` does not validate it, and the second token goes in the separate parameter `extraApexValidationToken`.
+
+1. **Stage 1, `www` and the CORS origins.** Every command takes the same what-if first, and Navin approves each.
+   ```bash
+   az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
+     --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam --parameters extraDomainName=svnasha.com
+   ```
+   Expected, and nothing else: **Create** the `www` CNAME in zone `svnasha.com`; **Create** the custom domain `www.svnasha.com` on `svnasha-swa`; **Modify** the blob service `default` of `svnashastorage`, whose CORS origins gain `https://www.svnasha.com` and `https://svnasha.com`. Then run the same command as `create`.
+2. **Stage 2, register the apex without waiting:**
+   ```bash
+   az deployment sub create --subscription sub-free --location eastus2 --name svnasha-site-extra-apex-register \
+     --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam \
+     --parameters extraDomainName=svnasha.com registerExtraApex=true --no-wait
+   ```
+3. **Read its token** (only returned while the domain is validating):
+   ```bash
+   az staticwebapp hostname show -n svnasha-swa -g svnasha-rg --subscription sub-free \
+     --hostname svnasha.com --query validationToken -o tsv
+   ```
+4. **Commit the token and the name**: in `main.prod.bicepparam` set `param extraDomainName = 'svnasha.com'` and `param extraApexValidationToken = '<token>'`, and add the token to [`.gitleaks.toml`](../../.gitleaks.toml) as another allowlisted public value (as the first apex token is).
+5. **Deploy normally** (§4). The what-if shows **Create** the `@` TXT (the token) and the `@` A alias in `svnasha.com`; the stage-2 deployment then completes.
+6. **Wait for Ready** on both new domains (`az staticwebapp hostname list ...`, §5.4 step 5).
+7. **Unset the default domain** (portal, `svnasha-swa` → **Custom domains** → `www.sailingnasha.com` → **Unset default**; not in Bicep): while a default is set, Static Web Apps redirects every other domain to it ([Microsoft Learn](https://learn.microsoft.com/azure/static-web-apps/custom-domain-default)), which would send `svnasha.com` to `www.sailingnasha.com`. This also ends today's 301 from `sailingnasha.com`: it serves the pages too. Check:
+   ```bash
+   for h in www.sailingnasha.com sailingnasha.com www.svnasha.com svnasha.com; do curl -s -o /dev/null -w "$h %{http_code} %{redirect_url}\n" https://$h/; done   # four 200s, no redirect
+   curl -s https://svnasha.com/ | grep -o '<link rel="canonical"[^>]*>'                                                                                       # https://www.sailingnasha.com/
+   ```
+
+What the site needs on the new host:
+
+- **Needs nothing:** the Content-Security-Policy and `staticwebapp.config.json` (`'self'` follows the request host; the blob origin is the storage account's, not the site's), the Functions app (no CORS: the API is reached through the site's own `/api` proxy), canonical links and the sitemap (the fixed `SITE_URL`), the Pushover return links and sign-up links (fixed `PublicUrl`), the health check (`www.sailingnasha.com` stays the one outside address).
+- **Changed:** the blob CORS origins for direct uploads (stage 1).
+- **Sign-in does not work on the new host until Navin adds redirect URIs** to the `svnasha-web` app registration in the external tenant, by hand (it isn't in Bicep, [users runbook](users.md)): web redirect URIs `https://svnasha.com/.auth/login/entra/callback` and `https://www.svnasha.com/.auth/login/entra/callback`. The single logout URL stays `https://www.sailingnasha.com/.auth/logout/entra/callback`. Public pages work without it.
+
 ### 5.5 GitHub, then the first publish
 
 1. Set the three repo variables (they aren't secrets; GitHub stores no Azure secret at all):
@@ -395,6 +434,8 @@ All records are in the `sailingnasha.com` zone in `sub-paid` / `rg-sub-paid`, wr
 |---|---|---|
 | `www` CNAME | [`dnsCname.bicep`](../../Infra/modules/dnsCname.bicep) | `svnasha-swa`'s default hostname |
 | `@` A (alias) | [`dnsApexAlias.bicep`](../../Infra/modules/dnsApexAlias.bicep) | `svnasha-swa`, only once the apex token is set |
+| `www` CNAME in `svnasha.com` | [`dnsCname.bicep`](../../Infra/modules/dnsCname.bicep) | `svnasha-swa`'s default hostname, once `extraDomainName` is set (§5.4a) |
+| `@` A (alias) and `@` TXT in `svnasha.com` | [`dnsApexAlias.bicep`](../../Infra/modules/dnsApexAlias.bicep), [`dnsApexTxt.bicep`](../../Infra/modules/dnsApexTxt.bicep) | `svnasha-swa` and the second apex's own token, only once `extraApexValidationToken` is set; this zone has no other apex TXT value |
 | `@` TXT | [`dnsApexTxt.bicep`](../../Infra/modules/dnsApexTxt.bicep) | **Every** apex TXT value: the static web app's token, the email domain's `ms-domain-verification` and SPF |
 | `selector1-azurecomm-prod-net._domainkey`, `selector2-...` CNAMEs | [`emailDns.bicep`](../../Infra/modules/emailDns.bicep) | ACS DKIM and DKIM2 |
 | `_dmarc` TXT | [`emailDns.bicep`](../../Infra/modules/emailDns.bicep) | The DMARC policy (`dmarcPolicy`, `dmarcReportAddress`) |

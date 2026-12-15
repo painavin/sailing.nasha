@@ -12,6 +12,10 @@ param ownerPrincipalId = readEnvironmentVariable('NASHA_OWNER_OBJECT_ID', '')
 // kept here so every deploy rewrites the apex TXT record with it.
 param apexValidationToken = '_3n4ikq9972kn976vf49a58gbdtjjtk9'
 
+// The second domain served from the same static web app (decision #140) and its apex validation token (public by design, published in DNS).
+param extraDomainName = 'svnasha.com'
+param extraApexValidationToken = '_vbpdufaj7ruq8s4uwr60ftczmk9684p'
+
 // Boat sign-in (decision #32): IDs from Infra/entra/boatIdentity.bicep's outputs, from the shell until they settle.
 param boatTenantId = readEnvironmentVariable('NASHA_BOAT_TENANT_ID', '')
 param boatApiClientId = readEnvironmentVariable('NASHA_BOAT_API_CLIENT_ID', '')

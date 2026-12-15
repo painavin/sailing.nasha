@@ -118,7 +118,11 @@ public class InfraSettingsFacts
         string main = Read("main.bicep");
         string storage = Read("modules", "storage.bicep");
 
-        Assert.Contains("mediaCorsOrigins: ['https://www.${dnsZoneName}', 'https://${dnsZoneName}']", main, StringComparison.Ordinal);
+        Assert.Contains("['https://www.${dnsZoneName}', 'https://${dnsZoneName}']", main, StringComparison.Ordinal);
+        // Decision #140: the second domain's origins join only while extraDomainName is set (default empty).
+        Assert.Contains("extraDomainLive ? ['https://www.${extraDomainName}', 'https://${extraDomainName}'] : []", main, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"^param extraDomainName string = ''$", RegexOptions.Multiline), main);
+        Assert.Matches(new Regex(@"^param extraApexValidationToken string = ''$", RegexOptions.Multiline), main);
         Assert.Matches(new Regex(@"^param allowLocalhostMediaCors bool = false$", RegexOptions.Multiline), main);
         Assert.Matches(new Regex(@"^param allowLocalhostCors bool = false$", RegexOptions.Multiline), storage);
         Assert.Contains("allowLocalhostCors ? ['http://localhost:7180'] : []", storage, StringComparison.Ordinal);
