@@ -16,6 +16,7 @@ using NashaApi.Apis;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.Settings;
+using NashaLib.Tracking;
 
 using Xunit;
 
@@ -74,6 +75,14 @@ internal sealed class SettingsProcess : IDisposable
     {
         Result saved = await TrySaveAsync(key, value);
         Assert.True(saved.IsSuccess, saved.ToString());
+    }
+
+    // The boat time zone as the system writes it (decision #139): through the deriver, never through the Owner's save path.
+    public async Task SetBoatTimeZoneAsync(string zone)
+    {
+        BoatTimeZoneDeriver deriver = new(Store, Reader, FakeZones.Always(zone), _provider.GetRequiredService<IAuditLog>(), _provider.GetRequiredService<TimeProvider>());
+        Result<bool> derived = await deriver.DeriveAsync(Vessels.Nasha, BoatTimeZoneFacts.AnyGpsFix(), CancellationToken.None);
+        Assert.True(derived.IsSuccess, derived.ToString());
     }
 
     public void Dispose() => _provider.Dispose();

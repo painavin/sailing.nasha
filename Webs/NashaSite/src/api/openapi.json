@@ -2787,66 +2787,6 @@
         }
       }
     },
-    "/api/settings/choices/time-zones": {
-      "get": {
-        "tags": [
-          "Settings"
-        ],
-        "operationId": "ListTimeZoneChoices",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TimeZoneChoicesResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/settings/people": {
       "get": {
         "tags": [
@@ -6974,7 +6914,6 @@
           "max",
           "unit",
           "choices",
-          "choiceList",
           "maxLength",
           "allowEmpty",
           "maxItems",
@@ -7067,12 +7006,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "choiceList": {
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "maxLength": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -7547,20 +7480,6 @@
                 "string"
               ],
               "format": "int32"
-            }
-          }
-        }
-      },
-      "TimeZoneChoicesResponse": {
-        "required": [
-          "timeZones"
-        ],
-        "type": "object",
-        "properties": {
-          "timeZones": {
-            "type": "array",
-            "items": {
-              "type": "string"
             }
           }
         }

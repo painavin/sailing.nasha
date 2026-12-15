@@ -52,12 +52,6 @@ public static class SettingsEndpoints
             return ToHttp(await settingsApi.ChangesAsync(principal, cancellationToken), principal);
         }).WithName("ListSettingChanges");
 
-        settings.MapGet(SettingsRoutes.TimeZoneChoices, (HttpContext http, PrincipalReader reader, SettingsApi settingsApi) =>
-        {
-            NashaPrincipal principal = reader.Read(http.Request);
-            return ToHttp(settingsApi.TimeZoneChoices(principal), principal);
-        }).WithName("ListTimeZoneChoices");
-
         // Every parameter is text so a bad number can't be refused before the role check (SettingsApi.PeopleAsync).
         settings.MapGet(SettingsRoutes.People, async ([FromQuery] string? role, [FromQuery(Name = "q")] string? search, [FromQuery] string? take, [FromQuery] string? after, HttpContext http, PrincipalReader reader, SettingsApi settingsApi, CancellationToken cancellationToken) =>
         {

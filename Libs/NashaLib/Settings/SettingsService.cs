@@ -316,7 +316,8 @@ public sealed class SettingsService(
         }
 
         JsonNode? before = StoredValue(definition, read.Value);
-        Verdict verdict = Judge(edit, definition, before, reset ? definition.Default : normalised, reset);
+        JsonNode? effectiveBefore = before ?? UnreadableZones(definition, read.Value) ?? definition.Default;
+        Verdict verdict = Judge(edit, definition, before, effectiveBefore, reset ? definition.Default : normalised, reset);
         if (verdict.Failure is not null)
         {
             return verdict.Failure;
@@ -330,7 +331,6 @@ public sealed class SettingsService(
         }
 
         // 1. Intent: audited before it can take effect. If this throws, nothing has been written and the request fails (X4).
-        JsonNode? effectiveBefore = before ?? definition.Default;
         JsonNode? effectiveAfter = reset ? definition.Default : normalised;
         List<string> detail = AuditDetail(definition, effectiveBefore, effectiveAfter);
         await auditLog.AppendAsync(Entry(edit, now, AuditActions.SettingIntent, definition, [$"intent: {ActionName(definition, reset)}", .. detail]), cancellationToken);
@@ -340,7 +340,7 @@ public sealed class SettingsService(
         Result written = await store.UpdateAsync(Vessels.Nasha, area, body =>
         {
             JsonObject values = body[ValuesProperty] as JsonObject ?? new JsonObject();
-            JsonNode? current = values.TryGetPropertyValue(definition.Key, out JsonNode? node) && node is not null ? SettingsCodec.Decode(definition, node) : null;
+            JsonNode? current = values.TryGetPropertyValue(definition.Key, out JsonNode? node) ? SettingsCodec.Accept(definition, node) : null;
             if (!SettingsCodec.SameETag(edit.IfMatch, SettingsCodec.ETagOf(current)) || !SettingsCodec.SameValue(current, before))
             {
                 raced = Error.Conflict("Someone else changed this since you read it.") with { Details = StateOfValue(definition, current) };
@@ -380,21 +380,29 @@ public sealed class SettingsService(
             ? new SettingState(definition, definition.Default?.DeepClone(), true, SettingsCodec.DefaultETag)
             : new SettingState(definition, stored.DeepClone(), false, SettingsCodec.ETagOf(stored));
 
+    // The same form the reader keeps, so the ETag the page got and the one checked here are hashed from the same value.
     private static JsonNode? StoredValue(SettingDefinition definition, JsonObject? body) =>
-        body?[ValuesProperty] is JsonObject values && values.TryGetPropertyValue(definition.Key, out JsonNode? node) && node is not null
-            ? SettingsCodec.Decode(definition, node)
+        body?[ValuesProperty] is JsonObject values && values.TryGetPropertyValue(definition.Key, out JsonNode? node)
+            ? SettingsCodec.Accept(definition, node)
             : null;
 
     private readonly record struct Verdict(Error? Failure, bool NoChange);
 
-    private static Verdict Judge(SettingsEdit edit, SettingDefinition definition, JsonNode? before, JsonNode? effectiveAfter, bool reset)
+    // A zone list that is stored but cannot be read never took effect, but replacing it still needs the confirmation (S4): it may
+    // hold zones the Owner meant to keep. Returned as the raw value so the zone parse fails and the confirmation applies.
+    private static JsonNode? UnreadableZones(SettingDefinition definition, JsonObject? body) =>
+        definition.ListShape == ListShape.Zones && body?[ValuesProperty] is JsonObject values && values.TryGetPropertyValue(definition.Key, out JsonNode? node) && node is not null
+            && SettingsCodec.Accept(definition, node) is null
+            ? node.DeepClone()
+            : null;
+
+    private static Verdict Judge(SettingsEdit edit, SettingDefinition definition, JsonNode? before, JsonNode? effectiveBefore, JsonNode? effectiveAfter, bool reset)
     {
         if (!SettingsCodec.SameETag(edit.IfMatch, SettingsCodec.ETagOf(before)))
         {
             return new Verdict(Error.Conflict("Someone else changed this since you read it.") with { Details = StateOfValue(definition, before) }, false);
         }
 
-        JsonNode? effectiveBefore = before ?? definition.Default;
         string? confirmation = RequiredConfirmation(definition, effectiveBefore, effectiveAfter);
         if (confirmation is not null && !edit.Confirm)
         {

@@ -169,15 +169,11 @@ public static class SettingsCatalog
     private static IReadOnlyList<SettingDefinition> Build() =>
     [
         // ---- General
-        TimeZone(LogbookOptions.SectionName + ":BoatTimeZone", General, "The boat", "Boat time zone", "Times on the site are shown in this zone. A stay needs a midnight in the zone where it is; this zone is used for that only when no zone can be found from the position. Stored times stay in UTC.", LogbookOptions.DefaultBoatTimeZone, "LogbookOptions.BoatTimeZone; D1; Q3", keywords: ["clock", "timezone", "utc"]),
+        BoatTimeZoneRow(),
         Text("Nasha:General:CruisingRegion", General, "Season card", "Cruising region", "One region name, never a place. Published the moment you save.", "Florida", "S1, S2", provisional: false, publishes: true, maxLength: 40, pattern: "^[^0-9]+$", patternMessage: "A region name has no numbers in it, so it can never be a position.", keywords: ["where", "public", "season"]),
         Text("Nasha:General:GeneralPlans", General, "Season card", "General plans", "A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing.", "", "PublicSiteApi; S1, S3", provisional: false, publishes: true, allowEmpty: true, maxLength: 280),
-        Choice("Nasha:General:DefaultTheme", General, "Site", "Default theme", "Visitors can still switch. Auto follows their device.", ["Auto", "Light", "Dark"], "Auto", "decision #25; Q9"),
         Bool("Nasha:General:Analytics", General, "Site", "Visitor analytics", "Page views and popular posts, with no cookies and no consent banner.", true, "Q16"),
         Text("Nasha:General:ContactForwardTo", General, "Site", "Contact form goes to", "Messages from the contact form are forwarded here.", "", "LP16", allowEmpty: true, maxLength: 120) with { Sensitive = true },
-        Bool("Nasha:General:EmailSignupAndRss", General, "Site", "Email sign-up and RSS", "Let followers subscribe to new posts by email or feed.", true, "B3, B4"),
-        Bool("Nasha:General:HoldPostsUntilDeparture", General, "Site", "Hold posts until after departure", "A post about a place waits until we have left it, plus the public delay.", true, "B6"),
-        Bool("Nasha:General:Recipes", General, "Site", "Recipes section", "Show galley recipes alongside the journal.", false, "LP13"),
 
         // ---- Public and privacy
         Clock(SettingKeys.PublicDelayMinutes, Privacy, "When places become public", "Public delay after departure", "How long after we leave before an exact anchorage and track can show. 00:00 switches the public privacy rules off: everyone sees every passage, including the one in progress, and privacy zones and the hold-back are ignored.", PublicTrackingOptions.DefaultDelayMinutes, PublicTrackingOptions.MaxDelayMinutes, "S3; PublicTrackingOptions.DelayMinutes", keywords: ["location", "exact", "anchorage", "delay", "privacy"]) with { Confirmation = SettingConfirmation.OnDecrease },
@@ -185,14 +181,12 @@ public static class SettingsCatalog
         Zones(),
         Toggles("Nasha:Public:PassageVisibility", Privacy, "Passages", "Public passages", "Every past passage is public by default. Switch one off to hide it.", "S3"),
         Bool("Nasha:Public:AisReminder", Privacy, "Reminders", "AIS reminder", "Remind me that while AIS transmits, her exact position is public on ship-tracking sites.", true, "S11"),
-        Fact("Nasha:Public:PhotoLocation", Privacy, "Reminders", "Photo location", "GPS and camera data are removed from every Public or Crew photo.", "Always removed", "S7; decision #58"),
         Duration("Nasha:Share:DefaultExpiryDays", Privacy, "Share links", "Default expiry", "New share links stop working after this long.", 30, "days", 1, 365, "S10"),
         Bool("Nasha:Share:PasswordByDefault", Privacy, "Share links", "Ask for a password by default", "New share links start with a password field filled in.", true, "S10"),
         Toggles("Nasha:Share:DefaultContent", Privacy, "Share links", "What a new link shows", "The starting choices when you make a link for a follower.", "S10", [("Live position", false), ("Track", false), ("Conditions", true), ("Photos", true)]),
         Action("Nasha:Share:Manage", Privacy, "Share links", "Existing links", "See, revoke and read the use log of every link. Every use is logged.", "Manage links", "S10"),
         Bool("Nasha:Cameras:OnlyUnderway", Privacy, "Cameras", "Public cameras only while underway", "Hide public streams at anchor and in marinas.", true, "C5"),
         Bool("Nasha:Cameras:DelayedSnapshots", Privacy, "Cameras", "Delayed snapshots instead of live video", "Public viewers get still images, never live video.", true, "C5"),
-        Fact("Nasha:Cameras:Audio", Privacy, "Cameras", "Audio", "Florida needs everyone's consent before audio is recorded.", "Off", "C5"),
         Int("Nasha:Cameras:MaxPublicViewers", Privacy, "Cameras", "Most public viewers at once", "Above this, viewers get snapshots.", 25, "viewers", 1, 500, "C7"),
         Int("Nasha:Cameras:MonthlyCapGb", Privacy, "Cameras", "Monthly data cap for public video", "Once reached, public viewers get snapshots only.", 100, "GB", 1, 2000, "C7"),
         Choice("Nasha:Cameras:PublicResolution", Privacy, "Cameras", "Public resolution", "Lower than what the crew sees.", ["480p", "720p", "1080p"], "720p", "C7"),
@@ -212,7 +206,7 @@ public static class SettingsCatalog
         Duration(SegmentOptions.SectionName + ":StayMinMinutes", Map, "Legs and stays", "Shortest stay", "The least time a stop must last to be a stay candidate. It is a stay only if it also spans a midnight in the boat time zone; otherwise it is a pause inside the leg. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", SegmentOptions.DefaultStayMinMinutes, "minutes", SegmentOptions.MinStayMinutes, SegmentOptions.MaxStayMinutes, "D1; SegmentOptions.StayMinMinutes", provisional: false, wired: true),
         Num(SegmentOptions.SectionName + ":MovingSpeedKn", Map, "Legs and stays", "Moving speed", "Faster than this over ground counts as underway. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", (decimal)SegmentOptions.DefaultMovingSpeedKn, "knots", (decimal)SegmentOptions.MinMovingSpeedKn, (decimal)SegmentOptions.MaxMovingSpeedKn, "D1; SegmentOptions.MovingSpeedKn", provisional: false, wired: true),
         Duration(SegmentOptions.SectionName + ":MovingMinutes", Map, "Legs and stays", "Time to change state", "Moving or stopping must last this long before a leg starts or ends, so a brief dip or spike splits nothing. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", SegmentOptions.DefaultMovingMinutes, "minutes", SegmentOptions.MinMovingMinutes, SegmentOptions.MaxMovingMinutes, "D1; SegmentOptions.MovingMinutes", provisional: false, wired: true),
-        Num(SegmentOptions.SectionName + ":MaxPlausibleSpeedKn", Map, "Legs and stays", "Speed gate", "A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", (decimal)SegmentOptions.DefaultMaxPlausibleSpeedKn, "knots", (decimal)SegmentOptions.MinPlausibleSpeedKn, (decimal)SegmentOptions.MaxPlausibleSpeedKnLimit, "D1; SegmentOptions.MaxPlausibleSpeedKn", provisional: false, wired: true),        Choice("Nasha:Tracking:Simplification", Map, "Tracks", "Track simplification", "How much detail to drop from drawn tracks. Stored GPS fixes are never changed.", ["Fine", "Balanced", "Light"], "Balanced", "plan/gps-tracking.md"),
+        Num(SegmentOptions.SectionName + ":MaxPlausibleSpeedKn", Map, "Legs and stays", "Speed gate", "A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", (decimal)SegmentOptions.DefaultMaxPlausibleSpeedKn, "knots", (decimal)SegmentOptions.MinPlausibleSpeedKn, (decimal)SegmentOptions.MaxPlausibleSpeedKnLimit, "D1; SegmentOptions.MaxPlausibleSpeedKn", provisional: false, wired: true),
         Int(SegmentOptions.SectionName + ":MinLegGpsFixes", Map, "Legs and stays", "Fewest GPS fixes in a leg", "A leg with fewer GPS fixes is dropped and counted, not stored. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.", SegmentOptions.DefaultMinLegGpsFixes, "GPS fixes", SegmentOptions.MinMinLegGpsFixes, SegmentOptions.MaxMinLegGpsFixes, "D1; SegmentOptions.MinLegGpsFixes", provisional: false) with { Wired = true },
         Int(SegmentOptions.SectionName + ":LaidUpNights", Map, "Legs and stays", "Nights for a Laid up stay", "A stay with this many nights or more is marked Laid up and hidden from the public until you show it; its nights count in no night counter. A change shows in the stored stays after a Rebuild; a normal run applies it only from the newest segment on.", SegmentOptions.DefaultLaidUpNights, "nights", SegmentOptions.MinLaidUpNights, SegmentOptions.MaxLaidUpNights, "open item #123; SegmentOptions.LaidUpNights", provisional: false) with { Wired = true },
         Duration(SegmentOptions.SectionName + ":ApiMaxRangeDays", Map, "Legs and stays", "Widest segments range", "The longest range one request for segments may ask for; a request with no range reads the whole log and is not held to it.", SegmentOptions.DefaultApiMaxRangeDays, "days", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "D0; SegmentOptions.ApiMaxRangeDays", provisional: false, wired: true),
@@ -245,7 +239,6 @@ public static class SettingsCatalog
         Int(MediaOptions.SectionName + ":MaxPhotoBytes", Media, "Limits", "Largest photo", "The largest photo the server accepts for a new upload. Photos already attached stay valid. The browser shrinks every photo under this before it goes up.", 1_000_000, "bytes", 200_000, 5_000_000, "MediaOptions.MaxPhotoBytes", provisional: false),
         Int(MediaOptions.SectionName + ":MaxPdfMiB", Media, "Limits", "Largest PDF", "The largest PDF the server accepts for a new upload. PDFs already attached stay valid. Manuals can run to tens of MiB.", 50, "MiB", 5, 200, "MediaOptions.MaxPdfMiB", provisional: false),
         Int(MediaOptions.SectionName + ":PhotoLongEdgePx", Media, "Limits", "Photo long edge", "The first size the browser tries when it shrinks a photo: its longest side is scaled to this many pixels, and it steps down to smaller sizes until the photo is under the largest photo. The browser reads it when a note form opens. The server does no image processing and does not check it.", LogbookLimits.DefaultPhotoLongEdgePx, "px", LogbookLimits.MinPhotoLongEdgePx, LogbookLimits.CeilingPhotoLongEdgePx, "MediaOptions.PhotoLongEdgePx; decision #58, #60", provisional: false),
-        Fact("Nasha:Media:PhotoLocation", Media, "Privacy", "Location in stored photos", "Every photo is re-encoded in the browser, so no location is kept.", "Always removed", "S7; decision #58"),
 
         // ---- People and access
         // Roles and sign-up stay in Entra (decision #55): read-only here, no write path, no "Coming soon" toggle (decision #88).
@@ -284,12 +277,8 @@ public static class SettingsCatalog
         Duration("Nasha:Basemap:TokenLifetimeMinutes", Advanced, "Basemap tokens", "Token lifetime", "How long a map token works. Longer means fewer renewals; it must be longer than the renewal margin.", 60, "minutes", 5, 1440, "BasemapTokenOptions.TokenLifetimeMinutes", provisional: false),
         Duration("Nasha:Basemap:RenewalMarginMinutes", Advanced, "Basemap tokens", "Renewal margin", "The map renews its token this long before it ends.", 15, "minutes", 1, 60, "BasemapTokenOptions.RenewalMarginMinutes", provisional: false),
         Int("Nasha:Basemap:RateLimitPerMinute", Advanced, "Basemap tokens", "Token rate limit", "Requests per minute from one address before it is refused.", 60, "per minute per IP", 5, 600, "BasemapTokenOptions.RateLimitPerMinute", provisional: false),
-        Fact("Nasha:Basemap:ContainerName", Advanced, "Basemap tokens", "Basemap container", "The blob container the tiles live in.", "basemap", "BasemapTokenOptions.ContainerName"),
-        Int("Nasha:Site:ApiCallsInFlight", Advanced, "Site limits", "API calls in flight per page", "Keeps a page load within the Functions app's memory.", 3, "calls", 1, 10, "site-design §8; decision #78", provisional: false),
-        Fact("Nasha:Logbook:HardMaxPageSize", Advanced, "Site limits", "Hard page size limit", "No setting can raise a page above this.", LogbookOptions.HardMaxPageSize.ToString(CultureInfo.InvariantCulture), "LogbookOptions.HardMaxPageSize"),
         Int("Nasha:Logbook:LatestNotes", Advanced, "Site limits", "Newest notes on a project", "Notes shown before \"Show older notes\".", LogbookOptions.DefaultLatestNotes, "notes", LogbookOptions.MinLatestNotes, LogbookOptions.MaxLatestNotes, "architecture §8 latestNotes", provisional: false),
         Int("Nasha:Site:PublicRateLimitPerMinute", Advanced, "Site limits", "Rate limit on public pages", "Protects the site from floods of requests.", SiteOptions.DefaultPublicRateLimitPerMinute, "per minute per IP", SiteOptions.MinPublicRateLimitPerMinute, SiteOptions.MaxPublicRateLimitPerMinute, "Q6", provisional: false),
-        Bool("Nasha:Testing:ShowSimulatedVessel", Advanced, "Testing", "Show simulated vessel", "Adds the simulator's boat and marks its alarms [SIM].", false, "Q12; decision #26"),
         Action("Nasha:Data:Export", Advanced, "Data", "Export everything", "A download of all logbook data you can read.", "Export", "Q17"),
         Action("Nasha:Data:Reset", Advanced, "Data", "Reset settings to defaults", "Puts every value on this page back. Asks to confirm first.", "Reset…", "new"),
 
@@ -353,9 +342,22 @@ public static class SettingsCatalog
     private static SettingDefinition Choice(string key, SettingCategory cat, string section, string label, string help, string[] choices, string value, string source, bool provisional = true) =>
         Make(key, cat, section, label, help, SettingType.Choice, JsonValue.Create(value), source, provisional, false, false, null) with { Choices = choices };
 
-    // A pick from the fixed list of time zones; the wire carries the list's name, not 400 choices per row.
-    private static SettingDefinition TimeZone(string key, SettingCategory cat, string section, string label, string help, string value, string source, string[]? keywords = null) =>
-        Make(key, cat, section, label, help, SettingType.Choice, JsonValue.Create(value), source, false, false, false, keywords) with { Choices = TimeZones.Ids, ChoiceList = TimeZones.ListName };
+    // Q3, decision #139: written by the system from the last GPS fix a process run handled, so it is shown and never edited. A stay needs a midnight in the zone where it is; this zone is used for that only when no zone can be found from the position.
+    private static SettingDefinition BoatTimeZoneRow() =>
+        Make(
+            LogbookOptions.SectionName + ":BoatTimeZone",
+            General,
+            "The boat",
+            "Boat time zone",
+            "Follows the boat: set by the system from the last GPS fix each processing run handled. Crew see times in this zone; the public sees UTC.",
+            SettingType.Text,
+            JsonValue.Create(LogbookOptions.DefaultBoatTimeZone),
+            "LogbookOptions.BoatTimeZone; D1; Q3; decision #139",
+            false,
+            false,
+            false,
+            ["clock", "timezone", "utc"]) with
+        { MaxLength = 60, ReadOnly = true, SystemWritten = true };
 
     private static SettingDefinition Strings(string key, SettingCategory cat, string section, string label, string help, IReadOnlyList<string> values, string source, bool provisional = true, string? itemPattern = null) =>
         Make(key, cat, section, label, help, SettingType.List, new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()), source, provisional, false, false, null)

@@ -132,6 +132,7 @@ interface StayExtras {
   stayKindSource?: string;
   publicVisible?: boolean;
   centre?: { latitude: number; longitude: number };
+  place?: string;
 }
 
 // A Stay at a made-up place; gapCount above 0 is one found across a tracker gap (approximate).
@@ -1275,4 +1276,184 @@ test.describe('Where we are: the Owner and a Stay', () => {
       await expectNoBlockingAxeViolations(page);
     });
   }
+});
+
+// Leg titles from the places of the Stays around them (open item #124), pinned to leg-title.ts and segments-api.ts.
+// Made-up places throughout. Oldest first, leg k comes just before stay k, so leg 5 is the newest and has no Stay after it.
+const PLACES = ['Pelican Cove', 'Coral Harbour', undefined, undefined, 'Driftwood Bay'];
+
+function namedStays(): ReturnType<typeof staySegment>[] {
+  return PLACES.map((place, idx) => staySegment(idx, 0, place === undefined ? {} : { place }));
+}
+
+function namedLegs(): ReturnType<typeof passage>[] {
+  return [0, 1, 2, 3, 4, 5].map((idx) => passage(idx));
+}
+
+// The titles of the list rows, in the order the list shows them.
+function rowTitles(list: Locator): Promise<string[]> {
+  return list
+    .locator('li[data-passage] > button > span:first-child > span:first-child')
+    .allTextContents();
+}
+
+test.describe('Where we are: Leg titles from named Stays', () => {
+  test('the list names each Leg from its Stays, falls back per Leg, and a Stay shows its place or the word Stay', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, namedLegs(), namedStays());
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    await expect(passages.locator('li[data-passage]')).toHaveCount(11);
+    // Newest first. Legs: "From X" with no Stay after, "To Y" with no name before, "Leg 4" with neither named, "X to Y".
+    expect(await rowTitles(passages)).toEqual([
+      'From Driftwood Bay',
+      'Driftwood Bay',
+      'To Driftwood Bay',
+      'Stay',
+      'Leg 4',
+      'Stay',
+      'From Coral Harbour',
+      'Coral Harbour',
+      'Pelican Cove to Coral Harbour',
+      'Pelican Cove',
+      'To Pelican Cove',
+    ]);
+    // Only the two Stays with no place say the plain word.
+    await expect(passages.getByText('Stay', { exact: true })).toHaveCount(2);
+  });
+
+  test("the Play card carries the open Leg's title, and picking another Leg changes it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, namedLegs(), namedStays());
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+
+    // The newest Leg is open on arrival.
+    const play = page.getByRole('region', { name: 'Play the voyage' });
+    await expect(play).toContainText('From Driftwood Bay');
+    const legs = page
+      .getByRole('region', { name: 'Passages', exact: true })
+      .locator('li[data-passage=leg]');
+    await legs.filter({ hasText: 'Pelican Cove to Coral Harbour' }).getByRole('button').click();
+    await expect(play).toContainText('Pelican Cove to Coral Harbour');
+    await legs.filter({ hasText: 'Leg 4' }).getByRole('button').click();
+    await expect(play).toContainText('Leg 4');
+  });
+
+  test("on a phone the drop-down names Legs and Stays the same way and shows the open Leg's title", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, namedLegs(), namedStays());
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+    await scrollIslandIntoView(page, 'WhereView');
+
+    const picker = page.getByRole('combobox', { name: 'Passage' });
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('option')).toHaveCount(11);
+    // Each option reads "<name> · <day>"; a Stay reads "<place>, in a marina", or "Stay in a marina" with no place.
+    const names = (await picker.locator('option').allTextContents()).map((text) =>
+      text.slice(0, text.lastIndexOf(' · ')),
+    );
+    expect(names).toEqual([
+      'From Driftwood Bay',
+      'Driftwood Bay, in a marina',
+      'To Driftwood Bay',
+      'Stay in a marina',
+      'Leg 4',
+      'Stay in a marina',
+      'From Coral Harbour',
+      'Coral Harbour, in a marina',
+      'Pelican Cove to Coral Harbour',
+      'Pelican Cove, in a marina',
+      'To Pelican Cove',
+    ]);
+    await expect(picker.locator('option:checked')).toHaveText(/^From Driftwood Bay · /);
+  });
+
+  test('the oldest loaded Leg is titled from olderStay, which is never a row, and a later page keeps every title right', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await stubSignIn(page, 'crew');
+    await stubCrewBackend(page, [], []);
+    const cursors: (string | null)[] = [];
+    // Registered after the shared stub, so this answer is the one the page gets.
+    await page.route('**/api/tracking/segments**', (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor');
+      cursors.push(cursor);
+      return route.fulfill({
+        json:
+          cursor === null
+            ? {
+                segments: [legSegment(passage(1)), staySegment(1, 0, { place: 'Coral Harbour' })],
+                nextCursor: 'older-1',
+                capped: false,
+                olderStay: staySegment(0, 0, { place: 'Pelican Cove' }),
+                legsOlder: 1,
+              }
+            : {
+                segments: [legSegment(passage(0)), staySegment(0, 0, { place: 'Pelican Cove' })],
+                capped: true,
+                legsOlder: 0,
+              },
+      });
+    });
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'crew');
+
+    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    await expect(passages.locator('li[data-passage]')).toHaveCount(2);
+    expect(await rowTitles(passages)).toEqual(['Coral Harbour', 'Pelican Cove to Coral Harbour']);
+    await expect(passages.getByText('Pelican Cove', { exact: true })).toHaveCount(0);
+
+    await passages.getByRole('button', { name: 'Load older passages' }).click();
+    await expect(passages.locator('li[data-passage]')).toHaveCount(4);
+    expect(await rowTitles(passages)).toEqual([
+      'Coral Harbour',
+      'Pelican Cove to Coral Harbour',
+      'Pelican Cove',
+      'To Pelican Cove',
+    ]);
+    expect(cursors).toEqual([null, 'older-1']);
+  });
+
+  test("the public page shows the server's Leg title as given, a public Stay's place when sent, and Leg N otherwise", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    const first = passage(0);
+    const titled = {
+      ...first,
+      properties: { ...first.properties, title: 'Sandbar Point to Pelican Cove' },
+    };
+    await stubPublicPassages(page, [titled, passage(1)], false, [
+      { ...publicStay('stay-a', '2026-01-02T12:00:00Z'), place: 'Pelican Cove' },
+      publicStay('stay-b', '2026-01-05T12:00:00Z'),
+    ]);
+    await stubWorkingBasemapToken(page);
+    await stubSignIn(page, 'signedOut');
+    await page.goto('/where-we-are/');
+    await waitForAccount(page, 'signedOut');
+
+    const list = page.getByRole('region', { name: 'Past passages', exact: true });
+    await expect(list.locator('li[data-passage]')).toHaveCount(4);
+    // Newest first: the Stay with no place, the untitled second Leg, the named Stay, the Leg as the server titled it.
+    expect(await rowTitles(list)).toEqual([
+      'Stay',
+      'Leg 2',
+      'Pelican Cove',
+      'Sandbar Point to Pelican Cove',
+    ]);
+  });
 });

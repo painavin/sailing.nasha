@@ -7,20 +7,20 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**118 settings:** 51 wired, 48 coming soon, 19 shown only (facts and links).
+**106 settings:** 51 wired, 41 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
 | Area | Settings | Wired |
 |---|---|---|
-| [General](#area-general) | 9 | 3 |
-| [Public and privacy](#area-public) | 18 | 3 |
-| [Map and tracking](#area-map) | 27 | 23 |
+| [General](#area-general) | 5 | 3 |
+| [Public and privacy](#area-public) | 16 | 3 |
+| [Map and tracking](#area-map) | 26 | 23 |
 | [Projects](#area-projects) | 8 | 6 |
-| [Media](#area-media) | 8 | 7 |
+| [Media](#area-media) | 7 | 7 |
 | [People and access](#area-people) | 6 | 0 |
 | [Alerts and devices](#area-alerts) | 22 | 4 |
-| [Advanced](#area-advanced) | 11 | 5 |
+| [Advanced](#area-advanced) | 7 | 5 |
 | [About](#area-about) | 9 | 0 |
 
 Fixed constants that are not settings: [139 listed below](#constants-not-settings).
@@ -44,7 +44,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-logbook-boattimezone"></a>Boat time zone | `Nasha:Logbook:BoatTimeZone` | Value | America/New_York | a time zone from the shared list "time-zones" | - | Wired | Owner | Times on the site are shown in this zone. A stay needs a midnight in the zone where it is; this zone is used for that only when no zone can be found from the position. Stored times stay in UTC. | LogbookApi | - | LogbookOptions.BoatTimeZone; D1; Q3 |
+| <a id="nasha-logbook-boattimezone"></a>Boat time zone | `Nasha:Logbook:BoatTimeZone` | Value | America/New_York | 1 to 60 characters | - | Wired | nobody here | Follows the boat: set by the system from the last GPS fix each processing run handled. Crew see times in this zone; the public sees UTC. | LogbookApi | read only: written by the system | LogbookOptions.BoatTimeZone; D1; Q3; decision #139 |
 
 ### Season card
 
@@ -57,12 +57,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-general-defaulttheme"></a>Default theme | `Nasha:General:DefaultTheme` | Value | Auto | Auto, Light, Dark | - | Coming soon | Owner | Visitors can still switch. Auto follows their device. | none yet | provisional default | decision #25; Q9 |
 | <a id="nasha-general-analytics"></a>Visitor analytics | `Nasha:General:Analytics` | Value | on | on or off | - | Coming soon | Owner | Page views and popular posts, with no cookies and no consent banner. | none yet | provisional default | Q16 |
 | <a id="nasha-general-contactforwardto"></a>Contact form goes to | `Nasha:General:ContactForwardTo` | Value | (empty) | up to 120 characters | - | Coming soon | Owner | Messages from the contact form are forwarded here. | none yet | provisional default; sensitive: never logged | LP16 |
-| <a id="nasha-general-emailsignupandrss"></a>Email sign-up and RSS | `Nasha:General:EmailSignupAndRss` | Value | on | on or off | - | Coming soon | Owner | Let followers subscribe to new posts by email or feed. | none yet | provisional default | B3, B4 |
-| <a id="nasha-general-holdpostsuntildeparture"></a>Hold posts until after departure | `Nasha:General:HoldPostsUntilDeparture` | Value | on | on or off | - | Coming soon | Owner | A post about a place waits until we have left it, plus the public delay. | none yet | provisional default | B6 |
-| <a id="nasha-general-recipes"></a>Recipes section | `Nasha:General:Recipes` | Value | off | on or off | - | Coming soon | Owner | Show galley recipes alongside the journal. | none yet | provisional default | LP13 |
 
 <a id="area-public"></a>
 
@@ -92,7 +88,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-public-aisreminder"></a>AIS reminder | `Nasha:Public:AisReminder` | Value | on | on or off | - | Coming soon | Owner | Remind me that while AIS transmits, her exact position is public on ship-tracking sites. | none yet | provisional default | S11 |
-| <a id="nasha-public-photolocation"></a>Photo location | `Nasha:Public:PhotoLocation` | Fact | Always removed | 1 to 500 characters | - | Shown only | nobody here | GPS and camera data are removed from every Public or Crew photo. | none yet | - | S7; decision #58 |
 
 ### Share links
 
@@ -109,7 +104,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-cameras-onlyunderway"></a>Public cameras only while underway | `Nasha:Cameras:OnlyUnderway` | Value | on | on or off | - | Coming soon | Owner | Hide public streams at anchor and in marinas. | none yet | provisional default | C5 |
 | <a id="nasha-cameras-delayedsnapshots"></a>Delayed snapshots instead of live video | `Nasha:Cameras:DelayedSnapshots` | Value | on | on or off | - | Coming soon | Owner | Public viewers get still images, never live video. | none yet | provisional default | C5 |
-| <a id="nasha-cameras-audio"></a>Audio | `Nasha:Cameras:Audio` | Fact | Off | 1 to 500 characters | - | Shown only | nobody here | Florida needs everyone's consent before audio is recorded. | none yet | - | C5 |
 | <a id="nasha-cameras-maxpublicviewers"></a>Most public viewers at once | `Nasha:Cameras:MaxPublicViewers` | Value | 25 viewers | 1 to 500 | viewers | Coming soon | Owner | Above this, viewers get snapshots. | none yet | provisional default | C7 |
 | <a id="nasha-cameras-monthlycapgb"></a>Monthly data cap for public video | `Nasha:Cameras:MonthlyCapGb` | Value | 100 GB | 1 to 2000 | GB | Coming soon | Owner | Once reached, public viewers get snapshots only. | none yet | provisional default | C7 |
 | <a id="nasha-cameras-publicresolution"></a>Public resolution | `Nasha:Cameras:PublicResolution` | Value | 720p | 480p, 720p, 1080p | - | Coming soon | Owner | Lower than what the crew sees. | none yet | provisional default | C7 |
@@ -147,14 +141,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-tracking-segments-apimaxrangedays"></a>Widest segments range | `Nasha:Tracking:Segments:ApiMaxRangeDays` | Value | 366 days | 1 to 3660 | days | Wired | Owner | The longest range one request for segments may ask for; a request with no range reads the whole log and is not held to it. | SegmentsApi | - | D0; SegmentOptions.ApiMaxRangeDays |
 | <a id="nasha-tracking-segments-apimaxsegments"></a>Most segments loaded in all | `Nasha:Tracking:Segments:ApiMaxSegments` | Value | 2000 segments | 100 to 20000 | segments | Wired | Owner | The most segments the Where we are page loads in all, a page at a time, newest first; older ones are then not shown. A range asked for above this is refused. | SegmentsApi | - | D0; SegmentOptions.ApiMaxSegments |
 
-### Tracks
-
-| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-tracking-simplification"></a>Track simplification | `Nasha:Tracking:Simplification` | Value | Balanced | Fine, Balanced, Light | - | Coming soon | Owner | How much detail to drop from drawn tracks. Stored GPS fixes are never changed. | none yet | provisional default | plan/gps-tracking.md |
-| <a id="nasha-tracking-pollminutes"></a>Check the Garmin feed every | `Nasha:Tracking:PollMinutes` | Value | 10 minutes | 1 to 60 | minutes | Coming soon | Owner | How often the server asks for new GPS fixes. | none yet | provisional default | plan/gps-tracking.md (inReach poller) |
-| <a id="nasha-tracking-faststoredays"></a>Keep GPS fixes in the fast store for | `Nasha:Tracking:FastStoreDays` | Value | 60 days | 30 to 90 | days | Coming soon | Owner | Not used yet. GPS fixes are kept in the fast store without an expiry until the daily archive exists; this will then say how long they stay there before only the archive holds them. | none yet | provisional default | plan/gps-tracking.md (archive tier); decision #82 |
-
 ### Processing
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
@@ -164,6 +150,13 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-tracking-process-runleaseminutes"></a>How long a run may hold the lock | `Nasha:Tracking:Process:RunLeaseMinutes` | Value | 12 minutes | 1 to 60 | minutes | Wired | Owner | A run that stops without finishing blocks the next one for this long, then the next run takes over. | ProcessRunner | - | D8; ProcessOptions.RunLeaseMinutes |
 | <a id="nasha-tracking-process-runbudgetseconds"></a>Time one run may use | `Nasha:Tracking:Process:RunBudgetSeconds` | Value | 240 seconds | 15 to 540 | seconds | Wired | Owner | A run stops between steps when this much time has passed. The hosting limit is 10 minutes, so the most is 9 minutes; a longer run is cut off. | ProcessRunner | - | D8; ProcessOptions.RunBudgetSeconds |
 | <a id="nasha-tracking-process-queuestopmarginseconds"></a>Stop this long before the time limit | `Nasha:Tracking:Process:QueueStopMarginSeconds` | Value | 10 seconds | 1 to 30 | seconds | Wired | Owner | Processing works through the GPS fixes in pieces and stops this many seconds before the time one run may use, after writing what it has finished. A run from new GPS fixes then queues the rest by itself; the Process button asks you to press it again. | ProcessRunner | - | D8; ProcessOptions.QueueStopMarginSeconds |
+
+### Tracks
+
+| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| <a id="nasha-tracking-pollminutes"></a>Check the Garmin feed every | `Nasha:Tracking:PollMinutes` | Value | 10 minutes | 1 to 60 | minutes | Coming soon | Owner | How often the server asks for new GPS fixes. | none yet | provisional default | plan/gps-tracking.md (inReach poller) |
+| <a id="nasha-tracking-faststoredays"></a>Keep GPS fixes in the fast store for | `Nasha:Tracking:FastStoreDays` | Value | 60 days | 30 to 90 | days | Coming soon | Owner | Not used yet. GPS fixes are kept in the fast store without an expiry until the daily archive exists; this will then say how long they stay there before only the archive holds them. | none yet | provisional default | plan/gps-tracking.md (archive tier); decision #82 |
 
 ### Lifetime stats
 
@@ -229,12 +222,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-media-maxphotobytes"></a>Largest photo | `Nasha:Media:MaxPhotoBytes` | Value | 1000000 bytes | 200000 to 5000000 | bytes | Wired | Owner | The largest photo the server accepts for a new upload. Photos already attached stay valid. The browser shrinks every photo under this before it goes up. | LogbookApi | - | MediaOptions.MaxPhotoBytes |
 | <a id="nasha-media-maxpdfmib"></a>Largest PDF | `Nasha:Media:MaxPdfMiB` | Value | 50 MiB | 5 to 200 | MiB | Wired | Owner | The largest PDF the server accepts for a new upload. PDFs already attached stay valid. Manuals can run to tens of MiB. | LogbookApi | - | MediaOptions.MaxPdfMiB |
 | <a id="nasha-media-photolongedgepx"></a>Photo long edge | `Nasha:Media:PhotoLongEdgePx` | Value | 2048 px | 1024 to 4096 | px | Wired | Owner | The first size the browser tries when it shrinks a photo: its longest side is scaled to this many pixels, and it steps down to smaller sizes until the photo is under the largest photo. The browser reads it when a note form opens. The server does no image processing and does not check it. | LogbookApi | - | MediaOptions.PhotoLongEdgePx; decision #58, #60 |
-
-### Privacy
-
-| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-media-photolocation"></a>Location in stored photos | `Nasha:Media:PhotoLocation` | Fact | Always removed | 1 to 500 characters | - | Shown only | nobody here | Every photo is re-encoded in the browser, so no location is kept. | none yet | - | S7; decision #58 |
 
 <a id="area-people"></a>
 
@@ -338,22 +325,13 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-basemap-tokenlifetimeminutes"></a>Token lifetime | `Nasha:Basemap:TokenLifetimeMinutes` | Value | 60 minutes | 5 to 1440 | minutes | Wired | Owner | How long a map token works. Longer means fewer renewals; it must be longer than the renewal margin. | BasemapApi | - | BasemapTokenOptions.TokenLifetimeMinutes |
 | <a id="nasha-basemap-renewalmarginminutes"></a>Renewal margin | `Nasha:Basemap:RenewalMarginMinutes` | Value | 15 minutes | 1 to 60 | minutes | Wired | Owner | The map renews its token this long before it ends. | BasemapApi | - | BasemapTokenOptions.RenewalMarginMinutes |
 | <a id="nasha-basemap-ratelimitperminute"></a>Token rate limit | `Nasha:Basemap:RateLimitPerMinute` | Value | 60 per minute per IP | 5 to 600 | per minute per IP | Wired | Owner | Requests per minute from one address before it is refused. | BasemapApi | - | BasemapTokenOptions.RateLimitPerMinute |
-| <a id="nasha-basemap-containername"></a>Basemap container | `Nasha:Basemap:ContainerName` | Fact | basemap | 1 to 500 characters | - | Shown only | nobody here | The blob container the tiles live in. | none yet | - | BasemapTokenOptions.ContainerName |
 
 ### Site limits
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-site-apicallsinflight"></a>API calls in flight per page | `Nasha:Site:ApiCallsInFlight` | Value | 3 calls | 1 to 10 | calls | Coming soon | Owner | Keeps a page load within the Functions app's memory. | none yet | - | site-design §8; decision #78 |
-| <a id="nasha-logbook-hardmaxpagesize"></a>Hard page size limit | `Nasha:Logbook:HardMaxPageSize` | Fact | 1000 | 1 to 500 characters | - | Shown only | nobody here | No setting can raise a page above this. | none yet | - | LogbookOptions.HardMaxPageSize |
 | <a id="nasha-logbook-latestnotes"></a>Newest notes on a project | `Nasha:Logbook:LatestNotes` | Value | 5 notes | 5 to 100 | notes | Wired | Owner | Notes shown before "Show older notes". | LogbookApi | - | architecture §8 latestNotes |
 | <a id="nasha-site-publicratelimitperminute"></a>Rate limit on public pages | `Nasha:Site:PublicRateLimitPerMinute` | Value | 60 per minute per IP | 10 to 1000 | per minute per IP | Wired | Owner | Protects the site from floods of requests. | StatsApi | - | Q6 |
-
-### Testing
-
-| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-testing-showsimulatedvessel"></a>Show simulated vessel | `Nasha:Testing:ShowSimulatedVessel` | Value | off | on or off | - | Coming soon | Owner | Adds the simulator's boat and marks its alarms [SIM]. | none yet | provisional default | Q12; decision #26 |
 
 ### Data
 

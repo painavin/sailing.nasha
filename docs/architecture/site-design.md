@@ -546,9 +546,9 @@ The pages show every date in the boat's time zone and decide "today" and "overdu
 - Dialog titles take their ids from `useId()`.
 
 **One Attach control (decisions #57, #58 and #60).**
-The note form (new and edit) has one **Attach** button on the Cost row (`.lb-attach-row`, right-aligned) with a menu: **Photo or camera**, **PDF or document**, **Link**.
+The note form (new and edit) has one **Attach** button on the Cost row (`.lb-attach-row`, right-aligned) with a menu: **Take photo** (touch devices only), **Choose photos**, **PDF or document**, **Link**.
 
-- The photo and PDF entries open the standard file picker (`accept="image/*"` with no `capture` attribute, so phones offer camera and library; `.pdf`, several files at once).
+- Choose photos and PDF open the standard file picker (`accept="image/*"`, `.pdf`, several files at once). Android uses its system photo picker for a `multiple` input, which has no camera, so **Take photo** is its own single-file input (`capture="environment"`, no `multiple`) whose photo takes the same path as a chosen one. It is shown only where `(pointer: coarse)` matches, decided after mount (`attach/use-touch.ts`); a desktop would only open a file chooser.
 - Everything chosen is **one list under the note field** (`AttachPanel.tsx`; state and rules in `attach.ts`); each row has a Remove button before saving, and the Attach button shows the count.
 - The menu is a real menu (`aria-haspopup`, arrow keys, Esc returns focus to the button).
 - Crew never see the control: it is drawn only when the settings say `canEdit`.

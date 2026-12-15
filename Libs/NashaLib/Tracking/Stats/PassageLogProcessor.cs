@@ -114,6 +114,9 @@ public sealed record SegmentsRun(
 
     public int Chunks { get; init; }
 
+    // The newest valid GPS fix the run handled (the boat time zone is derived from it); internal so a position is never serialised with a run.
+    internal GpsFix? LastGpsFix { get; init; }
+
     public OwnerChoiceLoss Loss => new(HiddenLost, HiddenStaysLost, StayKindsLost, StayPlacesLost);
 }
 
@@ -538,6 +541,7 @@ public sealed class PassageLogProcessor(
             StayPlacesLost = stayChoices.PlacesLost,
             StayPlacesByOverlap = stayOutcome.PlacesByOverlap,
             NoGpsFixes = chunk.GpsFixes.Count == 0,
+            LastGpsFix = chunk.GpsFixes.LastOrDefault(gpsFix => gpsFix.Valid),
         };
         if (!request.Apply)
         {
@@ -675,6 +679,7 @@ public sealed class PassageLogProcessor(
             Split = split,
             Chunks = first.Chunks + second.Chunks,
             Stopped = second.Stopped,
+            LastGpsFix = second.LastGpsFix ?? first.LastGpsFix,
             NothingToProcess = first.NothingToProcess && second.NothingToProcess,
             NoGpsFixes = first.NoGpsFixes && second.NoGpsFixes,
             Written = new SegmentWriteCounts(first.Written.Created + second.Written.Created, first.Written.Updated + second.Written.Updated, first.Written.Unchanged + second.Written.Unchanged),

@@ -434,7 +434,10 @@ public sealed class SettingsHardeningFacts
             return Result.Success();
         }, CancellationToken.None);
         SettingsService service = Service();
-        string etag = SettingsCodec.ETagOf(JsonValue.Create("garbled"));
+
+        // The reader skips the unreadable list, so the page saw the default's ETag.
+        string etag = await ETagAsync(service, SettingKeys.PublicPrivacyZones);
+        Assert.Equal(SettingsCodec.DefaultETag, etag);
 
         Result<SettingState> refused = await service.SaveAsync(Edit(SettingKeys.PublicPrivacyZones, etag), new JsonArray(), CancellationToken.None);
         Assert.Equal("confirm", refused.Error!.FieldErrors!.Keys.Single());

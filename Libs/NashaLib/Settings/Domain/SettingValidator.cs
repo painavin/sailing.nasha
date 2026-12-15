@@ -129,14 +129,6 @@ public static class SettingValidator
         }
 
         string choice = element.GetString()!;
-        if (definition.ChoiceList is not null)
-        {
-            // The list is far too long to print in a message; the page offers it as a menu.
-            return TimeZones.Contains(choice)
-                ? Result.Success<JsonNode?>(JsonValue.Create(choice))
-                : Error.Validation($"\"{definition.Label}\" must be picked from the list of time zones.");
-        }
-
         if (choice.Length > 0 && definition.Pattern is { } pattern && !Regex.IsMatch(choice, pattern, RegexOptions.CultureInvariant, _patternTimeout))
         {
             return Error.Validation(definition.PatternMessage ?? $"\"{definition.Label}\" isn't in the expected form.");

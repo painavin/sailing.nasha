@@ -33,7 +33,7 @@ GPS fixes 180 m east and 180 m west of the anchor are 360 m apart and one Stay; 
 
 Tests: `LegStaySplitterFacts` covers a daylight saving change both ways (`ALocalMidnightIsFoundAcrossDaylightSavingChanges`).
 The zone of a Leg or Stay comes from its position (GeoTimeZone) and is stored on it; the setting is only the fallback when the lookup cannot answer, so changing it re-judges nothing ([decision #112](../decisions/README.md#decision-112)).
-Pick the new zone from the "Boat time zone" menu on the settings page (General, "The boat"); the site shows times in it, and the splitter uses it only as that fallback. A value saved earlier under `Nasha:Tracking:Segments:BoatTimeZone` is no longer read ([admin settings, time zone menu](admin-settings.md#time-zone-settings-a-menu-not-typing)).
+Nobody picks it: the system sets "Boat time zone" from the last valid GPS fix each finished run handled (one lookup per run, written only when it changes); the site shows crew times in it, and the splitter uses it only as that fallback ([admin settings, the boat time zone](admin-settings.md#the-boat-time-zone-follows-the-boat), decision #139). A value saved earlier under `Nasha:Tracking:Segments:BoatTimeZone` is no longer read.
 
 ## 4. The record (`Segment`)
 

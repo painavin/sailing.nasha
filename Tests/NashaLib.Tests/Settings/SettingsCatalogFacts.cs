@@ -244,7 +244,6 @@ public sealed class SettingsCatalogFacts
             [BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes"] = token.TokenLifetimeMinutes,
             [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = token.RenewalMarginMinutes,
             [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = token.RateLimitPerMinute,
-            [BasemapTokenOptions.SectionName + ":ContainerName"] = token.ContainerName,
             [SettingKeys.PublicDelayMinutes] = publicOptions.DelayMinutes,
             [SettingKeys.StatsSince] = SettingValidator.FormatInstant(stats.Since),
             [SegmentOptions.SectionName + ":GapHours"] = segments.GapHours,

@@ -155,7 +155,7 @@ public static partial class SettingsReference
 
         if (setting.ReadOnly)
         {
-            notes.Add("read only: set in Entra");
+            notes.Add(setting.SystemWritten ? "read only: written by the system" : "read only: set in Entra");
         }
 
         if (setting.ReadRole != Role.Owner)
@@ -245,8 +245,7 @@ public static partial class SettingsReference
             case SettingType.Duration:
                 return $"{Number(setting.Min)} to {Number(setting.Max)}";
             case SettingType.Choice:
-                return setting.ChoiceList is not null ? $"a time zone from the shared list \"{setting.ChoiceList}\""
-                    : setting.ChoiceSource is not null ? $"chosen at run time (source \"{setting.ChoiceSource}\")"
+                return setting.ChoiceSource is not null ? $"chosen at run time (source \"{setting.ChoiceSource}\")"
                     : string.Join(", ", (setting.Choices ?? []).Select(choice => choice.Length == 0 ? "(empty)" : choice));
             case SettingType.ClockDuration:
                 return $"{Clock((int)(setting.Min ?? 0))} to {Clock((int)(setting.Max ?? 0))}";

@@ -500,22 +500,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/settings/choices/time-zones": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ListTimeZoneChoices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/settings/people": {
         parameters: {
             query?: never;
@@ -1364,7 +1348,6 @@ export interface components {
             max: null | number | string;
             unit: null | string;
             choices: null | string[];
-            choiceList: null | string;
             /** Format: int32 */
             maxLength: number | string;
             allowEmpty: boolean;
@@ -1470,9 +1453,6 @@ export interface components {
         };
         TimelapseYearsResponse: {
             years: (number | string)[];
-        };
-        TimeZoneChoicesResponse: {
-            timeZones: string[];
         };
         TrackGeometryResponse: {
             type: string;
@@ -3614,62 +3594,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingChangesResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ListTimeZoneChoices: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TimeZoneChoicesResponse"];
                 };
             };
             /** @description Bad Request */

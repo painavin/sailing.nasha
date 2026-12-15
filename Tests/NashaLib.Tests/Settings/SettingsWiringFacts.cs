@@ -110,7 +110,7 @@ public sealed class SettingsWiringFacts
         LogbookApi api = ApiOver(fixture, process);
         Assert.Equal("America/New_York", (await api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value.BoatTimeZone);
 
-        await process.SaveAsync(Key(LogbookOptions.SectionName, "BoatTimeZone"), JsonValue.Create("America/Los_Angeles")!);
+        await process.SetBoatTimeZoneAsync("America/Los_Angeles");
 
         Assert.Equal("America/Los_Angeles", (await api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value.BoatTimeZone);
     }
@@ -123,21 +123,37 @@ public sealed class SettingsWiringFacts
         Assert.Equal("America/New_York", source.Current.BoatTimeZone);
         SegmentOptions before = source.Current.Segments;
 
-        await process.SaveAsync(Key(LogbookOptions.SectionName, "BoatTimeZone"), JsonValue.Create("Pacific/Auckland")!);
+        await process.SetBoatTimeZoneAsync("Pacific/Auckland");
 
         Assert.Equal("Pacific/Auckland", source.Current.BoatTimeZone);
         Assert.Equal(before.StayMinMinutes, source.Current.Segments.StayMinMinutes);
     }
 
     [Fact]
-    public async Task AWindowsTimeZoneIdIsRefusedAndNothingIsStored()
+    public async Task ASaveOfTheBoatTimeZoneIsRefusedAsReadOnlyAndNothingIsStored()
     {
         using SettingsProcess process = new();
 
-        Result saved = await process.TrySaveAsync(Key(LogbookOptions.SectionName, "BoatTimeZone"), JsonValue.Create("Eastern Standard Time")!);
+        Result saved = await process.TrySaveAsync(Key(LogbookOptions.SectionName, "BoatTimeZone"), JsonValue.Create("Pacific/Auckland")!);
 
         Assert.True(saved.IsFailure);
         Assert.Equal("America/New_York", process.Value<LogbookOptions>().BoatTimeZone);
+    }
+
+    [Fact]
+    public async Task EveryReaderOfTheBoatTimeZoneGetsTheStoredOneThroughTheSettingsReader()
+    {
+        F fixture = new();
+        using SettingsProcess process = new();
+        LogbookApi api = ApiOver(fixture, process);
+        SplitRulesSource rules = new(process.Monitor<SegmentOptions>(), process.Monitor<LogbookOptions>());
+
+        await process.SetBoatTimeZoneAsync("Pacific/Auckland");
+
+        Assert.Equal("Pacific/Auckland", process.Value<LogbookOptions>().BoatTimeZone);
+        Assert.Equal("Pacific/Auckland", rules.Current.BoatTimeZone);
+        Assert.Equal("Pacific/Auckland", (await api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value.BoatTimeZone);
+        Assert.Equal("Pacific/Auckland", process.Reader.Current.Get<string>(BoatTimeZoneDeriver.Key));
     }
 
     [Fact]

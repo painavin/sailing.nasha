@@ -122,6 +122,7 @@
 | 136 | 2026-12-14 | [A fourth Stay kind, Laid up, is detected from the Stay's nights, hidden until the Owner shows it, and counts in no night counter.](#decision-136) | Decided |
 | 137 | 2026-12-14 | [No rule, detector, formula or source version is tracked anywhere; after a change that destabilises derived data a Rebuild is always run.](#decision-137) | Decided |
 | 138 | 2026-12-14 | [The cruising region is an Owner setting served by the public site answer; the Where we are heading uses the computed region of the last public GPS fix.](#decision-138) | Decided |
+| 139 | 2026-12-15 | [The boat time zone is derived from the last GPS fix a process run handled and stored by the system, not set by the Owner.](#decision-139) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2208,4 +2209,16 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 - **The Where we are heading** uses the computed `region` of the last public GPS fix ([decision #46](#decision-46)), never the setting. The region text is the state name for a US place and the country name everywhere else; the first-level name is not used outside the United States, because it can be a district or an island group.
 - **Why:** The Owner wants to say what the season is ("Florida and Bahamas") without it being tied to the last public GPS fix, while the heading stays tied to where the public data actually is.
 - **Rejected options:** the setting as the heading (it would say a region the public track does not show); a built-in constant on the site (it was never the Owner's text and went stale).
+- **Status:** Decided
+
+<a id="decision-139"></a>
+
+### 139. The boat time zone is derived from the last GPS fix a process run handled and stored by the system, not set by the Owner.
+
+*2026-12-15*
+
+- **Decided (Navin, 2026-12-15).** `Nasha:Logbook:BoatTimeZone` is written by the system, never by a person. At the end of a process run (and of a Rebuild) that handled new GPS fixes, the server takes the last valid GPS fix the run handled, makes one lookup of its zone (`IPositionZones`, the lookup the splitter already uses), and stores the result in the settings store only when it differs from the stored one. Many GPS fixes in one run cause one lookup and at most one write; a run with no new GPS fix writes nothing; a Rebuild re-derives it from the newest GPS fix. When the lookup cannot answer (open sea) the stored zone is kept, and when none was ever stored `LogbookOptions.DefaultBoatTimeZone` applies. Every reader gets it through the settings reader as before, and it stays crew-only.
+- **Unchanged:** the splitter's per-segment zone (the zone stored on each Leg and Stay from its own position, [decision #112](#decision-112)) and the public UTC rule: no public answer carries the zone.
+- **Why:** the boat moves, so a zone typed in once is wrong after the first long passage, and nobody should have to remember to change it.
+- **Rejected options:** a lookup of the newest stored GPS fix on every read (a store read per request for a value that changes a few times a year); a lookup per GPS fix while processing (thousands of lookups for one answer); keeping the Owner's dropdown with the system value as a default (two writers for one value).
 - **Status:** Decided

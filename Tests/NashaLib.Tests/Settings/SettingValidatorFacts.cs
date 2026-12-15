@@ -77,36 +77,8 @@ public sealed class SettingValidatorFacts
         Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("maptiles-20261209.pmtiles"), ["maptiles-20261209.pmtiles"]).IsSuccess);
         Assert.True(SettingValidator.Validate(tiles, JsonValue.Create("../secrets.pmtiles"), ["maptiles-20261209.pmtiles"]).IsFailure);
         Assert.True(SettingValidator.Validate(tiles, JsonValue.Create(string.Empty), []).IsSuccess);
-        Assert.True(SettingValidator.Validate(Of("Nasha:General:DefaultTheme"), JsonValue.Create("Purple")).IsFailure);
+        Assert.True(SettingValidator.Validate(Of("Nasha:Cameras:PublicResolution"), JsonValue.Create("Purple")).IsFailure);
     }
-
-    [Theory]
-    [InlineData("Asia/Kolkata", true)]
-    [InlineData("UTC", true)]
-    [InlineData("america/new_york", false)]
-    [InlineData("Eastern Standard Time", false)]
-    [InlineData("Mars/Olympus_Mons", false)]
-    [InlineData("", false)]
-    [InlineData(" America/New_York", false)]
-    [InlineData("Europe/London", true)]
-    [InlineData("europe/london", false)]
-    public void ATimeZoneMustBeInTheFixedList(string zone, bool accepted)
-    {
-        string key = NashaLib.Logbook.LogbookOptions.SectionName + ":BoatTimeZone";
-        Result<JsonNode?> result = SettingValidator.Validate(Of(key), JsonValue.Create(zone));
-
-        Assert.Equal(accepted, result.IsSuccess);
-        if (!accepted)
-        {
-            Assert.Contains("picked from the list of time zones", result.Error!.Message);
-            Assert.DoesNotContain("decision", result.Error!.Message, StringComparison.OrdinalIgnoreCase);
-            Assert.True(result.Error!.Message.Length < 200, "The message must not print the list.");
-        }
-    }
-
-    [Fact]
-    public void ATimeZoneThatIsNotTextIsRefused() =>
-        Assert.True(SettingValidator.Validate(Of(NashaLib.Logbook.LogbookOptions.SectionName + ":BoatTimeZone"), JsonValue.Create(5)).IsFailure);
 
     [Fact]
     public void AnInstantIsUtcFromNineteenSeventy()

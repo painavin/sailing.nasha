@@ -992,7 +992,7 @@ test.describe('project page', () => {
     await page.getByRole('button', { name: 'Add note' }).click();
     // One Attach control, with photo, PDF and link in its menu (decision #60).
     await page.getByRole('button', { name: 'Attach' }).click();
-    for (const entry of ['Photo or camera', 'PDF or document', 'Link']) {
+    for (const entry of ['Choose photos', 'PDF or document', 'Link']) {
       await expect(page.getByRole('menuitem', { name: new RegExp(entry) })).toBeVisible();
     }
     await page.keyboard.press('Escape');
@@ -1014,6 +1014,53 @@ test.describe('project page', () => {
       text: '',
       attachments: null,
       links: [{ url: 'https://example.com/manual', title: null }],
+    });
+  });
+
+  test('the Attach menu has no Take photo item with a fine pointer (a desktop)', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/project/?id=watermaker');
+    await page.getByRole('button', { name: 'Add note' }).click();
+    await page.getByRole('button', { name: 'Attach' }).click();
+    await expect(page.getByRole('menuitem', { name: /Choose photos/ })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /Take photo/ })).toHaveCount(0);
+  });
+
+  test.describe('on a phone (touch)', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+    test('Take photo is a camera input and its photo joins the list like a chosen one', async ({
+      page,
+    }) => {
+      await mockLogbook(page, 'owner');
+      await page.goto('/logbook/project/?id=watermaker');
+      await page.getByRole('button', { name: 'Add note' }).click();
+      await page.getByRole('button', { name: 'Attach' }).click();
+      const take = page.getByRole('menuitem', { name: /Take photo/ });
+      await expect(take).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: /Choose photos/ })).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      const camera = page.locator('input[type="file"][aria-label="Take photo"]');
+      await expect(camera).toHaveAttribute('capture', 'environment');
+      await expect(camera).not.toHaveAttribute('multiple', /.*/);
+      await expect(page.locator('input[type="file"][aria-label="Choose photos"]')).toHaveAttribute(
+        'multiple',
+        '',
+      );
+
+      // A 1x1 PNG: the row appears at once, ready or unreadable, the same as for the library input.
+      await camera.setInputFiles({
+        name: 'shot.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      });
+      await expect(page.locator('.lb-att[data-kind="photo"]')).toHaveCount(1);
     });
   });
 

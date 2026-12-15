@@ -36,8 +36,6 @@ public static class SettingsRoutes
 
     public const string Changes = "settings/changes";
 
-    public const string TimeZoneChoices = "settings/choices/time-zones";
-
     // Query: role, q, take, after.
     public const string People = "settings/people";
 
@@ -66,7 +64,6 @@ public sealed record SettingView(
     decimal? Max,
     string? Unit,
     IReadOnlyList<string>? Choices,
-    string? ChoiceList,
     int MaxLength,
     bool AllowEmpty,
     int MaxItems,
@@ -93,8 +90,6 @@ public sealed record SettingNoticeView(string Text, bool Warning, bool Locked);
 public sealed record SettingsResponse(IReadOnlyList<SettingCategoryView> Categories, IReadOnlyList<SettingView> Settings);
 
 public sealed record SettingChangeView(string Key, string Label, DateTimeOffset At, string Kind, string Summary);
-
-public sealed record TimeZoneChoicesResponse(IReadOnlyList<string> TimeZones);
 
 public sealed record SettingChangesResponse(IReadOnlyList<SettingChangeView> Changes);
 
@@ -222,13 +217,6 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             : new SettingChangesResponse([.. changes.Value.Select(change => new SettingChangeView(change.Key, change.Label, change.At, change.Kind, change.Summary))]);
     }
 
-    // The fixed list behind every time zone setting, sent once instead of with each row (about 8 KB).
-    public Result<TimeZoneChoicesResponse> TimeZoneChoices(NashaPrincipal principal)
-    {
-        Result<IReadOnlySet<Role>> access = CheckAccess(principal, edit: false);
-        return access.IsFailure ? access.Error : new TimeZoneChoicesResponse(TimeZones.Ids);
-    }
-
     // The role check runs before any query text is read, and every parameter arrives as text so a bad number can't answer first.
     public async Task<Result<PeopleList>> PeopleAsync(NashaPrincipal principal, string? role, string? search, string? take, string? after, CancellationToken cancellationToken)
     {
@@ -281,7 +269,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
     private async Task<SettingView> ViewAsync(SettingState state, CancellationToken cancellationToken)
     {
         SettingDefinition definition = state.Definition;
-        IReadOnlyList<string>? choices = definition.Type == SettingType.Choice && definition.ChoiceList is null ? await service.ChoicesAsync(definition, cancellationToken) : null;
+        IReadOnlyList<string>? choices = definition.Type == SettingType.Choice ? await service.ChoicesAsync(definition, cancellationToken) : null;
         JsonNode? value = state.Value;
         SettingNotice? notice = choices is null ? null : await service.NoticeAsync(definition, value, choices, cancellationToken);
         if (definition.Category == SettingCategory.About)
@@ -303,7 +291,8 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             definition.Label,
             definition.Help,
             definition.Type.ToString().ToLowerInvariant(),
-            definition.Kind.ToString().ToLowerInvariant(),
+            // The page shows a system-written value as information, never as a control (decision #139).
+            definition.SystemWritten ? SettingKind.Fact.ToString().ToLowerInvariant() : definition.Kind.ToString().ToLowerInvariant(),
             value,
             definition.Default?.DeepClone(),
             state.IsDefault,
@@ -312,7 +301,6 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             definition.Max,
             definition.Unit,
             choices,
-            definition.ChoiceList,
             definition.MaxLength,
             definition.AllowEmpty,
             definition.MaxItems,

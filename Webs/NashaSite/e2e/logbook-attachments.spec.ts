@@ -93,7 +93,7 @@ test.describe('note attachments', () => {
     const projectId = await newProject(page);
     await writeNote(page, projectId, 'Seal kit fitted. Manual: https://example.com/manual.');
 
-    await attach(page, /Photo or camera/, await photoFile());
+    await attach(page, /Choose photos/, await photoFile());
     await expect(
       page.getByText(/Resized to \d+ KB\. Location data kept in the photo\./),
     ).toBeVisible();
@@ -152,7 +152,7 @@ test.describe('note attachments', () => {
     await signIn(page, 'owner');
     const projectId = await newProject(page);
     await writeNote(page, projectId, 'Two photos, one a receipt.');
-    await attach(page, /Photo or camera/, [
+    await attach(page, /Choose photos/, [
       await photoFile('a.jpg', 800, 600),
       await photoFile('b.jpg', 800, 600),
     ]);
@@ -202,7 +202,7 @@ test.describe('note attachments', () => {
         uploads.push(request.url());
       }
     });
-    await attach(page, /Photo or camera/, {
+    await attach(page, /Choose photos/, {
       name: 'IMG_2231.heic',
       mimeType: 'image/heic',
       buffer: Buffer.from('not really an image'),
@@ -238,7 +238,7 @@ test.describe('note attachments', () => {
 
     // Add a photo to the note, then take it off again.
     await entry.getByRole('button', { name: /^Edit note from/ }).click();
-    await attach(page, /Photo or camera/, await photoFile('c.jpg', 600, 400));
+    await attach(page, /Choose photos/, await photoFile('c.jpg', 600, 400));
     await expect(page.getByText(/Resized to/)).toBeVisible();
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(entry.locator('.lb-thumb')).toHaveCount(1);
@@ -281,7 +281,7 @@ test.describe('note attachments', () => {
       await signIn(page, 'owner');
       const projectId = await newProject(page);
       await writeNote(page, projectId, 'Layout check.');
-      await attach(page, /Photo or camera/, await photoFile('wide.jpg', 800, 600));
+      await attach(page, /Choose photos/, await photoFile('wide.jpg', 800, 600));
       await expect(page.getByText(/Resized to/)).toBeVisible();
       await attach(
         page,

@@ -8,7 +8,6 @@ import {
   sampleFinishedWithNotRung,
   sampleResponse,
   sampleRunningTestAlarm,
-  sampleTimeZones,
 } from '../src/components/admin/settings/fixtures';
 import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
 
@@ -70,9 +69,6 @@ async function stubSettings(page: Page): Promise<void> {
     }
     if (url.pathname === '/api/settings/changes') {
       return route.fulfill({ json: { changes: sampleChanges } });
-    }
-    if (url.pathname === '/api/settings/choices/time-zones') {
-      return route.fulfill({ json: { timeZones: sampleTimeZones } });
     }
     return route.fulfill({ status: 404, json: { title: 'Not Found' } });
   });

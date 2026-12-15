@@ -17,7 +17,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Template;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.DependencyInjection;
 
 using NashaApi.Apis;
@@ -330,25 +333,6 @@ public sealed class SettingsHostFacts
     }
 
     [Theory]
-    [InlineData("crew", 403)]
-    [InlineData(null, 401)]
-    [InlineData("owner", 200)]
-    public async Task NashaFnTheTimeZoneListIsForSignedInEditorsAndOwnersAndIsNeverCached(string? user, int expected)
-    {
-        using ApiHarness harness = new();
-        DefaultHttpContext context = Context(user, "GET");
-
-        IActionResult result = new NashaFn.Apis.Http.ListTimeZoneChoices(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request);
-
-        Assert.Equal(expected, StatusOf(result));
-        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
-        if (expected == 200)
-        {
-            Assert.Equal(TimeZones.Ids, ((TimeZoneChoicesResponse)((OkObjectResult)result).Value!).TimeZones);
-        }
-    }
-
-    [Theory]
     [InlineData("editor", 403)]
     [InlineData("owner", 200)]
     public async Task NashaFnAnEditorAskingForTheZonesKeyIsRefused(string user, int expected)
@@ -396,5 +380,60 @@ public sealed class SettingsHostFacts
         IActionResult asEditor = await save.Run(Context("editor", "PUT", "{\"value\":2880}", "\"default\"").Request, SettingKeys.PublicDelayMinutes, CancellationToken.None);
         Assert.Equal(403, StatusOf(asEditor));
         Assert.DoesNotContain("current", ((ProblemDetails)((ObjectResult)asEditor).Value!).Extensions.Keys);
+    }
+
+    [Theory]
+    [InlineData(null, 401)]
+    [InlineData("crew", 403)]
+    [InlineData("editor", 200)]
+    [InlineData("owner", 200)]
+    public async Task NashaFnTheChangesListHasTheSameRoleRuleAsNashaWebAndIsNeverCached(string? user, int expected)
+    {
+        using ApiHarness harness = new();
+        DefaultHttpContext context = Context(user, "GET");
+
+        IActionResult result = await new ListSettingChanges(harness.Get<PrincipalReader>(), harness.Get<SettingsApi>()).Run(context.Request, CancellationToken.None);
+
+        Assert.Equal(expected, StatusOf(result));
+        Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+    }
+
+    // The Functions host answers with the first matching route in function order, so the literal routes must not also match settings/{key}.
+    [Theory]
+    [InlineData("settings/changes", "ListSettingChanges")]
+    [InlineData("settings/people", "ListSettingPeople")]
+    [InlineData("settings", "ListSettings")]
+    [InlineData("settings/Nasha:Public:PrivacyZones", "GetSetting")]
+    [InlineData("settings/Nasha:Public:DelayMinutes", "GetSetting")]
+    public void NashaFnEachSettingsGetAddressMatchesExactlyOneFunction(string address, string expected)
+    {
+        string[] names = ["ListSettings", "ListSettingChanges", "ListSettingPeople", "GetSetting"];
+        List<(string Function, string Template)> routes = [.. typeof(ListSettings).Assembly.GetTypes()
+            .Where(type => type.Namespace == "NashaFn.Apis.Http" && names.Contains(type.Name))
+            .Select(type => (type.Name, type.GetMethod("Run")!.GetParameters()[0].GetCustomAttributes(typeof(HttpTriggerAttribute), false).Cast<HttpTriggerAttribute>().Single().Route!))];
+        Assert.Equal(4, routes.Count);
+        Assert.Single(routes, route => route.Template == SettingsRoutes.Changes);
+
+        ServiceProvider routing = new ServiceCollection().AddRouting().BuildServiceProvider();
+        IInlineConstraintResolver resolver = routing.GetRequiredService<IInlineConstraintResolver>();
+        List<string> matches = [];
+        foreach ((string function, string template) in routes)
+        {
+            RouteTemplate parsed = TemplateParser.Parse(template);
+            RouteValueDictionary values = new();
+            if (!new TemplateMatcher(parsed, new RouteValueDictionary()).TryMatch("/" + address, values))
+            {
+                continue;
+            }
+
+            bool constraintsHold = parsed.Parameters.All(parameter => parameter.InlineConstraints.All(inline =>
+                resolver.ResolveConstraint(inline.Constraint)!.Match(new DefaultHttpContext(), null, parameter.Name!, values, RouteDirection.IncomingRequest)));
+            if (constraintsHold)
+            {
+                matches.Add(function);
+            }
+        }
+
+        Assert.Equal([expected], matches);
     }
 }

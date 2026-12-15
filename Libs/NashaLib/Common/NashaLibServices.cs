@@ -109,6 +109,7 @@ public static class NashaLibServices
         services.TryAddTransient<PassageLogProcessor>();
         services.TryAddSingleton<IPublicPassageSource, PublicPassageSource>();
         services.TryAddTransient<LifetimeStatsProcessor>();
+        services.TryAddSingleton<BoatTimeZoneDeriver>();
         services.TryAddSingleton<ProcessRunner>();
         services.TryAddSingleton<ProcessRequestHandler>();
         services.TryAddSingleton<IProcessRequests, ManualProcessRequests>();

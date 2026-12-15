@@ -26,6 +26,7 @@ export type IconName =
   | 'plus'
   | 'shield'
   | 'camera'
+  | 'photo'
   | 'pencil'
   | 'trash'
   | 'link'
@@ -185,6 +186,19 @@ const SHAPES: Record<IconName, ReactNode> = {
     <g fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
       <path d="M2.7 4.7h2l1.3-1.7h4l1.3 1.7h2a.7.7 0 0 1 .7.7v6.6a.7.7 0 0 1-.7.7H2.7a.7.7 0 0 1-.7-.7V5.4a.7.7 0 0 1 .7-.7z" />
       <circle cx="8" cy="8.7" r="2.5" />
+    </g>
+  ),
+  photo: (
+    <g
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      <rect x="2" y="3" width="12" height="10" rx="1.2" />
+      <circle cx="5.7" cy="6.3" r="1.1" />
+      <path d="M2.4 12l3.6-3.4 2.6 2.4 2-1.8 3 2.8" />
     </g>
   ),
   pencil: <path d="M10.5 2.5l3 3-8 8H2.5v-3z" {...line} strokeWidth="1.6" />,
