@@ -140,7 +140,7 @@ This is the table of contents for every project document. **Add new documents he
 - **Confirm after deploy** by reloading `/logbook/` after idle and comparing the three request durations in Application Insights.
 
 **Live:**
-- **https://www.sailingnasha.com** (the bare domain redirects to it): the Phase 1 landing page in light and dark, on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (footer shows "API: ok").
+- **https://www.sailingnasha.com** (the bare domain redirects to it today; second domain `svnasha.com`, same site and no redirect, is prepared in the Bicep and waits for Navin's stages, decision #140): the Phase 1 landing page in light and dark, on `svnasha-swa` (Standard), linked to the API on `svnasha-fn` (footer shows "API: ok").
 
 **Sign-in live (2026-12-08):**
 - Entra External ID tenant `svnasha`, email one-time code only (decision #34), roles as **Entra app roles** on `svnasha-web` (decision #35).

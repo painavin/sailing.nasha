@@ -9,7 +9,7 @@
 flowchart TD
     visitors["Visitors, crew, editors (browsers, phones)"]
     boat["Boat gateway (Entra access token, decision #32)"]
-    dns["sailingnasha.com (301 to www)"]
+    dns["sailingnasha.com, svnasha.com (same site, no redirect)"]
     swa["svnasha-swa: Static Web Apps (Standard), www.sailingnasha.com"]
     fn["svnasha-fn: Functions (Flex, .NET 11), at most one instance (decision #30)"]
     cosmos[("svnasha-cosmos: data")]
@@ -38,7 +38,7 @@ flowchart TD
 
 In words:
 
-- Visitors, crew and editors reach `sailingnasha.com`, which redirects (301) to `www.sailingnasha.com`, served by `svnasha-swa` (Static Web Apps, Standard). It serves the static pages from `Webs/NashaSite/dist` and handles sign-in (Entra External ID, trial 2).
+- Visitors, crew and editors reach `www.sailingnasha.com`, `sailingnasha.com`, `www.svnasha.com` or `svnasha.com` (the same site on every one, no redirect, [decision #140](../decisions/README.md#decision-140); the canonical host is `www.sailingnasha.com`), served by `svnasha-swa` (Static Web Apps, Standard). It serves the static pages from `Webs/NashaSite/dist` and handles sign-in (Entra External ID, trial 2).
 - The boat gateway sends its HTTPS requests with an OAuth access token (decision #32) to the same site.
 - `svnasha-swa` forwards `/api/*` through the linked backend, adding `x-ms-client-principal`, to `svnasha-fn`.
 - `svnasha-fn` is Azure Functions (Flex, .NET 11) with at most one instance (decision #30). It runs NashaApi over HTTP triggers, timers and Durable orchestrations, and blob-event processing.

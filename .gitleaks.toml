@@ -17,6 +17,11 @@ regexes = ['''4633458b-17de-408a-b874-0445c86b69e6''']
 description = "sailingnasha.com apex validation token (public DNS TXT value)"
 regexes = ['''_3n4ikq9972kn976vf49a58gbdtjjtk9''']
 
+# The svnasha.com apex validation token: public
+[[allowlists]]
+description = "svnasha.com apex validation token (public by design, published in DNS)"
+regexes = ['''_vbpdufaj7ruq8s4uwr60ftczmk9684p''']
+
 # The Azurite storage emulator's well-known development account key, published in Microsoft's docs. It is
 # bundled into the built site output (the Azure SDK's local default) and only trips a `gitleaks dir` scan of dist.
 [[allowlists]]

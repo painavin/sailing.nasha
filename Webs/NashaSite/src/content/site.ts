@@ -2,9 +2,9 @@
 // Anything marked PLACEHOLDER is a stand-in for Navin to rewrite.
 import type { ImageMetadata } from 'astro';
 import nashaAtAnchor from '../assets/photos/nasha-at-anchor.jpg';
-import irishPhoto from '../assets/photos/irish.jpg';
+import irishPhoto from '../assets/photos/irish.png';
 import navinShannonPhoto from '../assets/photos/navin-shannon.jpg';
-import saoirsePhoto from '../assets/photos/saoirse.jpg';
+import saoirsePhoto from '../assets/photos/saoirse.png';
 import sunsetFromBow from '../assets/photos/sunset-from-bow.jpg';
 
 export interface Photo {
